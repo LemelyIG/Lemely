@@ -103,7 +103,7 @@ from lemely.web.notify import notify_safely
 # leaves an unresolvable ForwardRef that raises PydanticUserError on the
 # route's *first request* rather than at import (P5.6 chunk C1).
 from lemely.web.push import NotificationTransport
-from lemely.web.schemas import GradeBoundaryDTO, question_to_dto
+from lemely.web.schemas import GradeBoundaryDTO, QuestionResultDTO, question_to_dto
 from lemely.web.schemas_classes import JoinClassRequestDTO, JoinClassResponseDTO
 from lemely.web.schemas_parent import (
     LinkedParentDTO,
@@ -623,17 +623,16 @@ def student_result(
     paper_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+    attempt_repo: Annotated[AttemptRepository, Depends(get_attempt_repo)],
 ) -> ResultDTO:
     """Return the flagship per-paper result for ``paper_id`` (a record index).
 
     ``paper_id`` addresses a paper by its position in the student's history
-    (``"0"`` = first recorded). Data-backed: awarded/max/pct/grade and the
+    (``"0"`` = first recorded). Data-backed: awarded/max/pct/grade, the
     boundary rail (rail position from percentage; ``railFoot`` from the resolved
-    A-boundary). **Structurally empty:** ``theory`` and ``integrity`` — history
-    records persist totals, weak-areas and metadata only, not the per-question
-    answers/mark-scheme points that theory marking and plagiarism/AI-content
-    checks require. Those lists are populated by the ``/correct`` SSE flow which
-    holds a live :class:`CorrectionResult`; they are empty here by construction.
+    A-boundary), and ``questions`` (D3a, per-question rows read through
+    :class:`AttemptRepository` at the same index). **Structurally empty:**
+    ``theory`` — no persisted row carries mark-scheme marking-point text.
     """
     history = history_store.load(auth.user_id)
     try:
@@ -668,7 +667,42 @@ def student_result(
         provenance=record.metadata.source_document or "",
         boundaries=header["boundaries"],
         boundariesEstimated=header["boundariesEstimated"],
+        questions=_question_results_for_index(attempt_repo, auth.user_id, index),
     )
+
+
+def _question_results_for_index(
+    attempt_repo: AttemptRepository, user_id: str, index: int
+) -> list[QuestionResultDTO]:
+    """The question rows for history-record ``index``, or ``[]`` when none apply.
+
+    ``AttemptRepository.question_results_for_record`` always resolves against
+    real ``attempts`` rows keyed by a UUID ``user_id`` — a ``ValueError`` (a
+    non-UUID id, only possible with the JSON-backed test double behind
+    ``HistoryStoreProtocol``) or an ``IndexError`` (this repo's own ordering
+    not reaching ``index``, e.g. the caller's ``history_store`` is that same
+    test double) both mean "no DB-backed question rows for this record" —
+    the same empty state a genuinely question-less legacy record produces.
+    """
+    try:
+        rows = attempt_repo.question_results_for_record(user_id=user_id, record_index=index)
+    except (ValueError, IndexError):
+        return []
+    return [
+        QuestionResultDTO(
+            questionId=row.question_id,
+            awardedMarks=row.awarded_marks,
+            maxMarks=row.maximum_marks,
+            markerSource=row.marker_source,
+            confidence=row.confidence_score,
+            feedback=row.feedback,
+            matchedPointIds=row.matched_point_ids or None,
+            reviewReason=row.review_reason,
+            topic=row.topic,
+            transcript=row.student_answer or None,
+        )
+        for row in rows
+    ]
 
 
 def _integrity_summary(record: PaperRecord) -> list[IntegrityRowDTO]:

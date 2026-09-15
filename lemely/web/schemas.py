@@ -55,6 +55,9 @@ class QuestionResultDTO(ApiModel):
     plagiarismFlagged: bool = False
     aiDetectionFlagged: bool = False
     topic: str | None = None
+    transcript: str | None = None
+    """Lemely's transcription of the student's handwriting,
+    ``CorrectedQuestion.student_answer``, never the scan."""
 
 
 class WeakAreaDTO(ApiModel):
@@ -117,6 +120,7 @@ def question_to_dto(question: CorrectedQuestion) -> QuestionResultDTO:
         plagiarismFlagged=question.plagiarism_flagged,
         aiDetectionFlagged=question.ai_detection_flagged,
         topic=question.topic,
+        transcript=question.student_answer or None,
     )
 
 

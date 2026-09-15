@@ -186,7 +186,7 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 166 | `parent-no-notifications-inbox` | ui | high | D | D2 | already-fixed | web/src/portals/parent/screens/Notifications.tsx exists on develop, ToastProvider mounted main.tsx:14/toast.tsx:90 — confirmed A-Task0; route + nav link confirmed on develop 5564fd14, D-Task0 |
 | 167 | `student-home-weak-topic-no-cta` | ui | high | D | D2 | pending | backend: done D2 |
 | 168 | `paper-no-ai-remediation-quiz` | ui | high | D | D3 | pending | split: D2 ships the cheap DTO half, D3 ships the full Gemini-backed quiz (assigned here to D3); cheap half (Practise this link) backend groundwork: done D2 |
-| 169 | `paper-no-student-transcript` | ui | high | D | D3 | pending |  |
+| 169 | `paper-no-student-transcript` | ui | high | D | D3 | pending | backend: done D3 |
 | 170 | `teacher-analytics-bubble-students-missing` | ui | high | D | D2 | pending |  |
 | 171 | `teacher-flow-no-batch-ingest` | ui | high | D | D3 | pending |  |
 | 172 | `teacher-flow-no-per-point-marking-breakdown` | ui | high | D | D3 | pending |  |

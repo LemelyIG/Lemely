@@ -24,7 +24,7 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field
 
-from lemely.web.schemas import ApiModel, GradeBoundaryDTO
+from lemely.web.schemas import ApiModel, GradeBoundaryDTO, QuestionResultDTO
 
 VizColor = Literal["accent", "ok", "warn", "t1", "t2", "t3"]
 IntegrityMark = Literal["check", "dash", "bang"]
@@ -255,11 +255,15 @@ class TheoryQuestionDTO(ApiModel):
 class ResultDTO(ApiModel):
     """Payload for ``GET /api/student/result/{paper_id}`` (mirrors ``ResultData``).
 
-    ``theory`` and ``integrity`` are populated only when a full per-question
-    correction is available for the paper. History records persist totals +
-    weak-areas + metadata only, so for history-sourced papers these lists are
-    structurally empty and ``markerLabel``/``headline``/``summary`` fall back to
-    neutral, computed strings.
+    ``integrity`` is populated only when a full per-question correction is
+    available for the paper; ``markerLabel``/``headline``/``summary`` fall back
+    to neutral, computed strings for history-sourced papers. ``theory`` is
+    structurally empty for every paper — it needs mark-scheme marking-point
+    text (``MarkPointDTO``) that no persisted row carries; ``questions`` (D3a)
+    is the data-backed per-question read that took its place, sourced from
+    :meth:`~lemely.db.attempt_repo.AttemptRepository.question_results_for_record`
+    at the same history-record index, itself empty for a record with no
+    persisted question rows (a seeded legacy record).
     """
 
     code: str
@@ -281,6 +285,7 @@ class ResultDTO(ApiModel):
     provenance: str
     boundaries: list[GradeBoundaryDTO] = Field(default_factory=list)
     boundariesEstimated: bool = False
+    questions: list[QuestionResultDTO] = Field(default_factory=list)
 
 
 # ── Upload + correct (self-mark) ──────────────────────────────────────────────

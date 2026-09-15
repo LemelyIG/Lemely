@@ -372,6 +372,59 @@ def test_question_to_dto_surfaces_topic() -> None:
     assert untopic.topic is None
 
 
+def test_question_to_dto_transcript_mirrors_student_answer_verbatim() -> None:
+    """``transcript`` is ``CorrectedQuestion.student_answer`` verbatim (D3a)."""
+    question = CorrectedQuestion(
+        question_id="5",
+        awarded_marks=1,
+        maximum_marks=1,
+        confidence=ConfidenceBand.HIGH,
+        confidence_score=0.9,
+        needs_teacher_review=False,
+        marker_source="deterministic",
+        student_answer="9.81 m/s^2",
+    )
+
+    dto = question_to_dto(question)
+
+    assert dto.transcript == "9.81 m/s^2"
+    assert dto.model_dump()["transcript"] == "9.81 m/s^2"
+
+
+def test_question_to_dto_transcript_normalises_empty_string_to_none() -> None:
+    """An empty ``student_answer`` (nothing transcribed) surfaces as ``None``, not ``""``."""
+    question = CorrectedQuestion(
+        question_id="6",
+        awarded_marks=0,
+        maximum_marks=1,
+        confidence=ConfidenceBand.LOW,
+        confidence_score=0.1,
+        needs_teacher_review=True,
+        marker_source="missing",
+        student_answer="",
+    )
+
+    dto = question_to_dto(question)
+
+    assert dto.transcript is None
+
+
+def test_question_to_dto_transcript_is_none_when_student_answer_is_none() -> None:
+    question = CorrectedQuestion(
+        question_id="7",
+        awarded_marks=0,
+        maximum_marks=1,
+        confidence=ConfidenceBand.LOW,
+        confidence_score=0.1,
+        needs_teacher_review=True,
+        marker_source="missing",
+    )
+
+    dto = question_to_dto(question)
+
+    assert dto.transcript is None
+
+
 # -- The notification sweeper's lifespan (push-delivery spec §4) ---------------
 
 

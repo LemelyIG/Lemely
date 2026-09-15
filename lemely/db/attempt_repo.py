@@ -54,8 +54,11 @@ column).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+
+from sqlalchemy import select
 
 from lemely.core.schemas import REVIEW_CONFIDENCE_THRESHOLD
 from lemely.core.topics import classify, is_writable
@@ -101,6 +104,31 @@ _CONFIDENCE_BAND_WEAKNESS_ORDER: dict[DBConfidenceBand, int] = {
     DBConfidenceBand.medium: 1,
     DBConfidenceBand.high: 2,
 }
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionResultRow:
+    """One persisted :class:`QuestionResult`, read back for the student result page (D3a).
+
+    ``student_answer`` is carried verbatim (no empty-string normalisation) —
+    that is a DTO-layer concern (:func:`~lemely.web.schemas.question_to_dto`),
+    not this repository's. ``teacher_awarded_marks`` is the raw override
+    column, not the resolved :attr:`QuestionResult.effective_marks`, for the
+    same reason ``awarded_marks`` here is always the AI's own mark (D3b/Task 11
+    reads the override separately).
+    """
+
+    question_id: str
+    awarded_marks: int
+    maximum_marks: int
+    confidence_score: float
+    marker_source: str
+    topic: str | None
+    feedback: str | None
+    review_reason: str | None
+    student_answer: str | None
+    matched_point_ids: list[str]
+    teacher_awarded_marks: int | None
 
 
 class AttemptRepository:
@@ -197,6 +225,46 @@ class AttemptRepository:
             upload_id=None,
             recorded_at=recorded_at,
         )
+
+    def question_results_for_record(
+        self, *, user_id: str, record_index: int
+    ) -> list[QuestionResultRow]:
+        """Return the question-result rows for the history record at ``record_index``.
+
+        Orders attempts with the *exact* query
+        :meth:`~lemely.db.history_repo.DbHistoryStore.load` uses (same
+        ``user_id`` filter, same ``recorded_at``/``created_at``/``id``
+        ordering), so ``record_index`` addresses the same attempt
+        ``GET /student/result/{paper_id}`` does — index semantics can never
+        drift between the two reads.
+
+        Returns ``[]``, never an error, when the addressed attempt has no
+        question-result rows (a seeded legacy history record written through
+        :class:`~lemely.db.history_repo.DbHistoryStore` directly, D3a
+        Behaviour 1).
+
+        Raises:
+            ValueError: ``user_id`` is not a valid UUID string.
+            IndexError: ``record_index`` is out of range for the student's
+                attempt history.
+        """
+        owner = parse_user_id(user_id)
+        attempt_ids_stmt = (
+            select(Attempt.id)
+            .where(Attempt.user_id == owner)
+            .order_by(Attempt.recorded_at, Attempt.created_at, Attempt.id)
+        )
+        with self._sm() as session:
+            attempt_ids = session.scalars(attempt_ids_stmt).all()
+            if record_index < 0 or record_index >= len(attempt_ids):
+                raise IndexError(f"No attempt at index {record_index} for user {user_id}")
+            rows_stmt = (
+                select(QuestionResult)
+                .where(QuestionResult.attempt_id == attempt_ids[record_index])
+                .order_by(QuestionResult.created_at, QuestionResult.id)
+            )
+            results = session.scalars(rows_stmt).all()
+            return [_to_question_result_row(qr) for qr in results]
 
     def _persist(
         self,
@@ -380,6 +448,23 @@ def _to_question_result(cq: CorrectedQuestion) -> QuestionResult:
     )
 
 
+def _to_question_result_row(qr: QuestionResult) -> QuestionResultRow:
+    """Map one persisted :class:`QuestionResult` row onto a :class:`QuestionResultRow`."""
+    return QuestionResultRow(
+        question_id=qr.question_id,
+        awarded_marks=qr.awarded_marks,
+        maximum_marks=qr.maximum_marks,
+        confidence_score=qr.confidence_score,
+        marker_source=qr.marker_source.value,
+        topic=qr.topic,
+        feedback=qr.feedback,
+        review_reason=qr.review_reason,
+        student_answer=qr.student_answer,
+        matched_point_ids=list(qr.matched_point_ids),
+        teacher_awarded_marks=qr.teacher_awarded_marks,
+    )
+
+
 def _parse_recorded_at(value: str | None) -> datetime:
     if value is None:
         return datetime.now(UTC)
@@ -513,4 +598,9 @@ def _classification_text(question: Question) -> str:
     return "\n".join(p for p in parts if p)
 
 
-__all__ = ["REVIEW_CONFIDENCE_THRESHOLD", "AttemptRepository", "fill_correction_topics"]
+__all__ = [
+    "REVIEW_CONFIDENCE_THRESHOLD",
+    "AttemptRepository",
+    "QuestionResultRow",
+    "fill_correction_topics",
+]

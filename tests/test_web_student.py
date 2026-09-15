@@ -822,6 +822,134 @@ def test_result_negative_index_is_404(client: TestClient) -> None:
     assert client.get("/api/student/result/-99").status_code == 404
 
 
+def test_result_carries_question_rows_with_transcript(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """History view of a paper now shows its question rows (D3a, Behaviour 1/2).
+
+    Postgres-backed (unlike ``client``'s JSON ``HistoryStore``): the new
+    ``questions`` field is read through ``AttemptRepository``, which only
+    resolves against real ``attempts``/``question_results`` rows.
+    """
+    from lemely.core.schemas import (
+        AccuracyReport,
+        ConfidenceBand,
+        CorrectedQuestion,
+        CorrectionResult,
+        GradePrediction,
+        WeaknessReport,
+    )
+    from lemely.db.attempt_repo import AttemptRepository
+    from lemely.db.history_repo import DbHistoryStore
+    from lemely.web.deps import get_attempt_repo
+
+    student_id = _seed_pg_user(pg_sessionmaker, Role.student)
+    correction = CorrectionResult(
+        metadata=ExamMetadata(
+            subject_code="0625",
+            paper_number=1,
+            paper_variant=2,
+            session_month="May/June",
+            session_year=2020,
+        ),
+        questions=[
+            CorrectedQuestion(
+                question_id="1",
+                awarded_marks=1,
+                maximum_marks=1,
+                confidence=ConfidenceBand.HIGH,
+                confidence_score=0.95,
+                needs_teacher_review=False,
+                student_answer="9.81 m/s^2",
+                marker_source="deterministic",
+            ),
+            CorrectedQuestion(
+                question_id="2",
+                awarded_marks=0,
+                maximum_marks=1,
+                confidence=ConfidenceBand.LOW,
+                confidence_score=0.2,
+                needs_teacher_review=True,
+                student_answer="",
+                marker_source="ai",
+            ),
+        ],
+    )
+    prediction = GradePrediction(
+        awarded_marks=1,
+        maximum_marks=2,
+        percentage=50.0,
+        grade="C",
+        confidence=ConfidenceBand.MEDIUM,
+        needs_teacher_review=False,
+        boundary_source="subject_default",
+    )
+    report = AccuracyReport(
+        correction=correction,
+        weaknesses=WeaknessReport(weak_areas=[]),
+        grade_prediction=prediction,
+    )
+    AttemptRepository(pg_sessionmaker).persist_correction(user_id=str(student_id), report=report)
+
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: DbHistoryStore(pg_sessionmaker)
+    app.dependency_overrides[get_attempt_repo] = lambda: AttemptRepository(pg_sessionmaker)
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=str(student_id), role="student"
+    )
+    body = TestClient(app).get("/api/student/result/0").json()
+
+    questions = {q["questionId"]: q for q in body["questions"]}
+    assert questions["1"]["transcript"] == "9.81 m/s^2"
+    assert questions["1"]["awardedMarks"] == 1
+    assert questions["1"]["markerSource"] == "deterministic"
+    # Empty student_answer normalises to None, not "".
+    assert questions["2"]["transcript"] is None
+    app.dependency_overrides.clear()
+
+
+def test_result_questions_empty_for_history_only_record(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A genuinely question-less (seeded legacy) history record: ``questions`` is []."""
+    from lemely.db.attempt_repo import AttemptRepository
+    from lemely.db.history_repo import DbHistoryStore
+    from lemely.web.deps import get_attempt_repo
+
+    student_id = _seed_pg_user(pg_sessionmaker, Role.student)
+    history = DbHistoryStore(pg_sessionmaker)
+    history.append(
+        str(student_id),
+        PaperRecord(
+            student_id=str(student_id),
+            metadata=ExamMetadata(
+                subject_code="0625",
+                paper_number=2,
+                paper_variant=1,
+                session_month="Oct/Nov",
+                session_year=2021,
+            ),
+            awarded_marks=40,
+            maximum_marks=50,
+            percentage=80.0,
+            grade="A",
+            weak_areas=[],
+            recorded_at="2026-01-01T00:00:00+00:00",
+        ),
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: history
+    app.dependency_overrides[get_attempt_repo] = lambda: AttemptRepository(pg_sessionmaker)
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=str(student_id), role="student"
+    )
+    body = TestClient(app).get("/api/student/result/0").json()
+
+    assert body["questions"] == []
+    app.dependency_overrides.clear()
+
+
 # ── Correct a paper (SSE) ─────────────────────────────────────────────────────
 #
 # D7.5 gates this one route on a verified email (``lemely.web.deps.require_verified_email``,

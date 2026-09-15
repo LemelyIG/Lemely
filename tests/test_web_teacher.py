@@ -1472,6 +1472,9 @@ def test_get_paper_detail(
     assert body["needsReview"] is True
     assert body["questions"][0]["questionId"] == "5b"
     assert body["questions"][0]["markerSource"] == "ai"
+    # D3a: teacher review keeps rendering the same DTO; transcript rides along
+    # (None here — this report's questions carry no student_answer).
+    assert body["questions"][0]["transcript"] is None
     assert body["weakAreas"][0]["topic"] == "Moments"
     # Pipeline is five data-backed steps derived from question counts.
     labels = [s["label"] for s in body["pipeline"]]

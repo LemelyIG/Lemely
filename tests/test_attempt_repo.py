@@ -406,6 +406,112 @@ def test_coexists_with_db_history_store(
 
 
 # ---------------------------------------------------------------------------
+# question_results_for_record (D3a)
+# ---------------------------------------------------------------------------
+
+
+def test_question_results_for_record_maps_fields(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    user_id = _seed_user(pg_sessionmaker)
+    AttemptRepository(pg_sessionmaker).persist_correction(user_id=user_id, report=_report())
+
+    rows = AttemptRepository(pg_sessionmaker).question_results_for_record(
+        user_id=user_id, record_index=0
+    )
+
+    assert len(rows) == 2
+    first, second = sorted(rows, key=lambda r: r.question_id)
+    assert first.question_id == "1"
+    assert first.awarded_marks == 1
+    assert first.maximum_marks == 1
+    assert first.confidence_score == 1.0
+    assert first.marker_source == "deterministic"
+    assert first.topic == "Waves"
+    assert first.student_answer == "A"
+    assert first.matched_point_ids == ["p1"]
+    assert first.review_reason is None
+    assert first.teacher_awarded_marks is None
+
+    assert second.question_id == "2"
+    assert second.awarded_marks == 0
+    assert second.maximum_marks == 2
+    assert second.marker_source == "ai"
+    assert second.topic == "Forces"
+    assert second.feedback == "No working shown."
+    assert second.review_reason == "missing answer"
+    # Persisted verbatim; the empty->None normalisation is a DTO-layer concern.
+    assert second.student_answer == ""
+
+
+def test_question_results_for_record_index_matches_history_load_order(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    user_id = _seed_user(pg_sessionmaker)
+    repo = AttemptRepository(pg_sessionmaker)
+    repo.persist_correction(
+        user_id=user_id, report=_report(), recorded_at="2020-01-01T00:00:00+00:00"
+    )
+    second_report = _report()
+    second_report.correction.questions[0].question_id = "99"
+    repo.persist_correction(
+        user_id=user_id, report=second_report, recorded_at="2021-01-01T00:00:00+00:00"
+    )
+
+    history = DbHistoryStore(pg_sessionmaker)
+    assert len(history.load(user_id).records) == 2
+
+    first_rows = repo.question_results_for_record(user_id=user_id, record_index=0)
+    second_rows = repo.question_results_for_record(user_id=user_id, record_index=1)
+    assert {r.question_id for r in first_rows} == {"1", "2"}
+    assert {r.question_id for r in second_rows} == {"99", "2"}
+
+
+def test_question_results_for_record_empty_for_history_only_record(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    user_id = _seed_user(pg_sessionmaker)
+    history = DbHistoryStore(pg_sessionmaker)
+    history.append(
+        user_id,
+        PaperRecord(
+            student_id=user_id,
+            metadata=ExamMetadata(
+                subject_code="0625",
+                paper_number=2,
+                paper_variant=1,
+                session_month="Oct/Nov",
+                session_year=2021,
+            ),
+            awarded_marks=40,
+            maximum_marks=50,
+            percentage=80.0,
+            grade="A",
+            weak_areas=[],
+            recorded_at="2026-01-01T00:00:00+00:00",
+        ),
+    )
+
+    rows = AttemptRepository(pg_sessionmaker).question_results_for_record(
+        user_id=user_id, record_index=0
+    )
+
+    assert rows == []
+
+
+def test_question_results_for_record_out_of_range_raises(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    user_id = _seed_user(pg_sessionmaker)
+    AttemptRepository(pg_sessionmaker).persist_correction(user_id=user_id, report=_report())
+
+    with pytest.raises(IndexError):
+        AttemptRepository(pg_sessionmaker).question_results_for_record(
+            user_id=user_id, record_index=1
+        )
+
+
+# ---------------------------------------------------------------------------
 # fill_correction_topics (P4.4, D4.4 §6)
 # ---------------------------------------------------------------------------
 
