@@ -61,10 +61,15 @@ def get_student_quests(
 ) -> QuestListDTO | QuestHistoryDTO:
     """Today's three quests, generated on first read; ``?days=N`` for the last ``N`` days.
 
-    Today's set always exists after this call (lazy generation); earlier
-    days in a ``?days=`` window are read only — a day nobody read while it
-    was "today" reports an empty ``quests`` list, never a backfilled one
-    (D1c behaviour 4).
+    Today's set always exists after this call (lazy generation), and only
+    today can ever be completed or rewarded by this call. Every earlier day
+    in a ``?days=`` window is read-only: if quests already exist for it,
+    their progress is still freshly derived from ``xp_events`` for display,
+    but reaching target on a past day never marks it complete or awards XP
+    — only a live read of a day *while* it is still today can do that
+    (``QuestService._ensure_and_derive``'s ``complete_if_reached`` gate). A
+    day nobody read while it was "today" reports an empty ``quests`` list,
+    never a backfilled one (D1c behaviour 4).
     """
     if days is None:
         return QuestListDTO(quests=[_quest_to_dto(q) for q in service.today(auth.user_id)])

@@ -27,10 +27,11 @@ instead of a single list.
 inside its own savepoint, and a violation of exactly that constraint means
 "today's set already exists" and is swallowed.
 
-**The reward goes through :func:`~lemely.web.xp_awards.award_xp_safely`**,
-the single web-layer wrapper every other XP-awarding seam in this codebase
-already uses (P5.2 chunk B) — a genuine award failure (a DB hiccup) must
-never turn an otherwise-successful read of the quests screen into an error,
+**The reward goes through :func:`~lemely.db.xp_awards.award_xp_safely`**,
+the single wrapper every other XP-awarding seam in this codebase already
+uses (P5.2 chunk B; re-exported from :mod:`lemely.web.xp_awards` for the
+four router call sites) — a genuine award failure (a DB hiccup) must never
+turn an otherwise-successful read of the quests screen into an error,
 exactly the reasoning that helper's own docstring gives for the four
 original seams. ``completed_at`` is stamped the moment progress first
 reaches target regardless of whether the underlying award actually
@@ -38,7 +39,7 @@ succeeded — completion is a fact about the student's real activity, not
 about whether the reward happened to post — but ``reward_event_id`` is only
 ever set when it did, so a caller can tell the two apart. Either way, this
 is the *only* attempt: once ``completed_at`` is set, a later read never
-calls :func:`~lemely.web.xp_awards.award_xp_safely` again for that quest.
+calls :func:`~lemely.db.xp_awards.award_xp_safely` again for that quest.
 """
 
 from __future__ import annotations
@@ -48,12 +49,14 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import structlog
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.quests import QUEST_DEFINITIONS, QUEST_XP, derive_progress, is_complete
 from lemely.db.models.engagement import Quest, QuestProgress, XpEvent
 from lemely.db.models.enums import QuestKind, XpSource
+from lemely.db.xp_awards import award_xp_safely
 from lemely.db.xp_repo import DEFAULT_ZONE, civil_date_in_zone
 
 if TYPE_CHECKING:
@@ -74,6 +77,8 @@ _DEDUPE_CONSTRAINT_NAME = "uq_quests_user_date_kind"
 #: ``kind`` string, resolved once at import time rather than re-parsed on
 #: every quest created.
 _KIND_BY_VALUE: dict[str, QuestKind] = {member.value: member for member in QuestKind}
+
+log = structlog.get_logger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -169,7 +174,9 @@ class QuestService:
         user_uuid = _as_uuid(user_id)
         moment = now if now is not None else self._now()
         quest_date = civil_date_in_zone(moment, zone=self._zone_for(user_uuid))
-        return self._ensure_and_derive(user_uuid, quest_date, moment, create_if_missing=True)
+        return self._ensure_and_derive(
+            user_uuid, quest_date, moment, create_if_missing=True, complete_if_reached=True
+        )
 
     def history(
         self, user_id: uuid.UUID | str, *, days: int, now: datetime | None = None
@@ -187,8 +194,13 @@ class QuestService:
         views: list[QuestDayView] = []
         for offset in range(days):
             day = today_date - timedelta(days=offset)
+            is_today = day == today_date
             quests = self._ensure_and_derive(
-                user_uuid, day, moment, create_if_missing=(day == today_date)
+                user_uuid,
+                day,
+                moment,
+                create_if_missing=is_today,
+                complete_if_reached=is_today,
             )
             views.append(QuestDayView(quest_date=day, quests=quests))
         return views
@@ -200,6 +212,7 @@ class QuestService:
         moment: datetime,
         *,
         create_if_missing: bool,
+        complete_if_reached: bool,
     ) -> list[QuestView]:
         with self._sessionmaker() as session, session.begin():
             rows = list(
@@ -221,7 +234,7 @@ class QuestService:
             for definition, state in zip(QUEST_DEFINITIONS, states, strict=True):
                 row = rows_by_kind[definition.kind]
                 progress_row = progress_by_quest[row.id]
-                if progress_row.completed_at is None and is_complete(state):
+                if complete_if_reached and progress_row.completed_at is None and is_complete(state):
                     self._complete(session, user_uuid, row, progress_row, moment)
                 views.append(
                     QuestView(
@@ -317,17 +330,16 @@ class QuestService:
         real activity, not whether the reward happened to post — and why
         this is the only attempt ever made for this quest.
 
-        Imports :func:`~lemely.web.xp_awards.award_xp_safely` locally rather
-        than at module scope: ``lemely.web`` eagerly imports
-        :func:`~lemely.web.app.create_app`, which imports
-        :mod:`lemely.web.deps`, which imports this module to wire
-        :func:`~lemely.web.deps.get_quest_service` — a module-level import
-        here would be a circular import. By the time this method actually
-        runs (inside a request), every one of those modules has already
-        finished importing.
+        ``reward_event_id`` is only ever *set*, never cleared, here: a
+        refused reward (capped, duplicate, or a swallowed award failure)
+        leaves it at whatever it already was rather than writing ``None``.
+        This matters under concurrency — two overlapping calls can both read
+        this ``QuestProgress`` row before either commits, race
+        :func:`award_xp_safely` (only one wins the dedupe), and then race
+        each other's outer-transaction commit; unconditionally writing
+        ``None`` on the losing call could commit *after* the winning call's
+        correct ``reward_event_id`` and null it out.
         """
-        from lemely.web.xp_awards import award_xp_safely
-
         result = award_xp_safely(
             self._xp_service,
             user_id=user_uuid,
@@ -337,9 +349,15 @@ class QuestService:
             seam="quest_completed",
         )
         progress_row.completed_at = moment
-        progress_row.reward_event_id = (
-            result.event_id if result is not None and result.awarded else None
-        )
+        if result is not None and result.awarded:
+            progress_row.reward_event_id = result.event_id
+        else:
+            log.warning(
+                "quest_reward_not_awarded",
+                quest_id=str(quest_row.id),
+                user_id=str(user_uuid),
+                reason=(result.reason.value if result is not None and result.reason else None),
+            )
 
 
 __all__ = ["QuestDayView", "QuestService", "QuestView"]

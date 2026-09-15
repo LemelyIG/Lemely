@@ -99,8 +99,12 @@ XP_AMOUNTS: dict[XpSource, int] = {
 #: awards a fixed amount per event, so an event-count cap and an
 #: XP-ceiling cap are the same rule; the table below is the one D5.1 states
 #: caps against. ``quest_completed`` is capped at 3 — the exact number of
-#: quests a day ever offers (D1c behaviour 1) — so this cap can never bind
-#: before ``QuestService`` itself already stopped awarding a fourth.
+#: quests a day ever offers (D1c behaviour 1). Only a live read of *today*
+#: can ever attempt a quest-completion award — ``QuestService``'s
+#: ``complete_if_reached`` gate excludes every earlier day in a
+#: ``history()``/``?days=`` window — so at most 3 awards can ever be
+#: attempted by a single request, and this cap can never bind before
+#: ``QuestService`` itself already stops.
 DAILY_SOURCE_CAPS: dict[XpSource, int] = {
     XpSource.flashcard_reviewed: 60,
     XpSource.quiz_completed: 3,

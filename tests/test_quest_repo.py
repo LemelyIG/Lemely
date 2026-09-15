@@ -182,6 +182,61 @@ def test_history_does_not_backfill_a_day_that_was_never_read(
     assert days[2].quests == []  # the day before: same
 
 
+def test_history_does_not_complete_or_award_a_past_day(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A past day's quest condition being met must never be completed/awarded by `history()`.
+
+    Regression for the phase-d-task3-review HIGH finding: `history()` used to
+    reach the same completion branch as a live `today()` read for every day
+    in its window, silently completing and awarding a stale, unrelated
+    quest the moment a student opened a `?days=` view on a later day.
+    """
+    with migrated_sessionmaker.begin() as session:
+        student_id = _make_student(session)
+
+    xp_service = XpService(migrated_sessionmaker, now=lambda: _NOON_UTC)
+    quest_service = QuestService(migrated_sessionmaker, xp_service, now=lambda: _NOON_UTC)
+
+    day_one = datetime(2026, 1, 20, 12, 0, 0, tzinfo=UTC)
+    day_two = datetime(2026, 1, 21, 12, 0, 0, tzinfo=UTC)
+
+    # Day one: generate the set, then satisfy mark_paper's condition, but
+    # never read the quests again while day one is still "today" — so it's
+    # never completed live.
+    day_one_quests = quest_service.today(student_id, now=day_one)
+    mark_paper_id = next(q.id for q in day_one_quests if q.kind.value == "mark_paper")
+    day_one_xp_service = XpService(migrated_sessionmaker, now=lambda: day_one)
+    award_result = day_one_xp_service.award(
+        student_id, XpSource.paper_corrected, dedupe_key="paper-1"
+    )
+    assert award_result.awarded
+
+    # Day two: a passive `?days=2` read (e.g. Profile) covers day one in its
+    # window.
+    days = quest_service.history(student_id, days=2, now=day_two)
+    day_one_view = next(d for d in days if d.quest_date == day_one.date())
+    mark_paper_view = next(q for q in day_one_view.quests if q.kind.value == "mark_paper")
+
+    assert mark_paper_view.progress == 1, "progress derivation from xp_events is unaffected"
+    assert mark_paper_view.completed_at is None, "a history() read must never complete a past day"
+
+    with migrated_sessionmaker() as session:
+        reward_events = session.scalars(
+            select(XpEvent).where(
+                XpEvent.user_id == student_id, XpEvent.source == XpSource.quest_completed
+            )
+        ).all()
+        assert reward_events == [], "a history() read must never award XP for a past day"
+
+        from lemely.db.models.engagement import QuestProgress
+
+        progress_row = session.get(QuestProgress, mark_paper_id)
+        assert progress_row is not None
+        assert progress_row.completed_at is None
+        assert progress_row.reward_event_id is None
+
+
 def test_history_reports_todays_set_first(migrated_sessionmaker: sessionmaker[Session]) -> None:
     with migrated_sessionmaker.begin() as session:
         student_id = _make_student(session)
