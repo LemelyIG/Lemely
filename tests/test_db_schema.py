@@ -62,6 +62,7 @@ EXPECTED_TABLES = {
     "notification_preferences",
     "xp_events",
     "streaks",
+    "mastery_events",
     "question_bank",
     "quizzes",
     "quiz_questions",

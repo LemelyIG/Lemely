@@ -200,6 +200,20 @@ class XpSource(enum.Enum):
     study_session_completed = "study_session_completed"
 
 
+class MasteryKind(enum.Enum):
+    """Which of the three honest achievement triggers earned a ``mastery_events`` row (D1).
+
+    Exactly three — see ``lemely.core.achievements`` for the rule that
+    detects each one. There is no ``POST`` route for this table: nothing
+    ever awards XP for an achievement, so this enum names only the three
+    real, data-backed facts a student's history can support.
+    """
+
+    subject_mastery = "subject_mastery"
+    weekly_top3 = "weekly_top3"
+    comeback = "comeback"
+
+
 class FriendshipStatus(enum.Enum):
     """Lifecycle state of a :class:`~lemely.db.models.users.Friendship` row (P5.4, D5.1).
 
@@ -387,6 +401,7 @@ __all__ = [
     "FriendshipStatus",
     "InviteRole",
     "MarkerSource",
+    "MasteryKind",
     "MembershipRole",
     "NotificationType",
     "PaperTier",

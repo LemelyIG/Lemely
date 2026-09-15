@@ -17,7 +17,7 @@ from lemely.db.models.auth_cooldowns import AuthCooldown
 from lemely.db.models.auth_tokens import AuthToken
 from lemely.db.models.billing import PlanTier, Subscription
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
-from lemely.db.models.engagement import Streak, XpEvent
+from lemely.db.models.engagement import MasteryEvent, Streak, XpEvent
 from lemely.db.models.enums import (
     SESSION_MONTH_LABELS,
     AttemptOrigin,
@@ -29,6 +29,7 @@ from lemely.db.models.enums import (
     FriendshipStatus,
     InviteRole,
     MarkerSource,
+    MasteryKind,
     MembershipRole,
     NotificationType,
     PaperTier,
@@ -167,6 +168,8 @@ __all__ = [
     "InviteRole",
     "MarkScheme",
     "MarkerSource",
+    "MasteryEvent",
+    "MasteryKind",
     "MembershipRole",
     "Notification",
     "NotificationPreference",
