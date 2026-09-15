@@ -2336,6 +2336,15 @@ def test_group_mean_trend_foot_negative_delta_is_err_tone() -> None:
     assert tone == "err"
 
 
+def test_group_mean_trend_foot_zero_delta_is_no_change_t2_tone() -> None:
+    """A flat (or rounds-to-zero) trend must never read as an improvement."""
+    now = datetime.now(UTC)
+    histories = [_history(65.0, days_ago=5), _history(65.4, days_ago=45)]
+    foot, tone = teacher._group_mean_trend_foot(histories, now=now)
+    assert foot == "No change vs previous 30 days"
+    assert tone == "t2"
+
+
 def test_group_mean_trend_foot_no_prior_window_data() -> None:
     now = datetime.now(UTC)
     histories = [_history(80.0, days_ago=5)]

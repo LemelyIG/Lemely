@@ -643,6 +643,8 @@ def _group_mean_trend_foot(
     delta = round(current_mean - prior_mean)
     if delta < 0:
         return f"{delta} pts vs previous 30 days", "err"
+    if delta == 0:
+        return "No change vs previous 30 days", "t2"
     return f"+{delta} pts vs previous 30 days", "ok"
 
 

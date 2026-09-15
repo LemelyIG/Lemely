@@ -280,6 +280,41 @@ def test_near_boundary_empty_for_a_class_with_no_qualifying_students(
     assert body["nearBoundary"] == []
 
 
+def test_near_boundary_checks_any_subject_when_the_class_has_no_subject_code(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """A class not scoped to one subject still finds a near-boundary student
+    off their latest grade-bearing paper, in whatever subject that paper is.
+    """
+    teacher = _seed_user(pg_sessionmaker, Role.teacher)
+    student = _seed_user(pg_sessionmaker, Role.student, display_name="Close")
+    cls = class_service.create_class(teacher, "Mixed set")
+    assert cls.join_code is not None
+    class_service.join_by_code(student, cls.join_code)
+    # 44/80 = 55.0% is exactly 3 marks short of the 47/80 B threshold.
+    history_store.append(
+        str(student), _paper(student, percentage=55.0, grade="C", awarded=44, maximum=80)
+    )
+
+    _auth_as(client, teacher, Role.teacher)
+    body = client.get(f"/api/classes/{cls.class_id}").json()
+
+    assert body["nearBoundary"] == [
+        {
+            "studentId": str(student),
+            "displayName": "Close",
+            "grade": "C",
+            "nextGrade": "B",
+            "marksNeeded": 3,
+            "subjectCode": "0625",
+            "paperId": "0625/22",
+        }
+    ]
+
+
 # ---------------------------------------------------------------------------
 # GET /api/classes/{class_id}/subject-forecast (D2c).
 # ---------------------------------------------------------------------------
