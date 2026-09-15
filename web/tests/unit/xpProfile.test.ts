@@ -27,6 +27,7 @@ function profile(overrides: Partial<XpProfile> = {}): XpProfile {
       longest: 9,
       lastActiveOn: "2026-08-10",
       freezesAvailable: 1,
+      isFrozenToday: false,
     },
     week: {
       start: "2026-08-10",

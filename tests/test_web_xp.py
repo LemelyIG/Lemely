@@ -29,7 +29,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.base import Base
-from lemely.db.models.engagement import XpEvent
+from lemely.db.models.engagement import Streak, XpEvent
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.users import User
 from lemely.db.xp_repo import XpService, week_bounds
@@ -221,6 +221,7 @@ class TestBrandNewStudent:
             "longest": 0,
             "lastActiveOn": None,
             "freezesAvailable": 0,
+            "isFrozenToday": False,
         }
         assert body["week"]["total"] == 0
         assert body["calendar"] == []
@@ -437,3 +438,139 @@ class TestNoMarkOnTheWire:
         rendered = response.text.lower()
         for forbidden in ("mark", "percent", "grade", "accuracy", "score", "confidence"):
             assert forbidden not in rendered, f"{forbidden!r} reached the S-31 wire"
+
+
+# ---------------------------------------------------------------------------
+# `isFrozenToday` (D1a) — true only when yesterday was bridged by a freeze,
+# never merely because a freeze is held (`freezesAvailable > 0` is a
+# different fact — xp-streak.tsx says why).
+# ---------------------------------------------------------------------------
+
+_YESTERDAY = _TODAY - timedelta(days=1)
+_TWO_DAYS_AGO = _TODAY - timedelta(days=2)
+
+
+def _seed_streak(
+    sm: sessionmaker[Session],
+    user_id: uuid.UUID,
+    *,
+    current_length: int,
+    longest_length: int,
+    last_active_on: date | None,
+    freezes_available: int,
+) -> None:
+    with sm.begin() as session:
+        session.add(
+            Streak(
+                user_id=user_id,
+                current_length=current_length,
+                longest_length=longest_length,
+                last_active_on=last_active_on,
+                freezes_available=freezes_available,
+            )
+        )
+
+
+class TestIsFrozenToday:
+    def test_active_yesterday_is_not_frozen_today(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session], xp_service: XpService
+    ) -> None:
+        """Yesterday's `xp_events` row proves the day was earned, not frozen."""
+        _use_service(client, xp_service)
+        user_id = _seed_user(pg_sessionmaker)
+        _seed_streak(
+            pg_sessionmaker,
+            user_id,
+            current_length=5,
+            longest_length=5,
+            last_active_on=_YESTERDAY,
+            freezes_available=1,
+        )
+        _award(pg_sessionmaker, user_id, 1, awarded_on=_YESTERDAY)
+        _auth_as(client, user_id, Role.student)
+
+        response = client.get("/api/student/xp")
+
+        assert response.status_code == 200
+        assert response.json()["streak"]["isFrozenToday"] is False
+
+    def test_freeze_bridged_yesterday_is_frozen_today(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session], xp_service: XpService
+    ) -> None:
+        """`last_active_on` two days ago, one freeze held, no event yesterday.
+
+        `_resolve_gap` spends the freeze and advances `last_active_on` to
+        yesterday — the ambiguous case `isFrozenToday` exists to disambiguate
+        from the "genuinely active yesterday" case above.
+        """
+        _use_service(client, xp_service)
+        user_id = _seed_user(pg_sessionmaker)
+        _seed_streak(
+            pg_sessionmaker,
+            user_id,
+            current_length=5,
+            longest_length=5,
+            last_active_on=_TWO_DAYS_AGO,
+            freezes_available=1,
+        )
+        _auth_as(client, user_id, Role.student)
+
+        response = client.get("/api/student/xp")
+
+        assert response.status_code == 200
+        body = response.json()["streak"]
+        assert body["isFrozenToday"] is True
+        assert body["current"] == 5  # preserved, not incremented, by the freeze
+        assert body["freezesAvailable"] == 0  # the freeze was spent
+        assert body["lastActiveOn"] == _YESTERDAY.isoformat()
+
+    def test_broken_streak_is_not_frozen_today(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session], xp_service: XpService
+    ) -> None:
+        """A gap too long for the held freezes to cover resets to zero, not frozen."""
+        _use_service(client, xp_service)
+        user_id = _seed_user(pg_sessionmaker)
+        _seed_streak(
+            pg_sessionmaker,
+            user_id,
+            current_length=3,
+            longest_length=5,
+            last_active_on=date(2026, 7, 1),
+            freezes_available=0,
+        )
+        _auth_as(client, user_id, Role.student)
+
+        response = client.get("/api/student/xp")
+
+        assert response.status_code == 200
+        body = response.json()["streak"]
+        assert body["isFrozenToday"] is False
+        assert body["current"] == 0
+
+    def test_it_is_never_derived_from_freezes_available_alone(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session], xp_service: XpService
+    ) -> None:
+        """Holding freezes is not the same fact as having spent one today.
+
+        A student active yesterday, holding an unspent freeze, must not read
+        as frozen today just because `freezesAvailable > 0`.
+        """
+        _use_service(client, xp_service)
+        user_id = _seed_user(pg_sessionmaker)
+        _seed_streak(
+            pg_sessionmaker,
+            user_id,
+            current_length=8,
+            longest_length=8,
+            last_active_on=_YESTERDAY,
+            freezes_available=1,
+        )
+        _award(pg_sessionmaker, user_id, 1, awarded_on=_YESTERDAY)
+        _auth_as(client, user_id, Role.student)
+
+        response = client.get("/api/student/xp")
+
+        assert response.status_code == 200
+        body = response.json()["streak"]
+        assert body["freezesAvailable"] == 1
+        assert body["isFrozenToday"] is False

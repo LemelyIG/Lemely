@@ -76,7 +76,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
@@ -162,6 +162,12 @@ class LeaderboardRow:
     xp: int
     rank: int
     """Standard competition ranking (equal XP -> equal rank; ties skip the next rank)."""
+    previous_rank: int | None
+    """The student's standard-competition rank on this same scope's board for
+    the previous civil week (``week_bounds(today - 7 days)``), computed by the
+    same :func:`_ranked_subquery` over that window — never a stored or
+    denormalised column (D5.1 §6). ``None`` when the student had no XP event
+    last week, or was opted out."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +179,10 @@ class LeaderboardViewerRow:
     rank: int | None
     """``None`` when the viewer has no XP this week, or is opted out — never a
     fabricated last place (UI spec §1.4)."""
+    previous_rank: int | None
+    """Same contract as :attr:`LeaderboardRow.previous_rank` — the viewer's
+    rank on last week's board, or ``None`` when they had no XP last week or
+    were opted out."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,8 +446,41 @@ class LeaderboardService:
                 .order_by(ranked_sub.c.rank, ranked_sub.c.user_id)
                 .limit(top_n)
             ).all()
+
+            # `previousRank` (D1a): the same scope's board for the previous
+            # civil week, built with the same `_ranked_subquery` and the same
+            # `membership` — never a denormalised column (D5.1 §6). Two
+            # queries, mirroring the top-N/viewer pattern already used above:
+            # one batched lookup for the rows just resolved, one for the
+            # viewer.
+            prev_week_start, prev_week_end = week_bounds(today - timedelta(days=7))
+            prev_ranked = _ranked_subquery(
+                window_start=prev_week_start,
+                window_end=prev_week_end,
+                subject_code=subject_code,
+                membership=membership,
+            )
+            top_row_ids = [r.user_id for r in top_rows]
+            previous_ranks: dict[uuid.UUID, int] = {}
+            if top_row_ids:
+                prev_ranked_sub = prev_ranked.subquery("board_prev")
+                previous_ranks = {
+                    row.user_id: int(row.rank)
+                    for row in session.execute(
+                        select(prev_ranked_sub.c.user_id, prev_ranked_sub.c.rank).where(
+                            prev_ranked_sub.c.user_id.in_(top_row_ids)
+                        )
+                    ).all()
+                }
+
             rows = [
-                LeaderboardRow(user_id=r.user_id, xp=int(r.xp), rank=int(r.rank)) for r in top_rows
+                LeaderboardRow(
+                    user_id=r.user_id,
+                    xp=int(r.xp),
+                    rank=int(r.rank),
+                    previous_rank=previous_ranks.get(r.user_id),
+                )
+                for r in top_rows
             ]
 
             viewer_conditions = [
@@ -459,10 +502,20 @@ class LeaderboardService:
                 select(viewer_rank_sub.c.rank).where(viewer_rank_sub.c.user_id == viewer_uuid)
             )
 
+            viewer_prev_rank_sub = prev_ranked.subquery("board_viewer_prev")
+            viewer_previous_rank = session.scalar(
+                select(viewer_prev_rank_sub.c.rank).where(
+                    viewer_prev_rank_sub.c.user_id == viewer_uuid
+                )
+            )
+
             viewer_row = LeaderboardViewerRow(
                 user_id=viewer_uuid,
                 xp=int(viewer_xp),
                 rank=int(viewer_rank) if viewer_rank is not None else None,
+                previous_rank=(
+                    int(viewer_previous_rank) if viewer_previous_rank is not None else None
+                ),
             )
 
             return LeaderboardResult(

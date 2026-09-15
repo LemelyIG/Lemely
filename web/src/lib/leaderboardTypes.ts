@@ -44,6 +44,10 @@ export interface LeaderboardRow {
   rank: number
   /** `null` means no `streaks` row exists; `0` is a real broken streak. */
   streak: number | null
+  /** Standard-competition rank on this same scope's board for the previous
+   * civil week, or `null` when the student had no XP last week or was
+   * opted out. */
+  previousRank: number | null
 }
 
 export interface LeaderboardViewer {
@@ -54,6 +58,9 @@ export interface LeaderboardViewer {
    * fabricated last place. */
   rank: number | null
   streak: number | null
+  /** The viewer's rank on last week's board, or `null` when they had no XP
+   * last week or were opted out. */
+  previousRank: number | null
 }
 
 export interface Leaderboard {

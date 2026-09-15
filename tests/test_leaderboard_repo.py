@@ -458,6 +458,78 @@ class TestRanking:
 
 
 # ---------------------------------------------------------------------------
+# `previousRank` (D1a): last civil week's board, same scope, no denormalised
+# column — recomputed fresh from `_ranked_subquery` every call.
+# ---------------------------------------------------------------------------
+
+# `_NOON_UTC` (2026-08-05) falls in the week of 2026-08-03..09; the previous
+# civil week is 2026-07-27..08-02.
+_LAST_WEEK_DATE = date(2026, 7, 28)  # Tuesday of the previous week
+_TWO_WEEKS_AGO_DATE = date(2026, 7, 20)  # outside even last week's window
+
+
+class TestPreviousRank:
+    def test_previous_rank_reflects_last_weeks_order(
+        self, pg_sessionmaker: sessionmaker[Session], service: LeaderboardService
+    ) -> None:
+        a = _seed_student(pg_sessionmaker)
+        b = _seed_student(pg_sessionmaker)
+        # Last week: a scored higher than b. This week: the order flips.
+        _award(pg_sessionmaker, a, 100, _LAST_WEEK_DATE, dedupe_key="a-last-week")
+        _award(pg_sessionmaker, b, 10, _LAST_WEEK_DATE, dedupe_key="b-last-week")
+        _award(pg_sessionmaker, a, 10, date(2026, 8, 5), dedupe_key="a-this-week")
+        _award(pg_sessionmaker, b, 100, date(2026, 8, 5), dedupe_key="b-this-week")
+
+        viewer = _seed_student(pg_sessionmaker)
+        result = service.board(viewer, LeaderboardScope.global_)
+        by_id = {r.user_id: r for r in result.rows}
+        assert by_id[a].rank == 2
+        assert by_id[a].previous_rank == 1
+        assert by_id[b].rank == 1
+        assert by_id[b].previous_rank == 2
+
+    def test_previous_rank_is_none_for_a_student_with_no_last_week_events(
+        self, pg_sessionmaker: sessionmaker[Session], service: LeaderboardService
+    ) -> None:
+        no_history = _seed_student(pg_sessionmaker)
+        _award(pg_sessionmaker, no_history, 10, date(2026, 8, 5), dedupe_key="this-week-only")
+        # An event two weeks ago must not leak into "previous week" either.
+        _award(pg_sessionmaker, no_history, 10, _TWO_WEEKS_AGO_DATE, dedupe_key="two-weeks-ago")
+
+        viewer = _seed_student(pg_sessionmaker)
+        result = service.board(viewer, LeaderboardScope.global_)
+        by_id = {r.user_id: r for r in result.rows}
+        assert by_id[no_history].previous_rank is None
+
+    def test_viewer_previous_rank_reflects_last_weeks_board_even_when_unranked_this_week(
+        self, pg_sessionmaker: sessionmaker[Session], service: LeaderboardService
+    ) -> None:
+        viewer = _seed_student(pg_sessionmaker)
+        _award(pg_sessionmaker, viewer, 50, _LAST_WEEK_DATE, dedupe_key="viewer-last-week")
+        # No award this week: the viewer is unranked this week but still has a
+        # real previous_rank from last week's board.
+        other = _seed_student(pg_sessionmaker)
+        _award(pg_sessionmaker, other, 10, _LAST_WEEK_DATE, dedupe_key="other-last-week")
+        _award(pg_sessionmaker, other, 10, date(2026, 8, 5), dedupe_key="other-this-week")
+
+        result = service.board(viewer, LeaderboardScope.global_)
+        assert result.viewer is not None
+        assert result.viewer.rank is None
+        assert result.viewer.previous_rank == 1
+
+    def test_viewer_previous_rank_is_none_when_opted_out(
+        self, pg_sessionmaker: sessionmaker[Session], service: LeaderboardService
+    ) -> None:
+        viewer = _seed_student(pg_sessionmaker)
+        _award(pg_sessionmaker, viewer, 50, _LAST_WEEK_DATE, dedupe_key="viewer-last-week")
+        _opt_out(pg_sessionmaker, viewer, opted_out=True)
+
+        result = service.board(viewer, LeaderboardScope.global_)
+        assert result.viewer is not None
+        assert result.viewer.previous_rank is None
+
+
+# ---------------------------------------------------------------------------
 # Class scope access control
 # ---------------------------------------------------------------------------
 

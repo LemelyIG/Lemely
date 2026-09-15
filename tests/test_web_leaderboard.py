@@ -802,3 +802,58 @@ def test_the_streak_is_one_batched_query_not_one_per_row(
     assert len(calls) == 1
     assert calls[0] == 6  # five ranked rows plus the viewer, resolved in one go
     assert [row["streak"] for row in resp.json()["rows"]] == [1, 2, 3, 4, 5]
+
+
+# ---------------------------------------------------------------------------
+# `previousRank` (D1a) — last civil week's board, same scope.
+# ---------------------------------------------------------------------------
+
+# `_THIS_WEEK_DATE` (2026-08-05) falls in the week of 2026-08-03..09; the
+# previous civil week is 2026-07-27..08-02.
+_LAST_WEEK_DATE = date(2026, 7, 28)
+
+
+def test_previous_rank_appears_on_both_rows_and_viewer(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    leaderboard_service: LeaderboardService,
+    student_profile_service: StudentProfileService,
+) -> None:
+    _use_services(client, leaderboard_service, student_profile_service)
+    top = _seed_user(pg_sessionmaker, display_name="Top Student")
+    viewer = _seed_user(pg_sessionmaker, display_name="Viewer")
+    # Last week: viewer beat top. This week: top beats viewer.
+    _award(pg_sessionmaker, viewer, 100, awarded_on=_LAST_WEEK_DATE, dedupe_key="viewer-last")
+    _award(pg_sessionmaker, top, 10, awarded_on=_LAST_WEEK_DATE, dedupe_key="top-last")
+    _award(pg_sessionmaker, top, 100, dedupe_key="top-this")
+    _award(pg_sessionmaker, viewer, 10, dedupe_key="viewer-this")
+    _auth_as(client, viewer, Role.student)
+
+    resp = client.get("/api/student/leaderboard", params={"scope": "global"})
+
+    assert resp.status_code == 200
+    body = resp.json()
+    by_id = {row["userId"]: row for row in body["rows"]}
+    assert by_id[str(top)]["rank"] == 1
+    assert by_id[str(top)]["previousRank"] == 2
+    assert by_id[str(viewer)]["rank"] == 2
+    assert by_id[str(viewer)]["previousRank"] == 1
+    assert body["viewer"]["previousRank"] == 1
+
+
+def test_previous_rank_is_null_for_a_student_with_no_last_week_xp(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    leaderboard_service: LeaderboardService,
+    student_profile_service: StudentProfileService,
+) -> None:
+    top = _seed_user(pg_sessionmaker, display_name="Top Student")
+    viewer = _seed_user(pg_sessionmaker, display_name="Viewer")
+    _use_services(client, leaderboard_service, student_profile_service)
+    _award(pg_sessionmaker, top, 100)
+    _auth_as(client, viewer, Role.student)
+
+    resp = client.get("/api/student/leaderboard", params={"scope": "global"})
+
+    assert resp.status_code == 200
+    assert resp.json()["rows"][0]["previousRank"] is None

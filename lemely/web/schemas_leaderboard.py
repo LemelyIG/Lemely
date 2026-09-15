@@ -45,6 +45,12 @@ class LeaderboardRowDTO(ApiModel):
     absent rather than as ``0``. A student who broke their streak has a real
     ``0`` and the two are different facts (UI spec §1.4). Never "tidy" this
     into ``int = 0``."""
+    previousRank: int | None = None
+    """The student's standard-competition rank on the same scope's board for
+    the previous civil week (``week_bounds(today - 7 days)``), computed by
+    the same ``_ranked_subquery`` over ``xp_events`` for that window; ``None``
+    when the student had no XP event that week or was opted out. No new
+    table, no denormalised column (D5.1 §6)."""
 
 
 class LeaderboardViewerDTO(ApiModel):
@@ -65,6 +71,12 @@ class LeaderboardViewerDTO(ApiModel):
     """Same contract as :attr:`LeaderboardRowDTO.streak` — ``None`` is "no
     row", not "zero". Present on the viewer too so an opted-out student, who
     by design never appears in ``rows``, still sees their own streak."""
+    previousRank: int | None = None
+    """The student's standard-competition rank on the same scope's board for
+    the previous civil week (``week_bounds(today - 7 days)``), computed by
+    the same ``_ranked_subquery`` over ``xp_events`` for that window; ``None``
+    when the student had no XP event that week or was opted out. No new
+    table, no denormalised column (D5.1 §6)."""
 
 
 class LeaderboardDTO(ApiModel):

@@ -218,6 +218,16 @@ class StreakState:
     longest_length: int
     last_active_on: date | None
     freezes_available: int
+    frozen_today: bool
+    """``True`` exactly when, after :meth:`XpService._resolve_gap` has run for
+    today: ``current_length > 0``, ``last_active_on == yesterday``, **and**
+    the user has no ``xp_events`` row with ``awarded_on == yesterday`` (in
+    their own zone) — i.e. yesterday was bridged by a freeze, not by
+    activity, so today's streak count is alive because of the freeze. Never
+    derived from ``freezes_available > 0`` (``xp-streak.tsx`` says why: a
+    student can hold freezes without one having been spent). Once the student
+    earns XP today, ``last_active_on == today`` and this flips back to
+    ``False``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -521,7 +531,11 @@ class XpService:
             row = session.scalar(select(Streak).where(Streak.user_id == student_uuid))
             if row is None:
                 return StreakState(
-                    current_length=0, longest_length=0, last_active_on=None, freezes_available=0
+                    current_length=0,
+                    longest_length=0,
+                    last_active_on=None,
+                    freezes_available=0,
+                    frozen_today=False,
                 )
             self._resolve_gap(row, today)
             session.flush()
@@ -530,6 +544,7 @@ class XpService:
                 longest_length=row.longest_length,
                 last_active_on=row.last_active_on,
                 freezes_available=row.freezes_available,
+                frozen_today=self._is_frozen_today(session, row, today),
             )
 
     def profile(
@@ -607,11 +622,16 @@ class XpService:
             row.last_active_on = today
 
         session.flush()
+        # `last_active_on` is always `today` at this point (it was already
+        # `today`, or the branch above just set it) — never `yesterday` — so
+        # `frozen_today` is unconditionally `False` here without a query. See
+        # `StreakState.frozen_today`'s docstring.
         return StreakState(
             current_length=row.current_length,
             longest_length=row.longest_length,
             last_active_on=row.last_active_on,
             freezes_available=row.freezes_available,
+            frozen_today=False,
         )
 
     def _resolve_gap(self, row: Streak, today: date) -> None:
@@ -658,6 +678,27 @@ class XpService:
         else:
             row.current_length = 0
             row.freezes_available = 0
+
+    def _is_frozen_today(self, session: Session, row: Streak, today: date) -> bool:
+        """Whether ``row`` is alive today only because a freeze bridged yesterday.
+
+        Must run after :meth:`_resolve_gap` has settled ``row`` for ``today``.
+        ``last_active_on == yesterday`` alone is ambiguous — it is also true
+        of a student who was genuinely active yesterday and has not yet
+        earned XP today — so this additionally checks for the absence of an
+        ``xp_events`` row on that day. See :attr:`StreakState.frozen_today`.
+        """
+        if row.current_length <= 0:
+            return False
+        yesterday = today - timedelta(days=1)
+        if row.last_active_on != yesterday:
+            return False
+        has_event_yesterday = session.scalar(
+            select(XpEvent.id)
+            .where(XpEvent.user_id == row.user_id, XpEvent.awarded_on == yesterday)
+            .limit(1)
+        )
+        return has_event_yesterday is None
 
 
 def _is_dedupe_violation(exc: IntegrityError) -> bool:

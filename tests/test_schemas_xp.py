@@ -70,6 +70,7 @@ class TestFieldSetsAreExact:
             "longest",
             "lastActiveOn",
             "freezesAvailable",
+            "isFrozenToday",
         }
 
     def test_profile_is_exactly_xp_level_streak_week_and_calendar(self) -> None:

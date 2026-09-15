@@ -77,6 +77,12 @@ class StreakDTO(ApiModel):
     """``None`` for a student who has never earned XP. Never a fabricated
     "today" (UI spec §1.4)."""
     freezesAvailable: int
+    isFrozenToday: bool
+    """``True`` exactly when, after the streak's catch-up has run for today:
+    ``current > 0``, ``lastActiveOn`` is yesterday, and the student has no
+    ``xp_events`` row for yesterday — i.e. yesterday was bridged by a freeze,
+    not by activity. Never derived from ``freezesAvailable > 0``. Flips back
+    to ``False`` the moment the student earns XP today."""
 
 
 class XpProfileDTO(ApiModel):

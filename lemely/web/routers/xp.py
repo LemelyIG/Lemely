@@ -66,6 +66,7 @@ def _profile_to_dto(profile: XpProfile) -> XpProfileDTO:
             longest=profile.streak.longest_length,
             lastActiveOn=profile.streak.last_active_on,
             freezesAvailable=profile.streak.freezes_available,
+            isFrozenToday=profile.streak.frozen_today,
         ),
         week=XpWeekDTO(
             start=profile.week_start,

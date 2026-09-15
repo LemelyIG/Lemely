@@ -50,6 +50,9 @@ export interface Streak {
    * "today". */
   lastActiveOn: string | null
   freezesAvailable: number
+  /** True exactly when yesterday was bridged by a freeze, not by activity —
+   * never derived from `freezesAvailable > 0`. */
+  isFrozenToday: boolean
 }
 
 /** `GET /api/student/xp` — S-31's whole data dependency. */

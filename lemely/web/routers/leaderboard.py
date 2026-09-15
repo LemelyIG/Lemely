@@ -67,6 +67,7 @@ def _row_to_dto(
         # asserted (D5.14 §2). A real broken streak is a real `0` and arrives
         # here as one.
         streak=streaks.get(row.user_id),
+        previousRank=row.previous_rank,
     )
 
 
@@ -79,6 +80,7 @@ def _viewer_to_dto(
         xp=viewer.xp,
         rank=viewer.rank,
         streak=streaks.get(viewer.user_id),
+        previousRank=viewer.previous_rank,
     )
 
 
