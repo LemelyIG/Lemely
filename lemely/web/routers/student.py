@@ -595,12 +595,12 @@ def _result_header_fields(
     :func:`~lemely.web.services.boundaries.boundary_rail` — the same
     boundary-service seam :mod:`lemely.web.routers.parent` uses (D2).
     """
-    boundaries, _ = GradeBoundaryStore().resolve(metadata)
-    a_pct = boundaries.get("A")
-    a_marks = round((a_pct / 100.0) * maximum) if a_pct is not None else None
-    rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
     year = metadata.session_year
     rail = boundary_rail(metadata, maximum)
+    a_boundary = next((b for b in rail.boundaries if b.grade == "A"), None)
+    rail_foot = (
+        f"A boundary sat at {a_boundary.min_mark}/{maximum}" if a_boundary is not None else ""
+    )
     return {
         "code": metadata.subject_code,
         "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",

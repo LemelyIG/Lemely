@@ -44,7 +44,7 @@ from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
 from lemely.db.invite_repo import MAX_LIVE_PARENT_LINKS, InviteService
 from lemely.db.models import User
-from lemely.db.models.enums import QualificationLevel, Role
+from lemely.db.models.enums import BoundarySource, QualificationLevel, Role
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.student_profile_repo import StudentProfileService
 from lemely.io.history_store import HistoryStore
@@ -806,6 +806,41 @@ def test_result_is_data_backed_with_empty_theory(tmp_path: Path) -> None:
         {"grade": "D", "minMark": 17},
         {"grade": "E", "minMark": 14},
     ]
+
+
+def test_result_railfoot_and_boundaries_agree_on_rounding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """railFoot and boundaries[A] must agree on the A boundary's mark (regression).
+
+    A resolved A boundary of 70.2% on a 40-mark paper rounds to 28 but ceils
+    to 29 -- two different marks for the same boundary. ``railFoot`` must
+    derive from the same ``boundary_rail`` result as ``boundaries``, both
+    ceil-rounded, so a student is never told they've reached a boundary
+    they're actually one mark short of.
+    """
+
+    class _FixedBoundaryStore:
+        def resolve(self, metadata: ExamMetadata) -> tuple[dict[str, float], BoundarySource]:
+            return {"A": 70.2}, "exact"
+
+    monkeypatch.setattr("lemely.web.services.boundaries.GradeBoundaryStore", _FixedBoundaryStore)
+    monkeypatch.setattr("lemely.web.routers.student.GradeBoundaryStore", _FixedBoundaryStore)
+
+    store = HistoryStore(tmp_path / "history")
+    store.append(
+        STUDENT_ID,
+        _record(paper_number=2, awarded=28, maximum=40, percentage=70.0, grade="A"),
+    )
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: store
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=STUDENT_ID, role="student"
+    )
+    body = TestClient(app).get("/api/student/result/0").json()
+
+    assert body["boundaries"] == [{"grade": "A", "minMark": 29}]
+    assert body["railFoot"] == "A boundary sat at 29/40"
 
 
 def test_result_unknown_id_is_404(client: TestClient) -> None:
