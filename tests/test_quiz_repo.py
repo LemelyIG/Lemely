@@ -987,6 +987,162 @@ def test_delete_assignment_another_teachers_quiz_is_ownership_error(
         quiz_service.delete_assignment(intruder, quiz_id, assignment.assignment_id)
 
 
+# ---------------------------------------------------------------------------
+# Multi-source pools (D2d).
+# ---------------------------------------------------------------------------
+
+
+def test_patch_draft_pool_sources_round_trips(
+    quiz_service: QuizService, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    teacher = _seed_teacher(pg_sessionmaker)
+    created = quiz_service.create_quiz(teacher, "0625", "Quiz")
+    assert created.pool_sources is None
+
+    step4 = quiz_service.patch_draft(
+        teacher,
+        created.quiz_id,
+        pool_sources=[QuestionSource.past_paper, QuestionSource.generated],
+    )
+    assert step4.pool_sources == [QuestionSource.past_paper, QuestionSource.generated]
+    # The legacy scalar column is untouched by a `pool_sources` write.
+    assert step4.pool_source is None
+
+    resumed = quiz_service.get_quiz(teacher, created.quiz_id).quiz
+    assert resumed.pool_sources == [QuestionSource.past_paper, QuestionSource.generated]
+
+
+def test_generate_questions_pool_sources_pulls_from_both_sources(
+    quiz_service: QuizService, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    teacher = _seed_teacher(pg_sessionmaker)
+    # target_grade="U" allocates 100% into the foundation band (§3.1's mix
+    # table) — seeding only that band keeps this test independent of the
+    # allocator's exact multi-band split.
+    for _ in range(3):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625",
+            difficulty=QuestionDifficulty.foundation,
+            source=QuestionSource.past_paper,
+        )
+    for _ in range(3):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625",
+            difficulty=QuestionDifficulty.foundation,
+            source=QuestionSource.teacher_upload,
+        )
+
+    created = quiz_service.create_quiz(teacher, "0625", "Quiz")
+    quiz_service.patch_draft(
+        teacher,
+        created.quiz_id,
+        pool_sources=[QuestionSource.past_paper, QuestionSource.teacher_upload],
+        requested_count=6,
+        target_grade="U",
+    )
+    result = quiz_service.generate_questions(teacher, created.quiz_id)
+
+    assert result.shortfall == {}
+    assert len(result.created) == 6
+    materialized_sources = {
+        session_row.source
+        for session_row in _bank_rows_by_ref(
+            pg_sessionmaker, [q.question_bank_id for q in result.created]
+        )
+    }
+    assert materialized_sources == {QuestionSource.past_paper, QuestionSource.teacher_upload}
+
+
+def test_pool_count_multi_source_sums_disjoint_single_source_counts(
+    quiz_service: QuizService, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    teacher = uuid.uuid4()
+    for _ in range(3):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625-multi",
+            difficulty=QuestionDifficulty.standard,
+            source=QuestionSource.past_paper,
+        )
+    for _ in range(2):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625-multi",
+            difficulty=QuestionDifficulty.standard,
+            source=QuestionSource.generated,
+        )
+
+    past_paper_only = quiz_service.pool_count(
+        teacher,
+        subject_code="0625-multi",
+        target_grade=None,
+        requested_count=5,
+        source=QuestionSource.past_paper,
+    )
+    generated_only = quiz_service.pool_count(
+        teacher,
+        subject_code="0625-multi",
+        target_grade=None,
+        requested_count=5,
+        source=QuestionSource.generated,
+    )
+    both = quiz_service.pool_count(
+        teacher,
+        subject_code="0625-multi",
+        target_grade=None,
+        requested_count=5,
+        source=[QuestionSource.past_paper, QuestionSource.generated],
+    )
+
+    assert past_paper_only.matching == 3
+    assert generated_only.matching == 2
+    assert both.matching == past_paper_only.matching + generated_only.matching == 5
+
+
+def test_generate_questions_no_pool_source_selected_is_rejected(
+    quiz_service: QuizService, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    teacher = _seed_teacher(pg_sessionmaker)
+    created = quiz_service.create_quiz(teacher, "0625", "Quiz")
+    quiz_service.patch_draft(teacher, created.quiz_id, requested_count=1)
+
+    with pytest.raises(QuizValidationError):
+        quiz_service.generate_questions(teacher, created.quiz_id)
+
+
+def test_generate_questions_legacy_pool_source_still_selects(
+    quiz_service: QuizService, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """Old clients writing only the legacy scalar `pool_source` keep working."""
+    teacher = _seed_teacher(pg_sessionmaker)
+    _seed_bank_row(
+        pg_sessionmaker,
+        subject_code="0625",
+        difficulty=QuestionDifficulty.standard,
+        source=QuestionSource.generated,
+    )
+    created = quiz_service.create_quiz(teacher, "0625", "Quiz")
+    quiz_service.patch_draft(
+        teacher, created.quiz_id, pool_source=QuestionSource.generated, requested_count=1
+    )
+
+    result = quiz_service.generate_questions(teacher, created.quiz_id)
+    assert len(result.created) == 1
+
+
+def _bank_rows_by_ref(
+    sm: sessionmaker[Session], bank_ids: list[uuid.UUID | None]
+) -> list[QuestionBank]:
+    with sm() as session:
+        return [
+            row
+            for bank_id in bank_ids
+            if bank_id is not None and (row := session.get(QuestionBank, bank_id)) is not None
+        ]
+
+
 def _seed_user(
     sm: sessionmaker[Session], role: Role, *, display_name: str | None = None
 ) -> uuid.UUID:

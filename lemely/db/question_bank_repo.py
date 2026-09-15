@@ -471,7 +471,7 @@ class QuestionBankService:
         *,
         subject_code: str,
         topics: Sequence[str] | None = None,
-        source: QuestionSource | None = None,
+        source: QuestionSource | Sequence[QuestionSource] | None = None,
     ) -> dict[Band, int]:
         """Visible, active row counts per difficulty band for a filter set.
 
@@ -501,7 +501,7 @@ class QuestionBankService:
         band: Band,
         count: int,
         topics: Sequence[str] | None = None,
-        source: QuestionSource | None = None,
+        source: QuestionSource | Sequence[QuestionSource] | None = None,
     ) -> list[QuestionBankRow]:
         """Select up to ``count`` visible, active rows in one band.
 
@@ -624,7 +624,7 @@ class QuestionBankService:
         *,
         subject_code: str,
         topics: Sequence[str] | None = None,
-        source: QuestionSource | None = None,
+        source: QuestionSource | Sequence[QuestionSource] | None = None,
     ) -> bool:
         """Whether the visible, active matching set contains any ``inferred_from_marks`` row.
 
@@ -656,12 +656,17 @@ class QuestionBankService:
         school_ids: Sequence[uuid.UUID],
         subject_code: str,
         topics: Sequence[str] | None,
-        source: QuestionSource | None,
+        source: QuestionSource | Sequence[QuestionSource] | None,
     ) -> list[ColumnElement[bool]]:
         """The filter set every read applies: ``is_active`` + visibility + subject.
 
         The single place :meth:`count_by_band` and :meth:`select_questions`
         both build their ``WHERE`` clause from — see module docstring.
+
+        ``source`` accepts either one :class:`QuestionSource` (``==``) or a
+        sequence of them (D2d, multi-source pools: ``IN``) — a caller never
+        writes its own ``source.in_(...)`` clause, keeping the single/multi
+        cases as provably equivalent predicates as every other filter here.
         """
         clauses: list[ColumnElement[bool]] = [
             QuestionBank.is_active.is_(True),
@@ -669,8 +674,10 @@ class QuestionBankService:
             renderable_bank_filter(),
             QuestionBank.subject_code == subject_code,
         ]
-        if source is not None:
+        if isinstance(source, QuestionSource):
             clauses.append(QuestionBank.source == source)
+        elif source:
+            clauses.append(QuestionBank.source.in_(source))
         if topics:
             clauses.append(QuestionBank.topic.in_(topics))
         return clauses

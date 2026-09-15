@@ -337,6 +337,125 @@ def test_pool_count_route_registered_before_quiz_id_route(
 
 
 # ---------------------------------------------------------------------------
+# Multi-source pools (D2d).
+# ---------------------------------------------------------------------------
+
+
+def test_pool_count_two_sources_sums_the_two_single_source_counts(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], quiz_service: QuizService
+) -> None:
+    _use_quiz_service(client, quiz_service)
+    teacher = _seed_teacher(pg_sessionmaker)
+    _auth_as(client, teacher, Role.teacher)
+    for _ in range(3):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625-multi",
+            difficulty=QuestionDifficulty.standard,
+            source=QuestionSource.past_paper,
+        )
+    for _ in range(2):
+        _seed_bank_row(
+            pg_sessionmaker,
+            subject_code="0625-multi",
+            difficulty=QuestionDifficulty.standard,
+            source=QuestionSource.generated,
+        )
+
+    def _count(sources: list[str]) -> int:
+        resp = client.get(
+            "/api/teacher/quizzes/pool-count",
+            params={
+                "subject_code": "0625-multi",
+                "requested_count": 5,
+                "source": sources,
+            },
+        )
+        assert resp.status_code == 200
+        return int(resp.json()["matching"])
+
+    past_paper_only = _count(["past_paper"])
+    generated_only = _count(["generated"])
+    both = _count(["past_paper", "generated"])
+
+    assert past_paper_only == 3
+    assert generated_only == 2
+    assert both == past_paper_only + generated_only == 5
+
+
+def test_patch_draft_pool_sources_multi_select(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], quiz_service: QuizService
+) -> None:
+    _use_quiz_service(client, quiz_service)
+    teacher = _seed_teacher(pg_sessionmaker)
+    _auth_as(client, teacher, Role.teacher)
+    created = quiz_service.create_quiz(teacher, "0625", "Recap")
+
+    resp = client.patch(
+        f"/api/teacher/quizzes/{created.quiz_id}",
+        json={"poolSources": ["past_paper", "generated"]},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["poolSources"] == ["past_paper", "generated"]
+    assert body["poolSource"] == "past_paper"  # legacy = first element
+
+
+def test_patch_draft_legacy_pool_source_maps_to_one_element_list(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], quiz_service: QuizService
+) -> None:
+    """An old client sending only `poolSource` keeps working (D2d Behaviour 2)."""
+    _use_quiz_service(client, quiz_service)
+    teacher = _seed_teacher(pg_sessionmaker)
+    _auth_as(client, teacher, Role.teacher)
+    created = quiz_service.create_quiz(teacher, "0625", "Recap")
+
+    resp = client.patch(
+        f"/api/teacher/quizzes/{created.quiz_id}",
+        json={"poolSource": "generated"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["poolSource"] == "generated"
+    assert body["poolSources"] == ["generated"]
+
+
+def test_generate_questions_multi_source_pool(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], quiz_service: QuizService
+) -> None:
+    _use_quiz_service(client, quiz_service)
+    teacher = _seed_teacher(pg_sessionmaker)
+    _auth_as(client, teacher, Role.teacher)
+    # target_grade="U" allocates 100% into the foundation band, so seeding
+    # only that band is enough to satisfy the full requested count.
+    _seed_bank_row(
+        pg_sessionmaker,
+        subject_code="0625",
+        difficulty=QuestionDifficulty.foundation,
+        source=QuestionSource.past_paper,
+    )
+    _seed_bank_row(
+        pg_sessionmaker,
+        subject_code="0625",
+        difficulty=QuestionDifficulty.foundation,
+        source=QuestionSource.generated,
+    )
+    created = quiz_service.create_quiz(teacher, "0625", "Recap")
+    client.patch(
+        f"/api/teacher/quizzes/{created.quiz_id}",
+        json={
+            "poolSources": ["past_paper", "generated"],
+            "requestedCount": 2,
+            "targetGrade": "U",
+        },
+    )
+
+    gen_resp = client.post(f"/api/teacher/quizzes/{created.quiz_id}/questions/generate")
+    assert gen_resp.status_code == 200
+    assert len(gen_resp.json()["created"]) == 2
+
+
+# ---------------------------------------------------------------------------
 # Tenancy negatives — a teacher must never reach another teacher's quiz.
 # ---------------------------------------------------------------------------
 

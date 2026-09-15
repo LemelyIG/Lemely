@@ -45,6 +45,8 @@ class QuizSummaryDTO(ApiModel):
     targetGrade: str | None
     includedTopics: list[str]
     poolSource: str | None
+    """Legacy: the first element of ``poolSources``, or ``None`` when empty."""
+    poolSources: list[str]
     requestedCount: int | None
     timeLimitMinutes: int | None
     builderStep: int
@@ -75,14 +77,19 @@ class UpdateQuizDraftRequestDTO(ApiModel):
     """Partial-update a draft quiz's step-2/3/4 fields.
 
     Every field omitted (``None``) leaves the stored value untouched — see
-    ``QuizService.patch_draft``'s docstring. ``poolSource`` must be one of
-    ``"past_paper"`` / ``"generated"`` / ``"teacher_upload"`` when supplied.
+    ``QuizService.patch_draft``'s docstring. Each of ``poolSource``/every
+    element of ``poolSources`` must be one of ``"past_paper"`` /
+    ``"generated"`` / ``"teacher_upload"`` when supplied. ``poolSources``
+    (D2d, multi-source pools) is the current field; ``poolSource`` is kept
+    for old clients — the router maps it to a one-element ``poolSources``
+    list when ``poolSources`` itself is omitted.
     """
 
     title: str | None = None
     targetGrade: str | None = None
     includedTopics: list[str] | None = None
     poolSource: str | None = None
+    poolSources: list[str] | None = None
     requestedCount: int | None = None
     timeLimitMinutes: int | None = None
     builderStep: int | None = None

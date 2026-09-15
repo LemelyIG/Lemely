@@ -26,7 +26,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lemely.db.class_repo import ClassNotFoundError, ClassOwnershipError
 from lemely.db.models.enums import QuestionSource, QuizStatus, Role, XpSource
@@ -159,13 +159,21 @@ def _raise_for_taking(exc: QuizTakingError) -> NoReturn:
     raise HTTPException(status_code=409, detail=str(exc)) from exc  # pragma: no cover
 
 
-def _parse_source(source: str | None) -> QuestionSource | None:
-    if source is None:
+def _parse_sources(sources: list[str] | None) -> list[QuestionSource] | None:
+    """Parse zero-or-more wire ``source`` values (D2d, multi-source pools).
+
+    ``None``/empty means "no filter" everywhere this is called — the same
+    "omitted" meaning ``_parse_source`` gave a single ``None`` before it.
+    """
+    if not sources:
         return None
-    try:
-        return QuestionSource(source)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=f"Unknown source: {source!r}") from exc
+    parsed: list[QuestionSource] = []
+    for value in sources:
+        try:
+            parsed.append(QuestionSource(value))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"Unknown source: {value!r}") from exc
+    return parsed
 
 
 def _parse_status(status: str) -> QuizStatus:
@@ -200,6 +208,9 @@ def _parse_datetime(value: str | None, *, field: str) -> datetime | None:
 
 
 def _quiz_to_dto(row: QuizRow) -> QuizSummaryDTO:
+    effective_sources = row.pool_sources or (
+        [row.pool_source] if row.pool_source is not None else []
+    )
     return QuizSummaryDTO(
         id=str(row.quiz_id),
         subjectCode=row.subject_code,
@@ -207,7 +218,8 @@ def _quiz_to_dto(row: QuizRow) -> QuizSummaryDTO:
         status=row.status.value,
         targetGrade=row.target_grade,
         includedTopics=list(row.included_topics),
-        poolSource=row.pool_source.value if row.pool_source is not None else None,
+        poolSource=effective_sources[0].value if effective_sources else None,
+        poolSources=[s.value for s in effective_sources],
         requestedCount=row.requested_count,
         timeLimitMinutes=row.time_limit_minutes,
         builderStep=row.builder_step,
@@ -250,21 +262,24 @@ def _generation_to_dto(result: QuestionGenerationResult) -> GenerateQuizQuestion
 
 
 def _pool_count_message(
-    source: QuestionSource | None, subject_code: str, matching: int
+    sources: list[QuestionSource] | None, subject_code: str, matching: int
 ) -> str | None:
     """The exact §2/D3.7 honest-degradation wording, when it applies.
 
     ``source=past_paper`` matching zero rows for a subject is the genuinely
     empty-bank case D3.7 requires be said in these words, not shown as a
-    plausible-looking ``0`` with no explanation.
+    plausible-looking ``0`` with no explanation. Scoped to the single-source
+    ``[past_paper]`` request (D2d): a multi-source pool-count that happens to
+    match 0 rows overall is a different, not-yet-specified message, not this
+    one.
     """
-    if source == QuestionSource.past_paper and matching == 0:
+    if sources == [QuestionSource.past_paper] and matching == 0:
         return f"No past-paper questions indexed for {subject_code} yet; use generated questions."
     return None
 
 
 def _pool_count_to_dto(
-    result: PoolCountResult, *, source: QuestionSource | None, subject_code: str
+    result: PoolCountResult, *, sources: list[QuestionSource] | None, subject_code: str
 ) -> QuizPoolCountDTO:
     return QuizPoolCountDTO(
         matching=result.matching,
@@ -272,7 +287,7 @@ def _pool_count_to_dto(
         byBand=dict(result.by_band),
         shortfall=dict(result.shortfall) if result.shortfall else None,
         difficultyEstimated=result.difficulty_estimated,
-        message=_pool_count_message(source, subject_code, result.matching),
+        message=_pool_count_message(sources, subject_code, result.matching),
     )
 
 
@@ -524,14 +539,16 @@ def quiz_pool_count(
     requested_count: int = 0,
     target_grade: str | None = None,
     topics: list[str] | None = None,
-    source: str | None = None,
+    source: Annotated[list[str] | None, Query()] = None,
 ) -> QuizPoolCountDTO:
     """T-09 step 4's live pool-count (``docs/quiz-model.md`` §2).
 
     Registered ahead of ``GET /{quiz_id}`` so ``"pool-count"`` is never
-    mistaken for a quiz id.
+    mistaken for a quiz id. ``source`` accepts repeated ``?source=`` query
+    params (D2d, multi-source pools) — a two-source count equals the sum of
+    the two single-source counts for disjoint sources.
     """
-    source_enum = _parse_source(source)
+    sources_enum = _parse_sources(source)
     try:
         result = service.pool_count(
             auth.user_id,
@@ -539,11 +556,11 @@ def quiz_pool_count(
             target_grade=target_grade,
             requested_count=requested_count,
             topics=topics,
-            source=source_enum,
+            source=sources_enum,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _pool_count_to_dto(result, source=source_enum, subject_code=subject_code)
+    return _pool_count_to_dto(result, sources=sources_enum, subject_code=subject_code)
 
 
 @router.get("/{quiz_id}", response_model=QuizDetailDTO)
@@ -580,8 +597,16 @@ def patch_quiz_draft(
     A non-draft quiz (409-shaped as 422 — the mutation is invalid for this
     resource's state, not a conflicting concurrent write) rejects the whole
     patch: §1.4 forbids editing a live quiz under students mid-attempt.
+
+    ``poolSources`` (D2d) is the current field; an old client sending only
+    ``poolSource`` keeps working — mapped here to a one-element
+    ``poolSources`` list, the current write path (``QuizService.patch_draft``
+    no longer receives ``pool_source`` from this route).
     """
-    pool_source = _parse_source(body.poolSource)
+    pool_sources_input = body.poolSources
+    if pool_sources_input is None and body.poolSource is not None:
+        pool_sources_input = [body.poolSource]
+    pool_sources = _parse_sources(pool_sources_input)
     try:
         row = service.patch_draft(
             auth.user_id,
@@ -589,7 +614,7 @@ def patch_quiz_draft(
             title=body.title,
             target_grade=body.targetGrade,
             included_topics=body.includedTopics,
-            pool_source=pool_source,
+            pool_sources=pool_sources,
             requested_count=body.requestedCount,
             time_limit_minutes=body.timeLimitMinutes,
             builder_step=body.builderStep,

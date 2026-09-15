@@ -116,6 +116,10 @@ class QuizRow:
     target_grade: str | None
     included_topics: list[str]
     pool_source: QuestionSource | None
+    pool_sources: list[QuestionSource] | None
+    """The raw ``pool_sources`` column value; ``None`` when unset (a caller
+    reading the *effective* pool choice must fall back to ``pool_source`` —
+    see ``lemely.db.models.quizzes.Quiz.pool_sources``'s docstring)."""
     requested_count: int | None
     time_limit_minutes: int | None
     builder_step: int
@@ -285,6 +289,7 @@ class QuizService:
         target_grade: str | None = None,
         included_topics: list[str] | None = None,
         pool_source: QuestionSource | None = None,
+        pool_sources: list[QuestionSource] | None = None,
         requested_count: int | None = None,
         time_limit_minutes: int | None = None,
         builder_step: int | None = None,
@@ -295,7 +300,10 @@ class QuizService:
         round-trips. Every keyword argument omitted (``None``) leaves the stored value
         untouched — mirrors ``ClassService.update_class``'s convention.
         ``includedTopics`` can still be cleared by passing ``[]`` explicitly
-        (distinguishable from omission, unlike the scalar fields).
+        (distinguishable from omission, unlike the scalar fields). ``pool_sources``
+        (D2d) is the current write path for step 4's pool choice; ``pool_source``
+        is kept only for direct legacy callers and is no longer written by the
+        router (``lemely.db.models.quizzes.Quiz.pool_sources``'s docstring).
 
         Raises:
             QuizNotFoundError: No quiz exists with ``quiz_id`` (404).
@@ -327,6 +335,8 @@ class QuizService:
                 quiz.included_topics = list(included_topics)
             if pool_source is not None:
                 quiz.pool_source = pool_source
+            if pool_sources is not None:
+                quiz.pool_sources = [s.value for s in pool_sources]
             if requested_count is not None:
                 quiz.requested_count = requested_count
             if time_limit_minutes is not None:
@@ -407,7 +417,8 @@ class QuizService:
                     f"Quiz {quiz_uuid} is not a draft (status={quiz.status.value}); "
                     "its questions cannot be edited"
                 )
-            if quiz.pool_source is None:
+            sources = _effective_sources(quiz)
+            if not sources:
                 raise QuizValidationError(f"Quiz {quiz_uuid} has no pool source selected yet")
 
             existing_refs = session.scalars(
@@ -429,7 +440,7 @@ class QuizService:
                     band=band,
                     count=needed,
                     topics=list(quiz.included_topics) or None,
-                    source=quiz.pool_source,
+                    source=sources,
                 )
                 if len(rows) < needed:
                     shortfall[band] = needed - len(rows)
@@ -497,7 +508,7 @@ class QuizService:
         target_grade: str | None,
         requested_count: int,
         topics: Sequence[str] | None = None,
-        source: QuestionSource | None = None,
+        source: QuestionSource | Sequence[QuestionSource] | None = None,
     ) -> PoolCountResult:
         """T-09 step 4's live pool-count, per ``docs/quiz-model.md`` §2.
 
@@ -508,6 +519,12 @@ class QuizService:
         computed by comparing that allocation against
         :meth:`~lemely.db.question_bank_repo.QuestionBankService.count_by_band`'s
         real availability, band by band; ``None`` when nothing is short.
+
+        ``source`` accepts either one :class:`QuestionSource` or a sequence
+        of them (D2d, multi-source pools) — a two-source count equals the sum
+        of the two single-source counts for disjoint sources, since both
+        collapse to the same ``QuestionBank.source.in_(...)`` predicate in
+        :meth:`~lemely.db.question_bank_repo.QuestionBankService._filters`.
 
         ``source=past_paper`` against a subject with no indexed past-paper
         rows is not an error and not a fabricated number — ``matching`` is a
@@ -804,6 +821,9 @@ class QuizService:
             target_grade=quiz.target_grade,
             included_topics=list(quiz.included_topics),
             pool_source=quiz.pool_source,
+            pool_sources=[QuestionSource(s) for s in quiz.pool_sources]
+            if quiz.pool_sources
+            else None,
             requested_count=quiz.requested_count,
             time_limit_minutes=quiz.time_limit_minutes,
             builder_step=quiz.builder_step,
@@ -892,6 +912,20 @@ def _next_position(session: Session, quiz_uuid: uuid.UUID) -> int:
         select(func.max(QuizQuestion.position)).where(QuizQuestion.quiz_id == quiz_uuid)
     )
     return int(highest or 0) + 1
+
+
+def _effective_sources(quiz: Quiz) -> list[QuestionSource]:
+    """``quiz.pool_sources`` when set, else the legacy single ``pool_source``, else ``[]``.
+
+    The one place :meth:`QuizService.generate_questions` reads a quiz's pool
+    choice from — see ``lemely.db.models.quizzes.Quiz.pool_sources``'s
+    docstring for the fallback rule this mirrors.
+    """
+    if quiz.pool_sources:
+        return [QuestionSource(s) for s in quiz.pool_sources]
+    if quiz.pool_source is not None:
+        return [quiz.pool_source]
+    return []
 
 
 def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:

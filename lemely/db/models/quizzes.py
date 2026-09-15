@@ -227,7 +227,14 @@ class Quiz(TimestampMixin, Base):
         sa.Enum(QuestionSource, name="questionsource"),
         nullable=True,
     )
-    """Step 4's pool choice; NULL while undecided."""
+    """Step 4's single-source pool choice; NULL while undecided. Superseded
+    by ``pool_sources`` — kept for one release as a legacy fallback (migration
+    ``0039_quiz_pool_sources``), no longer written by new clients."""
+    pool_sources: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    """Step 4's pool choice as a list of ``QuestionSource`` values. Read in
+    preference to ``pool_source`` whenever non-null/non-empty; ``pool_source``
+    is read only as a fallback when this is NULL, per migration
+    ``0039_quiz_pool_sources``'s backfill."""
     requested_count: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     time_limit_minutes: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     builder_step: Mapped[int] = mapped_column(
