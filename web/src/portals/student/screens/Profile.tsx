@@ -132,6 +132,7 @@ const SOURCE_LABELS: Record<XpSource, string> = {
   quiz_completed: "Quizzes",
   flashcard_reviewed: "Flashcards",
   study_session_completed: "Study sessions",
+  quest_completed: "Daily quests",
 }
 
 export function sourceLabel(source: XpSource | string): string {

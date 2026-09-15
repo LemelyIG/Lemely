@@ -192,12 +192,33 @@ class NotificationType(enum.Enum):
 
 
 class XpSource(enum.Enum):
-    """Event type that generated an XP award."""
+    """Event type that generated an XP award.
+
+    ``quest_completed`` (D1c) was added by migration ``0038_quests`` — the
+    fifth source, awarded by :class:`~lemely.db.quest_repo.QuestService` when
+    a daily quest's derived progress first reaches its target. It is never
+    itself counted towards a quest's own progress (``lemely.core.quests``'s
+    module docstring), so a quest's reward can never count towards
+    completing it.
+    """
 
     paper_corrected = "paper_corrected"
     quiz_completed = "quiz_completed"
     flashcard_reviewed = "flashcard_reviewed"
     study_session_completed = "study_session_completed"
+    quest_completed = "quest_completed"
+
+
+class QuestKind(enum.Enum):
+    """Which of the three daily quests a ``quests`` row is (D1c).
+
+    Exactly three, one per day, every day — see ``lemely.core.quests`` for
+    the target and the ``xp_events`` source each kind's progress counts.
+    """
+
+    mark_paper = "mark_paper"
+    review_cards = "review_cards"
+    complete_practice = "complete_practice"
 
 
 class MasteryKind(enum.Enum):
@@ -407,6 +428,7 @@ __all__ = [
     "PaperTier",
     "PlanInterval",
     "QualificationLevel",
+    "QuestKind",
     "QuestionDifficulty",
     "QuestionSource",
     "QuizKind",

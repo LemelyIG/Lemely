@@ -17,7 +17,7 @@ from lemely.db.models.auth_cooldowns import AuthCooldown
 from lemely.db.models.auth_tokens import AuthToken
 from lemely.db.models.billing import PlanTier, Subscription
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
-from lemely.db.models.engagement import MasteryEvent, Streak, XpEvent
+from lemely.db.models.engagement import MasteryEvent, Quest, QuestProgress, Streak, XpEvent
 from lemely.db.models.enums import (
     SESSION_MONTH_LABELS,
     AttemptOrigin,
@@ -37,6 +37,7 @@ from lemely.db.models.enums import (
     QualificationLevel,
     QuestionDifficulty,
     QuestionSource,
+    QuestKind,
     QuizQuestionStatus,
     QuizStatus,
     QuizSubmissionStatus,
@@ -183,6 +184,9 @@ __all__ = [
     "PlanTier",
     "PushSubscription",
     "QualificationLevel",
+    "Quest",
+    "QuestKind",
+    "QuestProgress",
     "QuestionBank",
     "QuestionDifficulty",
     "QuestionResult",

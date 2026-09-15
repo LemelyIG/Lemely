@@ -1,11 +1,17 @@
 """Router-layer helper that awards XP without ever failing the underlying action.
 
-P5.2 chunk B wires :class:`~lemely.db.xp_repo.XpService` at exactly four
-seams (D5.1): a corrected paper, a submitted quiz, a completed study-plan
-session, a reviewed flashcard. Every one of those actions has *already*
-succeeded and committed by the time XP is considered — the paper is marked,
-the quiz is submitted, the card is scheduled. D5.1 §3 ("if the two ever
-conflict, the learning wins") is binding: a failure inside
+P5.2 chunk B wires :class:`~lemely.db.xp_repo.XpService` at four seams
+(D5.1): a corrected paper, a submitted quiz, a completed study-plan session,
+a reviewed flashcard. D1c added a fifth, structurally different seam — a
+completed daily quest, awarded by
+:class:`~lemely.db.quest_repo.QuestService` from inside its own derive-on-read
+rather than from a router action-completion handler — through this same
+helper, for the same reason: a genuine award failure there must not turn an
+otherwise-successful read of ``GET /api/student/quests`` into an error.
+Every one of the four original seams' actions has *already* succeeded and
+committed by the time XP is considered — the paper is marked, the quiz is
+submitted, the card is scheduled. D5.1 §3 ("if the two ever conflict, the
+learning wins") is binding: a failure inside
 :meth:`~lemely.db.xp_repo.XpService.award` (a DB hiccup, a genuine bug) must
 never turn an already-successful student action into an error response.
 
@@ -52,12 +58,13 @@ def award_xp_safely(
             :func:`~lemely.web.deps.get_xp_service`).
         user_id: The student earning XP (``auth.user_id`` at every call site
             — never a caller-supplied id).
-        source: Which of the four :class:`~lemely.db.models.enums.XpSource`
+        source: Which of the five :class:`~lemely.db.models.enums.XpSource`
             acts this is.
         dedupe_key: Identity of the thing that caused this award (D5.1 §8) —
             the **upload** id for a corrected paper (D5.3: *not* the attempt
             id, which is re-minted on every re-correction), the assignment
-            id, the plan-session id, or the flashcard-review id. Never a
+            id, the plan-session id, the flashcard-review id, or (D1c)
+            ``f"quest:{quest_id}"`` for a completed daily quest. Never a
             mark, score, grade, or accuracy
             value (D5.1 §0) — this function's signature has no such
             parameter for the same reason ``XpService.award`` doesn't.

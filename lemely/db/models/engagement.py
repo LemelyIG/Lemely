@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from lemely.db.base import Base
-from lemely.db.models.enums import MasteryKind, TimestampMixin, XpSource
+from lemely.db.models.enums import MasteryKind, QuestKind, TimestampMixin, XpSource
 
 
 class XpEvent(TimestampMixin, Base):
@@ -108,6 +108,12 @@ class MasteryEvent(TimestampMixin, Base):
     ``weekly_top3``, the return date for ``comeback`` — so re-evaluating the
     same history twice inserts the same row twice and the unique constraint
     below turns the second attempt into a no-op, not a duplicate.
+
+    ``earned_at`` is the underlying event's date, not the moment this row
+    was detected: :meth:`~lemely.db.achievement_repo.AchievementService
+    ._insert_if_new` sets it from the same date ``period_key`` is keyed on
+    (see above), so a paper marked six months ago that only just started
+    qualifying reads as earned six months ago, not "just now".
     """
 
     __tablename__ = "mastery_events"
@@ -156,4 +162,71 @@ class MasteryEvent(TimestampMixin, Base):
     )
 
 
-__all__ = ["MasteryEvent", "Streak", "XpEvent"]
+class Quest(TimestampMixin, Base):
+    """One of a day's three quests (D1c), lazily created the first time it is read.
+
+    Exactly one row per ``(user_id, quest_date, kind)`` — the unique
+    constraint below is what makes lazy creation idempotent against a
+    concurrent second read the same day (``QuestService``'s own
+    "already exists" fallback, mirroring the pattern migration
+    ``0037_mastery_events``'s functional index established for
+    ``mastery_events``). ``target``/``xp_reward`` are copied from
+    ``lemely.core.quests.QUEST_DEFINITIONS``/``QUEST_XP`` at creation time
+    rather than read live from that module on every request, so a quest a
+    student already saw never silently changes shape mid-day if the constant
+    is ever tuned.
+    """
+
+    __tablename__ = "quests"
+    __table_args__ = (
+        sa.UniqueConstraint("user_id", "quest_date", "kind", name="uq_quests_user_date_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        server_default=sa.text("gen_random_uuid()"),
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    quest_date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    kind: Mapped[QuestKind] = mapped_column(
+        sa.Enum(QuestKind, name="questkind"),
+        nullable=False,
+    )
+    target: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+    xp_reward: Mapped[int] = mapped_column(sa.Integer, nullable=False)
+
+
+class QuestProgress(TimestampMixin, Base):
+    """Completion state for one :class:`Quest` row — the only part of a quest that mutates.
+
+    Progress itself is never stored here — it is derived from ``xp_events``
+    on every read (``QuestService``'s own docstring) — this table only
+    records the one fact that must persist once true: that the quest's
+    target was reached, and which ``xp_events`` row (if any) paid the
+    reward. ``completed_at``/``reward_event_id`` are set exactly once, the
+    first time a read finds the derived progress has reached ``target``;
+    a later re-derivation the same day cannot un-complete a quest or award
+    it a second time (D1c behaviours 1/2).
+    """
+
+    __tablename__ = "quest_progress"
+
+    quest_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("quests.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    reward_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("xp_events.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+
+__all__ = ["MasteryEvent", "Quest", "QuestProgress", "Streak", "XpEvent"]

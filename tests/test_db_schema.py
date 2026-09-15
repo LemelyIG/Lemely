@@ -63,6 +63,8 @@ EXPECTED_TABLES = {
     "xp_events",
     "streaks",
     "mastery_events",
+    "quests",
+    "quest_progress",
     "question_bank",
     "quizzes",
     "quiz_questions",

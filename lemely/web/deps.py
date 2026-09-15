@@ -49,6 +49,7 @@ from lemely.db.otp_repo import DbOtpStore
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
+from lemely.db.quest_repo import QuestService
 from lemely.db.question_bank_repo import QuestionBankService
 from lemely.db.quiz_marking_repo import QuizMarkingService
 from lemely.db.quiz_repo import QuizService
@@ -637,6 +638,23 @@ def get_achievement_service() -> AchievementService:
 
 
 @lru_cache(maxsize=1)
+def get_quest_service() -> QuestService:
+    """Return the process-wide :class:`QuestService` singleton (D1c).
+
+    Wired with the DB session factory, the same process-wide
+    :func:`get_xp_service` every other award seam uses (never a second
+    :class:`~lemely.db.xp_repo.XpService` instance), and
+    :func:`get_user_zone_reader` — mirroring :func:`get_xp_service`'s own
+    wiring exactly, so a quest's civil date and the student's streak-day
+    agree. Tests override this dependency with a service built on an
+    injected fake clock and a throwaway Postgres database.
+    """
+    return QuestService(
+        get_sessionmaker(get_settings()), get_xp_service(), zones=get_user_zone_reader()
+    )
+
+
+@lru_cache(maxsize=1)
 def get_exam_calendar_service() -> ExamCalendarService:
     """Return the process-wide :class:`ExamCalendarService` singleton (P5.5 chunk C).
 
@@ -1128,6 +1146,7 @@ def reset_singletons() -> None:
     get_user_zone_reader.cache_clear()
     get_leaderboard_service.cache_clear()
     get_achievement_service.cache_clear()
+    get_quest_service.cache_clear()
     get_friend_service.cache_clear()
     get_exam_calendar_service.cache_clear()
     get_notification_service.cache_clear()

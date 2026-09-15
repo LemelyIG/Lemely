@@ -37,6 +37,7 @@ from lemely.web.routers import (
     parent,
     placement,
     practice,
+    quests,
     quiz,
     reference,
     review,
@@ -126,6 +127,7 @@ def create_app() -> FastAPI:
     app.include_router(leaderboard.router)
     app.include_router(xp.router)
     app.include_router(achievements.router)
+    app.include_router(quests.router)
     app.include_router(friends.router)
     app.include_router(student_announcements.router)
     app.include_router(student_classes.router)

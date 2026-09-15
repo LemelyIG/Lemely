@@ -65,6 +65,8 @@ Three things a neighboring product could not truthfully copy:
 
 **Engagement mechanics are real product, restrained in expression.** XP, daily streaks with streak-freeze, and leaderboards (friends / class / school / global / per-subject) are non-negotiable Phase 5 mechanics. The consumer-edtech anti-reference below governs how they look and sound, not whether they exist — they must not be designed as a Duolingo pastiche, and must not be quietly dropped either.
 
+**Daily quests are three factual tasks a day, drawn from real activity types already tracked** — mark a paper, review flashcards, finish a practice set — XP-rewarded once per quest, in restrained copy. No streak-of-quests, no multipliers, no "friends completed this" framing.
+
 **Hard product rules:**
 - Leaderboards rank XP (effort), never grades. Grades are private to the student, their parents, and their teachers.
 - Plagiarism and AI-detection results are advisory teacher-review signals only. They never auto-penalize, and copy must present them as signals, not verdicts.

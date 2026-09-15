@@ -28,12 +28,12 @@ from lemely.web.schemas import ApiModel
 
 
 class XpSourceAmountDTO(ApiModel):
-    """XP earned from one of D5.1 §1's four sources over a window."""
+    """XP earned from one of the ``xpsource`` enum's sources over a window."""
 
     source: str
     """One of ``paper_corrected``, ``quiz_completed``, ``flashcard_reviewed``,
-    ``study_session_completed`` — the ``xpsource`` enum's four values, which
-    D5.1 §1 fixes as the whole scope of Phase 5."""
+    ``study_session_completed`` — the four values D5.1 §1 fixed as Phase 5's
+    whole scope — or ``quest_completed``, added by D1c."""
     xp: int
     """XP, not a tally of actions. See the module docstring."""
 
@@ -51,7 +51,7 @@ class XpWeekDTO(ApiModel):
     end: date
     total: int
     bySource: list[XpSourceAmountDTO]
-    """All four sources, always, 0 for any that earned nothing this week — a
+    """All five sources, always, 0 for any that earned nothing this week — a
     bar chart never has to special-case a missing key. Ordered by the
     ``XpSource`` enum's declaration order, which is stable."""
 

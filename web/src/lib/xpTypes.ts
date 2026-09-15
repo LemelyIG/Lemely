@@ -14,12 +14,14 @@
  * TypeScript. Do not add one.
  */
 
-/** One of the four `xpsource` values D5.1 §1 fixes as Phase 5's whole scope. */
+/** One of the `xpsource` values — the four D5.1 §1 fixed as Phase 5's whole
+ * scope, plus `quest_completed` (D1c). */
 export type XpSource =
   | "paper_corrected"
   | "quiz_completed"
   | "flashcard_reviewed"
   | "study_session_completed"
+  | "quest_completed"
 
 export interface XpSourceAmount {
   source: XpSource
@@ -33,7 +35,7 @@ export interface XpWeek {
   start: string
   end: string
   total: number
-  /** All four sources, always, `0` for any that earned nothing — so a chart
+  /** All five sources, always, `0` for any that earned nothing — so a chart
    * never has to special-case a missing key. */
   bySource: XpSourceAmount[]
 }

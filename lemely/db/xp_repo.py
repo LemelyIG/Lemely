@@ -62,6 +62,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.quests import QUEST_XP
 from lemely.db.models.engagement import Streak, XpEvent
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.users import User
@@ -80,24 +81,32 @@ DEFAULT_ZONE = ZoneInfo("Africa/Cairo")
 #: XP awarded per unit of work (D5.1 §2). The ratios, not the absolute
 #: numbers, are what matters: correcting a past paper is the product's core
 #: loop and dominates; a flashcard review is one keypress and is worth one
-#: point.
+#: point. ``quest_completed`` (D1c) is the one flat exception — it is not a
+#: unit of work but a one-off daily bonus, so its amount is
+#: ``lemely.core.quests.QUEST_XP`` copied verbatim rather than a new ratio
+#: decision; the two constants must always agree (pinned by
+#: ``tests/test_web_xp_awards.py``).
 XP_AMOUNTS: dict[XpSource, int] = {
     XpSource.paper_corrected: 50,
     XpSource.quiz_completed: 30,
     XpSource.study_session_completed: 20,
     XpSource.flashcard_reviewed: 1,
+    XpSource.quest_completed: QUEST_XP,
 }
 
 #: Per-user, per-streak-day event-count caps (D5.1 §3). Counting *events*
 #: rather than raw XP is deliberate — every source in :data:`XP_AMOUNTS`
 #: awards a fixed amount per event, so an event-count cap and an
 #: XP-ceiling cap are the same rule; the table below is the one D5.1 states
-#: caps against.
+#: caps against. ``quest_completed`` is capped at 3 — the exact number of
+#: quests a day ever offers (D1c behaviour 1) — so this cap can never bind
+#: before ``QuestService`` itself already stopped awarding a fourth.
 DAILY_SOURCE_CAPS: dict[XpSource, int] = {
     XpSource.flashcard_reviewed: 60,
     XpSource.quiz_completed: 3,
     XpSource.paper_corrected: 5,
     XpSource.study_session_completed: 4,
+    XpSource.quest_completed: 3,
 }
 
 #: Global per-user, per-streak-day XP ceiling across all sources (D5.1 §3).
@@ -234,7 +243,7 @@ class StreakState:
 class XpBreakdown:
     """A user's XP over an arbitrary date window (S-31), split by source.
 
-    ``by_source`` always has all four :class:`~lemely.db.models.enums
+    ``by_source`` always has all five :class:`~lemely.db.models.enums
     .XpSource` members as keys, 0 for any source with no XP in the window —
     a caller building a bar chart never has to special-case a missing key.
     """

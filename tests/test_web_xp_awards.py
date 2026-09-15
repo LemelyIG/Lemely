@@ -1,4 +1,6 @@
-"""Route tests for the four XP award seams (P5.2 chunk B, D5.1).
+"""Route tests for the four XP award seams (P5.2 chunk B, D5.1), plus a direct
+unit check of the fifth (``quest_completed``, D1c — see ``tests/test_quest_repo.py``
+for its full derive-and-award flow).
 
 Self-contained (mirrors ``tests/test_web_study_plan.py``/``test_web_flashcards.py``/
 ``test_web_student_quiz.py``/``test_student_correct.py`` — the four seams this
@@ -813,3 +815,36 @@ def test_flashcard_reviewed_cap_still_succeeds_and_writes_no_extra_row(
 
     events = _xp_events(pg_sessionmaker, student_id, XpSource.flashcard_reviewed)
     assert len(events) == cap
+
+
+# ---------------------------------------------------------------------------
+# Seam 5 — quest_completed (D1c, ``QuestService`` — see ``tests/test_quest_repo.py``
+# for the full derive-and-award flow this seam actually exercises).
+# ---------------------------------------------------------------------------
+
+
+def test_quest_completed_is_a_valid_source_with_the_quest_xp_amount(
+    pg_sessionmaker: sessionmaker[Session],
+    xp_service: XpService,
+) -> None:
+    """``quest_completed`` is on both caps tables and awards ``QUEST_XP`` (D1c).
+
+    A direct unit check against ``XpService.award`` — the full lazy-generate/
+    derive/complete-once flow through ``QuestService`` is
+    ``tests/test_quest_repo.py``'s job, mirroring how this file's other four
+    seams each get a direct ``XpService`` award test alongside their route
+    tests.
+    """
+    from lemely.core.quests import QUEST_XP
+
+    assert XP_AMOUNTS[XpSource.quest_completed] == QUEST_XP == 20
+    assert XpSource.quest_completed in DAILY_SOURCE_CAPS
+
+    student_id = _seed_user(pg_sessionmaker)
+    result = xp_service.award(student_id, XpSource.quest_completed, "quest:fixture-1")
+
+    assert result.awarded is True
+    assert result.amount == QUEST_XP
+    events = _xp_events(pg_sessionmaker, student_id, XpSource.quest_completed)
+    assert len(events) == 1
+    assert events[0].dedupe_key == "quest:fixture-1"
