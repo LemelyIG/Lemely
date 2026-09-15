@@ -67,6 +67,7 @@ from lemely.core.history import (
     grade_bearing,
     is_paper,
 )
+from lemely.db.achievement_repo import AchievementService
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
@@ -75,12 +76,14 @@ from lemely.io.det.profiles import get_profile
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.deps import (
     AuthContext,
+    get_achievement_service,
     get_class_service,
     get_history_store,
     get_parent_link_service,
     get_student_profile_service,
     require_role,
 )
+from lemely.web.routers.achievements import achievement_to_dto
 from lemely.web.schemas_parent import (
     ChildActivityDTO,
     ChildClassDTO,
@@ -97,6 +100,10 @@ from lemely.web.schemas_parent import (
     SubjectTrendPointDTO,
     WeakTopicDTO,
 )
+
+#: Parent-facing "Earned" row shows only the most recent few (D1) — the
+#: student's own achievements screen (Task 4) is where the full list lives.
+_RECENT_ACHIEVEMENTS_LIMIT = 5
 
 if TYPE_CHECKING:
     from lemely.core.at_risk import AtRiskFlag
@@ -388,6 +395,7 @@ def parent_child_overview(
     class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+    achievement_service: Annotated[AchievementService, Depends(get_achievement_service)],
 ) -> ChildOverviewDTO:
     """Return P-02: per-subject grades, recent papers, weaknesses, activity, at-risk.
 
@@ -396,7 +404,12 @@ def parent_child_overview(
     ``SubjectOverviewDTO``'s docstring. ``recentPapers``/subject ``trend`` are
     grade-bearing only (a paper claim, D3.9); ``weakTopics`` folds *every*
     record, quizzes included, same as every other weakness surface in this
-    codebase.
+    codebase. ``recentAchievements`` reads :meth:`AchievementService.list`,
+    never :meth:`~lemely.db.achievement_repo.AchievementService.evaluate` —
+    this module's own "read-only throughout" promise means a parent opening
+    this screen must never be the act that writes a new ``mastery_events``
+    row for their child; the child's own achievements screen is the one
+    surface that evaluates.
     """
     child = _authorized_child(parent_link_service, class_service, auth, child_id)
     history = history_store.load(str(child.child_id))
@@ -438,6 +451,10 @@ def parent_child_overview(
 
     targets = profile_service.target_grades_for(child.child_id)
     assessment = assess_at_risk(history, now=now, targets=targets)
+    recent_achievements = [
+        achievement_to_dto(row)
+        for row in achievement_service.list(child.child_id)[:_RECENT_ACHIEVEMENTS_LIMIT]
+    ]
     return ChildOverviewDTO(
         childId=str(child.child_id),
         displayName=child.display_name,
@@ -446,6 +463,7 @@ def parent_child_overview(
         weakTopics=_ranked_weak_topics(history),
         activity=_child_activity(history, now=now),
         atRiskFlags=[_parent_at_risk_flag_dto(flag) for flag in assessment.flags],
+        recentAchievements=recent_achievements,
     )
 
 

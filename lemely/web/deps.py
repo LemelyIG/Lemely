@@ -26,6 +26,7 @@ from lemely.auth.mirror import DbUserMirror, UserMirror
 from lemely.auth.service import AuthService
 from lemely.auth.sms import MockSmsProvider
 from lemely.auth.tokens import decode_token
+from lemely.db.achievement_repo import AchievementService
 from lemely.db.admin_repo import PlatformAdminService
 from lemely.db.announcement_repo import AnnouncementService
 from lemely.db.at_risk_repo import AtRiskAckService
@@ -621,6 +622,21 @@ def get_leaderboard_service() -> LeaderboardService:
 
 
 @lru_cache(maxsize=1)
+def get_achievement_service() -> AchievementService:
+    """Return the process-wide :class:`AchievementService` singleton (D1).
+
+    Wired with the DB session factory, :func:`get_history_store`, and
+    :func:`get_leaderboard_service` — the same history/leaderboard reads
+    every other student/parent surface already uses, never a second,
+    parallel data path. Tests override this dependency with a service built
+    on an injected fake clock and a throwaway Postgres database.
+    """
+    return AchievementService(
+        get_sessionmaker(get_settings()), get_history_store(), get_leaderboard_service()
+    )
+
+
+@lru_cache(maxsize=1)
 def get_exam_calendar_service() -> ExamCalendarService:
     """Return the process-wide :class:`ExamCalendarService` singleton (P5.5 chunk C).
 
@@ -1111,6 +1127,7 @@ def reset_singletons() -> None:
     get_xp_service.cache_clear()
     get_user_zone_reader.cache_clear()
     get_leaderboard_service.cache_clear()
+    get_achievement_service.cache_clear()
     get_friend_service.cache_clear()
     get_exam_calendar_service.cache_clear()
     get_notification_service.cache_clear()

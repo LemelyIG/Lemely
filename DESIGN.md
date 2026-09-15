@@ -551,7 +551,7 @@ doodle.
 1. **Paper grain.** One fixed, `pointer-events: none`, full-viewport SVG noise overlay at **≤0.04 opacity**. Fixed, so it never repaints on scroll.
 2. **Ruled and dotted backgrounds.** `--rule-faint` horizontal lines at 32px, or a 24px dot grid. For section backgrounds and the Read lane. Never behind body text at more than 0.5 opacity.
 3. **Hand-drawn accents.** SVG underlines, circles, and arrows in `--accent` or `--ink`, slightly irregular. Budget: **at most two per viewport.** They punctuate; they are not a pattern.
-4. **Sticker badges.** Achievements and streak milestones as pastel-filled, slightly rotated (±2°) badges with `radius-sm`. Rotation only on genuinely decorative badges, never on a status chip that must be scanned.
+4. **Sticker badges.** Achievements and streak milestones as pastel-filled, slightly rotated (±2°) badges with `radius-sm`. Rotation only on genuinely decorative badges, never on a status chip that must be scanned. `components/ui/sticker-badge.tsx`'s `StickerBadge` (D1) is this register's component: pastel fill keyed by achievement kind, `radius-sm`, and the ±2° tilt gated behind its own `decorative` prop.
 5. **Margin rule.** A single `--rule` vertical hairline at the content's inline start, echoing the logo. The cheapest and most on-brand texture available. Prefer it over a doodle.
 
 **Reduced motion and print:** the grain and doodles are decorative, so they are

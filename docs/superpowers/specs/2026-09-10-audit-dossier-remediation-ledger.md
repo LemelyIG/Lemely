@@ -212,7 +212,7 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 192 | `x-completeness-perf-floor-student-only` | ui | medium | A | A8 | done A8 | `scripts/check-bundle-budget.mjs` (200KB gzip/chunk, wired into `npm run build` via `postbuild`) is the mechanical floor this packet owns; primary C4 (full extension to ClassAnalytics+Review) remains open. Real build: `CorrectPaper-*.js` 180.03KB gzip (top chunk) — B6's baseline. C4: `check_ui_gates.py` now also gates `teacher-class-analytics` + `teacher-review` on the Lighthouse performance floor (`PERF_GATED_TEACHER_SLUGS`), `tests/test_check_ui_gates.py` |
 | 193 | `x-completeness-print-only-one-screen` | ui | medium | C | C4 | done aa3c9fdb | `npx vitest run tests/unit/printStyles.test.ts` — `web/src/index.css`'s `@media print` block gains `[data-print="hide"]`, `.lm-print-avoid-break`, forced-white paper; `question-row.tsx` carries `lm-print-avoid-break`; `audit.mjs` captures `student-result-print` under `page.emulateMediaType("print")` |
 | 194 | `x-completeness-rtl-unwireable` | ui | medium | A | A3 | done A3 | `npx vitest run tests/unit/a11yRules.test.ts` — pass |
-| 195 | `gamification-no-achievement-badges` | ui | medium | D | D1 | pending |  |
+| 195 | `gamification-no-achievement-badges` | ui | medium | D | D1 | done D1 | Backend + kit half of D1 (Task 2): `pytest --no-cov tests/test_achievements.py tests/test_achievement_repo.py tests/test_web_achievements.py` — pass; `mastery_events` table (migration `0037_mastery_events`), the three honest triggers (`lemely/core/achievements.py`), `GET /api/student/achievements`, `StickerBadge` kit primitive (`web/src/components/ui/sticker-badge.tsx`, `npx vitest run tests/unit/stickerBadge.test.ts` — pass). Screen half (Profile shelf, Overview quests card) lands in Task 4 — this row closes further there. |
 | 196 | `gamification-no-daily-quests` | ui | medium | D | D1 | pending |  |
 | 197 | `gamification-production-states-exceed-canvas` | ui | medium |  |  | no-action | production already better |
 | 198 | `onboarding-plan-rows-no-icon-coding-no-live-type` | ui | medium | C | C3 | done 5350bc28 | `npx vitest run tests/unit/activityIcon.test.ts` — `studyPlanData.ts`'s `activityIcon` maps each activity type to a Phosphor glyph; `StudyPlanWeek.tsx`'s `SessionRow` renders it (`aria-hidden`) before the label |
@@ -274,7 +274,7 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 254 | `onboarding-production-exceeds-canvas-state-handling` | ui | low |  |  | no-action | production already better |
 | 255 | `onboarding-progress-indicator-pattern-mismatch` | ui | low |  |  | skipped | skip: 5-pip progress bar pattern not adopted |
 | 256 | `onboarding-session-length-chips-vs-weekly-hours-slider` | ui | low | C | C3 | done 0954d819 | `npx vitest run tests/unit/sessionLengthPresets.test.ts` — `onboardingData.ts`'s `SESSION_LENGTH_PRESETS`/`presetForWeeklyHours`; `QuestionnaireStep.tsx` renders the three preset chips above `SkippableSlider` |
-| 257 | `parent-activity-feed-badges-not-built` | ui | low | D | D1 | pending |  |
+| 257 | `parent-activity-feed-badges-not-built` | ui | low | D | D1 | pending | backend: done D1 — `ChildOverviewDTO.recentAchievements` (Task 2, `lemely/web/routers/parent.py`/`schemas_parent.py`), `pytest --no-cov tests/test_web_achievements.py::TestParentOverview` — pass. Screen (ChildOverview.tsx "Earned" row) closes this in Task 4. |
 | 258 | `parent-weakness-panel-tone-canvas-regression` | ui | low |  |  | no-action | production already better |
 | 259 | `student-home-first-run-state-better-than-canvas` | ui | low |  |  | no-action | production already better |
 | 260 | `student-home-mastery-garden-not-adopted` | ui | low |  |  | skipped | skip: mastery-garden visual not adopted |
@@ -305,7 +305,7 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 285 | `x-density-canvas-knob-is-decorative` | ui | low |  |  | no-action | dossier: no production change |
 | 286 | `x-density-operate-row-rhythm-matches-but-uncodified` | ui | low | C | C1 | done 53cdc76d | `npx vitest run tests/unit/tableDensity.test.ts` — `table.tsx`'s `CELL_PADDING.operate` codifies the `px-4 py-2.5` rhythm via a `density` prop + `TableDensityContext` |
 | 287 | `x-ia-navshells-unused-abstraction` | ui | low | B | B3 | done 2a503cd6 | `npx vitest run tests/unit/navShells.test.ts` — `BottomNav`/`SidebarNav` render through `NavShellItem`'s `NavLink` wiring in all three portals; no longer an unused abstraction |
-| 288 | `x-ia-quests-badges-not-built` | ui | low | D | D1 | pending |  |
+| 288 | `x-ia-quests-badges-not-built` | ui | low | D | D1 | pending | backend: done D1 (badges half) — `mastery_events`, the three triggers, `GET /api/student/achievements` (Task 2); quests half is Task 3. Screens for both close this in Task 4. |
 | 289 | `x-ia-student-home-abc-exploration` | ui | low |  |  | no-action | dossier: no production change |
 | 290 | `x-motifs-avatar-circle-vs-squircle` | ui | low |  |  | no-action | dossier: no production change |
 | 291 | `x-motifs-lemely-mark-superseded` | ui | low |  |  | no-action | dossier: no production change |

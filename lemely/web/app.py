@@ -20,6 +20,7 @@ from lemely import __version__
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
 from lemely.web.deps import get_settings, get_sweeper
 from lemely.web.routers import (
+    achievements,
     admin,
     announcements,
     auth,
@@ -124,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(study_plan.router)
     app.include_router(leaderboard.router)
     app.include_router(xp.router)
+    app.include_router(achievements.router)
     app.include_router(friends.router)
     app.include_router(student_announcements.router)
     app.include_router(student_classes.router)

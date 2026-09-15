@@ -24,6 +24,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from lemely.web.schemas import ApiModel
+from lemely.web.schemas_achievements import AchievementDTO
 
 # ── Parent-link DTOs (shared: student-invite routes + parent-facing routes) ──
 
@@ -239,7 +240,12 @@ class ChildOverviewDTO(ApiModel):
     honesty, trend), ``recentPapers`` (grade-bearing only), ``weakTopics``
     (aggregate across *all* records, quizzes included — D3.9 topic
     aggregation is deliberately unfiltered), ``activity``, ``atRiskFlags``
-    (the D3.3 rules engine, translated via ``ParentAtRiskFlagDTO``).
+    (the D3.3 rules engine, translated via ``ParentAtRiskFlagDTO``),
+    ``recentAchievements`` (D1: the child's last 5 earned
+    ``mastery_events`` rows, newest first, reusing the exact
+    :class:`~lemely.web.schemas_achievements.AchievementDTO` shape the
+    student's own achievements screen renders — same facts, same copy,
+    read-only here).
     """
 
     childId: str
@@ -249,6 +255,7 @@ class ChildOverviewDTO(ApiModel):
     weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
     activity: ChildActivityDTO
     atRiskFlags: list[ParentAtRiskFlagDTO] = Field(default_factory=list)
+    recentAchievements: list[AchievementDTO] = Field(default_factory=list)
 
 
 # ── P-03: child subject detail ───────────────────────────────────────────────

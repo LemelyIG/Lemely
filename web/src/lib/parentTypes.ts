@@ -16,6 +16,8 @@
  *     ago" or "0%" invents a fact.
  */
 
+import type { Achievement } from "@/lib/achievementTypes"
+
 // ── Parent links (shared with the student-side invite routes) ───────────────
 
 /**
@@ -158,6 +160,8 @@ export interface ChildOverview {
   weakTopics: WeakTopic[]
   activity: ChildActivity
   atRiskFlags: ParentAtRiskFlag[]
+  /** Last 5 earned, newest first. Empty when the child has earned nothing yet. */
+  recentAchievements: Achievement[]
 }
 
 // ── P-03: child subject detail ──────────────────────────────────────────────
