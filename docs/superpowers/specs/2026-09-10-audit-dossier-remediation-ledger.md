@@ -184,8 +184,8 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 164 | `gamification-no-leaderboard-climb-celebration` | ui | high | D | D1 | pending | backend half: done D1 |
 | 165 | `onboarding-semantic-sliders-no-personalization-signal` | ui | high | D | D3 | pending |  |
 | 166 | `parent-no-notifications-inbox` | ui | high | D | D2 | already-fixed | web/src/portals/parent/screens/Notifications.tsx exists on develop, ToastProvider mounted main.tsx:14/toast.tsx:90 — confirmed A-Task0; route + nav link confirmed on develop 5564fd14, D-Task0 |
-| 167 | `student-home-weak-topic-no-cta` | ui | high | D | D2 | pending |  |
-| 168 | `paper-no-ai-remediation-quiz` | ui | high | D | D3 | pending | split: D2 ships the cheap DTO half, D3 ships the full Gemini-backed quiz (assigned here to D3) |
+| 167 | `student-home-weak-topic-no-cta` | ui | high | D | D2 | pending | backend: done D2 |
+| 168 | `paper-no-ai-remediation-quiz` | ui | high | D | D3 | pending | split: D2 ships the cheap DTO half, D3 ships the full Gemini-backed quiz (assigned here to D3); cheap half (Practise this link) backend groundwork: done D2 |
 | 169 | `paper-no-student-transcript` | ui | high | D | D3 | pending |  |
 | 170 | `teacher-analytics-bubble-students-missing` | ui | high | D | D2 | pending |  |
 | 171 | `teacher-flow-no-batch-ingest` | ui | high | D | D3 | pending |  |
@@ -279,7 +279,7 @@ hand-assigned to phase/packet per the design's `Findings:` lists and ledger-buck
 | 259 | `student-home-first-run-state-better-than-canvas` | ui | low |  |  | no-action | production already better |
 | 260 | `student-home-mastery-garden-not-adopted` | ui | low |  |  | skipped | skip: mastery-garden visual not adopted |
 | 261 | `student-home-no-hero-grade` | ui | low | C | C3 | done b8373885 | `npx vitest run tests/unit/designDocs.test.ts` — `DESIGN.md` §16 records the decision, `docs/design-canvas-notes.md` has the full write-up |
-| 262 | `student-home-no-recent-activity-feed` | ui | low | D | D2 | pending |  |
+| 262 | `student-home-no-recent-activity-feed` | ui | low | D | D2 | pending | backend: done D2 |
 | 263 | `paper-no-question-filter-tabs` | ui | low | C | C3 | done 53933d06 | `npx vitest run tests/unit/questionFilter.test.ts` — `PaperResult.tsx`'s `QuestionList` renders All/Lost/Flagged `TabsList` with counts from `filterQuestions`, state in `?q=` |
 | 264 | `paper-quiz-robustness-regression` | ui | low |  |  | no-action | production already better |
 | 265 | `paper-red-pen-register-missing` | ui | low | C | C3 | done 856a6c08 | `npx vitest run tests/unit/redPen.test.ts` — `.lm-red-pen` (ink + left rule, no background) applied to the expanded slot of a `register="red-pen"` `QuestionRow` |

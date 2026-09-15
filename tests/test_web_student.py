@@ -258,6 +258,116 @@ def test_overview_weak_threads_and_momentum(client: TestClient) -> None:
     assert [p["recordedAt"] for p in points] == sorted(p["recordedAt"] for p in points)
 
 
+def test_overview_weak_threads_carry_subject_code_and_topic_id(client: TestClient) -> None:
+    """Each weakGlobal row carries the subject it came from and its topic key.
+
+    ``topicId`` is the exact topic string ``PracticeRequestDTO.topics`` filters
+    on -- no separate id space exists -- so it must equal ``topic``.
+    """
+    body = client.get("/api/student/overview").json()
+
+    by_topic = {row["topic"]: row for row in body["weakGlobal"]}
+    assert by_topic["Thermal physics"]["subjectCode"] == "0625"
+    assert by_topic["Thermal physics"]["topicId"] == "Thermal physics"
+    assert by_topic["Moles"]["subjectCode"] == "0620"
+    assert by_topic["Moles"]["topicId"] == "Moles"
+
+
+def test_overview_weak_threads_merge_across_subjects_keeps_top_5_by_lost_marks(
+    tmp_path: Path,
+) -> None:
+    """The cross-subject merge keeps only the 5 weak areas with the most lost marks."""
+    store = HistoryStore(tmp_path / "many-weak")
+    # Six distinct topics across two subjects, each with a distinct lost-marks
+    # total so the ranking is unambiguous. "Topic F" (1 lost mark) must be the
+    # one dropped by the top-5 merge.
+    store.append(
+        STUDENT_ID,
+        _record(
+            subject_code="0625",
+            recorded_at="2020-06-01T10:00:00+00:00",
+            weak_areas=[
+                _weak("Topic A", 10, 20),
+                _weak("Topic B", 8, 20),
+                _weak("Topic C", 6, 20),
+            ],
+        ),
+    )
+    store.append(
+        STUDENT_ID,
+        _record(
+            subject_code="0620",
+            recorded_at="2020-06-02T10:00:00+00:00",
+            weak_areas=[
+                _weak("Topic D", 5, 20),
+                _weak("Topic E", 3, 20),
+                _weak("Topic F", 1, 20),
+            ],
+        ),
+    )
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: store
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=STUDENT_ID, role="student"
+    )
+    body = TestClient(app).get("/api/student/overview").json()
+
+    weak_topics = {row["topic"] for row in body["weakGlobal"]}
+    assert len(body["weakGlobal"]) == 5
+    assert weak_topics == {"Topic A", "Topic B", "Topic C", "Topic D", "Topic E"}
+    assert "Topic F" not in weak_topics
+
+
+def test_overview_recent_papers_are_grade_bearing_newest_first_max_5(
+    client: TestClient,
+) -> None:
+    """recentPapers has at most 5 rows, newest first, grade-bearing only."""
+    body = client.get("/api/student/overview").json()
+
+    recent = body["recentPapers"]
+    assert len(recent) == 3
+    assert [r["recordedAt"] for r in recent] == [
+        "2020-06-02T10:00:00+00:00",
+        "2020-06-01T10:00:00+00:00",
+        "2020-03-01T10:00:00+00:00",
+    ]
+    assert recent[0]["subjectCode"] == "0620"
+    # "0620" has no det profile in this build; falls back to the raw code
+    # rather than an invented name (same convention as SubjectRowDTO.name).
+    assert recent[0]["subjectName"] == "0620"
+    assert recent[0]["marks"] == "45/80"
+    assert recent[0]["grade"] == "D"
+    assert recent[0]["paper"]
+
+
+def test_overview_recent_papers_paper_id_round_trips_through_result(
+    client: TestClient,
+) -> None:
+    """recentPapers[0].paperId addresses the same record via GET /student/result/{id}."""
+    body = client.get("/api/student/overview").json()
+    paper_id = body["recentPapers"][0]["paperId"]
+
+    result = client.get(f"/api/student/result/{paper_id}")
+
+    assert result.status_code == 200
+    assert result.json()["code"] == body["recentPapers"][0]["subjectCode"]
+
+
+def test_overview_recent_papers_empty_when_no_grade_bearing_records(
+    tmp_path: Path,
+) -> None:
+    """No grade-bearing records means an empty recentPapers list, not an error."""
+    store = HistoryStore(tmp_path / "empty")
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: store
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id="nobody", role="student"
+    )
+    body = TestClient(app).get("/api/student/overview").json()
+
+    assert body["recentPapers"] == []
+
+
 class _PgUserMirror:
     """Minimal :class:`~lemely.auth.mirror.UserMirror` bound to a test sessionmaker."""
 
@@ -357,6 +467,7 @@ def test_overview_empty_history_is_neutral(tmp_path: Path) -> None:
     assert body["subjects"] == []
     assert body["weakGlobal"] == []
     assert body["momentum"]["points"] == []
+    assert body["recentPapers"] == []
 
 
 def test_overview_with_no_papers_never_builds_the_boundary_store(

@@ -49,9 +49,18 @@ class SubjectRowDTO(ApiModel):
 
 
 class WeakThreadDTO(ApiModel):
-    """A weak-topic accuracy bar (mirrors ``WeakThread`` / ``TheoryWeakRow``)."""
+    """A weak-topic accuracy bar (mirrors ``WeakThread`` / ``TheoryWeakRow``).
+
+    ``subjectCode`` is the subject this weak area was folded from, and
+    ``topicId`` is the exact topic string :class:`PracticeRequestDTO.topics`
+    filters on -- no separate id space exists, so it always equals ``topic``.
+    Together they let the frontend link straight into a preselected practice
+    session for this weak topic (D2a).
+    """
 
     topic: str
+    subjectCode: str
+    topicId: str
     acc: str
     width: int
     color: VizColor
@@ -99,6 +108,24 @@ class MomentumDTO(ApiModel):
     points: list[MomentumPointDTO]
 
 
+class RecentPaperRowDTO(ApiModel):
+    """One row in the Overview's recent-papers list (D2a).
+
+    ``paperId`` is the record's forward-position index into the student's
+    full, unfiltered history -- the same addressing scheme
+    ``GET /api/student/result/{paper_id}`` uses -- so a row links straight to
+    its full result.
+    """
+
+    paperId: str
+    subjectCode: str
+    subjectName: str
+    paper: str
+    marks: str
+    grade: str
+    recordedAt: str
+
+
 class OverviewDTO(ApiModel):
     """Payload for ``GET /api/student/overview``."""
 
@@ -107,6 +134,7 @@ class OverviewDTO(ApiModel):
     subjects: list[SubjectRowDTO]
     weakGlobal: list[WeakThreadDTO]
     momentum: MomentumDTO
+    recentPapers: list[RecentPaperRowDTO]
 
 
 # ── Subject ─────────────────────────────────────────────────────────────────

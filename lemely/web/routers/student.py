@@ -121,6 +121,7 @@ from lemely.web.schemas_student import (
     PaperBarDTO,
     PaperBreakdownDTO,
     PaperHistoryRowDTO,
+    RecentPaperRowDTO,
     ResultDTO,
     StandingsDTO,
     StudentUploadResponse,
@@ -176,10 +177,14 @@ def _grade_for(percentage: float, boundaries: dict[str, float]) -> str:
     return "U"
 
 
-def _weak_threads(weaknesses: WeaknessReport, *, limit: int | None = None) -> list[WeakThreadDTO]:
-    """Convert weak areas into accuracy-bar DTOs (data-backed).
+def _weak_threads(
+    subject_code: str, weaknesses: WeaknessReport, *, limit: int | None = None
+) -> list[WeakThreadDTO]:
+    """Convert one subject's weak areas into accuracy-bar DTOs (data-backed).
 
     Sorted weakest-first; ``acc``/``width`` come from each area's accuracy.
+    Every row carries ``subject_code`` so a cross-subject merge (Overview's
+    ``weakGlobal``) can trace each row back to the subject it came from.
     """
     areas = sorted(weaknesses.weak_areas, key=lambda a: a.accuracy)
     if limit is not None:
@@ -188,7 +193,14 @@ def _weak_threads(weaknesses: WeaknessReport, *, limit: int | None = None) -> li
     for area in areas:
         pct = round(area.accuracy * 100.0)
         threads.append(
-            WeakThreadDTO(topic=area.topic, acc=f"{pct}%", width=pct, color=_bar_color(pct))
+            WeakThreadDTO(
+                topic=area.topic,
+                subjectCode=subject_code,
+                topicId=area.topic,
+                acc=f"{pct}%",
+                width=pct,
+                color=_bar_color(pct),
+            )
         )
     return threads
 
@@ -296,6 +308,56 @@ def _subjects(
     return rows
 
 
+def _weak_global(history: StudentHistory) -> list[WeakThreadDTO]:
+    """Fold weak areas per subject, then merge across subjects (data-backed).
+
+    Each subject's weak areas are aggregated on its own records (so a
+    subject's topics never blend accuracy from another subject's papers),
+    then the merge keeps only the 5 rows with the most lost marks across every
+    subject -- the impact-weighted view a student's dashboard should lead
+    with, not just whichever subject happens to sort first.
+    """
+    by_subject: dict[str, list[PaperRecord]] = {}
+    for record in history.records:
+        by_subject.setdefault(record.metadata.subject_code, []).append(record)
+
+    candidates: list[tuple[int, WeakThreadDTO]] = []
+    for code, records in sorted(by_subject.items()):
+        report = _subject_weaknesses(records)
+        lost_marks_by_topic = {area.topic: area.lost_marks for area in report.weak_areas}
+        for thread in _weak_threads(code, report):
+            candidates.append((lost_marks_by_topic[thread.topicId], thread))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [thread for _, thread in candidates[:5]]
+
+
+def _recent_papers(history: StudentHistory) -> list[RecentPaperRowDTO]:
+    """Last 5 grade-bearing records, newest first (data-backed).
+
+    ``paperId`` is the record's forward-position index into
+    ``history.records`` -- the same addressing scheme
+    ``GET /student/result/{paper_id}`` uses. ``history.records`` is stored
+    oldest-first (see :func:`_momentum`), so the newest grade-bearing records
+    are simply the tail of the filtered list, reversed.
+    """
+    graded = [(i, r) for i, r in enumerate(history.records) if is_grade_bearing(r)]
+    newest_first = list(reversed(graded))[:5]
+    return [
+        RecentPaperRowDTO(
+            paperId=str(index),
+            subjectCode=record.metadata.subject_code,
+            subjectName=get_profile(record.metadata.subject_code).name
+            or record.metadata.subject_code,
+            paper=_paper_label(record),
+            marks=f"{record.awarded_marks}/{record.maximum_marks}",
+            grade=record.grade,
+            recordedAt=record.recorded_at,
+        )
+        for index, record in newest_first
+    ]
+
+
 # ── Overview ──────────────────────────────────────────────────────────────────
 
 
@@ -335,7 +397,6 @@ def student_overview(
     except ValueError:
         enrolments = {}
     subjects = _subjects(history, enrolments)
-    weaknesses = aggregate_weaknesses_from_history(history)
     student_name = ""
     try:
         user_id = uuid.UUID(auth.user_id)
@@ -349,8 +410,9 @@ def student_overview(
         studentName=student_name,
         forecast=" ".join(row.grade for row in subjects),
         subjects=subjects,
-        weakGlobal=_weak_threads(weaknesses, limit=6),
+        weakGlobal=_weak_global(history),
         momentum=_momentum(history.records),
+        recentPapers=_recent_papers(history),
     )
 
 
