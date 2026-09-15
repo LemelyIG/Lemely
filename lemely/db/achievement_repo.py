@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -61,10 +62,18 @@ if TYPE_CHECKING:
 
     from lemely.core.history import HistoryStoreProtocol
 
+log = structlog.get_logger(__name__)
+
 #: The functional unique index migration ``0037_mastery_events`` creates.
 #: Only an ``IntegrityError`` naming exactly this index is treated as the
 #: idempotent "already earned" no-op — see this module's docstring.
 _DEDUPE_INDEX_NAME = "uq_mastery_events_user_kind_subject_period"
+
+#: Postgres SQLSTATE for a foreign-key violation. `mastery_events.subject_code`'s
+#: FK (migration ``0037_mastery_events``) is not given an explicit constraint
+#: name the way the dedupe index is, so an unknown-subject insert is
+#: recognised by *what* it is (this code) rather than by name.
+_FOREIGN_KEY_VIOLATION_SQLSTATE = "23503"
 
 
 def _utcnow() -> datetime:
@@ -93,6 +102,23 @@ def _is_dedupe_violation(exc: IntegrityError) -> bool:
     diag = getattr(orig, "diag", None)
     constraint_name = getattr(diag, "constraint_name", None)
     return constraint_name == _DEDUPE_INDEX_NAME
+
+
+def _is_subject_fk_violation(exc: IntegrityError, candidate: MasteryCandidate) -> bool:
+    """``True`` for a ``subject_code`` foreign-key violation on this specific candidate.
+
+    Guards on both the SQLSTATE (a foreign-key violation, not some other
+    integrity error) and ``candidate.subject_code is not None`` (only
+    ``subject_mastery`` ever supplies one) — a defensive belt-and-braces
+    check so a coincidental foreign-key violation on a *different* column
+    (``user_id``, which should never happen from this read path) still
+    propagates instead of being silently swallowed as "unknown subject".
+    """
+    if candidate.subject_code is None:
+        return False
+    orig = getattr(exc, "orig", None)
+    sqlstate = getattr(orig, "sqlstate", None)
+    return sqlstate == _FOREIGN_KEY_VIOLATION_SQLSTATE
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +174,18 @@ class AchievementService:
         nothing new (see this module's docstring). Always returns the
         student's full, current list — the same shape :meth:`list` returns —
         so a caller never has to call both.
+
+        **``earned_at`` is the underlying event's date, not detection time.**
+        :meth:`_insert_if_new` sets it from ``candidate.earned_on`` — the
+        qualifying paper's recorded date, the previous week's Sunday, or the
+        return date, per kind — not from ``now``/the moment this method
+        runs. A history record from six months ago that only qualifies today
+        (because the student only just opened the achievements screen) is
+        stored with that six-month-old date, deliberately: it is the more
+        informative reading of "when did this actually happen", and the web
+        kit (:mod:`web/src/components/ui/sticker-badge.tsx`) renders it as an
+        absolute date for exactly that reason, never a relative "N months
+        ago" that would misreport how recently the achievement was detected.
         """
         user_uuid = _as_uuid(user_id)
         moment = now if now is not None else self._now()
@@ -203,6 +241,24 @@ class AchievementService:
     def _weekly_top3_candidate(
         self, user_uuid: uuid.UUID, moment: datetime
     ) -> MasteryCandidate | None:
+        """The `weekly_top3` candidate for the one previous, complete week — or `None`.
+
+        **Known, accepted limitation: single-week lookback, not a retroactive
+        scan.** Unlike `subject_mastery`/`comeback` (whose candidate
+        functions scan the student's *entire* history every time they run),
+        this method only ever asks about the ISO week immediately before
+        `moment` (`_weekly_rank`'s `_previous_week_bounds`). A student who
+        ranked top-3 in week N but never opens the achievements screen
+        during week N+1 has no later opportunity to earn that badge — by
+        week N+2, week N is no longer "the previous week" and this method
+        never looks at it again. This is evaluate-on-read (D1's Interfaces)
+        combined with a one-week lookback, not a bug: a full retroactive
+        scan across every past week is real additional work (querying
+        historical leaderboard standings the current `LeaderboardService`
+        API does not expose) that this fix-up pass deliberately does not
+        attempt. If this gap turns out to matter in practice, the fix
+        belongs in a dedicated task, not a rushed change here.
+        """
         boards: list[WeeklyRank] = []
 
         global_board = self._weekly_rank(user_uuid, LeaderboardScope.global_, None, moment)
@@ -270,8 +326,22 @@ class AchievementService:
                 session.add(event)
                 session.flush()
         except IntegrityError as exc:
-            if not _is_dedupe_violation(exc):
-                raise
+            if _is_dedupe_violation(exc):
+                return
+            if _is_subject_fk_violation(exc, candidate):
+                # A history/leaderboard/XP record referenced a subject_code
+                # that no longer exists in `subjects` — this one candidate
+                # cannot be inserted, but the read path must not 500 for
+                # every other candidate/kind just because one subject is
+                # unknown. Log and move on; the caller's loop continues.
+                log.warning(
+                    "mastery_event_unknown_subject_skipped",
+                    user_id=str(user_uuid),
+                    subject_code=candidate.subject_code,
+                    kind=candidate.kind,
+                )
+                return
+            raise
 
 
 __all__ = ["AchievementService", "MasteryEventRow"]

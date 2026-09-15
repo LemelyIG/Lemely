@@ -86,6 +86,19 @@ export function relativeTime(iso: string): string {
 }
 
 /**
+ * Format an ISO-8601 timestamp as a short, locale-safe absolute date
+ * ("3 Sep") — day and named month, never a numeric one. Same ambiguity
+ * `formatAdminDate` (`portals/admin/data.ts`) documents in full: a bare
+ * `toLocaleDateString()` renders `8/11`, which is 11 August to one reader's
+ * locale and 8 November to another's, and nothing on the label says which.
+ * No year: every call site (achievement stickers) renders a recent event,
+ * not an archival record where the year would be load-bearing.
+ */
+export function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+}
+
+/**
  * First letter of each word in a display name, for an avatar's initials
  * ("Yassin Diab" -> "YD"). Was duplicated identically in
  * `portals/teacher/screens/Overview.tsx` and `Review.tsx` (both had their own

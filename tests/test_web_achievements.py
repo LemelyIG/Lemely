@@ -10,7 +10,7 @@ the parent overview carries ``recentAchievements``.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,13 +23,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.core.history import PaperRecord
 from lemely.core.schemas import ExamMetadata
-from lemely.db.achievement_repo import AchievementService
+from lemely.db.achievement_repo import AchievementService, MasteryEventRow
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.leaderboard_repo import LeaderboardService
 from lemely.db.models import ParentChildLink, Subject, User
-from lemely.db.models.enums import Role
+from lemely.db.models.engagement import XpEvent
+from lemely.db.models.enums import MasteryKind, Role, XpSource
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.student_profile_repo import StudentProfileService
 from lemely.runtime.config import DatabaseSettings
@@ -43,6 +44,7 @@ from lemely.web.deps import (
     get_parent_link_service,
     get_student_profile_service,
 )
+from lemely.web.routers.achievements import _title_and_detail
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -139,6 +141,14 @@ def _seed_subject(sm: sessionmaker[Session], code: str = "0625", name: str = "Ph
 
 def _seed_three_a_papers(sm: sessionmaker[Session], student_id: uuid.UUID) -> None:
     _seed_subject(sm)
+    _seed_three_a_papers_for_subject(sm, student_id, subject_code="0625")
+
+
+def _seed_three_a_papers_for_subject(
+    sm: sessionmaker[Session], student_id: uuid.UUID, *, subject_code: str
+) -> None:
+    """Like :func:`_seed_three_a_papers`, but never seeds `subjects` — for a
+    `subject_code` that must stay unknown to the FK (M4's read-path test)."""
     history_store = DbHistoryStore(sm)
     for day in (1, 8, 15):
         history_store.append(
@@ -146,7 +156,7 @@ def _seed_three_a_papers(sm: sessionmaker[Session], student_id: uuid.UUID) -> No
             PaperRecord(
                 student_id=str(student_id),
                 metadata=ExamMetadata(
-                    subject_code="0625",
+                    subject_code=subject_code,
                     paper_number=1,
                     paper_variant=1,
                     session_month="May/June",
@@ -226,6 +236,98 @@ class TestStudentAchievements:
         response = client.get("/api/student/achievements")
 
         assert len(response.json()["achievements"]) == 1
+
+    def test_title_falls_back_to_evidence_when_the_subject_is_later_deleted(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session]
+    ) -> None:
+        # `mastery_events.subject_code` FKs `subjects.code` with
+        # `ON DELETE SET NULL` (D1's migration `0037_mastery_events`): the
+        # badge survives its subject going away, but `row.subject_code`
+        # becomes `None`. `title = f"{subject_name}: ..."` with an empty
+        # `subject_name` used to render ": three A-grade papers in a row" —
+        # a leading colon and no subject name at all, even though
+        # `evidence["subject_code"]` still has "0625" from when the
+        # achievement was earned.
+        student_id = _seed_user(pg_sessionmaker)
+        _seed_three_a_papers(pg_sessionmaker, student_id)
+        _auth_as(client, student_id, Role.student)
+        client.get("/api/student/achievements")  # earns and persists the row
+
+        with pg_sessionmaker.begin() as session:
+            session.execute(sa.delete(Subject).where(Subject.code == "0625"))
+
+        response = client.get("/api/student/achievements")
+
+        assert response.status_code == 200
+        row = response.json()["achievements"][0]
+        assert row["subjectCode"] is None
+        assert row["title"] == "Physics: three A-grade papers in a row"
+        assert not row["title"].startswith(":")
+
+    def test_an_unknown_subject_code_does_not_500_the_whole_read(
+        self, client: TestClient, pg_sessionmaker: sessionmaker[Session]
+    ) -> None:
+        # A `subject_mastery` candidate whose `subject_code` is not in
+        # `subjects` (history/XP data can carry a code that was never
+        # seeded, or was since removed) used to propagate the insert's FK
+        # `IntegrityError` straight out of the read path — a 500 that never
+        # clears, since re-evaluating on the next read hits the same
+        # unknown subject every time. The other candidate kinds must still
+        # be evaluated and returned.
+        student_id = _seed_user(pg_sessionmaker)
+        _seed_three_a_papers_for_subject(pg_sessionmaker, student_id, subject_code="9999")
+        with pg_sessionmaker.begin() as session:
+            session.add(
+                XpEvent(
+                    user_id=student_id,
+                    source=XpSource.paper_corrected,
+                    amount=20,
+                    awarded_on=date(2026, 1, 1),
+                    dedupe_key="paper-1",
+                )
+            )
+            session.add(
+                XpEvent(
+                    user_id=student_id,
+                    source=XpSource.paper_corrected,
+                    amount=20,
+                    awarded_on=date(2026, 1, 20),
+                    dedupe_key="paper-2",
+                )
+            )
+        _auth_as(client, student_id, Role.student)
+
+        response = client.get("/api/student/achievements")
+
+        assert response.status_code == 200
+        kinds = {row["kind"] for row in response.json()["achievements"]}
+        assert "subject_mastery" not in kinds
+        assert "comeback" in kinds
+
+        # And it keeps returning 200 on every subsequent read, not just the first.
+        assert client.get("/api/student/achievements").status_code == 200
+
+
+class TestTitleFallback:
+    """Pure unit coverage of `_title_and_detail`'s subject_code fallback (M2) —
+    no database needed."""
+
+    def test_drops_the_prefix_entirely_when_evidence_also_lacks_a_subject_code(
+        self,
+    ) -> None:
+        row = MasteryEventRow(
+            id=uuid.uuid4(),
+            kind=MasteryKind.subject_mastery,
+            subject_code=None,
+            period_key="2026-01-15",
+            earned_at=datetime(2026, 1, 15, tzinfo=UTC),
+            evidence={"paper_count": 3, "grades": ["A", "A", "A"]},
+        )
+
+        title, _detail = _title_and_detail(row)
+
+        assert title == "Three A-grade papers in a row"
+        assert not title.startswith(":")
 
 
 # ---------------------------------------------------------------------------

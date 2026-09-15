@@ -68,9 +68,19 @@ def _day_month(iso_date: str) -> str:
 def _title_and_detail(row: MasteryEventRow) -> tuple[str, str]:
     """Compose the factual copy for one row from its ``kind``/``evidence``."""
     if row.kind is MasteryKind.subject_mastery:
-        subject_name = _subject_name(row.subject_code) if row.subject_code else ""
+        # `row.subject_code` is `None` when the FK's `ON DELETE SET NULL`
+        # already fired (the subject was removed after the badge was
+        # earned) — `evidence["subject_code"]` still carries the original
+        # code from evaluation time, so fall back to it before giving up on
+        # a subject name entirely.
+        code = row.subject_code or row.evidence.get("subject_code")
+        subject_name = _subject_name(str(code)) if code else None
         grades = row.evidence.get("grades")
-        title = f"{subject_name}: three A-grade papers in a row"
+        title = (
+            f"{subject_name}: three A-grade papers in a row"
+            if subject_name
+            else "Three A-grade papers in a row"
+        )
         detail = f"Papers graded {', '.join(grades)}" if isinstance(grades, list) else ""
         return title, detail
 
