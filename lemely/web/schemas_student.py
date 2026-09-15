@@ -22,9 +22,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
-from lemely.web.schemas import ApiModel
+from lemely.web.schemas import ApiModel, GradeBoundaryDTO
 
 VizColor = Literal["accent", "ok", "warn", "t1", "t2", "t3"]
 IntegrityMark = Literal["check", "dash", "bang"]
@@ -279,6 +279,8 @@ class ResultDTO(ApiModel):
     theory: list[TheoryQuestionDTO]
     integrity: list[IntegrityRowDTO]
     provenance: str
+    boundaries: list[GradeBoundaryDTO] = Field(default_factory=list)
+    boundariesEstimated: bool = False
 
 
 # ── Upload + correct (self-mark) ──────────────────────────────────────────────

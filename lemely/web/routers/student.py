@@ -103,7 +103,7 @@ from lemely.web.notify import notify_safely
 # leaves an unresolvable ForwardRef that raises PydanticUserError on the
 # route's *first request* rather than at import (P5.6 chunk C1).
 from lemely.web.push import NotificationTransport
-from lemely.web.schemas import question_to_dto
+from lemely.web.schemas import GradeBoundaryDTO, question_to_dto
 from lemely.web.schemas_classes import JoinClassRequestDTO, JoinClassResponseDTO
 from lemely.web.schemas_parent import (
     LinkedParentDTO,
@@ -134,6 +134,7 @@ from lemely.web.schemas_student import (
     VizColor,
     WeakThreadDTO,
 )
+from lemely.web.services.boundaries import boundary_rail
 from lemely.web.services.grading import extract_answers, grade_paper
 from lemely.web.upload_utils import check_upload_cap, safe_upload_name
 from lemely.web.xp_awards import award_xp_safely
@@ -569,6 +570,8 @@ class _ResultHeaderFields(TypedDict):
     boundaryYear: str
     railLeft: int
     railFoot: str
+    boundaries: list[GradeBoundaryDTO]
+    boundariesEstimated: bool
 
 
 def _result_header_fields(
@@ -584,16 +587,20 @@ def _result_header_fields(
     Returns camelCase keys matching :class:`ResultDTO`'s field names directly —
     ``student_result`` spreads them straight into the DTO constructor.
     ``student_correct``'s SSE call site renames ``boundaryYear``/``railLeft``/
-    ``railFoot`` to snake_case explicitly when spreading these into
-    ``bus.publish(...)`` kwargs, since raw SSE frames use snake_case top-level
-    keys (``EventBus.publish`` forwards kwargs as-is, bypassing the DTO alias
-    layer that ``ResultDTO`` relies on).
+    ``railFoot``/``boundaries``/``boundariesEstimated`` to snake_case
+    explicitly when spreading these into ``bus.publish(...)`` kwargs, since
+    raw SSE frames use snake_case top-level keys (``EventBus.publish``
+    forwards kwargs as-is, bypassing the DTO alias layer that ``ResultDTO``
+    relies on). ``boundaries``/``boundariesEstimated`` come from
+    :func:`~lemely.web.services.boundaries.boundary_rail` — the same
+    boundary-service seam :mod:`lemely.web.routers.parent` uses (D2).
     """
     boundaries, _ = GradeBoundaryStore().resolve(metadata)
     a_pct = boundaries.get("A")
     a_marks = round((a_pct / 100.0) * maximum) if a_pct is not None else None
     rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
     year = metadata.session_year
+    rail = boundary_rail(metadata, maximum)
     return {
         "code": metadata.subject_code,
         "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
@@ -601,6 +608,10 @@ def _result_header_fields(
         "boundaryYear": str(year) if year else "",
         "railLeft": round((awarded / maximum) * 100) if maximum else 0,
         "railFoot": rail_foot,
+        "boundaries": [
+            GradeBoundaryDTO(grade=b.grade, minMark=b.min_mark) for b in rail.boundaries
+        ],
+        "boundariesEstimated": rail.estimated,
     }
 
 
@@ -655,6 +666,8 @@ def student_result(
         theory=[],
         integrity=_integrity_summary(record),
         provenance=record.metadata.source_document or "",
+        boundaries=header["boundaries"],
+        boundariesEstimated=header["boundariesEstimated"],
     )
 
 
@@ -1235,6 +1248,8 @@ def student_correct(
                     boundary_year=header["boundaryYear"],
                     rail_left=header["railLeft"],
                     rail_foot=header["railFoot"],
+                    boundaries=[b.model_dump(by_alias=True) for b in header["boundaries"]],
+                    boundaries_estimated=header["boundariesEstimated"],
                     pct=round(report.grade_prediction.percentage),
                 )
         except Exception as exc:

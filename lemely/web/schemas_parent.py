@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from lemely.web.schemas import ApiModel
+from lemely.web.schemas import ApiModel, GradeBoundaryDTO
 from lemely.web.schemas_achievements import AchievementDTO
 
 # ── Parent-link DTOs (shared: student-invite routes + parent-facing routes) ──
@@ -233,6 +233,28 @@ class SubjectOverviewDTO(ApiModel):
     trend: list[SubjectTrendPointDTO] = Field(default_factory=list)
 
 
+class ChildWeekDTO(ApiModel):
+    """The child's current civil week (P-02 "This week" strip, D2).
+
+    ``weekStart``/``weekEnd`` are the Monday..Sunday (inclusive) bounds of
+    the child's own civil week (:func:`~lemely.db.xp_repo.week_bounds` in
+    the zone :class:`~lemely.db.xp_repo.UserZoneReader` resolves for the
+    child — never the parent's own zone). ``papersThisWeek`` counts
+    grade-bearing (``is_paper``) records with ``recordedAt`` in that window
+    (D3.9's paper claim). ``sessionMinutesThisWeek`` sums
+    ``study_plan_sessions.duration_minutes`` for sessions the child marked
+    complete (``completed_at`` in the window) — this is **planned study
+    completed**, not time spent studying generally; the UI label says so
+    exactly ("minutes of planned study completed") because that is the only
+    honest reading of what this number counts.
+    """
+
+    weekStart: str
+    weekEnd: str
+    papersThisWeek: int
+    sessionMinutesThisWeek: int
+
+
 class ChildOverviewDTO(ApiModel):
     """Response for ``GET /api/parent/children/{child_id}`` (P-02).
 
@@ -245,7 +267,7 @@ class ChildOverviewDTO(ApiModel):
     ``mastery_events`` rows, newest first, reusing the exact
     :class:`~lemely.web.schemas_achievements.AchievementDTO` shape the
     student's own achievements screen renders — same facts, same copy,
-    read-only here).
+    read-only here), ``week`` (D2: see :class:`ChildWeekDTO`).
     """
 
     childId: str
@@ -256,6 +278,7 @@ class ChildOverviewDTO(ApiModel):
     activity: ChildActivityDTO
     atRiskFlags: list[ParentAtRiskFlagDTO] = Field(default_factory=list)
     recentAchievements: list[AchievementDTO] = Field(default_factory=list)
+    week: ChildWeekDTO
 
 
 # ── P-03: child subject detail ───────────────────────────────────────────────
@@ -287,13 +310,33 @@ class GradeBoundaryDistanceDTO(ApiModel):
     summary: str
 
 
+class SubjectLatestPaperDTO(ApiModel):
+    """The child's most recent grade-bearing paper for this subject, with its rail (D2).
+
+    ``boundaries``/``estimated`` come straight from
+    :func:`~lemely.web.services.boundaries.boundary_rail` for this paper's
+    metadata — the same rail ``PaperResult``'s ``BoundaryBar`` renders for
+    the student themself, so a parent sees the identical thresholds, not a
+    second computation of them.
+    """
+
+    paperId: str
+    score: int
+    maxScore: int
+    boundaries: list[GradeBoundaryDTO] = Field(default_factory=list)
+    estimated: bool = False
+
+
 class SubjectDetailDTO(ApiModel):
     """Response for ``GET /api/parent/children/{child_id}/subjects/{code}`` (P-03).
 
     Data-backed throughout: ``papers`` (grade-bearing only), ``predictedGrade``
     (latest paper's grade), ``boundaryDistance`` (``None`` when not
     computable — see :class:`GradeBoundaryDistanceDTO`), ``weakTopics``
-    (this subject's records, quizzes of the same subject included — D3.9).
+    (this subject's records, quizzes of the same subject included — D3.9),
+    ``latestPaper`` (D2: see :class:`SubjectLatestPaperDTO`; ``None`` when
+    this subject has no grade-bearing paper — the same condition that 404s
+    this whole route, so in practice always present).
     """
 
     childId: str
@@ -304,6 +347,7 @@ class SubjectDetailDTO(ApiModel):
     papers: list[SubjectPaperDTO] = Field(default_factory=list)
     boundaryDistance: GradeBoundaryDistanceDTO | None = None
     weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
+    latestPaper: SubjectLatestPaperDTO | None = None
 
 
 # ── P-04: child weaknesses ───────────────────────────────────────────────────
@@ -334,6 +378,7 @@ __all__ = [
     "ChildOverviewDTO",
     "ChildSummaryDTO",
     "ChildWeaknessesDTO",
+    "ChildWeekDTO",
     "GradeBoundaryDistanceDTO",
     "LinkedParentDTO",
     "ParentAtRiskFlagDTO",
@@ -343,6 +388,7 @@ __all__ = [
     "ParentLinkListDTO",
     "RecentPaperDTO",
     "SubjectDetailDTO",
+    "SubjectLatestPaperDTO",
     "SubjectOverviewDTO",
     "SubjectPaperDTO",
     "SubjectTrendPointDTO",

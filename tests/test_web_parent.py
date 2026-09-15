@@ -25,7 +25,7 @@ history side. Proves:
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -39,23 +39,31 @@ from sqlalchemy.orm import Session, sessionmaker
 from lemely.core.at_risk import AtRiskFlag, AtRiskReason, BelowTargetEvidence
 from lemely.core.history import PaperRecord
 from lemely.core.schemas import ExamMetadata, WeakArea
+from lemely.db.achievement_repo import AchievementService
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
+from lemely.db.leaderboard_repo import LeaderboardService
 from lemely.db.models import ParentChildLink, Subject, User
 from lemely.db.models.enums import Role
+from lemely.db.models.study_plan import StudyPlan, StudyPlanActivityType, StudyPlanSession
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.student_profile_repo import StudentProfileService
+from lemely.db.study_plan_repo import StudyPlanService
+from lemely.db.xp_repo import DEFAULT_ZONE, UserZoneReader, civil_date_in_zone, week_bounds
 from lemely.io.history_store import HistoryStore
 from lemely.runtime.config import DatabaseSettings, Settings, load_settings
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
+    get_achievement_service,
     get_auth_context,
     get_class_service,
     get_history_store,
     get_parent_link_service,
     get_settings,
     get_student_profile_service,
+    get_study_plan_service,
+    get_user_zone_reader,
 )
 from lemely.web.routers.parent import _grade_boundary_distance, _parent_at_risk_flag_dto
 
@@ -133,12 +141,40 @@ def history_store(settings: Settings) -> HistoryStore:
 
 
 @pytest.fixture
+def study_plan_service(pg_sessionmaker: sessionmaker[Session]) -> StudyPlanService:
+    return StudyPlanService(pg_sessionmaker)
+
+
+@pytest.fixture
+def zones(pg_sessionmaker: sessionmaker[Session]) -> UserZoneReader:
+    return UserZoneReader(pg_sessionmaker)
+
+
+@pytest.fixture
+def achievement_service(
+    pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> AchievementService:
+    """Bound to the same throwaway DB/history store as everything else here.
+
+    Was never overridden before D2 — ``parent_child_overview``'s
+    ``achievement_service.list(...)`` call fell through to the process-wide
+    default (a real, unmigrated local Postgres), 500ing every P-02 test in
+    this file outside CI. Overriding it here fixes that gap rather than
+    working around it a second time in every new P-02 test this task adds.
+    """
+    return AchievementService(pg_sessionmaker, history_store, LeaderboardService(pg_sessionmaker))
+
+
+@pytest.fixture
 def client(
     settings: Settings,
     history_store: HistoryStore,
     class_service: ClassService,
     parent_link_service: ParentLinkService,
     profile_service: StudentProfileService,
+    study_plan_service: StudyPlanService,
+    zones: UserZoneReader,
+    achievement_service: AchievementService,
 ) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
@@ -146,6 +182,9 @@ def client(
     app.dependency_overrides[get_class_service] = lambda: class_service
     app.dependency_overrides[get_parent_link_service] = lambda: parent_link_service
     app.dependency_overrides[get_student_profile_service] = lambda: profile_service
+    app.dependency_overrides[get_study_plan_service] = lambda: study_plan_service
+    app.dependency_overrides[get_user_zone_reader] = lambda: zones
+    app.dependency_overrides[get_achievement_service] = lambda: achievement_service
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -815,3 +854,152 @@ def test_boundary_distance_guards_a_grade_that_is_not_on_the_ladder() -> None:
     filter degrades to "no claim" instead of a 500.
     """
     assert _grade_boundary_distance(_paper(student_id=uuid.uuid4(), grade="Z")) is None
+
+
+# ---------------------------------------------------------------------------
+# D2: parent week window (P-02), latest-paper boundary rail (P-03).
+# ---------------------------------------------------------------------------
+
+
+def _seed_completed_session(
+    sm: sessionmaker[Session],
+    *,
+    student_id: uuid.UUID,
+    week_start: date,
+    duration_minutes: int,
+    completed_at: datetime,
+) -> None:
+    with sm.begin() as session:
+        plan = StudyPlan(
+            user_id=student_id,
+            subject_code="0625",
+            week_start=week_start,
+            weekly_hours=5.0,
+            available=True,
+            reason=None,
+            generated_at=datetime.now(UTC),
+        )
+        session.add(plan)
+        session.flush()
+        session.add(
+            StudyPlanSession(
+                plan_id=plan.id,
+                date=week_start,
+                topic="Momentum",
+                activity_type=StudyPlanActivityType.practice,
+                duration_minutes=duration_minutes,
+                focus="Practice momentum questions",
+                completed_at=completed_at,
+            )
+        )
+
+
+def test_child_overview_reports_the_current_week_window(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    """P-02's "This week" strip: real civil-week bounds, papers, and completed-session minutes."""
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    student = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=student)
+
+    now = datetime.now(UTC)
+    week_start, week_end = week_bounds(civil_date_in_zone(now, zone=DEFAULT_ZONE))
+
+    # In-window paper.
+    history_store.append(
+        str(student),
+        _paper(student_id=student, percentage=80.0, grade="B", recorded_at=now.isoformat()),
+    )
+    # Out-of-window paper (well before this week started).
+    history_store.append(
+        str(student),
+        _paper(
+            student_id=student,
+            percentage=60.0,
+            grade="C",
+            recorded_at=(now - timedelta(days=30)).isoformat(),
+        ),
+    )
+    # A quiz in-window must not count towards papersThisWeek (D3.9's paper claim).
+    history_store.append(
+        str(student), _quiz(student_id=student, percentage=40.0, recorded_at=now.isoformat())
+    )
+
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        week_start=week_start,
+        duration_minutes=25,
+        completed_at=now,
+    )
+    # Completed well outside this week — must not be summed in.
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        week_start=week_start - timedelta(days=21),
+        duration_minutes=999,
+        completed_at=now - timedelta(days=21),
+    )
+
+    _auth_as(client, parent, Role.parent)
+    body = client.get(f"/api/parent/children/{student}").json()
+
+    assert body["week"] == {
+        "weekStart": week_start.isoformat(),
+        "weekEnd": week_end.isoformat(),
+        "papersThisWeek": 1,
+        "sessionMinutesThisWeek": 25,
+    }
+
+
+def test_subject_detail_includes_the_latest_paper_boundary_rail(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    """P-03's ``latestPaper``: the same rail/estimated pair ``boundary_rail`` computes.
+
+    Reuses the fixture from ``test_subject_detail_reports_the_distance_to_the_next_grade_up``
+    (0625 paper 2, Extended, subject-default source) so the resolved B
+    threshold (57.82% of 80 -> ceil to 47) is asserted exactly, not merely the shape.
+    """
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    student = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=student)
+    history_store.append(
+        str(student),
+        _paper(
+            student_id=student,
+            paper_number=2,
+            percentage=55.0,
+            grade="C",
+            awarded=44,
+            maximum=80,
+        ),
+    )
+
+    _auth_as(client, parent, Role.parent)
+    body = client.get(f"/api/parent/children/{student}/subjects/0625").json()
+
+    latest = body["latestPaper"]
+    assert latest["paperId"] == "0625/22"
+    assert latest["score"] == 44
+    assert latest["maxScore"] == 80
+    assert latest["estimated"] is True
+    assert {"grade": "B", "minMark": 47} in latest["boundaries"]
+
+
+def test_subject_detail_has_no_latest_paper_when_the_child_has_no_grade_bearing_paper(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    """A quiz-only subject 404s the whole route (no grade-bearing paper at all) — same as
+    ``test_subject_detail_404s_when_the_child_has_no_papers_for_the_code``; there is no way to
+    reach ``latestPaper: null`` through this route today, only through an empty subject
+    (covered by the 404 test)."""
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    student = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=student)
+    history_store.append(str(student), _quiz(student_id=student, subject_code="0625"))
+
+    _auth_as(client, parent, Role.parent)
+    resp = client.get(f"/api/parent/children/{student}/subjects/0625")
+
+    assert resp.status_code == 404

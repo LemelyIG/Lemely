@@ -795,6 +795,18 @@ def test_result_is_data_backed_with_empty_theory(tmp_path: Path) -> None:
     assert body["integrity"][0]["label"] == "Grade boundary resolved"
     assert body["integrity"][0]["mark"] == "dash"
 
+    # D2: the same resolved (subject-default) boundary table as ``railFoot``
+    # above, now as a full rail — real ingested thresholds for 0625 paper 2,
+    # ceil-rounded to marks out of 40.
+    assert body["boundariesEstimated"] is True
+    assert body["boundaries"] == [
+        {"grade": "A", "minMark": 28},
+        {"grade": "B", "minMark": 24},
+        {"grade": "C", "minMark": 20},
+        {"grade": "D", "minMark": 17},
+        {"grade": "E", "minMark": 14},
+    ]
+
 
 def test_result_unknown_id_is_404(client: TestClient) -> None:
     """An out-of-range or non-numeric paper id returns 404."""
@@ -1455,6 +1467,10 @@ def test_correct_succeeds_once_verified(
     assert resp.status_code == 200, resp.text
     assert '"phase": "complete"' in resp.text
     assert "[DONE]" in resp.text
+    # D2: the SSE `complete` frame carries the same boundary rail as
+    # GET /student/result/{id} (snake_case, per the raw-SSE-frame convention).
+    assert '"boundaries"' in resp.text
+    assert '"boundaries_estimated"' in resp.text
     app.dependency_overrides.clear()
 
 

@@ -51,7 +51,7 @@ from lemely.db.models.profiles import (
     StudentSubjectEnrolment,
 )
 from lemely.db.models.quizzes import QuestionBank, Quiz, QuizAssignment, QuizSubmission
-from lemely.db.models.study_plan import StudyPlanActivityType
+from lemely.db.models.study_plan import StudyPlan, StudyPlanActivityType, StudyPlanSession
 from lemely.db.models.users import User
 from lemely.db.study_plan_repo import (
     StudyPlanNotFoundError,
@@ -671,3 +671,116 @@ def test_complete_session_is_owner_scoped(
     # Inverse: the actual owner succeeds.
     result = study_plan_service.complete_session(owner, session_id)
     assert result.completed_at is not None
+
+
+# ---------------------------------------------------------------------------
+# minutes_completed_in_range (D2, parent "This week" strip).
+# ---------------------------------------------------------------------------
+
+
+def _seed_completed_session(
+    sm: sessionmaker[Session],
+    *,
+    student_id: uuid.UUID,
+    subject_code: str,
+    duration_minutes: int,
+    completed_at: datetime | None,
+    week_start: datetime | None = None,
+) -> None:
+    with sm.begin() as session:
+        plan = StudyPlan(
+            user_id=student_id,
+            subject_code=subject_code,
+            week_start=(week_start or _THIS_WEEK).date(),
+            weekly_hours=5.0,
+            available=True,
+            reason=None,
+            generated_at=_THIS_WEEK,
+        )
+        session.add(plan)
+        session.flush()
+        session.add(
+            StudyPlanSession(
+                plan_id=plan.id,
+                date=_THIS_WEEK.date(),
+                topic="Momentum",
+                activity_type=StudyPlanActivityType.practice,
+                duration_minutes=duration_minutes,
+                focus="Practice momentum questions",
+                completed_at=completed_at,
+            )
+        )
+
+
+def test_minutes_completed_in_range_sums_across_subjects(
+    pg_sessionmaker: sessionmaker[Session], study_plan_service: StudyPlanService
+) -> None:
+    """Every subject's completed sessions count, not just one plan's."""
+    student = _seed_user(pg_sessionmaker)
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        subject_code="0625",
+        duration_minutes=25,
+        completed_at=_THIS_WEEK,
+    )
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        subject_code="0580",
+        duration_minutes=15,
+        completed_at=_THIS_WEEK + timedelta(hours=2),
+    )
+
+    total = study_plan_service.minutes_completed_in_range(
+        student, _THIS_WEEK - timedelta(hours=1), _THIS_WEEK + timedelta(days=1)
+    )
+
+    assert total == 40
+
+
+def test_minutes_completed_in_range_excludes_outside_the_window_and_uncompleted(
+    pg_sessionmaker: sessionmaker[Session], study_plan_service: StudyPlanService
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        subject_code="0625",
+        duration_minutes=25,
+        completed_at=_LAST_WEEK,  # outside the window
+        week_start=_LAST_WEEK,
+    )
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=student,
+        subject_code="0580",
+        duration_minutes=30,
+        completed_at=None,  # never completed
+    )
+
+    total = study_plan_service.minutes_completed_in_range(
+        student, _THIS_WEEK - timedelta(hours=1), _THIS_WEEK + timedelta(days=1)
+    )
+
+    assert total == 0
+
+
+def test_minutes_completed_in_range_is_owner_scoped(
+    pg_sessionmaker: sessionmaker[Session], study_plan_service: StudyPlanService
+) -> None:
+    owner = _seed_user(pg_sessionmaker)
+    other = _seed_user(pg_sessionmaker)
+    _seed_completed_session(
+        pg_sessionmaker,
+        student_id=owner,
+        subject_code="0625",
+        duration_minutes=25,
+        completed_at=_THIS_WEEK,
+    )
+
+    total = study_plan_service.minutes_completed_in_range(
+        other, _THIS_WEEK - timedelta(hours=1), _THIS_WEEK + timedelta(days=1)
+    )
+
+    assert total == 0

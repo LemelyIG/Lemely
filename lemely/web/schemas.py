@@ -29,6 +29,18 @@ class ApiModel(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
+class GradeBoundaryDTO(ApiModel):
+    """One grade's marks threshold on a paper's boundary rail (D2, shared).
+
+    Declared once here, next to :class:`ApiModel`, and imported by the
+    student/parent (and later teacher) schemas — a boundary rail is the same
+    shape everywhere it appears, never a per-portal reinvention.
+    """
+
+    grade: str
+    minMark: int
+
+
 class QuestionResultDTO(ApiModel):
     """Per-question grading result — mirrors ``QuestionResult`` in types.ts."""
 

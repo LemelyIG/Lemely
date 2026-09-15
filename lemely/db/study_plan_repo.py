@@ -336,6 +336,33 @@ class StudyPlanService:
             session.flush()
             return self._to_session_view(row, plan.subject_code)
 
+    def minutes_completed_in_range(
+        self, student_id: uuid.UUID | str, start: datetime, end: datetime
+    ) -> int:
+        """Sum ``duration_minutes`` of this student's sessions completed in ``[start, end)``.
+
+        Across every subject's plan, not just the active one — "minutes of
+        planned study completed" (P-02's This-week strip, D2) counts what the
+        student actually finished, regardless of which subject it was for.
+        ``start``/``end`` are aware UTC bounds the caller has already
+        converted from the student's own civil week (:func:`week_bounds` in
+        their zone) — this method has no opinion about timezones.
+        """
+        student_uuid = _as_uuid(student_id)
+        with self._sessionmaker() as session:
+            total = session.scalar(
+                select(func.coalesce(func.sum(DbStudyPlanSession.duration_minutes), 0))
+                .select_from(DbStudyPlanSession)
+                .join(DbStudyPlan, DbStudyPlan.id == DbStudyPlanSession.plan_id)
+                .where(
+                    DbStudyPlan.user_id == student_uuid,
+                    DbStudyPlanSession.completed_at.is_not(None),
+                    DbStudyPlanSession.completed_at >= start,
+                    DbStudyPlanSession.completed_at < end,
+                )
+            )
+            return int(total or 0)
+
     # -- Internals ----------------------------------------------------------------
 
     def _owned_session(

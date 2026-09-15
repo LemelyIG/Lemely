@@ -46,9 +46,9 @@ teacher-facing only, and parents were never in D3.5's scope.
 
 from __future__ import annotations
 
-import math
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -61,7 +61,6 @@ from lemely.core.at_risk import (
     assess_at_risk,
 )
 from lemely.core.history import (
-    GRADE_ORDER,
     HistoryStoreProtocol,
     StudentHistory,
     grade_bearing,
@@ -72,8 +71,9 @@ from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
 from lemely.db.student_profile_repo import StudentProfileService, SubjectEnrolmentRow
+from lemely.db.study_plan_repo import StudyPlanService
+from lemely.db.xp_repo import UserZoneReader, civil_date_in_zone, week_bounds
 from lemely.io.det.profiles import get_profile
-from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.deps import (
     AuthContext,
     get_achievement_service,
@@ -81,9 +81,12 @@ from lemely.web.deps import (
     get_history_store,
     get_parent_link_service,
     get_student_profile_service,
+    get_study_plan_service,
+    get_user_zone_reader,
     require_role,
 )
 from lemely.web.routers.achievements import achievement_to_dto
+from lemely.web.schemas import GradeBoundaryDTO
 from lemely.web.schemas_parent import (
     ChildActivityDTO,
     ChildClassDTO,
@@ -91,15 +94,17 @@ from lemely.web.schemas_parent import (
     ChildOverviewDTO,
     ChildSummaryDTO,
     ChildWeaknessesDTO,
-    GradeBoundaryDistanceDTO,
+    ChildWeekDTO,
     ParentAtRiskFlagDTO,
     RecentPaperDTO,
     SubjectDetailDTO,
+    SubjectLatestPaperDTO,
     SubjectOverviewDTO,
     SubjectPaperDTO,
     SubjectTrendPointDTO,
     WeakTopicDTO,
 )
+from lemely.web.services.boundaries import boundary_rail, next_grade_distance
 
 #: Parent-facing "Earned" row shows only the most recent few (D1) — the
 #: student's own achievements screen (Task 4) is where the full list lives.
@@ -300,34 +305,49 @@ def _parent_at_risk_flag_dto(flag: AtRiskFlag) -> ParentAtRiskFlagDTO:
     return ParentAtRiskFlagDTO(reason=flag.reason.value, summary=flag.summary, evidence=payload)
 
 
-def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | None:
-    """Distance from ``record`` to the next grade up (P-03's "3 marks from an A").
+#: Kept as a module-level name (rather than every call site importing
+#: :func:`~lemely.web.services.boundaries.next_grade_distance` directly) so
+#: this module's own docstring's claim — "boundary distance" is resolved
+#: through :class:`~lemely.io.grade_boundaries.GradeBoundaryStore` — stays
+#: true of a single local seam. The implementation moved to
+#: ``lemely.web.services.boundaries`` verbatim (D2), shared with
+#: ``student.py``'s boundary rail; this module's own behaviour is unchanged.
+_grade_boundary_distance = next_grade_distance
 
-    Generalizes ``student.py``'s ``_result_header_fields`` (which only ever
-    resolves the A boundary) to "the grade immediately above whichever grade
-    the child is currently on". ``None`` when the child is already on the
-    best grade (``A*`` — there is no grade above it) or the boundary table
-    carries no threshold for the next grade up; ``marksNeeded`` is clamped to
-    zero rather than going negative.
+
+def _child_week(
+    history: StudentHistory,
+    *,
+    now: datetime,
+    zone: ZoneInfo,
+) -> tuple[date, date, int]:
+    """Compute ``(weekStart, weekEnd, papersThisWeek)`` for the child's civil week.
+
+    ``sessionMinutesThisWeek`` is not computed here — it needs a DB query
+    (:meth:`~lemely.db.study_plan_repo.StudyPlanService.minutes_completed_in_range`)
+    the caller already holds a service for, so it stays the caller's job;
+    this helper only does the pure, testable part (history + zone math).
     """
-    if record.grade not in GRADE_ORDER:
-        return None
-    idx = GRADE_ORDER.index(record.grade)
-    if idx == 0:
-        return None
-    next_grade = GRADE_ORDER[idx - 1]
-    boundaries, _ = GradeBoundaryStore().resolve(record.metadata)
-    threshold_pct = boundaries.get(next_grade)
-    if threshold_pct is None or record.maximum_marks <= 0:
-        return None
-    threshold_marks = math.ceil((threshold_pct / 100.0) * record.maximum_marks)
-    marks_needed = max(threshold_marks - record.awarded_marks, 0)
-    summary = (
-        f"{marks_needed} marks from a {next_grade}"
-        if marks_needed > 0
-        else f"Already at the {next_grade} boundary"
+    today = civil_date_in_zone(now, zone=zone)
+    week_start, week_end = week_bounds(today)
+    papers_this_week = sum(
+        1
+        for r in history.records
+        if is_paper(r)
+        and (recorded_at := _parse_recorded_at(r.recorded_at)) is not None
+        and week_start <= civil_date_in_zone(recorded_at, zone=zone) <= week_end
     )
-    return GradeBoundaryDistanceDTO(nextGrade=next_grade, marksNeeded=marks_needed, summary=summary)
+    return week_start, week_end, papers_this_week
+
+
+def _week_utc_bounds(week_start: date, week_end: date, zone: ZoneInfo) -> tuple[datetime, datetime]:
+    """Convert a civil ``[week_start, week_end]`` pair (inclusive) in ``zone`` to UTC.
+
+    Returns a half-open ``[start, end)`` range for use in a ``>=``/``<`` query.
+    """
+    start = datetime.combine(week_start, time.min, tzinfo=zone).astimezone(UTC)
+    end = datetime.combine(week_end + timedelta(days=1), time.min, tzinfo=zone).astimezone(UTC)
+    return start, end
 
 
 # ---------------------------------------------------------------------------
@@ -396,6 +416,8 @@ def parent_child_overview(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
     achievement_service: Annotated[AchievementService, Depends(get_achievement_service)],
+    study_plan_service: Annotated[StudyPlanService, Depends(get_study_plan_service)],
+    zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
 ) -> ChildOverviewDTO:
     """Return P-02: per-subject grades, recent papers, weaknesses, activity, at-risk.
 
@@ -409,7 +431,8 @@ def parent_child_overview(
     this module's own "read-only throughout" promise means a parent opening
     this screen must never be the act that writes a new ``mastery_events``
     row for their child; the child's own achievements screen is the one
-    surface that evaluates.
+    surface that evaluates. ``week`` (D2) is computed in the *child's* own
+    zone (:class:`UserZoneReader`), never the requesting parent's.
     """
     child = _authorized_child(parent_link_service, class_service, auth, child_id)
     history = history_store.load(str(child.child_id))
@@ -455,6 +478,14 @@ def parent_child_overview(
         achievement_to_dto(row)
         for row in achievement_service.list(child.child_id)[:_RECENT_ACHIEVEMENTS_LIMIT]
     ]
+
+    zone = zones.zone_for(child.child_id)
+    week_start, week_end, papers_this_week = _child_week(history, now=now, zone=zone)
+    range_start, range_end = _week_utc_bounds(week_start, week_end, zone)
+    session_minutes_this_week = study_plan_service.minutes_completed_in_range(
+        child.child_id, range_start, range_end
+    )
+
     return ChildOverviewDTO(
         childId=str(child.child_id),
         displayName=child.display_name,
@@ -464,6 +495,12 @@ def parent_child_overview(
         activity=_child_activity(history, now=now),
         atRiskFlags=[_parent_at_risk_flag_dto(flag) for flag in assessment.flags],
         recentAchievements=recent_achievements,
+        week=ChildWeekDTO(
+            weekStart=week_start.isoformat(),
+            weekEnd=week_end.isoformat(),
+            papersThisWeek=papers_this_week,
+            sessionMinutesThisWeek=session_minutes_this_week,
+        ),
     )
 
 
@@ -515,6 +552,8 @@ def parent_child_subject(
         (e for e in profile_service.list_enrolments(child.child_id) if e.subject_code == code),
         None,
     )
+    latest = records[-1]
+    rail = boundary_rail(latest.metadata, latest.maximum_marks)
     return SubjectDetailDTO(
         childId=str(child.child_id),
         subjectCode=code,
@@ -524,6 +563,15 @@ def parent_child_subject(
         papers=papers,
         boundaryDistance=_grade_boundary_distance(records[-1]),
         weakTopics=_ranked_weak_topics(subject_history),
+        latestPaper=SubjectLatestPaperDTO(
+            paperId=_paper_id(latest),
+            score=latest.awarded_marks,
+            maxScore=latest.maximum_marks,
+            boundaries=[
+                GradeBoundaryDTO(grade=b.grade, minMark=b.min_mark) for b in rail.boundaries
+            ],
+            estimated=rail.estimated,
+        ),
     )
 
 
