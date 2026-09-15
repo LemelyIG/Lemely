@@ -422,6 +422,28 @@ class ClassListDTO(ApiModel):
     classes: list[ClassSummaryDTO] = Field(default_factory=list)
 
 
+class NearBoundaryStudentDTO(ApiModel):
+    """One roster student within ``NEAR_BOUNDARY_MARKS`` of their next grade (D2c).
+
+    Built from the student's latest grade-bearing paper (scoped to the
+    class's ``subjectCode`` when it has one, any subject otherwise) run
+    through the one shared boundary service
+    (:func:`~lemely.web.services.boundaries.next_grade_distance`) — the same
+    "3 marks from an A" computation the parent portal already renders, never
+    a second, differently-rounded boundary reading. ``grade``/``nextGrade``/
+    ``marksNeeded`` come straight off that call; ``paperId`` links the panel
+    row through to the actual paper.
+    """
+
+    studentId: str
+    displayName: str
+    grade: str
+    nextGrade: str
+    marksNeeded: int
+    subjectCode: str
+    paperId: str
+
+
 class ClassDetailDTO(ApiModel):
     """Response for ``GET /api/classes/{id}``.
 
@@ -437,6 +459,11 @@ class ClassDetailDTO(ApiModel):
     T-03 header can render them without a second fetch of the classes list.
     Computed from the exact same roster histories this DTO's other fields
     already fold over, not a second load.
+
+    ``nearBoundary`` (D2c) closes T-01's bubble-students gap with a real
+    reading instead of the mock's fabricated predictions — see
+    :class:`NearBoundaryStudentDTO`. Empty when no roster student is within
+    range, never omitted.
     """
 
     id: str
@@ -452,6 +479,7 @@ class ClassDetailDTO(ApiModel):
     atRiskCount: int | None = None
     lastActivityAt: str | None = None
     topWeakness: str | None = None
+    nearBoundary: list[NearBoundaryStudentDTO] = Field(default_factory=list)
 
 
 class AtRiskStudentDTO(ApiModel):
@@ -539,6 +567,7 @@ __all__ = [
     "DistributionBarDTO",
     "GradingQueueDTO",
     "MasteryRowDTO",
+    "NearBoundaryStudentDTO",
     "OverviewDTO",
     "PaperDetailDTO",
     "PaperKind",

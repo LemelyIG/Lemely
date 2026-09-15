@@ -28,7 +28,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lemely.core.analytics import aggregate_weaknesses_from_history
 from lemely.core.at_risk import AtRiskReason, assess_at_risk
@@ -71,6 +71,7 @@ from lemely.web.routers.teacher import (
     _GRADE_ORDER,
     _acknowledgement_index,
     _mean,
+    _near_boundary_students,
     _student_row,
 )
 from lemely.web.schemas_analytics import (
@@ -85,8 +86,10 @@ from lemely.web.schemas_analytics import (
 from lemely.web.schemas_classes import (
     CreateClassRequestDTO,
     EnrollStudentRequestDTO,
+    GradeCountDTO,
     RosterDTO,
     RosterEntryDTO,
+    SubjectForecastDTO,
     UpdateClassRequestDTO,
 )
 from lemely.web.schemas_invites import InviteCodeDTO
@@ -387,6 +390,55 @@ def _class_row_to_detail(
         atRiskCount=at_risk,
         lastActivityAt=_latest_activity([history for _, history in histories]),
         topWeakness=ranked[0].topic if ranked else None,
+        nearBoundary=_near_boundary_students(
+            [(entry, history) for entry, history in histories], subject_code=row.subject_code
+        ),
+    )
+
+
+def _subject_forecast_dto(
+    roster: list[RosterEntry], history_store: HistoryStoreProtocol, *, subject_code: str
+) -> SubjectForecastDTO:
+    """Build the T-06/QuizBuilder subject forecast for one class (D2c).
+
+    ``meanPercentage``/``sampleSize`` come from each enrolled student's own
+    latest grade-bearing paper *in this subject* (``docs/quiz-model.md``
+    §5) — the same "latest paper" reading ``SubjectPredictionDTO`` already
+    uses, never a re-derived forecast. ``modalGrade`` is the most frequent
+    grade in that same sample, ties broken toward the better grade
+    (``_GRADE_ORDER`` is best-first) for a deterministic answer.
+
+    Deliberately does **not** average letter grades anywhere (D3.12) — see
+    :class:`~lemely.web.schemas_classes.SubjectForecastDTO`'s docstring for
+    why. ``meanPercentage``/``modalGrade`` are ``None`` when nobody in the
+    roster has a marked paper in this subject; the caller's
+    ``sampleSize == 0`` is the honest signal for QuizBuilder's "no marked
+    papers in this subject yet" copy.
+    """
+    latest_records = [
+        record
+        for entry in roster
+        if (
+            record := latest_grade_bearing(
+                r
+                for r in history_store.load(str(entry.student_id)).records
+                if r.metadata.subject_code == subject_code
+            )
+        )
+        is not None
+    ]
+    counts: dict[str, int] = {}
+    for record in latest_records:
+        counts[record.grade] = counts.get(record.grade, 0) + 1
+    modal_grade = max(_GRADE_ORDER, key=lambda g: counts.get(g, 0)) if counts else None
+    return SubjectForecastDTO(
+        subjectCode=subject_code,
+        studentCount=len(roster),
+        sampleSize=len(latest_records),
+        meanPercentage=_mean([r.percentage for r in latest_records]),
+        modalGrade=modal_grade,
+        gradeCounts=[GradeCountDTO(grade=g, count=counts.get(g, 0)) for g in _GRADE_ORDER],
+        basis="latest marked paper per enrolled student",
     )
 
 
@@ -559,6 +611,32 @@ def class_analytics(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _class_analytics_dto(roster, history_store)
+
+
+@router.get("/classes/{class_id}/subject-forecast", response_model=SubjectForecastDTO)
+def subject_forecast(
+    class_id: str,
+    subjectCode: Annotated[str, Query()],
+    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    service: Annotated[ClassService, Depends(get_class_service)],
+    history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+) -> SubjectForecastDTO:
+    """Return an honest subject-level forecast for QuizBuilder's assign step (D2c).
+
+    Replaces the mock's fabricated "predicted class average". Authz/scope
+    mirrors ``get_class``/``class_analytics`` exactly: a class outside the
+    caller's scope is a 403, an unknown id a 404, a malformed (non-UUID) id
+    a clean 422 — see ``get_class``'s docstring for the accepted
+    class-existence-oracle trade-off this route shares.
+    """
+    try:
+        service.get_class(auth.user_id, auth.role, class_id)  # existence + scope check only
+        roster = service.roster(auth.user_id, auth.role, class_id)
+    except (ClassNotFoundError, ClassOwnershipError) as exc:
+        _raise_for(exc)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _subject_forecast_dto(roster, history_store, subject_code=subjectCode)
 
 
 # ---------------------------------------------------------------------------

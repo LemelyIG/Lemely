@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from lemely.web.schemas import ApiModel, GradeBoundaryDTO
+from lemely.web.schemas import ApiModel, GradeBoundaryDistanceDTO, GradeBoundaryDTO
 from lemely.web.schemas_achievements import AchievementDTO
 
 # ── Parent-link DTOs (shared: student-invite routes + parent-facing routes) ──
@@ -291,23 +291,6 @@ class SubjectPaperDTO(ApiModel):
     marks: str
     grade: str
     recordedAt: str
-
-
-class GradeBoundaryDistanceDTO(ApiModel):
-    """Distance from the latest paper to the next grade up (P-03).
-
-    Generalizes ``student.py``'s A-boundary-only rail computation
-    (``_result_header_fields``) to "the next grade up from whatever grade
-    the child is currently on" — a parent reading "3 marks from an A" needs
-    the grade *above* the child's own, not always the A boundary
-    specifically. ``marksNeeded`` is clamped to zero (never negative) and
-    this DTO is omitted entirely when the child is already on the best grade
-    (``A*``) or the boundary table has no threshold for ``nextGrade``.
-    """
-
-    nextGrade: str
-    marksNeeded: int
-    summary: str
 
 
 class SubjectLatestPaperDTO(ApiModel):

@@ -2172,6 +2172,186 @@ def test_overview_flags_at_risk(
     assert body["retention"] == []
 
 
+def test_overview_group_mean_foot_reports_a_positive_trend(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """Current 30-day mean above the prior 30-day mean: "+N pts", tone "ok"."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    student = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    now = datetime.now(UTC)
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=60.0,
+        grade="C",
+        recorded_at=(now - timedelta(days=45)).isoformat(),
+    )
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=90.0,
+        grade="A",
+        recorded_at=(now - timedelta(days=5)).isoformat(),
+    )
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    body = client.get("/api/teacher/overview").json()
+    group_mean = next(s for s in body["stats"] if s["key"] == "Group mean")
+    assert group_mean["foot"] == "+30 pts vs previous 30 days"
+    assert group_mean["footTone"] == "ok"
+
+
+def test_overview_group_mean_foot_reports_a_negative_trend(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """Current 30-day mean below the prior 30-day mean: "-N pts", tone "err"."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    student = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    now = datetime.now(UTC)
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=90.0,
+        grade="A",
+        recorded_at=(now - timedelta(days=45)).isoformat(),
+    )
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=60.0,
+        grade="C",
+        recorded_at=(now - timedelta(days=5)).isoformat(),
+    )
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    body = client.get("/api/teacher/overview").json()
+    group_mean = next(s for s in body["stats"] if s["key"] == "Group mean")
+    assert group_mean["foot"] == "-30 pts vs previous 30 days"
+    assert group_mean["footTone"] == "err"
+
+
+def test_overview_group_mean_foot_no_prior_window_data(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """A current-window reading with nothing in the prior window: the fixed copy."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    student = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=80.0,
+        grade="B",
+        recorded_at=(datetime.now(UTC) - timedelta(days=5)).isoformat(),
+    )
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    body = client.get("/api/teacher/overview").json()
+    group_mean = next(s for s in body["stats"] if s["key"] == "Group mean")
+    assert group_mean["foot"] == "No papers in the previous 30 days"
+    assert group_mean["footTone"] == "t2"
+
+
+def test_overview_group_mean_foot_none_with_no_current_window_either(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """No papers in the last 30 days at all: no foot, never a fabricated one."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    student = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    _seed_history_record(
+        history_store,
+        str(student),
+        percentage=80.0,
+        grade="B",
+        recorded_at=(datetime.now(UTC) - timedelta(days=95)).isoformat(),
+    )
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    body = client.get("/api/teacher/overview").json()
+    group_mean = next(s for s in body["stats"] if s["key"] == "Group mean")
+    assert group_mean["foot"] is None
+
+
+# ---------------------------------------------------------------------------
+# ``_group_mean_trend_foot`` (D2c) — pure-function unit tests. The HTTP-level
+# ``test_overview_group_mean_foot_*`` tests above exercise the same logic
+# through ``GET /api/teacher/overview``; these call the helper directly so
+# the exact copy/tone rules are pinned independently of the overview route's
+# other dependencies (review queue, at-risk engine, ...).
+# ---------------------------------------------------------------------------
+
+
+def _history(percentage: float, *, days_ago: float) -> tuple[StudentHistory, str]:
+    now = datetime.now(UTC)
+    recorded_at = (now - timedelta(days=days_ago)).isoformat()
+    record = PaperRecord(
+        student_id="s1",
+        metadata=_metadata(),
+        awarded_marks=int(percentage / 100 * 80),
+        maximum_marks=80,
+        percentage=percentage,
+        grade="B",
+        weak_areas=[],
+        recorded_at=recorded_at,
+    )
+    return StudentHistory(student_id="s1", records=[record]), "Student"
+
+
+def test_group_mean_trend_foot_positive_delta_is_ok_tone() -> None:
+    now = datetime.now(UTC)
+    histories = [_history(90.0, days_ago=5), _history(60.0, days_ago=45)]
+    foot, tone = teacher._group_mean_trend_foot(histories, now=now)
+    assert foot == "+30 pts vs previous 30 days"
+    assert tone == "ok"
+
+
+def test_group_mean_trend_foot_negative_delta_is_err_tone() -> None:
+    now = datetime.now(UTC)
+    histories = [_history(60.0, days_ago=5), _history(90.0, days_ago=45)]
+    foot, tone = teacher._group_mean_trend_foot(histories, now=now)
+    assert foot == "-30 pts vs previous 30 days"
+    assert tone == "err"
+
+
+def test_group_mean_trend_foot_no_prior_window_data() -> None:
+    now = datetime.now(UTC)
+    histories = [_history(80.0, days_ago=5)]
+    foot, tone = teacher._group_mean_trend_foot(histories, now=now)
+    assert foot == "No papers in the previous 30 days"
+    assert tone == "t2"
+
+
+def test_group_mean_trend_foot_none_with_no_current_window_either() -> None:
+    now = datetime.now(UTC)
+    histories = [_history(80.0, days_ago=95)]
+    foot, tone = teacher._group_mean_trend_foot(histories, now=now)
+    assert foot is None
+    assert tone == "t2"
+
+
 def test_overview_at_risk_carries_reason_and_evidence(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],

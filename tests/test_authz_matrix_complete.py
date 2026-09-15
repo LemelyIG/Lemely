@@ -208,6 +208,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # ── STAFF (40) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
+    ("GET", "/api/classes/{class_id}/subject-forecast"): STAFF,
     ("POST", "/api/classes/{class_id}/enroll"): STAFF,
     ("GET", "/api/classes/{class_id}/roster"): STAFF,
     ("DELETE", "/api/classes/{class_id}/students/{student_id}"): STAFF,

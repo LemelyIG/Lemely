@@ -25,7 +25,7 @@ import tempfile
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -128,6 +128,7 @@ from lemely.web.schemas_teacher import (
     BatchTabDTO,
     DetectedFieldDTO,
     GradingQueueDTO,
+    NearBoundaryStudentDTO,
     OverviewDTO,
     PaperDetailDTO,
     PaperKind,
@@ -148,6 +149,7 @@ from lemely.web.schemas_teacher import (
     StudentRowDTO,
     UploadResponseDTO,
 )
+from lemely.web.services.boundaries import next_grade_distance
 from lemely.web.upload_utils import check_upload_cap, safe_upload_name
 
 log = structlog.get_logger(__name__)
@@ -579,6 +581,69 @@ def _mean(values: list[float]) -> float | None:
     if not values:
         return None
     return round(sum(values) / len(values), 2)
+
+
+#: Trend-foot window (D2c): "current" is the last 30 days, "prior" the 30
+#: days before that. A month is the smallest window that will not flip sign
+#: on a single paper for a class of any real size.
+_TREND_WINDOW_DAYS = 30
+
+
+def _latest_in_window(
+    records: list[PaperRecord], *, start: datetime, end: datetime
+) -> PaperRecord | None:
+    """The most recent grade-bearing record whose ``recorded_at`` falls in ``[start, end)``.
+
+    Grade-bearing only (``docs/quiz-model.md`` §5) — the group mean is a
+    percentage claim, so a quiz's percentage must not slip into either
+    window. ``records`` is already ``recorded_at``-ordered (every
+    ``HistoryStore``/``DbHistoryStore`` load preserves chronological order),
+    so the last matching record in iteration order is the most recent one.
+    """
+    in_window = [
+        record
+        for record in grade_bearing(records)
+        if (parsed := _parse_recorded_at(record.recorded_at)) is not None and start <= parsed < end
+    ]
+    return in_window[-1] if in_window else None
+
+
+def _group_mean_trend_foot(
+    histories: list[tuple[StudentHistory, str]], *, now: datetime
+) -> tuple[str | None, Literal["t2", "ok", "err"]]:
+    """The "Group mean" stat card's 30-day-vs-prior-30-day trend foot (D2c).
+
+    ``current``/``prior`` are each the mean, across visible students, of that
+    student's own latest grade-bearing paper recorded in the respective
+    30-day window — one number per student per window, not every paper in
+    the window, so one student sitting three papers in a week cannot swing
+    the trend on their own. Delta is computed on the raw (unrounded) means
+    and rounded once to a whole point — never a percentage-of-a-percentage.
+    ``None`` foot when there is no current-window data at all (nothing to
+    compare); the fixed "No papers in the previous 30 days" copy when there
+    is a current reading but no prior one to diff against.
+    """
+    current_start = now - timedelta(days=_TREND_WINDOW_DAYS)
+    prior_start = now - timedelta(days=2 * _TREND_WINDOW_DAYS)
+    current_values: list[float] = []
+    prior_values: list[float] = []
+    for history, _ in histories:
+        current_record = _latest_in_window(history.records, start=current_start, end=now)
+        if current_record is not None:
+            current_values.append(current_record.percentage)
+        prior_record = _latest_in_window(history.records, start=prior_start, end=current_start)
+        if prior_record is not None:
+            prior_values.append(prior_record.percentage)
+    current_mean = _mean(current_values)
+    if current_mean is None:
+        return None, "t2"
+    prior_mean = _mean(prior_values)
+    if prior_mean is None:
+        return "No papers in the previous 30 days", "t2"
+    delta = round(current_mean - prior_mean)
+    if delta < 0:
+        return f"{delta} pts vs previous 30 days", "err"
+    return f"+{delta} pts vs previous 30 days", "ok"
 
 
 def _graded_pipeline_steps(report: AccuracyReport) -> list[PipelineStepDTO]:
@@ -1444,6 +1509,52 @@ def quiz_generate(
 # ``_student_delta``/``_GRADE_ORDER``/``_AT_RISK_GRADES`` above.
 # ---------------------------------------------------------------------------
 
+#: Marks-from-the-next-grade threshold for the T-01 "close to a boundary"
+#: panel (D2c). Chosen as a small, single-digit margin — close enough that a
+#: teacher would plausibly act on it, not "every student who isn't failing".
+NEAR_BOUNDARY_MARKS = 5
+
+
+def _near_boundary_students(
+    histories: list[tuple[RosterEntry, StudentHistory]], *, subject_code: str | None
+) -> list[NearBoundaryStudentDTO]:
+    """Roster students within :data:`NEAR_BOUNDARY_MARKS` of their next grade (D2c).
+
+    Each student's own latest grade-bearing paper — any subject when the
+    class has no ``subjectCode``, that subject only otherwise — run through
+    the one shared boundary service
+    (:func:`~lemely.web.services.boundaries.next_grade_distance`), the exact
+    same computation the parent portal's "3 marks from an A" already uses.
+    ``next_grade_distance`` already excludes students on the best grade
+    (``A*``) or whose boundary table has no threshold for the grade above
+    them, so this only has to apply the marks cutoff. Sorted closest-first;
+    ``[]`` when nobody in the roster qualifies.
+    """
+    candidates = []
+    for entry, history in histories:
+        records = grade_bearing(history.records)
+        if subject_code is not None:
+            records = [r for r in records if r.metadata.subject_code == subject_code]
+        latest = records[-1] if records else None
+        if latest is None:
+            continue
+        distance = next_grade_distance(latest)
+        if distance is None or distance.marksNeeded > NEAR_BOUNDARY_MARKS:
+            continue
+        candidates.append(
+            NearBoundaryStudentDTO(
+                studentId=str(entry.student_id),
+                displayName=entry.display_name,
+                grade=latest.grade,
+                nextGrade=distance.nextGrade,
+                marksNeeded=distance.marksNeeded,
+                subjectCode=latest.metadata.subject_code,
+                paperId=_paper_id(latest),
+            )
+        )
+    candidates.sort(key=lambda row: row.marksNeeded)
+    return candidates
+
 
 def _student_row(
     history: StudentHistory,
@@ -1608,11 +1719,13 @@ def teacher_overview(
     ]
 
     average = _mean([r.percentage for r in latest])
+    now = datetime.now(UTC)
+    trend_foot, trend_tone = _group_mean_trend_foot(histories, now=now)
     needs_review = _count_review_items(review_service, auth)
     acks = _acknowledgement_index(ack_service, auth)
     targets_by_student = profile_service.target_grades_for_many(visible.keys())
     at_risk_students = _at_risk(
-        histories, now=datetime.now(UTC), acks=acks, targets_by_student=targets_by_student
+        histories, now=now, acks=acks, targets_by_student=targets_by_student
     )
     recent_activity = _recent_activity(histories)
 
@@ -1640,7 +1753,8 @@ def teacher_overview(
             key="Group mean",
             value=str(round(average)) if average is not None else "—",
             unit="%",
-            footTone="ok",
+            foot=trend_foot,
+            footTone=trend_tone,
         ),
         StatCardDTO(
             key="At risk",

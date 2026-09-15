@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from lemely.core.history import GRADE_ORDER
 from lemely.db.models.enums import BoundarySource
 from lemely.io.grade_boundaries import GradeBoundaryStore
-from lemely.web.schemas_parent import GradeBoundaryDistanceDTO
+from lemely.web.schemas import GradeBoundaryDistanceDTO
 
 if TYPE_CHECKING:
     from lemely.core.history import PaperRecord

@@ -41,6 +41,23 @@ class GradeBoundaryDTO(ApiModel):
     minMark: int
 
 
+class GradeBoundaryDistanceDTO(ApiModel):
+    """Distance from a paper to the next grade up (P-03, D2c).
+
+    Generalizes ``student.py``'s A-boundary-only rail computation
+    (``_result_header_fields``) to "the next grade up from whatever grade
+    the paper is currently on" — a reader of "3 marks from an A" needs the
+    grade *above* the current one, not always the A boundary specifically.
+    ``marksNeeded`` is clamped to zero (never negative) and this DTO is
+    omitted entirely when the paper is already on the best grade (``A*``)
+    or the boundary table has no threshold for ``nextGrade``.
+    """
+
+    nextGrade: str
+    marksNeeded: int
+    summary: str
+
+
 class QuestionResultDTO(ApiModel):
     """Per-question grading result — mirrors ``QuestionResult`` in types.ts."""
 
