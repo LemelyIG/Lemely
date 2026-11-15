@@ -68,7 +68,8 @@ def test_revision_chains_from_0053_and_is_the_head() -> None:
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION
     assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
-    assert head_revision() == REVISION
+    # No longer the head once 0055 lands; it must still be on the chain.
+    assert REVISION in {r.revision for r in script_dir.walk_revisions()}
 
 
 def test_columns_are_nullable_and_the_schema_matches_the_orm(
@@ -124,5 +125,6 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == REVISION
+        # upgrade_head() returns to whatever the head is now (0055 and later).
+        assert current_revision(session) == head_revision()
         assert set(_columns(session)) >= COLUMNS

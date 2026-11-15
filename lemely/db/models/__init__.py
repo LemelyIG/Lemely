@@ -69,6 +69,7 @@ from lemely.db.models.ops import (
     ReviewQueueItem,
 )
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass, SchoolMembership, Seat
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.profiles import (
     StudentConfidenceRating,
     StudentEnrolmentPaper,
@@ -113,6 +114,7 @@ def import_all_models() -> None:
         ops,
         orgs,
         otp_challenges,
+        practice_runs,
         profiles,
         quizzes,
         study_plan,
@@ -183,6 +185,8 @@ __all__ = [
     "ParentChildLink",
     "PlanInterval",
     "PlanTier",
+    "PracticeCheckStatus",
+    "PracticeQuestionState",
     "PushSubscription",
     "QualificationLevel",
     "QuestionBank",

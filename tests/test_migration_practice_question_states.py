@@ -1,0 +1,96 @@
+"""Migration 0055_practice_question_states: per-question practice-run state (L3).
+
+Additive: one table and one enum type. The downgrade removes exactly those two.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import sqlalchemy as sa
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+
+from lemely.db.base import Base
+from lemely.db.models import import_all_models
+from tests.test_migration_tutoring_enums import current_revision, head_revision, upgrade_head
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from sqlalchemy.orm import Session, sessionmaker
+
+import_all_models()
+
+# Re-point these two at merge time if another lane's 0055 lands first.
+REVISION = "0055_practice_question_states"
+DOWN_REVISION = "0054_waitlist_email_confirmation"
+TABLE = "practice_question_states"
+ENUM = "practicecheckstatus"
+INDEX = "uq_practice_question_states"
+
+
+def _tables(session: Session) -> set[str]:
+    return set(
+        session.execute(
+            sa.text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        ).scalars()
+    )
+
+
+def _types(session: Session) -> set[str]:
+    return set(session.execute(sa.text("SELECT typname FROM pg_type")).scalars())
+
+
+def test_revision_chains_from_0054_and_is_the_head() -> None:
+    script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
+    revision = script_dir.get_revision(REVISION)
+    assert revision is not None
+    assert revision.down_revision == DOWN_REVISION
+    assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
+    assert head_revision() == REVISION
+
+
+def test_the_table_matches_the_orm_and_is_unique_per_question(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    with migrated_sessionmaker.begin() as session:
+        assert TABLE in _tables(session)
+        indexes = dict(
+            session.execute(
+                sa.text("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = :t"),
+                {"t": TABLE},
+            )
+            .tuples()
+            .all()
+        )
+        assert INDEX in indexes
+        assert "UNIQUE" in indexes[INDEX]
+        assert "(submission_id, quiz_question_id)" in indexes[INDEX]
+        diff = compare_metadata(
+            MigrationContext.configure(session.connection(), opts={"compare_type": True}),
+            Base.metadata,
+        )
+    assert [d for d in diff if TABLE in repr(d)] == []
+
+
+def test_upgrade_downgrade_upgrade_round_trip(
+    migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
+) -> None:
+    sm, downgrade_to = migrated_sessionmaker_with_downgrade
+
+    downgrade_to(DOWN_REVISION)
+
+    with sm() as session:
+        assert current_revision(session) == DOWN_REVISION
+        assert TABLE not in _tables(session)
+        assert ENUM not in _types(session)
+
+    upgrade_head()
+
+    with sm() as session:
+        assert current_revision(session) == REVISION
+        assert TABLE in _tables(session)
+        assert ENUM in _types(session)

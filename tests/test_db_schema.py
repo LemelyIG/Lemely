@@ -70,6 +70,7 @@ EXPECTED_TABLES = {
     "quiz_assignments",
     "quiz_submissions",
     "quiz_answers",
+    "practice_question_states",
     "student_profiles",
     "student_subject_enrolments",
     "student_enrolment_papers",
@@ -286,7 +287,7 @@ def test_0043_merge_heads_joins_the_develop_and_branch_chains() -> None:
         "0042_question_result_source_box",
         "0039_paper_soft_delete",
     }
-    assert script_dir.get_heads() == ["0054_waitlist_email_confirmation"]
+    assert script_dir.get_heads() == ["0055_practice_question_states"]
 
 
 def test_every_enum_column_binds_its_value_not_its_member_name() -> None:
