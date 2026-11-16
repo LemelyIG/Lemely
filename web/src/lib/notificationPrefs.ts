@@ -38,6 +38,21 @@ export type NotificationPrefKey =
   | "parentLink"
   | "tutoringReport"
 
+/** One weekly summary switch (lane L11): a linked child's subject. Parent only. */
+export interface WeeklySummary {
+  childId: string
+  childName: string
+  subjectCode: string
+  subjectName: string
+  enabled: boolean
+}
+
+export interface WeeklySummaryUpdate {
+  childId: string
+  subjectCode: string
+  enabled: boolean
+}
+
 /**
  * `GET` response and the `PUT` echo.
  *
@@ -51,6 +66,8 @@ export type NotificationPrefKey =
  * `apiTimeValue` are the two directions of that conversion.
  */
 export interface NotificationPreferences {
+  /** `null` for every role but parent. */
+  weeklySummaries: WeeklySummary[] | null
   gradeReady: boolean
   announcement: boolean
   streakWarning: boolean
@@ -93,6 +110,7 @@ export interface NotificationPreferences {
  * from another device between this screen's load and its save.
  */
 export type NotificationPreferencesUpdate = Partial<{
+  weeklySummaries: WeeklySummaryUpdate[]
   gradeReady: boolean
   announcement: boolean
   streakWarning: boolean
@@ -317,4 +335,16 @@ export function quietHoursSummary(start: string | null, end: string | null): str
   return overnight
     ? `Pushes are held between ${from} and ${to} the next morning.`
     : `Pushes are held between ${from} and ${to}.`
+}
+
+/**
+ * The PUT body for one weekly summary flip. One item, never the whole list,
+ * for the same reason a toggle sends one key (see `NotificationPreferencesUpdate`).
+ */
+export function weeklySummaryUpdate(
+  childId: string,
+  subjectCode: string,
+  enabled: boolean,
+): NotificationPreferencesUpdate {
+  return { weeklySummaries: [{ childId, subjectCode, enabled }] }
 }

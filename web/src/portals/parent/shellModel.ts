@@ -15,7 +15,7 @@ export interface ParentTab {
   end: boolean
 }
 
-const childBase = (childId: string) => `/parent/children/${encodeURIComponent(childId)}`
+export const childBase = (childId: string) => `/parent/children/${encodeURIComponent(childId)}`
 
 /** With no child (none linked, still loading, or the list failed) only Overview (the children list, matched exactly) and Inbox remain: Topics and Tutoring would repeat the same target and all light up at once. */
 export function parentTabs(childId: string | null): ParentTab[] {

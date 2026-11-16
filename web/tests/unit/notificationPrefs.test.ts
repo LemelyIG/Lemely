@@ -113,6 +113,7 @@ describe("NOTIFICATION_TOGGLES", () => {
 /** What `GET /api/me/notification-preferences` returns, with every role-gated value null. */
 function prefs(overrides: Partial<NotificationPreferences> = {}): NotificationPreferences {
   return {
+    weeklySummaries: null,
     gradeReady: true,
     announcement: true,
     streakWarning: true,
