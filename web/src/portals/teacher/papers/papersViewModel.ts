@@ -1,0 +1,186 @@
+// web/src/portals/teacher/papers/papersViewModel.ts
+/*
+ * Every decision the teacher papers screens make (L8). Screens render what
+ * this returns and decide nothing themselves.
+ */
+import type {
+  ClassExam,
+  ClassExamList,
+  ClassExamTile,
+  ExamAnswer,
+  ExamStudent,
+  GradeCount,
+} from "@/lib/classExamTypes"
+
+export const GRADE_BG: Record<string, string> = {
+  "A*": "bg-grade-a-star",
+  A: "bg-grade-a",
+  B: "bg-grade-b",
+  C: "bg-grade-c",
+  D: "bg-grade-d",
+  E: "bg-grade-e",
+  F: "bg-grade-f",
+  G: "bg-grade-g",
+  U: "bg-grade-u",
+}
+
+const ALWAYS = ["A*", "A", "B", "C", "D", "E", "U"]
+const WEAK = 40
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+export type ClassExamsState = "first-run" | "sparse" | "normal"
+export function classExamsState(list: ClassExamList): ClassExamsState {
+  if (list.exams.length === 0) return "first-run"
+  return list.exams.length === 1 ? "sparse" : "normal"
+}
+
+export interface GradeSegment {
+  grade: string
+  count: number
+  className: string
+}
+export function gradeSegments(counts: GradeCount[]): GradeSegment[] {
+  return counts
+    .filter((c) => c.count > 0)
+    .map((c) => ({ grade: c.grade, count: c.count, className: GRADE_BG[c.grade] ?? "bg-outline" }))
+}
+
+export interface ExamTileModel {
+  key: string
+  title: string
+  codeLine: string
+  big: string
+  bigUnit: string
+  sub: string
+  chip: { label: string; tone: "low" } | null
+  segments: GradeSegment[]
+}
+export function examTileModel(tile: ClassExamTile): ExamTileModel {
+  return {
+    key: tile.examKey,
+    title: tile.title,
+    codeLine: `${tile.code} · ${tile.session}`,
+    big: tile.average === null ? "–" : String(tile.average),
+    bigUnit: tile.average === null ? "" : "%",
+    sub: `average · ${plural(tile.paperCount, "paper", "papers")}`,
+    chip: tile.answersToReview > 0 ? { label: `${tile.answersToReview} need you`, tone: "low" } : null,
+    segments: gradeSegments(tile.gradeCounts),
+  }
+}
+
+export interface HistogramColumn {
+  grade: string
+  count: number
+  heightPct: number
+  className: string
+}
+export function histogramColumns(counts: GradeCount[]): HistogramColumn[] {
+  const shown = counts.filter((c) => ALWAYS.includes(c.grade) || c.count > 0)
+  const tallest = Math.max(1, ...shown.map((c) => c.count))
+  return shown.map((c) => ({
+    grade: c.grade,
+    count: c.count,
+    heightPct: Math.max(6, Math.round((c.count / tallest) * 100)),
+    className: GRADE_BG[c.grade] ?? "bg-outline",
+  }))
+}
+
+export type ExamScreenState = "sparse" | "normal"
+export function examScreenState(exam: ClassExam): ExamScreenState {
+  return exam.heatmapReady ? "normal" : "sparse"
+}
+
+export function sparseLine(exam: ClassExam): { title: string; body: string } {
+  return {
+    title: `${exam.paperCount} of ${exam.studentCount} papers marked`,
+    body: "The class picture fills in as more come in. Add the rest of the set when it’s ready.",
+  }
+}
+
+export interface NeedsItem {
+  count: number
+  label: string
+  action: string
+  to: string
+}
+export function needsItems(exam: { answersToReview: number }, classId: string): NeedsItem[] {
+  if (exam.answersToReview <= 0) return []
+  return [
+    {
+      count: exam.answersToReview,
+      label: exam.answersToReview === 1 ? "answer to review" : "answers to review",
+      action: "Review",
+      to: `/teacher/review?class_id=${encodeURIComponent(classId)}`,
+    },
+  ]
+}
+
+export interface LostMarkModel {
+  questionId: string
+  label: string
+  topic: string
+  averagePercent: number
+  weak: boolean
+}
+const toLost = (q: ClassExam["questions"][number]): LostMarkModel => ({
+  questionId: q.questionId,
+  label: `Q${q.questionId}`,
+  topic: q.topic ?? "Untitled topic",
+  averagePercent: q.averagePercent,
+  weak: q.averagePercent < WEAK,
+})
+export function lostMarks(exam: ClassExam, n = 3): LostMarkModel[] {
+  return [...exam.questions].sort((a, b) => a.averagePercent - b.averagePercent).slice(0, n).map(toLost)
+}
+export function questionBars(exam: ClassExam): LostMarkModel[] {
+  return exam.questions.map(toLost)
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("")
+}
+
+export interface StudentRowModel {
+  studentId: string
+  attemptId: string
+  name: string
+  initials: string
+  marks: number
+  outOf: number
+  grade: string
+  delta: { text: string; tone: "up" | "down" } | null
+  unshared: boolean
+}
+const toRow = (s: ExamStudent): StudentRowModel => ({
+  studentId: s.studentId,
+  attemptId: s.attemptId,
+  name: s.displayName,
+  initials: initials(s.displayName),
+  marks: s.awardedMarks,
+  outOf: s.maximumMarks,
+  grade: s.grade,
+  delta:
+    s.deltaPercent === null || s.unshared
+      ? null
+      : s.deltaPercent >= 0
+        ? { text: `+${s.deltaPercent}%`, tone: "up" }
+        : { text: `−${Math.abs(s.deltaPercent)}%`, tone: "down" },
+  unshared: s.unshared,
+})
+export function studentRows(exam: ClassExam): StudentRowModel[] {
+  return exam.students.map(toRow)
+}
+export function lowestStudents(exam: ClassExam, n: number): StudentRowModel[] {
+  return exam.students.filter((s) => !s.unshared).slice(0, n).map(toRow)
+}
+
+export function answerSort(answers: ExamAnswer[], order: "lowest" | "highest"): ExamAnswer[] {
+  const score = (a: ExamAnswer) => (a.awarded === null ? -1 : a.awarded)
+  const sorted = [...answers].sort((a, b) => score(a) - score(b) || a.displayName.localeCompare(b.displayName))
+  return order === "lowest" ? sorted : sorted.reverse()
+}
