@@ -58,6 +58,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizStatus, QuizSubmissionStatus
 from lemely.db.models.orgs import SchoolClass
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.users import User
 
@@ -514,6 +515,24 @@ class QuizTakingService:
                 raise QuizTakingValidationError(
                     f"Submission is {submission.status.value}; answers can no longer be saved"
                 )
+            else:
+                # L3 practice run: once a question is being checked or has been
+                # checked, its answer is what was marked and must not change.
+                # A failed check unlocks it. Teacher quizzes and placement never
+                # write practice states, so this never fires for them.
+                locked = session.scalars(
+                    select(PracticeQuestionState.id).where(
+                        PracticeQuestionState.submission_id == submission.id,
+                        PracticeQuestionState.quiz_question_id == qq.id,
+                        PracticeQuestionState.check_status.in_(
+                            (PracticeCheckStatus.checking, PracticeCheckStatus.checked)
+                        ),
+                    )
+                ).first()
+                if locked is not None:
+                    raise QuizTakingValidationError(
+                        f"Question {question_ref!r} has been checked; its answer is locked"
+                    )
 
             answer = session.scalars(
                 select(QuizAnswer)
