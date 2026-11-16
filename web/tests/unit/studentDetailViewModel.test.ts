@@ -1,0 +1,130 @@
+// web/tests/unit/studentDetailViewModel.test.ts
+import { describe, expect, it } from "vitest"
+import type { StudentDetail } from "@/lib/teacherTypes"
+import {
+  engagement,
+  headerSub,
+  paperRows,
+  riskModel,
+  studentDetailState,
+  subjectRows,
+  trendFor,
+  weakTopics,
+} from "@/portals/teacher/papers/studentDetailViewModel"
+
+const base = (over: Partial<StudentDetail> = {}): StudentDetail => ({
+  studentId: "s1",
+  displayName: "Omar Saleh",
+  subjects: [
+    { subjectCode: "0580", subjectName: "Mathematics", predictedGrade: "B", latestPercentage: 63, paperCount: 3, previousGrade: "C", gradeLinePercent: 60 },
+    { subjectCode: "0625", subjectName: "Physics", predictedGrade: "C", latestPercentage: 50, paperCount: 1, previousGrade: null, gradeLinePercent: null },
+  ],
+  attempts: [
+    { paperId: "0580/42", attemptId: "a3", subjectCode: "0580", paperNumber: 4, paperVariant: 2, awardedMarks: 50, maximumMarks: 80, percentage: 63, grade: "B", recordedAt: "2025-05-20T00:00:00Z", sessionMonth: "May/June", sessionYear: 2025, openReviews: 2 },
+    { paperId: "0625/42", attemptId: "p1", subjectCode: "0625", paperNumber: 4, paperVariant: 2, awardedMarks: 40, maximumMarks: 80, percentage: 50, grade: "C", recordedAt: "2025-03-01T00:00:00Z", sessionMonth: "Feb/Mar", sessionYear: 2025, openReviews: 0 },
+  ],
+  weaknesses: [
+    { topic: "Vectors", lostMarks: 4, maximumMarks: 10, accuracy: 0.6, questionIds: ["11"] },
+    { topic: "Algebra", lostMarks: 14, maximumMarks: 24, accuracy: 0.41, questionIds: ["2", "4", "7", "9"] },
+  ],
+  trend: [
+    { recordedAt: "2024-10-01T00:00:00Z", percentage: 48, subjectCode: "0580" },
+    { recordedAt: "2025-03-01T00:00:00Z", percentage: 50, subjectCode: "0625" },
+    { recordedAt: "2025-05-20T00:00:00Z", percentage: 63, subjectCode: "0580" },
+  ],
+  isAtRisk: true,
+  atRiskFlags: [
+    { reason: "declining", summary: "Score dropped 8% over the last 2 papers.", evidence: {}, acknowledged: null },
+    { reason: "inactive", summary: "No practice for 4 days.", evidence: {}, acknowledged: { acknowledgedAt: "x", acknowledgedBy: "t", note: null } as never },
+  ],
+  engagement: { totalPapers: 12, lastActiveAt: "2025-05-20T00:00:00Z", daysSinceLastSubmission: 4 },
+  ...over,
+})
+
+describe("studentDetailState", () => {
+  it("is empty with no papers, sparse with one, normal after", () => {
+    expect(studentDetailState(base({ attempts: [] }))).toBe("empty")
+    expect(studentDetailState(base({ attempts: base().attempts.slice(0, 1) }))).toBe("sparse")
+    expect(studentDetailState(base())).toBe("normal")
+  })
+})
+
+describe("header and subjects", () => {
+  it("lists subject names then activity", () => {
+    expect(headerSub(base(), "active 2 h ago")).toBe("Mathematics, Physics · active 2 h ago")
+  })
+  it("says which way the predicted grade moved", () => {
+    expect(subjectRows(base()).map((s) => s.line)).toEqual(["predicted · up from C", "from 1 paper"])
+    const down = base({ subjects: [{ ...base().subjects[0], predictedGrade: "C", previousGrade: "A" }] })
+    expect(subjectRows(down)[0].line).toBe("predicted · down from A")
+    const same = base({ subjects: [{ ...base().subjects[0], previousGrade: "B" }] })
+    expect(subjectRows(same)[0].line).toBe("predicted · steady")
+  })
+})
+
+describe("trendFor", () => {
+  it("keeps one subject's points with the grade line", () => {
+    const t = trendFor(base(), "0580")
+    expect(t.points.map((p) => p.pct)).toEqual([48, 63])
+    expect(t.last).toBe(63)
+    expect(t.gradeLine).toEqual({ pct: 60, label: "B from 60%" })
+    expect(t.ariaLabel).toBe("Percentage per paper, from 48% to 63%")
+  })
+  it("has no line when the subject has no boundary", () => {
+    expect(trendFor(base(), "0625").gradeLine).toBeNull()
+  })
+})
+
+describe("riskModel", () => {
+  it("lists every flag and marks acknowledged ones", () => {
+    expect(riskModel(base())?.flags).toEqual([
+      { reason: "declining", summary: "Score dropped 8% over the last 2 papers.", acknowledged: false },
+      { reason: "inactive", summary: "No practice for 4 days.", acknowledged: true },
+    ])
+  })
+  it("is null when not at risk", () => {
+    expect(riskModel(base({ isAtRisk: false, atRiskFlags: [] }))).toBeNull()
+  })
+})
+
+describe("weakTopics", () => {
+  it("orders by marks lost and writes plain evidence", () => {
+    expect(weakTopics(base(), 3)).toEqual([
+      { topic: "Algebra", lost: "−14", evidence: "41% accuracy · 4 questions" },
+      { topic: "Vectors", lost: "−4", evidence: "60% accuracy · 1 question" },
+    ])
+  })
+})
+
+describe("paperRows and engagement", () => {
+  it("names papers by code and short session, newest first", () => {
+    const rows = paperRows(base(), () => "2 days ago")
+    expect(rows[0]).toMatchObject({ attemptId: "a3", title: "0580/42 · May/Jun 2025", toReview: "2 to review", marks: 50, outOf: 80, grade: "B" })
+    expect(rows[1].toReview).toBeNull()
+  })
+  it("reports days since practice, papers and last active", () => {
+    expect(engagement(base(), "2 days ago")).toEqual([
+      { value: "4", label: "days since practice" },
+      { value: "12", label: "papers marked" },
+      { value: "2 days ago", label: "last active" },
+    ])
+    expect(engagement(base({ engagement: { totalPapers: 0, lastActiveAt: null, daysSinceLastSubmission: null } }), "Never")[0].value).toBe("—")
+  })
+})
+
+describe("edge cases", () => {
+  it("never writes 'from 0 papers' and sorts the trend by date", () => {
+    const zero = base({ subjects: [{ ...base().subjects[0], paperCount: 0, previousGrade: null }] })
+    expect(subjectRows(zero)[0].line).toBe("no papers yet")
+    const shuffled = base({ trend: [...base().trend].reverse() })
+    expect(trendFor(shuffled, "0580").points.map((p) => p.pct)).toEqual([48, 63])
+  })
+  it("handles empty students and bare subject codes", () => {
+    const none = base({ subjects: [], attempts: [], trend: [], weaknesses: [] })
+    expect(headerSub(none, "Never active")).toBe("Never active")
+    expect(trendFor(none, "0580").ariaLabel).toBe("No papers yet")
+    expect(weakTopics(none, 3)).toEqual([])
+    const bare = base({ subjects: [{ ...base().subjects[0], subjectName: null }] })
+    expect(subjectRows(bare)[0].name).toBe("0580")
+  })
+})
