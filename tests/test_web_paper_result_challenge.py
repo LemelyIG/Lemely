@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 from lemely.db.class_repo import ClassService
 from lemely.db.models import ParentChildLink
-from lemely.db.models.enums import Role
+from lemely.db.models.enums import ReviewReason, Role
 from lemely.db.models.ops import ReviewQueueItem
 from tests import test_web_paper_result as _routes
 
@@ -108,13 +108,96 @@ def test_low_confidence_mark_needs_twenty_and_no_tick(
     client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
 ) -> None:
     student, _, attempt, question = _setup(pg_sessionmaker, storage, confidence_score=0.55)
-    # Below the review threshold the seed opens a marker review row, which would make the
-    # question pending_teacher; clear it so the 20-character rule is what is under test.
+    # Deliberate: below REVIEW_CONFIDENCE_THRESHOLD (0.90) the seed opens a marker review
+    # row, which makes the question pending_teacher. Remove it so the 20-character rule is
+    # what is under test; the companion test below keeps the row and expects pending_teacher.
     with pg_sessionmaker.begin() as session:
         session.execute(sa.delete(ReviewQueueItem).where(ReviewQueueItem.attempt_id == attempt))
     _as(client, student, Role.student)
     assert client.post(_path(attempt, question), json={"reason": "x" * 19}).status_code == 422
     assert client.post(_path(attempt, question), json={"reason": "x" * 20}).status_code == 201
+
+
+def test_low_confidence_mark_with_its_marker_row_is_pending_teacher(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
+) -> None:
+    student, _, attempt, question = _setup(pg_sessionmaker, storage, confidence_score=0.55)
+    _as(client, student, Role.student)
+    resp = client.post(_path(attempt, question), json={"reason": "x" * 20})
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["code"] == "pending_teacher"
+
+
+def _setup_paper(
+    sm: sessionmaker[Session], storage: FakeStorageBackend, count: int
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, list[uuid.UUID]]:
+    """A joined student with ``count`` confident lossy questions."""
+    student = _seed_user(sm, Role.student)
+    teacher = _seed_user(sm, Role.teacher)
+    classes = ClassService(sm)
+    cls = classes.create_class(teacher, "10B")
+    assert cls.join_code is not None
+    classes.join_by_code(student, cls.join_code)
+    names = [str(i + 1) for i in range(count)]
+    questions = [
+        _question(n, awarded=1, maximum=4, confidence_score=0.95, needs_review=False) for n in names
+    ]
+    attempt = seed_scanned_attempt(sm, storage, student, questions)
+    return student, teacher, attempt, [qr_id(sm, attempt, n) for n in names]
+
+
+def test_the_fourth_challenge_on_a_paper_is_refused_with_limit(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
+) -> None:
+    student, _, attempt, questions = _setup_paper(pg_sessionmaker, storage, 4)
+    _as(client, student, Role.student)
+    payload = {"reason": GOOD, "comparedWithScheme": True}
+    for question in questions[:3]:
+        assert client.post(_path(attempt, question), json=payload).status_code == 201
+    fourth = client.post(_path(attempt, questions[3]), json=payload)
+    assert fourth.status_code == 409
+    assert fourth.json()["detail"] == {
+        "code": "limit",
+        "message": "You have used all 3 challenges on this paper.",
+    }
+
+
+def test_a_teacher_outside_the_class_never_sees_the_challenge_reason(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
+) -> None:
+    student, teacher, attempt, questions = _setup_paper(pg_sessionmaker, storage, 2)
+    stranger = _seed_user(pg_sessionmaker, Role.teacher)
+    ClassService(pg_sessionmaker).create_class(stranger, "Other class")
+    _as(client, student, Role.student)
+    assert (
+        client.post(
+            _path(attempt, questions[0]), json={"reason": GOOD, "comparedWithScheme": True}
+        ).status_code
+        == 201
+    )
+    with pg_sessionmaker() as session:
+        item_id = session.scalars(
+            sa.select(ReviewQueueItem.id).where(ReviewQueueItem.attempt_id == attempt)
+        ).one()
+
+    _as(client, stranger, Role.teacher)
+    denied = client.get(f"/api/teacher/review/{item_id}")
+    assert denied.status_code in (403, 404)
+    assert GOOD not in denied.text
+    assert "challengeReason" not in denied.json()
+
+    # A non-challenge item (a manual flag on the other question) carries no reason.
+    with pg_sessionmaker.begin() as session:
+        plain = ReviewQueueItem(
+            attempt_id=attempt, question_result_id=questions[1], reason=ReviewReason.manual
+        )
+        session.add(plain)
+        session.flush()
+        plain_id = plain.id
+    _as(client, teacher, Role.teacher)
+    detail = client.get(f"/api/teacher/review/{plain_id}")
+    assert detail.status_code == 200
+    assert detail.json()["challengeReason"] is None
 
 
 def test_refusals_are_409_with_a_code(
