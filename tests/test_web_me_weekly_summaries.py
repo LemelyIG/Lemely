@@ -1,0 +1,229 @@
+"""``weeklySummaries`` on ``/api/me/notification-preferences`` (lane L11)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lemely.db.class_repo import ClassService
+from lemely.db.models.enums import Role
+from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
+from lemely.db.student_profile_repo import StudentProfileService
+from lemely.web import create_app
+from lemely.web.deps import (
+    get_class_service,
+    get_history_store,
+    get_notification_prefs_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
+    get_settings,
+    get_student_profile_service,
+)
+from tests.test_web_parent import (  # noqa: F401
+    _auth_as,
+    _link,
+    _paper,
+    _seed_user,
+    history_store,
+    pg_sessionmaker,
+    settings,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sqlalchemy.orm import Session, sessionmaker
+
+    from lemely.io.history_store import HistoryStore
+    from lemely.runtime.config import Settings
+
+PATH = "/api/me/notification-preferences"
+
+
+@pytest.fixture
+def me_client(
+    settings: Settings,  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> Iterator[TestClient]:
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_history_store] = lambda: history_store
+    app.dependency_overrides[get_class_service] = lambda: ClassService(pg_sessionmaker)
+    app.dependency_overrides[get_parent_link_service] = lambda: ParentLinkService(pg_sessionmaker)
+    app.dependency_overrides[get_student_profile_service] = lambda: StudentProfileService(
+        pg_sessionmaker
+    )
+    app.dependency_overrides[get_notification_prefs_service] = lambda: (
+        NotificationPreferencesService(pg_sessionmaker)
+    )
+    app.dependency_overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(
+        pg_sessionmaker
+    )
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def _family(sm: sessionmaker[Session], history: HistoryStore) -> tuple[uuid.UUID, uuid.UUID]:
+    parent = _seed_user(sm, Role.parent)
+    child = _seed_user(sm, Role.student, display_name="Omar")
+    _link(sm, parent_id=parent, child_id=child)
+    history.append(str(child), _paper(student_id=child))  # 0625 Physics
+    history.append(str(child), _paper(student_id=child, subject_code="0580", topic="Vectors"))
+    return parent, child
+
+
+def test_parent_gets_one_row_per_child_subject_defaulting_on(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    rows = me_client.get(PATH).json()["weeklySummaries"]
+    assert [(r["childName"], r["subjectCode"], r["enabled"]) for r in rows] == [
+        ("Omar", "0580", True),
+        ("Omar", "0625", True),
+    ]
+    assert {r["childId"] for r in rows} == {str(child)}
+    assert rows[1]["subjectName"] == "Physics"
+
+
+def test_put_flips_one_flag_and_leaves_the_rest(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    before = me_client.get(PATH).json()
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [{"childId": str(child), "subjectCode": "0625", "enabled": False}]
+        },
+    )
+    assert res.status_code == 200
+    flags = {r["subjectCode"]: r["enabled"] for r in res.json()["weeklySummaries"]}
+    assert flags == {"0580": True, "0625": False}
+    assert res.json()["atRiskAlert"] == before["atRiskAlert"]
+
+
+def test_put_without_the_field_does_not_touch_weekly_flags(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    ParentWeeklyEmailService(pg_sessionmaker).set_flags(parent, [(child, "0580", False)])
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(PATH, json={"atRiskAlert": False})
+    flags = {r["subjectCode"]: r["enabled"] for r in res.json()["weeklySummaries"]}
+    assert flags["0580"] is False
+
+
+def test_unlinked_child_is_403_and_nothing_is_stored(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, _ = _family(pg_sessionmaker, history_store)
+    stranger = _seed_user(pg_sessionmaker, Role.student)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [{"childId": str(stranger), "subjectCode": "0580", "enabled": False}]
+        },
+    )
+    assert res.status_code == 403
+    assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
+
+
+def test_a_subject_the_child_does_not_have_is_422(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [{"childId": str(child), "subjectCode": "9709", "enabled": False}]
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_malformed_child_id_is_422(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, _ = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={"weeklySummaries": [{"childId": "nope", "subjectCode": "0580", "enabled": False}]},
+    )
+    assert res.status_code == 422
+
+
+@pytest.mark.parametrize("role", [Role.student, Role.teacher])
+def test_other_roles_read_null_and_cannot_set_it(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    role: Role,
+) -> None:
+    user = _seed_user(pg_sessionmaker, role)
+    _auth_as(me_client, user, role)
+    assert me_client.get(PATH).json()["weeklySummaries"] is None
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [
+                {"childId": str(uuid.uuid4()), "subjectCode": "0580", "enabled": True}
+            ]
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_get_only_returns_linked_children_and_ignores_strangers_flags(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    stranger = _seed_user(pg_sessionmaker, Role.student, display_name="Stranger")
+    history_store.append(str(stranger), _paper(student_id=stranger))
+    _auth_as(me_client, parent, Role.parent)
+    rows = me_client.get(PATH).json()["weeklySummaries"]
+    assert {r["childId"] for r in rows} == {str(child)}
+
+
+def test_a_mixed_batch_with_one_unlinked_child_stores_nothing(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    stranger = _seed_user(pg_sessionmaker, Role.student)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [
+                {"childId": str(child), "subjectCode": "0580", "enabled": False},
+                {"childId": str(stranger), "subjectCode": "0580", "enabled": False},
+            ]
+        },
+    )
+    assert res.status_code == 403
+    assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}

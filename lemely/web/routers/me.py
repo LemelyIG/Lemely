@@ -21,6 +21,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from PIL import Image
 
 from lemely.auth.mirror import UserMirror
+from lemely.core.history import HistoryStoreProtocol
+from lemely.db.class_repo import ClassService
 from lemely.db.device_repo import MAX_DEVICES, DeviceRegistry
 from lemely.db.models.enums import Role, SessionMonth
 from lemely.db.models.users import User
@@ -30,6 +32,8 @@ from lemely.db.notification_prefs_repo import (
     NotificationPreferencesService,
     _UnsetType,
 )
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import (
     ConfidenceRatingRow,
     StudentProfileNotFoundError,
@@ -44,8 +48,12 @@ from lemely.runtime.config import Settings
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_class_service,
     get_device_registry,
+    get_history_store,
     get_notification_prefs_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
     get_settings,
     get_storage_backend,
     get_student_profile_service,
@@ -64,6 +72,8 @@ from lemely.web.schemas_me import (
     ProfileDTO,
     TimezoneDTO,
     TimezoneUpdateDTO,
+    WeeklySummaryDTO,
+    WeeklySummaryUpdateDTO,
 )
 from lemely.web.schemas_student_profile import (
     ConfidenceRatingDTO,
@@ -75,6 +85,7 @@ from lemely.web.schemas_student_profile import (
     SubjectEnrolmentDTO,
 )
 from lemely.web.upload_utils import check_upload_cap
+from lemely.web.weekly_summaries import apply_weekly_updates, weekly_summary_dtos
 
 router = APIRouter(prefix="/api/me")
 log = structlog.get_logger(__name__)
@@ -136,6 +147,58 @@ _TUTORING_TOGGLE_ROLES: tuple[tuple[str, frozenset[str]], ...] = (
     ("tutoringReport", _TUTORING_REPORT_ROLES),
 )
 
+# Lane L11: weekly summary emails belong to the parent alone. Every other
+# role's GET has the field null, and a PUT that supplies it is a 422.
+_WEEKLY_SUMMARY_ROLES = frozenset({Role.parent.value})
+
+
+class _WeeklyDeps:
+    """The services the weekly-summary helpers need, resolved once per request."""
+
+    def __init__(
+        self,
+        links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
+        classes: Annotated[ClassService, Depends(get_class_service)],
+        profiles: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+        history: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+        flags: Annotated[ParentWeeklyEmailService, Depends(get_parent_weekly_email_service)],
+    ) -> None:
+        self._links = links
+        self._classes = classes
+        self._profiles = profiles
+        self._history = history
+        self._flags = flags
+
+    def rows(self, parent_id: str) -> list[WeeklySummaryDTO]:
+        return weekly_summary_dtos(
+            parent_id,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+            flags=self._flags,
+        )
+
+    def apply(self, parent_id: str, updates: list[WeeklySummaryUpdateDTO]) -> None:
+        apply_weekly_updates(
+            parent_id,
+            updates,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+            flags=self._flags,
+        )
+
+
+def _with_weekly(
+    dto: NotificationPreferencesDTO, auth: AuthContext, deps: _WeeklyDeps
+) -> NotificationPreferencesDTO:
+    """Fill ``weeklySummaries`` for a parent; every other role keeps ``null``."""
+    if auth.role not in _WEEKLY_SUMMARY_ROLES:
+        return dto
+    return dto.model_copy(update={"weeklySummaries": deps.rows(auth.user_id)})
+
 
 def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPreferencesDTO:
     """Convert a preferences row to its DTO, nulling every role-gated toggle by role."""
@@ -163,6 +226,7 @@ def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPrefer
 def get_notification_preferences(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
 ) -> NotificationPreferencesDTO:
     """Return the authenticated caller's notification preferences.
 
@@ -173,7 +237,7 @@ def get_notification_preferences(
     all-defaults; this never creates one.
     """
     row = service.get(auth.user_id)
-    return _to_dto(row, role=auth.role)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly)
 
 
 def _required_bool(value: bool | None, *, field: str) -> bool:
@@ -195,6 +259,7 @@ def put_notification_preferences(
     payload: NotificationPreferencesUpdateDTO,
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
 ) -> NotificationPreferencesDTO:
     """Partially update the authenticated caller's notification preferences.
 
@@ -206,7 +271,8 @@ def put_notification_preferences(
     limited to its SPEC §a.1 roles: a role supplying a field it may not set at
     all — ``true`` or ``false`` — is a 422, never silently dropped. Setting
     exactly one of the quiet-hours pair is also a 422 (enforced by the
-    service).
+    service). ``weeklySummaries`` (parent only, lane L11) is validated in full,
+    then stored, before the toggle row.
     """
     provided = payload.model_fields_set
     if "atRiskAlert" in provided and auth.role not in _AT_RISK_ALERT_ROLES:
@@ -225,6 +291,13 @@ def put_notification_preferences(
                 status_code=422,
                 detail=f"{field} is not settable for the {auth.role} role.",
             )
+    if "weeklySummaries" in provided and auth.role not in _WEEKLY_SUMMARY_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="weeklySummaries is only settable for the parent role.",
+        )
+    if "weeklySummaries" in provided:
+        weekly.apply(auth.user_id, payload.weeklySummaries or [])
 
     try:
         row = service.set(
@@ -304,7 +377,7 @@ def put_notification_preferences(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _to_dto(row, role=auth.role)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly)
 
 
 def _require_user_id(auth: AuthContext) -> uuid.UUID:

@@ -23,6 +23,7 @@ import uuid
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -34,18 +35,27 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.base import Base
+from lemely.db.class_repo import ClassService
 from lemely.db.models import User
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
+from lemely.db.student_profile_repo import StudentProfileService
 from lemely.runtime.config import DatabaseSettings, Settings, load_settings
 from lemely.runtime.errors import AuthError, ExternalServiceError
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_class_service,
+    get_history_store,
     get_notification_prefs_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
     get_settings,
     get_storage_backend,
+    get_student_profile_service,
     get_user_mirror,
 )
 from tests.storage_fakes import FakeStorageBackend
@@ -136,7 +146,17 @@ def _seed_user(
 
 
 def _use_prefs_service(client: TestClient, service: NotificationPreferencesService) -> None:
-    client.app.dependency_overrides[get_notification_prefs_service] = lambda: service  # type: ignore[union-attr]
+    overrides = client.app.dependency_overrides  # type: ignore[union-attr]
+    overrides[get_notification_prefs_service] = lambda: service
+    # The notification-preferences routes also resolve the parent weekly-summary
+    # services (lane L11); point them at the same throwaway database so a parent
+    # caller never reaches the dev database.
+    sm = service._sessionmaker
+    overrides[get_class_service] = lambda: ClassService(sm)
+    overrides[get_parent_link_service] = lambda: ParentLinkService(sm)
+    overrides[get_student_profile_service] = lambda: StudentProfileService(sm)
+    overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(sm)
+    overrides[get_history_store] = lambda: MagicMock()
 
 
 class _SessionUserMirror:
