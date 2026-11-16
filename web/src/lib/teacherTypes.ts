@@ -535,6 +535,9 @@ export interface SubjectPrediction {
   predictedGrade: string
   latestPercentage: number
   paperCount: number
+  subjectName?: string | null
+  previousGrade?: string | null
+  gradeLinePercent?: number | null
 }
 
 /** One recorded paper attempt, newest first (mirrors `AttemptDTO`). Quiz
@@ -550,6 +553,10 @@ export interface Attempt {
   percentage: number
   grade: string
   recordedAt: string
+  attemptId?: string | null
+  sessionMonth?: string | null
+  sessionYear?: number | null
+  openReviews?: number
 }
 
 /** One weak topic with its evidence (mirrors `StudentWeaknessDTO`).
@@ -568,6 +575,7 @@ export interface StudentWeakness {
 export interface StudentTrendPoint {
   recordedAt: string
   percentage: number
+  subjectCode?: string | null
 }
 
 /** This student's own activity stats (mirrors `StudentEngagementDTO`). */
