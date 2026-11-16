@@ -301,6 +301,7 @@ class PracticeRunService:
 
         Score fields are ``None`` until the submission is marked: never a
         fabricated zero, the same discipline as ``PracticeService.result``.
+        Mastery counts every live attempt on the topic, practice attempts included.
         """
         student_uuid = _as_uuid(student_id)
         assignment_uuid = _as_uuid(assignment_id)
@@ -312,10 +313,7 @@ class PracticeRunService:
             states = _states_by_question(session, submission.id) if submission else {}
             topics = _target_topics(quiz, questions)
             focus = focus_topic(list(quiz.included_topics or []), [q.topic for q in questions])
-            marks_to_win = _marks_to_win(session, student_uuid, quiz.subject_code, topics)
             stats = _run_stats(questions, states, now)
-            xp = _xp_awarded(session, student_uuid, assignment_uuid)
-            next_topic = _next_topic(session, student_uuid, quiz.subject_code, set(topics))
             attempt: Attempt | None = None
             if (
                 submission is not None
@@ -325,30 +323,46 @@ class PracticeRunService:
                 attempt = session.get(Attempt, submission.attempt_id)
                 if attempt is None:  # pragma: no cover - FK guarantees the row exists
                     raise PracticeRunError(f"Unknown attempt: {submission.attempt_id}")
-            marked = attempt is not None
+            if attempt is None:
+                # Nothing to report yet: skip the history queries, never fabricate zeros.
+                return PracticeSummaryRow(
+                    assignment_id=assignment_uuid,
+                    subject_code=quiz.subject_code,
+                    marked=False,
+                    awarded_marks=None,
+                    maximum_marks=None,
+                    marks_to_win=None,
+                    marks_back=None,
+                    best_combo=stats.best_combo,
+                    xp_awarded=0,
+                    focus_topic=focus,
+                    included_topics=topics,
+                    question_count=len(questions),
+                    mastery=None,
+                    next_topic=None,
+                )
+            marks_to_win = _marks_to_win(session, student_uuid, quiz.subject_code, topics)
             return PracticeSummaryRow(
                 assignment_id=assignment_uuid,
                 subject_code=quiz.subject_code,
-                marked=marked,
-                awarded_marks=attempt.awarded_marks if attempt else None,
-                maximum_marks=attempt.maximum_marks if attempt else None,
+                marked=True,
+                awarded_marks=attempt.awarded_marks,
+                maximum_marks=attempt.maximum_marks,
                 marks_to_win=marks_to_win,
                 marks_back=(
-                    min(attempt.awarded_marks, marks_to_win)
-                    if attempt is not None and marks_to_win is not None
-                    else None
+                    min(attempt.awarded_marks, marks_to_win) if marks_to_win is not None else None
                 ),
                 best_combo=stats.best_combo,
-                xp_awarded=xp,
+                xp_awarded=_xp_awarded(session, student_uuid, assignment_uuid),
                 focus_topic=focus,
                 included_topics=topics,
                 question_count=len(questions),
                 mastery=(
                     _mastery(session, student_uuid, quiz.subject_code, focus, attempt.id)
-                    if attempt is not None and focus
+                    if focus
                     else None
                 ),
-                next_topic=next_topic,
+                next_topic=_next_topic(session, student_uuid, quiz.subject_code, set(topics)),
             )
 
     # -- Writes ------------------------------------------------------------

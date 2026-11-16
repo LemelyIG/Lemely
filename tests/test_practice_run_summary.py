@@ -7,16 +7,31 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
+import pytest
+import sqlalchemy as sa
+
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.class_repo import ClassService
-from lemely.db.models.attempts import Attempt, WeaknessRecord
+from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
 from lemely.db.models.engagement import XpEvent
-from lemely.db.models.enums import AttemptOrigin, XpSource
-from lemely.db.practice_run_repo import PracticeRunService
+from lemely.db.models.enums import (
+    AttemptOrigin,
+    ConfidenceBand,
+    MarkerSource,
+    QuizKind,
+    XpSource,
+)
+from lemely.db.models.quizzes import Quiz
+from lemely.db.practice_run_repo import (
+    PracticeRunNotFoundError,
+    PracticeRunOwnershipError,
+    PracticeRunService,
+    PracticeSummaryRow,
+)
 from lemely.db.quiz_marking_repo import QuizMarkingService
 from lemely.db.quiz_taking_repo import QuizTakingService
 from tests import practice_run_fixtures as _fixtures
-from tests.practice_run_fixtures import SUBJECT, TOPIC, seed_practice_set
+from tests.practice_run_fixtures import SUBJECT, TOPIC, SeededSet, seed_practice_set, seed_user
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -138,3 +153,120 @@ def test_marks_back_is_capped_at_the_target(pg_sessionmaker: sessionmaker[Sessio
     )
     assert summary.marks_to_win == 1
     assert summary.marks_back == 1
+
+
+def _mark_mcq_only(sm: sessionmaker[Session], seeded: SeededSet) -> None:
+    taking = QuizTakingService(sm, ClassService(sm))
+    taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
+    submitted = taking.submit(seeded.student_id, seeded.assignment_id)
+    QuizMarkingService(
+        sm,
+        AttemptRepository(sm),
+        gemini_client=_no_call_gemini(),  # type: ignore[arg-type]
+    ).mark_submission(submitted.submission_id)
+
+
+def _summary(sm: sessionmaker[Session], seeded: SeededSet) -> PracticeSummaryRow:
+    return PracticeRunService(sm, gemini_client=None).summary(
+        seeded.student_id, seeded.assignment_id
+    )
+
+
+def test_unmarked_summary_skips_history_and_reports_zero_xp(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 3, "2 Waves": 7})
+    QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker)).get_take(
+        seeded.student_id, seeded.assignment_id
+    )
+    summary = _summary(pg_sessionmaker, seeded)
+    assert summary.marked is False
+    assert (summary.marks_to_win, summary.next_topic, summary.mastery) == (None, None, None)
+    assert summary.xp_awarded == 0
+    assert summary.focus_topic == TOPIC
+    assert summary.included_topics == (TOPIC,)
+
+
+def test_summary_is_scoped_to_the_owner_and_to_practice_sets(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    # tests/test_practice_run_repo.py covers run() ownership only, not summary().
+    seeded = seed_practice_set(pg_sessionmaker)
+    stranger = seed_user(pg_sessionmaker)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None)
+    with pytest.raises(PracticeRunOwnershipError):
+        service.summary(stranger, seeded.assignment_id)
+    with pytest.raises(PracticeRunNotFoundError):
+        service.summary(seeded.student_id, uuid.uuid4())
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(Quiz).where(Quiz.id == seeded.quiz_id).values(kind=QuizKind.study_plan)
+        )
+    with pytest.raises(PracticeRunNotFoundError):
+        service.summary(seeded.student_id, seeded.assignment_id)
+
+
+def test_mastery_before_is_the_history_without_this_attempt(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    prior = _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 1})
+    with pg_sessionmaker.begin() as session:
+        session.add(
+            QuestionResult(
+                attempt_id=prior,
+                question_id="prior-q1",
+                awarded_marks=3,
+                maximum_marks=4,
+                confidence_band=ConfidenceBand.high,
+                confidence_score=1.0,
+                marker_source=MarkerSource.deterministic,
+                topic=TOPIC,
+            )
+        )
+    _mark_mcq_only(pg_sessionmaker, seeded)
+
+    summary = _summary(pg_sessionmaker, seeded)
+
+    assert summary.mastery is not None
+    assert summary.mastery.before == 0.75  # 3 of 4 on the prior paper alone
+    assert summary.mastery.after == 0.5  # (3 + 1) of (4 + 4) with this attempt
+
+
+def test_next_topic_is_none_when_no_other_topic_lost_marks(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 4})  # only this set's topic
+    _mark_mcq_only(pg_sessionmaker, seeded)
+    assert _summary(pg_sessionmaker, seeded).next_topic is None
+
+
+def test_next_topic_tie_goes_to_the_alphabetically_first(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _paper_with_losses(pg_sessionmaker, seeded.student_id, {"3 Heat": 5, "2 Waves": 5, TOPIC: 9})
+    _mark_mcq_only(pg_sessionmaker, seeded)
+    next_topic = _summary(pg_sessionmaker, seeded).next_topic
+    assert next_topic is not None
+    assert (next_topic.topic, next_topic.marks_lost) == ("2 Waves", 5)
+
+
+def test_zero_maximum_marks_gives_no_mastery_and_no_target(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)  # no paper lost marks: no marks to win
+    _mark_mcq_only(pg_sessionmaker, seeded)
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(QuestionResult).values(
+                awarded_marks=0, maximum_marks=0, teacher_awarded_marks=None
+            )
+        )
+    summary = _summary(pg_sessionmaker, seeded)
+    assert summary.marked is True
+    assert summary.mastery is None
+    assert summary.marks_to_win is None
+    assert summary.marks_back is None
