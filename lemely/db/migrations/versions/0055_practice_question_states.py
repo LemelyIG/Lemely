@@ -10,7 +10,8 @@ One new table and one new enum type. Entirely additive.
   once the student flags the question or asks for it to be checked. Holds the
   flag, the check status (``practicecheckstatus``), the answer snapshot that
   was checked, the awarded marks, the marker's ``CorrectedQuestion`` as JSONB,
-  the model cost and any error. Unique on ``(submission_id, quiz_question_id)``.
+  the model cost, any error and ``check_attempts`` (model-backed checks started,
+  capped at 3 per question per run). Unique on ``(submission_id, quiz_question_id)``.
   Rows cascade with their submission and question.
 
 ``downgrade`` drops the table (its index goes with it) and the enum type, nothing else.
@@ -49,6 +50,7 @@ def upgrade() -> None:
         sa.Column("corrected", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("cost_usd", sa.Float(), server_default=sa.text("0"), nullable=False),
         sa.Column("check_error", sa.Text(), nullable=True),
+        sa.Column("check_attempts", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("check_started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("checked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(

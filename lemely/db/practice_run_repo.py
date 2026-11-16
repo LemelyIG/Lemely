@@ -78,6 +78,7 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 _LOCKED = (PracticeCheckStatus.checking, PracticeCheckStatus.checked)
+CHECK_ATTEMPT_LIMIT = 3
 _OPEN = (QuizSubmissionStatus.not_started, QuizSubmissionStatus.in_progress)
 
 
@@ -104,6 +105,10 @@ class PracticeRunOwnershipError(PracticeRunError):
 
 class PracticeRunValidationError(PracticeRunError):
     """The request cannot be honoured. ``str(exc)`` is a stable code (422)."""
+
+
+class PracticeRunLimitError(PracticeRunError):
+    """The question has used all its model checks; ``str(exc)`` is ``check_limit_reached`` (429)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,6 +389,9 @@ class PracticeRunService:
             PracticeRunValidationError: ``unknown_question``; ``not_open``
                 (no submission yet, or already submitted or marked);
                 ``empty_answer``; ``retry`` (a concurrent insert won the race).
+            PracticeRunLimitError: ``check_limit_reached``. A model-backed check
+                (not multiple choice) has already started ``CHECK_ATTEMPT_LIMIT``
+                times for this question. Nothing is written and no model is called.
         """
         student_uuid = _as_uuid(student_id)
         assignment_uuid = _as_uuid(assignment_id)
@@ -415,9 +423,15 @@ class PracticeRunService:
             is_mcq = qq.question_type == "mcq"
             if state is not None and state.check_status in _LOCKED and not _is_stale(state, now):
                 return CheckJob(state_id=state.id, start=False, is_mcq=is_mcq)
+            if not is_mcq and state is not None and state.check_attempts >= CHECK_ATTEMPT_LIMIT:
+                raise PracticeRunLimitError("check_limit_reached")
             if state is None:
-                state = PracticeQuestionState(submission_id=submission.id, quiz_question_id=qq.id)
+                state = PracticeQuestionState(
+                    submission_id=submission.id, quiz_question_id=qq.id, check_attempts=0
+                )
                 session.add(state)
+            if not is_mcq:
+                state.check_attempts += 1
             state.check_status = PracticeCheckStatus.checking
             state.checked_answer_text = answer_text
             state.checked_working_text = working_text
@@ -830,12 +844,14 @@ def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
 
 
 __all__ = [
+    "CHECK_ATTEMPT_LIMIT",
     "CHECK_STALE_AFTER",
     "CheckJob",
     "PracticeCheckRow",
     "PracticeMastery",
     "PracticeNextTopic",
     "PracticeRunError",
+    "PracticeRunLimitError",
     "PracticeRunNotFoundError",
     "PracticeRunOwnershipError",
     "PracticeRunQuestion",

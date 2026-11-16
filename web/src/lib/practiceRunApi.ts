@@ -1,7 +1,8 @@
-import { request } from "@/lib/api"
+import { ApiError, request } from "@/lib/api"
 import type {
   PracticeCheck,
   PracticeCheckRequest,
+  PracticeCheckResult,
   PracticeFlag,
   PracticeRun,
   PracticeSummary,
@@ -21,11 +22,24 @@ export function fetchPracticeRun(id: string): Promise<PracticeRun> {
   return request<PracticeRun>(practiceRunPaths.run(id))
 }
 
-export function postPracticeCheck(id: string, ref: string, body: PracticeCheckRequest): Promise<PracticeCheck> {
-  return request<PracticeCheck>(practiceRunPaths.check(id, ref), {
-    method: "POST",
-    body: JSON.stringify(body),
-  })
+/** A 429 `check_limit_reached` resolves to `{ limitReached: true }` so the screen can say
+ *  "Try this one later". Every other failure still rejects. */
+export async function postPracticeCheck(
+  id: string,
+  ref: string,
+  body: PracticeCheckRequest,
+): Promise<PracticeCheckResult> {
+  try {
+    return await request<PracticeCheck>(practiceRunPaths.check(id, ref), {
+      method: "POST",
+      body: JSON.stringify(body),
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429 && error.detail === "check_limit_reached") {
+      return { limitReached: true }
+    }
+    throw error
+  }
 }
 
 export function fetchPracticeCheck(id: string, ref: string): Promise<PracticeCheck> {

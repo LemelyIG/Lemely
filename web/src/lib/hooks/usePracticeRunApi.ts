@@ -9,6 +9,7 @@ import {
 import type {
   PracticeCheck,
   PracticeCheckRequest,
+  PracticeCheckResult,
   PracticeCheckStatus,
   PracticeFlag,
   PracticeRun,
@@ -59,7 +60,7 @@ export function usePracticeCheck(id: string, ref: string | null): UseQueryResult
 
 export function useCheckQuestion(
   id: string,
-): UseMutationResult<PracticeCheck, Error, { questionRef: string; body: PracticeCheckRequest }> {
+): UseMutationResult<PracticeCheckResult, Error, { questionRef: string; body: PracticeCheckRequest }> {
   return useMutation({
     mutationFn: ({ questionRef, body }) => postPracticeCheck(id, questionRef, body),
   })

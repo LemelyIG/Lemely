@@ -74,6 +74,9 @@ class PracticeQuestionState(TimestampMixin, Base):
     corrected: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
     cost_usd: Mapped[float] = mapped_column(sa.Float, nullable=False, server_default=sa.text("0"))
     check_error: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    check_attempts: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
+    )
     check_started_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )

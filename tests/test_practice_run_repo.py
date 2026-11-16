@@ -11,6 +11,8 @@ from lemely.db import practice_run_repo
 from lemely.db.class_repo import ClassService
 from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.practice_run_repo import (
+    CHECK_ATTEMPT_LIMIT,
+    PracticeRunLimitError,
     PracticeRunNotFoundError,
     PracticeRunOwnershipError,
     PracticeRunService,
@@ -270,3 +272,47 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
         assert row.check_status == PracticeCheckStatus.checking
         assert row.awarded_marks is None and row.corrected is None
         assert row.checked_answer_text == "new answer"
+
+
+def test_the_fourth_typed_check_makes_no_model_call_and_hits_the_limit(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    calls: list[int] = []
+
+    def _boom(**_kwargs: Any) -> Any:
+        calls.append(1)
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", _boom)
+    service = _service(pg_sessionmaker)
+    _taking(pg_sessionmaker).save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.22"
+    )
+    assert CHECK_ATTEMPT_LIMIT == 3
+    for _ in range(CHECK_ATTEMPT_LIMIT):
+        job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+        assert job.start
+        service.perform_check(job.state_id)
+    assert len(calls) == 3
+
+    with pytest.raises(PracticeRunLimitError, match="check_limit_reached"):
+        service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert len(calls) == 3
+    row = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert row is not None and row.status == "failed"
+
+
+def test_mcq_checks_are_not_counted_against_the_limit(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    service = _service(pg_sessionmaker)
+    _taking(pg_sessionmaker).save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A"
+    )
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
+    assert job.is_mcq and job.start
+    with pg_sessionmaker() as session:
+        state = session.get(PracticeQuestionState, job.state_id)
+        assert state is not None and state.check_attempts == 0

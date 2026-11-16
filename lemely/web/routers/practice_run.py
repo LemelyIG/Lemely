@@ -26,6 +26,7 @@ from lemely.db.models.enums import Role, XpSource
 from lemely.db.practice_run_repo import (
     PracticeCheckRow,
     PracticeRunError,
+    PracticeRunLimitError,
     PracticeRunNotFoundError,
     PracticeRunOwnershipError,
     PracticeRunRow,
@@ -95,6 +96,8 @@ def _raise_for(exc: PracticeRunError | QuizTakingError) -> NoReturn:
         raise HTTPException(status_code=404, detail="not_found") from exc
     if isinstance(exc, (PracticeRunOwnershipError, QuizTakingOwnershipError)):
         raise HTTPException(status_code=403, detail="not_yours") from exc
+    if isinstance(exc, PracticeRunLimitError):
+        raise HTTPException(status_code=429, detail="check_limit_reached") from exc
     raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

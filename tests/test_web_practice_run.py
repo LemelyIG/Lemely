@@ -321,3 +321,24 @@ def test_checked_questions_carry_key_content_only_inside_check(
     for q in run["questions"]:
         assert not _KEY_FIELDS & set(q)
     assert not _KEY_FIELDS & set(run)
+
+
+def test_the_fourth_failing_check_is_429_check_limit_reached(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    calls: list[int] = []
+
+    def _boom(**_kw: Any) -> Any:
+        calls.append(1)
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", _boom)
+    _wire(client, pg_sessionmaker, seeded.student_id)
+    url = f"{_base(seeded)}/questions/{seeded.typed_ref}/check"
+    for _ in range(3):
+        assert client.post(url, json={"answerText": "9.22"}).status_code == 200
+    res = client.post(url, json={"answerText": "9.22"})
+    assert res.status_code == 429
+    assert res.json()["detail"] == "check_limit_reached"
+    assert len(calls) == 3

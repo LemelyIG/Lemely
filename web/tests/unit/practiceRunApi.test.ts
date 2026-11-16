@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/api", () => ({ request: vi.fn(() => Promise.resolve({})) }))
+vi.mock("@/lib/api", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/api")>()),
+  request: vi.fn(() => Promise.resolve({})),
+}))
 
-import { request } from "@/lib/api"
+import { ApiError, request } from "@/lib/api"
 import {
   fetchPracticeCheck,
   fetchPracticeRun,
@@ -11,6 +14,7 @@ import {
   practiceRunPaths,
   putPracticeFlag,
 } from "@/lib/practiceRunApi"
+import { isCheckLimitReached } from "@/lib/practiceRunTypes"
 import { CHECK_POLL_MS, checkRefetchInterval, practiceRunKeys, summaryRefetchInterval } from "@/lib/hooks/usePracticeRunApi"
 
 const mocked = vi.mocked(request)
@@ -48,6 +52,30 @@ describe("practice run API", () => {
       "/student/practice/a1/questions/q1/flag",
       { method: "PUT", body: JSON.stringify({ flagged: true }) },
     ])
+  })
+})
+
+describe("practice check limit", () => {
+  beforeEach(() => mocked.mockReset())
+
+  it("maps 429 check_limit_reached to a limitReached result", async () => {
+    mocked.mockRejectedValueOnce(new ApiError(429, "check_limit_reached", "check_limit_reached"))
+    const result = await postPracticeCheck("a1", "q1", { answerText: "9.22", workingText: null })
+    expect(result).toEqual({ limitReached: true })
+    expect(isCheckLimitReached(result)).toBe(true)
+  })
+
+  it("lets any other failure reject, including a 429 with another code", async () => {
+    mocked.mockRejectedValueOnce(new ApiError(429, "slow down", "rate_limited"))
+    await expect(postPracticeCheck("a1", "q1", { answerText: "x", workingText: null })).rejects.toBeInstanceOf(ApiError)
+    mocked.mockRejectedValueOnce(new ApiError(422, "empty_answer", "empty_answer"))
+    await expect(postPracticeCheck("a1", "q1", { answerText: "x", workingText: null })).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it("passes a normal check through untouched", async () => {
+    mocked.mockResolvedValueOnce({ questionRef: "q1", status: "checking" })
+    const result = await postPracticeCheck("a1", "q1", { answerText: "x", workingText: null })
+    expect(isCheckLimitReached(result)).toBe(false)
   })
 })
 

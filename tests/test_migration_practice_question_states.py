@@ -94,3 +94,19 @@ def test_upgrade_downgrade_upgrade_round_trip(
         assert current_revision(session) == REVISION
         assert TABLE in _tables(session)
         assert ENUM in _types(session)
+
+
+def test_check_attempts_is_a_not_null_integer_defaulting_to_zero(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    with migrated_sessionmaker.begin() as session:
+        row = session.execute(
+            sa.text(
+                "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_name = :t AND column_name = 'check_attempts'"
+            ),
+            {"t": TABLE},
+        ).one()
+    assert row.data_type == "integer"
+    assert row.is_nullable == "NO"
+    assert row.column_default == "0"

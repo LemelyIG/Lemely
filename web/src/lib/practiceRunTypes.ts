@@ -6,6 +6,17 @@
 
 export type PracticeCheckStatus = "checking" | "checked" | "failed"
 
+/** The server refused another model check: this question used all its tries (HTTP 429, `check_limit_reached`). */
+export interface PracticeCheckLimitReached {
+  limitReached: true
+}
+
+export type PracticeCheckResult = PracticeCheck | PracticeCheckLimitReached
+
+export function isCheckLimitReached(result: PracticeCheckResult): result is PracticeCheckLimitReached {
+  return "limitReached" in result
+}
+
 export interface PracticeCheckPoint {
   text: string
   verdict: "awarded" | "withheld" | "unverifiable"
