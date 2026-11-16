@@ -90,9 +90,11 @@ from lemely.web.schemas_parent import (
     ChildSummaryDTO,
     ChildWeaknessesDTO,
     GradeBoundaryDistanceDTO,
+    PaperSeriesDTO,
     ParentAtRiskFlagDTO,
     ParentTopicDTO,
     RecentPaperDTO,
+    SeriesPointDTO,
     SubjectDetailDTO,
     SubjectOverviewDTO,
     SubjectPaperDTO,
@@ -381,6 +383,46 @@ def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | 
     return GradeBoundaryDistanceDTO(nextGrade=next_grade, marksNeeded=marks_needed, summary=summary)
 
 
+SERIES_POINTS = 5
+
+
+def _goal_line(record: PaperRecord, goal_grade: str) -> int | None:
+    """The goal grade's threshold in marks on ``record``, or ``None`` when unknowable."""
+    boundaries, _ = GradeBoundaryStore().resolve(record.metadata)
+    threshold_pct = boundaries.get(goal_grade)
+    if threshold_pct is None or record.maximum_marks <= 0:
+        return None
+    return math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+
+
+def _paper_series(records: list[PaperRecord], goal_grade: str) -> list[PaperSeriesDTO]:
+    """Group grade-bearing ``records`` by paper number for the Steps path (L11)."""
+    by_number: dict[int, list[PaperRecord]] = {}
+    for record in records:
+        by_number.setdefault(record.metadata.paper_number, []).append(record)
+    series = [
+        PaperSeriesDTO(
+            paperNumber=number,
+            maximumMarks=number_records[-1].maximum_marks,
+            goalLine=_goal_line(number_records[-1], goal_grade),
+            points=[
+                SeriesPointDTO(
+                    paperId=_paper_id(r),
+                    grade=r.grade,
+                    awardedMarks=r.awarded_marks,
+                    maximumMarks=r.maximum_marks,
+                    percentage=r.percentage,
+                    recordedAt=r.recorded_at,
+                )
+                for r in number_records[-SERIES_POINTS:]
+            ],
+        )
+        for number, number_records in by_number.items()
+    ]
+    series.sort(key=lambda s: s.points[-1].recordedAt, reverse=True)
+    return series
+
+
 # ---------------------------------------------------------------------------
 # P-01 · Parent home / children.
 # ---------------------------------------------------------------------------
@@ -521,6 +563,7 @@ def parent_child_subject(
     class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+    activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
 ) -> SubjectDetailDTO:
     """Return P-03: one subject in depth for a linked child.
 
@@ -530,7 +573,8 @@ def parent_child_subject(
     ``predictedGrade``/``boundaryDistance`` are grade-bearing only (D3.9);
     ``weakTopics`` folds every record for this subject, quiz-origin included
     (a quiz keeps its real ``subject_code``, only its paper number/variant
-    are synthetic).
+    are synthetic). L11 adds ``series`` (grade-bearing, by paper number), the
+    goal and target, and this subject's ranked ``topics``.
     """
     child = _authorized_child(parent_link_service, class_service, auth, child_id)
     history = history_store.load(str(child.child_id))
@@ -555,15 +599,28 @@ def parent_child_subject(
         (e for e in profile_service.list_enrolments(child.child_id) if e.subject_code == code),
         None,
     )
+    target = profile_service.target_grades_for(child.child_id).get(code)
+    goal_grade = target if target in GRADE_ORDER else "A*"
     return SubjectDetailDTO(
         childId=str(child.child_id),
+        childName=child.display_name,
         subjectCode=code,
         subjectName=_subject_name(code),
         qualificationLevel=_qualification_level(enrolment),
         predictedGrade=records[-1].grade,
+        targetGrade=target,
+        goalGrade=goal_grade,
         papers=papers,
+        series=_paper_series(records, goal_grade),
         boundaryDistance=_grade_boundary_distance(records[-1]),
         weakTopics=_ranked_weak_topics(subject_history),
+        topics=_topic_dtos(
+            history,
+            child_id=str(child.child_id),
+            reader=activity_reader,
+            now=datetime.now(UTC),
+            subject_code=code,
+        ),
     )
 
 

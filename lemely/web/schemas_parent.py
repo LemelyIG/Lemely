@@ -283,28 +283,6 @@ class GradeBoundaryDistanceDTO(ApiModel):
     summary: str
 
 
-class SubjectDetailDTO(ApiModel):
-    """Response for ``GET /api/parent/children/{child_id}/subjects/{code}`` (P-03).
-
-    Data-backed throughout: ``papers`` (grade-bearing only), ``predictedGrade``
-    (latest paper's grade), ``boundaryDistance`` (``None`` when not
-    computable — see :class:`GradeBoundaryDistanceDTO`), ``weakTopics``
-    (this subject's records, quizzes of the same subject included — D3.9).
-    """
-
-    childId: str
-    subjectCode: str
-    subjectName: str
-    qualificationLevel: str | None = None
-    predictedGrade: str
-    papers: list[SubjectPaperDTO] = Field(default_factory=list)
-    boundaryDistance: GradeBoundaryDistanceDTO | None = None
-    weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
-
-
-# ── P-04: child weaknesses ───────────────────────────────────────────────────
-
-
 class TopicPaperLossDTO(ApiModel):
     """Marks one topic lost on one basis paper (L11 topic sheet)."""
 
@@ -348,6 +326,62 @@ class ParentTopicDTO(ApiModel):
     doing: TopicDoingDTO
 
 
+class SeriesPointDTO(ApiModel):
+    """One grade-bearing paper in a paper-number series (L11 Steps path)."""
+
+    paperId: str
+    grade: str
+    awardedMarks: int
+    maximumMarks: int
+    percentage: float
+    recordedAt: str
+
+
+class PaperSeriesDTO(ApiModel):
+    """Every grade-bearing paper with one paper number, oldest first, last five (L11).
+
+    ``goalLine`` is the goal grade's threshold in marks on the latest paper,
+    ``ceil`` like ``GradeBoundaryDistanceDTO``; ``null`` when the boundary table
+    has no threshold for that grade on this paper (a Core paper has no A*).
+    """
+
+    paperNumber: int
+    maximumMarks: int
+    goalLine: int | None = None
+    points: list[SeriesPointDTO] = Field(default_factory=list)
+
+
+class SubjectDetailDTO(ApiModel):
+    """Response for ``GET /api/parent/children/{child_id}/subjects/{code}`` (P-03).
+
+    Data-backed throughout: ``papers`` (grade-bearing only), ``predictedGrade``
+    (latest paper's grade), ``boundaryDistance`` (``None`` when not
+    computable — see :class:`GradeBoundaryDistanceDTO`), ``weakTopics``
+    (this subject's records, quizzes of the same subject included — D3.9).
+
+    **L11** adds ``childName``, ``targetGrade`` (the enrolment's target, ``null``
+    when unset), ``goalGrade`` (the target when it is on the grade ladder, else
+    ``A*``), ``series`` and this subject's ``topics``.
+    """
+
+    childId: str
+    childName: str
+    subjectCode: str
+    subjectName: str
+    qualificationLevel: str | None = None
+    predictedGrade: str
+    papers: list[SubjectPaperDTO] = Field(default_factory=list)
+    boundaryDistance: GradeBoundaryDistanceDTO | None = None
+    weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
+    targetGrade: str | None = None
+    goalGrade: str = "A*"
+    series: list[PaperSeriesDTO] = Field(default_factory=list)
+    topics: list[ParentTopicDTO] = Field(default_factory=list)
+
+
+# ── P-04: child weaknesses ───────────────────────────────────────────────────
+
+
 class ChildWeaknessesDTO(ApiModel):
     """Response for ``GET /api/parent/children/{child_id}/weaknesses`` (P-04).
 
@@ -383,6 +417,7 @@ __all__ = [
     "ChildWeaknessesDTO",
     "GradeBoundaryDistanceDTO",
     "LinkedParentDTO",
+    "PaperSeriesDTO",
     "ParentAtRiskFlagDTO",
     "ParentCodeDTO",
     "ParentInviteLinkDTO",
@@ -390,6 +425,7 @@ __all__ = [
     "ParentLinkListDTO",
     "ParentTopicDTO",
     "RecentPaperDTO",
+    "SeriesPointDTO",
     "SubjectDetailDTO",
     "SubjectOverviewDTO",
     "SubjectPaperDTO",
