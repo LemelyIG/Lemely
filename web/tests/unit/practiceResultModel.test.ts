@@ -81,7 +81,7 @@ describe("result screen", () => {
     expect(view.answers.map((r) => [r.position, r.title, r.mark, r.tone, r.sub])).toEqual([
       [1, "Parallel vectors", "1/1", "full", null],
       [2, "Vector proof", "1/4", "part", "Teacher will check this one"],
-      [3, "Unknown topic", "0/2", "zero", null],
+      [3, "Unknown topic", "0/2", "zero", "Left blank · +2 to win"],
     ])
     expect(view.primary).toEqual({
       type: "create",
@@ -113,6 +113,45 @@ describe("result screen", () => {
     expect(early.gains).toBeNull()
     expect(early.mastery).toBeNull()
     expect(early.again).toBeNull()
-    expect(early.hero.sub).toBe("You scored 7 of 13 on Mathematics")
+    expect(early.hero.sub).toBe("You scored 7 of 13 on Mathematics · Your summary is on its way.")
+  })
+})
+
+describe("fix round 1", () => {
+  function marked(r: PracticeResult, sm?: PracticeSummary) {
+    const v = practiceResultScreen(r, sm, "Mathematics")
+    if (v.kind !== "marked") throw new Error("expected marked")
+    return v
+  }
+
+  it("part and zero rows frame lost marks as an opportunity", () => {
+    const q = (over: object) => ({ questionRef: "q", position: 1, topic: "Algebra", totalMarks: 4, awardedMarks: 1, confidenceBand: "high" as const, confidenceScore: 1, markerSource: "deterministic" as const, needsTeacherReview: false, ...over })
+    const v = marked(result({ questions: [q({}), q({ awardedMarks: 0, markerSource: "ai" }), q({ awardedMarks: 0, markerSource: "blank" }), q({ awardedMarks: 4 })] }))
+    expect(v.answers.map((r) => r.sub)).toEqual(["+3 to win", "+4 to win", "Left blank · +4 to win", null])
+  })
+
+  it("a mastery drop reads calm", () => {
+    const v = masteryView({ topic: "Vectors", before: 0.7, after: 0.55 })
+    expect(v?.hint).toEqual({ lead: "", strong: "", tail: "Dipped a little. One more round puts it back." })
+    expect(v?.aria).toBe("Vectors is at 55%, Work on, down from 70%")
+  })
+
+  it("back never exceeds the target", () => {
+    const v = marked(result(), summary({ marksToWin: 9, marksBack: 12 }))
+    expect(v.hero.title).toBe("9 of 9 back")
+    expect(v.gains?.marks.value).toBe(9)
+  })
+
+  it("Round one done only when nothing was scored", () => {
+    const scored = marked(result({ awardedMarks: 3 }), summary({ marksBack: 0 }))
+    expect(scored.hero.title).toBe("3 of 13 marks")
+    expect(scored.gains?.marks).toEqual({ value: 3, label: "marks" })
+    expect(marked(result({ awardedMarks: 0 }), summary({ marksBack: 0 })).hero.title).toBe("Round one done")
+  })
+
+  it("mood: zero is open, 50% winks, 80% happy", () => {
+    expect(marked(result({ awardedMarks: 0 })).hero.mood).toBe("open")
+    expect(marked(result({ awardedMarks: 6, maximumMarks: 12 })).hero.mood).toBe("wink")
+    expect(marked(result({ awardedMarks: 10, maximumMarks: 12 })).hero.mood).toBe("happy")
   })
 })

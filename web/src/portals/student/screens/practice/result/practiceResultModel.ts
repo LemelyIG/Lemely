@@ -36,13 +36,17 @@ export function masteryView(m: PracticeMastery | null): MasteryView | null {
   const beforePct = m.before === null ? null : Math.round(m.before * 100)
   const level = masteryLevel(m.after)
   const label = MASTERY_LABEL[level]
-  const hint =
-    level === "secure"
+  const dropped = m.before !== null && m.after < m.before
+  const hint = dropped
+    ? { lead: "", strong: "", tail: "Dipped a little. One more round puts it back." }
+    : level === "secure"
       ? { lead: `${topic} is `, strong: "Secure", tail: "." }
       : level === "getting"
         ? { lead: `${topic} is now `, strong: "Getting there", tail: `. ${Math.ceil(MASTERY_THRESHOLDS.secure * 100 - afterPct)}% more and it's secure.` }
         : { lead: "", strong: "", tail: `${Math.ceil(MASTERY_THRESHOLDS.getting * 100 - afterPct)}% more and ${topic} is getting there.` }
-  const aria = beforePct === null ? `${topic} is at ${afterPct}%, ${label}` : `${topic} went from ${beforePct}% to ${afterPct}%, now ${label}`
+  const aria = dropped
+    ? `${topic} is at ${afterPct}%, ${label}, down from ${beforePct}%`
+    : beforePct === null ? `${topic} is at ${afterPct}%, ${label}` : `${topic} went from ${beforePct}% to ${afterPct}%, now ${label}`
   return { beforePct, afterPct, level, label, hint, aria }
 }
 
@@ -76,6 +80,12 @@ function setRequest(subjectCode: string, count: number, topics: string[]): Pract
   return { subjectCode, count, topics, weakTopicsOnly: false, difficultyBands: [], source: null }
 }
 
+function lostMarks(q: { totalMarks: number; awardedMarks: number; markerSource: string }): string | null {
+  const left = q.totalMarks - q.awardedMarks
+  if (left <= 0) return null
+  return q.markerSource === "blank" ? `Left blank · +${left} to win` : `+${left} to win`
+}
+
 export function practiceResultScreen(
   result: PracticeResult,
   summary: PracticeSummary | undefined,
@@ -92,15 +102,17 @@ export function practiceResultScreen(
   const target = summary?.marksToWin ?? null
   const back = summary?.marksBack ?? null
   const ratio = m > 0 ? a / m : 0
-  const mood: BinnyMood = a === 0 ? "open" : ratio >= 0.7 ? "happy" : ratio >= 0.4 ? "wink" : "open"
-  const title = target !== null && back !== null ? (back > 0 ? `${back} of ${target} back` : "Round one done") : `${a} of ${m} marks`
+  const mood: BinnyMood = ratio >= 0.7 ? "happy" : ratio >= 0.4 ? "wink" : "open"
+  const shownBack = target !== null && back !== null && back > 0 ? Math.min(back, target) : null
+  const title =
+    shownBack !== null && target !== null ? `${shownBack} of ${target} back` : a === 0 && target !== null ? "Round one done" : `${a} of ${m} marks`
   const combo = summary && summary.bestCombo >= 2 ? ` · best combo ×${summary.bestCombo}` : ""
 
   const gains = summary
     ? (() => {
         const today: [number, number, number] = [summary.today.practice ? 1 : 0, summary.today.flashcards ? 1 : 0, summary.today.paper ? 1 : 0]
         return {
-          marks: target !== null && back !== null ? { value: back, label: "marks back" } : { value: a, label: "marks" },
+          marks: shownBack !== null ? { value: shownBack, label: "marks back" } : { value: a, label: "marks" },
           xp: summary.xpAwarded > 0 ? summary.xpAwarded : null,
           today,
           todayLabel: `Today ${today.reduce((s, n) => s + n, 0)} of 3`,
@@ -112,7 +124,7 @@ export function practiceResultScreen(
     questionRef: q.questionRef,
     position: q.position,
     title: q.topic ? formatQuestionTopic(q.topic) : "Unknown topic",
-    sub: q.needsTeacherReview ? "Teacher will check this one" : null,
+    sub: q.needsTeacherReview ? "Teacher will check this one" : lostMarks(q),
     mark: `${q.awardedMarks}/${q.totalMarks}`,
     tone: q.awardedMarks >= q.totalMarks ? "full" : q.awardedMarks > 0 ? "part" : "zero",
   }))
@@ -128,7 +140,7 @@ export function practiceResultScreen(
 
   return {
     kind: "marked",
-    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${combo}`, mood, awarded: a, max: m },
+    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${combo}${summary ? "" : " · Your summary is on its way."}`, mood, awarded: a, max: m },
     gains,
     mastery: masteryView(summary?.mastery ?? null),
     answers,
