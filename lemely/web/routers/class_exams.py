@@ -20,6 +20,7 @@ from __future__ import annotations
 import csv
 import io
 from typing import Annotated, NoReturn
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -330,10 +331,20 @@ def get_exam_question_answers(
     )
 
 
-def _filename(class_name: str, identity: ExamIdentity) -> str:
+def _content_disposition(class_name: str, identity: ExamIdentity) -> str:
+    """Attachment header safe for any class name.
+
+    Starlette encodes header values as latin-1, so a non-Latin class name
+    (Arabic, say) must not appear raw. Send an ASCII ``filename`` fallback plus
+    the RFC 5987 ``filename*`` carrying the full UTF-8 name.
+    """
     raw = f"{class_name} {identity.code_label} {identity.session_label}"
-    safe = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in raw)
-    return f"{safe.strip()}.csv"
+    full = "".join(ch if ch.isalnum() or ch in " -_" else "-" for ch in raw).strip()
+    ascii_only = "".join(ch for ch in full if ch.isascii())
+    fallback = " ".join(ascii_only.split()) or "marks"
+    return (
+        f"attachment; filename=\"{fallback}.csv\"; filename*=UTF-8''{quote(full + '.csv', safe='')}"
+    )
 
 
 @router.get("/classes/{class_id}/analytics/exams/{exam_key}/marks.csv")
@@ -354,9 +365,7 @@ def download_exam_marks(
     return Response(
         content=buffer.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{_filename(row.name, summary.identity)}"'
-        },
+        headers={"Content-Disposition": _content_disposition(row.name, summary.identity)},
     )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 import pytest
 import sqlalchemy as sa
@@ -310,3 +311,20 @@ def test_student_paper_view(client: TestClient, sm, classes) -> None:
     assert client.get(f"/api/teacher/students/{a}/papers/{attempt}").status_code == 403
     _as(client, teacher)
     assert client.get(f"/api/teacher/students/{uuid.uuid4()}/papers/{attempt}").status_code == 404
+
+
+def test_marks_csv_non_latin_class_name(client: TestClient, sm, classes) -> None:
+    teacher = _user(sm, Role.teacher)
+    cls = classes.create_class(teacher, "الصف ١٠ب")
+    assert cls.join_code is not None
+    student = _user(sm, Role.student, "Student 0")
+    classes.join_by_code(student, cls.join_code)
+    _paper(sm, student, [4, None, 1], grade="C")
+    _as(client, teacher)
+    res = client.get(f"/api/classes/{cls.class_id}/analytics/exams/{KEY}/marks.csv")
+    assert res.status_code == 200
+    disposition = res.headers["content-disposition"]
+    assert disposition.isascii()
+    assert 'filename="0580-42 May-Jun 2025.csv"' in disposition
+    assert "filename*=UTF-8''" in disposition
+    assert quote("الصف ١٠ب", safe="") in disposition
