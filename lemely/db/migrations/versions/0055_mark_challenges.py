@@ -39,14 +39,18 @@ def upgrade() -> None:
         sa.Column("review_queue_id", sa.UUID(), nullable=True),
         sa.Column("reason", sa.Text(), nullable=False),
         sa.Column("confidence_at_send", sa.Float(), nullable=False),
+        sa.Column("compared_with_scheme", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.Column(
-            "compared_with_scheme", sa.Boolean(), server_default=sa.false(), nullable=False
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
-        ),
-        sa.Column(
-            "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.CheckConstraint(
             "char_length(reason) BETWEEN 20 AND 1000",
@@ -94,6 +98,4 @@ def downgrade() -> None:
     op.drop_index("ix_mark_challenges_student_id", table_name=TABLE)
     op.drop_index("ix_mark_challenges_attempt_id", table_name=TABLE)
     op.drop_table(TABLE)
-    op.execute(
-        "UPDATE review_queue SET reason = 'manual' WHERE reason = 'student_challenge'"
-    )
+    op.execute("UPDATE review_queue SET reason = 'manual' WHERE reason = 'student_challenge'")
