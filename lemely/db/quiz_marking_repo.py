@@ -387,12 +387,6 @@ def _quiz_exam_metadata(mark_scheme: MarkScheme) -> ExamMetadata:
 
 
 def _student_flagged(cq: CorrectedQuestion) -> CorrectedQuestion:
-    # Intentional: a flagged BLANK question is left alone. A teacher has nothing to
-    # review on an unanswered question, so it gets no review-queue row (the flag
-    # itself stays on the practice state). review_queue_rules would queue it
-    # otherwise, because needs_teacher_review alone opens a row even on a blank.
-    if cq.marker_source == "blank":
-        return cq
     return cq.model_copy(
         update={
             "needs_teacher_review": True,

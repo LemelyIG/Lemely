@@ -154,10 +154,10 @@ def test_an_answer_edited_after_its_check_is_marked_again(
     assert seen == [[seeded.typed_ref]]
 
 
-def test_a_flagged_blank_question_is_not_queued(
+def test_a_flagged_blank_question_is_queued(
     pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Intentional: a teacher cannot review an unanswered question, so the flag is dropped."""
+    """Every flagged question goes to review whatever its marks, a blank included."""
     seeded = seed_practice_set(pg_sessionmaker)
     taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker))
     service = PracticeRunService(pg_sessionmaker, gemini_client=None)
@@ -179,7 +179,7 @@ def test_a_flagged_blank_question_is_not_queued(
         queued = session.scalars(
             select(ReviewQueueItem).where(ReviewQueueItem.attempt_id == result.attempt_id)
         ).all()
-    assert queued == []
+    assert len(queued) == 1
 
 
 def _spy_marker(seeded: SeededSet, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
