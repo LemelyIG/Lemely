@@ -21,6 +21,9 @@ of real data, never invented confidence language (UI spec §1.4).
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Literal
+
 from pydantic import Field
 
 from lemely.web.schemas import ApiModel
@@ -302,6 +305,49 @@ class SubjectDetailDTO(ApiModel):
 # ── P-04: child weaknesses ───────────────────────────────────────────────────
 
 
+class TopicPaperLossDTO(ApiModel):
+    """Marks one topic lost on one basis paper (L11 topic sheet)."""
+
+    paperId: str
+    recordedAt: str
+    lostMarks: int
+
+
+class TopicAssignmentDTO(ApiModel):
+    """An open teacher assignment on the topic. ``teacherName`` is the display name only."""
+
+    teacherName: str | None = None
+    dueAt: datetime | None = None
+
+
+class TopicDoingDTO(ApiModel):
+    """What the child is doing about a topic (L11). Every count is real; zero means none."""
+
+    practisedThisWeek: int
+    practiceAwarded: int
+    practiceMaximum: int
+    inPlanThisWeek: bool
+    flashcardsDue: int
+    assignment: TopicAssignmentDTO | None = None
+
+
+class ParentTopicDTO(ApiModel):
+    """One ranked topic: marks lost on the subject's last ``basisPapers`` papers (L11).
+
+    Ranked by :func:`lemely.core.parent_topics.rank_topics`; the client renders
+    the order as given and never re-sorts.
+    """
+
+    subjectCode: str
+    subjectName: str
+    topic: str
+    lostMarks: int
+    basisPapers: int
+    trend: Literal["better", "worse", "same"]
+    papers: list[TopicPaperLossDTO] = Field(default_factory=list)
+    doing: TopicDoingDTO
+
+
 class ChildWeaknessesDTO(ApiModel):
     """Response for ``GET /api/parent/children/{child_id}/weaknesses`` (P-04).
 
@@ -314,10 +360,18 @@ class ChildWeaknessesDTO(ApiModel):
     authenticated caller, never by a caller-supplied child id), so shipping
     it would mean fabricating a "sessions planned: 0" placeholder rather
     than a real signal. See ``lemely.web.routers.parent``'s module docstring.
+
+    **L11** adds ``topics``, the marks-lost ranking with real "what they're
+    doing" data from
+    :class:`~lemely.db.child_topic_activity_repo.ChildTopicActivityReader`,
+    plus ``displayName`` and ``paperCount``. ``weakTopics`` is unchanged.
     """
 
     childId: str
+    displayName: str
+    paperCount: int = 0
     weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
+    topics: list[ParentTopicDTO] = Field(default_factory=list)
 
 
 __all__ = [
@@ -334,10 +388,14 @@ __all__ = [
     "ParentInviteLinkDTO",
     "ParentInvitesDTO",
     "ParentLinkListDTO",
+    "ParentTopicDTO",
     "RecentPaperDTO",
     "SubjectDetailDTO",
     "SubjectOverviewDTO",
     "SubjectPaperDTO",
     "SubjectTrendPointDTO",
+    "TopicAssignmentDTO",
+    "TopicDoingDTO",
+    "TopicPaperLossDTO",
     "WeakTopicDTO",
 ]

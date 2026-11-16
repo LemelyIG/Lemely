@@ -33,15 +33,13 @@ child *data* crosses the parent-link boundary either way. A malformed
 (non-UUID) ``child_id`` is a clean 422, never a 500 — :func:`ParentLinkService
 ._as_uuid`'s ``ValueError`` is caught at every route.
 
-**Omitted from the wire on purpose (say so, never stub):** the UI spec's
-P-04 "constructive framing on what the child is doing about it (practice
-generated, sessions planned)" has no real data source reachable from a
-*parent-viewed* child — the study-plan/quiz-generation machinery is keyed by
-the authenticated caller, never by a caller-supplied child id, so there is
-nothing to honestly attach here without new plumbing outside this chunk's
-scope. See ``lemely.web.schemas_parent.ChildWeaknessesDTO``'s docstring.
-Acknowledgement state (D3.5) is likewise never surfaced here — it is
-teacher-facing only, and parents were never in D3.5's scope.
+**What the child is doing (L11).** P-04's "constructive framing on what the
+child is doing about it" now has a source: :mod:`lemely.core.parent_topics`
+reads practice from the child's own quiz records, and
+:class:`~lemely.db.child_topic_activity_repo.ChildTopicActivityReader` reads
+this week's study plan, due flashcards and open teacher assignments, always
+for a child id :func:`_authorized_child` has already cleared. Acknowledgement
+state (D3.5) is still never surfaced here; it is teacher-facing only.
 """
 
 from __future__ import annotations
@@ -67,6 +65,8 @@ from lemely.core.history import (
     grade_bearing,
     is_paper,
 )
+from lemely.core.parent_topics import RankedTopic, rank_topics
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader, TopicActivity
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
@@ -75,6 +75,7 @@ from lemely.io.det.profiles import get_profile
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.deps import (
     AuthContext,
+    get_child_topic_activity_reader,
     get_class_service,
     get_history_store,
     get_parent_link_service,
@@ -90,11 +91,15 @@ from lemely.web.schemas_parent import (
     ChildWeaknessesDTO,
     GradeBoundaryDistanceDTO,
     ParentAtRiskFlagDTO,
+    ParentTopicDTO,
     RecentPaperDTO,
     SubjectDetailDTO,
     SubjectOverviewDTO,
     SubjectPaperDTO,
     SubjectTrendPointDTO,
+    TopicAssignmentDTO,
+    TopicDoingDTO,
+    TopicPaperLossDTO,
     WeakTopicDTO,
 )
 
@@ -200,6 +205,59 @@ def _ranked_weak_topics(history: StudentHistory) -> list[WeakTopicDTO]:
     """
     report = aggregate_weaknesses_from_history(history)
     return [_weak_topic_dto(area) for area in sorted(report.weak_areas, key=lambda a: a.accuracy)]
+
+
+def _topic_dto(topic: RankedTopic, activity: TopicActivity) -> ParentTopicDTO:
+    assignment = activity.assignment
+    return ParentTopicDTO(
+        subjectCode=topic.subject_code,
+        subjectName=_subject_name(topic.subject_code),
+        topic=topic.topic,
+        lostMarks=topic.lost_marks,
+        basisPapers=topic.basis_papers,
+        trend=topic.trend,
+        papers=[
+            TopicPaperLossDTO(paperId=p.paper_id, recordedAt=p.recorded_at, lostMarks=p.lost_marks)
+            for p in topic.papers
+        ],
+        doing=TopicDoingDTO(
+            practisedThisWeek=topic.practice.count,
+            practiceAwarded=topic.practice.awarded_marks,
+            practiceMaximum=topic.practice.maximum_marks,
+            inPlanThisWeek=activity.in_plan_this_week,
+            flashcardsDue=activity.flashcards_due,
+            assignment=(
+                TopicAssignmentDTO(teacherName=assignment.teacher_name, dueAt=assignment.due_at)
+                if assignment is not None
+                else None
+            ),
+        ),
+    )
+
+
+def _topic_dtos(
+    history: StudentHistory,
+    *,
+    child_id: str,
+    reader: ChildTopicActivityReader,
+    now: datetime,
+    subject_code: str | None = None,
+) -> list[ParentTopicDTO]:
+    """Rank a child's topics (optionally one subject's) and attach their activity.
+
+    Callers pass ``child_id`` only after :func:`_authorized_child`. No ranked
+    topic means no activity query at all.
+    """
+    records = [
+        r
+        for r in history.records
+        if subject_code is None or r.metadata.subject_code == subject_code
+    ]
+    ranked = rank_topics(records, now=now)
+    if not ranked:
+        return []
+    activity = reader.activity_for(child_id, [(t.subject_code, t.topic) for t in ranked], now=now)
+    return [_topic_dto(t, activity.get((t.subject_code, t.topic), TopicActivity())) for t in ranked]
 
 
 def _overall_trend(history: StudentHistory) -> float | None:
@@ -521,16 +579,28 @@ def parent_child_weaknesses(
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+    activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
 ) -> ChildWeaknessesDTO:
     """Return P-04: ranked weak topics for a linked child.
 
-    Authz per :func:`_authorized_child`. See ``ChildWeaknessesDTO``'s
-    docstring for the UI-spec field deliberately omitted (constructive
-    "what the child is doing about it" framing — no reachable data source).
+    Authz per :func:`_authorized_child`. ``weakTopics`` keeps its
+    worst-accuracy-first order; ``topics`` is L11's marks-lost ranking with
+    "what they're doing". ``paperCount`` counts real past papers only.
     """
     child = _authorized_child(parent_link_service, class_service, auth, child_id)
     history = history_store.load(str(child.child_id))
-    return ChildWeaknessesDTO(childId=str(child.child_id), weakTopics=_ranked_weak_topics(history))
+    return ChildWeaknessesDTO(
+        childId=str(child.child_id),
+        displayName=child.display_name,
+        paperCount=sum(1 for r in history.records if is_paper(r)),
+        weakTopics=_ranked_weak_topics(history),
+        topics=_topic_dtos(
+            history,
+            child_id=str(child.child_id),
+            reader=activity_reader,
+            now=datetime.now(UTC),
+        ),
+    )
 
 
 __all__ = ["router"]

@@ -40,6 +40,7 @@ from lemely.core.at_risk import AtRiskFlag, AtRiskReason, BelowTargetEvidence
 from lemely.core.history import PaperRecord
 from lemely.core.schemas import ExamMetadata, WeakArea
 from lemely.db.base import Base
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader
 from lemely.db.class_repo import ClassService
 from lemely.db.models import ParentChildLink, Subject, User
 from lemely.db.models.enums import Role
@@ -51,6 +52,7 @@ from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_child_topic_activity_reader,
     get_class_service,
     get_history_store,
     get_parent_link_service,
@@ -146,6 +148,9 @@ def client(
     app.dependency_overrides[get_class_service] = lambda: class_service
     app.dependency_overrides[get_parent_link_service] = lambda: parent_link_service
     app.dependency_overrides[get_student_profile_service] = lambda: profile_service
+    app.dependency_overrides[get_child_topic_activity_reader] = lambda: ChildTopicActivityReader(
+        parent_link_service._sessionmaker
+    )
     yield TestClient(app)
     app.dependency_overrides.clear()
 
