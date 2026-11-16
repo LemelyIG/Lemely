@@ -6,12 +6,10 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from sqlalchemy import select
 
 from lemely.db import practice_run_repo
 from lemely.db.class_repo import ClassService
 from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
-from lemely.db.models.quizzes import QuizAnswer
 from lemely.db.practice_run_repo import (
     PracticeRunNotFoundError,
     PracticeRunOwnershipError,
@@ -254,15 +252,9 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
             row = session.get(PracticeQuestionState, job.state_id)
             assert row is not None and row.check_started_at is not None
             row.check_started_at = row.check_started_at - practice_run_repo.CHECK_STALE_AFTER * 2
-            # save_answer now refuses a question that is `checking` (the answer
-            # lock), so the edit that raced the old worker is written directly.
-            answer = session.scalars(
-                select(QuizAnswer).where(
-                    QuizAnswer.submission_id == row.submission_id,
-                    QuizAnswer.quiz_question_id == row.quiz_question_id,
-                )
-            ).one()
-            answer.answer_text = "new answer"
+        taking.save_answer(
+            seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="new answer"
+        )
         again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
         assert again.start and again.state_id == job.state_id
         return fake_correction(seeded.typed_ref, 3, 3)

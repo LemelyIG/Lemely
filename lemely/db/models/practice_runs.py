@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -25,6 +25,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from lemely.db.base import Base
 from lemely.db.models.enums import TimestampMixin
+
+#: A ``checking`` row older than this is treated as failed (the server
+#: restarted mid-check, say). It reads as ``failed``, can be restarted, and no
+#: longer locks the answer.
+CHECK_STALE_AFTER = timedelta(minutes=2)
 
 
 class PracticeCheckStatus(enum.Enum):
@@ -75,4 +80,4 @@ class PracticeQuestionState(TimestampMixin, Base):
     checked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
 
-__all__ = ["PracticeCheckStatus", "PracticeQuestionState"]
+__all__ = ["CHECK_STALE_AFTER", "PracticeCheckStatus", "PracticeQuestionState"]

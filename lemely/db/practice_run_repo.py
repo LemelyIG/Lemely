@@ -24,7 +24,7 @@ from __future__ import annotations
 import contextlib
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import structlog
@@ -47,7 +47,11 @@ from lemely.db.models.enums import (
     QuizQuestionStatus,
     QuizSubmissionStatus,
 )
-from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
+from lemely.db.models.practice_runs import (
+    CHECK_STALE_AFTER,
+    PracticeCheckStatus,
+    PracticeQuestionState,
+)
 from lemely.db.models.quizzes import (
     Quiz,
     QuizAnswer,
@@ -68,10 +72,6 @@ if TYPE_CHECKING:
     from lemely.io.gemini import GeminiClient
 
 log = structlog.get_logger(__name__)
-
-#: A ``checking`` row older than this is treated as failed (the server
-#: restarted mid-check, say). It reads as ``failed`` and can be restarted.
-CHECK_STALE_AFTER = timedelta(minutes=2)
 
 _LOCKED = (PracticeCheckStatus.checking, PracticeCheckStatus.checked)
 _OPEN = (QuizSubmissionStatus.not_started, QuizSubmissionStatus.in_progress)
