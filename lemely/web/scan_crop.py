@@ -59,7 +59,14 @@ def render_scan_crop(
     absent_detail: str,
     **fields: object,
 ) -> bytes:
-    """The PNG bytes of ``box`` on the scan at ``object_path``."""
+    """The PNG bytes of ``box`` on the scan at ``object_path``.
+
+    ``fields`` are extra log fields (ids for correlation), never sent to the client.
+    They must not use the names this helper and the helpers it calls log or pass
+    themselves: ``reason``, ``error``, ``page``, ``event``, ``failed_detail`` and
+    ``unavailable_detail``. A caller passing one gets a ``TypeError`` (duplicate
+    keyword) on the failure path, not a log line.
+    """
     require_renderable_box(box, event=f"{event_prefix}_box_unusable", **fields)
     try:
         data = storage.download(bucket, object_path)

@@ -61,6 +61,7 @@ from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.school_admin_repo import SchoolAdminService
 from lemely.db.school_provisioning_repo import SchoolProvisioningService
 from lemely.db.seat_repo import SeatService
+from lemely.db.paper_result_repo import PaperResultService
 from lemely.db.self_review_repo import SelfReviewService
 from lemely.db.session import get_sessionmaker
 from lemely.db.student_profile_repo import StudentProfileService
@@ -505,6 +506,16 @@ def get_self_review_service() -> SelfReviewService:
         get_sessionmaker(settings),
         judge=build_self_review_judge(settings, get_gemini_client()),
     )
+
+
+@lru_cache(maxsize=1)
+def get_paper_result_service() -> PaperResultService:
+    """Return the process-wide :class:`PaperResultService` singleton (lane L7, S1 result).
+
+    Session factory only: visibility (owner student or linked parent) is decided
+    inside the service against ``parent_child_links`` directly.
+    """
+    return PaperResultService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1339,6 +1350,7 @@ def reset_singletons() -> None:
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
+    get_paper_result_service.cache_clear()
     get_at_risk_ack_service.cache_clear()
     get_question_bank_service.cache_clear()
     get_quiz_service.cache_clear()
