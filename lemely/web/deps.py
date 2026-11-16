@@ -33,6 +33,7 @@ from lemely.db.at_risk_repo import AtRiskAckService
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.auth_token_repo import AuthTokenService
 from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader
 from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.cooldown_repo import DbCooldownStore
@@ -754,6 +755,16 @@ def get_parent_link_service() -> ParentLinkService:
 
 
 @lru_cache(maxsize=1)
+def get_child_topic_activity_reader() -> ChildTopicActivityReader:
+    """Return the process-wide :class:`ChildTopicActivityReader` (lane L11).
+
+    Read-only and keyed by a child id the parent router has already authorised
+    through the parent link. Tests override this dependency.
+    """
+    return ChildTopicActivityReader(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
 def get_notification_prefs_service() -> NotificationPreferencesService:
     """Return the process-wide :class:`NotificationPreferencesService` singleton (P3.6 chunk B).
 
@@ -1335,6 +1346,7 @@ def reset_singletons() -> None:
     get_seat_service.cache_clear()
     get_class_service.cache_clear()
     get_parent_link_service.cache_clear()
+    get_child_topic_activity_reader.cache_clear()
     get_notification_prefs_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
