@@ -62,13 +62,14 @@ def _columns(session: Session) -> dict[str, str]:
     return dict(session.execute(_COLUMNS_SQL, {"t": TABLE}).tuples().all())
 
 
-def test_revision_chains_from_0053_and_is_the_head() -> None:
+def test_revision_chains_from_0053() -> None:
     script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
     revision = script_dir.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION
     assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
-    assert head_revision() == REVISION
+    # No longer the head: 0055_mark_challenges (lane L7) chains from it.
+    assert script_dir.get_revision("0055_mark_challenges").down_revision == REVISION
 
 
 def test_columns_are_nullable_and_the_schema_matches_the_orm(
@@ -124,5 +125,5 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == REVISION
+        assert current_revision(session) == head_revision()  # later lanes chain on top
         assert set(_columns(session)) >= COLUMNS
