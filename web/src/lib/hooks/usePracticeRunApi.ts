@@ -26,7 +26,8 @@ export const practiceRunKeys = {
   summary: (id: string) => ["practice", "summary", id] as const,
 }
 
-export function checkRefetchInterval(status: PracticeCheckStatus | undefined): number | false {
+export function checkRefetchInterval(status: PracticeCheckStatus | undefined, errored = false): number | false {
+  if (errored) return false
   return status === undefined || status === "checking" ? CHECK_POLL_MS : false
 }
 
@@ -51,7 +52,7 @@ export function usePracticeCheck(id: string, ref: string | null): UseQueryResult
     queryKey: practiceRunKeys.check(id, ref ?? ""),
     queryFn: () => fetchPracticeCheck(id, ref ?? ""),
     enabled: !!id && ref !== null,
-    refetchInterval: (query) => checkRefetchInterval(query.state.data?.status),
+    refetchInterval: (query) => checkRefetchInterval(query.state.data?.status, query.state.status === "error"),
     gcTime: 0,
   })
 }

@@ -65,6 +65,12 @@ describe("practice run query keys and polling", () => {
     expect(checkRefetchInterval(undefined)).toBe(CHECK_POLL_MS)
   })
 
+  it("stops polling a check once the query has errored", () => {
+    expect(checkRefetchInterval(undefined, true)).toBe(false)
+    expect(checkRefetchInterval("checking", true)).toBe(false)
+    expect(checkRefetchInterval(undefined, false)).toBe(CHECK_POLL_MS)
+  })
+
   it("polls the summary only while unmarked", () => {
     expect(summaryRefetchInterval(false)).toBe(4000)
     expect(summaryRefetchInterval(true)).toBe(false)
