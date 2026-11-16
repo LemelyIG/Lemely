@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -23,9 +24,12 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.models import ParentChildLink
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload
+from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.enums import ReviewReason, ReviewStatus, Role
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.paper_result_repo import (
+    ChallengeInvalidError,
+    ChallengeRefusedError,
     PaperResultNotFoundError,
     PaperResultService,
     challenge_rule,
@@ -377,3 +381,260 @@ def test_challenge_state_reads_the_queue_row(
     view = service.get_result(owner, "student", attempt)
     assert view.questions[0].challenge.state == "changed"  # type: ignore[union-attr]
     assert view.challenges_used == 1
+
+
+def _persist_reviewed(
+    sm: sessionmaker[Session],
+    owner: uuid.UUID,
+    questions: list[CorrectedQuestion],
+    *,
+    keep_pending: tuple[str, ...] = (),
+) -> uuid.UUID:
+    """Persist, then settle the marker's own queue rows so the paper is challengeable.
+
+    Persisting a sub-0.90 mark opens a ``low_confidence`` row (the marker asked a
+    teacher to look), which makes the question ``pending_teacher``. A challenge is
+    only open to a mark no teacher still owes a look at, so the fixture resolves
+    those rows, except for the questions named in ``keep_pending``.
+    """
+    attempt = _persist(sm, owner, questions)
+    keep = [_qr(sm, attempt, q) for q in keep_pending]
+    with sm.begin() as session:
+        for item in session.scalars(
+            sa.select(ReviewQueueItem).where(
+                ReviewQueueItem.attempt_id == attempt,
+                ReviewQueueItem.status == ReviewStatus.open,
+                ReviewQueueItem.question_result_id.not_in(keep),
+            )
+        ):
+            item.status = ReviewStatus.resolved
+    return attempt
+
+
+def _student_in_class(sm: sessionmaker[Session]) -> tuple[uuid.UUID, uuid.UUID]:
+    student = _seed_user(sm, Role.student)
+    teacher = _seed_user(sm, Role.teacher, display_name="Ms. Hanna")
+    classes = ClassService(sm)
+    cls = classes.create_class(teacher, "10B", subject_code="0580")
+    assert cls.join_code is not None
+    classes.join_by_code(student, cls.join_code)
+    return student, teacher
+
+
+def test_send_challenge_opens_a_queue_row_for_the_teacher(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    student, teacher = _student_in_class(pg_sessionmaker)
+    attempt = _persist_reviewed(
+        pg_sessionmaker, student, [_q("1", awarded=1, maximum=4, confidence=0.82)]
+    )
+    qr_id = _qr(pg_sessionmaker, attempt, "1")
+    view = service.send_challenge(
+        student,
+        attempt,
+        qr_id,
+        reason="  " + "I wrote the unit on the next line, see \u03c1." + "  ",
+        compared_with_scheme=True,
+    )
+    assert view.challenges_used == 1
+    assert view.questions[0].challenge is not None
+    assert view.questions[0].challenge.state == "open"
+    with pg_sessionmaker() as session:
+        challenge = session.scalars(sa.select(MarkChallenge)).one()
+        item = session.get(ReviewQueueItem, challenge.review_queue_id)
+        assert challenge.reason == "I wrote the unit on the next line, see \u03c1."
+        assert challenge.compared_with_scheme is True
+        assert item is not None
+        assert item.reason == ReviewReason.student_challenge
+        assert item.assigned_teacher_id == teacher
+
+
+@pytest.mark.parametrize(
+    ("confidence", "reason", "tick", "ok"),
+    [
+        (0.82, "x" * 39, True, False),
+        (0.82, "x" * 40, False, False),
+        (0.82, "x" * 40, True, True),
+        (0.55, "x" * 19, False, False),
+        (0.55, "x" * 20, False, True),
+        (0.55, " " * 30 + "x" * 5, False, False),
+        (0.55, "x" * 1001, False, False),
+    ],
+)
+def test_reason_length_and_tick_follow_confidence(
+    pg_sessionmaker: sessionmaker[Session],
+    service: PaperResultService,
+    confidence: float,
+    reason: str,
+    tick: bool,
+    ok: bool,
+) -> None:
+    student, _ = _student_in_class(pg_sessionmaker)
+    attempt = _persist_reviewed(
+        pg_sessionmaker, student, [_q("1", awarded=1, maximum=4, confidence=confidence)]
+    )
+    qr_id = _qr(pg_sessionmaker, attempt, "1")
+    if ok:
+        service.send_challenge(student, attempt, qr_id, reason=reason, compared_with_scheme=tick)
+    else:
+        with pytest.raises(ChallengeInvalidError):
+            service.send_challenge(
+                student, attempt, qr_id, reason=reason, compared_with_scheme=tick
+            )
+        with pg_sessionmaker() as session:
+            assert session.scalars(sa.select(MarkChallenge)).all() == []
+
+
+def test_refusals_carry_their_code(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    student, _ = _student_in_class(pg_sessionmaker)
+    attempt = _persist_reviewed(
+        pg_sessionmaker,
+        student,
+        [
+            _q("1", awarded=1, maximum=4, confidence=0.55),
+            _q("2", awarded=1, maximum=4, confidence=0.55),
+            _q("3", awarded=1, maximum=4, confidence=0.55),
+            _q("4", awarded=1, maximum=4, confidence=0.55),
+            _q("5", awarded=4, maximum=4, confidence=0.55),
+            _q("6", awarded=0, maximum=4, confidence=0.3, needs_review=True),
+        ],
+        keep_pending=("6",),
+    )
+    reason = "y" * 25
+
+    def send(question_id: str) -> None:
+        service.send_challenge(
+            student,
+            attempt,
+            _qr(pg_sessionmaker, attempt, question_id),
+            reason=reason,
+            compared_with_scheme=False,
+        )
+
+    def refused(question_id: str) -> str:
+        with pytest.raises(ChallengeRefusedError) as exc:
+            send(question_id)
+        return exc.value.code
+
+    assert refused("5") == "no_loss"
+    assert refused("6") == "pending_teacher"
+    send("1")
+    assert refused("1") == "already_sent"
+    send("2")
+    send("3")
+    assert refused("4") == "limit"
+    with pg_sessionmaker() as session:
+        assert len(session.scalars(sa.select(MarkChallenge)).all()) == 3
+
+
+def test_no_class_means_no_reviewer(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    student = _seed_user(pg_sessionmaker, Role.student)
+    attempt = _persist_reviewed(
+        pg_sessionmaker, student, [_q("1", awarded=1, maximum=4, confidence=0.55)]
+    )
+    with pytest.raises(ChallengeRefusedError) as exc:
+        service.send_challenge(
+            student,
+            attempt,
+            _qr(pg_sessionmaker, attempt, "1"),
+            reason="z" * 25,
+            compared_with_scheme=False,
+        )
+    assert exc.value.code == "no_reviewer"
+    with pg_sessionmaker() as session:
+        assert session.scalars(sa.select(MarkChallenge)).all() == []
+        assert (
+            session.scalars(
+                sa.select(ReviewQueueItem).where(
+                    ReviewQueueItem.reason == ReviewReason.student_challenge
+                )
+            ).all()
+            == []
+        )
+
+
+def test_another_students_attempt_is_not_found(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    owner, _ = _student_in_class(pg_sessionmaker)
+    intruder, _ = _student_in_class(pg_sessionmaker)
+    attempt = _persist_reviewed(
+        pg_sessionmaker, owner, [_q("1", awarded=1, maximum=4, confidence=0.55)]
+    )
+    with pytest.raises(PaperResultNotFoundError):
+        service.send_challenge(
+            intruder,
+            attempt,
+            _qr(pg_sessionmaker, attempt, "1"),
+            reason="z" * 25,
+            compared_with_scheme=False,
+        )
+    with pg_sessionmaker() as session:
+        assert session.scalars(sa.select(MarkChallenge)).all() == []
+
+
+def test_a_question_of_another_paper_is_not_found(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    student, _ = _student_in_class(pg_sessionmaker)
+    mine = _persist_reviewed(
+        pg_sessionmaker, student, [_q("1", awarded=1, maximum=4, confidence=0.55)]
+    )
+    other = _persist_reviewed(
+        pg_sessionmaker, student, [_q("1", awarded=1, maximum=4, confidence=0.55)]
+    )
+    with pytest.raises(PaperResultNotFoundError):
+        service.send_challenge(
+            student,
+            mine,
+            _qr(pg_sessionmaker, other, "1"),
+            reason="z" * 25,
+            compared_with_scheme=False,
+        )
+
+
+def test_concurrent_sends_on_one_paper_respect_the_limit_and_uniqueness(
+    pg_sessionmaker: sessionmaker[Session], service: PaperResultService
+) -> None:
+    student, _ = _student_in_class(pg_sessionmaker)
+    attempt = _persist_reviewed(
+        pg_sessionmaker,
+        student,
+        [_q(str(n), awarded=1, maximum=4, confidence=0.55) for n in range(1, 7)],
+    )
+    # Six sends race for three slots; the first two threads also race on question 1.
+    targets = ["1", "1", "2", "3", "4", "5"]
+    qr_ids = [_qr(pg_sessionmaker, attempt, t) for t in targets]
+    barrier = threading.Barrier(len(targets))
+    outcomes: list[str] = []
+    guard = threading.Lock()
+
+    def run(qr_id: uuid.UUID) -> None:
+        barrier.wait(timeout=30)
+        try:
+            service.send_challenge(
+                student, attempt, qr_id, reason="r" * 25, compared_with_scheme=False
+            )
+            result = "ok"
+        except ChallengeRefusedError as exc:
+            result = exc.code
+        with guard:
+            outcomes.append(result)
+
+    threads = [threading.Thread(target=run, args=(q,)) for q in qr_ids]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    assert len(outcomes) == len(targets)
+    assert outcomes.count("ok") == 3
+    assert set(outcomes) <= {"ok", "limit", "already_sent"}
+    with pg_sessionmaker() as session:
+        rows = session.scalars(sa.select(MarkChallenge)).all()
+        assert len(rows) == 3
+        assert len({r.question_result_id for r in rows}) == 3
+        assert all(r.review_queue_id is not None for r in rows)

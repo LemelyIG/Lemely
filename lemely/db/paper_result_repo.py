@@ -27,7 +27,7 @@ from sqlalchemy import func, select
 from lemely.core.schemas import SourceBox
 from lemely.db.attempt_repo import self_review_withheld_ids
 from lemely.db.models.attempts import Attempt, QuestionResult, QuestionResultPoint, Upload
-from lemely.db.models.challenges import CHALLENGES_PER_PAPER, MarkChallenge
+from lemely.db.models.challenges import CHALLENGES_PER_PAPER, REASON_MAX_CHARS, MarkChallenge
 from lemely.db.models.enums import (
     AttemptOrigin,
     BoundarySource,
@@ -74,6 +74,18 @@ class PaperResultNotFoundError(PaperResultError):
 
 class PaperResultValidationError(PaperResultError):
     """Stored data that cannot be served (a box that is not renderable)."""
+
+
+class ChallengeRefusedError(PaperResultError):
+    """The question cannot be challenged now. ``code`` says why (409)."""
+
+    def __init__(self, code: RefusalCode) -> None:
+        super().__init__(code)
+        self.code: RefusalCode = code
+
+
+class ChallengeInvalidError(PaperResultError):
+    """The reason or the tick does not meet the rule for this question (422)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +295,65 @@ class PaperResultService:
         with self._sessionmaker() as session:
             attempt = _visible_attempt(session, caller, viewer, attempt_uuid)
             return self._build_view(session, attempt, viewer)
+
+    def send_challenge(
+        self,
+        student_id: uuid.UUID | str,
+        attempt_id: uuid.UUID | str,
+        question_result_id: uuid.UUID | str,
+        *,
+        reason: str,
+        compared_with_scheme: bool,
+    ) -> PaperResultView:
+        """Record one challenge and open its queue row for the student's teacher.
+
+        The attempt row is locked ``FOR UPDATE`` first, so two sends on one paper
+        cannot both pass the limit or both pass the one-per-question check.
+        """
+        student = _as_uuid(student_id)
+        attempt_uuid, qr_uuid = _as_uuid(attempt_id), _as_uuid(question_result_id)
+        text = reason.strip()
+        with self._sessionmaker.begin() as session:
+            attempt = _visible_attempt(session, student, "student", attempt_uuid, lock=True)
+            qr = session.get(QuestionResult, qr_uuid)
+            if qr is None or qr.attempt_id != attempt.id:
+                raise PaperResultNotFoundError
+            view = self._build_view(session, attempt, "student")
+            question = next(q for q in view.questions if q.question_result_id == qr.id)
+            code = challenge_block(question, view)
+            if code is not None:
+                raise ChallengeRefusedError(code)
+            rule = challenge_rule(qr.confidence_score)
+            if len(text) < rule.min_chars:
+                raise ChallengeInvalidError(f"Write at least {rule.min_chars} characters.")
+            if len(text) > REASON_MAX_CHARS:
+                raise ChallengeInvalidError(f"Keep it under {REASON_MAX_CHARS} characters.")
+            if rule.needs_tick and not compared_with_scheme:
+                raise ChallengeInvalidError(
+                    "Tick that you compared your answer with the mark scheme."
+                )
+            if view.reviewer is None:  # unreachable: challenge_block refused no_reviewer
+                raise ChallengeRefusedError("no_reviewer")
+            item = ReviewQueueItem(
+                attempt_id=attempt.id,
+                question_result_id=qr.id,
+                reason=ReviewReason.student_challenge,
+                assigned_teacher_id=view.reviewer.teacher_id,
+            )
+            session.add(item)
+            session.flush()
+            session.add(
+                MarkChallenge(
+                    attempt_id=attempt.id,
+                    question_result_id=qr.id,
+                    student_id=student,
+                    review_queue_id=item.id,
+                    reason=text,
+                    confidence_at_send=qr.confidence_score,
+                    compared_with_scheme=compared_with_scheme,
+                )
+            )
+        return self.get_result(student, "student", attempt_uuid)
 
     def get_crop_source(
         self,
