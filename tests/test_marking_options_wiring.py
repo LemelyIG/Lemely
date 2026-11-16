@@ -48,6 +48,7 @@ _KNOWN_CALL_SITES = frozenset(
         "lemely/app/gradio_app.py:_run",  # Gradio caller (nested inside _grade)
         "lemely/db/practice_run_repo.py:perform_check",  # practice run per-question check
         "lemely/db/quiz_marking_repo.py:mark_submission",  # quiz marking caller
+        "lemely/db/quiz_marking_repo.py:_correct_with_reuse",  # practice run, unchecked only
         "lemely/web/routers/student.py:run",  # student paper upload caller
         "lemely/web/routers/teacher.py:_run_grading_job",  # teacher grading job caller
         "lemely/web/services/grading.py:grade_paper",  # internal forward to correct_paper

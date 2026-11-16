@@ -79,16 +79,23 @@ from lemely.core.loose_schemas import (
     SchemeFormat,
 )
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
-from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers
+from lemely.core.schemas import (
+    CorrectedQuestion,
+    CorrectionResult,
+    ExamMetadata,
+    ExtractedAnswer,
+    ExtractedAnswers,
+)
 from lemely.db.attempt_repo import fill_correction_topics
 from lemely.db.models.enums import QuizQuestionStatus, QuizSubmissionStatus
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.io.correction_ai import correct_paper
 from lemely.io.integrity import apply_integrity_checks
 from lemely.runtime.config import IntegritySettings, MarkingOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -233,6 +240,38 @@ class QuizMarkingService:
                 ).all()
             }
 
+            # L3 practice run: answers already checked one at a time are not
+            # marked again, and flagged questions go to review. Empty for
+            # teacher quizzes and placement tests. Only a genuinely checked
+            # row whose checked text equals the submitted answer is reusable;
+            # a stale 'checking' or failed row falls through to marking.
+            practice_states = {
+                s.quiz_question_id: s
+                for s in session.scalars(
+                    select(PracticeQuestionState).where(
+                        PracticeQuestionState.submission_id == submission.id
+                    )
+                ).all()
+            }
+            reused = {
+                q.question_ref: dict(practice_states[q.id].corrected or {})
+                for q in questions
+                if q.id in practice_states
+                and practice_states[q.id].check_status == PracticeCheckStatus.checked
+                and practice_states[q.id].corrected is not None
+                and (practice_states[q.id].checked_answer_text or "")
+                == (
+                    answers_by_question[q.id].answer_text or ""
+                    if q.id in answers_by_question
+                    else ""
+                )
+            }
+            flagged_refs = {
+                q.question_ref
+                for q in questions
+                if q.id in practice_states and practice_states[q.id].flagged
+            }
+
             # Everything needed to build the marking call, snapshotted before
             # leaving the session — the Gemini round trip below must not run
             # inside an open DB session/transaction (module docstring).
@@ -263,13 +302,25 @@ class QuizMarkingService:
 
         try:
             mark_scheme = _build_mark_scheme(subject_code, scheme_questions)
-            correction = correct_paper(
-                mark_scheme=mark_scheme,
-                extracted_answers=extracted,
-                gemini_client=self._gemini_client,
-                options=self._marking_options,
-                expects_pages=False,  # typed answers: there is no scan to adjudicate from
-            )
+            if reused or flagged_refs:
+                correction = _correct_with_reuse(
+                    subject_code=subject_code,
+                    mark_scheme=mark_scheme,
+                    scheme_questions=scheme_questions,
+                    extracted=extracted,
+                    reused=reused,
+                    flagged_refs=flagged_refs,
+                    gemini_client=self._gemini_client,
+                    options=self._marking_options,
+                )
+            else:
+                correction = correct_paper(
+                    mark_scheme=mark_scheme,
+                    extracted_answers=extracted,
+                    gemini_client=self._gemini_client,
+                    options=self._marking_options,
+                    expects_pages=False,  # typed answers: there is no scan to adjudicate from
+                )
             correction = apply_integrity_checks(
                 correction,
                 mark_scheme,
@@ -316,6 +367,71 @@ class QuizMarkingService:
             attempt_id=attempt_id,
             marking_error=None,
         )
+
+
+#: Review reason on a question the student flagged during a practice run (L3).
+STUDENT_FLAG_REVIEW_REASON = "Flagged by the student during practice"
+
+
+def _quiz_exam_metadata(mark_scheme: MarkScheme) -> ExamMetadata:
+    """The same synthetic ``ExamMetadata`` ``correct_paper`` derives from a quiz scheme."""
+    m = mark_scheme.metadata
+    return ExamMetadata(
+        subject_code=m.subject_code,
+        paper_number=m.paper_number,
+        paper_variant=m.paper_variant,
+        session_month=m.session_month.value,
+        session_year=m.session_year,
+        source_document=m.source_document,
+    )
+
+
+def _student_flagged(cq: CorrectedQuestion) -> CorrectedQuestion:
+    return cq.model_copy(
+        update={
+            "needs_teacher_review": True,
+            "review_reason": cq.review_reason or STUDENT_FLAG_REVIEW_REASON,
+        }
+    )
+
+
+def _correct_with_reuse(
+    *,
+    subject_code: str,
+    mark_scheme: MarkScheme,
+    scheme_questions: list[Question],
+    extracted: ExtractedAnswers,
+    reused: Mapping[str, Mapping[str, object]],
+    flagged_refs: set[str],
+    gemini_client: GeminiClient,
+    options: MarkingOptions,
+) -> CorrectionResult:
+    """Mark only the questions the practice run did not check, then merge in scheme order.
+
+    ``reused`` maps question ref to the stored ``CorrectedQuestion`` JSON.
+    Flagged questions are sent to teacher review whatever their marks.
+    """
+    remaining = [q for q in scheme_questions if q.id not in reused]
+    by_id: dict[str, CorrectedQuestion] = {}
+    if remaining:
+        fresh = correct_paper(
+            mark_scheme=_build_mark_scheme(subject_code, remaining),
+            extracted_answers=ExtractedAnswers(
+                paper_id=extracted.paper_id,
+                source_scan=extracted.source_scan,
+                answers=[a for a in extracted.answers if a.question_id not in reused],
+            ),
+            gemini_client=gemini_client,
+            options=options,
+            expects_pages=False,
+        )
+        by_id.update({cq.question_id: cq for cq in fresh.questions})
+    by_id.update({ref: CorrectedQuestion.model_validate(data) for ref, data in reused.items()})
+    merged = [
+        _student_flagged(by_id[q.id]) if q.id in flagged_refs else by_id[q.id]
+        for q in scheme_questions
+    ]
+    return CorrectionResult(metadata=_quiz_exam_metadata(mark_scheme), questions=merged)
 
 
 def _split_marks_evenly(total_marks: int, point_count: int) -> list[int]:
@@ -449,6 +565,7 @@ def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
 
 
 __all__ = [
+    "STUDENT_FLAG_REVIEW_REASON",
     "MarkSubmissionResult",
     "QuizMarkingError",
     "QuizMarkingNotFoundError",
