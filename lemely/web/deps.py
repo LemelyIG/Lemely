@@ -51,6 +51,7 @@ from lemely.db.otp_repo import DbOtpStore
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
+from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.question_bank_repo import QuestionBankService
 from lemely.db.quiz_marking_repo import QuizMarkingService
 from lemely.db.quiz_repo import QuizService
@@ -71,7 +72,7 @@ from lemely.db.upload_repo import StudentUploadRepository
 from lemely.db.xp_repo import UserZoneReader, XpService
 from lemely.io.evidence_judge import GeminiEvidenceJudge
 from lemely.io.flashcard_generation import FlashcardGenerator
-from lemely.io.gemini import GeminiClient
+from lemely.io.gemini import GeminiClient, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.notify_email import build_transactional_provider
 from lemely.io.storage import StorageBackend
@@ -625,6 +626,25 @@ def get_practice_service() -> PracticeService:
     this dependency with a service built on a throwaway Postgres database.
     """
     return PracticeService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_practice_run_service() -> PracticeRunService:
+    """Return the process-wide :class:`PracticeRunService` singleton (redesign L3).
+
+    Same marker wiring as :func:`get_quiz_marking_service`, so a one-question
+    check and the final submit mark identically. Each check runs inside
+    ``script_cost_scope``, so its cost is summed, stored and checked against
+    ``paper_cost_target_usd``. Tests override this with a throwaway-DB service
+    and a stubbed marker.
+    """
+    settings = get_settings()
+    return PracticeRunService(
+        get_sessionmaker(settings),
+        get_gemini_client(),
+        marking_options=settings.grading.marking_options(),
+        cost_scope=lambda key: script_cost_scope(settings, script_key=key),
+    )
 
 
 @lru_cache(maxsize=1)
@@ -1344,6 +1364,7 @@ def reset_singletons() -> None:
     get_quiz_service.cache_clear()
     get_quiz_taking_service.cache_clear()
     get_quiz_marking_service.cache_clear()
+    get_practice_run_service.cache_clear()
     get_announcement_service.cache_clear()
     get_student_profile_service.cache_clear()
     get_xp_service.cache_clear()

@@ -404,7 +404,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
-    # ── STUDENT (80) ────────────────────
+    # ── STUDENT (85) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -490,6 +490,11 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/practice"): STUDENT,
     ("GET", "/api/student/practice/{assignment_id}/export"): STUDENT,
     ("GET", "/api/student/practice/{assignment_id}/result"): STUDENT,
+    ("GET", "/api/student/practice/{assignment_id}/run"): STUDENT,
+    ("GET", "/api/student/practice/{assignment_id}/summary"): STUDENT,
+    ("GET", "/api/student/practice/{assignment_id}/questions/{question_ref}/check"): STUDENT,
+    ("POST", "/api/student/practice/{assignment_id}/questions/{question_ref}/check"): STUDENT,
+    ("PUT", "/api/student/practice/{assignment_id}/questions/{question_ref}/flag"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/preview"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/topics"): STUDENT,
     ("GET", "/api/student/quizzes"): STUDENT,
