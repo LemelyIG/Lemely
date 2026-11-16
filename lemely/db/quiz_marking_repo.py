@@ -432,6 +432,12 @@ def _build_mark_scheme(subject_code: str, questions: list[Question]) -> MarkSche
     return MarkScheme(metadata=metadata, questions=questions)
 
 
+#: Public name for the practice run's one-question check (L3,
+#: ``lemely.db.practice_run_repo``). Same function, so a check and the final
+#: submit build their in-memory schemes identically.
+build_quiz_mark_scheme = _build_mark_scheme
+
+
 def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
     """Coerce a str/UUID to :class:`uuid.UUID`, raising ``ValueError`` if invalid."""
     if isinstance(value, uuid.UUID):
@@ -448,5 +454,6 @@ __all__ = [
     "QuizMarkingNotFoundError",
     "QuizMarkingService",
     "QuizMarkingValidationError",
+    "build_quiz_mark_scheme",
     "quiz_question_to_scheme_question",
 ]
