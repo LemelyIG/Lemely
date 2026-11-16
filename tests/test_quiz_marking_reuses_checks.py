@@ -12,6 +12,8 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.models.attempts import Attempt, QuestionResult
 from lemely.db.models.enums import QuizSubmissionStatus
+from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.quizzes import QuizAnswer
 from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.quiz_marking_repo import STUDENT_FLAG_REVIEW_REASON, QuizMarkingService
@@ -41,9 +43,8 @@ def _check_both(
     service = PracticeRunService(sm, gemini_client=None)
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9")
     # The MCQ check runs the real deterministic path; un-patch for it.
-    for ref in (seeded.typed_ref,):
-        job = service.begin_check(seeded.student_id, seeded.assignment_id, ref)
-        service.perform_check(job.state_id)
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    service.perform_check(job.state_id)
     monkeypatch.undo()
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
@@ -122,6 +123,13 @@ def test_a_flagged_question_goes_to_review(
     assert rows[seeded.typed_ref].needs_teacher_review is True
     assert rows[seeded.typed_ref].review_reason == STUDENT_FLAG_REVIEW_REASON
     assert rows[seeded.mcq_ref].needs_teacher_review is False
+    with pg_sessionmaker() as session:
+        queued = session.scalars(
+            select(ReviewQueueItem.question_result_id).where(
+                ReviewQueueItem.attempt_id == result.attempt_id
+            )
+        ).all()
+    assert queued == [rows[seeded.typed_ref].id]
 
 
 def test_an_answer_edited_after_its_check_is_marked_again(
@@ -143,4 +151,81 @@ def test_an_answer_edited_after_its_check_is_marked_again(
 
     monkeypatch.setattr(quiz_marking_repo, "correct_paper", _spy)
     _submit_and_mark(pg_sessionmaker, seeded)
+    assert seen == [[seeded.typed_ref]]
+
+
+def test_a_flagged_blank_question_is_not_queued(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Intentional: a teacher cannot review an unanswered question, so the flag is dropped."""
+    seeded = seed_practice_set(pg_sessionmaker)
+    taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker))
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None)
+    taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
+    service.perform_check(job.state_id)
+    service.set_flag(seeded.student_id, seeded.assignment_id, seeded.typed_ref, True)
+
+    def _blank(**_kw: Any) -> Any:
+        correction = fake_correction(seeded.typed_ref, 0, 3)
+        blank = correction.questions[0].model_copy(update={"marker_source": "blank"})
+        return correction.model_copy(update={"questions": [blank]})
+
+    monkeypatch.setattr(quiz_marking_repo, "correct_paper", _blank)
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
+    with pg_sessionmaker() as session:
+        queued = session.scalars(
+            select(ReviewQueueItem).where(ReviewQueueItem.attempt_id == result.attempt_id)
+        ).all()
+    assert queued == []
+
+
+def _spy_marker(seeded: SeededSet, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    seen: list[list[str]] = []
+
+    def _spy(**kwargs: Any) -> Any:
+        seen.append([q.id for q in kwargs["mark_scheme"].questions])
+        questions = [
+            fake_correction(q.id, 1, 3).questions[0] for q in kwargs["mark_scheme"].questions
+        ]
+        return fake_correction(seeded.typed_ref, 1, 3).model_copy(update={"questions": questions})
+
+    monkeypatch.setattr(quiz_marking_repo, "correct_paper", _spy)
+    return seen
+
+
+def test_a_stored_check_that_no_longer_validates_is_marked_fresh(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _check_both(pg_sessionmaker, seeded, monkeypatch)
+    with pg_sessionmaker() as session, session.begin():
+        for state in session.scalars(select(PracticeQuestionState)).all():
+            state.corrected = {}
+    seen = _spy_marker(seeded, monkeypatch)
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
+    assert len(seen) == 1
+    assert sorted(seen[0]) == sorted([seeded.typed_ref, seeded.mcq_ref])
+
+
+@pytest.mark.parametrize("status", [PracticeCheckStatus.failed, PracticeCheckStatus.checking])
+def test_a_failed_or_stale_check_is_marked_fresh(
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    status: PracticeCheckStatus,
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _check_both(pg_sessionmaker, seeded, monkeypatch)
+    with pg_sessionmaker() as session, session.begin():
+        for state in session.scalars(select(PracticeQuestionState)).all():
+            if state.corrected is not None and state.checked_answer_text == "9":
+                state.check_status = status
+    seen = _spy_marker(seeded, monkeypatch)
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
     assert seen == [[seeded.typed_ref]]

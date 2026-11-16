@@ -387,6 +387,12 @@ def _quiz_exam_metadata(mark_scheme: MarkScheme) -> ExamMetadata:
 
 
 def _student_flagged(cq: CorrectedQuestion) -> CorrectedQuestion:
+    # Intentional: a flagged BLANK question is left alone. A teacher has nothing to
+    # review on an unanswered question, so it gets no review-queue row (the flag
+    # itself stays on the practice state). review_queue_rules would queue it
+    # otherwise, because needs_teacher_review alone opens a row even on a blank.
+    if cq.marker_source == "blank":
+        return cq
     return cq.model_copy(
         update={
             "needs_teacher_review": True,
@@ -411,22 +417,28 @@ def _correct_with_reuse(
     ``reused`` maps question ref to the stored ``CorrectedQuestion`` JSON.
     Flagged questions are sent to teacher review whatever their marks.
     """
-    remaining = [q for q in scheme_questions if q.id not in reused]
+    # A stored check that no longer validates (schema drift, an empty object)
+    # is not reusable: that question is marked fresh instead of failing the submit.
     by_id: dict[str, CorrectedQuestion] = {}
+    for ref, data in reused.items():
+        try:
+            by_id[ref] = CorrectedQuestion.model_validate(data)
+        except ValueError:
+            log.warning("practice_check_unusable", question_ref=ref)
+    remaining = [q for q in scheme_questions if q.id not in by_id]
     if remaining:
         fresh = correct_paper(
             mark_scheme=_build_mark_scheme(subject_code, remaining),
             extracted_answers=ExtractedAnswers(
                 paper_id=extracted.paper_id,
                 source_scan=extracted.source_scan,
-                answers=[a for a in extracted.answers if a.question_id not in reused],
+                answers=[a for a in extracted.answers if a.question_id not in by_id],
             ),
             gemini_client=gemini_client,
             options=options,
             expects_pages=False,
         )
         by_id.update({cq.question_id: cq for cq in fresh.questions})
-    by_id.update({ref: CorrectedQuestion.model_validate(data) for ref, data in reused.items()})
     merged = [
         _student_flagged(by_id[q.id]) if q.id in flagged_refs else by_id[q.id]
         for q in scheme_questions
