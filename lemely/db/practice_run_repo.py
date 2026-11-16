@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -37,15 +38,18 @@ from lemely.core.practice_run import (
     combo_stats,
     covered_topics,
     focus_topic,
+    mastery_ratio,
     resume_index,
 )
 from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers
-from lemely.db.models.attempts import Attempt, WeaknessRecord
+from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
+from lemely.db.models.engagement import XpEvent
 from lemely.db.models.enums import (
     AttemptOrigin,
     QuizKind,
     QuizQuestionStatus,
     QuizSubmissionStatus,
+    XpSource,
 )
 from lemely.db.models.practice_runs import (
     CHECK_STALE_AFTER,
@@ -158,6 +162,37 @@ class CheckJob:
 
 
 @dataclass(frozen=True, slots=True)
+class PracticeMastery:
+    topic: str
+    before: float | None
+    after: float
+
+
+@dataclass(frozen=True, slots=True)
+class PracticeNextTopic:
+    topic: str
+    marks_lost: int
+
+
+@dataclass(frozen=True, slots=True)
+class PracticeSummaryRow:
+    assignment_id: uuid.UUID
+    subject_code: str
+    marked: bool
+    awarded_marks: int | None
+    maximum_marks: int | None
+    marks_to_win: int | None
+    marks_back: int | None
+    best_combo: int
+    xp_awarded: int
+    focus_topic: str | None
+    included_topics: tuple[str, ...]
+    question_count: int
+    mastery: PracticeMastery | None
+    next_topic: PracticeNextTopic | None
+
+
+@dataclass(frozen=True, slots=True)
 class _RunStats:
     combo: int
     best_combo: int
@@ -258,6 +293,63 @@ class PracticeRunService:
                 return None
             states = _states_by_question(session, submission.id)
             return _check_row(qq, states.get(qq.id), _run_stats(questions, states, now), now)
+
+    def summary(
+        self, student_id: uuid.UUID | str, assignment_id: uuid.UUID | str
+    ) -> PracticeSummaryRow:
+        """What the result screen shows beyond ``GET .../result``.
+
+        Score fields are ``None`` until the submission is marked: never a
+        fabricated zero, the same discipline as ``PracticeService.result``.
+        """
+        student_uuid = _as_uuid(student_id)
+        assignment_uuid = _as_uuid(assignment_id)
+        now = self._now()
+        with self._sessionmaker() as session:
+            _assignment, quiz = _load_owned(session, student_uuid, assignment_uuid)
+            questions = _included_questions(session, quiz.id)
+            submission = _find_submission(session, assignment_uuid, student_uuid)
+            states = _states_by_question(session, submission.id) if submission else {}
+            topics = _target_topics(quiz, questions)
+            focus = focus_topic(list(quiz.included_topics or []), [q.topic for q in questions])
+            marks_to_win = _marks_to_win(session, student_uuid, quiz.subject_code, topics)
+            stats = _run_stats(questions, states, now)
+            xp = _xp_awarded(session, student_uuid, assignment_uuid)
+            next_topic = _next_topic(session, student_uuid, quiz.subject_code, set(topics))
+            attempt: Attempt | None = None
+            if (
+                submission is not None
+                and submission.status == QuizSubmissionStatus.marked
+                and submission.attempt_id is not None
+            ):
+                attempt = session.get(Attempt, submission.attempt_id)
+                if attempt is None:  # pragma: no cover - FK guarantees the row exists
+                    raise PracticeRunError(f"Unknown attempt: {submission.attempt_id}")
+            marked = attempt is not None
+            return PracticeSummaryRow(
+                assignment_id=assignment_uuid,
+                subject_code=quiz.subject_code,
+                marked=marked,
+                awarded_marks=attempt.awarded_marks if attempt else None,
+                maximum_marks=attempt.maximum_marks if attempt else None,
+                marks_to_win=marks_to_win,
+                marks_back=(
+                    min(attempt.awarded_marks, marks_to_win)
+                    if attempt is not None and marks_to_win is not None
+                    else None
+                ),
+                best_combo=stats.best_combo,
+                xp_awarded=xp,
+                focus_topic=focus,
+                included_topics=topics,
+                question_count=len(questions),
+                mastery=(
+                    _mastery(session, student_uuid, quiz.subject_code, focus, attempt.id)
+                    if attempt is not None and focus
+                    else None
+                ),
+                next_topic=next_topic,
+            )
 
     # -- Writes ------------------------------------------------------------
 
@@ -651,6 +743,69 @@ def _marks_to_win(
     return total or None
 
 
+def _mastery(
+    session: Session,
+    student_uuid: uuid.UUID,
+    subject_code: str,
+    topic: str,
+    attempt_id: uuid.UUID,
+) -> PracticeMastery | None:
+    """Topic accuracy over every live attempt, before and after this practice attempt."""
+    results = session.scalars(
+        select(QuestionResult)
+        .join(Attempt, Attempt.id == QuestionResult.attempt_id)
+        .where(
+            Attempt.user_id == student_uuid,
+            Attempt.subject_code == subject_code,
+            Attempt.deleted_at.is_(None),
+            QuestionResult.topic == topic,
+        )
+    ).all()
+    after = mastery_ratio((r.effective_marks, r.maximum_marks) for r in results)
+    if after is None:
+        return None
+    before = mastery_ratio(
+        (r.effective_marks, r.maximum_marks) for r in results if r.attempt_id != attempt_id
+    )
+    return PracticeMastery(topic=topic, before=before, after=after)
+
+
+def _next_topic(
+    session: Session, student_uuid: uuid.UUID, subject_code: str, exclude: set[str]
+) -> PracticeNextTopic | None:
+    """The topic with the most net lost marks, outside this set's topics."""
+    rows = session.execute(
+        select(WeaknessRecord.topic, sa.func.sum(WeaknessRecord.lost_marks))
+        .join(Attempt, Attempt.id == WeaknessRecord.attempt_id)
+        .where(
+            WeaknessRecord.user_id == student_uuid,
+            Attempt.subject_code == subject_code,
+            Attempt.deleted_at.is_(None),
+        )
+        .group_by(WeaknessRecord.topic)
+    ).all()
+    candidates = sorted(
+        ((topic, int(lost)) for topic, lost in rows if topic not in exclude and int(lost or 0) > 0),
+        key=lambda c: (-c[1], c[0]),
+    )
+    if not candidates:
+        return None
+    topic, lost = candidates[0]
+    return PracticeNextTopic(topic=topic, marks_lost=lost)
+
+
+def _xp_awarded(session: Session, student_uuid: uuid.UUID, assignment_uuid: uuid.UUID) -> int:
+    """The ``quiz_completed`` XP this set earned. 0 when the daily cap held it back."""
+    total = session.scalar(
+        select(sa.func.coalesce(sa.func.sum(XpEvent.amount), 0)).where(
+            XpEvent.user_id == student_uuid,
+            XpEvent.source == XpSource.quiz_completed,
+            XpEvent.dedupe_key == str(assignment_uuid),
+        )
+    )
+    return int(total or 0)
+
+
 def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
     if isinstance(value, uuid.UUID):
         return value
@@ -664,6 +819,8 @@ __all__ = [
     "CHECK_STALE_AFTER",
     "CheckJob",
     "PracticeCheckRow",
+    "PracticeMastery",
+    "PracticeNextTopic",
     "PracticeRunError",
     "PracticeRunNotFoundError",
     "PracticeRunOwnershipError",
@@ -671,4 +828,5 @@ __all__ = [
     "PracticeRunRow",
     "PracticeRunService",
     "PracticeRunValidationError",
+    "PracticeSummaryRow",
 ]
