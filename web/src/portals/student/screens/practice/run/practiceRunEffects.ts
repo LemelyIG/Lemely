@@ -1,0 +1,191 @@
+/*
+ * L3 run effects as plain functions: the autosave queue, the check poll, and
+ * the small mappers the controller hook uses. Timers and the API are injected,
+ * so the node-only Vitest setup can drive them with fake timers. The hook
+ * (`usePracticeRunController`) only wires these to React.
+ */
+import {
+  buildRetrySavePayload,
+  dirtyQuestionRefs,
+  isCacheEntryUnchanged,
+  refsToFlush,
+  refsToRetry,
+  type CachedAnswers,
+  type LocalAnswer,
+} from "@/components/quiz/quizTakerData"
+import { CHECK_POLL_MS, practiceRunKeys } from "@/lib/hooks/usePracticeRunApi"
+import { isCheckLimitReached, type PracticeCheck, type PracticeCheckResult } from "@/lib/practiceRunTypes"
+import { CHECK_TIMEOUT_MS, type RunAction } from "./practiceRunModel"
+
+export const AUTOSAVE_DEBOUNCE_MS = 600
+
+export type SaveStatus = "idle" | "saving" | "saved" | "error"
+
+export interface Timers {
+  setTimeout: (fn: () => void, ms: number) => unknown
+  clearTimeout: (handle: unknown) => void
+}
+
+export interface AutosaveDeps {
+  initial: CachedAnswers
+  save: (questionRef: string, body: ReturnType<typeof buildRetrySavePayload>) => Promise<unknown>
+  /** Writes the whole cache to localStorage. */
+  persist: (cache: CachedAnswers) => void
+  onStatus: (questionRef: string, status: SaveStatus) => void
+  timers: Timers
+  debounceMs?: number
+}
+
+export interface Autosave {
+  cache: () => CachedAnswers
+  edit: (questionRef: string, entry: LocalAnswer) => void
+  markClean: (questionRef: string, entry: LocalAnswer) => void
+  /** Saves now (blocking). With `refs`, only those questions. True when none of them is left dirty. */
+  flush: (refs?: string[]) => Promise<boolean>
+  retryDirty: () => Promise<void>
+  dispose: () => void
+}
+
+export function createAutosave(deps: AutosaveDeps): Autosave {
+  const debounceMs = deps.debounceMs ?? AUTOSAVE_DEBOUNCE_MS
+  let cache: CachedAnswers = deps.initial
+  const handles = new Map<string, unknown>()
+  const chains = new Map<string, Promise<void>>()
+  const busy = new Set<string>()
+
+  const write = (ref: string, entry: LocalAnswer, dirty: boolean): void => {
+    cache = { ...cache, [ref]: { ...entry, dirty } }
+    deps.persist(cache)
+  }
+
+  const cancel = (ref: string): void => {
+    const handle = handles.get(ref)
+    if (handle !== undefined) {
+      deps.timers.clearTimeout(handle)
+      handles.delete(ref)
+    }
+  }
+
+  const enqueue = (ref: string): Promise<void> => {
+    const runSave = async (): Promise<void> => {
+      const entry = cache[ref]
+      if (!entry || !entry.dirty) return
+      const sent: LocalAnswer = { answerText: entry.answerText, workingText: entry.workingText }
+      deps.onStatus(ref, "saving")
+      try {
+        await deps.save(ref, buildRetrySavePayload(sent))
+      } catch {
+        deps.onStatus(ref, "error")
+        return
+      }
+      if (!isCacheEntryUnchanged(cache[ref], sent)) return
+      write(ref, sent, false)
+      deps.onStatus(ref, "saved")
+    }
+    const prev = chains.get(ref) ?? Promise.resolve()
+    const chained: Promise<void> = prev.then(runSave, runSave).then(() => {
+      if (chains.get(ref) === chained) {
+        chains.delete(ref)
+        busy.delete(ref)
+      }
+    })
+    chains.set(ref, chained)
+    busy.add(ref)
+    return chained
+  }
+
+  return {
+    cache: () => cache,
+    edit(ref, entry) {
+      write(ref, entry, true)
+      cancel(ref)
+      handles.set(
+        ref,
+        deps.timers.setTimeout(() => {
+          handles.delete(ref)
+          void enqueue(ref)
+        }, debounceMs),
+      )
+    },
+    markClean(ref, entry) {
+      cancel(ref)
+      write(ref, entry, false)
+    },
+    async flush(refs) {
+      for (const ref of refs ?? [...handles.keys()]) cancel(ref)
+      const pending = refs ?? refsToFlush(cache, busy)
+      await Promise.all(pending.map(enqueue))
+      const dirty = dirtyQuestionRefs(cache)
+      return refs ? refs.every((r) => !dirty.includes(r)) : dirty.length === 0
+    },
+    async retryDirty() {
+      await Promise.all(refsToRetry(cache, busy).map(enqueue))
+    },
+    dispose() {
+      for (const ref of [...handles.keys()]) cancel(ref)
+    },
+  }
+}
+
+export interface CheckPollDeps {
+  fetchCheck: () => Promise<PracticeCheck>
+  onCheck: (check: PracticeCheck) => void
+  onTimeout: () => void
+  timers: Timers
+  intervalMs?: number
+  timeoutMs?: number
+}
+
+/** Polls one running check every `intervalMs` until it settles or `timeoutMs` passes. Returns a stop function. */
+export function startCheckPoll(deps: CheckPollDeps): () => void {
+  const intervalMs = deps.intervalMs ?? CHECK_POLL_MS
+  const timeoutMs = deps.timeoutMs ?? CHECK_TIMEOUT_MS
+  let stopped = false
+  let pollHandle: unknown
+
+  const stop = (): void => {
+    stopped = true
+    deps.timers.clearTimeout(pollHandle)
+    deps.timers.clearTimeout(timeoutHandle)
+  }
+
+  const schedule = (): void => {
+    pollHandle = deps.timers.setTimeout(() => void tick(), intervalMs)
+  }
+
+  const tick = async (): Promise<void> => {
+    let next: PracticeCheck | null = null
+    try {
+      next = await deps.fetchCheck()
+    } catch {
+      next = null
+    }
+    if (stopped) return
+    if (next && next.status !== "checking") {
+      stop()
+      deps.onCheck(next)
+      return
+    }
+    schedule()
+  }
+
+  const timeoutHandle = deps.timers.setTimeout(() => {
+    if (stopped) return
+    stop()
+    deps.onTimeout()
+  }, timeoutMs)
+  schedule()
+  return stop
+}
+
+/** A 429 `limitReached` becomes `checkLimitReached`; a real check becomes `checkUpdated`. */
+export function checkResultAction(questionRef: string, result: PracticeCheckResult): RunAction {
+  return isCheckLimitReached(result)
+    ? { type: "checkLimitReached", questionRef }
+    : { type: "checkUpdated", check: result }
+}
+
+/** The mutation hooks do not invalidate, so the controller does it after a check or submit. */
+export function practiceInvalidationKeys(id: string): (readonly string[])[] {
+  return [practiceRunKeys.run(id), practiceRunKeys.summary(id)]
+}
