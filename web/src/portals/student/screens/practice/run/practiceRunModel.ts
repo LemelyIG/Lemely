@@ -1,0 +1,357 @@
+// web/src/portals/student/screens/practice/run/practiceRunModel.ts
+/*
+ * L3 practice run: every decision the run screens make, as pure functions.
+ * The screens only render what these return. Copy comes from the approved
+ * mock (`.impeccable/mocks/student-r2/pr.js`). Copy for states the mock lacks
+ * ("No marks this time", "Couldn't check this one") is listed in the plan's
+ * Needs user decision 7.
+ */
+import { ApiError } from "@/lib/api"
+import type { PracticeCheck, PracticeRun, PracticeRunQuestion } from "@/lib/practiceRunTypes"
+import type { BinnyMood } from "@/components/redesign"
+import {
+  answerInputKind,
+  formatQuestionTopic,
+  isQuestionAnswered,
+  mergeAnswers,
+  type AnswerInputKind,
+  type CachedAnswers,
+  type LocalAnswer,
+} from "@/components/quiz/quizTakerData"
+
+export const PRACTICE_HOME = "/student/practice"
+export const CHECK_TIMEOUT_MS = 60_000
+
+export type DotTone = "ok" | "part" | "no" | "now" | "todo"
+export type RunSheet = null | "leave" | "blank"
+
+export interface RunState {
+  total: number
+  index: number
+  answers: Record<string, LocalAnswer>
+  checks: Record<string, PracticeCheck>
+  /** Questions whose model checks are used up (HTTP 429 `check_limit_reached`). */
+  limited: Record<string, true>
+  flagged: Record<string, boolean>
+  revealRef: string | null
+  sheet: RunSheet
+  combo: number
+  bestCombo: number
+  wonMarks: number
+  submitError: string | null
+}
+
+export type RunAction =
+  | { type: "answer"; questionRef: string; field: "answerText" | "workingText"; value: string }
+  | { type: "goTo"; index: number }
+  | { type: "checkUpdated"; check: PracticeCheck }
+  | { type: "checkTimedOut"; questionRef: string }
+  | { type: "checkLimitReached"; questionRef: string }
+  | { type: "next" }
+  | { type: "skip" }
+  | { type: "flag"; questionRef: string; flagged: boolean }
+  | { type: "openSheet"; sheet: "leave" | "blank" }
+  | { type: "closeSheet" }
+  | { type: "submitFailed"; message: string }
+  | { type: "clearSubmitError" }
+
+const clamp = (i: number, total: number) => Math.max(0, Math.min(i, Math.max(0, total - 1)))
+
+export function initialRunState(run: PracticeRun, cached: CachedAnswers | null): RunState {
+  const server: Record<string, LocalAnswer> = {}
+  const checks: Record<string, PracticeCheck> = {}
+  const flagged: Record<string, boolean> = {}
+  for (const q of run.questions) {
+    server[q.questionRef] = { answerText: q.answerText, workingText: q.workingText }
+    if (q.check) checks[q.questionRef] = q.check
+    if (q.flagged) flagged[q.questionRef] = true
+  }
+  return {
+    total: run.questions.length,
+    index: clamp(run.resumeIndex, run.questions.length),
+    answers: mergeAnswers(server, cached),
+    checks,
+    limited: {},
+    flagged,
+    revealRef: null,
+    sheet: null,
+    combo: run.combo,
+    bestCombo: run.bestCombo,
+    wonMarks: run.wonMarks,
+    submitError: null,
+  }
+}
+
+export function runReducer(state: RunState, action: RunAction): RunState {
+  switch (action.type) {
+    case "answer": {
+      const prev = state.answers[action.questionRef] ?? { answerText: null, workingText: null }
+      return { ...state, answers: { ...state.answers, [action.questionRef]: { ...prev, [action.field]: action.value } } }
+    }
+    case "goTo":
+      return { ...state, index: clamp(action.index, state.total), revealRef: null, sheet: null }
+    case "checkUpdated": {
+      const { [action.check.questionRef]: _cleared, ...limited } = state.limited
+      return {
+        ...state,
+        limited,
+        checks: { ...state.checks, [action.check.questionRef]: action.check },
+        revealRef: action.check.questionRef,
+        combo: action.check.combo,
+        bestCombo: action.check.bestCombo,
+        wonMarks: action.check.wonMarks,
+      }
+    }
+    case "checkLimitReached":
+      return { ...state, limited: { ...state.limited, [action.questionRef]: true }, revealRef: action.questionRef }
+    case "checkTimedOut": {
+      const current = state.checks[action.questionRef]
+      if (!current || current.status !== "checking") return state
+      return { ...state, checks: { ...state.checks, [action.questionRef]: { ...current, status: "failed", error: "check_failed" } } }
+    }
+    case "next":
+    case "skip":
+      return { ...state, revealRef: null, index: clamp(state.index + 1, state.total) }
+    case "flag":
+      return { ...state, flagged: { ...state.flagged, [action.questionRef]: action.flagged } }
+    case "openSheet":
+      return { ...state, sheet: action.sheet }
+    case "closeSheet":
+      return { ...state, sheet: null }
+    case "submitFailed":
+      return { ...state, sheet: null, submitError: action.message }
+    case "clearSubmitError":
+      return { ...state, submitError: null }
+  }
+}
+
+// ── Start ───────────────────────────────────────────────────────────────
+
+export function shouldShowStart(run: PracticeRun, cached: CachedAnswers | null): boolean {
+  if (run.submissionStatus !== "not_started" && run.submissionStatus !== "in_progress") return false
+  if (run.questions.some((q) => q.check !== null || isQuestionAnswered(q))) return false
+  if (cached && Object.values(cached).some((entry) => isQuestionAnswered(entry))) return false
+  return true
+}
+
+export function runRedirect(run: PracticeRun): "result" | null {
+  return run.submissionStatus === "submitted" || run.submissionStatus === "marked" ? "result" : null
+}
+
+export function estimatedMinutes(questions: readonly PracticeRunQuestion[]): number {
+  const marks = questions.reduce((sum, q) => sum + q.totalMarks, 0)
+  return Math.max(1, Math.round(marks * 0.75))
+}
+
+export interface StartView {
+  title: string
+  sub: string
+  goal: { value: string; title: string; sub: string } | null
+  covers: string[]
+}
+
+export function startView(run: PracticeRun, subjectName: string): StartView {
+  const title = run.focusTopic ? formatQuestionTopic(run.focusTopic) : subjectName
+  const n = run.questions.length
+  return {
+    title,
+    sub: `${subjectName} · ${n} question${n === 1 ? "" : "s"} · about ${estimatedMinutes(run.questions)} min`,
+    goal: run.marksToWin
+      ? { value: `+${run.marksToWin}`, title: "marks to win back", sub: `What ${title} cost you on your last paper` }
+      : null,
+    covers: run.includedTopics.map((t) => formatQuestionTopic(t)),
+  }
+}
+
+// ── Header ──────────────────────────────────────────────────────────────
+
+export function progressDots(run: PracticeRun, state: RunState): { tone: DotTone; label: string }[] {
+  return run.questions.map((q, i) => {
+    const label = `Question ${i + 1} of ${run.questions.length}`
+    if (i === state.index) return { tone: "now", label }
+    const c = state.checks[q.questionRef]
+    if (!c || c.status !== "checked" || c.awardedMarks === null) return { tone: "todo", label }
+    if (c.awardedMarks >= c.maximumMarks) return { tone: "ok", label }
+    return { tone: c.awardedMarks > 0 ? "part" : "no", label }
+  })
+}
+
+export function wonMeta(run: PracticeRun, state: RunState) {
+  const target = run.marksToWin ?? run.totalMarks
+  return {
+    won: state.wonMarks,
+    target,
+    pct: target > 0 ? Math.min(1, state.wonMarks / target) : 0,
+    suffix: run.marksToWin ? `of ${target} marks back` : `of ${target} marks`,
+  }
+}
+
+// ── Answering ───────────────────────────────────────────────────────────
+
+export function answerKind(q: PracticeRunQuestion): AnswerInputKind {
+  return answerInputKind(q.questionType, q.mcqOptions)
+}
+
+export function canCheck(_q: PracticeRunQuestion, answer: LocalAnswer | undefined): boolean {
+  return !!answer && isQuestionAnswered(answer)
+}
+
+export function mcqTiles(options: readonly string[]) {
+  return options.map((option, i) => {
+    const letter = String.fromCharCode(65 + i)
+    return { letter, option, body: option.trim().toUpperCase() === letter ? null : option }
+  })
+}
+
+export type PrimaryAction =
+  | { kind: "check"; label: "Check" | "Try again"; disabled: boolean }
+  | { kind: "waitOnline"; label: "Check when online"; disabled: true }
+  | { kind: "checking"; label: "Checking…"; disabled: true }
+  | { kind: "next"; label: "Next question"; disabled: false }
+  | { kind: "finish"; label: "See my result"; disabled: false }
+
+export function primaryAction(run: PracticeRun, state: RunState, online: boolean): PrimaryAction {
+  const q = run.questions[state.index]
+  const c = q ? state.checks[q.questionRef] : undefined
+  const isLast = state.index === run.questions.length - 1
+  if (c?.status === "checked" || (q && state.limited[q.questionRef])) return isLast ? { kind: "finish", label: "See my result", disabled: false } : { kind: "next", label: "Next question", disabled: false }
+  if (c?.status === "checking") return { kind: "checking", label: "Checking…", disabled: true }
+  if (!online) return { kind: "waitOnline", label: "Check when online", disabled: true }
+  const label = c?.status === "failed" ? "Try again" : "Check"
+  return { kind: "check", label, disabled: !q || !canCheck(q, state.answers[q.questionRef]) }
+}
+
+// ── Reveal ──────────────────────────────────────────────────────────────
+
+export type RevealKind = "ok" | "part" | "zero" | "wait" | "failed" | "limit"
+
+export interface RevealView {
+  kind: RevealKind
+  title: string
+  sub: string | null
+  badge: string | null
+  marks: string | null
+  comboLine: string | null
+  mood: BinnyMood | null
+  points: PracticeCheck["points"]
+  answerLine: string | null
+  reviewLine: string | null
+  showChallenge: boolean
+}
+
+export function marksLabel(n: number): string {
+  return `+${n} mark${n === 1 ? "" : "s"}`
+}
+
+/** The reveal for a question whose model checks are used up. Its answer is kept and marked on finish. */
+export function limitRevealView(): RevealView {
+  return {
+    kind: "limit", title: "Try this one later", sub: "You've used all 3 checks on this question. It gets marked when you finish.",
+    badge: null, marks: null, comboLine: null, mood: null, points: [], answerLine: null, reviewLine: null, showChallenge: false,
+  }
+}
+
+export function revealView(check: PracticeCheck | undefined, questionType: string): RevealView | null {
+  if (!check) return null
+  const base: RevealView = {
+    kind: "wait", title: "", sub: null, badge: null, marks: null, comboLine: null, mood: null,
+    points: check.points, answerLine: null,
+    reviewLine: check.needsTeacherReview ? "Teacher will check this one" : null,
+    showChallenge: false,
+  }
+  if (check.status === "checking") {
+    return { ...base, kind: "wait", title: "Checking your working…", sub: "Method marks too. A few seconds.", mood: "thinking" }
+  }
+  if (check.status === "failed" || check.awardedMarks === null) {
+    return { ...base, kind: "failed", title: "Couldn't check this one", sub: "It gets marked when you finish." }
+  }
+  const a = check.awardedMarks
+  const m = check.maximumMarks
+  if (a >= m) {
+    const combo = check.combo >= 2
+    return { ...base, kind: "ok", title: "Spot on", marks: marksLabel(a), comboLine: combo ? `${check.combo} in a row` : null, mood: combo ? "happy" : null }
+  }
+  const answerLine = questionType === "mcq" && check.correctOption ? `The answer is ${check.correctOption}` : null
+  if (a > 0) {
+    return { ...base, kind: "part", title: "So close", badge: `${a}/${m}`, marks: marksLabel(a), answerLine, showChallenge: true }
+  }
+  return { ...base, kind: "zero", title: "No marks this time", badge: `0/${m}`, marks: marksLabel(0), answerLine, showChallenge: true }
+}
+
+// ── Sheets ──────────────────────────────────────────────────────────────
+
+export function blankPositions(run: PracticeRun, state: RunState): number[] {
+  return run.questions
+    .filter((q) => {
+      const c = state.checks[q.questionRef]
+      if (c && c.status !== "failed") return false
+      const a = state.answers[q.questionRef] ?? { answerText: null, workingText: null }
+      return !isQuestionAnswered(a)
+    })
+    .map((q) => q.position)
+}
+
+function listWords(ns: number[]): string {
+  if (ns.length <= 1) return ns.join("")
+  return `${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`
+}
+
+export function blankSheetCopy(positions: number[]) {
+  const first = positions[0]
+  if (positions.length === 1) {
+    return { title: "One question left blank", body: `Question ${first} has no answer. Blank answers score 0.`, go: `Go to question ${first}` }
+  }
+  return {
+    title: `${positions.length} questions left blank`,
+    body: `Questions ${listWords(positions)} have no answers. Blank answers score 0.`,
+    go: `Go to question ${first}`,
+  }
+}
+
+export function leaveCopy(position: number): string {
+  return `Your answers are saved. Pick up at question ${position} any time from Home.`
+}
+
+// ── Keyboard (desktop DR frame) ─────────────────────────────────────────
+
+export interface KeyContext {
+  kind: AnswerInputKind
+  optionCount: number
+  blocked: boolean
+  inTextField: boolean
+  inTextarea: boolean
+}
+
+export type KeyAction = { type: "choose"; index: number } | { type: "primary" }
+
+export function keyAction(key: string, ctx: KeyContext): KeyAction | null {
+  if (ctx.blocked) return null
+  if (key === "Enter") return ctx.inTextarea ? null : { type: "primary" }
+  if (ctx.inTextField || ctx.kind !== "mcq" || key.length !== 1) return null
+  const index = key.toUpperCase().charCodeAt(0) - 65
+  return index >= 0 && index < Math.min(4, ctx.optionCount) ? { type: "choose", index } : null
+}
+
+// ── Errors (ER frame) ───────────────────────────────────────────────────
+
+export interface RunErrorCopy {
+  title: string
+  body: string
+  retry: boolean
+}
+
+export function runErrorCopy(error: unknown): RunErrorCopy {
+  if (error instanceof ApiError && error.status === 403) {
+    return { title: "This set isn't yours", body: "Open your own practice from the Practice tab.", retry: false }
+  }
+  if (error instanceof ApiError && error.status === 404) {
+    return { title: "We couldn't find this set", body: "Start a new one from the Practice tab.", retry: false }
+  }
+  return { title: "We couldn't load this set", body: "Check your connection, then try again. Nothing you answered is lost.", retry: true }
+}
+
+export const EMPTY_SET_COPY: RunErrorCopy = {
+  title: "This set has no questions",
+  body: "Build another one from the Practice tab.",
+  retry: false,
+}
