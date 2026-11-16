@@ -246,7 +246,7 @@ export function marksLabel(n: number): string {
 /** The reveal for a question whose model checks are used up. Its answer is kept and marked on finish. */
 export function limitRevealView(): RevealView {
   return {
-    kind: "limit", title: "Try this one later", sub: "You've used all 3 checks on this question. It gets marked when you finish.",
+    kind: "limit", title: "Try this one later", sub: "You've used all your checks on this question. It gets marked when you finish.",
     badge: null, marks: null, comboLine: null, mood: null, points: [], answerLine: null, reviewLine: null, showChallenge: false,
   }
 }
