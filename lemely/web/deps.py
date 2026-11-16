@@ -50,6 +50,7 @@ from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.otp_repo import DbOtpStore
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
 from lemely.db.question_bank_repo import QuestionBankService
@@ -774,6 +775,12 @@ def get_notification_prefs_service() -> NotificationPreferencesService:
     Postgres database.
     """
     return NotificationPreferencesService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_parent_weekly_email_service() -> ParentWeeklyEmailService:
+    """Return the process-wide :class:`ParentWeeklyEmailService` (lane L11)."""
+    return ParentWeeklyEmailService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
