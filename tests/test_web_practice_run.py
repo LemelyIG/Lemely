@@ -209,23 +209,115 @@ def test_summary_before_marking_has_no_scores(
     assert body["questionCount"] == 2
 
 
-def test_answer_key_appears_only_inside_check_of_a_checked_question(
+_KEY_FIELDS = frozenset({"points", "correctOption", "feedback"})
+
+
+def _key_paths(node: object, path: str = "$") -> list[tuple[str, object]]:
+    """Every (json path, value) where an answer-key-shaped field appears, at any depth."""
+    found: list[tuple[str, object]] = []
+    if isinstance(node, dict):
+        for name, value in node.items():
+            here = f"{path}.{name}"
+            if name in _KEY_FIELDS:
+                found.append((here, value))
+            found.extend(_key_paths(value, here))
+    elif isinstance(node, list):
+        for index, item in enumerate(node):
+            found.extend(_key_paths(item, f"{path}[{index}]"))
+    return found
+
+
+def _loaded_key_paths(node: object) -> list[str]:
+    """Paths of answer-key fields that carry content (not null, not an empty list)."""
+    return [path for path, value in _key_paths(node) if value not in (None, [], "")]
+
+
+def test_key_walker_goes_red_on_a_payload_that_leaks() -> None:
+    leaky = {"questions": [{"questionRef": "q1", "correctOption": "A", "check": None}]}
+    assert _loaded_key_paths(leaky) == ["$.questions[0].correctOption"]
+    assert _key_paths({"questions": [{"check": None}]}) == []
+
+
+def _run(client: TestClient, seeded: SeededSet) -> dict[str, Any]:
+    body: dict[str, Any] = client.get(f"{_base(seeded)}/run").json()
+    return body
+
+
+def _question(run: dict[str, Any], ref: str) -> dict[str, Any]:
+    return next(q for q in run["questions"] if q["questionRef"] == ref)
+
+
+def test_unchecked_run_carries_no_answer_key_field_anywhere(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
-    """Leak guard: correctOption and scheme points only after the answer is locked."""
     seeded = seed_practice_set(pg_sessionmaker)
     _wire(client, pg_sessionmaker, seeded.student_id)
-    before = client.get(f"{_base(seeded)}/run").json()
-    for q in before["questions"]:
-        assert q["check"] is None
-    assert "correctOption" not in str(before) and "points" not in str(before)
+    run = _run(client, seeded)
+    assert all(q["check"] is None for q in run["questions"])
+    assert _key_paths(run) == []
 
+
+def test_checking_question_carries_no_key_content(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _wire(client, pg_sessionmaker, seeded.student_id)
+    client.app.dependency_overrides[get_check_launcher] = lambda: lambda _svc, _sid: None  # type: ignore[union-attr]
+    _run(client, seeded)
+    res = client.post(
+        f"{_base(seeded)}/questions/{seeded.typed_ref}/check", json={"answerText": "9.22"}
+    )
+    assert res.status_code == 202
+    run = _run(client, seeded)
+    assert _question(run, seeded.typed_ref)["check"]["status"] == "checking"
+    assert _loaded_key_paths(run) == []
+
+
+def test_failed_question_carries_no_key_content(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+
+    def _boom(**_kw: Any) -> Any:
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", _boom)
+    _wire(client, pg_sessionmaker, seeded.student_id)
+    _run(client, seeded)
+    client.post(f"{_base(seeded)}/questions/{seeded.typed_ref}/check", json={"answerText": "9.22"})
+    run = _run(client, seeded)
+    check = _question(run, seeded.typed_ref)["check"]
+    assert check["status"] == "failed" and check["error"] == "check_failed"
+    assert _loaded_key_paths(run) == []
+
+
+def test_checked_questions_carry_key_content_only_inside_check(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+
+    def _fake(**_kw: Any) -> Any:
+        return fake_correction(
+            seeded.typed_ref,
+            2,
+            3,
+            verdicts=[("p1", "awarded"), ("p2", "awarded"), ("p3", "withheld")],
+        )
+
+    _wire(client, pg_sessionmaker, seeded.student_id)
+    _run(client, seeded)
+    # The MCQ is marked deterministically, before the typed-marker stub is installed.
     client.post(f"{_base(seeded)}/questions/{seeded.mcq_ref}/check", json={"answerText": "A"})
-    after = client.get(f"{_base(seeded)}/run").json()
-    by_ref = {q["questionRef"]: q for q in after["questions"]}
-    assert by_ref[seeded.mcq_ref]["check"]["status"] == "checked"
-    assert by_ref[seeded.mcq_ref]["check"]["correctOption"] == "A"
-    typed = by_ref[seeded.typed_ref]
-    assert typed["check"] is None
-    assert not {"correctOption", "points", "feedback", "awardedMarks"} & set(typed)
-    assert not {"correctOption", "points", "feedback"} & set(after)
+    monkeypatch.setattr(practice_run_repo, "correct_paper", _fake)
+    client.post(f"{_base(seeded)}/questions/{seeded.typed_ref}/check", json={"answerText": "9.22"})
+    run = _run(client, seeded)
+    for ref in (seeded.mcq_ref, seeded.typed_ref):
+        assert _question(run, ref)["check"]["status"] == "checked"
+    loaded = _loaded_key_paths(run)
+    assert any(path.endswith(".check.correctOption") for path in loaded)
+    assert any(path.endswith(".check.points") for path in loaded)
+    assert all(".check." in path for path in loaded), loaded
+    # Nothing key-shaped sits on a question or the run itself.
+    for q in run["questions"]:
+        assert not _KEY_FIELDS & set(q)
+    assert not _KEY_FIELDS & set(run)
