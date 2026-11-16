@@ -35,9 +35,11 @@ import {
 import {
   checkResultAction,
   createAutosave,
+  createFlagQueue,
   practiceInvalidationKeys,
   startCheckPoll,
   type Autosave,
+  type FlagQueue,
   type SaveStatus,
   type Timers,
 } from "./practiceRunEffects"
@@ -102,6 +104,21 @@ export function usePracticeRunController(run: PracticeRun) {
     }
     return autosaveRef.current
   }, [cacheKey])
+
+  const flagMutateAsync = flagQuestion.mutateAsync
+  const flagSendRef = useRef(flagMutateAsync)
+  flagSendRef.current = flagMutateAsync
+  const flagQueueRef = useRef<FlagQueue | null>(null)
+  const getFlagQueue = (): FlagQueue => {
+    if (!flagQueueRef.current) {
+      flagQueueRef.current = createFlagQueue({
+        send: (questionRef, flagged) => flagSendRef.current({ questionRef, flagged }),
+        apply: (questionRef, flagged) => dispatch({ type: "flag", questionRef, flagged }),
+        onError: () => toast({ variant: "error", title: "Couldn't save the flag" }),
+      })
+    }
+    return flagQueueRef.current
+  }
 
   useEffect(() => {
     const autosave = getAutosave()
@@ -197,17 +214,7 @@ export function usePracticeRunController(run: PracticeRun) {
 
   function onToggleFlag(ref = current?.questionRef) {
     if (!ref) return
-    const next = !state.flagged[ref]
-    dispatch({ type: "flag", questionRef: ref, flagged: next })
-    flagQuestion.mutate(
-      { questionRef: ref, flagged: next },
-      {
-        onError: () => {
-          dispatch({ type: "flag", questionRef: ref, flagged: !next })
-          toast({ variant: "error", title: "Couldn't save the flag" })
-        },
-      },
-    )
+    getFlagQueue().toggle(ref, !state.flagged[ref], Boolean(state.flagged[ref]))
   }
 
   function onChallenge() {

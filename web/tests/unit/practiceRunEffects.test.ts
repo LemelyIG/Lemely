@@ -3,6 +3,7 @@ import type { PracticeCheck } from "@/lib/practiceRunTypes"
 import type { CachedAnswers } from "@/components/quiz/quizTakerData"
 import {
   createAutosave,
+  createFlagQueue,
   practiceInvalidationKeys,
   checkResultAction,
   startCheckPoll,
@@ -232,5 +233,70 @@ describe("check result and invalidation", () => {
       ["practice", "run", "a1"],
       ["practice", "summary", "a1"],
     ])
+  })
+})
+
+describe("autosave markClean guard", () => {
+  it("keeps an edit made while a check was in flight, and still saves it", async () => {
+    const { auto, save } = makeAutosave()
+    const snapshot = { answerText: "a", workingText: null }
+    auto.edit("q1", snapshot)
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    auto.edit("q1", { answerText: "ab", workingText: null })
+    // The check resolves for the older snapshot.
+    auto.markClean("q1", snapshot)
+    expect(auto.cache().q1).toEqual({ answerText: "ab", workingText: null, dirty: true })
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    expect(save).toHaveBeenLastCalledWith("q1", { answerText: "ab", workingText: null })
+    expect(auto.cache().q1.dirty).toBe(false)
+  })
+
+  it("marks clean and cancels the debounce when the entry is unchanged", async () => {
+    const { auto, save } = makeAutosave()
+    auto.edit("q1", { answerText: "a", workingText: null })
+    auto.markClean("q1", { answerText: "a", workingText: null })
+    expect(auto.cache().q1.dirty).toBe(false)
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2)
+    expect(save).not.toHaveBeenCalled()
+  })
+})
+
+describe("flag queue", () => {
+  function makeFlags(send: (ref: string, flagged: boolean) => Promise<unknown>) {
+    const applied: boolean[] = []
+    const errors: string[] = []
+    const q = createFlagQueue({
+      send,
+      apply: (_ref, flagged) => applied.push(flagged),
+      onError: (ref) => errors.push(ref),
+    })
+    return { q, applied, errors }
+  }
+
+  it("rolls back to the last confirmed value after a double toggle fails", async () => {
+    const { q, applied, errors } = makeFlags(vi.fn().mockRejectedValue(new Error("x")))
+    q.toggle("q1", true, false)
+    q.toggle("q1", false, true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(applied.at(-1)).toBe(false)
+    expect(errors.length).toBeGreaterThan(0)
+  })
+
+  it("rolls back to the first request's value when only the second fails", async () => {
+    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("x"))
+    const { q, applied } = makeFlags(send)
+    q.toggle("q1", true, false)
+    q.toggle("q1", false, true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(applied.at(-1)).toBe(true)
+  })
+
+  it("sends toggles in order", async () => {
+    const send = vi.fn().mockResolvedValue({})
+    const { q } = makeFlags(send)
+    q.toggle("q1", true, false)
+    q.toggle("q1", false, true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(send.mock.calls.map((c) => c[1])).toEqual([true, false])
   })
 })

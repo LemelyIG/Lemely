@@ -108,6 +108,8 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
       )
     },
     markClean(ref, entry) {
+      // A newer edit stays dirty and keeps its debounce, so it still gets saved.
+      if (!isCacheEntryUnchanged(cache[ref], entry)) return
       cancel(ref)
       write(ref, entry, false)
     },
@@ -188,4 +190,49 @@ export function checkResultAction(questionRef: string, result: PracticeCheckResu
 /** The mutation hooks do not invalidate, so the controller does it after a check or submit. */
 export function practiceInvalidationKeys(id: string): (readonly string[])[] {
   return [practiceRunKeys.run(id), practiceRunKeys.summary(id)]
+}
+
+export interface FlagQueueDeps {
+  send: (questionRef: string, flagged: boolean) => Promise<unknown>
+  /** Puts a flag value on screen (optimistic update or rollback). */
+  apply: (questionRef: string, flagged: boolean) => void
+  onError: (questionRef: string) => void
+}
+
+export interface FlagQueue {
+  /** `before` is the on-screen value ahead of this toggle. Only the first toggle per question reads it. */
+  toggle: (questionRef: string, next: boolean, before: boolean) => void
+}
+
+/**
+ * Sends flag toggles one at a time per question, in order. A failure rolls the
+ * screen back to the last value the server confirmed, but only when no newer
+ * toggle is queued behind it, so a double toggle cannot strand a wrong value.
+ */
+export function createFlagQueue(deps: FlagQueueDeps): FlagQueue {
+  const confirmed = new Map<string, boolean>()
+  const chains = new Map<string, Promise<void>>()
+  const latest = new Map<string, number>()
+  let seq = 0
+
+  return {
+    toggle(ref, next, before) {
+      if (!confirmed.has(ref)) confirmed.set(ref, before)
+      const mine = ++seq
+      latest.set(ref, mine)
+      deps.apply(ref, next)
+      const run = async (): Promise<void> => {
+        try {
+          await deps.send(ref, next)
+          confirmed.set(ref, next)
+        } catch {
+          if (latest.get(ref) !== mine) return
+          deps.apply(ref, confirmed.get(ref) ?? before)
+          deps.onError(ref)
+        }
+      }
+      const prev = chains.get(ref) ?? Promise.resolve()
+      chains.set(ref, prev.then(run))
+    },
+  }
 }
