@@ -39,6 +39,7 @@ from lemely.web.deps import (
     get_storage_backend,
 )
 from tests import test_web_review as _review
+from tests.conftest import _scheme
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
 
@@ -92,6 +93,7 @@ def seed_scanned_attempt(
     *,
     with_box: bool = True,
     store_object: bool = True,
+    with_scheme: bool = False,
 ) -> uuid.UUID:
     """An attempt with an uploaded synthetic scan and (optionally) a box per question."""
     upload_id = uuid.uuid4()
@@ -114,7 +116,10 @@ def seed_scanned_attempt(
         for question in questions:
             question.source_box = SourceBox(page=_MARKED_PAGE, box=list(_MARK_BOX))
     return AttemptRepository(sm).persist_correction(
-        user_id=str(owner), report=_report(questions), upload_id=upload_id
+        user_id=str(owner),
+        report=_report(questions),
+        upload_id=upload_id,
+        mark_scheme=_scheme() if with_scheme else None,
     )
 
 
@@ -158,7 +163,9 @@ def world(pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend) -
     classes.join_by_code(users["owner"], cls.join_code)
     with pg_sessionmaker.begin() as session:
         session.add(ParentChildLink(parent_id=users["linked_parent"], child_id=users["owner"]))
-        session.add(ParentChildLink(parent_id=users["other_parent"], child_id=users["other_student"]))
+        session.add(
+            ParentChildLink(parent_id=users["other_parent"], child_id=users["other_student"])
+        )
     q = lambda: _question("1", awarded=1, maximum=4, confidence_score=0.95, needs_review=False)  # noqa: E731
     attempt = seed_scanned_attempt(pg_sessionmaker, storage, users["owner"], [q()])
     deleted = seed_scanned_attempt(pg_sessionmaker, storage, users["owner"], [q()])
@@ -208,7 +215,9 @@ MATRIX = [
 
 @pytest.mark.usefixtures("in_process_sandbox")
 @pytest.mark.parametrize(("caller", "target", "status"), MATRIX)
-def test_crop_matrix(client: TestClient, world: World, caller: str, target: str, status: int) -> None:
+def test_crop_matrix(
+    client: TestClient, world: World, caller: str, target: str, status: int
+) -> None:
     _as(client, world.users[caller], ROLES[caller])
     attempt, question = _target(world, target)
     resp = client.get(f"/api/attempts/{attempt}/questions/{question}/crop")
@@ -221,7 +230,9 @@ def test_crop_matrix(client: TestClient, world: World, caller: str, target: str,
 
 
 @pytest.mark.parametrize(("caller", "target", "status"), [m for m in MATRIX if m[1] != "mismatch"])
-def test_result_matrix(client: TestClient, world: World, caller: str, target: str, status: int) -> None:
+def test_result_matrix(
+    client: TestClient, world: World, caller: str, target: str, status: int
+) -> None:
     _as(client, world.users[caller], ROLES[caller])
     attempt, _ = _target(world, target)
     resp = client.get(f"/api/attempts/{attempt}/result")
@@ -236,20 +247,35 @@ def test_unauthenticated_is_401_on_both_reads(client: TestClient, world: World) 
     assert client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/crop").status_code == 401
 
 
-@pytest.mark.parametrize("role", [Role.teacher, Role.school_admin, Role.platform_admin])
-def test_challenge_is_student_only(client: TestClient, world: World, role: Role) -> None:
-    _as(client, world.users["linked_parent"], Role.parent)
-    url = f"/api/attempts/{world.attempt}/questions/{world.qr}/challenge"
-    body = {"reason": "x" * 50, "comparedWithScheme": True}
-    assert client.post(url, json=body).status_code == 403
-    _as(client, world.users[{Role.teacher: "teacher", Role.school_admin: "school_admin", Role.platform_admin: "platform_admin"}[role]], role)
-    assert client.post(url, json=body).status_code == 403
-    client.app.dependency_overrides.pop(get_auth_context, None)  # type: ignore[union-attr]
-    assert client.post(url, json=body).status_code == 401
+CHALLENGE_URL = "/api/attempts/{attempt}/questions/{qr}/challenge"
+CHALLENGE_BODY = {"reason": "x" * 50, "comparedWithScheme": True}
+
+
+@pytest.mark.parametrize(
+    ("caller", "role", "status"),
+    [
+        ("linked_parent", Role.parent, 403),
+        ("teacher", Role.teacher, 403),
+        ("school_admin", Role.school_admin, 403),
+        ("platform_admin", Role.platform_admin, 403),
+        (None, None, 401),
+    ],
+)
+def test_challenge_is_student_only(
+    client: TestClient, world: World, caller: str | None, role: Role | None, status: int
+) -> None:
+    if caller is None or role is None:
+        client.app.dependency_overrides.pop(get_auth_context, None)  # type: ignore[union-attr]
+    else:
+        _as(client, world.users[caller], role)
+    url = CHALLENGE_URL.format(attempt=world.attempt, qr=world.qr)
+    assert client.post(url, json=CHALLENGE_BODY).status_code == status
 
 
 @pytest.mark.parametrize("target", ["deleted", "other", "mismatch", "unknown", "malformed"])
-def test_challenge_denials_are_non_enumerating(client: TestClient, world: World, target: str) -> None:
+def test_challenge_denials_are_non_enumerating(
+    client: TestClient, world: World, target: str
+) -> None:
     _as(client, world.users["owner"], Role.student)
     attempt, question = _target(world, target)
     resp = client.post(
@@ -331,7 +357,9 @@ def test_crop_is_503_when_no_worker_can_start(
     with structlog.testing.capture_logs() as logs:
         resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/crop")
     assert resp.status_code == 503, resp.text
-    assert resp.json()["detail"] == "Scan rendering is temporarily unavailable. Try again in a moment."
+    assert (
+        resp.json()["detail"] == "Scan rendering is temporarily unavailable. Try again in a moment."
+    )
     (failed,) = [e for e in logs if e["event"] == "answer_crop_render_failed"]
     assert failed["reason"] == "unavailable"
     assert failed["attempt_id"] == str(world.attempt)
@@ -366,7 +394,6 @@ def test_student_payload_shape(client: TestClient, world: World) -> None:
     assert question["hasCrop"] is True
     assert question["challengeBlock"] is None, question
     assert question["canChallenge"] is True
-    assert question["challengeBlock"] is None
     assert question["confirmChallenge"] is True
     assert question["minReasonChars"] == 40
     assert question["needsSchemeTick"] is True
@@ -383,3 +410,40 @@ def test_parent_payload_cannot_challenge(client: TestClient, world: World) -> No
     assert body["reviewer"] is None
     assert body["questions"][0]["canChallenge"] is False
     assert body["questions"][0]["selfReviewable"] is False
+
+
+def _scheme_text_for(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    storage: FakeStorageBackend,
+    world: World,
+    confidence: float,
+) -> str | None:
+    question = _question(
+        "1a", awarded=1, maximum=3, confidence_score=confidence, needs_review=False
+    )
+    attempt = seed_scanned_attempt(
+        pg_sessionmaker, storage, world.users["owner"], [question], with_scheme=True
+    )
+    _as(client, world.users["owner"], Role.student)
+    body = client.get(f"/api/attempts/{attempt}/result").json()
+    return body["questions"][0]["schemeText"]
+
+
+def test_scheme_text_is_none_on_a_confident_loss(
+    client: TestClient,
+    world: World,
+    pg_sessionmaker: sessionmaker[Session],
+    storage: FakeStorageBackend,
+) -> None:
+    assert _scheme_text_for(client, pg_sessionmaker, storage, world, 0.90) is None
+
+
+def test_scheme_text_is_populated_on_a_low_confidence_loss(
+    client: TestClient,
+    world: World,
+    pg_sessionmaker: sessionmaker[Session],
+    storage: FakeStorageBackend,
+) -> None:
+    text = _scheme_text_for(client, pg_sessionmaker, storage, world, 0.50)
+    assert text == "Correct method; Answer to 3sf; Units stated"
