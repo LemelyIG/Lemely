@@ -74,7 +74,7 @@ def weekly_summary_dtos(
     return rows
 
 
-def apply_weekly_updates(
+def validate_weekly_updates(
     parent_id: str,
     updates: Sequence[WeeklySummaryUpdateDTO],
     *,
@@ -82,9 +82,8 @@ def apply_weekly_updates(
     classes: ClassService,
     profiles: StudentProfileService,
     history: HistoryStoreProtocol,
-    flags: ParentWeeklyEmailService,
-) -> None:
-    """Validate every update first (422/403), then store them in one transaction."""
+) -> list[tuple[uuid.UUID, str, bool]]:
+    """Check every update (422/403) without writing; return the rows to store."""
     checked: list[tuple[uuid.UUID, str, bool]] = []
     subjects_by_child: dict[uuid.UUID, set[str]] = {}
     for update in updates:
@@ -108,7 +107,7 @@ def apply_weekly_updates(
                 detail=f"{update.subjectCode} is not one of this child's subjects.",
             )
         checked.append((child.child_id, update.subjectCode, update.enabled))
-    flags.set_flags(parent_id, checked)
+    return checked
 
 
-__all__ = ["apply_weekly_updates", "child_subject_codes", "weekly_summary_dtos"]
+__all__ = ["child_subject_codes", "validate_weekly_updates", "weekly_summary_dtos"]

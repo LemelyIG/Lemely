@@ -65,7 +65,7 @@ def me_client(
     app.dependency_overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(
         pg_sessionmaker
     )
-    yield TestClient(app)
+    yield TestClient(app, raise_server_exceptions=False)
     app.dependency_overrides.clear()
 
 
@@ -226,4 +226,22 @@ def test_a_mixed_batch_with_one_unlinked_child_stores_nothing(
         },
     )
     assert res.status_code == 403
+    assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
+
+
+def test_a_422_from_quiet_hours_leaves_the_weekly_flags_unchanged(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "weeklySummaries": [{"childId": str(child), "subjectCode": "0580", "enabled": False}],
+            "quietHoursStart": "22:00",
+        },
+    )
+    assert res.status_code == 422
     assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}

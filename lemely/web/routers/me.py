@@ -85,7 +85,7 @@ from lemely.web.schemas_student_profile import (
     SubjectEnrolmentDTO,
 )
 from lemely.web.upload_utils import check_upload_cap
-from lemely.web.weekly_summaries import apply_weekly_updates, weekly_summary_dtos
+from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
 
 router = APIRouter(prefix="/api/me")
 log = structlog.get_logger(__name__)
@@ -179,16 +179,21 @@ class _WeeklyDeps:
             flags=self._flags,
         )
 
-    def apply(self, parent_id: str, updates: list[WeeklySummaryUpdateDTO]) -> None:
-        apply_weekly_updates(
+    def validate(
+        self, parent_id: str, updates: list[WeeklySummaryUpdateDTO]
+    ) -> list[tuple[uuid.UUID, str, bool]]:
+        """Check the updates (422/403) without writing anything."""
+        return validate_weekly_updates(
             parent_id,
             updates,
             links=self._links,
             classes=self._classes,
             profiles=self._profiles,
             history=self._history,
-            flags=self._flags,
         )
+
+    def store(self, parent_id: str, checked: list[tuple[uuid.UUID, str, bool]]) -> None:
+        self._flags.set_flags(parent_id, checked)
 
 
 def _with_weekly(
@@ -271,8 +276,8 @@ def put_notification_preferences(
     limited to its SPEC §a.1 roles: a role supplying a field it may not set at
     all — ``true`` or ``false`` — is a 422, never silently dropped. Setting
     exactly one of the quiet-hours pair is also a 422 (enforced by the
-    service). ``weeklySummaries`` (parent only, lane L11) is validated in full,
-    then stored, before the toggle row.
+    service). ``weeklySummaries`` (parent only, lane L11) is validated in full
+    before any write and stored only once the toggle row is accepted.
     """
     provided = payload.model_fields_set
     if "atRiskAlert" in provided and auth.role not in _AT_RISK_ALERT_ROLES:
@@ -296,8 +301,14 @@ def put_notification_preferences(
             status_code=422,
             detail="weeklySummaries is only settable for the parent role.",
         )
-    if "weeklySummaries" in provided:
-        weekly.apply(auth.user_id, payload.weeklySummaries or [])
+    # Atomic: the weekly flags are validated before any write, and stored only
+    # after the preference row (whose 422s are raised inside ``service.set``)
+    # has been accepted, so a rejected PUT leaves nothing behind.
+    checked_weekly = (
+        weekly.validate(auth.user_id, payload.weeklySummaries or [])
+        if "weeklySummaries" in provided
+        else None
+    )
 
     try:
         row = service.set(
@@ -377,6 +388,8 @@ def put_notification_preferences(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if checked_weekly is not None:
+        weekly.store(auth.user_id, checked_weekly)
     return _with_weekly(_to_dto(row, role=auth.role), auth, weekly)
 
 
