@@ -1,0 +1,16 @@
+/* Exact values from .impeccable/mocks/student-r2/pr.css. Motion only when allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  .pr-rvl { animation: pr-rvup 0.45s var(--ease-out) both; }
+  .pr-rvi { animation: pr-pop 0.5s var(--ease-out) 0.15s both; }
+  .pr-dot { animation: pr-bd 1s infinite; }
+  .pr-dot:nth-child(2) { animation-delay: 0.15s; }
+  .pr-dot:nth-child(3) { animation-delay: 0.3s; }
+  .pr-wbar { transition: width 0.5s var(--ease-out); }
+  .pr-fill { animation: pr-fill 1s var(--ease-out) 0.2s both; }
+  .pr-tile { transition: transform 0.15s var(--ease-out); }
+  .pr-tile:active { transform: scale(0.97); }
+}
+@keyframes pr-rvup { from { transform: translateY(40%); opacity: 0.4; } }
+@keyframes pr-pop { 0% { transform: scale(0.4); } 60% { transform: scale(1.15); } }
+@keyframes pr-bd { 50% { transform: translateY(-5px); opacity: 0.5; } }
+@keyframes pr-fill { from { width: var(--from); } }

@@ -1,34 +1,51 @@
-/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 */
-import { useNavigate, useParams } from "react-router-dom"
-import { QuizTaker } from "@/components/quiz/QuizTaker"
+/* L3 practice run route: start screen, then the run. Replaces the QuizTaker wrapper. */
+import { useMemo, useState } from "react"
+import { Navigate, useNavigate, useParams } from "react-router-dom"
+import { usePracticeRun } from "@/lib/hooks/usePracticeRunApi"
+import { useSubjectName } from "@/lib/hooks/useReferenceApi"
+import { answerCacheKey, readCachedAnswers } from "@/components/quiz/quizTakerData"
+import { PracticeStart } from "./run/PracticeStart"
+import { PracticeRun } from "./run/PracticeRun"
+import { RunError, RunSkeleton } from "./run/RunStates"
+import { EMPTY_SET_COPY, PRACTICE_HOME, runErrorCopy, runRedirect, shouldShowStart } from "./run/practiceRunModel"
 
-/*
- * S-21 · Practice set working view. A thin route wrapper around the
- * reusable `QuizTaker` — identical shape to `PlacementTest.tsx`, the proof
- * this composition seam needs no change for a second caller. This file only
- * supplies the practice-specific exit: on submit, go to S-21's finish
- * summary for this assignment.
- */
 export function PracticeSet() {
   const navigate = useNavigate()
   const { assignmentId = "" } = useParams<{ assignmentId: string }>()
+  const query = usePracticeRun(assignmentId)
+  const subjectName = useSubjectName(query.data?.subjectCode ?? "")
+  const [started, setStarted] = useState(false)
+  const cached = useMemo(() => {
+    try {
+      return readCachedAnswers(window.localStorage, answerCacheKey(assignmentId))
+    } catch {
+      return null
+    }
+  }, [assignmentId])
+  const back = () => navigate(PRACTICE_HOME)
 
-  return (
-    <QuizTaker
-      assignmentId={assignmentId}
-      onSubmitted={() =>
-        /*
-         * `justSubmitted` is what lets S-21 tell a result the student just
-         * waited for apart from the same result opened again later. Without it
-         * the two are indistinguishable on arrival, and a screen that cannot
-         * tell them apart must not animate either (DESIGN.md §9.3, and
-         * `useCountUp`'s `from` docstring).
-         */
-        navigate(`/student/practice/result/${assignmentId}`, {
-          state: { justSubmitted: true },
-        })
-      }
-      onExit={() => navigate("/student")}
-    />
-  )
+  if (!assignmentId) {
+    return <RunError copy={{ title: "We couldn't find this set", body: "Start a new one from the Practice tab.", retry: false }} onBack={back} />
+  }
+  if (query.isPending) return <RunSkeleton />
+  if (query.isError) return <RunError copy={runErrorCopy(query.error)} onRetry={() => void query.refetch()} onBack={back} />
+
+  const run = query.data
+  if (runRedirect(run) === "result") return <Navigate to={`/student/practice/result/${assignmentId}`} replace />
+  if (run.questions.length === 0) return <RunError copy={EMPTY_SET_COPY} onBack={back} />
+  if (!started && shouldShowStart(run, cached)) {
+    return (
+      <>
+        <h1 className="sr-only">{run.title}</h1>
+        <PracticeStart
+          run={run}
+          subjectName={subjectName}
+          onStart={() => setStarted(true)}
+          onPrint={() => navigate(`/student/practice/print/${assignmentId}`)}
+          onClose={() => navigate(-1)}
+        />
+      </>
+    )
+  }
+  return <PracticeRun run={run} />
 }
