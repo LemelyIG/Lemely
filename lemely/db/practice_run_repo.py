@@ -361,6 +361,9 @@ class PracticeRunService:
                 ],
             )
             cost_key = f"practice_check:{submission.id}:{qq.question_ref}"
+            # Attempt token: a restart rewrites check_started_at, so a late
+            # result from a superseded worker no longer matches and is dropped.
+            started_at = state.check_started_at
 
         try:
             with self._cost_scope(cost_key) as costs:
@@ -377,7 +380,7 @@ class PracticeRunService:
             log.warning("practice_check_failed", state_id=str(state_id), error=str(exc))
             with self._sessionmaker() as session, session.begin():
                 row = session.get(PracticeQuestionState, state_id, with_for_update=True)
-                if row is not None and row.check_status == PracticeCheckStatus.checking:
+                if row is not None and _owns_check(row, started_at):
                     row.check_status = PracticeCheckStatus.failed
                     row.check_error = str(exc)
             return
@@ -390,7 +393,7 @@ class PracticeRunService:
         )
         with self._sessionmaker() as session, session.begin():
             row = session.get(PracticeQuestionState, state_id, with_for_update=True)
-            if row is None or row.check_status != PracticeCheckStatus.checking:
+            if row is None or not _owns_check(row, started_at):
                 return
             row.check_status = PracticeCheckStatus.checked
             row.awarded_marks = corrected.awarded_marks
@@ -534,6 +537,11 @@ def _target_topics(quiz: Quiz, questions: Sequence[QuizQuestion]) -> tuple[str, 
     """The topics the set targets: the quiz's own list, else what its questions cover."""
     included = tuple(quiz.included_topics or [])
     return included or covered_topics([q.topic for q in questions])
+
+
+def _owns_check(row: PracticeQuestionState, started_at: datetime | None) -> bool:
+    """True while *row* is still the ``checking`` attempt that began at *started_at*."""
+    return row.check_status == PracticeCheckStatus.checking and row.check_started_at == started_at
 
 
 def _is_stale(state: PracticeQuestionState, now: datetime) -> bool:

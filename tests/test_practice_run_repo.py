@@ -232,3 +232,41 @@ def test_a_stale_checking_row_reads_as_failed(pg_sessionmaker: sessionmaker[Sess
         row.check_started_at = row.check_started_at - practice_run_repo.CHECK_STALE_AFTER * 2
     check = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
     assert check is not None and check.status == "failed"
+
+
+def test_a_late_result_from_a_superseded_check_is_discarded(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    service = _service(pg_sessionmaker)
+    taking = _taking(pg_sessionmaker)
+    taking.save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="old answer"
+    )
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+
+    def _restart_while_the_old_worker_is_marking(**_kwargs: Any) -> Any:
+        # The first worker is still inside the model call: its row goes stale,
+        # the student edits the answer and a second check restarts the row.
+        with pg_sessionmaker.begin() as session:
+            row = session.get(PracticeQuestionState, job.state_id)
+            assert row is not None and row.check_started_at is not None
+            row.check_started_at = row.check_started_at - practice_run_repo.CHECK_STALE_AFTER * 2
+        taking.save_answer(
+            seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="new answer"
+        )
+        again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+        assert again.start and again.state_id == job.state_id
+        return fake_correction(seeded.typed_ref, 3, 3)
+
+    monkeypatch.setattr(
+        practice_run_repo, "correct_paper", _restart_while_the_old_worker_is_marking
+    )
+    service.perform_check(job.state_id)
+
+    with pg_sessionmaker() as session:
+        row = session.get(PracticeQuestionState, job.state_id)
+        assert row is not None
+        assert row.check_status == PracticeCheckStatus.checking
+        assert row.awarded_marks is None and row.corrected is None
+        assert row.checked_answer_text == "new answer"
