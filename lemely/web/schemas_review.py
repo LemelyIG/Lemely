@@ -211,6 +211,8 @@ class ReviewItemDetailDTO(ApiModel):
     question has a box: the crop route serves only attempt-backed items. See
     ``ReviewItemDetail.has_source_box``.
     The client never receives the coordinates themselves."""
+    challengeReason: str | None = None
+    """The student's reason, for a ``student_challenge`` row only (lane L7). Plain text."""
 
 
 class ResolveReviewRequestDTO(ApiModel):

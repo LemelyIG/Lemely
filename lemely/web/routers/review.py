@@ -226,6 +226,7 @@ def _detail_to_dto(detail: ReviewItemDetail) -> ReviewItemDetailDTO:
         resolvedAt=detail.resolved_at.isoformat() if detail.resolved_at else None,
         points=[_point_to_dto(p) for p in detail.points],
         hasSourceBox=detail.has_source_box,
+        challengeReason=detail.challenge_reason,
     )
 
 

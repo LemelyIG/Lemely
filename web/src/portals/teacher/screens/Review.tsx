@@ -94,6 +94,8 @@ export const REASON_LABEL: Record<string, string> = {
   manual: "Manually flagged",
   random_audit: "Random audit",
   student_evidence_unjudged: "Student challenged a mark",
+  // Lane L7: the written challenge from the student result page. L5 owns the final UI.
+  student_challenge: "Student challenged a mark",
   // `ai_detection_flag` is deliberately absent: F4 removed the detector and
   // `0037_remove_ai_detection` rewrote every row carrying that reason to
   // `manual`, so no queue row can reach this map with it. `reasonLabel` falls
