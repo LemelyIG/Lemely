@@ -106,8 +106,8 @@ export function RevealSheet({
           {view.reviewLine ? <p className="m-0 font-sans text-[12.5px] font-medium text-grade-c-shell">{view.reviewLine}</p> : null}
           {view.kind === "failed" ? (
             <div className="grid gap-1">
-              <button type="button" onClick={onRetry} className={primaryBtn}>Try again</button>
-              <button ref={nextRef} type="button" onClick={onNext} className={quietBtn}>Check it later</button>
+              <button ref={nextRef} type="button" onClick={onRetry} className={primaryBtn}>Try again</button>
+              <button type="button" onClick={onNext} className={quietBtn}>Check it later</button>
             </div>
           ) : (
             <button ref={nextRef} type="button" onClick={onNext} className={primaryBtn}>
