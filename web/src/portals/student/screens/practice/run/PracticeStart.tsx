@@ -31,7 +31,7 @@ export function PracticeStart({
     )
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 bg-[linear-gradient(180deg,color-mix(in_oklch,var(--md-primary-container)_60%,var(--md-surface)),var(--md-surface)_55%)] px-5 pb-[26px] pt-4">
+    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 bg-[radial-gradient(ellipse_50%_70%_at_50%_0%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] px-5 pb-[26px] pt-4">
       <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary">
         <X size={20} aria-hidden />
       </button>
@@ -66,7 +66,7 @@ export function PracticeStart({
         <button type="button" role="radio" aria-checked={mode === "print"} onClick={() => setMode("print")} className={card("print")}>
           <Printer size={20} aria-hidden className="mb-1 text-primary" />
           <b className="font-sans text-[15px] font-bold">Print and scan</b>
-          <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Solve on paper, scan to mark.</span>
+          <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Solve on paper, away from the screen.</span>
         </button>
       </div>
       {mode === "here" ? (

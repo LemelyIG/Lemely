@@ -1,6 +1,88 @@
-import type { PracticeRun as PracticeRunData } from "@/lib/practiceRunTypes"
+// web/src/portals/student/screens/practice/run/PracticeRun.tsx
+import { useEffect } from "react"
+import type { PracticeRun as Run } from "@/lib/practiceRunTypes"
+import { Kbd } from "@/components/ui/kbd"
+import { keyAction, mcqTiles } from "./practiceRunModel"
+import { usePracticeRunController } from "./usePracticeRunController"
+import { RunHeader } from "./RunHeader"
+import { QuestionBody } from "./QuestionBody"
+import { OfflineBanner } from "./RunStates"
+import "./practiceRun.css"
 
-/** Stub: Task 13 replaces this with the run screen. */
-export function PracticeRun(_props: { run: PracticeRunData }) {
-  return null
+export function PracticeRun({ run }: { run: Run }) {
+  const ctl = usePracticeRunController(run)
+  const q = ctl.current
+  const answer = q ? (ctl.state.answers[q.questionRef] ?? { answerText: null, workingText: null }) : { answerText: null, workingText: null }
+  const check = q ? ctl.state.checks[q.questionRef] : undefined
+  const locked = check?.status === "checked" || check?.status === "checking"
+  const revealOpen = ctl.state.revealRef !== null
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null
+      const action = keyAction(e.key, {
+        kind: ctl.kind,
+        optionCount: q?.mcqOptions?.length ?? 0,
+        blocked: ctl.state.sheet !== null || e.metaKey || e.ctrlKey || e.altKey,
+        inTextField: !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"),
+        inTextarea: target?.tagName === "TEXTAREA",
+      })
+      if (!action) return
+      e.preventDefault()
+      if (action.type === "primary") {
+        if (revealOpen && ctl.reveal && ctl.reveal.kind !== "wait") ctl.onNext()
+        else ctl.onPrimary()
+      } else if (!locked && q) {
+        ctl.onChoose(mcqTiles(q.mcqOptions ?? [])[action.index].option)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [ctl, q, locked, revealOpen])
+
+  if (!q) return null
+  const p = ctl.primary
+  return (
+    <div className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col sidebar:pt-3">
+      <h1 className="sr-only">{run.title}</h1>
+      <RunHeader run={run} ctl={ctl} />
+      {!ctl.online ? <OfflineBanner /> : null}
+      <QuestionBody
+        question={q}
+        kind={ctl.kind}
+        answer={answer}
+        locked={locked}
+        dim={revealOpen}
+        saveStatus={ctl.saveStatus}
+        onAnswer={ctl.onAnswer}
+        onChoose={ctl.onChoose}
+      />
+      {!revealOpen ? (
+        <div className="grid gap-1 px-[18px] pb-[26px] pt-2.5">
+          {ctl.state.submitError ? <p role="alert" className="m-0 text-center font-sans text-[13px] text-error">{ctl.state.submitError}</p> : null}
+          <button
+            type="button"
+            onClick={ctl.onPrimary}
+            disabled={p.disabled || ctl.submitting}
+            aria-disabled={p.disabled || ctl.submitting}
+            className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)] disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none"
+          >
+            {ctl.submitting ? "Submitting…" : p.label}
+            <Kbd className="ml-2 hidden bg-[oklch(1_0_0/0.18)] sidebar:inline">Enter</Kbd>
+          </button>
+          {!ctl.online && p.kind === "waitOnline" ? (
+            <button type="button" onClick={ctl.onSkip} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">
+              Skip to next question
+            </button>
+          ) : null}
+          {ctl.kind === "mcq" ? (
+            <p className="m-0 mt-2.5 hidden text-center font-sans text-[13px] text-on-surface-variant sidebar:block">
+              Press <Kbd>A</Kbd>–<Kbd>D</Kbd> to choose
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {/* Task 14 mounts RevealSheet, LeaveSheet and BlankSheet here. */}
+    </div>
+  )
 }

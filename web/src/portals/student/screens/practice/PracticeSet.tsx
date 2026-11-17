@@ -1,6 +1,6 @@
 /* L3 practice run route: start screen, then the run. Replaces the QuizTaker wrapper. */
 import { useMemo, useState } from "react"
-import { Navigate, useNavigate, useParams } from "react-router-dom"
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
 import { usePracticeRun } from "@/lib/hooks/usePracticeRunApi"
 import { useSubjectName } from "@/lib/hooks/useReferenceApi"
 import { answerCacheKey, readCachedAnswers } from "@/components/quiz/quizTakerData"
@@ -11,6 +11,7 @@ import { EMPTY_SET_COPY, PRACTICE_HOME, runErrorCopy, runRedirect, shouldShowSta
 
 export function PracticeSet() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { assignmentId = "" } = useParams<{ assignmentId: string }>()
   const query = usePracticeRun(assignmentId)
   const subjectName = useSubjectName(query.data?.subjectCode ?? "")
@@ -35,16 +36,13 @@ export function PracticeSet() {
   if (run.questions.length === 0) return <RunError copy={EMPTY_SET_COPY} onBack={back} />
   if (!started && shouldShowStart(run, cached)) {
     return (
-      <>
-        <h1 className="sr-only">{run.title}</h1>
-        <PracticeStart
+      <PracticeStart
           run={run}
           subjectName={subjectName}
           onStart={() => setStarted(true)}
           onPrint={() => navigate(`/student/practice/print/${assignmentId}`)}
-          onClose={() => navigate(-1)}
+          onClose={() => (location.key === "default" ? navigate(PRACTICE_HOME) : navigate(-1))}
         />
-      </>
     )
   }
   return <PracticeRun run={run} />
