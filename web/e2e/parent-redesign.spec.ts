@@ -1,0 +1,101 @@
+import { test, expect, type Page } from "@playwright/test"
+import { watchConsole } from "./console-errors"
+import { injectSession, readSeed } from "./seed"
+
+/*
+ * L11 · parent subject, topics and Emails happy paths. The seeded child has
+ * no weak areas, so the Topics list is served from a fixture through
+ * page.route; the subject and Emails screens run against the real stack.
+ */
+
+async function asParent(page: Page) {
+  const seed = readSeed()
+  await injectSession(page, { accessToken: seed.parent.accessToken, userId: seed.parent.userId, role: "parent" })
+  return seed
+}
+
+test("subject shows the summary line, marks per paper and papers", async ({ page }) => {
+  const errors = watchConsole(page)
+  const seed = await asParent(page)
+  const child = seed.students.declining
+  await page.goto(`/parent/children/${child.userId}/subjects/0625`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText("Predicted")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Marks per paper" })).toBeVisible()
+  await expect(page.getByRole("group", { name: /^Paper \d:/ })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Papers they’ve done" })).toBeVisible()
+  await expect(page.getByRole("switch")).toHaveCount(0) // no settings on the dashboard
+  expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
+})
+
+test("topics lists ranked rows, filters by subject and opens the topic sheet", async ({ page }) => {
+  const errors = watchConsole(page)
+  const seed = await asParent(page)
+  const child = seed.students.declining
+  const doing = { practisedThisWeek: 2, practiceAwarded: 7, practiceMaximum: 9, inPlanThisWeek: false, flashcardsDue: 0, assignment: null }
+  await page.route(`**/api/parent/children/${child.userId}/weaknesses`, (route) =>
+    route.fulfill({
+      json: {
+        childId: child.userId,
+        displayName: child.displayName,
+        paperCount: 3,
+        weakTopics: [],
+        topics: [
+          { subjectCode: "0580", subjectName: "Mathematics", topic: "Vectors", lostMarks: 9, basisPapers: 3, trend: "worse",
+            papers: [{ paperId: "0580/42", recordedAt: "2026-04-10T10:00:00Z", lostMarks: 4 }], doing },
+          { subjectCode: "0625", subjectName: "Physics", topic: "Waves", lostMarks: 6, basisPapers: 3, trend: "same", papers: [],
+            doing: { ...doing, practisedThisWeek: 0, practiceMaximum: 0, practiceAwarded: 0, inPlanThisWeek: true } },
+        ],
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/parent/children/${child.userId}/topics`)
+  await expect(page.getByRole("heading", { name: "Topics to work on" })).toBeVisible({ timeout: 15_000 })
+  const list = page.getByRole("list", { name: "Topics to work on" })
+  await expect(list.getByRole("listitem")).toHaveCount(2)
+
+  await page.getByRole("tab", { name: "Physics" }).click()
+  await expect(list.getByRole("listitem")).toHaveCount(1)
+  await page.getByRole("tab", { name: "All" }).click()
+  await expect(list.getByRole("listitem")).toHaveCount(2)
+
+  await list.getByText("Vectors", { exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "Vectors" })
+  await expect(sheet.getByText(`What ${child.displayName} is doing`)).toBeVisible()
+  await expect(sheet.getByText("Practised twice this week · 7 of 9 marks won back")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+  expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
+})
+
+test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => {
+  const errors = watchConsole(page)
+  const seed = await asParent(page)
+  await page.goto("/parent/emails")
+  await expect(page.getByRole("heading", { level: 1, name: "Emails" })).toBeVisible({ timeout: 15_000 })
+  await expect(
+    page.getByRole("heading", { name: `Weekly summary · ${seed.students.declining.displayName}` }),
+  ).toBeVisible()
+  const firstWeekly = page.getByRole("switch").first()
+  const before = await firstWeekly.getAttribute("aria-checked")
+  const flipped = before === "true" ? "false" : "true"
+  const isPut = (r: { url(): string; method(): string }) =>
+    r.url().endsWith("/api/me/notification-preferences") && r.method() === "PUT"
+
+  const put = page.waitForRequest(isPut)
+  const saved = page.waitForResponse((r) => isPut(r.request()))
+  await firstWeekly.click()
+  const body = (await put).postDataJSON() as { weeklySummaries: unknown[] }
+  expect(Object.keys(body)).toEqual(["weeklySummaries"])
+  expect(body.weeklySummaries).toHaveLength(1)
+  expect((await saved).ok()).toBe(true)
+  await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
+
+  // Restore the seeded value so later specs see the account as they found it.
+  const restored = page.waitForResponse((r) => isPut(r.request()))
+  await firstWeekly.click()
+  expect((await restored).ok()).toBe(true)
+  await expect(firstWeekly).toHaveAttribute("aria-checked", before ?? "false")
+  expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
+})

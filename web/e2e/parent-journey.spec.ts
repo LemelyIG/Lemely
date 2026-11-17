@@ -146,18 +146,17 @@ test("the seeded parent sees their one linked (declining) child's real data acro
     page.getByText("These are signals to look into, not conclusions. Their teacher sees the same ones."),
   ).toBeVisible()
 
-  // P-03: subject detail (0625 — scripts/seed_e2e.py's SUBJECT_CODE; every
-  // declining-student attempt is this one subject).
-  await page.getByRole("link", { name: /0625/ }).first().click()
-  await expect(page.getByText("Papers they've done")).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole("img", { name: "Predicted grade D" })).toBeVisible()
+  // P-03: subject detail (0625 — scripts/seed_e2e.py's SUBJECT_CODE).
+  await page.getByRole("link", { name: /0625|Physics/ }).first().click()
+  await expect(page.getByText("Papers they’ve done")).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText("Predicted")).toBeVisible()
+  await expect(page.getByText("Marks per paper")).toBeVisible()
 
-  // P-04: weaknesses. scripts/seed_e2e.py persists every attempt with
-  // `weak_areas=[]` (its scenarios are about grade trajectory, not topic
-  // weakness) — the honest render here is the genuine empty state, not a
-  // fabricated topic, asserted as such rather than worked around.
-  await page.getByRole("link", { name: "All subjects" }).click()
-  await expect(page.getByText("What to work on next")).toBeVisible({ timeout: 15_000 })
+  // P-04: the seed persists every attempt with `weak_areas=[]`, so the honest
+  // render is "nothing weak yet" on the subject and on Topics.
+  await expect(page.getByText(/Nothing stands out as a weak topic in .+ yet\./)).toBeVisible()
+  await page.goto(`/parent/children/${declining.userId}/topics`)
+  await expect(page.getByRole("heading", { name: "Topics to work on" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText("Nothing stands out yet.")).toBeVisible()
 
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
