@@ -42,7 +42,7 @@ export function RevealSheet({
       role="status"
       aria-live="polite"
       className={cn(
-        "pr-rvl absolute inset-x-0 bottom-0 z-10 grid gap-3.5 rounded-t-[28px] px-5 pb-[26px] pt-[22px] shadow-[0_-12px_30px_-12px_oklch(0.3_0.05_240/0.25)]",
+        "pr-rvl absolute inset-x-0 bottom-0 z-dropdown grid gap-3.5 rounded-t-[28px] px-5 pb-[26px] pt-[22px] shadow-[0_-12px_30px_-12px_oklch(0.3_0.05_240/0.25)]",
         SHEET_BG[view.kind],
       )}
     >
