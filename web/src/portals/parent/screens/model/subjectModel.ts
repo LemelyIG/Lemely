@@ -90,7 +90,12 @@ export function stepsModel(series: PaperSeries, goalGrade: string): StepsModel {
   const spoken = series.points
     .map((p) => `${p.grade}, ${p.awardedMarks} out of ${p.maximumMarks} in ${monthLabel(p.recordedAt)}`)
     .join("; ")
-  const goalSentence = hasGoal ? ` ${goalGrade} line ${series.goalLine}, ${toGo} marks to go.` : ""
+  const goalSentence =
+    !hasGoal || toGo === null
+      ? ""
+      : toGo === 0
+        ? ` ${goalGrade} line ${series.goalLine}. Goal reached.`
+        : ` ${goalGrade} line ${series.goalLine}, ${toGo} ${toGo === 1 ? "mark" : "marks"} to go.`
   const goalBase = hasGoal ? `${series.goalLine}/${series.maximumMarks} · ${goalGrade} line` : undefined
   return {
     papers: series.points.map((p) => ({

@@ -137,6 +137,8 @@ describe("stepsModel", () => {
     const met = stepsModel({ ...P4, points: [{ ...P4.points[2], awardedMarks: 70 }] }, "A*")
     expect(met.goalNote).toBe("Goal reached")
     expect(met.goalCaption).toBe("68/80 · A* line · Goal reached")
+    expect(met.ariaLabel.endsWith("A* line 68. Goal reached.")).toBe(true)
+    expect(met.ariaLabel).not.toContain("0 marks to go")
   })
 })
 
