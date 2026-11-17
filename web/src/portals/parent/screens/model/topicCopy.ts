@@ -46,19 +46,16 @@ export function practiceLine(doing: TopicDoing, withMarks: boolean): string | nu
   if (doing.practisedThisWeek < 1) return null
   const line = `Practised ${timesWord(doing.practisedThisWeek)} this week`
   return withMarks && doing.practiceMaximum > 0
-    ? `${line} · ${doing.practiceAwarded} of ${doing.practiceMaximum} back`
+    ? `${line} · ${doing.practiceAwarded} of ${doing.practiceMaximum} marks won back`
     : line
 }
 
+const SET_BY = "Set by their teacher"
 const PLAN_LINE = "In this week’s plan"
 
 function flashcardsLine(doing: TopicDoing): string | null {
   if (doing.flashcardsDue < 1) return null
   return `${doing.flashcardsDue} ${doing.flashcardsDue === 1 ? "flashcard" : "flashcards"} due`
-}
-
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /** The one line a ranked row shows under its title. */
@@ -70,9 +67,9 @@ export function rowDoing(doing: TopicDoing, now: Date = new Date()): string {
   if (cards) return cards
   if (doing.assignment) {
     const due = dueWords(doing.assignment.dueAt, now)
-    return due ? capitalise(due) : "Set by their teacher"
+    return due ? `${SET_BY} · ${due}` : SET_BY
   }
-  return "Nothing yet"
+  return "Not started yet"
 }
 
 export interface DoingLine {
@@ -80,7 +77,7 @@ export interface DoingLine {
   text: string
 }
 
-/** Every signal for the sheet and side panel. Empty means "Nothing yet". */
+/** Every signal for the sheet and side panel. Empty means "Not started yet". */
 export function doingLines(doing: TopicDoing, topic: string, now: Date): DoingLine[] {
   const lines: DoingLine[] = []
   const practice = practiceLine(doing, true)
@@ -93,7 +90,7 @@ export function doingLines(doing: TopicDoing, topic: string, now: Date): DoingLi
     const due = dueWords(doing.assignment.dueAt, now)
     lines.push({
       kind: "assigned",
-      text: due ? `${who} set a ${topic} set, ${due}` : `${who} set a ${topic} set`,
+      text: due ? `${who} set ${topic} practice, ${due}` : `${who} set ${topic} practice`,
     })
   }
   return lines
