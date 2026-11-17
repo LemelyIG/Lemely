@@ -176,7 +176,7 @@ export function sparseBasis(subjectName: string): string {
 }
 
 export function firstRunBasis(subjectName: string, childName: string): string {
-  return `No marked ${subjectName} papers yet. Each paper ${childName} scans adds a bar here.`
+  return `No marked papers in ${subjectName} yet. Each paper ${childName} scans adds a bar here.`
 }
 
 export function nothingWeakCopy(subjectName: string): string {
@@ -185,7 +185,7 @@ export function nothingWeakCopy(subjectName: string): string {
 
 export function firstRunSteps(subjectName: string, childName: string) {
   return [
-    { icon: Scan, title: `${childName} scans a ${subjectName} paper`, body: "Any past paper, from a phone." },
+    { icon: Scan, title: `${childName} scans a paper in ${subjectName}`, body: "Any past paper, from a phone." },
     { icon: MagnifyingGlass, title: "Lemely marks it", body: "Every question, in about two minutes." },
     { icon: ChartBar, title: "You see the path", body: "Grade, topics costing marks, and papers." },
   ]

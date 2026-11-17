@@ -196,13 +196,18 @@ describe("subject topics, papers and copy", () => {
       "Based on the one paper they’ve had marked in Mathematics so far. More papers make this steadier.",
     )
     expect(firstRunBasis("Mathematics", "Omar")).toBe(
-      "No marked Mathematics papers yet. Each paper Omar scans adds a bar here.",
+      "No marked papers in Mathematics yet. Each paper Omar scans adds a bar here.",
     )
     expect(nothingWeakCopy("Mathematics")).toBe("Nothing stands out as a weak topic in Mathematics yet.")
   })
+  it("keeps the first-run prose readable with a placeholder name", () => {
+    expect(firstRunBasis("this subject", "Omar")).toBe(
+      "No marked papers in this subject yet. Each paper Omar scans adds a bar here.",
+    )
+  })
   it("walks the first run in three steps", () => {
     expect(firstRunSteps("Mathematics", "Omar").map((s) => s.title)).toEqual([
-      "Omar scans a Mathematics paper",
+      "Omar scans a paper in Mathematics",
       "Lemely marks it",
       "You see the path",
     ])

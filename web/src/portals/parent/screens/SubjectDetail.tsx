@@ -33,12 +33,12 @@ export function SubjectDetail() {
   const state = subjectState(query, {
     childName: child?.displayName ?? "Your child",
     childKnown: child !== undefined,
-    subjectName: ident.primary,
+    subjectName: query.data?.subjectName ? ident.primary : "this subject",
   })
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6 xl:max-w-none">
-      <ParentPageHead title={ident.primary} sub={ident.secondary || undefined} />
+      <ParentPageHead title={ident.primary} sub={ident.secondary || undefined} repeatsTitle />
       {state.kind === "loading" ? <SubjectLoading label={ident.primary} /> : null}
       {state.kind === "error" ? (
         <LoadError
