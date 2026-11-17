@@ -43,7 +43,7 @@ export function masteryView(m: PracticeMastery | null): MasteryView | null {
       ? { lead: `${topic} is `, strong: "Secure", tail: "." }
       : level === "getting"
         ? { lead: `${topic} is now `, strong: "Getting there", tail: `. ${Math.ceil(MASTERY_THRESHOLDS.secure * 100 - afterPct)}% more and it's secure.` }
-        : { lead: "", strong: "", tail: `${Math.ceil(MASTERY_THRESHOLDS.getting * 100 - afterPct)}% more and ${topic} is getting there.` }
+        : { lead: "", strong: "", tail: `Room to grow. ${Math.ceil(MASTERY_THRESHOLDS.getting * 100 - afterPct)} more points takes ${topic} to Getting there.` }
   const aria = dropped
     ? `${topic} is at ${afterPct}%, ${label}, down from ${beforePct}%`
     : beforePct === null ? `${topic} is at ${afterPct}%, ${label}` : `${topic} went from ${beforePct}% to ${afterPct}%, now ${label}`
@@ -105,14 +105,14 @@ export function practiceResultScreen(
   const mood: BinnyMood = ratio >= 0.7 ? "happy" : ratio >= 0.4 ? "wink" : "open"
   const shownBack = target !== null && back !== null && back > 0 ? Math.min(back, target) : null
   const title =
-    shownBack !== null && target !== null ? `${shownBack} of ${target} back` : a === 0 && target !== null ? "Round one done" : `${a} of ${m} marks`
+    shownBack !== null && target !== null ? `${shownBack} of ${target} back` : a === 0 && target !== null ? "Round one done" : a === m && m > 0 ? "Full marks" : `${a} of ${m} marks`
   const combo = summary && summary.bestCombo >= 2 ? ` · best combo ×${summary.bestCombo}` : ""
 
   const gains = summary
     ? (() => {
         const today: [number, number, number] = [summary.today.practice ? 1 : 0, summary.today.flashcards ? 1 : 0, summary.today.paper ? 1 : 0]
         return {
-          marks: shownBack !== null ? { value: shownBack, label: "marks back" } : { value: a, label: "marks" },
+          marks: shownBack !== null ? { value: shownBack, label: "marks back" } : { value: a, label: a === 0 ? "marks this round" : "marks" },
           xp: summary.xpAwarded > 0 ? summary.xpAwarded : null,
           today,
           todayLabel: `Today ${today.reduce((s, n) => s + n, 0)} of 3`,

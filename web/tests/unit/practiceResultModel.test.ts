@@ -59,7 +59,7 @@ describe("mastery", () => {
       hint: { lead: "Vectors is now ", strong: "Getting there", tail: ". 12% more and it's secure." },
       aria: "Vectors went from 41% to 63%, now Getting there",
     })
-    expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.hint).toEqual({ lead: "", strong: "", tail: "10% more and Vectors is getting there." })
+    expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.hint).toEqual({ lead: "", strong: "", tail: "Room to grow. 10 more points takes Vectors to Getting there." })
     expect(masteryView({ topic: "Vectors", before: 0.7, after: 0.8 })?.hint).toEqual({ lead: "Vectors is ", strong: "Secure", tail: "." })
     expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.aria).toBe("Vectors is at 50%, Work on")
     expect(masteryView(null)).toBeNull()
@@ -147,6 +147,13 @@ describe("fix round 1", () => {
     expect(scored.hero.title).toBe("3 of 13 marks")
     expect(scored.gains?.marks).toEqual({ value: 3, label: "marks" })
     expect(marked(result({ awardedMarks: 0 }), summary({ marksBack: 0 })).hero.title).toBe("Round one done")
+    expect(marked(result({ awardedMarks: 0 }), summary({ marksBack: 0 })).gains?.marks).toEqual({ value: 0, label: "marks this round" })
+  })
+
+  it("full marks without a target gets its own headline, not a repeat of the sub line", () => {
+    const v = marked(result({ awardedMarks: 13 }), summary({ marksToWin: null, marksBack: null }))
+    expect(v.hero.title).toBe("Full marks")
+    expect(v.hero.sub).toBe("You scored 13 of 13 on Vectors · best combo ×3")
   })
 
   it("mood: zero is open, 50% winks, 80% happy", () => {

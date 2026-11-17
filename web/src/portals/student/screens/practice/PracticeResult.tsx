@@ -60,7 +60,7 @@ export function PracticeResult() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-[18px] bg-[linear-gradient(180deg,var(--md-success-container),var(--md-surface)_45%)] px-5 pb-[26px] pt-4 sidebar:bg-none sidebar:px-0 sidebar:pt-6">
+    <div className="relative isolate mx-auto flex w-full max-w-[640px] flex-col gap-[18px] px-5 pb-[26px] pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[linear-gradient(180deg,var(--md-success-container),var(--md-surface)_45%)] before:[mask-image:linear-gradient(90deg,transparent,#000_14%,#000_86%,transparent)] before:content-[''] sidebar:px-0 sidebar:pt-6 sidebar:before:hidden">
       <button type="button" aria-label="Close" onClick={() => navigate("/student")} className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary">
         <X size={20} aria-hidden />
       </button>

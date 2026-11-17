@@ -12,7 +12,10 @@ export function ResultGains({
   return (
     <div className={`grid ${cells} text-center`}>
       <span className="grid justify-items-center gap-0.5">
-        <b className="font-mono text-[24px] font-extrabold text-success-text">+{justSubmitted ? <CountUp value={gains.marks.value} from={0} /> : gains.marks.value}</b>
+        <b className={`font-mono text-[24px] font-extrabold ${gains.marks.value > 0 ? "text-success-text" : "text-on-surface"}`}>
+          {gains.marks.value > 0 ? "+" : ""}
+          {justSubmitted ? <CountUp value={gains.marks.value} from={0} /> : gains.marks.value}
+        </b>
         <small className="font-sans text-[12.5px] font-medium text-on-surface-variant">{gains.marks.label}</small>
       </span>
       {gains.xp !== null ? (
