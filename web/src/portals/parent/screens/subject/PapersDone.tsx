@@ -1,0 +1,26 @@
+import { useState } from "react"
+import { H2Row, HairRow, HairRows } from "@/components/redesign"
+import type { SubjectDetail } from "@/lib/parentTypes"
+import { paperRows } from "../model/subjectModel"
+import { gradeTextClass } from "./gradeTone"
+
+/** Paper rows are not links: parents have no paper result screen, so no chevron. */
+export function PapersDone({ detail }: { detail: SubjectDetail }) {
+  const [expanded, setExpanded] = useState(false)
+  const { rows, moreLabel } = paperRows(detail, expanded)
+  return (
+    <section className="grid" aria-label="Papers they’ve done">
+      <H2Row title="Papers they’ve done" link={moreLabel ? { label: moreLabel, onClick: () => setExpanded(true) } : undefined} />
+      <HairRows aria-label="Papers they’ve done">
+        {rows.map((row) => (
+          <HairRow
+            key={row.key}
+            leading={<b className={`block w-9 text-center font-display text-[28px] leading-none font-extrabold ${gradeTextClass(row.grade)}`}>{row.grade}</b>}
+            title={row.title}
+            sub={<span className="font-mono">{row.sub}</span>}
+          />
+        ))}
+      </HairRows>
+    </section>
+  )
+}
