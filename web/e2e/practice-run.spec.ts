@@ -1,0 +1,76 @@
+// web/e2e/practice-run.spec.ts
+import { test, expect, type Page } from "@playwright/test"
+import { watchConsole } from "./console-errors"
+import { injectSession, readSeed, type SeedAccount } from "./seed"
+
+/*
+ * L3 happy paths. The run: start screen, answer, check, reveal, leave sheet.
+ * The check endpoint is stubbed with page.route, so CI never makes a model
+ * call (the marker path is covered by pytest with a stubbed correct_paper).
+ * The result: a real marked set from the seed.
+ */
+
+async function asStudent(page: Page, account: SeedAccount) {
+  await injectSession(page, { accessToken: account.accessToken, userId: account.userId, role: "student" })
+}
+
+test("practice run · start, answer, check, reveal, leave", async ({ page }) => {
+  const seed = readSeed()
+  const errors = watchConsole(page)
+  const student = seed.practice.students.active
+  await asStudent(page, student)
+
+  await page.route("**/api/student/practice/*/questions/*/check", async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    const ref = route.request().url().split("/questions/")[1].split("/")[0]
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        questionRef: decodeURIComponent(ref), status: "checked", awardedMarks: 1, maximumMarks: 1,
+        points: [], correctOption: null, feedback: null, needsTeacherReview: false, error: null,
+        combo: 1, bestCombo: 1, wonMarks: 1,
+      }),
+    })
+  })
+
+  await page.goto(`/student/practice/set/${student.unsubmittedAssignmentId}`)
+
+  const start = page.getByRole("button", { name: "Start" })
+  if (await start.isVisible({ timeout: 15_000 }).catch(() => false)) {
+    await expect(page.getByRole("radio", { name: /Answer here/ })).toHaveAttribute("aria-checked", "true")
+    await start.click()
+  }
+
+  await expect(page.getByText(/^Question \d+ · \d+ marks?$/)).toBeVisible({ timeout: 15_000 })
+  const choices = page.getByRole("radiogroup", { name: "Choose an answer" })
+  if (await choices.isVisible().catch(() => false)) {
+    await choices.getByRole("radio").first().click()
+  } else {
+    await page.getByLabel("Your final answer").fill("42")
+  }
+  await page.getByRole("button", { name: /^Check/ }).click()
+  await expect(page.getByText("Spot on", { exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Leave for now" }).first().click()
+  await expect(page.getByText("Leave for now?")).toBeVisible()
+  await page.getByRole("button", { name: "Leave for now" }).last().click()
+  await expect(page).toHaveURL(/\/student$/)
+
+  expect(errors, JSON.stringify(errors, null, 2)).toEqual([])
+})
+
+test("practice result · a marked set shows the hero, answers and a next step", async ({ page }) => {
+  const seed = readSeed()
+  const errors = watchConsole(page)
+  const student = seed.practice.students.active
+  await asStudent(page, student)
+
+  await page.goto(`/student/practice/result/${student.markedAssignmentId}`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/You scored \d+ of \d+/)).toBeVisible()
+  await expect(page.getByRole("list", { name: "Your answers" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^(Next: |See your study plan)/ })).toBeVisible()
+
+  expect(errors, JSON.stringify(errors, null, 2)).toEqual([])
+})
