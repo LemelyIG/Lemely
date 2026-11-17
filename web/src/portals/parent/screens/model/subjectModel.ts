@@ -7,11 +7,11 @@ import { MagnifyingGlass, Scan, ChartBar } from "@phosphor-icons/react"
 import { ApiError } from "@/lib/api"
 import { parentLoadFailureMessage } from "@/lib/parentOutcome"
 import type { PaperSeries, SubjectDetail } from "@/lib/parentTypes"
+import type { RankRowProps } from "@/components/redesign"
 import { monthLabel, rankRows, type RankRowModel } from "./topicCopy"
 
 export const PAPERS_FOLDED = 3
 export const TOPICS_ON_SUBJECT = 4
-const FLOOR = 0.4
 
 /** "a" or "an" by the letter's spoken name (A, A*, E, F take "an"). Moved from SubjectDetail.tsx. */
 export function gradeArticle(grade: string): "a" | "an" {
@@ -72,47 +72,38 @@ export function seriesTabs(d: SubjectDetail): { paperNumber: number; label: stri
   return d.series.map((s) => ({ paperNumber: s.paperNumber, label: `Paper ${s.paperNumber}` }))
 }
 
-function clampPct(value: number): number {
-  return Math.min(100, Math.max(0, Math.round(value)))
-}
-
-export function barHeight(awarded: number, maximum: number, goalLine: number | null): number {
-  if (maximum <= 0) return 0
-  const floor = maximum * FLOOR
-  if (goalLine === null || goalLine <= floor) return clampPct((awarded / maximum) * 100)
-  return clampPct(((awarded - floor) / (goalLine - floor)) * 100)
-}
-
 export interface StepsModel {
-  papers: { id: string; label: string; grade: string; pct: number }[]
-  captions: string[]
+  /** Raw percentages: StepsPath scales them against `goalPct` itself. */
+  papers: { id: string; label: string; grade: string; pct: number; caption: string }[]
   goal: string
-  goalCaption: string | null
-  toGo: number | null
+  goalPct?: number
+  goalCaption?: string
+  goalNote?: string
   ariaLabel: string
 }
 
 export function stepsModel(series: PaperSeries, goalGrade: string): StepsModel {
-  const out = series.maximumMarks
   const last = series.points.at(-1)
-  const toGo =
-    series.goalLine !== null && last ? Math.max(series.goalLine - last.awardedMarks, 0) : null
+  const hasGoal = series.goalLine !== null && series.maximumMarks > 0
+  const toGo = hasGoal && last ? Math.max((series.goalLine as number) - last.awardedMarks, 0) : null
+  const goalNote = toGo === null ? undefined : toGo === 0 ? "Goal reached" : `${toGo} to go`
   const spoken = series.points
     .map((p) => `${p.grade}, ${p.awardedMarks} out of ${p.maximumMarks} in ${monthLabel(p.recordedAt)}`)
     .join("; ")
-  const goalSentence =
-    series.goalLine !== null ? ` ${goalGrade} line ${series.goalLine}, ${toGo} marks to go.` : ""
+  const goalSentence = hasGoal ? ` ${goalGrade} line ${series.goalLine}, ${toGo} marks to go.` : ""
+  const goalBase = hasGoal ? `${series.goalLine}/${series.maximumMarks} · ${goalGrade} line` : undefined
   return {
     papers: series.points.map((p) => ({
       id: `${p.paperId}-${p.recordedAt}`,
       label: monthLabel(p.recordedAt),
       grade: p.grade,
-      pct: barHeight(p.awardedMarks, p.maximumMarks, series.goalLine),
+      pct: p.maximumMarks > 0 ? (p.awardedMarks / p.maximumMarks) * 100 : 0,
+      caption: `${p.awardedMarks}/${p.maximumMarks}`,
     })),
-    captions: series.points.map((p) => `${p.awardedMarks}/${p.maximumMarks}`),
     goal: goalGrade,
-    goalCaption: series.goalLine !== null ? `${series.goalLine}/${out}` : null,
-    toGo,
+    goalPct: hasGoal ? ((series.goalLine as number) / series.maximumMarks) * 100 : undefined,
+    goalCaption: goalBase && (goalNote ? `${goalBase} · ${goalNote}` : goalBase),
+    goalNote,
     ariaLabel: `Paper ${series.paperNumber}: ${spoken}.${goalSentence}`,
   }
 }
@@ -144,6 +135,11 @@ export function trendLine(series: PaperSeries): TrendLine | null {
 
 export function subjectTopicRows(d: SubjectDetail, now?: Date): RankRowModel[] {
   return rankRows(d.topics, { withSubject: false, withBar: true, limit: TOPICS_ON_SUBJECT, now })
+}
+
+/** Exactly the props RankRow takes, so the screen never spreads the model's extra fields. */
+export function rankRowProps(m: RankRowModel): RankRowProps {
+  return { rank: m.rank, title: m.title, sub: m.sub, marksLost: m.marksLost, trend: m.trend, assigned: m.assigned, bar: m.bar }
 }
 
 export interface PaperRowModel {

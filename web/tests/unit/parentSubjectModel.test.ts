@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api"
+import { stepHeight } from "@/components/redesign/grades"
 import type { PaperSeries, SubjectDetail } from "@/lib/parentTypes"
 import {
-  barHeight,
   firstRunBasis,
   firstRunSteps,
   gradeArticle,
   nothingWeakCopy,
   paperRows,
+  rankRowProps,
   seriesTabs,
   sparseBasis,
   stepsModel,
@@ -104,36 +105,52 @@ describe("seriesTabs", () => {
   })
 })
 
-describe("barHeight", () => {
-  it("follows the mock's goal-relative formula and clamps", () => {
-    expect(barHeight(61, 80, 68)).toBe(81)
-    expect(barHeight(20, 80, 68)).toBe(0)
-    expect(barHeight(80, 80, 68)).toBe(100)
-    expect(barHeight(40, 80, null)).toBe(50)
-    expect(barHeight(1, 0, null)).toBe(0)
-  })
-})
-
 describe("stepsModel", () => {
-  it("builds bars, captions, goal and the screen-reader sentence", () => {
+  it("emits raw percentages, the goal percentage and ready captions", () => {
     const m = stepsModel(P4, "A*")
-    expect(m.papers.map((p) => [p.label, p.grade, p.pct])).toEqual([
-      ["Oct", "C", 36],
-      ["Jan", "B", 44],
-      ["Apr", "A", 81],
+    expect(m.papers.map((p) => [p.label, p.grade, p.pct, p.caption])).toEqual([
+      ["Oct", "C", 56.25, "45/80"],
+      ["Jan", "B", 60, "48/80"],
+      ["Apr", "A", 76.25, "61/80"],
     ])
-    expect(m.captions).toEqual(["45/80", "48/80", "61/80"])
     expect(m.goal).toBe("A*")
-    expect(m.goalCaption).toBe("68/80")
-    expect(m.toGo).toBe(7)
+    expect(m.goalPct).toBe(85)
+    expect(m.goalCaption).toBe("68/80 · A* line · 7 to go")
+    expect(m.goalNote).toBe("7 to go")
     expect(m.ariaLabel).toBe(
       "Paper 4: C, 45 out of 80 in Oct; B, 48 out of 80 in Jan; A, 61 out of 80 in Apr. A* line 68, 7 marks to go.",
     )
   })
-  it("drops the goal caption and distance when the paper cannot award the goal", () => {
+  it("composes with the real StepsPath scaling to the intended heights", () => {
+    const m = stepsModel(P4, "A*")
+    expect(m.papers.map((p) => stepHeight(p.pct, m.goalPct))).toEqual([36, 44, 81])
+    expect(stepHeight(m.goalPct as number, m.goalPct)).toBe(100)
+  })
+  it("drops the goal fields when the paper cannot award the goal", () => {
     const m = stepsModel({ ...P4, goalLine: null }, "A*")
-    expect([m.goalCaption, m.toGo]).toEqual([null, null])
+    expect([m.goalCaption, m.goalNote, m.goalPct]).toEqual([undefined, undefined, undefined])
     expect(m.ariaLabel.endsWith("in Apr.")).toBe(true)
+  })
+  it("says 1 mark to go, and is silent about distance once the goal is met", () => {
+    const one = stepsModel({ ...P4, points: [{ ...P4.points[2], awardedMarks: 67 }] }, "A*")
+    expect(one.goalNote).toBe("1 to go")
+    const met = stepsModel({ ...P4, points: [{ ...P4.points[2], awardedMarks: 70 }] }, "A*")
+    expect(met.goalNote).toBe("Goal reached")
+    expect(met.goalCaption).toBe("68/80 · A* line · Goal reached")
+  })
+})
+
+describe("rankRowProps", () => {
+  it("returns exactly RankRowProps, no extra model fields", () => {
+    const row = {
+      key: "k", rank: 1, title: "Vectors", sub: "Not started yet", marksLost: 9, trend: "worse" as const,
+      assigned: false, bar: 1, subjectCode: "0580", subjectName: "Maths", topic: "Vectors",
+    }
+    const props = rankRowProps(row)
+    expect(Object.keys(props).sort()).toEqual(
+      ["assigned", "bar", "marksLost", "rank", "sub", "title", "trend"].sort(),
+    )
+    expect(props.title).toBe(row.title)
   })
 })
 
