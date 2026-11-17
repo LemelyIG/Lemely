@@ -7,6 +7,8 @@ import { usePracticeRunController } from "./usePracticeRunController"
 import { RunHeader } from "./RunHeader"
 import { QuestionBody } from "./QuestionBody"
 import { OfflineBanner } from "./RunStates"
+import { RevealSheet } from "./RevealSheet"
+import { BlankSheet, LeaveSheet } from "./RunSheets"
 import "./practiceRun.css"
 
 export function PracticeRun({ run }: { run: Run }) {
@@ -82,7 +84,25 @@ export function PracticeRun({ run }: { run: Run }) {
           ) : null}
         </div>
       ) : null}
-      {/* Task 14 mounts RevealSheet, LeaveSheet and BlankSheet here. */}
+      {ctl.reveal ? (
+        <RevealSheet
+          view={ctl.reveal}
+          isLast={ctl.state.index === run.questions.length - 1}
+          onNext={ctl.onNext}
+          onRetry={ctl.onPrimary}
+          onChallenge={ctl.onChallenge}
+        />
+      ) : null}
+      <LeaveSheet open={ctl.state.sheet === "leave"} position={q.position} onKeepGoing={ctl.closeSheet} onLeave={ctl.leave} />
+      <BlankSheet
+        open={ctl.state.sheet === "blank"}
+        run={run}
+        state={ctl.state}
+        onGoTo={ctl.goToBlank}
+        onFinish={ctl.finishAnyway}
+        onClose={ctl.closeSheet}
+        submitting={ctl.submitting}
+      />
     </div>
   )
 }

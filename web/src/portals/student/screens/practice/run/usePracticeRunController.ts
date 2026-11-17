@@ -29,6 +29,7 @@ import {
   blankPositions,
   initialRunState,
   primaryAction,
+  limitRevealView,
   revealView,
   runReducer,
 } from "./practiceRunModel"
@@ -223,7 +224,9 @@ export function usePracticeRunController(run: PracticeRun) {
     toast({ variant: "success", title: "Flagged. A teacher will look again." })
   }
 
-  const reveal = state.revealRef
+  const reveal = state.revealRef && state.limited[state.revealRef]
+    ? limitRevealView()
+    : state.revealRef
     ? revealView(
         state.checks[state.revealRef],
         run.questions.find((q) => q.questionRef === state.revealRef)?.questionType ?? "",
