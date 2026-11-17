@@ -85,6 +85,7 @@ export function parentPageTitle(path: string, subjectLabel: string | null): stri
   const p = clean(path)
   if (p === "/parent") return "Your children"
   if (p === "/parent/notifications") return "Notifications"
+  if (p === "/parent/emails") return "Emails"
   if (p === "/parent/tutors") return "Tutors"
   if (/^\/parent\/tutors\/[^/]+\/book$/.test(p)) return "Book a session"
   if (/^\/parent\/tutors\/[^/]+$/.test(p)) return "Tutor profile"

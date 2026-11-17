@@ -70,6 +70,7 @@ describe("parentPageTitle", () => {
     ["/parent/tutors", "Tutors"],
     ["/parent/tutors/t1", "Tutor profile"],
     ["/parent/tutors/t1/book", "Book a session"],
+    ["/parent/emails", "Emails"],
     ["/parent/nope", "Page not found"],
   ])("%s → %s", (path, title) => {
     expect(parentPageTitle(path, null)).toBe(title)
