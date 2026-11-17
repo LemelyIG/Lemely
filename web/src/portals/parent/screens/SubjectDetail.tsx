@@ -10,6 +10,7 @@ import { subjectIdentifier } from "@/lib/subjectIdentifier"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { accuracyTone, TONE_TO_SEVERITY } from "@/lib/severity"
 import { relativeTime } from "@/lib/utils"
+import { gradeArticle } from "./model/subjectModel"
 
 /*
  * P-03 · Child subject detail. "One subject in depth: papers attempted with
@@ -37,20 +38,6 @@ import { relativeTime } from "@/lib/utils"
  * inventing precision, and "predicted" is the single word most likely to be
  * over-read by the audience this screen is for.
  */
-/**
- * "a" or "an" for a letter grade.
- *
- * The capture round photographed "6 more marks for a A", which is what a
- * template that hardcodes the article produces for exactly the grades a parent
- * most wants to read about. IGCSE grades are single letters, so the rule is
- * the letter's *name*, not its spelling: A, A*, E and F are vowel-initial when
- * spoken ("an A", "an E", "an F"), the rest are not. This is spelled out
- * rather than reduced to a vowel test because "F" would fail a vowel test and
- * "U" would pass one.
- */
-export function gradeArticle(grade: string): "a" | "an" {
-  return /^[AEF]/.test(grade.trim()) ? "an" : "a"
-}
 
 function PredictedBasis({ papers }: { papers: number }) {
   return (
