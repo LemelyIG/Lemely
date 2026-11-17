@@ -27,7 +27,7 @@ export function EmailRow({
       <span aria-hidden="true" className="grid size-10 place-items-center rounded-[13px] bg-primary-container text-primary">
         {icon}
       </span>
-      <span className="grid min-w-0">
+      <span className="grid min-w-0 cursor-pointer select-none self-stretch content-center" onClick={() => onChange(!checked)}>
         <b className="text-[15px] font-bold text-on-surface">{label}</b>
         <span className="text-[13px] font-medium text-on-surface-variant">{sub}</span>
         {error ? (
@@ -39,6 +39,7 @@ export function EmailRow({
       <Switch
         label={switchLabel}
         wrapperClassName="[&_label]:sr-only"
+        className="before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
         checked={checked}
         onCheckedChange={onChange}
         aria-busy={busy || undefined}

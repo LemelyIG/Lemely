@@ -23,6 +23,7 @@ export interface WeeklyRow {
 
 export interface WeeklyGroup {
   childId: string
+  childName: string
   heading: string
   rows: WeeklyRow[]
 }
@@ -46,6 +47,7 @@ export function emailsView(prefs: NotificationPreferences): EmailsView {
     for (const s of prefs.weeklySummaries) {
       const group = groups.get(s.childId) ?? {
         childId: s.childId,
+        childName: s.childName,
         heading: `Weekly summary · ${s.childName}`,
         rows: [],
       }

@@ -8,7 +8,7 @@ type Q = { status: "pending" | "error" | "success"; data?: NotificationPreferenc
 const state = vi.hoisted(() => ({ q: { status: "pending", refetch: () => {} } as Q }))
 vi.mock("@/lib/hooks/useNotificationPrefsApi", () => ({
   useNotificationPreferences: () => state.q,
-  useUpdateNotificationPreferences: () => ({ mutate: () => {} }),
+  useUpdateNotificationPreferences: () => ({ mutateAsync: () => Promise.resolve() }),
 }))
 vi.mock("@/lib/hooks/useMeApi", () => ({ useProfile: () => ({ data: { email: "parent@example.com" } }) }))
 
@@ -63,8 +63,8 @@ describe("Emails screen states", () => {
       } as NotificationPreferences,
     }
     const out = render()
-    expect(out).toContain("Weekly Maths email")
-    expect(out).toContain("Weekly Physics email")
+    expect(out).toContain("Weekly Maths email for Omar")
+    expect(out).toContain("Weekly Physics email for Omar")
     expect(out).toContain("Weekly summary · Omar")
     expect(out).not.toContain("Right away")
     expect(out).toContain("Something to look at")

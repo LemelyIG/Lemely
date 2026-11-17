@@ -5,7 +5,7 @@
  * with one key (N6); a failure names its row (N5) and the switch reverts,
  * because the PUT is atomic and the cache keeps the old value.
  */
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ChatTeardrop, EnvelopeSimple } from "@phosphor-icons/react"
 import { GhostRows } from "@/components/redesign"
 import { useProfile } from "@/lib/hooks/useMeApi"
@@ -14,6 +14,7 @@ import { weeklySummaryUpdate, type NotificationPreferencesUpdate } from "@/lib/n
 import { settingsLoadFailureMessage, settingsSaveFailureMessage } from "@/lib/settingsOutcome"
 import { EmailRow } from "./emails/EmailRow"
 import { emailsView, rowChecked } from "./model/emailsModel"
+import { runGuardedSave } from "./model/pendingSaves"
 import { LoadError } from "./shared/LoadError"
 import { ParentPageHead } from "./shared/ParentPageHead"
 import { SubjectDot } from "./shared/SubjectDot"
@@ -25,17 +26,20 @@ export function Emails() {
   const prefs = useNotificationPreferences()
   const update = useUpdateNotificationPreferences()
   const { data: profile } = useProfile()
+  const inflight = useRef(new Set<string>())
   const [pending, setPending] = useState<Map<string, boolean>>(new Map())
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
 
-  const save = (key: string, next: boolean, body: NotificationPreferencesUpdate) => {
-    setPending((m) => new Map(m).set(key, next))
-    setErrors((m) => {
-      const copy = new Map(m)
-      copy.delete(key)
-      return copy
-    })
-    update.mutate(body, {
+  const save = (key: string, next: boolean, body: NotificationPreferencesUpdate) =>
+    void runGuardedSave(inflight.current, key, () => update.mutateAsync(body), {
+      onStart: () => {
+        setPending((m) => new Map(m).set(key, next))
+        setErrors((m) => {
+          const copy = new Map(m)
+          copy.delete(key)
+          return copy
+        })
+      },
       onError: (error) => setErrors((m) => new Map(m).set(key, settingsSaveFailureMessage(error))),
       onSettled: () =>
         setPending((m) => {
@@ -44,7 +48,6 @@ export function Emails() {
           return copy
         }),
     })
-  }
 
   const view = prefs.status === "success" ? emailsView(prefs.data) : null
 
@@ -76,7 +79,7 @@ export function Emails() {
                     {row.label}
                   </span>
                 }
-                switchLabel={`Weekly ${row.label} email`}
+                switchLabel={`Weekly ${row.label} email for ${group.childName}`}
                 sub={row.sub}
                 checked={rowChecked(row, pending)}
                 busy={pending.has(row.key)}
