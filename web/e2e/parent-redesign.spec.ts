@@ -117,7 +117,7 @@ test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => 
   expect(body.weeklySummaries).toHaveLength(1)
   expect(body.weeklySummaries[0].enabled).toBe(flipped === "true")
   expect((await saved).ok()).toBe(true)
-  await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
   await expect(firstWeekly).not.toHaveAttribute("aria-busy", "true")
+  await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
