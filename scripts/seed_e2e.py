@@ -1377,13 +1377,16 @@ def s1_report() -> AccuracyReport:
 
     "1" full marks; "2" a low-confidence loss with scheme points (scheme wording,
     no confirm step); "3" a confident loss without points (confirm step, 40
-    characters and the tick). No question sets ``needs_teacher_review``, yet
-    that flag is not what opens a review row: persisting opens a
-    ``low_confidence`` row for every question under ``REVIEW_CONFIDENCE_THRESHOLD``
-    (0.90), so "2" (0.55) and "3" (0.82) each open one and only "1" (0.97) does
-    not. An open marker row makes its question ``pending_teacher`` and refuses a
-    challenge, so :func:`settle_s1_review_rows` closes both rows
-    (:func:`seed_s1_student` runs it) before the paper is challengeable.
+    characters and the tick). Persisting opens a ``low_confidence`` row when
+    :func:`lemely.db.review_queue_rules.low_confidence_review_needed` holds, on
+    either of its two disjuncts: ``needs_teacher_review``, or a
+    ``confidence_score`` below ``REVIEW_CONFIDENCE_THRESHOLD`` (0.90). For S1
+    the flag is False on every question and none is a ``blank`` marker, so no
+    exemption applies and only the score disjunct fires: "2" (0.55) and "3"
+    (0.82) each open a row and "1" (0.97) does not. An open marker row makes
+    its question ``pending_teacher`` and refuses a challenge, so
+    :func:`settle_s1_review_rows` closes both rows (:func:`seed_s1_student`
+    runs it) before the paper is challengeable.
     """
     base = self_review_report()
     one, two = base.correction.questions

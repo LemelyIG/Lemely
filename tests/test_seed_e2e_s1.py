@@ -10,8 +10,10 @@ the shared one.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -133,6 +135,44 @@ def _by_id(view: PaperResultView) -> dict[str, ResultQuestion]:
     return {q.question_id: q for q in view.questions}
 
 
+_SEED_TS = Path(__file__).resolve().parents[1] / "web" / "e2e" / "seed.ts"
+_TS_FIELD = re.compile(r"^\s{2}(?P<name>\w+)(?P<optional>\??):")
+_TS_DOC = re.compile(r"^\s*/\*\*(?P<text>.*)\*/\s*$")
+
+
+def _interface_fields(source: str, interface: str) -> list[tuple[str, bool, str]]:
+    """``(name, optional, doc)`` for each field of one ``interface`` in ``seed.ts``.
+
+    ``doc`` is the single-line ``/** ... */`` comment directly above the field,
+    or ``""``. Enough for the two flat interfaces read below; it is not a
+    TypeScript parser.
+    """
+    body = re.search(rf"^export interface {interface}\b[^{{]*\{{\n(.*?)\n\}}$", source, re.M | re.S)
+    assert body is not None, f"interface {interface} not found in {_SEED_TS}"
+    fields: list[tuple[str, bool, str]] = []
+    doc = ""
+    for line in body.group(1).splitlines():
+        doc_match = _TS_DOC.match(line)
+        field_match = _TS_FIELD.match(line)
+        if doc_match:
+            doc = doc_match.group("text")
+        elif field_match:
+            fields.append((field_match.group("name"), bool(field_match.group("optional")), doc))
+            doc = ""
+    return fields
+
+
+def _seed_ts_student_keys(section: str) -> set[str]:
+    """The keys a ``SeedStudent`` carries under ``students.<x>``, read from ``seed.ts``.
+
+    Every required field of ``SeedStudent`` and its base ``SeedAccount``, plus
+    each optional field whose doc says it is "only present on" ``section``.
+    """
+    source = _SEED_TS.read_text(encoding="utf-8")
+    fields = _interface_fields(source, "SeedAccount") + _interface_fields(source, "SeedStudent")
+    return {name for name, optional, doc in fields if not optional or f"`{section}`" in doc}
+
+
 def _open_rows(sm: sessionmaker[Session], attempt: uuid.UUID) -> list[ReviewQueueItem]:
     with sm() as session:
         return list(
@@ -191,15 +231,19 @@ def test_persisting_the_paper_blocks_both_losses_until_the_seed_settles_them(
         assert session.scalars(sa.select(MarkChallenge)).all() == []
 
 
-def test_the_spec_s_challenge_on_question_3_lands_in_the_s1_teacher_s_queue(
-    pg_sessionmaker: sessionmaker[Session],
-) -> None:
-    student, teacher, class_id, attempt, classes = _paper_in_a_class(pg_sessionmaker)
-    settle_s1_review_rows(ReviewService(pg_sessionmaker, classes), teacher, class_id, attempt)
-    service = PaperResultService(pg_sessionmaker)
+def _challenge_question_3(
+    sm: sessionmaker[Session],
+    classes: ClassService,
+    student: uuid.UUID,
+    teacher: uuid.UUID,
+    class_id: uuid.UUID,
+    attempt: uuid.UUID,
+) -> PaperResultView:
+    """Settle the marker rows, then send the spec's challenge on question 3."""
+    settle_s1_review_rows(ReviewService(sm, classes), teacher, class_id, attempt)
+    service = PaperResultService(sm)
     question = _by_id(service.get_result(student, "student", attempt))["3"]
-
-    view = service.send_challenge(
+    return service.send_challenge(
         student,
         attempt,
         question.question_result_id,
@@ -207,28 +251,55 @@ def test_the_spec_s_challenge_on_question_3_lands_in_the_s1_teacher_s_queue(
         compared_with_scheme=True,
     )
 
+
+def test_the_spec_s_challenge_on_question_3_lands_in_the_s1_teacher_s_queue(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student, teacher, class_id, attempt, classes = _paper_in_a_class(pg_sessionmaker)
+    view = _challenge_question_3(pg_sessionmaker, classes, student, teacher, class_id, attempt)
+
     assert _by_id(view)["3"].challenge is not None
     assert _by_id(view)["3"].challenge.state == "open"  # type: ignore[union-attr]
     open_rows = _open_rows(pg_sessionmaker, attempt)
     assert [r.reason for r in open_rows] == [ReviewReason.student_challenge]
     assert open_rows[0].assigned_teacher_id == teacher
 
-    # Tenancy positive: the owning teacher's list_queue contains the challenge.
+    # A second teacher who owns a class of their own, with a student and an open
+    # challenge in it. An empty queue for them could mean "owns no classes";
+    # with a populated one, only the class scoping can keep the S1 challenge out.
+    other_student, other_teacher, other_class_id, other_attempt, other_classes = _paper_in_a_class(
+        pg_sessionmaker
+    )
+    _challenge_question_3(
+        pg_sessionmaker, other_classes, other_student, other_teacher, other_class_id, other_attempt
+    )
+    assert [r.reason for r in _open_rows(pg_sessionmaker, other_attempt)] == [
+        ReviewReason.student_challenge
+    ]
     review_service = ReviewService(pg_sessionmaker, classes)
+
+    # Tenancy positive: each owning teacher's list_queue holds exactly their own
+    # challenge, unfiltered and filtered by their own class.
     teacher_page = review_service.list_queue(teacher, Role.teacher)
     assert [r.attempt_id for r in teacher_page.rows] == [attempt]
     assert teacher_page.total == 1
+    own_filtered = review_service.list_queue(teacher, Role.teacher, class_id=class_id)
+    assert [r.attempt_id for r in own_filtered.rows] == [attempt]
 
-    # Tenancy negative: a second teacher (class they do not own) list_queue
-    # excludes the S1 challenge both unfiltered and when filtered by class_id.
-    other_teacher = _seed_user(pg_sessionmaker, Role.teacher, display_name="Other Teacher")
+    # Tenancy negative: the other teacher sees their own challenge and never the
+    # S1 one, unfiltered and when narrowed to the S1 class (a class they do not
+    # own yields no rows, not an error).
     other_page = review_service.list_queue(other_teacher, Role.teacher)
-    assert other_page.rows == []
-    assert other_page.total == 0
+    assert [r.attempt_id for r in other_page.rows] == [other_attempt]
+    assert other_page.total == 1
+    assert attempt not in {r.attempt_id for r in other_page.rows}
 
     other_filtered = review_service.list_queue(other_teacher, Role.teacher, class_id=class_id)
     assert other_filtered.rows == []
     assert other_filtered.total == 0
+
+    other_own = review_service.list_queue(other_teacher, Role.teacher, class_id=other_class_id)
+    assert [r.attempt_id for r in other_own.rows] == [other_attempt]
 
 
 def test_seed_s1_student_leaves_zero_open_low_confidence_rows_and_matches_contract(
@@ -286,20 +357,13 @@ def test_seed_s1_student_leaves_zero_open_low_confidence_rows_and_matches_contra
     assert open_low_conf == []
     assert _open_rows(pg_sessionmaker, attempt_id) == []
 
-    # 2. students.s1 payload has the exact keys the TS contract reads
-    expected_keys = {
-        "userId",
-        "email",
-        "password",
-        "displayName",
-        "accessToken",
-        "expectedAtRiskReasons",
-        "s1AttemptId",
-    }
+    # 2. students.s1 payload has the exact keys the TS contract reads, taken from
+    # web/e2e/seed.ts rather than restated here.
+    expected_keys = _seed_ts_student_keys("students.s1")
+    assert {"userId", "accessToken", "s1AttemptId"} <= expected_keys
     assert set(payload.keys()) == expected_keys
     assert payload["userId"] == str(student_uid)
     assert payload["expectedAtRiskReasons"] == []
-    assert isinstance(payload["s1AttemptId"], str)
     assert uuid.UUID(payload["s1AttemptId"]) == attempt_id
 
 
