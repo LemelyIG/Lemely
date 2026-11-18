@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from "@tanstack/react-query"
+import { fetchBlobUrl } from "@/lib/api"
+import { answerCropPath, getPaperResult, sendChallenge } from "@/lib/paperResultApi"
+import type { ChallengeInput, PaperResult } from "@/lib/paperResultTypes"
+
+/* L7 query keys: `["attempts", attemptId, "result"]`. */
+export const paperResultKey = (attemptId: string) => ["attempts", attemptId, "result"] as const
+
+export function paperResultQuery(attemptId: string | null | undefined) {
+  return {
+    queryKey: paperResultKey(attemptId ?? ""),
+    queryFn: () => getPaperResult(attemptId ?? ""),
+    enabled: !!attemptId,
+  }
+}
+
+export function usePaperResult(
+  attemptId: string | null | undefined,
+): UseQueryResult<PaperResult, Error> {
+  return useQuery(paperResultQuery(attemptId))
+}
+
+/** Sends one challenge. The response is the fresh result, written straight into the cache. */
+export function useSendChallenge(): UseMutationResult<PaperResult, Error, ChallengeInput> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: sendChallenge,
+    onSuccess: (data) => {
+      queryClient.setQueryData(paperResultKey(data.attemptId), data)
+    },
+  })
+}
+
+export interface FetchedAnswerCrop {
+  key: string
+  url: string
+}
+
+/** A fetched URL is valid only for the answer it was fetched for (the C1 rule of `cropUrlFor`). */
+export function answerCropUrlFor(key: string, fetched: FetchedAnswerCrop | null): string | null {
+  return fetched !== null && fetched.key === key ? fetched.url : null
+}
+
+export interface AnswerCrop {
+  url: string | null
+  onDecodeError: () => void
+}
+
+/**
+ * The answer's crop as an object URL (`<img src>` cannot send the bearer token).
+ * Any failure (404 absent, 422 unrenderable, network, decode) resolves to `null`,
+ * which the row renders as absence, never as a broken image.
+ * Same lifecycle as `useReviewItemCrop` in `useTeacherApi.ts`.
+ */
+export function useAnswerCrop(
+  attemptId: string,
+  questionResultId: string,
+  enabled: boolean,
+): AnswerCrop {
+  const key = `${attemptId}:${questionResultId}`
+  const [fetched, setFetched] = useState<FetchedAnswerCrop | null>(null)
+
+  useEffect(() => {
+    setFetched(null)
+    if (!enabled || !attemptId || !questionResultId) return
+    let cancelled = false
+    let objectUrl: string | null = null
+    fetchBlobUrl(answerCropPath(attemptId, questionResultId))
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url)
+          return
+        }
+        objectUrl = url
+        setFetched({ key, url })
+      })
+      .catch(() => {
+        if (!cancelled) setFetched(null)
+      })
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [attemptId, questionResultId, enabled, key])
+
+  return { url: answerCropUrlFor(key, fetched), onDecodeError: () => setFetched(null) }
+}
