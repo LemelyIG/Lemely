@@ -422,6 +422,7 @@ if TYPE_CHECKING:
     from lemely.core.booking import BookingStateLit
     from lemely.core.difficulty import Band
     from lemely.core.tutor_outcomes import SubjectOutcome
+    from lemely.db.review_repo import ReviewService
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for both the real seed and
@@ -1360,6 +1361,99 @@ def self_review_report() -> AccuracyReport:
             boundary_source="subject_default",
         ),
     )
+
+
+#: At or above ``lemely.db.paper_result_repo.LOW_CONFIDENCE`` (0.70) the marker
+#: was sure: a challenge on question "3" takes the confirm step, a 40-character
+#: reason and the scheme tick. Below ``REVIEW_CONFIDENCE_THRESHOLD`` (0.90), so
+#: persisting it still opens a marker review row (see :func:`settle_s1_review_rows`).
+S1_HIGH_CONFIDENCE_SCORE = 0.82
+
+
+def s1_report() -> AccuracyReport:
+    """A 4/9 paper for ``paper-result-s1.spec.ts`` (lane L7).
+
+    "1" full marks; "2" a low-confidence loss with scheme points (scheme wording,
+    no confirm step); "3" a confident loss without points (confirm step, 40
+    characters and the tick). No question carries ``needs_teacher_review``, but
+    persisting still opens a ``low_confidence`` review row for "2" (0.55) and "3"
+    (0.82), since both sit under ``REVIEW_CONFIDENCE_THRESHOLD``;
+    :func:`settle_s1_review_rows` closes them so the paper is challengeable.
+    """
+    base = self_review_report()
+    one, two = base.correction.questions
+    questions = [
+        one,
+        two.model_copy(update={"needs_teacher_review": False, "review_reason": None}),
+        CorrectedQuestion(
+            question_id="3",
+            awarded_marks=1,
+            maximum_marks=4,
+            confidence=ConfidenceBand.MEDIUM,
+            confidence_score=S1_HIGH_CONFIDENCE_SCORE,
+            needs_teacher_review=False,
+            student_answer="rho = m / V = 54 / 20 = 2.7",
+            expected_answer="2.7 g/cm3",
+            topic="Density and units",
+            marker_source="ai",
+            feedback="Unit missing in the final answer",
+            matched_point_ids=[],
+        ),
+    ]
+    correction = base.correction.model_copy(update={"questions": questions})
+    return AccuracyReport(
+        correction=correction,
+        weaknesses=summarize_weaknesses(correction),
+        grade_prediction=GradePrediction(
+            awarded_marks=4,
+            maximum_marks=9,
+            percentage=44.44,
+            grade="D",
+            confidence=ConfidenceBand.LOW,
+            needs_teacher_review=False,
+            boundary_source="subject_default",
+        ),
+    )
+
+
+def settle_s1_review_rows(
+    review_service: ReviewService,
+    teacher_id: uuid.UUID,
+    class_id: uuid.UUID,
+    attempt_id: uuid.UUID,
+) -> int:
+    """Accept-as-is the marker review rows persisting the S1 paper opened.
+
+    A sub-0.90 mark opens a ``low_confidence`` row, and an open marker row makes
+    its question ``pending_teacher``, which refuses a challenge ("Your teacher is
+    already checking this one."). ``paper-result-s1.spec.ts`` must be able to
+    challenge question "3", and to see "2" without that notice, so the S1
+    teacher resolves both rows without moving a mark. After this the only row
+    that can reach the teacher's queue is the challenge the spec sends itself.
+
+    Returns:
+        How many rows were closed (always 2).
+
+    Raises:
+        RuntimeError: The paper did not open exactly two open ``low_confidence``
+            rows, which means a threshold moved under the fixture.
+    """
+    rows = [
+        row
+        for row in review_service.list_queue(
+            teacher_id, Role.teacher, class_id=class_id, reason="low_confidence"
+        ).rows
+        if row.attempt_id == attempt_id
+    ]
+    if len(rows) != 2:
+        raise RuntimeError(
+            f"Expected exactly 2 open low_confidence review-queue rows for the S1 attempt "
+            f"{attempt_id}, found {len(rows)} -- REVIEW_CONFIDENCE_THRESHOLD or the S1 "
+            "confidence scores may have moved."
+        )
+    for row in rows:
+        review_service.resolve(teacher_id, Role.teacher, row.item_id)
+    return len(rows)
 
 
 def build_quiz_bank_questions(teacher_id: uuid.UUID) -> list[NewBankQuestion]:
@@ -2707,6 +2801,29 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         mark_scheme=self_review_scheme(),
     )
 
+    # Lane L7 (S1 result). Its own teacher and class, so no roster count an
+    # existing spec asserts can move, and the challenge the spec sends lands in a
+    # queue no other spec reads.
+    s1_student = _signup_account("s1", Role.student, run_tag)
+    s1_teacher = _signup_account("s1-teacher", Role.teacher, run_tag)
+    s1_uuid = uuid.UUID(s1_student["userId"])
+    s1_teacher_uuid = uuid.UUID(s1_teacher["userId"])
+    student_profile_service.mark_onboarding_complete(s1_uuid)
+    s1_class_row = class_service.create_class(
+        s1_teacher_uuid, f"L7 S1 Class {run_tag}", subject_code=SUBJECT_CODE
+    )
+    assert s1_class_row.join_code is not None  # noqa: S101 - always generated, see create_class
+    class_service.join_by_code(s1_uuid, s1_class_row.join_code)
+    _log("Persisting the S1 student's three-question paper")
+    s1_attempt_id = attempt_repo.persist_correction(
+        user_id=s1_student["userId"],
+        report=s1_report(),
+        recorded_at=corrected_recorded_at(now).isoformat(),
+        mark_scheme=self_review_scheme(),
+    )
+    _log("Settling the S1 paper's two marker review rows so its losses can be challenged")
+    settle_s1_review_rows(review_service, s1_teacher_uuid, s1_class_row.class_id, s1_attempt_id)
+
     parent_account = _signup_account("parent", Role.parent, run_tag, email_verified=True)
     declining_uuid = uuid.UUID(declining["userId"])
     parent_uuid = uuid.UUID(parent_account["userId"])
@@ -3096,6 +3213,11 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
             **self_review,
             "expectedAtRiskReasons": [],
             "selfReviewAttemptId": str(self_review_attempt_id),
+        },
+        "s1": {
+            **s1_student,
+            "expectedAtRiskReasons": [],
+            "s1AttemptId": str(s1_attempt_id),
         },
         "belowTarget": {
             **below_target,
