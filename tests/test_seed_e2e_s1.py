@@ -32,10 +32,12 @@ from lemely.db.paper_result_repo import (
     challenge_rule,
 )
 from lemely.db.review_repo import ReviewService
+from lemely.db.student_profile_repo import StudentProfileService
 from scripts.seed_e2e import (
     S1_HIGH_CONFIDENCE_SCORE,
     SUBJECT_CODE,
     s1_report,
+    seed_s1_student,
     self_review_scheme,
     settle_s1_review_rows,
 )
@@ -58,8 +60,22 @@ class TestS1Report:
             (1, 3),
             (1, 4),
         ]
-        assert report.correction.awarded_marks == 4
-        assert report.correction.maximum_marks == 9
+        assert (
+            questions["1"].awarded_marks,
+            questions["1"].maximum_marks,
+            questions["1"].confidence_score,
+        ) == (2, 2, 0.97)
+        assert (
+            questions["2"].awarded_marks,
+            questions["2"].maximum_marks,
+            questions["2"].confidence_score,
+        ) == (1, 3, 0.55)
+        assert (
+            questions["3"].awarded_marks,
+            questions["3"].maximum_marks,
+            questions["3"].confidence_score,
+        ) == (1, 4, 0.82)
+        assert (report.correction.awarded_marks, report.correction.maximum_marks) == (4, 9)
         assert report.grade_prediction.awarded_marks == 4
         assert report.grade_prediction.maximum_marks == 9
         assert report.grade_prediction.grade == "D"
@@ -74,8 +90,11 @@ class TestS1Report:
 
     def test_the_two_losses_sit_either_side_of_the_challenge_line(self) -> None:
         by_id = {q.question_id: q for q in s1_report().correction.questions}
+        assert by_id["1"].confidence_score == 0.97
         assert by_id["1"].confidence_score >= REVIEW_CONFIDENCE_THRESHOLD
+        assert by_id["2"].confidence_score == 0.55
         assert by_id["2"].confidence_score < LOW_CONFIDENCE
+        assert by_id["3"].confidence_score == 0.82
         assert by_id["3"].confidence_score == S1_HIGH_CONFIDENCE_SCORE
         assert by_id["3"].confidence_score >= LOW_CONFIDENCE
         assert challenge_rule(by_id["2"].confidence_score).confirm is False
@@ -193,6 +212,95 @@ def test_the_spec_s_challenge_on_question_3_lands_in_the_s1_teacher_s_queue(
     open_rows = _open_rows(pg_sessionmaker, attempt)
     assert [r.reason for r in open_rows] == [ReviewReason.student_challenge]
     assert open_rows[0].assigned_teacher_id == teacher
+
+    # Tenancy positive: the owning teacher's list_queue contains the challenge.
+    review_service = ReviewService(pg_sessionmaker, classes)
+    teacher_page = review_service.list_queue(teacher, Role.teacher)
+    assert [r.attempt_id for r in teacher_page.rows] == [attempt]
+    assert teacher_page.total == 1
+
+    # Tenancy negative: a second teacher (class they do not own) list_queue
+    # excludes the S1 challenge both unfiltered and when filtered by class_id.
+    other_teacher = _seed_user(pg_sessionmaker, Role.teacher, display_name="Other Teacher")
+    other_page = review_service.list_queue(other_teacher, Role.teacher)
+    assert other_page.rows == []
+    assert other_page.total == 0
+
+    other_filtered = review_service.list_queue(other_teacher, Role.teacher, class_id=class_id)
+    assert other_filtered.rows == []
+    assert other_filtered.total == 0
+
+
+def test_seed_s1_student_leaves_zero_open_low_confidence_rows_and_matches_contract(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """The seed wiring test: running ``seed_s1_student`` leaves zero open
+    low_confidence rows on the persisted attempt and returns a ``students.s1``
+    payload matching the TypeScript ``SeedStudent`` contract exactly."""
+    student_uid = _seed_user(pg_sessionmaker, Role.student, display_name="S1 Student")
+    teacher_uid = _seed_user(pg_sessionmaker, Role.teacher, display_name="S1 Teacher")
+    classes = ClassService(pg_sessionmaker)
+    attempts = AttemptRepository(pg_sessionmaker)
+    reviews = ReviewService(pg_sessionmaker, classes)
+    profiles = StudentProfileService(pg_sessionmaker)
+
+    student_account = {
+        "userId": str(student_uid),
+        "email": "s1-tag123@e2e.lemely.local",
+        "password": "Seed-tag123-Aa1!",
+        "displayName": "S1 Student",
+        "accessToken": "tok-s1",
+    }
+    teacher_account = {
+        "userId": str(teacher_uid),
+        "email": "s1-teacher-tag123@e2e.lemely.local",
+        "password": "Seed-tag123-Aa1!",
+        "displayName": "S1 Teacher",
+        "accessToken": "tok-s1-teacher",
+    }
+
+    payload = seed_s1_student(
+        student=student_account,
+        teacher=teacher_account,
+        run_tag="tag123",
+        recorded_at=datetime.now(UTC),
+        class_service=classes,
+        attempt_repo=attempts,
+        review_service=reviews,
+        student_profile_service=profiles,
+    )
+
+    attempt_id = uuid.UUID(payload["s1AttemptId"])
+
+    # 1. Zero open low_confidence rows afterwards
+    with pg_sessionmaker() as session:
+        open_low_conf = list(
+            session.scalars(
+                sa.select(ReviewQueueItem).where(
+                    ReviewQueueItem.attempt_id == attempt_id,
+                    ReviewQueueItem.status == ReviewStatus.open,
+                    ReviewQueueItem.reason == ReviewReason.low_confidence,
+                )
+            )
+        )
+    assert open_low_conf == []
+    assert _open_rows(pg_sessionmaker, attempt_id) == []
+
+    # 2. students.s1 payload has the exact keys the TS contract reads
+    expected_keys = {
+        "userId",
+        "email",
+        "password",
+        "displayName",
+        "accessToken",
+        "expectedAtRiskReasons",
+        "s1AttemptId",
+    }
+    assert set(payload.keys()) == expected_keys
+    assert payload["userId"] == str(student_uid)
+    assert payload["expectedAtRiskReasons"] == []
+    assert isinstance(payload["s1AttemptId"], str)
+    assert uuid.UUID(payload["s1AttemptId"]) == attempt_id
 
 
 def test_settling_refuses_a_paper_that_no_longer_opens_two_rows(

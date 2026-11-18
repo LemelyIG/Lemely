@@ -422,7 +422,9 @@ if TYPE_CHECKING:
     from lemely.core.booking import BookingStateLit
     from lemely.core.difficulty import Band
     from lemely.core.tutor_outcomes import SubjectOutcome
+    from lemely.db.class_repo import ClassService
     from lemely.db.review_repo import ReviewService
+    from lemely.db.student_profile_repo import StudentProfileService
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for both the real seed and
@@ -1375,10 +1377,13 @@ def s1_report() -> AccuracyReport:
 
     "1" full marks; "2" a low-confidence loss with scheme points (scheme wording,
     no confirm step); "3" a confident loss without points (confirm step, 40
-    characters and the tick). No question carries ``needs_teacher_review``, but
-    persisting still opens a ``low_confidence`` review row for "2" (0.55) and "3"
-    (0.82), since both sit under ``REVIEW_CONFIDENCE_THRESHOLD``;
-    :func:`settle_s1_review_rows` closes them so the paper is challengeable.
+    characters and the tick). No question sets ``needs_teacher_review``, yet
+    that flag is not what opens a review row: persisting opens a
+    ``low_confidence`` row for every question under ``REVIEW_CONFIDENCE_THRESHOLD``
+    (0.90), so "2" (0.55) and "3" (0.82) each open one and only "1" (0.97) does
+    not. An open marker row makes its question ``pending_teacher`` and refuses a
+    challenge, so :func:`settle_s1_review_rows` closes both rows
+    (:func:`seed_s1_student` runs it) before the paper is challengeable.
     """
     base = self_review_report()
     one, two = base.correction.questions
@@ -1454,6 +1459,52 @@ def settle_s1_review_rows(
     for row in rows:
         review_service.resolve(teacher_id, Role.teacher, row.item_id)
     return len(rows)
+
+
+def seed_s1_student(
+    *,
+    student: dict[str, Any],
+    teacher: dict[str, Any],
+    run_tag: str,
+    recorded_at: datetime,
+    class_service: ClassService,
+    attempt_repo: AttemptRepository,
+    review_service: ReviewService,
+    student_profile_service: StudentProfileService,
+) -> dict[str, Any]:
+    """Seed lane L7's S1 result student and return its ``students.s1`` payload.
+
+    The student joins a class of its own teacher's, persists :func:`s1_report`,
+    and the teacher settles the two marker rows (:func:`settle_s1_review_rows`)
+    so both losses can be challenged. ``student`` and ``teacher`` are the
+    already-signed-up account dicts :func:`_signup_account` returns.
+
+    Returns:
+        The account dict plus ``expectedAtRiskReasons`` and ``s1AttemptId``,
+        which is exactly what ``web/e2e/seed.ts``'s ``SeedStudent`` reads.
+    """
+    student_uuid = uuid.UUID(student["userId"])
+    teacher_uuid = uuid.UUID(teacher["userId"])
+    student_profile_service.mark_onboarding_complete(student_uuid)
+    class_row = class_service.create_class(
+        teacher_uuid, f"L7 S1 Class {run_tag}", subject_code=SUBJECT_CODE
+    )
+    assert class_row.join_code is not None  # noqa: S101 - always generated, see create_class
+    class_service.join_by_code(student_uuid, class_row.join_code)
+    _log("Persisting the S1 student's three-question paper")
+    attempt_id = attempt_repo.persist_correction(
+        user_id=student["userId"],
+        report=s1_report(),
+        recorded_at=recorded_at.isoformat(),
+        mark_scheme=self_review_scheme(),
+    )
+    _log("Settling the S1 paper's two marker review rows so its losses can be challenged")
+    settle_s1_review_rows(review_service, teacher_uuid, class_row.class_id, attempt_id)
+    return {
+        **student,
+        "expectedAtRiskReasons": [],
+        "s1AttemptId": str(attempt_id),
+    }
 
 
 def build_quiz_bank_questions(teacher_id: uuid.UUID) -> list[NewBankQuestion]:
@@ -2806,23 +2857,16 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # queue no other spec reads.
     s1_student = _signup_account("s1", Role.student, run_tag)
     s1_teacher = _signup_account("s1-teacher", Role.teacher, run_tag)
-    s1_uuid = uuid.UUID(s1_student["userId"])
-    s1_teacher_uuid = uuid.UUID(s1_teacher["userId"])
-    student_profile_service.mark_onboarding_complete(s1_uuid)
-    s1_class_row = class_service.create_class(
-        s1_teacher_uuid, f"L7 S1 Class {run_tag}", subject_code=SUBJECT_CODE
+    s1_payload = seed_s1_student(
+        student=s1_student,
+        teacher=s1_teacher,
+        run_tag=run_tag,
+        recorded_at=corrected_recorded_at(now),
+        class_service=class_service,
+        attempt_repo=attempt_repo,
+        review_service=review_service,
+        student_profile_service=student_profile_service,
     )
-    assert s1_class_row.join_code is not None  # noqa: S101 - always generated, see create_class
-    class_service.join_by_code(s1_uuid, s1_class_row.join_code)
-    _log("Persisting the S1 student's three-question paper")
-    s1_attempt_id = attempt_repo.persist_correction(
-        user_id=s1_student["userId"],
-        report=s1_report(),
-        recorded_at=corrected_recorded_at(now).isoformat(),
-        mark_scheme=self_review_scheme(),
-    )
-    _log("Settling the S1 paper's two marker review rows so its losses can be challenged")
-    settle_s1_review_rows(review_service, s1_teacher_uuid, s1_class_row.class_id, s1_attempt_id)
 
     parent_account = _signup_account("parent", Role.parent, run_tag, email_verified=True)
     declining_uuid = uuid.UUID(declining["userId"])
@@ -3214,11 +3258,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
             "expectedAtRiskReasons": [],
             "selfReviewAttemptId": str(self_review_attempt_id),
         },
-        "s1": {
-            **s1_student,
-            "expectedAtRiskReasons": [],
-            "s1AttemptId": str(s1_attempt_id),
-        },
+        "s1": s1_payload,
         "belowTarget": {
             **below_target,
             "expectedAtRiskReasons": [AtRiskReason.BELOW_TARGET.value],
