@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
+import type { NotificationPreferences, WeeklySummaryUpdate } from "@/lib/notificationPrefs"
 import type { ChildWeaknesses } from "@/lib/parentTypes"
 import { watchConsole } from "./console-errors"
 import { injectSession, readSeed } from "./seed"
@@ -6,7 +7,7 @@ import { injectSession, readSeed } from "./seed"
 /*
  * L11 · parent subject, topics and Emails happy paths. The seeded child has
  * no weak areas, so the Topics list is served from a fixture through
- * page.route; the subject and Emails screens run against the real stack.
+ * page.route; the Emails test reads real preferences but mocks their updates.
  */
 
 async function asParent(page: Page) {
@@ -74,6 +75,29 @@ test("topics lists ranked rows, filters by subject and opens the topic sheet", a
 test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => {
   const errors = watchConsole(page)
   const seed = await asParent(page)
+  let preferences: NotificationPreferences | undefined
+  await page.route("**/api/me/notification-preferences", async (route) => {
+    if (route.request().method() === "GET") {
+      if (!preferences) {
+        const response = await route.fetch()
+        if (!response.ok()) return route.fulfill({ response })
+        preferences = (await response.json()) as NotificationPreferences
+      }
+      return route.fulfill({ json: preferences })
+    }
+    if (route.request().method() !== "PUT" || !preferences?.weeklySummaries) return route.abort()
+    const body = route.request().postDataJSON() as { weeklySummaries: WeeklySummaryUpdate[] }
+    preferences = {
+      ...preferences,
+      weeklySummaries: preferences.weeklySummaries.map((summary) => {
+        const update = body.weeklySummaries.find(
+          (item) => item.childId === summary.childId && item.subjectCode === summary.subjectCode,
+        )
+        return update ? { ...summary, enabled: update.enabled } : summary
+      }),
+    }
+    return route.fulfill({ json: preferences })
+  })
   await page.goto("/parent/emails")
   // The h1 draws while the preferences load, so gate on a heading only the loaded state renders.
   await expect(
@@ -85,32 +109,15 @@ test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => 
   const flipped = before === "true" ? "false" : "true"
   const isPut = (r: { url(): string; method(): string }) =>
     r.url().endsWith("/api/me/notification-preferences") && r.method() === "PUT"
-  // aria-busy holds for the whole save. A press while it is set is ignored, not sent, so every
-  // step that presses again, and every read of the settled value, waits for it to clear first.
-  const settled = () => expect(firstWeekly).not.toHaveAttribute("aria-busy", "true")
-
-  try {
-    const put = page.waitForRequest(isPut)
-    const saved = page.waitForResponse((r) => isPut(r.request()))
-    await firstWeekly.click()
-    const body = (await put).postDataJSON() as { weeklySummaries: unknown[] }
-    expect(Object.keys(body)).toEqual(["weeklySummaries"])
-    expect(body.weeklySummaries).toHaveLength(1)
-    expect((await saved).ok()).toBe(true)
-    await settled()
-    await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
-  } finally {
-    // Restore the seeded value so later specs see the account as they found it, even when an
-    // assertion above failed. Press only when the switch is off its seeded value: after a failed
-    // save it has already reverted, and a blind press would flip it.
-    await settled()
-    if ((await firstWeekly.getAttribute("aria-checked")) !== before) {
-      const restored = page.waitForResponse((r) => isPut(r.request()))
-      await firstWeekly.click()
-      expect((await restored).ok()).toBe(true)
-      await settled()
-    }
-    await expect(firstWeekly).toHaveAttribute("aria-checked", before)
-  }
+  const put = page.waitForRequest(isPut)
+  const saved = page.waitForResponse((r) => isPut(r.request()))
+  await firstWeekly.click()
+  const body = (await put).postDataJSON() as { weeklySummaries: WeeklySummaryUpdate[] }
+  expect(Object.keys(body)).toEqual(["weeklySummaries"])
+  expect(body.weeklySummaries).toHaveLength(1)
+  expect(body.weeklySummaries[0].enabled).toBe(flipped === "true")
+  expect((await saved).ok()).toBe(true)
+  await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
+  await expect(firstWeekly).not.toHaveAttribute("aria-busy", "true")
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
