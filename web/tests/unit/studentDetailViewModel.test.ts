@@ -73,6 +73,18 @@ describe("trendFor", () => {
   it("has no line when the subject has no boundary", () => {
     expect(trendFor(base(), "0625").gradeLine).toBeNull()
   })
+  it("orders points by instant, not by string, across time-zone offsets", () => {
+    const t = trendFor(
+      base({
+        trend: [
+          { recordedAt: "2025-05-20T00:00:00Z", percentage: 70, subjectCode: "0580" },
+          { recordedAt: "2025-05-20T01:00:00+02:00", percentage: 55, subjectCode: "0580" },
+        ],
+      }),
+      "0580",
+    )
+    expect(t.points.map((p) => p.pct)).toEqual([55, 70])
+  })
 })
 
 describe("riskModel", () => {
@@ -94,6 +106,10 @@ describe("weakTopics", () => {
       { topic: "Vectors", lost: "−4", evidence: "60% accuracy · 1 question" },
     ])
   })
+  it("writes no lost marks as 0, never −0", () => {
+    const none = base({ weaknesses: [{ topic: "Vectors", lostMarks: 0, maximumMarks: 10, accuracy: 1, questionIds: ["11"] }] })
+    expect(weakTopics(none, 3)[0].lost).toBe("0")
+  })
 })
 
 describe("paperRows and engagement", () => {
@@ -109,6 +125,13 @@ describe("paperRows and engagement", () => {
       { value: "2 days ago", label: "last active" },
     ])
     expect(engagement(base({ engagement: { totalPapers: 0, lastActiveAt: null, daysSinceLastSubmission: null } }), "Never")[0].value).toBe("—")
+  })
+  it("singularises one day and one paper", () => {
+    const one = engagement(base({ engagement: { totalPapers: 1, lastActiveAt: "x", daysSinceLastSubmission: 1 } }), "1 day ago")
+    expect(one.slice(0, 2)).toEqual([
+      { value: "1", label: "day since practice" },
+      { value: "1", label: "paper marked" },
+    ])
   })
 })
 

@@ -153,9 +153,11 @@ export interface StudentRowModel {
   marks: number
   outOf: number
   grade: string
-  delta: { text: string; tone: "up" | "down" } | null
+  delta: { text: string; tone: "up" | "down" | "neutral" } | null
   unshared: boolean
 }
+const deltaOf = (pct: number): NonNullable<StudentRowModel["delta"]> =>
+  pct === 0 ? { text: "0%", tone: "neutral" } : pct > 0 ? { text: `+${pct}%`, tone: "up" } : { text: `−${Math.abs(pct)}%`, tone: "down" }
 const toRow = (s: ExamStudent): StudentRowModel => ({
   studentId: s.studentId,
   attemptId: s.attemptId,
@@ -164,12 +166,7 @@ const toRow = (s: ExamStudent): StudentRowModel => ({
   marks: s.awardedMarks,
   outOf: s.maximumMarks,
   grade: s.grade,
-  delta:
-    s.deltaPercent === null || s.unshared
-      ? null
-      : s.deltaPercent >= 0
-        ? { text: `+${s.deltaPercent}%`, tone: "up" }
-        : { text: `−${Math.abs(s.deltaPercent)}%`, tone: "down" },
+  delta: s.deltaPercent === null || s.unshared ? null : deltaOf(s.deltaPercent),
   unshared: s.unshared,
 })
 export function studentRows(exam: ClassExam): StudentRowModel[] {

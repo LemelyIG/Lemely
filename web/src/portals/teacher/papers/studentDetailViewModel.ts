@@ -55,10 +55,16 @@ export interface TrendModel {
   gradeLine: { pct: number; label: string } | null
   ariaLabel: string
 }
+/** Milliseconds since epoch; an unparseable timestamp sorts first instead of poisoning the sort with NaN. */
+const instant = (iso: string): number => {
+  const t = Date.parse(iso)
+  return Number.isNaN(t) ? 0 : t
+}
+
 export function trendFor(s: StudentDetail, subjectCode: string): TrendModel {
   const points = [...s.trend]
     .filter((p) => (p.subjectCode ?? subjectCode) === subjectCode)
-    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
+    .sort((a, b) => instant(a.recordedAt) - instant(b.recordedAt))
     .map((p) => ({ x: p.recordedAt, pct: Math.round(p.percentage) }))
   const sub = s.subjects.find((x) => x.subjectCode === subjectCode)
   const line =
@@ -94,7 +100,7 @@ export function weakTopics(s: StudentDetail, n: number): WeakTopicModel[] {
     .slice(0, n)
     .map((w) => ({
       topic: w.topic,
-      lost: `−${w.lostMarks}`,
+      lost: w.lostMarks > 0 ? `−${w.lostMarks}` : "0",
       evidence: `${Math.round(w.accuracy * 100)}% accuracy · ${w.questionIds.length} question${w.questionIds.length === 1 ? "" : "s"}`,
     }))
 }
@@ -126,9 +132,11 @@ export function paperRows(s: StudentDetail, recorded: (iso: string) => string): 
 }
 
 export function engagement(s: StudentDetail, lastActive: string): { value: string; label: string }[] {
+  const days = s.engagement.daysSinceLastSubmission
+  const papers = s.engagement.totalPapers
   return [
-    { value: s.engagement.daysSinceLastSubmission == null ? "—" : String(s.engagement.daysSinceLastSubmission), label: "days since practice" },
-    { value: String(s.engagement.totalPapers), label: "papers marked" },
+    { value: days == null ? "—" : String(days), label: days === 1 ? "day since practice" : "days since practice" },
+    { value: String(papers), label: papers === 1 ? "paper marked" : "papers marked" },
     { value: lastActive, label: "last active" },
   ]
 }

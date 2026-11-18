@@ -156,6 +156,10 @@ describe("student rows", () => {
     expect(rows[1].delta).toEqual({ text: "+4%", tone: "up" })
     expect(rows[2]).toMatchObject({ unshared: true, delta: null })
   })
+  it("shows no change as a neutral 0% with no sign", () => {
+    const flat = exam({ students: [{ ...exam().students[0], deltaPercent: 0 }] })
+    expect(studentRows(flat)[0].delta).toEqual({ text: "0%", tone: "neutral" })
+  })
   it("lowestStudents never includes unshared papers", () => {
     expect(lowestStudents(exam(), 5).map((r) => r.name)).toEqual(["Omar Saleh", "Layla Hassan"])
   })
