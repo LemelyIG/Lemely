@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
+import type { ChildWeaknesses } from "@/lib/parentTypes"
 import { watchConsole } from "./console-errors"
 import { injectSession, readSeed } from "./seed"
 
@@ -19,11 +20,12 @@ test("subject shows the summary line, marks per paper and papers", async ({ page
   const seed = await asParent(page)
   const child = seed.students.declining
   await page.goto(`/parent/children/${child.userId}/subjects/0625`)
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 })
+  // The h1 draws while the subject is still loading, so gate on a heading only the ready state renders.
+  await expect(page.getByRole("heading", { name: "Papers they’ve done" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   await expect(page.getByText("Predicted")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Marks per paper" })).toBeVisible()
   await expect(page.getByRole("group", { name: /^Paper \d:/ })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Papers they’ve done" })).toBeVisible()
   await expect(page.getByRole("switch")).toHaveCount(0) // no settings on the dashboard
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
@@ -46,7 +48,7 @@ test("topics lists ranked rows, filters by subject and opens the topic sheet", a
           { subjectCode: "0625", subjectName: "Physics", topic: "Waves", lostMarks: 6, basisPapers: 3, trend: "same", papers: [],
             doing: { ...doing, practisedThisWeek: 0, practiceMaximum: 0, practiceAwarded: 0, inPlanThisWeek: true } },
         ],
-      },
+      } satisfies ChildWeaknesses,
     }),
   )
   await page.setViewportSize({ width: 390, height: 844 })
@@ -73,29 +75,42 @@ test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => 
   const errors = watchConsole(page)
   const seed = await asParent(page)
   await page.goto("/parent/emails")
-  await expect(page.getByRole("heading", { level: 1, name: "Emails" })).toBeVisible({ timeout: 15_000 })
+  // The h1 draws while the preferences load, so gate on a heading only the loaded state renders.
   await expect(
     page.getByRole("heading", { name: `Weekly summary · ${seed.students.declining.displayName}` }),
-  ).toBeVisible()
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("heading", { level: 1, name: "Emails" })).toBeVisible()
   const firstWeekly = page.getByRole("switch").first()
-  const before = await firstWeekly.getAttribute("aria-checked")
+  const before = (await firstWeekly.getAttribute("aria-checked")) ?? "false"
   const flipped = before === "true" ? "false" : "true"
   const isPut = (r: { url(): string; method(): string }) =>
     r.url().endsWith("/api/me/notification-preferences") && r.method() === "PUT"
+  // aria-busy holds for the whole save. A press while it is set is ignored, not sent, so every
+  // step that presses again, and every read of the settled value, waits for it to clear first.
+  const settled = () => expect(firstWeekly).not.toHaveAttribute("aria-busy", "true")
 
-  const put = page.waitForRequest(isPut)
-  const saved = page.waitForResponse((r) => isPut(r.request()))
-  await firstWeekly.click()
-  const body = (await put).postDataJSON() as { weeklySummaries: unknown[] }
-  expect(Object.keys(body)).toEqual(["weeklySummaries"])
-  expect(body.weeklySummaries).toHaveLength(1)
-  expect((await saved).ok()).toBe(true)
-  await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
-
-  // Restore the seeded value so later specs see the account as they found it.
-  const restored = page.waitForResponse((r) => isPut(r.request()))
-  await firstWeekly.click()
-  expect((await restored).ok()).toBe(true)
-  await expect(firstWeekly).toHaveAttribute("aria-checked", before ?? "false")
+  try {
+    const put = page.waitForRequest(isPut)
+    const saved = page.waitForResponse((r) => isPut(r.request()))
+    await firstWeekly.click()
+    const body = (await put).postDataJSON() as { weeklySummaries: unknown[] }
+    expect(Object.keys(body)).toEqual(["weeklySummaries"])
+    expect(body.weeklySummaries).toHaveLength(1)
+    expect((await saved).ok()).toBe(true)
+    await settled()
+    await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
+  } finally {
+    // Restore the seeded value so later specs see the account as they found it, even when an
+    // assertion above failed. Press only when the switch is off its seeded value: after a failed
+    // save it has already reverted, and a blind press would flip it.
+    await settled()
+    if ((await firstWeekly.getAttribute("aria-checked")) !== before) {
+      const restored = page.waitForResponse((r) => isPut(r.request()))
+      await firstWeekly.click()
+      expect((await restored).ok()).toBe(true)
+      await settled()
+    }
+    await expect(firstWeekly).toHaveAttribute("aria-checked", before)
+  }
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
