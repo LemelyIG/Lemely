@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   useMutation,
   useQuery,
@@ -57,7 +57,7 @@ export interface AnswerCrop {
  * The answer's crop as an object URL (`<img src>` cannot send the bearer token).
  * Any failure (404 absent, 422 unrenderable, network, decode) resolves to `null`,
  * which the row renders as absence, never as a broken image.
- * Same lifecycle as `useReviewItemCrop` in `useTeacherApi.ts`.
+ * A decode error releases only the object URL owned by that image.
  */
 export function useAnswerCrop(
   attemptId: string,
@@ -66,29 +66,44 @@ export function useAnswerCrop(
 ): AnswerCrop {
   const key = `${attemptId}:${questionResultId}`
   const [fetched, setFetched] = useState<FetchedAnswerCrop | null>(null)
+  const ownedCrop = useRef<FetchedAnswerCrop | null>(null)
 
   useEffect(() => {
     setFetched(null)
     if (!enabled || !attemptId || !questionResultId) return
     let cancelled = false
-    let objectUrl: string | null = null
+    let crop: FetchedAnswerCrop | null = null
     fetchBlobUrl(answerCropPath(attemptId, questionResultId))
       .then((url) => {
         if (cancelled) {
           URL.revokeObjectURL(url)
           return
         }
-        objectUrl = url
-        setFetched({ key, url })
+        crop = { key, url }
+        ownedCrop.current = crop
+        setFetched(crop)
       })
       .catch(() => {
         if (!cancelled) setFetched(null)
       })
     return () => {
       cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      if (crop && ownedCrop.current === crop) {
+        URL.revokeObjectURL(crop.url)
+        ownedCrop.current = null
+      }
     }
   }, [attemptId, questionResultId, enabled, key])
 
-  return { url: answerCropUrlFor(key, fetched), onDecodeError: () => setFetched(null) }
+  const currentCrop = fetched?.key === key ? fetched : null
+  return {
+    url: answerCropUrlFor(key, fetched),
+    onDecodeError: () => {
+      if (currentCrop && ownedCrop.current === currentCrop) {
+        URL.revokeObjectURL(currentCrop.url)
+        ownedCrop.current = null
+        setFetched((current) => current === currentCrop ? null : current)
+      }
+    },
+  }
 }
