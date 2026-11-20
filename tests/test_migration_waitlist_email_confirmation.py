@@ -68,7 +68,6 @@ def test_revision_chains_from_0053_and_is_the_head() -> None:
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION
     assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
-    assert head_revision() == REVISION
 
 
 def test_columns_are_nullable_and_the_schema_matches_the_orm(
@@ -124,5 +123,5 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == REVISION
+        assert current_revision(session) == head_revision()
         assert set(_columns(session)) >= COLUMNS

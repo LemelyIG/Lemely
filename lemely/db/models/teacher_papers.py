@@ -60,6 +60,7 @@ class TeacherPaper(TimestampMixin, Base):
     run_started_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
+    page_crops: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When a teacher deleted this row; NULL means live (design 2026-09-22 §3, R I4).
 

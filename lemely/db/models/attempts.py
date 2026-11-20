@@ -84,6 +84,10 @@ class Upload(TimestampMixin, Base):
         server_default=sa.text("'pending'::uploadstatus"),
     )
     idempotency_key: Mapped[str | None] = mapped_column(sa.String(128), nullable=True)
+    metadata_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    """Detected exam metadata, reused by marking."""
+    page_crops: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    """Saved page corners and rotation."""
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When the student deleted this row; NULL means live (design 2026-09-22 §3).
 

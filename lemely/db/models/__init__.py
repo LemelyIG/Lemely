@@ -59,6 +59,7 @@ from lemely.db.models.flashcards import (
 )
 from lemely.db.models.flashcards import ReviewGrade as FlashcardReviewGrade
 from lemely.db.models.invites import Invite
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import (
     Announcement,
     AnnouncementRead,
@@ -110,6 +111,7 @@ def import_all_models() -> None:
         engagement,
         flashcards,
         invites,
+        marking,
         ops,
         orgs,
         otp_challenges,
@@ -172,6 +174,7 @@ __all__ = [
     "InviteRole",
     "MarkScheme",
     "MarkerSource",
+    "MarkingProgress",
     "MembershipRole",
     "Notification",
     "NotificationPreference",
