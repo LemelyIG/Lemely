@@ -5,7 +5,18 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /** The class first-run card (frames Z_class, M_empty): the one Binny on the screen, three steps, one action. */
-export function ClassFirstRun({ className, compact, onMark }: { className: string; compact?: boolean; onMark: () => void }) {
+export function ClassFirstRun({
+  className,
+  compact,
+  onMark,
+  headingId = "class-first-run",
+}: {
+  className: string
+  compact?: boolean
+  onMark: () => void
+  /** Give each copy its own id when both the compact and full card are in the DOM (one is hidden by CSS). */
+  headingId?: string
+}) {
   const steps = compact
     ? [
         { icon: FileArrowUp, title: "Upload the class set", body: "One PDF, or one per student." },
@@ -19,7 +30,7 @@ export function ClassFirstRun({ className, compact, onMark }: { className: strin
       ]
   return (
     <section
-      aria-labelledby="class-first-run"
+      aria-labelledby={headingId}
       className={cn(
         "grid max-w-[820px] rounded-[28px] bg-surface-container-lowest shadow-[inset_0_0_0_1px_var(--color-outline-variant)]",
         compact ? "gap-4 p-5" : "gap-[22px] p-7",
@@ -28,7 +39,7 @@ export function ClassFirstRun({ className, compact, onMark }: { className: strin
       <div className="flex items-center gap-4">
         <Binny mood="open" size={compact ? 48 : 56} motion="none" headCrop aria-hidden />
         <div className="min-w-0">
-          <h2 id="class-first-run" className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance text-primary">
+          <h2 id={headingId}className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance text-primary">
             Mark {className}’s first paper
           </h2>
           {compact ? null : (
