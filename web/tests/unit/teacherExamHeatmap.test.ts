@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router-dom"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ClassExam, ExamAnswer, ExamQuestionAnswers } from "@/lib/classExamTypes"
 import { ExamHeatmap } from "@/portals/teacher/papers/ExamHeatmap"
 import { QuestionAnswers } from "@/portals/teacher/papers/QuestionAnswers"
@@ -310,6 +310,69 @@ describe("Heatmap", () => {
       expect(focus).toHaveBeenCalledTimes(5)
       expect(preventDefault).toHaveBeenCalledTimes(5)
     } finally { vi.unstubAllGlobals() }
+  })
+  describe("keyboard grid", () => {
+    afterEach(() => { vi.unstubAllGlobals() })
+    const buttonAt = (tree: unknown, key: string) => {
+      const found = walk(tree).find((el) => el.props["data-grid-cell"] === key)
+      if (!found) throw new Error(`no grid cell ${key}`)
+      return found
+    }
+    /** Press an arrow on one cell; returns the cell key it moved focus to, or null when it stayed put. */
+    const arrow = (tree: unknown, from: string, key: string): string | null => {
+      const focus = vi.fn()
+      const querySelector = vi.fn(() => ({ focus }))
+      vi.stubGlobal("getComputedStyle", () => ({ direction: "ltr" }))
+      const preventDefault = vi.fn()
+      ;(buttonAt(tree, from).props.onKeyDown as (event: unknown) => void)({ key, currentTarget: { closest: () => ({ querySelector }) }, preventDefault })
+      expect(preventDefault).toHaveBeenCalledOnce()
+      if (!querySelector.mock.calls.length) {
+        expect(focus).not.toHaveBeenCalled()
+        return null
+      }
+      expect(focus).toHaveBeenCalledOnce()
+      return String((querySelector.mock.calls[0] as unknown[])[0]).match(/"(.*)"/)?.[1] ?? null
+    }
+
+    it("skips a no-answer cell and stops before an unshared row going down and up", () => {
+      const tree = Heatmap(props() as never)
+      // Student 3 (row 2) has no Q3 result: ArrowDown from row 1 jumps to row 3, ArrowUp comes back over it.
+      expect(arrow(tree, "1:2", "ArrowDown")).toBe("3:2")
+      expect(arrow(tree, "3:2", "ArrowUp")).toBe("1:2")
+      // Student 6 (row 5) is unshared: nothing below row 4 is reachable, in any column.
+      for (const col of [0, 1, 2]) expect(arrow(tree, `4:${col}`, "ArrowDown")).toBeNull()
+      // ...while the same step into a shared row still lands.
+      expect(arrow(tree, "3:0", "ArrowDown")).toBe("4:0")
+    })
+    it("skips a no-answer cell along a row and stops at the last answer", () => {
+      const gap = exam({ heatmap: [1, 2, 3, 4, 5, 6].map((i) => ({ studentId: `s${i}`, attemptId: `a${i}`, cells: [cell("1", 4), ...(i === 1 ? [] : [cell("2", 3)]), cell("3", 2)] })) })
+      const tree = Heatmap(props({ exam: gap }) as never)
+      expect(arrow(tree, "0:0", "ArrowRight")).toBe("0:2")
+      expect(arrow(tree, "0:2", "ArrowLeft")).toBe("0:0")
+      expect(arrow(tree, "0:2", "ArrowRight")).toBeNull()
+      expect(arrow(tree, "0:0", "ArrowLeft")).toBeNull()
+      expect(arrow(tree, "1:0", "ArrowRight")).toBe("1:1")
+    })
+    it("never moves focus onto a disabled or unshared cell", () => {
+      const tree = Heatmap(props() as never)
+      const disabled = new Set(walk(tree).filter((el) => el.props.disabled === true).map((el) => String(el.props["data-grid-cell"])))
+      expect(disabled).toEqual(new Set(["2:2", "5:0", "5:1", "5:2"]))
+      for (const from of walk(tree).map((el) => String(el.props["data-grid-cell"])).filter((k) => k !== "undefined" && !disabled.has(k)))
+        for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) expect(disabled.has(String(arrow(tree, from, key)))).toBe(false)
+    })
+    it("roves the tab stop: focusing a cell makes it the only tabIndex 0", () => {
+      const tree = Heatmap(props() as never)
+      const buttons: Record<string, unknown>[] = [{ tabIndex: 0 }, { tabIndex: -1 }, { tabIndex: -1 }]
+      const table = { querySelectorAll: vi.fn(() => buttons) }
+      for (const b of buttons) b.closest = () => table
+      const focusOn = (grid: string, target: Record<string, unknown>) => (buttonAt(tree, grid).props.onFocus as (event: unknown) => void)({ currentTarget: target })
+      focusOn("1:1", buttons[2])
+      expect(table.querySelectorAll).toHaveBeenCalledWith("[data-grid-cell]")
+      expect(buttons.map((b) => b.tabIndex)).toEqual([-1, -1, 0])
+      // A column header joins the same roving set.
+      focusOn("-1:0", buttons[0])
+      expect(buttons.map((b) => b.tabIndex)).toEqual([0, -1, -1])
+    })
   })
   it("labels every cell with the student, the question and the exact mark", () => {
     const html = render()
