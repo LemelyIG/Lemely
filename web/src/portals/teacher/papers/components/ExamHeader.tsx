@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { CaretLeft, DownloadSimple } from "@phosphor-icons/react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { PageHeading } from "@/components/ui/page-heading"
@@ -14,20 +14,23 @@ const SEG_ITEM =
 
 /**
  * The exam screen's header (mock HDX): the way back to the class, the paper's name, a mono line of
- * code, session and counts, the Summary and Heatmap switch, and Download marks. On the phone the app
- * bar carries the way back and the switch gives way to a Questions and Students tab, so both hide
- * here and Download marks becomes a labelled icon.
+ * code, session and counts, the Summary and Heatmap switch, and Download marks. The way back is a link
+ * at md and up; below md it is the app bar's back (the trail resolves `classes/:id/papers/:key`, so it
+ * leads to the class's papers) and the link hides here. The switch gives way to a Questions and Students
+ * tab on the phone, so it hides there too, and Download marks becomes a labelled icon.
+ *
+ * The Summary and Heatmap switch draws only when `viewSwitch` is given. Nothing renders a heatmap yet,
+ * so ExamScreen does not pass it; Task 11 passes it once the `view` param drives a second view.
  */
 export function ExamHeader({
   exam,
-  view,
-  onView,
+  viewSwitch,
 }: {
   exam: ClassExam
-  view: "summary" | "heatmap"
-  onView: (v: "summary" | "heatmap") => void
+  viewSwitch?: { view: "summary" | "heatmap"; onView: (v: "summary" | "heatmap") => void }
 }) {
   const { toast } = useToast()
+  const heatmapHintId = useId()
   const [busy, setBusy] = useState(false)
   const download = async () => {
     setBusy(true)
@@ -59,25 +62,34 @@ export function ExamHeader({
         </PageHeading>
         <div className="mt-1 font-mono text-[12px] font-semibold text-on-surface-variant md:text-[12.5px]">{sub}</div>
       </div>
-      <ToggleGroup
-        type="single"
-        value={view}
-        onValueChange={(v) => v && onView(v as "summary" | "heatmap")}
-        aria-label="Exam view"
-        className="inline-flex rounded-xl bg-surface-container p-[3px] max-md:hidden"
-      >
-        <ToggleGroupItem value="summary" className={SEG_ITEM}>
-          Summary
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="heatmap"
-          className={SEG_ITEM}
-          disabled={!exam.heatmapReady}
-          title={exam.heatmapReady ? undefined : `Shows once ${exam.heatmapMinPapers} papers are marked`}
-        >
-          Heatmap
-        </ToggleGroupItem>
-      </ToggleGroup>
+      {viewSwitch ? (
+        <div className="grid justify-items-end gap-1 max-md:hidden">
+          <ToggleGroup
+            type="single"
+            value={viewSwitch.view}
+            onValueChange={(v) => v && viewSwitch.onView(v as "summary" | "heatmap")}
+            aria-label="Exam view"
+            className="inline-flex rounded-xl bg-surface-container p-[3px]"
+          >
+            <ToggleGroupItem value="summary" className={SEG_ITEM}>
+              Summary
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="heatmap"
+              className={SEG_ITEM}
+              disabled={!exam.heatmapReady}
+              aria-describedby={exam.heatmapReady ? undefined : heatmapHintId}
+            >
+              Heatmap
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {exam.heatmapReady ? null : (
+            <p id={heatmapHintId} className="text-[12px] font-semibold text-on-surface-variant">
+              {`Heatmap shows once ${exam.heatmapMinPapers} papers are marked`}
+            </p>
+          )}
+        </div>
+      ) : null}
       <Button
         variant="secondary"
         className="border-0 bg-primary-container text-on-primary-container max-md:hidden"

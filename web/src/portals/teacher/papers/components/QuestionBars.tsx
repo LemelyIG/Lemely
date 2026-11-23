@@ -2,27 +2,49 @@
 import { cn } from "@/lib/utils"
 import type { LostMarkModel } from "../papersViewModel"
 
-/** Phone view of the class by question (mock .qb): average per question, weak ones in red, each opens its answers. */
-export function QuestionBars({ bars, onSelect }: { bars: LostMarkModel[]; onSelect: (questionId: string) => void }) {
+function Row({ q }: { q: LostMarkModel }) {
+  return (
+    <>
+      <span className={cn("font-mono text-[14px] font-bold", q.weak && "text-error")}>{q.label}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-[12.5px] font-semibold text-on-surface-variant">{q.topic}</span>
+        <span className="mt-1 block h-2.5 overflow-hidden rounded-[5px] bg-surface-container-high">
+          <b className={cn("block h-full rounded-[5px]", q.weak ? "bg-error" : "bg-primary")} style={{ width: `${q.averagePercent}%` }} />
+        </span>
+      </span>
+      <span className="text-end font-mono text-[13px] font-bold tabular-nums">{q.averagePercent}%</span>
+    </>
+  )
+}
+
+const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_46px] items-center gap-3 rounded-[12px] px-1 py-2 text-start"
+
+/**
+ * Phone view of the class by question (mock .qb): average per question, weak ones in red. Each row opens its
+ * answers when `onSelect` is given; without it (the answers pane is not built yet) the rows are plain text.
+ */
+export function QuestionBars({ bars, onSelect }: { bars: LostMarkModel[]; onSelect?: (questionId: string) => void }) {
   return (
     <ul aria-label="By question" className="grid">
       {bars.map((q) => (
         <li key={q.questionId}>
-          <button
-            type="button"
-            onClick={() => onSelect(q.questionId)}
-            aria-label={`Question ${q.label}, ${q.topic}, class average ${q.averagePercent}%`}
-            className="grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_46px] items-center gap-3 rounded-[12px] px-1 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:transition-colors motion-safe:duration-150 [@media(hover:hover)]:hover:bg-surface-container-low"
-          >
-            <span className={cn("font-mono text-[14px] font-bold", q.weak && "text-error")}>{q.label}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-[12.5px] font-semibold text-on-surface-variant">{q.topic}</span>
-              <span className="mt-1 block h-2.5 overflow-hidden rounded-[5px] bg-surface-container-high">
-                <b className={cn("block h-full rounded-[5px]", q.weak ? "bg-error" : "bg-primary")} style={{ width: `${q.averagePercent}%` }} />
-              </span>
-            </span>
-            <span className="text-end font-mono text-[13px] font-bold tabular-nums">{q.averagePercent}%</span>
-          </button>
+          {onSelect ? (
+            <button
+              type="button"
+              onClick={() => onSelect(q.questionId)}
+              aria-label={`Question ${q.label}, ${q.topic}, class average ${q.averagePercent}%`}
+              className={cn(
+                ROW,
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:transition-colors motion-safe:duration-150 [@media(hover:hover)]:hover:bg-surface-container-low",
+              )}
+            >
+              <Row q={q} />
+            </button>
+          ) : (
+            <div className={ROW}>
+              <Row q={q} />
+            </div>
+          )}
         </li>
       ))}
     </ul>

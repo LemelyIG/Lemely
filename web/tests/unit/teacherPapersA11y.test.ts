@@ -8,9 +8,13 @@ import { describe, expect, it, vi } from "vitest"
 import { oklchToSrgb, readTokenBlock } from "../../vite/brandTokens"
 import { classExamKeys } from "@/lib/classExamApi"
 import {
+  armHandoff,
+  cancelOnUnmount,
   createFocusHandoff,
   fetchFingerprint,
+  fetchSettled,
   refetching,
+  settleOnIdle,
   subscribeToExamFetches,
 } from "@/portals/teacher/papers/components/focusHandoff"
 import { GhostExamTiles } from "@/portals/teacher/papers/components/GhostExamTiles"
@@ -510,6 +514,125 @@ describe("watching the exam query the rows come from", () => {
   })
 })
 
+/*
+ * What StudentRows runs around `createFocusHandoff`, as the pure helpers it calls: arm a request when the exam
+ * query is mid-refetch, settle on the fetch's end, cancel when the requesting control unmounts. They were
+ * inline effects that only a source pattern could check; run here against a real QueryClient and observer, so
+ * inverting the settle condition, arming unconditionally, or a cancel that does nothing turns a test red.
+ */
+describe("the handoff's glue, run for real", () => {
+  const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 5))
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+  const examKey = classExamKeys.exam("c1", "e1")
+  const body = {}
+  const el = () => {
+    const node = { focus: vi.fn(), ownerDocument: { activeElement: body, body } }
+    return node as unknown as HTMLElement & { focus: ReturnType<typeof vi.fn> }
+  }
+  async function observedExam() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const observer = new QueryObserver(client, {
+      queryKey: examKey,
+      queryFn: async () => {
+        await settled()
+        return { same: "data" }
+      },
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    await settled()
+    await settled()
+    return { client, observer, unsubscribe }
+  }
+
+  it("fetchSettled reads the fingerprint: idle is settled, busy is not", async () => {
+    const { client, observer, unsubscribe } = await observedExam()
+    expect(fetchSettled(fetchFingerprint(client, examKey))).toBe(true)
+    void observer.refetch()
+    expect(fetchSettled(fetchFingerprint(client, examKey))).toBe(false)
+    await settled()
+    await settled()
+    expect(fetchSettled(fetchFingerprint(client, examKey))).toBe(true)
+    unsubscribe()
+  })
+
+  it("settleOnIdle keeps a request while the fetch is busy and drops it once the fetch is idle", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "open", true)
+    settleOnIdle(h, "busy:1:0")
+    const swap = el()
+    h.claim("a1", "open")(swap)
+    expect(swap.focus).toHaveBeenCalledTimes(1)
+
+    h.request("a1", "open", true)
+    settleOnIdle(h, "idle:2:0")
+    const late = el()
+    h.claim("a1", "open")(late)
+    expect(late.focus).not.toHaveBeenCalled()
+  })
+
+  it("armHandoff arms only while the exact exam query is refetching", async () => {
+    const { client, observer, unsubscribe } = await observedExam()
+    const h = createFocusHandoff()
+    armHandoff(h, client, examKey, "a1", "open")
+    const idle = el()
+    h.claim("a1", "open")(idle)
+    expect(idle.focus).not.toHaveBeenCalled()
+
+    void observer.refetch()
+    armHandoff(h, client, examKey, "a1", "open")
+    const busy = el()
+    h.claim("a1", "open")(busy)
+    expect(busy.focus).toHaveBeenCalledTimes(1)
+    await settled()
+    await settled()
+    unsubscribe()
+  })
+
+  it("a request armed mid-refetch survives the fetch starting and is dropped when it ends", async () => {
+    const { client, observer, unsubscribe } = await observedExam()
+    const h = createFocusHandoff()
+    const stop = subscribeToExamFetches(client, examKey, () => settleOnIdle(h, fetchFingerprint(client, examKey)))
+
+    void observer.refetch()
+    armHandoff(h, client, examKey, "a1", "reshare")
+    await tick() // the busy notification has been delivered: it must not settle anything
+    const duringFetch = el()
+    h.claim("a1", "reshare")(duringFetch)
+    expect(duringFetch.focus).toHaveBeenCalledTimes(1)
+
+    void observer.refetch()
+    armHandoff(h, client, examKey, "a1", "reshare")
+    await settled()
+    await settled() // the fetch ended with no swap: nothing claimed it
+    const afterFetch = el()
+    h.claim("a1", "reshare")(afterFetch)
+    expect(afterFetch.focus).not.toHaveBeenCalled()
+    stop()
+    unsubscribe()
+  })
+
+  it("cancelOnUnmount cancels its own row's request when the cleanup runs, not before, and not another row's", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "open", true)
+    const cleanup = cancelOnUnmount(h, "a1")
+    const early = el()
+    h.claim("a1", "open")(early)
+    expect(early.focus).toHaveBeenCalledTimes(1) // registering the effect cancelled nothing
+
+    h.request("a1", "open", true)
+    cancelOnUnmount(h, "a2")()
+    const otherRow = el()
+    h.claim("a1", "open")(otherRow)
+    expect(otherRow.focus).toHaveBeenCalledTimes(1) // another row unmounting leaves it alone
+
+    h.request("a1", "open", true)
+    cleanup()
+    const dropped = el()
+    h.claim("a1", "open")(dropped)
+    expect(dropped.focus).not.toHaveBeenCalled()
+  })
+})
+
 describe("StudentRows wires the focus handoff through refs", () => {
   const src = source("StudentRows.tsx")
 
@@ -519,17 +642,18 @@ describe("StudentRows wires the focus handoff through refs", () => {
 
   it("asks for Reshare after an Unshare succeeds", () => {
     const body = functionBody(src, "Unshare")
-    expect(body).toMatch(/onSuccess:\s*\(\)\s*=>\s*\{[^}]*handoff\.request\(row\.attemptId,\s*"reshare",/)
+    expect(body).toMatch(/onSuccess:\s*\(\)\s*=>\s*\{[^}]*armHandoff\(handoff,\s*queryClient,\s*examQueryKey,\s*row\.attemptId,\s*"reshare"\)/)
   })
 
   it("asks for the row button after a Reshare succeeds", () => {
     const body = functionBody(src, "Reshare")
-    expect(body).toMatch(/onSuccess:[^]*handoff\.request\(row\.attemptId,\s*"open",/)
+    expect(body).toMatch(/onSuccess:[^]*armHandoff\(handoff,\s*queryClient,\s*examQueryKey,\s*row\.attemptId,\s*"open"\)/)
   })
 
-  it("arms each request only when the exact exam query is mid-refetch", () => {
-    expect(functionBody(src, "Unshare")).toMatch(/handoff\.request\(row\.attemptId,\s*"reshare",\s*refetching\(queryClient,\s*examQueryKey\)\)/)
-    expect(functionBody(src, "Reshare")).toMatch(/handoff\.request\(row\.attemptId,\s*"open",\s*refetching\(queryClient,\s*examQueryKey\)\)/)
+  it("arms every request through armHandoff, which checks the exam query is mid-refetch, never with a bare request()", () => {
+    expect(src).not.toMatch(/handoff\.request\(/)
+    expect(functionBody(src, "Unshare")).toMatch(/armHandoff\(handoff,\s*queryClient,\s*examQueryKey,/)
+    expect(functionBody(src, "Reshare")).toMatch(/armHandoff\(handoff,\s*queryClient,\s*examQueryKey,/)
   })
 
   it("watches the exact exam key, not the class prefix its siblings share", () => {
@@ -540,7 +664,8 @@ describe("StudentRows wires the focus handoff through refs", () => {
   it("settles the handoff from a commit effect keyed on the exam fetch, never from a promise", () => {
     const body = functionBody(src, "StudentRows")
     expect(body).toMatch(/useSyncExternalStore\(/)
-    expect(body).toMatch(/useEffect\([^]*handoff\.settled\(\)[^]*\[[^\]]*fingerprint[^\]]*\]/)
+    expect(body).toMatch(/useEffect\([^]*settleOnIdle\(handoff,\s*fingerprint\)[^]*\[[^\]]*fingerprint[^\]]*\]/)
+    expect(src).not.toMatch(/handoff\.settled\(/) // the condition lives in settleOnIdle, which is run above
     expect(src).not.toMatch(/\.then\(|\.catch\(|await /)
   })
 
@@ -551,7 +676,7 @@ describe("StudentRows wires the focus handoff through refs", () => {
 
   it("cancels its own request when the control unmounts without a replacement", () => {
     for (const name of ["Unshare", "Reshare"]) {
-      expect(functionBody(src, name)).toMatch(/useEffect\([^]*handoff\.cancel\(row\.attemptId\)/)
+      expect(functionBody(src, name)).toMatch(/useEffect\(\(\)\s*=>\s*cancelOnUnmount\(handoff,\s*row\.attemptId\)/)
     }
   })
 

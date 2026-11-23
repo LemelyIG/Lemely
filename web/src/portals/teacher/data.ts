@@ -205,6 +205,19 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
     ]
   }
 
+  // One marked exam. The exam screen hides its own back link below md (the app bar's back is the way
+  // out on a phone), so the crumb before this one is where that back goes: the class's papers.
+  const classExam = path.match(/^\/teacher\/classes\/([^/]+)\/papers\/[^/]+$/)
+  if (classExam) {
+    return [
+      root,
+      { label: "Classes", to: "/teacher/classes" },
+      { label: "This class", to: `/teacher/classes/${classExam[1]}` },
+      { label: "Papers", to: `/teacher/classes/${classExam[1]}/papers` },
+      { label: "This exam" },
+    ]
+  }
+
   // Reached by drilling in from a class roster or the at-risk list, and until
   // P3.1 it rendered no route back to either. There is no students *listing*
   // route to point the middle crumb at, so the trail is two levels, not a

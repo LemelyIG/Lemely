@@ -13,10 +13,12 @@ import { unshareConsequence } from "@/lib/teacherPaperDeletion"
 import { cn } from "@/lib/utils"
 import type { StudentRowModel } from "../papersViewModel"
 import {
+  armHandoff,
+  cancelOnUnmount,
   createFocusHandoff,
   type FocusHandoff,
   fetchFingerprint,
-  refetching,
+  settleOnIdle,
   subscribeToExamFetches,
 } from "./focusHandoff"
 import { GradeChip } from "./GradeChip"
@@ -37,7 +39,7 @@ function Reshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
   const [error, setError] = useState<string | null>(null)
   // Unmounting before the open button took over (the row left the list) abandons the request. Passive cleanup runs
   // after the replacement's ref has claimed it, so a swap that did happen is never undone here.
-  useEffect(() => () => handoff.cancel(row.attemptId), [handoff, row.attemptId])
+  useEffect(() => cancelOnUnmount(handoff, row.attemptId), [handoff, row.attemptId])
   return (
     <div className="flex flex-col items-end gap-1">
       <Button
@@ -54,7 +56,7 @@ function Reshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
             {
               // This button unmounts when the row comes back shared; the row's open button takes focus. The hook's own
               // success handler has already started the exam refetch; this only asks whether it is still in flight.
-              onSuccess: () => handoff.request(row.attemptId, "open", refetching(queryClient, examQueryKey)),
+              onSuccess: () => armHandoff(handoff, queryClient, examQueryKey, row.attemptId, "open"),
               onError: (e) => setError(classPaperActionFailureMessage(e)),
             },
           )
@@ -77,7 +79,7 @@ function Unshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // As in Reshare: unmounting without Reshare having mounted abandons the request.
-  useEffect(() => () => handoff.cancel(row.attemptId), [handoff, row.attemptId])
+  useEffect(() => cancelOnUnmount(handoff, row.attemptId), [handoff, row.attemptId])
   return (
     <>
       <Button
@@ -107,7 +109,7 @@ function Unshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
               onSuccess: () => {
                 setOpen(false)
                 // This button unmounts when the row comes back unshared; Reshare takes focus.
-                handoff.request(row.attemptId, "reshare", refetching(queryClient, examQueryKey))
+                armHandoff(handoff, queryClient, examQueryKey, row.attemptId, "reshare")
               },
               onError: (e) => setError(classPaperActionFailureMessage(e)),
             },
@@ -242,9 +244,7 @@ export function StudentRows({
   // A passive effect, so it runs after this commit's refs: a swap in this very commit has claimed focus already.
   // Whatever request is still pending then was not answered (the refetch changed nothing, or failed): drop it,
   // so a later render of the same control cannot take focus from wherever the user has gone since.
-  useEffect(() => {
-    if (fingerprint.startsWith("idle:")) handoff.settled()
-  }, [handoff, fingerprint])
+  useEffect(() => settleOnIdle(handoff, fingerprint), [handoff, fingerprint])
   return (
     <HairRows aria-label="Students">
       {rows.map((row) => {

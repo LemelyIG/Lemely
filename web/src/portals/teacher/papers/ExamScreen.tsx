@@ -1,8 +1,9 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
-import { useParams, useSearchParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { useClassExam } from "@/lib/hooks/useClassExams"
+import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { ExamHeader } from "./components/ExamHeader"
 import { RefreshNotice } from "./components/RefreshNotice"
 import { ExamSummary } from "./ExamSummary"
@@ -23,25 +24,22 @@ function ExamSkeleton() {
 }
 
 /**
- * One marked exam (route `classes/:classId/papers/:examKey`, frames X5, L_exam, R_exam). The view,
- * the open question and the open answer live in the URL (`view`, `q`, `a`) so a teacher can link
- * or go back to them. A failed refresh keeps the loaded exam on screen under a notice instead of
- * replacing marks with an error.
+ * One marked exam (route `classes/:classId/papers/:examKey`, frames X5, L_exam, R_exam). A failed
+ * refresh keeps the loaded exam on screen under a notice instead of replacing marks with an error. A
+ * failed first load says why (a 403, 404 or 422 for a class or exam that is not this teacher's reads
+ * differently from a dropped connection) and leaves a way back to the class's papers.
+ *
+ * Task 11 wires the rest: the Summary and Heatmap switch (`view`), the open question and its answers
+ * (`q`, `a`). Until then the screen draws neither the switch nor any control that opens answers, rather
+ * than controls that do nothing. To restore them, read the three params with `useSearchParams`, pass
+ * `viewSwitch` to ExamHeader and `selectedQuestion` with `onSelectQuestion` to ExamSummary.
  */
 export function ExamScreen() {
   const { classId, examKey } = useParams<{ classId: string; examKey: string }>()
-  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const query = useClassExam(classId, examKey)
   const refreshFailed = query.status === "error" && query.data !== undefined
   const displayQuery = refreshFailed ? { ...query, status: "success" as const } : query
-  const set = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params)
-    for (const [k, v] of Object.entries(patch)) {
-      if (v === null) next.delete(k)
-      else next.set(k, v)
-    }
-    setParams(next)
-  }
 
   return (
     <QueryState
@@ -50,14 +48,16 @@ export function ExamScreen() {
       skeleton={<ExamSkeleton />}
       error={{
         heading: "Couldn’t load this exam.",
-        body: () => "Check your connection and try again. Your marks are safe.",
+        body: teacherLoadFailureMessage,
+        // A class, exam or key that is not this teacher's fails the same way on every retry.
+        secondaryAction: { label: "Back to papers", onClick: () => navigate(`/teacher/classes/${classId}/papers`) },
       }}
     >
       {(exam) => (
         <div className="grid gap-4">
-          <ExamHeader exam={exam} view="summary" onView={(v) => set({ view: v === "summary" ? null : v, q: null, a: null })} />
+          <ExamHeader exam={exam} />
           {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
-          <ExamSummary exam={exam} selectedQuestion={params.get("q")} onSelectQuestion={(questionId) => set({ q: questionId, a: null })} />
+          <ExamSummary exam={exam} />
         </div>
       )}
     </QueryState>

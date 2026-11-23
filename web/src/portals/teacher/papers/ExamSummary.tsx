@@ -36,8 +36,10 @@ export function ExamSummary({
   onSelectQuestion,
 }: {
   exam: ClassExam
-  selectedQuestion: string | null
-  onSelectQuestion: (questionId: string) => void
+  /** The question whose answers are open. With `onSelectQuestion`, wired by Task 11; until then neither is given. */
+  selectedQuestion?: string | null
+  /** Opens a question's answers. Absent until the answers pane exists, so the controls that would call it do not render. */
+  onSelectQuestion?: (questionId: string) => void
 }) {
   const navigate = useNavigate()
   const [showAll, setShowAll] = useState(false)

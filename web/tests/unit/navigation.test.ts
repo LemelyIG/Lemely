@@ -1,6 +1,10 @@
+import { matchRoutes } from "react-router-dom"
 import { describe, expect, it } from "vitest"
 
+import { titleLevelFor } from "@/components/shell/largeTitle"
 import { navGroups, crumbs, resolveCrumb, resolveCrumbTrail } from "@/portals/student/data"
+import { ExamScreen } from "@/portals/teacher/papers/ExamScreen"
+import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
 import { navItems, resolveTrail, classesItemActive } from "@/portals/teacher/data"
 import { studentRoute, STUDENT_BOTTOM_TABS } from "@/portals/student"
 import { teacherRoute, TEACHER_BOTTOM_TABS } from "@/portals/teacher"
@@ -411,6 +415,8 @@ describe("resolveTrail — D1.5's back affordance", () => {
     ["/teacher/review/abc-123", ["Overview", "Review", "This item"]],
     ["/teacher/classes/c1", ["Overview", "Classes", "This class"]],
     ["/teacher/classes/c1/analytics", ["Overview", "Classes", "This class", "Analytics"]],
+    ["/teacher/classes/c1/papers", ["Overview", "Classes", "This class", "Papers"]],
+    ["/teacher/classes/c1/papers/k1", ["Overview", "Classes", "This class", "Papers", "This exam"]],
     ["/teacher/students/s9", ["Overview", "This student"]],
     ["/teacher/quizzes/q1", ["Overview", "AI quizzes", "This quiz"]],
     [
@@ -427,11 +433,13 @@ describe("resolveTrail — D1.5's back affordance", () => {
    * is noise, and a name would make navigation chrome depend on a request.
    */
   it("never leaks a route id into a crumb label", () => {
-    const ids = ["abc-123", "c1", "s9", "q1", "a1"]
+    const ids = ["abc-123", "c1", "s9", "q1", "a1", "k1"]
     const paths = [
       "/teacher/review/abc-123",
       "/teacher/classes/c1",
       "/teacher/classes/c1/analytics",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/k1",
       "/teacher/students/s9",
       "/teacher/quizzes/q1",
       "/teacher/quizzes/q1/assignments/a1/results",
@@ -458,6 +466,8 @@ describe("resolveTrail — D1.5's back affordance", () => {
       "/teacher/review/abc-123",
       "/teacher/classes/c1",
       "/teacher/classes/c1/analytics",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/k1",
       "/teacher/students/s9",
       "/teacher/quizzes/q1",
       "/teacher/quizzes/q1/assignments/a1/results",
@@ -481,12 +491,62 @@ describe("resolveTrail — D1.5's back affordance", () => {
   })
 
   /*
+   * The exam screen has no header back link below md, so the app bar's back (the trail's second-to-last
+   * crumb) is a phone teacher's only way out. It must lead to the class's papers, not to Overview, and
+   * the screen must not be read as a root screen (which would show the root Create button).
+   */
+  it("gives an exam its own trail: Papers links back to the class's papers, and it is not a root screen", () => {
+    const trail = resolveTrail("/teacher/classes/c1/papers/k1")
+    expect(trail.map((crumb) => crumb.to)).toEqual([
+      "/teacher",
+      "/teacher/classes",
+      "/teacher/classes/c1",
+      "/teacher/classes/c1/papers",
+      undefined,
+    ])
+    expect(titleLevelFor(trail, false)).toBe("detail")
+    expect(resolveTrail("/teacher/classes/c1/papers/k1/")).toEqual(trail)
+  })
+
+  /*
    * An unknown path is a route this function has not been taught. It must
    * degrade to a single root crumb, which the layout renders as no trail at
    * all — no claim about where you are beats a confident wrong one.
    */
   it("degrades to no trail on a path it does not recognise", () => {
     expect(resolveTrail("/teacher/some/future/screen")).toHaveLength(1)
+  })
+})
+
+/*
+ * Which screen a papers URL mounts. `classes/:classId/papers/:examKey` is a top-level teacher child so the
+ * exam is its own screen; if it moved below the `classes/:classId` layout (or lost its place ahead of it) the
+ * class header and tabs would wrap the exam. Read from the route table with the router's own matcher, and the
+ * screen is identified by the component the lazy route resolves to, so swapping the two elements goes red.
+ */
+describe("teacher route table: class papers", () => {
+  type Lazy = { _payload: { _result: () => Promise<{ default: unknown }> } }
+  const mounted = async (pathname: string) => {
+    const matches = matchRoutes([teacherRoute], pathname)
+    expect(matches, `${pathname} matches no teacher route`).not.toBeNull()
+    const route = matches!.at(-1)!.route
+    const element = route.element as unknown as { type: Lazy }
+    return {
+      chain: matches!.map((m) => m.route.path),
+      screen: (await element.type._payload._result()).default,
+    }
+  }
+
+  it("mounts the exam screen for a class's exam, outside the class layout", async () => {
+    const { chain, screen } = await mounted("/teacher/classes/c1/papers/k1")
+    expect(screen).toBe(ExamScreen)
+    expect(chain).toEqual(["teacher", "classes/:classId/papers/:examKey"])
+  })
+
+  it("mounts the papers list for a class, inside the class layout", async () => {
+    const { chain, screen } = await mounted("/teacher/classes/c1/papers")
+    expect(screen).toBe(ClassPapers)
+    expect(chain).toEqual(["teacher", "classes/:classId", "papers"])
   })
 })
 

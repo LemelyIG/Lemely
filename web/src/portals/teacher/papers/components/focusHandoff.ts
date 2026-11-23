@@ -111,3 +111,34 @@ export function subscribeToExamFetches(queryClient: QueryClient, queryKey: Query
     if (event.query.queryHash === hash) notify()
   })
 }
+
+/*
+ * The glue between the handoff and the exam query, as plain functions so a test can run it against a real
+ * query client: the owning component only calls these from its mutation callbacks and effects.
+ */
+
+/** Has that fetch ended? True for any fingerprint `fetchFingerprint` writes as `idle:`. */
+export function fetchSettled(fingerprint: string): boolean {
+  return fingerprint.startsWith("idle:")
+}
+
+/** The owner's commit effect, for each fingerprint it sees: once the fetch has ended, drop what it did not answer. */
+export function settleOnIdle(handoff: FocusHandoff, fingerprint: string): void {
+  if (fetchSettled(fingerprint)) handoff.settled()
+}
+
+/** A mutation's success handler: ask for focus on the replacement, kept only while the exam query is mid-refetch. */
+export function armHandoff(
+  handoff: FocusHandoff,
+  queryClient: QueryClient,
+  examQueryKey: QueryKey,
+  attemptId: string,
+  target: HandoffTarget,
+): void {
+  handoff.request(attemptId, target, refetching(queryClient, examQueryKey))
+}
+
+/** An effect for the control that asked: its cleanup, run on unmount, abandons that row's request. */
+export function cancelOnUnmount(handoff: FocusHandoff, attemptId: string): () => void {
+  return () => handoff.cancel(attemptId)
+}
