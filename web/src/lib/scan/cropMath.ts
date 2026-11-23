@@ -1,3 +1,4 @@
+import type { PageCrop } from "@/lib/markingTypes"
 import type { Quad } from "@/lib/scanner"
 
 /* Fix crop maths (mock script in final.html: four corners, pointer drag clamped to the
@@ -7,15 +8,6 @@ import type { Quad } from "@/lib/scanner"
  * the stage origin or edge, and a saved crop that cannot be read falls back to the default
  * corners. Corners may cross or collapse (a zero-area crop is representable); judging
  * whether the crop is usable is the caller's job, not this module's. */
-
-/** Four corners as fractions of the photo (TL, TR, BR, BL) plus rotation. Same shape as
- * `PageCrop` in the marking types module (Task 8), declared here so this module stands
- * alone; the two are structurally identical, so either assigns to the other. */
-export interface PageCrop {
-  page: number
-  corners: [number, number][]
-  rotation: 0 | 90 | 180 | 270
-}
 
 export type Corner = [number, number]
 export type Corners = [Corner, Corner, Corner, Corner]
