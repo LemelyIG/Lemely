@@ -72,3 +72,37 @@
   .s1-rise { transition: none; }
   .s1-ic, .s1-nx-more { transition: none; }
 }
+
+/* Marks you can win: rows part (Task 12). Values from the mock's student.css and s1.css (s1.css wins). */
+.s1-row { border-bottom: 1px solid var(--color-outline-variant); }
+.s1-row[data-open="true"] { background: var(--color-surface-container-low); border-radius: 20px; border-bottom-color: transparent; }
+.s1-row-head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; width: 100%; min-height: 76px; padding: 12px 4px; text-align: start; cursor: pointer; border: 0; background: none; font: inherit; color: inherit; }
+.s1-row[data-open="true"] .s1-row-head { padding-inline: 14px; }
+.s1-win { width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center; align-content: center; background: var(--color-primary-container); color: var(--color-primary); }
+.s1-win b { font: 600 20px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.s1-win small { font: 600 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.s1-row-title { font: 700 15px/1.25 var(--font-sans); color: var(--color-on-surface); }
+.s1-row-why { font: 400 13.5px/1.35 var(--font-sans); color: var(--color-on-surface-variant); text-wrap: pretty; }
+.s1-chev { display: grid; place-items: center; width: 32px; height: 32px; color: var(--color-on-surface-variant); }
+.s1-row-body { padding: 0 14px 14px; display: grid; gap: 10px; }
+.s1-crop { margin-inline: -14px; border-block: 1px solid var(--color-outline-variant); background: var(--color-surface-container-lowest); min-height: 120px; display: grid; place-items: center; }
+.s1-crop img { display: block; width: 100%; height: auto; }
+.s1-scheme { margin-top: 2px; font: 400 14px/1.45 var(--font-sans); color: var(--color-on-surface); text-wrap: pretty; }
+.s1-row-actions .s1-btn { min-height: 44px; }
+
+/* The tonal button (the mock's .btn.t): primary-container, and it stays that rung on hover and press. */
+.s1-tonal { background: var(--color-primary-container); color: var(--color-primary); border-color: transparent; }
+.s1-tonal:hover { background: color-mix(in oklch, var(--color-primary-container), var(--color-primary) 8%); }
+
+/* Sheets: the title, the justification field, the tick and the counter. */
+.s1-sheet-title { font: 800 22px/1.2 var(--font-sans); color: var(--color-on-surface); text-wrap: balance; }
+.s1-why { min-height: 110px; resize: none; padding: 12px; border: 0; border-radius: 14px; background: var(--color-surface-container-lowest); color: var(--color-on-surface); caret-color: var(--color-primary); font: 400 15px/1.45 var(--font-sans); box-shadow: inset 0 0 0 1px var(--color-outline); }
+.s1-why::placeholder { color: var(--color-on-surface-variant); }
+.s1-tick { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--color-primary); }
+.s1-count { font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+
+/* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */
+.s1-row-head:focus-visible,
+.s1-why:focus-visible,
+.s1-tick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.s1-sec:focus { outline: none; }
