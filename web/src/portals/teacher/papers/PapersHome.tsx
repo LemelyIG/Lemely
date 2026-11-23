@@ -5,6 +5,7 @@ import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
+import { RefreshNotice } from "./components/RefreshNotice"
 
 /**
  * The Papers entry (decision D2): no classes sends the teacher to set one up, one class goes
@@ -13,13 +14,16 @@ import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
  */
 export function PapersHome() {
   const query = useTeacherClasses()
+  const refreshFailed = query.status === "error" && query.data !== undefined
+  const displayQuery = refreshFailed ? { ...query, status: "success" as const } : query
   return (
     <div className="grid gap-[18px]">
       <PageHeading repeatsTitle className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.02em]">
         Papers
       </PageHeading>
+      {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
       <QueryState
-        query={query}
+        query={displayQuery}
         skeleton={
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
             {[0, 1, 2].map((i) => (

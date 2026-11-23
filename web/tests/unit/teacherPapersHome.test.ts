@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { PapersHome } from "@/portals/teacher/papers/PapersHome"
 import { ClassExams } from "@/portals/teacher/papers/ClassExams"
+import { RefreshNotice } from "@/portals/teacher/papers/components/RefreshNotice"
 
 const state = vi.hoisted(() => ({ classes: {} as unknown, exams: {} as unknown }))
 vi.mock("@/lib/hooks/useTeacherApi", () => ({ useTeacherClasses: () => state.classes }))
@@ -15,6 +16,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 })
 
 const success = (data: unknown) => ({ status: "success", data, error: null, refetch: vi.fn() })
+const refreshError = (data: unknown, isFetching = false) => ({ status: "error", data, error: new Error("failed"), refetch: vi.fn(), isFetching })
 const render = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(createElement(MemoryRouter, null, element))
 const exam = (key: string) => ({ examKey: key, title: "Mathematics Paper 4", code: "0580/42", session: "May/Jun 2025", paperCount: 3, unsharedCount: 0, average: 63, gradeCounts: [], answersToReview: 0, latestRecordedAt: "2025-06-10" })
@@ -42,6 +44,14 @@ describe("Papers home", () => {
     expect(html).toContain("63")
     expect(html).toContain("No subject")
     expect(html).toContain("11A")
+  })
+  it("keeps loaded classes and offers retry after a refresh fails", () => {
+    state.classes = refreshError({ classes: [{ id: "c1", label: "10B", studentCount: 3 }, { id: "c2", label: "11A", studentCount: 4 }] })
+    const html = render(createElement(PapersHome))
+    expect(html).toContain("10B")
+    expect(html).toContain("11A")
+    expect(html).toContain("Couldn&#x27;t refresh")
+    expect(html).toContain("Try again")
   })
   it("renders loading and recoverable error states", () => {
     state.classes = { status: "pending", data: undefined, error: null, refetch: vi.fn() }
@@ -76,8 +86,30 @@ describe("Class exams", () => {
     expect(html).toContain("2 exams marked")
     expect(html).not.toContain("Your next paper")
   })
+  it.each([[[]], [[exam("one")]], [[exam("one"), exam("two")]]])("keeps cached exam state after refresh fails", (exams) => {
+    state.exams = refreshError(classList(exams))
+    const html = render(createElement(ClassExams))
+    expect(html).toContain(exams.length === 0 ? "first paper" : `${exams.length} exam`)
+    if (exams.length === 1) expect(html).toContain("Your next paper")
+    expect(html).toContain("Couldn&#x27;t refresh")
+    expect(html).toContain("Try again")
+  })
+  it("shows the pending state while a failed refresh is retried", () => {
+    state.exams = refreshError(classList([exam("one"), exam("two")]), true)
+    const html = render(createElement(ClassExams))
+    expect(html).toContain("2 exams marked")
+    expect(html).toContain("Trying again")
+    expect(html).toMatch(/<button[^>]*disabled/)
+  })
+  it("wires the notice's retry button to the query refetch", () => {
+    const retry = vi.fn()
+    const notice = RefreshNotice({ retry, pending: false })
+    const button = (notice.props.children as Array<{ props: { onClick?: () => void } }>)[1]
+    button.props.onClick?.()
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
   it("renders loading and recoverable error states", () => {
-    state.exams = { status: "pending", data: undefined, error: null, refetch: vi.fn() }
+    state.exams ={ status: "pending", data: undefined, error: null, refetch: vi.fn() }
     expect(render(createElement(ClassExams))).toContain("aria-busy")
     state.exams = { status: "error", data: undefined, error: new Error("failed"), refetch: vi.fn() }
     expect(render(createElement(ClassExams))).toContain("Couldn&#x27;t load this class&#x27;s papers")

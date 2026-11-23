@@ -10,6 +10,7 @@ import { ClassFirstRun } from "./components/ClassFirstRun"
 import { ExamTile } from "./components/ExamTile"
 import { GhostExamTiles } from "./components/GhostExamTiles"
 import { NeedsStrip } from "./components/NeedsStrip"
+import { RefreshNotice } from "./components/RefreshNotice"
 import { classExamsState, examTileModel, needsItems } from "./papersViewModel"
 
 function TilesSkeleton() {
@@ -31,50 +32,55 @@ export function ClassExams() {
   const { classId } = useClassDetailContext()
   const navigate = useNavigate()
   const query = useClassExams(classId)
+  const refreshFailed = query.status === "error" && query.data !== undefined
+  const displayQuery = refreshFailed ? { ...query, status: "success" as const } : query
   const mark = () => navigate("/teacher/grading")
 
   return (
-    <QueryState
-      query={query}
-      skeleton={<TilesSkeleton />}
-      error={{ heading: "Couldn't load this class's papers", body: teacherLoadFailureMessage }}
-    >
-      {(data) => {
-        const state = classExamsState(data)
-        if (state === "first-run") {
+    <div className="grid gap-[18px]">
+      {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
+      <QueryState
+        query={displayQuery}
+        skeleton={<TilesSkeleton />}
+        error={{ heading: "Couldn't load this class's papers", body: teacherLoadFailureMessage }}
+      >
+        {(data) => {
+          const state = classExamsState(data)
+          if (state === "first-run") {
+            return (
+              <div className="grid gap-[18px]">
+                <div className="md:hidden">
+                  <ClassFirstRun className={data.className} compact onMark={mark} headingId="class-first-run-compact" />
+                </div>
+                <div className="grid gap-[18px] max-md:hidden">
+                  <ClassFirstRun className={data.className} onMark={mark} />
+                  <GhostExamTiles variant="first-run" onMark={mark} />
+                </div>
+              </div>
+            )
+          }
+          const review = data.exams.reduce((n, e) => n + e.answersToReview, 0)
           return (
             <div className="grid gap-[18px]">
-              <div className="md:hidden">
-                <ClassFirstRun className={data.className} compact onMark={mark} headingId="class-first-run-compact" />
+              <div className="flex items-center justify-between gap-4">
+                <p className="font-mono text-[12.5px] font-semibold text-on-surface-variant">
+                  {data.studentCount} students · {data.exams.length} exam{data.exams.length === 1 ? "" : "s"} marked
+                </p>
+                <Button variant="primary" onClick={mark}>
+                  Mark papers
+                </Button>
               </div>
-              <div className="grid gap-[18px] max-md:hidden">
-                <ClassFirstRun className={data.className} onMark={mark} />
-                <GhostExamTiles variant="first-run" onMark={mark} />
+              <NeedsStrip items={needsItems({ answersToReview: review }, data.classId)} />
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                {data.exams.map((e) => (
+                  <ExamTile key={e.examKey} model={examTileModel(e)} to={`/teacher/classes/${classId}/papers/${e.examKey}`} />
+                ))}
+                {state === "sparse" ? <GhostExamTiles variant="sparse" onMark={mark} /> : null}
               </div>
             </div>
           )
-        }
-        const review = data.exams.reduce((n, e) => n + e.answersToReview, 0)
-        return (
-          <div className="grid gap-[18px]">
-            <div className="flex items-center justify-between gap-4">
-              <p className="font-mono text-[12.5px] font-semibold text-on-surface-variant">
-                {data.studentCount} students · {data.exams.length} exam{data.exams.length === 1 ? "" : "s"} marked
-              </p>
-              <Button variant="primary" onClick={mark}>
-                Mark papers
-              </Button>
-            </div>
-            <NeedsStrip items={needsItems({ answersToReview: review }, data.classId)} />
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-              {data.exams.map((e) => (
-                <ExamTile key={e.examKey} model={examTileModel(e)} to={`/teacher/classes/${classId}/papers/${e.examKey}`} />
-              ))}
-              {state === "sparse" ? <GhostExamTiles variant="sparse" onMark={mark} /> : null}
-            </div>
-          </div>
-        )
-      }}
-    </QueryState>
+        }}
+      </QueryState>
+    </div>
   )
 }
