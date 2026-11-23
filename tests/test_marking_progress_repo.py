@@ -376,10 +376,55 @@ def test_set_stage_and_set_error_from_an_older_attempt_change_nothing(
     repo.set_error(pid, "new run failed", attempt=new)
     snap = repo.get(pid)
     assert snap is not None and (snap.stage, snap.error) == ("scheme", "new run failed")
+    repo.reset(pid, owner_kind="student")  # a new run starts clean: the failure is cleared
     repo.set_stage(pid, "extract")  # attempt omitted: the L12 signature still works
     repo.set_error(pid, "no attempt")
     after = repo.get(pid)
     assert after is not None and (after.stage, after.error) == ("extract", "no attempt")
+
+
+def test_a_failed_run_is_frozen_against_late_stage_and_tile_writes(
+    repo: MarkingProgressRepository,
+) -> None:
+    """``set_error`` is the terminal-failure fence: a write still in flight cannot undo it.
+
+    A recorder whose ``stop`` timed out can deliver its first question write after the run
+    has failed. Both writes lock the row, so whichever comes second sees the other: the
+    error wins over a stage advance, and the next attempt clears it.
+    """
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.seed_questions(pid, ["1", "2"], attempt=attempt)
+    repo.set_stage(pid, "extract", attempt=attempt)
+    repo.set_error(pid, "Marking stopped.", attempt=attempt)
+
+    repo.mark_question(pid, "1", attempt=attempt)  # the delayed first write
+    repo.set_stage(pid, "mark", attempt=attempt)
+    repo.set_stage(pid, "done")  # attempt omitted is fenced just the same
+
+    snap = repo.get(pid)
+    assert snap is not None
+    assert snap.stage == "extract"
+    assert [q.state for q in snap.questions] == ["waiting", "waiting"]
+    assert snap.mark_started_at is None
+    assert snap.error == "Marking stopped."
+
+    fresh = repo.reset(pid, owner_kind="student")
+    repo.mark_question(pid, "1", attempt=fresh)
+    again = repo.get(pid)
+    assert again is not None and again.stage == "mark" and again.error is None
+
+
+def test_a_failed_run_can_still_label_its_stopped_tile(repo: MarkingProgressRepository) -> None:
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.seed_questions(pid, ["1", "2"], attempt=attempt)
+    repo.mark_question(pid, "1", attempt=attempt)
+    repo.set_error(pid, "Marking stopped.", attempt=attempt)
+    repo.stop_current(pid, attempt=attempt)
+    snap = repo.get(pid)
+    assert snap is not None
+    assert [(q.id, q.state) for q in snap.questions] == [("1", "done"), ("2", "stopped")]
 
 
 @pytest.mark.parametrize("finished", ["done", "no_scheme"])

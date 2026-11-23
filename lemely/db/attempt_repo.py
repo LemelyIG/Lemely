@@ -83,6 +83,7 @@ from lemely.db.models.enums import (
     RevisionSource,
 )
 from lemely.db.models.enums import ConfidenceBand as DBConfidenceBand
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.question_points import derive_point_rows
 from lemely.db.review_queue_rules import low_confidence_review_needed, review_reasons_for
@@ -138,6 +139,20 @@ class UploadDeletedError(Exception):
     """
 
 
+#: The student-facing sentence for :class:`RunSupersededError`.
+RUN_SUPERSEDED_MESSAGE = "This paper was marked again, so this run was stopped."
+
+
+class RunSupersededError(Exception):
+    """A newer marking run took over this upload before this run could persist.
+
+    Raised by :meth:`AttemptRepository.persist_correction` in place of writing an
+    attempt when the caller's ``run_attempt`` is no longer the paper's current progress
+    attempt: the current run owns the paper's result, and a run it superseded must not
+    save a second one over it.
+    """
+
+
 class AttemptRepository:
     """Persist marking output as relational attempt rows (past paper or quiz)."""
 
@@ -153,6 +168,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None = None,
         recorded_at: str | None = None,
         mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
     ) -> uuid.UUID:
         """Persist a self-marked past paper's :class:`AccuracyReport`.
 
@@ -171,6 +187,12 @@ class AttemptRepository:
                 to derive the per-point ledger (spec 2026-09-17). ``None`` when
                 the caller has none — every existing caller, until Task 6 wires
                 one through — in which case no point rows are written.
+            run_attempt: The marking-progress attempt the calling run owns (what
+                :meth:`MarkingProgressRepository.reset` returned). When given, the
+                attempt is written only if it is still the upload's current one, checked
+                under a ``FOR UPDATE`` lock on the progress row in the same transaction
+                as the insert, so a run a retry has superseded cannot save a second
+                result over the current run's. ``None`` skips the check.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
@@ -178,6 +200,8 @@ class AttemptRepository:
         Raises:
             ValueError: ``user_id`` is not a valid UUID, or ``session_month`` is
                 not a recognised CAIE label.
+            RunSupersededError: ``run_attempt`` is no longer the upload's current
+                progress attempt (or the row is gone); nothing is written.
         """
         return self._persist(
             owner=parse_user_id(user_id),
@@ -188,6 +212,7 @@ class AttemptRepository:
             upload_id=upload_id,
             recorded_at=recorded_at,
             mark_scheme=mark_scheme,
+            run_attempt=run_attempt,
         )
 
     def persist_quiz_correction(
@@ -277,6 +302,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None,
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
     ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
 
@@ -370,6 +396,10 @@ class AttemptRepository:
 
         with self._sm.begin() as session:
             if upload_id is not None:
+                # Progress row first, then the upload row: the order every fenced
+                # writer takes, and nothing takes them the other way round.
+                if run_attempt is not None:
+                    _lock_current_run(session, upload_id, run_attempt)
                 _lock_live_upload(session, upload_id)
             session.add(attempt)
             # Flush so ``attempt.id`` and every ``question_result.id`` are
@@ -437,6 +467,26 @@ class AttemptRepository:
                         )
                     )
         return attempt_id
+
+
+def _lock_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> None:
+    """Lock the upload's progress row ``FOR UPDATE`` and refuse a superseded run.
+
+    ``MarkingProgressRepository.reset`` raises the row's attempt in one statement, so
+    holding this lock to the end of the transaction means the run cannot be superseded
+    between this check and the insert: a ``reset`` waits for the commit (the superseding
+    run then saves its own result after this one), or committed first and this raises.
+
+    Raises:
+        RunSupersededError: the row's attempt is not ``run_attempt``, or the row is gone.
+    """
+    current = session.scalars(
+        select(MarkingProgress.attempt)
+        .where(MarkingProgress.paper_id == upload_id)
+        .with_for_update()
+    ).one_or_none()
+    if current != run_attempt:
+        raise RunSupersededError(RUN_SUPERSEDED_MESSAGE)
 
 
 def _lock_live_upload(session: Session, upload_id: uuid.UUID) -> None:
@@ -1102,7 +1152,9 @@ def _classification_text(question: Question) -> str:
 
 __all__ = [
     "REVIEW_CONFIDENCE_THRESHOLD",
+    "RUN_SUPERSEDED_MESSAGE",
     "AttemptRepository",
+    "RunSupersededError",
     "UploadDeletedError",
     "fill_correction_topics",
     "grants_self_mark_authority",

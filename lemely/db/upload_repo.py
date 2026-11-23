@@ -25,6 +25,7 @@ from lemely.core.schemas import ExamMetadata
 from lemely.db.history_repo import parse_user_id
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
+from lemely.db.models.marking import MarkingProgress
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -317,18 +318,41 @@ class StudentUploadRepository:
             upload = session.scalars(stmt).one_or_none()
             return None if upload is None else _to_run(upload)
 
-    def set_status(self, upload_id: uuid.UUID, status: UploadStatus) -> None:
-        """Update a single upload's processing status.
+    def set_status(
+        self, upload_id: uuid.UUID, status: UploadStatus, *, run_attempt: int | None = None
+    ) -> bool:
+        """Update a single upload's processing status; ``True`` when it was written.
 
         ``updated_at`` moves with every call (``TimestampMixin.onupdate``), so
         the write of :attr:`UploadStatus.processing` is also the record of when
         marking started. That is what lets a reload find a run in flight without
         a new column or a job table.
+
+        ``run_attempt`` is the attempt the calling run got from
+        :meth:`MarkingProgressRepository.reset`, the one atomic "this run is now the
+        current one" step. Two runs can overlap on one upload (a dropped browser leaves
+        the first marking while a retry starts), and a run that has been superseded must
+        not overwrite the current run's status. With it, the progress row is locked
+        ``FOR UPDATE`` and the status is written only if that row still carries this
+        attempt, all in one transaction: a ``reset`` committing at the same moment either
+        lands first and this write is refused, or waits for this one. A missing row also
+        refuses. ``None`` (the caller's own ``reset`` failed, so it owns no attempt)
+        writes unconditionally, as before.
         """
         with self._sm.begin() as session:
+            if run_attempt is not None:
+                current = session.scalars(
+                    select(MarkingProgress.attempt)
+                    .where(MarkingProgress.paper_id == upload_id)
+                    .with_for_update()
+                ).one_or_none()
+                if current != run_attempt:
+                    return False
             upload = session.get(Upload, upload_id)
-            if upload is not None:
-                upload.status = status
+            if upload is None:
+                return False
+            upload.status = status
+            return True
 
     def get_metadata(self, upload_id: uuid.UUID) -> ExamMetadata | None:
         """The exam the paper check stored for this upload, if any."""

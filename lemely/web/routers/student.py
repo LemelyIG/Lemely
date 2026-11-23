@@ -54,7 +54,7 @@ from lemely.core.history import (
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.object_keys import sibling_scheme_key
 from lemely.core.schemas import ExamMetadata, WeaknessReport
-from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
+from lemely.db.attempt_repo import AttemptRepository, RunSupersededError, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.invite_repo import (
     MAX_LIVE_PARENT_LINKS,
@@ -1022,7 +1022,10 @@ def student_correct(
     marked failed and a ``warning``/``error`` frame is emitted (never a
     traceback). The one exception is a paper the student deleted mid-run:
     persist refuses it (:class:`UploadDeletedError`), the error frame says so
-    generically, and the deleted upload's status is left alone.
+    generically, and the deleted upload's status is left alone. Another is a run a
+    newer run on the same paper has superseded (:class:`RunSupersededError`): it saves
+    nothing, leaves the upload's status and progress to the newer run, and ends with
+    its own fixed error frame.
     """
     from lemely.runtime.events import EventType, bus
     from lemely.web.sse import bus_event_stream
@@ -1050,25 +1053,34 @@ def student_correct(
             Progress is a display. These writes are the run's own (the recorder's are
             already guarded), and a lock timeout or a connection blip must not turn a
             paid marking run into an error frame.
+
+            A run whose ``reset`` failed owns no attempt, and without one a write is
+            unfenced: it would land on whatever run last wrote the row. Such a run
+            writes no progress at all.
             """
+            if attempt is None:
+                return
             try:
                 write()
             except Exception:
                 log.exception("marking_progress_write_failed", upload_id=str(owned.id), write=what)
 
-        def stop_progress() -> None:
-            """Label the tile that was being marked as stopped; never fails the run.
+        def stop_progress(message: str) -> None:
+            """Store the failure and label the tile that was being marked; never fails the run.
 
             The recorder is stopped first: it drains what is still queued, so a late
-            ``MARKING_PROGRESS`` cannot flip the stopped tile back to done.
+            ``MARKING_PROGRESS`` cannot flip the stopped tile back to done. If its thread
+            is stuck and ``stop`` times out, storing the error is what fences that write:
+            once it is stored, the recorder's stage and tile writes change nothing, so a
+            first question write released after this cannot move the failed run on to
+            ``mark``. It comes before ``stop_current`` so that a write which did land
+            first is seen by it.
             """
             if recorder is not None:
                 recorder.stop()
-            if attempt is None:
-                # ``reset`` itself failed, so this run owns no attempt. Without one
-                # ``stop_current`` is unfenced and would stop a tile of whatever run
-                # last wrote the row.
-                return
+            record_progress(
+                "set_error", lambda: progress_repo.set_error(owned.id, message, attempt=attempt)
+            )
             record_progress(
                 "stop_current", lambda: progress_repo.stop_current(owned.id, attempt=attempt)
             )
@@ -1097,18 +1109,25 @@ def student_correct(
         # bus.publish_done()` never runs and the client's stream hangs open
         # instead of failing.
         try:
-            attempt = progress_repo.reset(owned.id, owner_kind="student")
-            # Assigned before ``start``: a start that fails (no thread to spare) has
-            # still subscribed, and the ``finally`` below can only unsubscribe a
-            # recorder it can see.
-            recorder = ProgressRecorder(
-                progress_repo,
-                owned.id,
-                scope=current_run_id.get() or run_scope,
-                attempt=attempt,
-            )
-            recorder.start()
-            upload_repo.set_status(owned.id, UploadStatus.processing)
+            try:
+                attempt = progress_repo.reset(owned.id, owner_kind="student")
+            except Exception:
+                # Progress is a display: a reset that fails must not abort a paid run.
+                # With no attempt this run has no recorder and writes no progress (see
+                # ``record_progress``) and no status/result fence; it still marks.
+                log.exception("marking_progress_reset_failed", upload_id=str(owned.id))
+            if attempt is not None:
+                # Assigned before ``start``: a start that fails (no thread to spare) has
+                # still subscribed, and the ``finally`` below can only unsubscribe a
+                # recorder it can see.
+                recorder = ProgressRecorder(
+                    progress_repo,
+                    owned.id,
+                    scope=current_run_id.get() or run_scope,
+                    attempt=attempt,
+                )
+                recorder.start()
+            upload_repo.set_status(owned.id, UploadStatus.processing, run_attempt=attempt)
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
                 scan_bytes = storage_backend.download(settings.storage.bucket, owned.storage_path)
@@ -1175,7 +1194,7 @@ def student_correct(
                             paper_id=payload.paperId,
                             message="No mark scheme available for this paper; cannot mark.",
                         )
-                        upload_repo.set_status(owned.id, UploadStatus.failed)
+                        upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
                         return
 
                     scheme_question_ids = [q.id for q in mark_scheme.questions]
@@ -1200,13 +1219,16 @@ def student_correct(
                         options=settings.grading.marking_options(),
                         scan_path=scan_path,
                     )
+                # Fenced on this run's attempt: a retry that started while this run was
+                # marking owns the paper's result, and this run then saves nothing.
                 attempt_id = attempt_repo.persist_correction(
                     user_id=auth.user_id,
                     report=report,
                     upload_id=owned.id,
                     mark_scheme=mark_scheme,
+                    run_attempt=attempt,
                 )
-                upload_repo.set_status(owned.id, UploadStatus.complete)
+                upload_repo.set_status(owned.id, UploadStatus.complete, run_attempt=attempt)
                 # The self-review routes address a question by its
                 # question_results row id, which only exists once persisted.
                 # Ordered *after* set_status and swallowed on failure for the
@@ -1362,6 +1384,13 @@ def student_correct(
             # gone, and nothing may be written to it. The copy is the repo's
             # generic sentence, never a reason.
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+        except RunSupersededError as exc:
+            # A retry started while this run was marking and owns the paper now. This
+            # run saves nothing and touches neither the upload's status nor the
+            # progress row (both belong to the newer attempt); its recorder is stopped
+            # in ``finally``. The copy is the repo's fixed sentence.
+            log.warning("marking_run_superseded", upload_id=str(owned.id))
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
         except BindingHeldError as exc:
             # The binding gate rejected this paper: nothing was stored, awarded
             # or announced. The student gets the fixed sentence; the reasons
@@ -1374,20 +1403,17 @@ def student_correct(
                 failed_checks=exc.failed_check_ids,
                 reasons=exc.reasons,
             )
-            stop_progress()
+            stop_progress(str(exc))
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
-            upload_repo.set_status(owned.id, UploadStatus.failed)
+            upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
         except Exception as exc:
             log.exception("marking_run_failed", upload_id=str(owned.id))
-            stop_progress()
-            bus.publish(
-                EventType.ERROR,
-                paper_id=payload.paperId,
-                message=str(exc)
-                if isinstance(exc, _STUDENT_FACING_ERRORS)
-                else MARKING_FAILED_MESSAGE,
+            message = (
+                str(exc) if isinstance(exc, _STUDENT_FACING_ERRORS) else MARKING_FAILED_MESSAGE
             )
-            upload_repo.set_status(owned.id, UploadStatus.failed)
+            stop_progress(message)
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=message)
+            upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
         finally:
             # Before ``publish_done``, so the final progress write and the
             # ``complete`` frame are in before the stream ends. Idempotent: the

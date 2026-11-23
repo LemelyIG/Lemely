@@ -9,7 +9,8 @@ writer waits for the first and re-reads its result instead of overwriting it. Th
 optional ``attempt``: a writer from an older attempt does nothing. ``reset`` and
 ``begin_attempt`` both raise the attempt, so writers from before either one are stale.
 Every write is a no-op when the row does not exist, so a recorder that outlives a deleted
-paper never resurrects it.
+paper never resurrects it. A run that has failed (``set_error``) is frozen the same way:
+``set_stage`` and ``mark_question`` leave its row alone.
 """
 
 from __future__ import annotations
@@ -162,7 +163,14 @@ class MarkingProgressRepository:
             return int(getattr(result, "rowcount", 0) or 0) == 1
 
     def set_error(self, paper_id: uuid.UUID, message: str, *, attempt: int | None = None) -> None:
-        """Store the stopped run's message, limited to 500 characters."""
+        """Store the stopped run's message, limited to 500 characters.
+
+        This is also the run's terminal-failure fence. It commits under the row lock, so a
+        ``set_stage`` or ``mark_question`` still in flight (a recorder whose ``stop`` timed
+        out) either landed before it, and the failure sees its result, or finds the error
+        and writes nothing. ``stop_current`` is not fenced: it is how the failed run labels
+        the tile it was marking. The next ``reset`` or ``begin_attempt`` clears the error.
+        """
         with self._sm.begin() as session:
             row = _locked_row(session, paper_id, attempt)
             if row is None:
@@ -170,11 +178,12 @@ class MarkingProgressRepository:
             row.error = message[:500]
 
     def set_stage(self, paper_id: uuid.UUID, stage: str, *, attempt: int | None = None) -> None:
+        """Move the run to ``stage``; a run that has failed (``set_error``) stays put."""
         if stage not in STAGES:
             raise ValueError(f"Unknown marking stage: {stage}")
         with self._sm.begin() as session:
             row = _locked_row(session, paper_id, attempt)
-            if row is None:
+            if row is None or row.error is not None:
                 return
             row.stage = stage
             if stage == "mark" and row.mark_started_at is None:
@@ -205,11 +214,12 @@ class MarkingProgressRepository:
         """Record one question as marked. ``blank`` is the L12 flag; L6 passes ``None``.
 
         A tile already ``stopped`` is left exactly as it is: the run stopped it, and a
-        write still in flight from that run's recorder must not revive it.
+        write still in flight from that run's recorder must not revive it. The same goes
+        for a run that has failed (``set_error``): its row is as the failure left it.
         """
         with self._sm.begin() as session:
             row = _locked_row(session, paper_id, attempt)
-            if row is None:
+            if row is None or row.error is not None:
                 return
             questions = [dict(q) for q in row.questions]
             for q in questions:

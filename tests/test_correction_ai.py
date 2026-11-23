@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import structlog.testing
 from pydantic import ValidationError
 
 from lemely.core.loose_schemas import AnswerPoint, MarkScheme, Question, QuestionType
@@ -4383,6 +4384,46 @@ class MarkingProgressCounterTests(unittest.TestCase):
         q3 = next(q for q in result.questions if q.question_id == "3")
         self.assertEqual(q3.marker_source, "missing")
         self.assertIn("AI marking failed", q3.review_reason or "")
+
+    def test_a_failed_question_never_sends_the_exception_text_to_the_browser(self) -> None:
+        """The exception inside the grading loop is logged; the ERROR frame is generic.
+
+        An exception can quote SQL, connection strings or a provider's request body.
+        The ERROR event is streamed to the student's browser verbatim, so it carries
+        only fixed copy; the detail stays in the log. Grading is unchanged: the leaf is
+        still marked missing and every other leaf is still marked.
+        """
+        secret = "postgresql://svc:hunter2@db.internal/lemely SELECT secret FROM students"
+        client = _client_with_seq(
+            self.tmp,
+            [
+                _mock_marker_response(2, ["p1"]),
+                _mock_marker_response(2, ["p1"]),
+                RuntimeError(secret),
+                _mock_marker_response(2, ["p1"]),
+            ],
+        )
+
+        with (
+            structlog.testing.capture_logs() as logs,
+            _capturing(EventType.MARKING_PROGRESS, EventType.ERROR) as captured,
+        ):
+            result = correct_paper(self.ms, self._extracted(), gemini_client=client)
+
+        errors = captured[EventType.ERROR]
+        self.assertEqual(len(errors), 1)
+        message = str(errors[0]["message"])
+        self.assertIn("q=3", message)
+        self.assertNotIn("hunter2", message)
+        self.assertNotIn("SELECT", message)
+        self.assertNotIn("RuntimeError", message)
+        failed = [entry for entry in logs if entry["event"] == "ai_marking_failed"]
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(failed[0]["question_id"], "3")
+        self.assertIn("hunter2", str(failed[0]["error"]))
+        q3 = next(q for q in result.questions if q.question_id == "3")
+        self.assertEqual(q3.marker_source, "missing")
+        self.assertEqual(len(result.questions), 5)
 
     def test_the_no_ai_path_numbers_every_leaf_too(self) -> None:
         """``mcq_only`` marks the theory questions "missing" but still counts them.

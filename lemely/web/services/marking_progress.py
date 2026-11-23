@@ -97,7 +97,9 @@ class ProgressRecorder:
             if self._thread.is_alive():
                 # A write is stuck: the thread is still applying events after this
                 # returns, so the run's ``stop_current`` can race it. The repository
-                # leaves a stopped tile alone, which is what makes that safe.
+                # leaves a stopped tile alone, and once the run has stored its failure
+                # (``set_error``) ignores stage and tile writes altogether, which is
+                # what makes that safe.
                 log.warning(
                     "marking_progress_recorder_stop_timed_out",
                     paper_id=str(self._paper_id),
