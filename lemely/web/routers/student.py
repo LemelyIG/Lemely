@@ -25,6 +25,7 @@ from __future__ import annotations
 import re
 import tempfile
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, NoReturn, TypedDict
@@ -33,6 +34,7 @@ import anyio
 import structlog
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 # WeaknessReport and HistoryStoreProtocol stay as runtime imports (noqa: TC001):
@@ -74,8 +76,11 @@ from lemely.io.det.profiles import get_profile
 from lemely.io.gemini import GeminiClient, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+from lemely.io.rasterise import ScanRenderFailedError
+from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
-from lemely.io.scheme_parse import WorkerSchemeParser
+from lemely.io.scan_render import RenderRefused
+from lemely.io.scheme_parse import SchemeReadFailedError, WorkerSchemeParser
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
 from lemely.web.deps import (
@@ -155,6 +160,23 @@ from lemely.web.xp_awards import award_xp_safely
 router = APIRouter(prefix="/api")
 
 log = structlog.get_logger(__name__)
+
+#: What the browser is told when a marking run fails for a reason that is not a failure
+#: the student can act on (a database error, a bug, an upstream outage). The exception's
+#: own text can quote SQL and its parameters, so it goes to the log and never the stream.
+MARKING_FAILED_MESSAGE = "Something went wrong while marking this paper. Please try again."
+#: The warning sent when reading the scan's exam details fails; marking carries on without them.
+METADATA_DETECTION_FAILED_MESSAGE = "Could not detect scan metadata"
+#: Failures whose ``str()`` is written for the student (what was wrong with the scan and
+#: what to do about it), so the error frame carries it. Every other exception is shown
+#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError`` and ``BindingHeldError`` have
+#: their own handlers in the run.
+_STUDENT_FACING_ERRORS: tuple[type[Exception], ...] = (
+    ScanRejectedError,
+    RenderRefused,
+    ScanRenderFailedError,
+    SchemeReadFailedError,
+)
 
 #: Notification-body wording per at-risk reason (P5.6 chunk C2c, D5.11 §5).
 #: Deliberately **not** ``AtRiskFlag.summary``, which renders the evidence —
@@ -1009,11 +1031,30 @@ def student_correct(
     if owned is None:
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
 
+    # One scope per request, not per paper. A run the browser dropped keeps marking on its
+    # worker thread, so a second run on the same paper starts while the first is still
+    # publishing: under a shared scope the first run's progress and ``complete`` events
+    # would reach the second run's recorder (written onto the second attempt's row) and
+    # the second run's stream.
+    run_scope = f"student:{payload.paperId}:{uuid.uuid4().hex}"
+
     def run() -> None:
         from lemely.runtime.events import current_run_id
 
         recorder: ProgressRecorder | None = None
         attempt: int | None = None
+
+        def record_progress(what: str, write: Callable[[], None]) -> None:
+            """Run one progress write; a failure is logged and never fails the run.
+
+            Progress is a display. These writes are the run's own (the recorder's are
+            already guarded), and a lock timeout or a connection blip must not turn a
+            paid marking run into an error frame.
+            """
+            try:
+                write()
+            except Exception:
+                log.exception("marking_progress_write_failed", upload_id=str(owned.id), write=what)
 
         def stop_progress() -> None:
             """Label the tile that was being marked as stopped; never fails the run.
@@ -1023,10 +1064,14 @@ def student_correct(
             """
             if recorder is not None:
                 recorder.stop()
-            try:
-                progress_repo.stop_current(owned.id, attempt=attempt)
-            except Exception:
-                log.exception("marking_progress_stop_failed", upload_id=str(owned.id))
+            if attempt is None:
+                # ``reset`` itself failed, so this run owns no attempt. Without one
+                # ``stop_current`` is unfenced and would stop a tile of whatever run
+                # last wrote the row.
+                return
+            record_progress(
+                "stop_current", lambda: progress_repo.stop_current(owned.id, attempt=attempt)
+            )
 
         # P6.2. `UploadStatus.processing` existed from the first migration and
         # **no code path had ever written it**: an upload went `pending` at
@@ -1053,12 +1098,16 @@ def student_correct(
         # instead of failing.
         try:
             attempt = progress_repo.reset(owned.id, owner_kind="student")
+            # Assigned before ``start``: a start that fails (no thread to spare) has
+            # still subscribed, and the ``finally`` below can only unsubscribe a
+            # recorder it can see.
             recorder = ProgressRecorder(
                 progress_repo,
                 owned.id,
-                scope=current_run_id.get() or f"student:{payload.paperId}",
+                scope=current_run_id.get() or run_scope,
                 attempt=attempt,
-            ).start()
+            )
+            recorder.start()
             upload_repo.set_status(owned.id, UploadStatus.processing)
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
@@ -1083,24 +1132,44 @@ def student_correct(
                 with script_cost_scope(settings, script_key=f"upload:{owned.id}"):
                     # The paper check (POST /student/uploads/{id}/detect) may already
                     # have paid for detection; reuse it so a paper costs one call.
-                    metadata: ExamMetadata | None = upload_repo.get_metadata(owned.id)
+                    metadata: ExamMetadata | None
+                    try:
+                        metadata = upload_repo.get_metadata(owned.id)
+                    except ValidationError:
+                        # A stored row that no longer validates is as good as none:
+                        # detect it again below rather than failing the paid run.
+                        log.warning("stored_scan_metadata_invalid", upload_id=str(owned.id))
+                        metadata = None
                     if metadata is None and llm_key_configured(settings, "scan_metadata"):
                         try:
                             metadata = ScanMetadataExtractor(gemini_client)(scan_path)
                             upload_repo.set_metadata(owned.id, metadata)
-                        except Exception as exc:
+                        except Exception:
+                            # The exception can quote SQL and its parameters: log it,
+                            # tell the browser only that detection did not work.
+                            log.warning(
+                                "scan_metadata_detection_failed",
+                                upload_id=str(owned.id),
+                                exc_info=True,
+                            )
                             bus.publish(
                                 EventType.WARNING,
                                 paper_id=payload.paperId,
-                                message=f"Could not detect scan metadata: {exc}",
+                                message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
 
-                    progress_repo.set_stage(owned.id, "scheme", attempt=attempt)
+                    record_progress(
+                        "stage_scheme",
+                        lambda: progress_repo.set_stage(owned.id, "scheme", attempt=attempt),
+                    )
                     mark_scheme = resolve_mark_scheme(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     if mark_scheme is None:
-                        progress_repo.set_stage(owned.id, "no_scheme", attempt=attempt)
+                        record_progress(
+                            "stage_no_scheme",
+                            lambda: progress_repo.set_stage(owned.id, "no_scheme", attempt=attempt),
+                        )
                         bus.publish(
                             EventType.WARNING,
                             paper_id=payload.paperId,
@@ -1109,10 +1178,17 @@ def student_correct(
                         upload_repo.set_status(owned.id, UploadStatus.failed)
                         return
 
-                    progress_repo.seed_questions(
-                        owned.id, [q.id for q in mark_scheme.questions], attempt=attempt
+                    scheme_question_ids = [q.id for q in mark_scheme.questions]
+                    record_progress(
+                        "seed_questions",
+                        lambda: progress_repo.seed_questions(
+                            owned.id, scheme_question_ids, attempt=attempt
+                        ),
                     )
-                    progress_repo.set_stage(owned.id, "extract", attempt=attempt)
+                    record_progress(
+                        "stage_extract",
+                        lambda: progress_repo.set_stage(owned.id, "extract", attempt=attempt),
+                    )
                     extracted = extract_answers(scan_path, mark_scheme, gemini_client=gemini_client)
                     ensure_binding_allows_marking(extracted)
                     report = grade_paper(
@@ -1302,8 +1378,15 @@ def student_correct(
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             upload_repo.set_status(owned.id, UploadStatus.failed)
         except Exception as exc:
+            log.exception("marking_run_failed", upload_id=str(owned.id))
             stop_progress()
-            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+            bus.publish(
+                EventType.ERROR,
+                paper_id=payload.paperId,
+                message=str(exc)
+                if isinstance(exc, _STUDENT_FACING_ERRORS)
+                else MARKING_FAILED_MESSAGE,
+            )
             upload_repo.set_status(owned.id, UploadStatus.failed)
         finally:
             # Before ``publish_done``, so the final progress write and the
@@ -1314,7 +1397,7 @@ def student_correct(
             bus.publish_done()
 
     return StreamingResponse(
-        bus_event_stream(run, run_id=f"student:{payload.paperId}"),
+        bus_event_stream(run, run_id=run_scope),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

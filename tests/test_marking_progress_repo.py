@@ -82,6 +82,25 @@ def test_stop_current_marks_first_waiting_only_while_marking(
     assert [q.state for q in repo.get(pid).questions] == ["done", "stopped", "waiting"]  # type: ignore[union-attr]
 
 
+def test_a_late_write_leaves_a_stopped_tile_alone(repo: MarkingProgressRepository) -> None:
+    """The recorder can outlive its stop; its late write must not revive the stopped tile."""
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.seed_questions(pid, ["1", "2", "3"], attempt=attempt)
+    repo.mark_question(pid, "1", attempt=attempt)
+    repo.stop_current(pid, attempt=attempt)
+    before = repo.get(pid)
+    assert before is not None
+    assert [q.state for q in before.questions] == ["done", "stopped", "waiting"]
+
+    repo.mark_question(pid, "2", blank=True, attempt=attempt)
+
+    after = repo.get(pid)
+    assert after is not None
+    assert after.questions == before.questions
+    assert (after.stage, after.mark_started_at) == (before.stage, before.mark_started_at)
+
+
 def test_set_missing(repo: MarkingProgressRepository) -> None:
     pid = uuid.uuid4()
     repo.reset(pid, owner_kind="student")

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
 from unittest.mock import patch
 
 import pytest
+import structlog.testing
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
@@ -134,3 +136,39 @@ def test_stop_on_a_recorder_that_never_started_applies_what_is_queued(
     snap = repo.get(pid)
     assert snap is not None
     assert snap.done == 1
+
+
+def test_stop_logs_when_the_recorder_outlives_its_join(repo: MarkingProgressRepository) -> None:
+    """A write that outlasts ``stop`` is visible in the log, not silently raced."""
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    rec = ProgressRecorder(
+        repo,
+        pid,
+        scope="student:slow",
+        attempt=attempt,
+        poll_seconds=0.01,
+        stop_timeout_seconds=0.05,
+    )
+    entered = threading.Event()
+    release = threading.Event()
+
+    def stuck_apply(_event: Event) -> None:
+        entered.set()
+        release.wait(10)
+
+    token = current_run_id.set("student:slow")
+    try:
+        with patch.object(rec, "apply", side_effect=stuck_apply):
+            rec.start()
+            bus.publish(EventType.MARKING_PROGRESS, question_id="1", index=0, total=1)
+            assert entered.wait(5), "the recorder never picked the event up"
+            with structlog.testing.capture_logs() as logs:
+                rec.stop()
+    finally:
+        current_run_id.reset(token)
+        release.set()
+        rec._thread.join(5)
+    assert [e["event"] for e in logs if e["log_level"] == "warning"] == [
+        "marking_progress_recorder_stop_timed_out"
+    ]

@@ -61,11 +61,13 @@ class ProgressRecorder:
         scope: str,
         attempt: int | None = None,
         poll_seconds: float = 0.2,
+        stop_timeout_seconds: float = 5.0,
     ) -> None:
         self._repo = repo
         self._paper_id = paper_id
         self._attempt = attempt
         self._poll = poll_seconds
+        self._stop_timeout = stop_timeout_seconds
         self._stage: str | None = None
         self._queue: queue.SimpleQueue[Event | None] = bus.subscribe_queue(scope)
         self._stop = threading.Event()
@@ -91,7 +93,16 @@ class ProgressRecorder:
             self._stopped = True
         self._stop.set()
         if self._thread.is_alive():
-            self._thread.join(timeout=5)
+            self._thread.join(timeout=self._stop_timeout)
+            if self._thread.is_alive():
+                # A write is stuck: the thread is still applying events after this
+                # returns, so the run's ``stop_current`` can race it. The repository
+                # leaves a stopped tile alone, which is what makes that safe.
+                log.warning(
+                    "marking_progress_recorder_stop_timed_out",
+                    paper_id=str(self._paper_id),
+                    timeout_seconds=self._stop_timeout,
+                )
         else:
             self._drain()
         bus.unsubscribe_queue(self._queue)

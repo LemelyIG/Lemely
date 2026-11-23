@@ -202,7 +202,11 @@ class MarkingProgressRepository:
         blank: bool | None = None,
         attempt: int | None = None,
     ) -> None:
-        """Record one question as marked. ``blank`` is the L12 flag; L6 passes ``None``."""
+        """Record one question as marked. ``blank`` is the L12 flag; L6 passes ``None``.
+
+        A tile already ``stopped`` is left exactly as it is: the run stopped it, and a
+        write still in flight from that run's recorder must not revive it.
+        """
         with self._sm.begin() as session:
             row = _locked_row(session, paper_id, attempt)
             if row is None:
@@ -210,6 +214,8 @@ class MarkingProgressRepository:
             questions = [dict(q) for q in row.questions]
             for q in questions:
                 if q["id"] == question_id:
+                    if q["state"] == "stopped":
+                        return
                     q["state"], q["blank"] = "done", blank
                     break
             else:
