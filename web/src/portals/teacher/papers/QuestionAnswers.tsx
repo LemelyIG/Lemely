@@ -73,7 +73,7 @@ function AnswersBody({
       <div className={cn("grid content-start gap-3.5 xl:pe-5", current && "max-md:hidden")}>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="text" size="sm" className="max-md:min-h-11" onClick={onClose}>
-            <CaretLeft aria-hidden /> <span className="md:hidden">Summary</span><span className="max-md:hidden">{backLabel}</span>
+            <CaretLeft aria-hidden />{backLabel}
           </Button>
           <div ref={focusTitle} tabIndex={-1} className="outline-none">
             <SectionTitle

@@ -39,10 +39,29 @@ export function Heatmap({
 }) {
   const byAttempt = new Map(exam.heatmap.map((r) => [r.attemptId, new Map(r.cells.map((c) => [c.questionId, c]))]))
   const weak = new Set(questionBars(exam).filter((b) => b.weak).map((b) => b.questionId))
-  const enabled = exam.students.flatMap((s, row) => exam.questions.flatMap((q, col) =>
-    !s.unshared && byAttempt.get(s.attemptId)?.has(q.questionId) ? [{ row, col, key: `${row}:${col}` }] : [],
-  ))
-  const activeKey = enabled[0]?.key
+  const enabled = [
+    ...exam.questions.map((_, col) => ({ row: -1, col, key: `-1:${col}` })),
+    ...exam.students.flatMap((s, row) => exam.questions.flatMap((q, col) =>
+      !s.unshared && byAttempt.get(s.attemptId)?.has(q.questionId) ? [{ row, col, key: `${row}:${col}` }] : [],
+     )),
+  ]
+  const activeKey = enabled.find((cell) => cell.row >= 0)?.key ?? enabled[0]?.key
+  const gridHandlers = (row: number, col: number) => ({
+    onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+      event.currentTarget.closest("table")?.querySelectorAll<HTMLButtonElement>("[data-grid-cell]").forEach((button) => { button.tabIndex = -1 })
+      event.currentTarget.tabIndex = 0
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
+      const delta = event.key === "ArrowDown" ? [1, 0] : event.key === "ArrowUp" ? [-1, 0] : event.key === "ArrowRight" ? [0, rtl ? -1 : 1] : event.key === "ArrowLeft" ? [0, rtl ? 1 : -1] : null
+      if (!delta) return
+      event.preventDefault()
+      const [dr, dc] = delta
+      const next = enabled.filter((cell) => dr ? cell.col === col && (cell.row - row) * dr > 0 : cell.row === row && (cell.col - col) * dc > 0)
+        .sort((a, b) => dr ? Math.abs(a.row - row) - Math.abs(b.row - row) : Math.abs(a.col - col) - Math.abs(b.col - col))[0]
+      if (next) event.currentTarget.closest("table")?.querySelector<HTMLButtonElement>(`[data-grid-cell="${next.key}"]`)?.focus()
+    },
+  })
   return (
     <div
       className="overflow-auto overscroll-contain rounded-2xl bg-surface-container-lowest py-1 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-primary"
@@ -58,7 +77,7 @@ export function Heatmap({
             <th scope="col" className="sticky left-0 top-0 z-[3] min-w-[180px] bg-surface-container-lowest px-4 pt-3 pb-2 text-start text-on-surface-variant">
               Student
             </th>
-            {exam.questions.map((q) => (
+            {exam.questions.map((q, col) => (
               <th
                 key={q.questionId}
                 scope="col"
@@ -72,6 +91,9 @@ export function Heatmap({
                   type="button"
                   aria-label={`Q${q.questionId}, class average ${q.averagePercent}%. Show every answer`}
                   data-opener={openerKey({ kind: "question", questionId: q.questionId })}
+                  data-grid-cell={`-1:${col}`}
+                  tabIndex={`-1:${col}` === activeKey ? 0 : -1}
+                  {...gridHandlers(-1, col)}
                   onClick={() => onSelectQuestion(q.questionId)}
                   className={cn(
                     "grid min-h-11 w-full content-center justify-items-center rounded-[10px] pt-1.5 pb-1 motion-safe:transition-colors motion-safe:duration-150 [@media(hover:hover)]:hover:bg-surface-container-high/60",
@@ -118,20 +140,7 @@ export function Heatmap({
                         disabled={!c || s.unshared}
                         tabIndex={`${i}:${col}` === activeKey ? 0 : -1}
                         data-grid-cell={`${i}:${col}`}
-                        onFocus={(event) => {
-                          event.currentTarget.closest("table")?.querySelectorAll<HTMLButtonElement>("[data-grid-cell]").forEach((button) => { button.tabIndex = -1 })
-                          event.currentTarget.tabIndex = 0
-                        }}
-                        onKeyDown={(event) => {
-                          const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
-                          const delta = event.key === "ArrowDown" ? [1, 0] : event.key === "ArrowUp" ? [-1, 0] : event.key === "ArrowRight" ? [0, rtl ? -1 : 1] : event.key === "ArrowLeft" ? [0, rtl ? 1 : -1] : null
-                          if (!delta) return
-                          event.preventDefault()
-                          const [dr, dc] = delta
-                          const next = enabled.filter((cell) => dr ? cell.col === col && (cell.row - i) * dr > 0 : cell.row === i && (cell.col - col) * dc > 0)
-                            .sort((a, b) => dr ? Math.abs(a.row - i) - Math.abs(b.row - i) : Math.abs(a.col - col) - Math.abs(b.col - col))[0]
-                          if (next) event.currentTarget.closest("table")?.querySelector<HTMLButtonElement>(`[data-grid-cell="${next.key}"]`)?.focus()
-                        }}
+                        {...gridHandlers(i, col)}
                         data-opener={openerKey({ kind: "cell", attemptId: s.attemptId, questionId: q.questionId })}
                         onClick={() => onSelectCell(s.attemptId, q.questionId)}
                         className={cn(
