@@ -1,4 +1,4 @@
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/state-views"
 import { studentLoadFailureMessage } from "@/lib/studentOutcome"

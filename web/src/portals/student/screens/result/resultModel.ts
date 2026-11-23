@@ -1,4 +1,5 @@
 import type { BinnyMood } from "@/components/redesign"
+import { gradeColorVar } from "@/components/redesign/grades"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 
 /*
@@ -56,6 +57,24 @@ export function gradeTier(grade: string | null): GradeTier {
   if (grade === "B") return "b"
   if (grade === "C") return "c"
   return "d"
+}
+
+/**
+ * What the grade chip sits on when the grade is missing or not on the scale. White text goes over it,
+ * so it has to be dark (about 9:1); the pale outline the shared helper falls back to is 1.5:1. A literal
+ * and not a theme token on purpose: the grade scale does not flip in dark mode, so neither may this.
+ */
+export const UNKNOWN_GRADE_COLOUR = "oklch(0.40 0.010 235)"
+
+/**
+ * The grade scale's own colour, via the shared helper (it trims and upper-cases, so " a* " finds A*).
+ * Gold is never a grade colour. The helper's own fallback is a pale outline, so an unknown grade is
+ * spotted by matching its answer for a grade that cannot exist, and swapped for a dark colour.
+ */
+export function gradeColour(grade: string | null): string {
+  if (!grade) return UNKNOWN_GRADE_COLOUR
+  const colour = gradeColorVar(grade)
+  return colour === gradeColorVar("") ? UNKNOWN_GRADE_COLOUR : colour
 }
 
 export function binnyMoodFor(grade: string | null): BinnyMood {

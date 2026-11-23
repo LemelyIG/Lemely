@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { createElement as h } from "react"
+import { createElement as h, isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 import { studentLoadFailureMessage } from "@/lib/studentOutcome"
@@ -10,10 +10,10 @@ import { FirstPaperNote } from "@/portals/student/screens/result/FirstPaperNote"
 import { FullMarksNote } from "@/portals/student/screens/result/FullMarksNote"
 import { NextStepCard } from "@/portals/student/screens/result/NextStepCard"
 import { NoDetailNote } from "@/portals/student/screens/result/NoDetailNote"
-import { ResultHero, gradeColour } from "@/portals/student/screens/result/ResultHero"
+import { ResultHero } from "@/portals/student/screens/result/ResultHero"
 import { ResultError, ResultNotFound, ResultSkeleton } from "@/portals/student/screens/result/ResultStates"
 import { ResultTitleRow } from "@/portals/student/screens/result/ResultTitleRow"
-import { nextStep, winRows } from "@/portals/student/screens/result/resultModel"
+import { UNKNOWN_GRADE_COLOUR, nextStep, winRows } from "@/portals/student/screens/result/resultModel"
 
 const DIR = join(import.meta.dirname, "..", "..", "src", "portals", "student", "screens", "result")
 const CSS = readFileSync(join(DIR, "result.css"), "utf8")
@@ -84,6 +84,48 @@ const card = (over: Partial<Parameters<typeof NextStepCard>[0]> = {}) =>
 
 const binnyCount = (out: string) => (out.match(/class="rd-binny/g) ?? []).length
 
+/* Handler wiring, read off the element tree. The parts are plain functions (no hooks), so calling one
+   returns its elements without a DOM. A control is any element carrying an onClick, named by its
+   aria-label or its text; the kit's EmptyState takes `{ label, onClick }` action props instead, and
+   those count too. Markup alone cannot tell `onClick={onRetry}` from `onClick={onBack}`. */
+type Control = { label: string; onClick: () => void }
+
+const textOf = (node: unknown): string => {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  return isValidElement(node) ? textOf((node.props as { children?: unknown }).children) : ""
+}
+
+function controlsIn(node: unknown, found: Control[] = []): Control[] {
+  if (Array.isArray(node)) {
+    for (const child of node) controlsIn(child, found)
+    return found
+  }
+  if (!isValidElement(node)) return found
+  const props = node.props as Record<string, unknown>
+  if (typeof props.onClick === "function") {
+    const label = typeof props["aria-label"] === "string" ? props["aria-label"] : textOf(props.children)
+    found.push({ label, onClick: props.onClick as () => void })
+  }
+  for (const value of Object.values(props)) {
+    const action = value as { label?: unknown; onClick?: unknown } | null
+    if (action && typeof action === "object" && !isValidElement(action) && !Array.isArray(action) && typeof action.label === "string" && typeof action.onClick === "function") {
+      found.push({ label: action.label, onClick: action.onClick as () => void })
+    }
+  }
+  return controlsIn(props.children, found)
+}
+
+/** Press the one control with this label, then check that exactly the named spy fired, once. */
+function pressing(tree: unknown, label: string, spies: Record<string, ReturnType<typeof vi.fn>>, expected: string) {
+  const matches = controlsIn(tree).filter((c) => c.label === label)
+  expect(matches, `exactly one control labelled "${label}"`).toHaveLength(1)
+  matches[0].onClick()
+  for (const [name, spy] of Object.entries(spies)) {
+    expect(spy, `${name} after pressing "${label}"`).toHaveBeenCalledTimes(name === expected ? 1 : 0)
+  }
+}
+
 describe("ResultTitleRow", () => {
   it("shows the title and the mono meta line", () => {
     const out = html(h(ResultTitleRow, { title: "Mathematics", meta: "0580/42 · Paper 4" }))
@@ -142,13 +184,13 @@ describe("ResultHero", () => {
   it("omits the delta when there is no previous paper", () => {
     expect(html(h(ResultHero, { result: r({ deltaVsLast: null }), variant: "dark" }))).not.toContain("vs last paper")
   })
-  it("colours grades from the grade scale, never gold", () => {
-    expect(["A*", "A", "B", "C", "D", "E", "F", "G", "U"].map(gradeColour)).toEqual([
-      "var(--grade-a-star)", "var(--grade-a)", "var(--grade-b)", "var(--grade-c)", "var(--grade-d)",
-      "var(--grade-e)", "var(--grade-f)", "var(--grade-g)", "var(--grade-u)",
-    ])
-    expect(gradeColour(null)).toBe("var(--color-outline)")
-    expect(gradeColour("Z")).toBe("var(--color-outline)")
+  it("paints the chip from the grade scale, and from the dark fallback when the grade is not on it", () => {
+    const chip = (grade: string) => html(h(ResultHero, { result: r({ grade }), variant: "dark" }))
+    expect(chip("B")).toContain("background:var(--grade-b)")
+    expect(chip(" a* ")).toContain("background:var(--grade-a-star)")
+    expect(chip("Z")).toContain(`background:${UNKNOWN_GRADE_COLOUR}`)
+    expect(chip("Z")).not.toContain("--color-outline")
+    expect(chip("Z")).not.toContain("--md-outline")
   })
 })
 
@@ -254,6 +296,43 @@ describe("page states", () => {
     expect(out).toContain("Correct a paper")
     expect(out).toContain("Back to overview")
     expect(out).not.toMatch(/>Empty</)
+  })
+})
+
+describe("what each control does", () => {
+  const spies = () => ({ onPractise: vi.fn(), onPlan: vi.fn(), onScan: vi.fn(), onShare: vi.fn(), onRetry: vi.fn(), onBack: vi.fn(), onCorrect: vi.fn() })
+
+  it("error: Try again retries, Back to overview leaves", () => {
+    for (const [label, expected] of [["Try again", "onRetry"], ["Back to overview", "onBack"]] as const) {
+      const s = spies()
+      pressing(ResultError({ error: new Error("x"), onRetry: s.onRetry, onBack: s.onBack }), label, s, expected)
+    }
+  })
+  it("not found: Correct a paper goes to correction, Back to overview leaves", () => {
+    for (const [label, expected] of [["Correct a paper", "onCorrect"], ["Back to overview", "onBack"]] as const) {
+      const s = spies()
+      pressing(ResultNotFound({ onCorrect: s.onCorrect, onBack: s.onBack }), label, s, expected)
+    }
+  })
+  it("next step: practise, today's session and mark another each reach their own handler", () => {
+    for (const [label, expected] of [["Practise algebra", "onPractise"], ["Today’s study session", "onPlan"], ["Mark another paper", "onScan"]] as const) {
+      const s = spies()
+      pressing(NextStepCard({ step: stepOf(), binnyMood: "wink", binnyPops: false, showBinny: true, onPractise: s.onPractise, onPlan: s.onPlan, onScan: s.onScan }), label, s, expected)
+    }
+  })
+  it("title row: Share result shares", () => {
+    const s = spies()
+    pressing(ResultTitleRow({ title: "Mathematics", meta: "", onShare: s.onShare }), "Share result", s, "onShare")
+  })
+  it("full marks: Mark another paper scans, Share result shares", () => {
+    for (const [label, expected] of [["Mark another paper", "onScan"], ["Share result", "onShare"]] as const) {
+      const s = spies()
+      pressing(FullMarksNote({ onScan: s.onScan, onShare: s.onShare, showBinny: true }), label, s, expected)
+    }
+  })
+  it("first paper: Mark another paper scans", () => {
+    const s = spies()
+    pressing(FirstPaperNote({ onScan: s.onScan }), "Mark another paper", s, "onScan")
   })
 })
 

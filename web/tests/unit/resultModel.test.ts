@@ -7,6 +7,7 @@ import {
   confirmCopy,
   deltaLabel,
   gradeAriaLabel,
+  gradeColour,
   gradeTier,
   heroLine,
   lostTotal,
@@ -20,6 +21,7 @@ import {
   sheetSubtitle,
   subjectTitle,
   topicFamily,
+  UNKNOWN_GRADE_COLOUR,
   visibleRows,
   whyLine,
   winRows,
@@ -107,6 +109,51 @@ describe("grade copy and Binny", () => {
     expect(deltaLabel(-3)).toBe("−3 vs last paper")
     expect(deltaLabel(0)).toBe("Same as last paper")
     expect(deltaLabel(null)).toBeNull()
+  })
+})
+
+/* WCAG contrast of white over an `oklch(L C h)` literal (OKLab to linear sRGB, clipped). */
+function whiteContrastOver(oklch: string): number {
+  const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(oklch)
+  if (!m) throw new Error(`not an oklch literal: ${oklch}`)
+  const [L, C, hue] = [Number(m[1]), Number(m[2]), (Number(m[3]) * Math.PI) / 180]
+  const a = C * Math.cos(hue)
+  const b = C * Math.sin(hue)
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const clip = (v: number) => Math.min(1, Math.max(0, v))
+  const red = clip(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s)
+  const green = clip(-1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s)
+  const blue = clip(-0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s)
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  return 1.05 / (luminance + 0.05)
+}
+
+describe("gradeColour", () => {
+  it("colours every grade on the scale from the grade tokens, never gold", () => {
+    expect(["A*", "A", "B", "C", "D", "E", "F", "G", "U"].map(gradeColour)).toEqual([
+      "var(--grade-a-star)", "var(--grade-a)", "var(--grade-b)", "var(--grade-c)", "var(--grade-d)",
+      "var(--grade-e)", "var(--grade-f)", "var(--grade-g)", "var(--grade-u)",
+    ])
+  })
+
+  it("reads a grade as the shared helper does: lower case and stray spaces still find the scale", () => {
+    expect(gradeColour("b")).toBe("var(--grade-b)")
+    expect(gradeColour(" a* ")).toBe("var(--grade-a-star)")
+    expect(gradeColour("u")).toBe("var(--grade-u)")
+  })
+
+  it("gives a missing or unknown grade the dark fallback, not the pale outline", () => {
+    for (const grade of [null, "", "  ", "Z", "A+", "pass"]) {
+      expect(gradeColour(grade), String(grade)).toBe(UNKNOWN_GRADE_COLOUR)
+    }
+  })
+
+  it("keeps white text on the fallback at 4.5:1 or better", () => {
+    expect(whiteContrastOver(UNKNOWN_GRADE_COLOUR)).toBeGreaterThanOrEqual(4.5)
+    // the contrast helper itself: the old fallback (the pale outline) must read as failing
+    expect(whiteContrastOver("oklch(0.87 0.012 240)")).toBeLessThan(2)
   })
 })
 

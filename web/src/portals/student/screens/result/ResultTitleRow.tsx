@@ -1,4 +1,4 @@
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
+/* Hallmark · pre-emit critique: P3 H4 E4 S3 R5 V3 */
 import { Export } from "@phosphor-icons/react"
 
 /* Mock `.top`: the title and the mono paper line, with the share control at the end. The back

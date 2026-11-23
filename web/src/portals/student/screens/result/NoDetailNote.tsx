@@ -1,4 +1,4 @@
-/* Hallmark · pre-emit critique: P4 H3 E4 S4 R4 V3 */
+/* Hallmark · pre-emit critique: P4 H3 E4 S4 R5 V3 */
 
 /* Keep-list K4/K5: a record with no per-question detail says so plainly, and never as an error. */
 export function NoDetailNote() {

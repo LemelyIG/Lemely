@@ -1,27 +1,11 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 */
 import { Chip } from "@/components/ui/chip"
 import type { PaperResult } from "@/lib/paperResultTypes"
-import { BOUNDARY_ESTIMATED_LINE, deltaLabel, gradeAriaLabel, heroLine, scoreAriaLabel } from "./resultModel"
-
-const GRADE_VAR: Record<string, string> = {
-  "A*": "var(--grade-a-star)",
-  A: "var(--grade-a)",
-  B: "var(--grade-b)",
-  C: "var(--grade-c)",
-  D: "var(--grade-d)",
-  E: "var(--grade-e)",
-  F: "var(--grade-f)",
-  G: "var(--grade-g)",
-  U: "var(--grade-u)",
-}
-
-/** The grade scale's own colour. Gold is never a grade colour; an unknown grade gets the neutral outline. */
-export function gradeColour(grade: string | null): string {
-  return (grade && GRADE_VAR[grade]) || "var(--color-outline)"
-}
+import { BOUNDARY_ESTIMATED_LINE, deltaLabel, gradeAriaLabel, gradeColour, heroLine, scoreAriaLabel } from "./resultModel"
 
 /**
- * The mark, large, in Mono-tabular display type. `dark` is the full result (score, grade, delta and
+ * The mark, large, in tabular-figure display type (the mock's `.s1-score`; Mono stays on the paper
+ * line and other small figures). `dark` is the full result (score, grade, delta and
  * the model's line on the primary surface); `light` is the first-paper and full-marks layouts, which
  * carry a chip instead and sit on the page. The line and the delta are the model's, never written here.
  */
