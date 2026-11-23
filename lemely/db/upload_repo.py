@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.schemas import ExamMetadata
 from lemely.db.history_repo import parse_user_id
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
@@ -328,6 +329,21 @@ class StudentUploadRepository:
             upload = session.get(Upload, upload_id)
             if upload is not None:
                 upload.status = status
+
+    def get_metadata(self, upload_id: uuid.UUID) -> ExamMetadata | None:
+        """The exam the paper check stored for this upload, if any."""
+        with self._sm() as session:
+            upload = session.get(Upload, upload_id)
+            if upload is None or upload.metadata_json is None:
+                return None
+            return ExamMetadata.model_validate(upload.metadata_json)
+
+    def set_metadata(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> None:
+        """Store the detected (or student-chosen) exam for this upload."""
+        with self._sm.begin() as session:
+            upload = session.get(Upload, upload_id)
+            if upload is not None:
+                upload.metadata_json = metadata.model_dump(mode="json")
 
 
 def _to_run(upload: Upload) -> UploadRun:

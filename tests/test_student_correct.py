@@ -11,6 +11,7 @@ role 403s.
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -43,6 +44,7 @@ from lemely.core.schemas import (
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.deletion_repo import PaperDeletionService
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models import User
 from lemely.db.models.attempts import Attempt, QuestionResult
 from lemely.db.models.enums import Role, UploadStatus
@@ -74,6 +76,7 @@ from lemely.web.deps import (
 from lemely.web.push import RecordingPushTransport
 from lemely.web.routers import student
 from lemely.web.routers.student import resolve_mark_scheme
+from lemely.web.services.marking_progress import get_marking_progress_repo
 from lemely.web.upload_utils import check_upload_cap
 from tests.fakes_scheme_pdfs import synthetic_theory_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
@@ -366,6 +369,10 @@ def client(
         pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
     )
     app.dependency_overrides[get_push_transport] = RecordingPushTransport
+    # Without this the run's progress writes land on the ambient dev database.
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     yield TestClient(app), student_id, upload_repo
     app.dependency_overrides.clear()
 
@@ -1894,6 +1901,9 @@ def label_client(
         pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
     )
     app.dependency_overrides[get_push_transport] = RecordingPushTransport
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     api = TestClient(app)
     api.model = holder  # type: ignore[attr-defined]
     api.marker = marker  # type: ignore[attr-defined]
@@ -2059,3 +2069,139 @@ def test_a_bare_string_item_in_both_reads_holds_the_paper_and_persists_nothing(
 
         row = session.get(Upload, owned.id)
         assert row is not None and row.status == UploadStatus.failed
+
+
+# ---------------------------------------------------------------------------
+# Live marking progress (redesign L6, Task 3).
+# ---------------------------------------------------------------------------
+
+
+def _upload_scan(api: TestClient) -> str:
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    assert up.status_code == 200, up.text
+    return str(up.json()["paperId"])
+
+
+def test_correct_records_progress_and_reuses_stored_metadata(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    api, _, upload_repo = client
+    paper_id = _upload_scan(api)
+    stored = ExamMetadata(
+        subject_code="0625",
+        paper_number=1,
+        paper_variant=2,
+        session_month="May/June",
+        session_year=2020,
+    )
+    upload_repo.set_metadata(uuid.UUID(paper_id), stored)
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert resp.headers["x-accel-buffering"] == "no"
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert snap.stage == "done"
+    assert [q.id for q in snap.questions] == ["1", "2"]
+    assert snap.done == 2
+    assert upload_repo.get_metadata(uuid.UUID(paper_id)) == stored
+
+
+def test_an_older_run_cannot_write_progress_into_a_newer_one(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every progress write carries the run's attempt, so a superseded run is fenced off."""
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+    real_extract = student.extract_answers
+
+    def superseded_mid_run(*args: object, **kwargs: object) -> ExtractedAnswers:
+        repo.reset(uuid.UUID(paper_id), owner_kind="student")
+        return cast("ExtractedAnswers", real_extract(*args, **kwargs))
+
+    monkeypatch.setattr(student, "extract_answers", superseded_mid_run)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert '"phase": "complete"' in resp.text
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert snap.attempt == 2
+    assert snap.stage is None
+    assert snap.questions == ()
+
+
+def test_a_failed_run_stops_a_tile_only_after_the_recorder_has_drained(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A queued MARKING_PROGRESS must land before ``stop_current``, never after it.
+
+    Question 2's write is slow, so it is still in flight when marking raises. If the run
+    stopped the tile first, the late write would flip the stopped tile back to done and
+    the tile that was really being marked (question 3) would stay "waiting".
+    """
+    from lemely.runtime.events import EventType, bus
+
+    api, _, _ = client
+    three = MarkScheme.model_validate(
+        {
+            "metadata": {
+                "subject": "Physics",
+                "subject_code": "0625",
+                "paper_number": 2,
+                "paper_variant": 2,
+                "session_month": "May/June",
+                "session_year": 2020,
+                "paper_type": "mcq",
+                "maximum_mark": 3,
+                "scheme_format": "mcq",
+            },
+            "questions": [
+                {"id": str(n), "marks": 1, "type": "mcq", "mcq_answer": "A"} for n in (1, 2, 3)
+            ],
+        }
+    )
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: three)
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+
+    def fail_mid_marking(*args: object, **kwargs: object) -> None:
+        bus.publish(EventType.MARKING_PROGRESS, question_id="1", index=0, total=3)
+        deadline = time.monotonic() + 5
+        while (snap := repo.get(uuid.UUID(paper_id))) is None or snap.stage != "mark":
+            if time.monotonic() > deadline:
+                raise TimeoutError("question 1 was never recorded")
+            time.sleep(0.01)
+        bus.publish(EventType.MARKING_PROGRESS, question_id="2", index=1, total=3)
+        raise RuntimeError("marking blew up")
+
+    real_mark_question = MarkingProgressRepository.mark_question
+
+    def slow_mark_question(
+        self: MarkingProgressRepository, pid: uuid.UUID, question_id: str, **kwargs: object
+    ) -> None:
+        if question_id == "2":
+            time.sleep(0.3)
+        real_mark_question(self, pid, question_id, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(student, "grade_paper", fail_mid_marking)
+    monkeypatch.setattr(MarkingProgressRepository, "mark_question", slow_mark_question)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert "marking blew up" in resp.text
+    assert "[DONE]" in resp.text
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert [(q.id, q.state) for q in snap.questions] == [
+        ("1", "done"),
+        ("2", "done"),
+        ("3", "stopped"),
+    ]

@@ -400,7 +400,11 @@ NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
         (2, 14, None, None),
         (14, 14, NOW - timedelta(seconds=60), None),
         (2, None, NOW - timedelta(seconds=60), None),
-        (8, 14, NOW - timedelta(seconds=160), 120),
+        # mark_started_at is the first mark's clock, so ``done`` marks span ``done - 1``
+        # intervals: 160 s / 7 intervals * 6 left = 137 (dividing by 8 said 120).
+        (8, 14, NOW - timedelta(seconds=160), 137),
+        (2, 5, NOW - timedelta(seconds=10), 30),
+        (3, 14, NOW - timedelta(seconds=20), 110),
         (2, 3, NOW - timedelta(seconds=1), 1),
     ],
 )

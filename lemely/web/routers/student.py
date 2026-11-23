@@ -61,6 +61,7 @@ from lemely.db.invite_repo import (
     InviteNotFoundError,
     InviteService,
 )
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models import Invite
 from lemely.db.models.enums import NotificationType, Role, UploadStatus, XpSource
 from lemely.db.notification_repo import NotificationService
@@ -144,6 +145,8 @@ from lemely.web.services.grading import (
     extract_answers,
     grade_paper,
 )
+from lemely.web.services.marking_progress import ProgressRecorder, get_marking_progress_repo
+from lemely.web.sse import SSE_HEADERS
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
 from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, safe_upload_name
@@ -975,6 +978,7 @@ def student_correct(
     class_service: Annotated[ClassService, Depends(get_class_service)],
     parent_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
+    progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
 ) -> StreamingResponse:
     """Stream the real self-mark pipeline for an uploaded paper over SSE.
 
@@ -1006,6 +1010,24 @@ def student_correct(
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
 
     def run() -> None:
+        from lemely.runtime.events import current_run_id
+
+        recorder: ProgressRecorder | None = None
+        attempt: int | None = None
+
+        def stop_progress() -> None:
+            """Label the tile that was being marked as stopped; never fails the run.
+
+            The recorder is stopped first: it drains what is still queued, so a late
+            ``MARKING_PROGRESS`` cannot flip the stopped tile back to done.
+            """
+            if recorder is not None:
+                recorder.stop()
+            try:
+                progress_repo.stop_current(owned.id, attempt=attempt)
+            except Exception:
+                log.exception("marking_progress_stop_failed", upload_id=str(owned.id))
+
         # P6.2. `UploadStatus.processing` existed from the first migration and
         # **no code path had ever written it**: an upload went `pending` at
         # creation and jumped straight to `complete`/`failed` here. So a paper
@@ -1030,6 +1052,13 @@ def student_correct(
         # bus.publish_done()` never runs and the client's stream hangs open
         # instead of failing.
         try:
+            attempt = progress_repo.reset(owned.id, owner_kind="student")
+            recorder = ProgressRecorder(
+                progress_repo,
+                owned.id,
+                scope=current_run_id.get() or f"student:{payload.paperId}",
+                attempt=attempt,
+            ).start()
             upload_repo.set_status(owned.id, UploadStatus.processing)
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
@@ -1052,10 +1081,13 @@ def student_correct(
                     sibling_scheme.write_bytes(scheme_bytes)
 
                 with script_cost_scope(settings, script_key=f"upload:{owned.id}"):
-                    metadata: ExamMetadata | None = None
-                    if llm_key_configured(settings, "scan_metadata"):
+                    # The paper check (POST /student/uploads/{id}/detect) may already
+                    # have paid for detection; reuse it so a paper costs one call.
+                    metadata: ExamMetadata | None = upload_repo.get_metadata(owned.id)
+                    if metadata is None and llm_key_configured(settings, "scan_metadata"):
                         try:
                             metadata = ScanMetadataExtractor(gemini_client)(scan_path)
+                            upload_repo.set_metadata(owned.id, metadata)
                         except Exception as exc:
                             bus.publish(
                                 EventType.WARNING,
@@ -1063,10 +1095,12 @@ def student_correct(
                                 message=f"Could not detect scan metadata: {exc}",
                             )
 
+                    progress_repo.set_stage(owned.id, "scheme", attempt=attempt)
                     mark_scheme = resolve_mark_scheme(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     if mark_scheme is None:
+                        progress_repo.set_stage(owned.id, "no_scheme", attempt=attempt)
                         bus.publish(
                             EventType.WARNING,
                             paper_id=payload.paperId,
@@ -1075,6 +1109,10 @@ def student_correct(
                         upload_repo.set_status(owned.id, UploadStatus.failed)
                         return
 
+                    progress_repo.seed_questions(
+                        owned.id, [q.id for q in mark_scheme.questions], attempt=attempt
+                    )
+                    progress_repo.set_stage(owned.id, "extract", attempt=attempt)
                     extracted = extract_answers(scan_path, mark_scheme, gemini_client=gemini_client)
                     ensure_binding_allows_marking(extracted)
                     report = grade_paper(
@@ -1260,16 +1298,25 @@ def student_correct(
                 failed_checks=exc.failed_check_ids,
                 reasons=exc.reasons,
             )
+            stop_progress()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             upload_repo.set_status(owned.id, UploadStatus.failed)
         except Exception as exc:
+            stop_progress()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             upload_repo.set_status(owned.id, UploadStatus.failed)
         finally:
+            # Before ``publish_done``, so the final progress write and the
+            # ``complete`` frame are in before the stream ends. Idempotent: the
+            # failure paths above have already stopped it.
+            if recorder is not None:
+                recorder.stop()
             bus.publish_done()
 
     return StreamingResponse(
-        bus_event_stream(run, run_id=f"student:{payload.paperId}"), media_type="text/event-stream"
+        bus_event_stream(run, run_id=f"student:{payload.paperId}"),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
 
 

@@ -59,6 +59,16 @@ from lemely.runtime.events import Event, EventType, bus, current_run_id
 # Frontend frame contract: one ``data:`` line per SSE frame, frames separated by
 # a blank line, terminated by a literal ``[DONE]`` payload.
 _DONE_FRAME = "data: [DONE]\n\n"
+SSE_DONE_FRAME = _DONE_FRAME
+_HEARTBEAT_FRAME = ": ping\n\n"
+
+#: Headers every SSE response sends. ``no-transform`` stops intermediaries from
+#: compressing (and so buffering) the stream; ``X-Accel-Buffering`` turns nginx-style
+#: buffering off. Cloudflare passes ``text/event-stream`` bodies through unbuffered.
+SSE_HEADERS: dict[str, str] = {
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
+}
 
 #: Bus events that are for the server and are never streamed to a browser. The
 #: relay below forwards everything else a run publishes, verbatim. The binding
@@ -113,6 +123,7 @@ async def bus_event_stream(
     run: Callable[[], Any],
     *,
     poll_seconds: float = 0.15,
+    heartbeat_seconds: float = 15.0,
     run_id: str | None = None,
 ) -> AsyncIterator[str]:
     r"""Run ``run`` on a background thread and stream bus events as SSE frames.
@@ -129,6 +140,8 @@ async def bus_event_stream(
         run: Zero-arg callable performing the work; it must call
             ``bus.publish_done()`` when finished (e.g. in a ``finally`` block).
         poll_seconds: Queue poll interval; bounds shutdown latency.
+        heartbeat_seconds: Idle time after which a ``: ping`` comment is sent;
+            Cloudflare drops a response that stays silent for 100 s.
         run_id: Scope for this stream's subscription. Omitted (the common
             case for a stream with no natural id) mints a fresh one, so two
             calls with no ``run_id`` still never cross-talk.
@@ -148,6 +161,7 @@ async def bus_event_stream(
 
     worker = threading.Thread(target=_scoped_run, daemon=True)
     worker.start()
+    idle = 0.0
     try:
         while True:
             event = await anyio.to_thread.run_sync(_drain_one, q, poll_seconds)
@@ -170,7 +184,12 @@ async def bus_event_stream(
                 # matter how long a single poll comes back empty.
                 if not worker.is_alive():
                     break
+                idle += poll_seconds
+                if idle >= heartbeat_seconds:
+                    idle = 0.0
+                    yield _HEARTBEAT_FRAME
                 continue
+            idle = 0.0
             if event.type in SERVER_ONLY_EVENTS:  # type: ignore[attr-defined]
                 continue
             yield _format_frame(event)  # type: ignore[arg-type]
@@ -192,4 +211,4 @@ async def bus_event_stream(
         worker.join(timeout=poll_seconds)
 
 
-__all__ = ["EventType", "bus", "bus_event_stream"]
+__all__ = ["SSE_DONE_FRAME", "SSE_HEADERS", "EventType", "bus", "bus_event_stream"]
