@@ -3577,7 +3577,7 @@ def correct_paper(
             # body) goes to the log only; the browser gets fixed copy below.
             log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
-            cq = cq.model_copy(update={"review_reason": f"AI marking failed: {exc!s}"})
+            cq = cq.model_copy(update={"review_reason": "AI marking failed"})
             corrected.append(cq)
             corrected_by_id[q.id] = cq
             # Deliberately no index/total here: the per-question counter belongs to

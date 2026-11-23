@@ -4424,6 +4424,12 @@ class MarkingProgressCounterTests(unittest.TestCase):
         q3 = next(q for q in result.questions if q.question_id == "3")
         self.assertEqual(q3.marker_source, "missing")
         self.assertEqual(len(result.questions), 5)
+        # review_reason is persisted and returned to the student's browser too, so
+        # it must be fixed copy: none of the exception text may reach it.
+        self.assertEqual(q3.review_reason, "AI marking failed")
+        for fragment in ("SELECT", "svc:", "db.internal", "postgresql://", "RuntimeError"):
+            self.assertNotIn(fragment, q3.review_reason or "")
+        self.assertNotIn(secret, q3.review_reason or "")
 
     def test_the_no_ai_path_numbers_every_leaf_too(self) -> None:
         """``mcq_only`` marks the theory questions "missing" but still counts them.
