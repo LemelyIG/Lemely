@@ -251,6 +251,11 @@ export function limitRevealView(): RevealView {
   }
 }
 
+/** A checked answer that earned every mark. The multiple-choice tile the student picked turns green for it. */
+export function checkIsFullMarks(check: PracticeCheck | undefined): boolean {
+  return check?.status === "checked" && check.awardedMarks !== null && check.awardedMarks >= check.maximumMarks
+}
+
 export function revealView(check: PracticeCheck | undefined, questionType: string): RevealView | null {
   if (!check) return null
   const base: RevealView = {
@@ -330,6 +335,19 @@ export function keyAction(key: string, ctx: KeyContext): KeyAction | null {
   if (ctx.inTextField || ctx.kind !== "mcq" || key.length !== 1) return null
   const index = key.toUpperCase().charCodeAt(0) - 65
   return index >= 0 && index < Math.min(4, ctx.optionCount) ? { type: "choose", index } : null
+}
+
+/**
+ * What Enter does while a reveal may be open. A failed check retries instead of skipping the question.
+ * A focused button keeps its own click, so "Check it later" stays reachable from the keyboard. The reveal
+ * focuses its primary button when it opens, so this only matters after focus has moved.
+ */
+export type EnterTarget = "primary" | "next" | "retry" | "native"
+
+export function enterTarget(reveal: RevealKind | null, buttonFocused: boolean): EnterTarget {
+  if (buttonFocused) return "native"
+  if (reveal === null || reveal === "wait") return "primary"
+  return reveal === "failed" ? "retry" : "next"
 }
 
 // ── Errors (ER frame) ───────────────────────────────────────────────────

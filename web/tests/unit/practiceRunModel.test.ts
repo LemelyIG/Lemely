@@ -5,6 +5,8 @@ import {
   blankPositions,
   blankSheetCopy,
   canCheck,
+  checkIsFullMarks,
+  enterTarget,
   estimatedMinutes,
   initialRunState,
   keyAction,
@@ -246,6 +248,33 @@ describe("keyboard", () => {
     expect(keyAction("Enter", { ...ctx, inTextField: true })).toEqual({ type: "primary" })
     expect(keyAction("Enter", { ...ctx, inTextField: true, inTextarea: true })).toBeNull()
     expect(keyAction("a", { ...ctx, blocked: true })).toBeNull()
+  })
+})
+
+describe("Enter while the reveal is open", () => {
+  it("retries a failed check instead of skipping it", () => {
+    expect(enterTarget("failed", false)).toBe("retry")
+  })
+  it("moves on from a marked or limited reveal", () => {
+    for (const kind of ["ok", "part", "zero", "limit"] as const) expect(enterTarget(kind, false)).toBe("next")
+  })
+  it("leaves a focused button to its own click, so Check it later stays reachable", () => {
+    for (const kind of [null, "wait", "ok", "part", "zero", "limit", "failed"] as const) expect(enterTarget(kind, true)).toBe("native")
+  })
+  it("keeps the primary action while waiting or with no reveal", () => {
+    expect(enterTarget("wait", false)).toBe("primary")
+    expect(enterTarget(null, false)).toBe("primary")
+  })
+})
+
+describe("full-marks check (the right tile turns green)", () => {
+  it("is true only for a checked answer that earned every mark", () => {
+    expect(checkIsFullMarks(check("q1", 1, 1))).toBe(true)
+    expect(checkIsFullMarks(check("q1", 2, 3))).toBe(false)
+    expect(checkIsFullMarks(check("q1", 0, 1))).toBe(false)
+    expect(checkIsFullMarks(check("q1", null, 1, { status: "checking" }))).toBe(false)
+    expect(checkIsFullMarks(check("q1", 1, 1, { status: "failed" }))).toBe(false)
+    expect(checkIsFullMarks(undefined)).toBe(false)
   })
 })
 

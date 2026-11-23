@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 */
 // web/src/portals/student/screens/practice/result/AnswerRows.tsx  (.qr2 rows)
 import { cn } from "@/lib/utils"
 import { H2Row, HairRow, HairRows } from "@/components/redesign"

@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V3 */
 import { WifiSlash, X } from "@phosphor-icons/react"
 import { Binny } from "@/components/redesign"
 import { SkeletonBlock, SkeletonLine } from "@/components/ui/skeleton"
@@ -34,10 +35,10 @@ export function RunError({ copy, onRetry, onBack }: { copy: RunErrorCopy; onRetr
       </div>
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
         <Binny mood="sad" size={96} motion="none" aria-hidden />
-        <h1 className="m-0 font-sans text-[22px] font-extrabold text-on-surface">{copy.title}</h1>
+        <h1 className="m-0 font-sans text-[22px] font-extrabold text-primary">{copy.title}</h1>
         <p className="m-0 max-w-[30ch] text-[14px] text-on-surface-variant">{copy.body}</p>
         {copy.retry && onRetry ? (
-          <button type="button" onClick={onRetry} className="mt-2 min-h-[54px] w-full max-w-[300px] rounded-[18px] bg-primary px-7 font-sans text-[16px] font-bold text-on-primary">
+          <button type="button" onClick={onRetry} className="mt-2 min-h-[54px] w-full max-w-[300px] rounded-[18px] bg-primary px-7 font-sans text-[16px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)]">
             Try again
           </button>
         ) : null}

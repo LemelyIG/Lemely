@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R3 V4 */
 /* Non-modal: role=status over the dimmed question, as in the mock. No scrim, and focus stays in the page. */
 import { useEffect, useRef } from "react"
 import { Check, Fire } from "@phosphor-icons/react"
@@ -7,14 +8,14 @@ import type { RevealView } from "./practiceRunModel"
 
 const SHEET_BG: Record<RevealView["kind"], string> = {
   ok: "bg-success-container",
-  part: "bg-[color-mix(in_oklch,var(--grade-c)_17%,var(--md-surface-container-lowest))]",
+  part: "bg-[color-mix(in_oklch,var(--grade-c)_10%,var(--md-surface-container-lowest))]",
   zero: "bg-surface-container-lowest",
   wait: "bg-surface-container-lowest",
   failed: "bg-surface-container-lowest",
   limit: "bg-surface-container-lowest",
 }
 
-const primaryBtn = "min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary"
+const primaryBtn = "min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)]"
 const quietBtn = "min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant"
 
 export function RevealSheet({

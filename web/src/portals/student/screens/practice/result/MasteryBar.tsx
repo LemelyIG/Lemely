@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 // web/src/portals/student/screens/practice/result/MasteryBar.tsx  (.lvl3)
 import type { MasteryView } from "./practiceResultModel"
 

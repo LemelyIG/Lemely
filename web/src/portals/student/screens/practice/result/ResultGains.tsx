@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H3 E4 S4 R4 V3 */
 // web/src/portals/student/screens/practice/result/ResultGains.tsx  (.gain3)
 import { CountUp } from "@/components/ui/celebration"
 import { GoldRing } from "@/components/redesign"

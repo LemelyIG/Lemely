@@ -42,8 +42,8 @@ export function masteryView(m: PracticeMastery | null): MasteryView | null {
     : level === "secure"
       ? { lead: `${topic} is `, strong: "Secure", tail: "." }
       : level === "getting"
-        ? { lead: `${topic} is now `, strong: "Getting there", tail: `. ${Math.ceil(MASTERY_THRESHOLDS.secure * 100 - afterPct)}% more and it's secure.` }
-        : { lead: "", strong: "", tail: `Room to grow. ${Math.ceil(MASTERY_THRESHOLDS.getting * 100 - afterPct)} more points takes ${topic} to Getting there.` }
+        ? { lead: `${topic} is now `, strong: "Getting there", tail: `. ${Math.ceil(MASTERY_THRESHOLDS.secure * 100 - afterPct)} percentage points from Secure.` }
+        : { lead: "", strong: "", tail: `Room to grow. ${topic} is ${Math.ceil(MASTERY_THRESHOLDS.getting * 100 - afterPct)} percentage points from Getting there.` }
   const aria = dropped
     ? `${topic} is at ${afterPct}%, ${label}, down from ${beforePct}%`
     : beforePct === null ? `${topic} is at ${afterPct}%, ${label}` : `${topic} went from ${beforePct}% to ${afterPct}%, now ${label}`

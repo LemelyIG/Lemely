@@ -1,9 +1,11 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 // web/src/portals/student/screens/practice/run/PracticeRun.tsx
 import { useEffect } from "react"
 import type { PracticeRun as Run } from "@/lib/practiceRunTypes"
 import { Kbd } from "@/components/ui/kbd"
-import { keyAction, mcqTiles } from "./practiceRunModel"
+import { checkIsFullMarks, enterTarget, keyAction, mcqTiles } from "./practiceRunModel"
 import { usePracticeRunController } from "./usePracticeRunController"
+import { useFitViewport } from "./useFitViewport"
 import { RunHeader } from "./RunHeader"
 import { QuestionBody } from "./QuestionBody"
 import { OfflineBanner } from "./RunStates"
@@ -13,6 +15,7 @@ import "./practiceRun.css"
 
 export function PracticeRun({ run }: { run: Run }) {
   const ctl = usePracticeRunController(run)
+  const fit = useFitViewport<HTMLDivElement>()
   const q = ctl.current
   const answer = q ? (ctl.state.answers[q.questionRef] ?? { answerText: null, workingText: null }) : { answerText: null, workingText: null }
   const check = q ? ctl.state.checks[q.questionRef] : undefined
@@ -30,11 +33,16 @@ export function PracticeRun({ run }: { run: Run }) {
         inTextarea: target?.tagName === "TEXTAREA",
       })
       if (!action) return
-      e.preventDefault()
       if (action.type === "primary") {
-        if (revealOpen && ctl.reveal && ctl.reveal.kind !== "wait") ctl.onNext()
+        const enter = enterTarget(revealOpen ? (ctl.reveal?.kind ?? null) : null, target?.tagName === "BUTTON")
+        if (enter === "native") return
+        e.preventDefault()
+        if (enter === "next") ctl.onNext()
         else ctl.onPrimary()
-      } else if (!locked && q) {
+        return
+      }
+      e.preventDefault()
+      if (!locked && q) {
         ctl.onChoose(mcqTiles(q.mcqOptions ?? [])[action.index].option)
       }
     }
@@ -45,7 +53,7 @@ export function PracticeRun({ run }: { run: Run }) {
   if (!q) return null
   const p = ctl.primary
   return (
-    <div className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col sidebar:pt-3">
+    <div ref={fit} className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col sidebar:pt-3">
       <h1 className="sr-only">{run.title}</h1>
       <RunHeader run={run} ctl={ctl} />
       {!ctl.online ? <OfflineBanner /> : null}
@@ -54,6 +62,7 @@ export function PracticeRun({ run }: { run: Run }) {
         kind={ctl.kind}
         answer={answer}
         locked={locked}
+        correct={checkIsFullMarks(check)}
         dim={revealOpen}
         saveStatus={ctl.saveStatus}
         onAnswer={ctl.onAnswer}

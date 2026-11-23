@@ -56,10 +56,10 @@ describe("mastery", () => {
   it("words the hint and aria label from before and after", () => {
     expect(masteryView({ topic: "Vectors", before: 0.41, after: 0.63 })).toEqual({
       beforePct: 41, afterPct: 63, level: "getting", label: "Getting there",
-      hint: { lead: "Vectors is now ", strong: "Getting there", tail: ". 12% more and it's secure." },
+      hint: { lead: "Vectors is now ", strong: "Getting there", tail: ". 12 percentage points from Secure." },
       aria: "Vectors went from 41% to 63%, now Getting there",
     })
-    expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.hint).toEqual({ lead: "", strong: "", tail: "Room to grow. 10 more points takes Vectors to Getting there." })
+    expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.hint).toEqual({ lead: "", strong: "", tail: "Room to grow. Vectors is 10 percentage points from Getting there." })
     expect(masteryView({ topic: "Vectors", before: 0.7, after: 0.8 })?.hint).toEqual({ lead: "Vectors is ", strong: "Secure", tail: "." })
     expect(masteryView({ topic: "Vectors", before: null, after: 0.5 })?.aria).toBe("Vectors is at 50%, Work on")
     expect(masteryView(null)).toBeNull()

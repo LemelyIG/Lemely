@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 // web/src/portals/student/screens/practice/run/RunHeader.tsx
 import { Flag, X } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
@@ -52,7 +53,7 @@ export function RunHeader({ run, ctl }: { run: PracticeRun; ctl: PracticeRunCont
         <span>
           <b className="font-mono text-[15px] font-extrabold text-success-text">+{won.won}</b> {won.suffix}
         </span>
-        <span className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-surface-container-high" aria-hidden>
+        <span className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-surface-container-highest" aria-hidden>
           <i className="pr-wbar block h-full rounded-[3px] bg-success-text" style={{ width: `${won.pct * 100}%` }} />
         </span>
         <ComboChip count={ctl.state.combo} />

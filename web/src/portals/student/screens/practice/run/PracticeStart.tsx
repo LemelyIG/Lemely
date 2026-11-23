@@ -1,9 +1,11 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useState } from "react"
 import { Keyboard, Printer, X } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Binny } from "@/components/redesign"
 import type { PracticeRun } from "@/lib/practiceRunTypes"
 import { startView } from "./practiceRunModel"
+import { useFitViewport } from "./useFitViewport"
 import "./practiceRun.css"
 
 type Mode = "here" | "print"
@@ -23,6 +25,7 @@ export function PracticeStart({
 }) {
   const [mode, setMode] = useState<Mode>("here")
   const view = startView(run, subjectName)
+  const fit = useFitViewport<HTMLDivElement>()
   const card = (m: Mode) =>
     cn(
       "grid justify-items-start gap-1 rounded-[18px] bg-surface-container-lowest px-3 py-3.5 text-start text-on-surface",
@@ -31,7 +34,7 @@ export function PracticeStart({
     )
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 bg-[radial-gradient(ellipse_50%_70%_at_50%_0%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] px-5 pb-[26px] pt-4">
+    <div ref={fit} className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 bg-[radial-gradient(ellipse_50%_70%_at_50%_0%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] px-5 pb-[26px] pt-4">
       <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary">
         <X size={20} aria-hidden />
       </button>
