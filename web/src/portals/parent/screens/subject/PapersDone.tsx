@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { useState } from "react"
 import { H2Row, HairRow, HairRows } from "@/components/redesign"
 import type { SubjectDetail } from "@/lib/parentTypes"
@@ -15,7 +16,7 @@ export function PapersDone({ detail }: { detail: SubjectDetail }) {
         {rows.map((row) => (
           <HairRow
             key={row.key}
-            leading={<b className={`block w-9 text-center font-display text-[28px] leading-none font-extrabold ${gradeTextClass(row.grade)}`}>{row.grade}</b>}
+            leading={<b className={`block w-9 text-center font-display text-3xl leading-none font-extrabold ${gradeTextClass(row.grade)}`}>{row.grade}</b>}
             title={row.title}
             sub={<span className="font-mono">{row.sub}</span>}
           />

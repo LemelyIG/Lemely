@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P3 H4 E3 S4 R4 V3 */
 /*
  * L11 · Emails settings (SB frame FM). The weekly summary switches per child
  * and subject, and the in-app alert a parent actually receives. The weekly
@@ -8,6 +9,7 @@
 import { useRef, useState } from "react"
 import { ChatTeardrop, EnvelopeSimple } from "@phosphor-icons/react"
 import { GhostRows } from "@/components/redesign"
+import { QueryState } from "@/components/ui/query-state"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/hooks/useNotificationPrefsApi"
 import { weeklySummaryUpdate, type NotificationPreferencesUpdate } from "@/lib/notificationPrefs"
@@ -15,12 +17,11 @@ import { settingsLoadFailureMessage, settingsSaveFailureMessage } from "@/lib/se
 import { EmailRow } from "./emails/EmailRow"
 import { emailsView, rowChecked } from "./model/emailsModel"
 import { runGuardedSave } from "./model/pendingSaves"
-import { LoadError } from "./shared/LoadError"
 import { ParentPageHead } from "./shared/ParentPageHead"
 import { SubjectDot } from "./shared/SubjectDot"
 import { subjectTone } from "./model/topicCopy"
 
-const H2 = "m-0 mb-1 text-[18px] font-extrabold tracking-[-0.01em] text-on-surface"
+const H2 = "m-0 mb-1 text-lg font-extrabold tracking-[-0.01em] text-on-surface"
 
 export function Emails() {
   const prefs = useNotificationPreferences()
@@ -49,21 +50,20 @@ export function Emails() {
         }),
     })
 
-  const view = prefs.status === "success" ? emailsView(prefs.data) : null
-
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6">
       <ParentPageHead title="Emails" sub={profile?.email} repeatsTitle />
-      {prefs.status === "pending" ? (
-        <div aria-busy="true" aria-label="Loading email settings">
-          <GhostRows rows={4} withLeading />
-        </div>
-      ) : null}
-      {prefs.status === "error" ? (
-        <LoadError heading="We couldn’t load your email settings" body={settingsLoadFailureMessage(prefs.error)} onRetry={() => void prefs.refetch()} />
-      ) : null}
-      {view?.weekly?.length === 0 ? (
-        <p className="m-0 text-[13.5px] leading-[1.4] font-medium text-on-surface-variant">Weekly summaries start once your child has a subject on Lemely.</p>
+      {prefs.status === "error" ? <h2 className="sr-only">We couldn’t load your email settings</h2> : null}
+      <QueryState
+        query={prefs}
+        skeleton={<div aria-busy="true" aria-label="Loading email settings"><GhostRows rows={4} withLeading /></div>}
+        error={{ heading: "We couldn’t load your email settings", body: settingsLoadFailureMessage }}
+      >
+        {(data) => {
+          const view = emailsView(data)
+          return <>
+      {view.weekly?.length === 0 ? (
+        <p className="m-0 text-dense-lg leading-[1.4] font-medium text-on-surface-variant">Weekly summaries start once your child has a subject on Lemely.</p>
       ) : null}
       {view?.weekly?.map((group) => (
         <section key={group.childId} className="grid" aria-label={group.heading}>
@@ -110,6 +110,9 @@ export function Emails() {
           </ul>
         </section>
       ) : null}
+          </>
+        }}
+      </QueryState>
     </div>
   )
 }

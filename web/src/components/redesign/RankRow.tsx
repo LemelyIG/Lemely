@@ -30,7 +30,9 @@ export function RankRow({ rank, title, sub, marksLost, trend, assigned, bar, sel
   return (
     <li className="rd-hairrow-item">
       <RowAction onClick={onClick} selected={selected} className={cn("rd-rank", barPct !== undefined && "rd-rank-bar", selected && "rd-selected")}>
-        <span className="rd-rank-n">{rank}</span>
+        {onClick ? <span className="sr-only">Rank {rank}</span> : null}
+        {/* The visible rank is decorative; the list supplies position for non-actionable rows. */}
+        <span className="rd-rank-n" aria-hidden="true">{rank}</span>
         <span className="rd-at">
           <b>
             {title}

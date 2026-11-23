@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import type { ReactNode } from "react"
 import { PageHeading } from "@/components/ui/page-heading"
 
@@ -17,10 +18,10 @@ export function ParentPageHead({
   return (
     <header className="flex items-center gap-2.5 pt-3.5 pb-1.5 xl:gap-5 xl:pt-6 xl:pb-2">
       <div className="grid min-w-0 flex-1">
-        <PageHeading repeatsTitle={repeatsTitle} className="font-display text-[28px] leading-[1.1] font-extrabold tracking-[-0.03em] text-primary">
+        <PageHeading repeatsTitle={repeatsTitle} className="font-display text-3xl leading-[1.1] font-extrabold tracking-[-0.03em] text-primary">
           {title}
         </PageHeading>
-        {sub ? <span className="text-[13px] font-medium text-on-surface-variant">{sub}</span> : null}
+        {sub ? <span className="text-dense font-medium text-on-surface-variant">{sub}</span> : null}
       </div>
       {trailing}
     </header>

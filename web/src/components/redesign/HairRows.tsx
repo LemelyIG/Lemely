@@ -5,11 +5,13 @@ import { Chevron } from "./icons"
 import { RowAction } from "./RowAction"
 import "./redesign.css"
 
-export function HairRows({ children, "aria-label": ariaLabel }: { children?: ReactNode; "aria-label"?: string }) {
+/** `ordered` renders an <ol> for ranked rows, so the position is announced by the list. Default stays a <ul>; styling is the same class either way. */
+export function HairRows({ children, ordered, "aria-label": ariaLabel }: { children?: ReactNode; ordered?: boolean; "aria-label"?: string }) {
+  const List = ordered ? "ol" : "ul"
   return (
-    <ul className="rd-hairrows" role="list" aria-label={ariaLabel}>
+    <List className="rd-hairrows" role="list" aria-label={ariaLabel}>
       {children}
-    </ul>
+    </List>
   )
 }
 

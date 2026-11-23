@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useState } from "react"
 import { H2Row, StepsPath, type StepsPaper } from "@/components/redesign"
 import type { SubjectDetail } from "@/lib/parentTypes"
@@ -32,9 +33,9 @@ export function MarksPerPaper({ detail, subjectName }: { detail: SubjectDetail; 
         aria-label={steps.ariaLabel}
       />
       {sparse ? (
-        <p className="m-0 mt-1 text-[13.5px] leading-[1.4] font-medium text-on-surface-variant">{sparseBasis(subjectName)}</p>
+        <p className="m-0 mt-1 text-dense-lg leading-[1.4] font-medium text-on-surface-variant">{sparseBasis(subjectName)}</p>
       ) : trend ? (
-        <p className="m-0 text-[14px] font-medium text-on-surface-variant">
+        <p className="m-0 text-sm font-medium text-on-surface-variant">
           Heading for {trend.article} <b className={gradeTextClass(trend.grade)}>{trend.grade}</b>
           {trend.change ? ` · ${trend.change}` : null}
         </p>

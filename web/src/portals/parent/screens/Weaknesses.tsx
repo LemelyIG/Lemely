@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P3 H4 E3 S4 R4 V4 */
 /*
  * L11 · Parent "Topics to work on" (SB frames WA, WS, TZ, TE, TDK). One ranked
  * list across subjects, in backend order (W1), filtered by subject chips. Tap
@@ -6,6 +7,8 @@
 import { useMemo, useRef } from "react"
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { GhostRows } from "@/components/redesign"
+import { QueryState } from "@/components/ui/query-state"
+import { parentLoadFailureMessage } from "@/lib/parentOutcome"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useChildWeaknesses } from "@/lib/hooks/useParentApi"
 import type { ParentTopic } from "@/lib/parentTypes"
@@ -20,7 +23,6 @@ import {
   topicsState,
   topicsSub,
 } from "./model/topicsModel"
-import { LoadError } from "./shared/LoadError"
 import { ParentPageHead } from "./shared/ParentPageHead"
 import { SubjectFilter } from "./topics/SubjectFilter"
 import { TopicDetail } from "./topics/TopicDetail"
@@ -74,21 +76,20 @@ export function Weaknesses() {
         trailing={wide && state.kind === "ready" ? <div className="ms-auto">{filterRow}</div> : undefined}
         repeatsTitle
       />
-      {state.kind === "loading" ? (
-        <div aria-busy="true" aria-label="Loading topics">
-          <GhostRows rows={5} withLeading />
-        </div>
-      ) : null}
-      {state.kind === "error" ? (
-        <LoadError heading={state.heading} body={state.body} onRetry={() => void query.refetch()} />
-      ) : null}
+      {state.kind === "error" ? <h2 className="sr-only">{state.heading}</h2> : null}
+      <QueryState
+        query={query}
+        skeleton={<div aria-busy="true" aria-label="Loading topics"><GhostRows rows={5} withLeading /></div>}
+        error={{ heading: "We couldn’t load this", body: parentLoadFailureMessage }}
+      >
+        {() => <>
       {state.kind === "first-run" ? <TopicsFirstRun childName={state.childName} /> : null}
       {state.kind === "nothing-weak" ? <TopicsNothingWeak /> : null}
       {state.kind === "ready" ? (
         <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
           <div className="flex min-h-0 flex-col gap-5">
             {wide ? null : filterRow}
-            <p className="m-0 text-[13.5px] leading-[1.4] font-medium text-on-surface-variant">{TOPICS_BASIS}</p>
+            <p className="m-0 text-dense-lg leading-[1.4] font-medium text-on-surface-variant">{TOPICS_BASIS}</p>
             <TopicList
               rows={rows}
               selectedKey={wide && openTopic ? topicKey(openTopic) : null}
@@ -99,7 +100,7 @@ export function Weaknesses() {
           {wide && openTopic && detail ? (
             <aside
               aria-label={openTopic.topic}
-              className="flex flex-col gap-3.5 rounded-[22px] bg-surface-container-lowest p-5 shadow-[0_1px_3px_oklch(0.3_0.05_240/0.1)]"
+              className="flex flex-col gap-3.5 rounded-card bg-surface-container-lowest p-5 shadow-[0_1px_3px_oklch(0.3_0.05_240/0.1)]"
             >
               <TopicDetail model={detail} tone={tones[openTopic.subjectCode]} />
             </aside>
@@ -109,7 +110,7 @@ export function Weaknesses() {
       {!wide && state.kind === "ready" ? (
         /* Stays mounted so the kit sheet can run its close and return focus to the row. */
         <Sheet open={detail !== null} onOpenChange={(open) => (open ? undefined : select(null))}>
-          <SheetContent side="adaptive" className="rounded-t-[28px] px-5 pt-[22px] pb-[26px]">
+          <SheetContent side="adaptive" className="rounded-t-card px-5 pt-[22px] pb-[26px]">
             {sheet ? (
               <>
                 <SheetTitle className="sr-only">{sheet.topic.topic}</SheetTitle>
@@ -120,6 +121,8 @@ export function Weaknesses() {
           </SheetContent>
         </Sheet>
       ) : null}
+        </>}
+      </QueryState>
     </div>
   )
 }

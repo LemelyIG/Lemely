@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P3 H4 E4 S4 R4 V3 */
 import { HairRows, RankRow } from "@/components/redesign"
 import { rankRowProps } from "../model/subjectModel"
 import type { RankRowModel } from "../model/topicCopy"
@@ -16,7 +17,7 @@ export function TopicList({
   onSelect: (row: RankRowModel) => void
 }) {
   return (
-    <HairRows aria-label="Topics to work on">
+    <HairRows ordered aria-label="Topics to work on">
       {rows.map((row) => (
         <RankRow
           key={row.key}

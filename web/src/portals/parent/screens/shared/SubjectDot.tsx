@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P3 H3 E3 S4 R4 V3 */
 import { cn } from "@/lib/utils"
 
 /** A small coloured dot; `tone` is a background utility class such as `bg-grade-a`. Decorative: the name always follows it. */
