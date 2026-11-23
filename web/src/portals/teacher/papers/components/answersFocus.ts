@@ -11,6 +11,11 @@
  * CSS hides all but one), so the first one that is actually on screen takes focus; focusing a hidden one
  * would do nothing.
  */
+export function focusDecision(wasOpen: boolean, isOpen: boolean, focusAvailable: boolean): "heading" | "opener" | "none" {
+  if (!focusAvailable || wasOpen === isOpen) return "none"
+  return isOpen ? "heading" : "opener"
+}
+
 export type Opener =
   | { kind: "question"; questionId: string }
   | { kind: "cell"; attemptId: string; questionId: string }

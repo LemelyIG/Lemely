@@ -398,7 +398,7 @@ describe("view, question and answer in the URL (Task 11)", () => {
     }
     seen.header.length = seen.summary.length = seen.heatmap.length = seen.answers.length = 0
     state.exam = success(sparse())
-    const html = render("?view=heatmap&q=2&a=a1")
+    const html = render("?view=heatmap&q=2&a=a1&origin=cell")
     expect(seen.heatmap).toHaveLength(0)
     expect(seen.answers).toHaveLength(0)
     expect(html).toContain("Marked so far")
@@ -418,7 +418,7 @@ describe("view, question and answer in the URL (Task 11)", () => {
     expect(seen.heatmap).toHaveLength(0)
   })
   it("keeps the heatmap beside the answer for a cell, and the answer alone on the phone", () => {
-    const html = render("?view=heatmap&q=2&a=a1")
+    const html = render("?view=heatmap&q=2&a=a1&origin=cell")
     expect(heatmap().selected).toEqual({ attemptId: "a1", questionId: "2" })
     expect(answersPane().attemptId).toBe("a1")
     expect(html).toContain('<div data-pane="heatmap" class="max-md:hidden">')
@@ -426,10 +426,10 @@ describe("view, question and answer in the URL (Task 11)", () => {
     expect(seen.summary).toHaveLength(0)
   })
   it("never has two page headings, whichever pane is showing", () => {
-    for (const search of ["", "?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1"]) expect(h1s(render(search)), search).toHaveLength(1)
+    for (const search of ["", "?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1&origin=cell"]) expect(h1s(render(search)), search).toHaveLength(1)
   })
   it("says nothing exclamatory in any pane", () => {
-    for (const search of ["?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1"]) expect(visibleText(render(search)), search).not.toContain("!")
+    for (const search of ["?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1&origin=cell"]) expect(visibleText(render(search)), search).not.toContain("!")
   })
 
   it("the switch sets the view and clears the open question and answer", () => {
@@ -449,15 +449,15 @@ describe("view, question and answer in the URL (Task 11)", () => {
   it("a heatmap cell writes both the answer and the question and keeps the view", () => {
     render("?view=heatmap")
     heatmap().onSelectCell("a2", "3")
-    expect(lastSet()).toEqual({ url: "view=heatmap&a=a2&q=3", replace: false })
+    expect(lastSet()).toEqual({ url: "view=heatmap&a=a2&q=3&origin=cell", replace: false })
   })
   it("a heatmap column header opens the whole question, dropping any chosen answer", () => {
-    render("?view=heatmap&q=2&a=a1")
+    render("?view=heatmap&q=2&a=a1&origin=cell")
     heatmap().onSelectQuestion("3")
-    expect(lastSet()).toEqual({ url: "view=heatmap&q=3", replace: true })
+    expect(lastSet()).toEqual({ url: "view=heatmap&q=3", replace: false })
   })
   it("stepping to another cell or answer replaces the history entry, so Back leaves the answers", () => {
-    render("?view=heatmap&q=2&a=a1")
+    render("?view=heatmap&q=2&a=a1&origin=cell")
     heatmap().onSelectCell("a4", "2")
     expect(lastSet().replace).toBe(true)
     seen.answers.length = 0
@@ -465,13 +465,24 @@ describe("view, question and answer in the URL (Task 11)", () => {
     answersPane().onSelectAnswer("a2")
     expect(lastSet()).toEqual({ url: "q=2&a=a2", replace: true })
   })
+  it("opens a list answer as a new history entry and retains the list on the heatmap view", () => {
+    render("?view=heatmap&q=2")
+    answersPane().onSelectAnswer("a1")
+    expect(lastSet()).toEqual({ url: "view=heatmap&q=2&a=a1", replace: false })
+    seen.answers.length = seen.heatmap.length = 0
+    render("?view=heatmap&q=2&a=a1")
+    expect(answersPane().attemptId).toBe("a1")
+    expect(seen.heatmap).toHaveLength(0)
+    answersPane().onSelectAnswer("")
+    expect(lastSet()).toEqual({ url: "view=heatmap&q=2", replace: false })
+  })
   it("the phone's Answers button clears only the answer", () => {
     render("?q=2&a=a1")
     answersPane().onSelectAnswer("")
-    expect(lastSet()).toEqual({ url: "q=2", replace: true })
+    expect(lastSet()).toEqual({ url: "q=2", replace: false })
   })
   it("closing the answers writes neither q nor a and keeps the view", () => {
-    render("?view=heatmap&q=2&a=a1")
+    render("?view=heatmap&q=2&a=a1&origin=cell")
     heatmap().onClose()
     expect(lastSet()).toEqual({ url: "view=heatmap", replace: false })
     seen.answers.length = 0
@@ -489,9 +500,9 @@ describe("view, question and answer in the URL (Task 11)", () => {
   })
   it("renders no heatmap while the exam loads or fails to load", () => {
     state.exam = { status: "pending", data: undefined, error: null, refetch: vi.fn(), fetchStatus: "fetching" }
-    render("?view=heatmap&q=2&a=a1")
+    render("?view=heatmap&q=2&a=a1&origin=cell")
     state.exam = { status: "error", data: undefined, error: new Error("failed"), refetch: vi.fn() }
-    render("?view=heatmap&q=2&a=a1")
+    render("?view=heatmap&q=2&a=a1&origin=cell")
     expect(seen.heatmap).toHaveLength(0)
     expect(seen.answers).toHaveLength(0)
     expect(nav.setParams).not.toHaveBeenCalled()

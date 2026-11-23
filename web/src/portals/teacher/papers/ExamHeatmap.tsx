@@ -40,10 +40,12 @@ function HeatmapAnswer({
   const query = useExamQuestionAnswers(exam.classId, exam.examKey, selected.questionId)
   const { refreshFailed, displayQuery } = refreshGate(query)
   const wantsFocus = useRef(true)
+  const opener = useRef(typeof document === "undefined" ? null : document.activeElement)
   const focusHeading = useCallback((el: HTMLElement | null) => {
     if (el && wantsFocus.current) {
       wantsFocus.current = false
-      el.focus()
+      const active = el.ownerDocument.activeElement
+      if (active === opener.current || active === el.ownerDocument.body) el.focus()
     }
   }, [])
   return (
@@ -118,7 +120,7 @@ export function ExamHeatmap({
             <span className="h-2.5 w-[120px] rounded-[5px]" style={{ background: HEATMAP_LEGEND.ramp }} aria-hidden />
             <span>Full</span>
             <span className="inline-flex items-center gap-1.5">
-              <i className="h-3 w-3.5 rounded-[3px] border-[1.5px] border-dashed border-outline" aria-hidden />
+              <i className="h-3 w-3.5 rounded-[3px] border-[1.5px] border-dashed border-on-surface-variant" aria-hidden />
               <span>Blank</span>
             </span>
             <span className="inline-flex items-center gap-1.5">

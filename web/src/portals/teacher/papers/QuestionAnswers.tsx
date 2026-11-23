@@ -10,7 +10,7 @@ import type { ClassExam, ExamQuestionAnswers } from "@/lib/classExamTypes"
 import { useExamQuestionAnswers } from "@/lib/hooks/useClassExams"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
-import { openerKey, restoreOpenerFocus } from "./components/answersFocus"
+import { focusDecision, openerKey, restoreOpenerFocus } from "./components/answersFocus"
 import { AnswerPreview } from "./components/AnswerPreview"
 import { RefreshNotice } from "./components/RefreshNotice"
 import { refreshGate } from "./components/refreshGate"
@@ -59,12 +59,12 @@ function AnswersBody({
   // Opening an answer moves focus into the panel (on the phone the list is hidden, and the row would lose it);
   // closing it puts focus back on the row that opened it. Stepping between answers leaves focus where it is.
   useEffect(() => {
-    if (openId !== null) {
-      lastOpen.current = openId
-      if (!wasOpen.current) panelHeading.current?.focus()
-    } else if (wasOpen.current) {
-      restoreOpenerFocus(rootRef.current, { kind: "answer", attemptId: lastOpen.current })
-    }
+    const active = document.activeElement
+    const focusAvailable = active === document.body || Boolean(active?.closest("[data-opener^='answer:']"))
+    const decision = focusDecision(wasOpen.current, openId !== null, focusAvailable)
+    if (openId !== null) lastOpen.current = openId
+    if (decision === "heading") panelHeading.current?.focus()
+    if (decision === "opener") restoreOpenerFocus(rootRef.current, { kind: "answer", attemptId: lastOpen.current })
     wasOpen.current = openId !== null
   }, [openId])
 
@@ -73,7 +73,7 @@ function AnswersBody({
       <div className={cn("grid content-start gap-3.5 xl:pe-5", current && "max-md:hidden")}>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="text" size="sm" className="max-md:min-h-11" onClick={onClose}>
-            <CaretLeft aria-hidden /> {backLabel}
+            <CaretLeft aria-hidden /> <span className="md:hidden">Summary</span><span className="max-md:hidden">{backLabel}</span>
           </Button>
           <div ref={focusTitle} tabIndex={-1} className="outline-none">
             <SectionTitle

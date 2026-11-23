@@ -39,6 +39,10 @@ export function Heatmap({
 }) {
   const byAttempt = new Map(exam.heatmap.map((r) => [r.attemptId, new Map(r.cells.map((c) => [c.questionId, c]))]))
   const weak = new Set(questionBars(exam).filter((b) => b.weak).map((b) => b.questionId))
+  const enabled = exam.students.flatMap((s, row) => exam.questions.flatMap((q, col) =>
+    !s.unshared && byAttempt.get(s.attemptId)?.has(q.questionId) ? [{ row, col, key: `${row}:${col}` }] : [],
+  ))
+  const activeKey = enabled[0]?.key
   return (
     <div
       className="overflow-auto overscroll-contain rounded-2xl bg-surface-container-lowest py-1 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-primary"
@@ -47,8 +51,8 @@ export function Heatmap({
       role="region"
       aria-label="Every answer, scrollable both ways"
     >
-      <table className="border-separate [border-spacing:8px_7px] font-mono text-[12px] font-semibold">
-        <caption className="sr-only">Marks per student per question. Colour shows marks kept; the cell title gives the exact mark.</caption>
+      <table role="grid" className="border-separate [border-spacing:8px_7px] font-mono text-[12px] font-semibold">
+        <caption className="sr-only">Marks per student per question. Colour shows marks kept; the cell title gives the exact mark. Use arrow keys to move between answers.</caption>
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 top-0 z-[3] min-w-[180px] bg-surface-container-lowest px-4 pt-3 pb-2 text-start text-on-surface-variant">
@@ -80,7 +84,7 @@ export function Heatmap({
               </th>
             ))}
             <th scope="col" className="sticky right-0 top-0 z-[3] bg-surface-container-lowest px-2.5 text-on-surface-variant">
-              /{exam.students[0]?.maximumMarks ?? ""}
+              <span className="sr-only">Total out of {exam.students[0]?.maximumMarks ?? ""}</span><span aria-hidden>/{exam.students[0]?.maximumMarks ?? ""}</span>
             </th>
           </tr>
         </thead>
@@ -99,7 +103,7 @@ export function Heatmap({
                     {s.unshared ? <Chip tone="neutral">Unshared</Chip> : null}
                   </span>
                 </th>
-                {exam.questions.map((q) => {
+                {exam.questions.map((q, col) => {
                   const c = cells?.get(q.questionId)
                   const fill = heatmapFill(c ? c.awarded : null, c?.maximum ?? q.maximumMarks)
                   const isSel = selected?.attemptId === s.attemptId && selected.questionId === q.questionId
@@ -112,13 +116,29 @@ export function Heatmap({
                         aria-label={`${s.displayName}, Q${q.questionId}: ${label}`}
                         aria-pressed={isSel}
                         disabled={!c || s.unshared}
+                        tabIndex={`${i}:${col}` === activeKey ? 0 : -1}
+                        data-grid-cell={`${i}:${col}`}
+                        onFocus={(event) => {
+                          event.currentTarget.closest("table")?.querySelectorAll<HTMLButtonElement>("[data-grid-cell]").forEach((button) => { button.tabIndex = -1 })
+                          event.currentTarget.tabIndex = 0
+                        }}
+                        onKeyDown={(event) => {
+                          const rtl = getComputedStyle(event.currentTarget).direction === "rtl"
+                          const delta = event.key === "ArrowDown" ? [1, 0] : event.key === "ArrowUp" ? [-1, 0] : event.key === "ArrowRight" ? [0, rtl ? -1 : 1] : event.key === "ArrowLeft" ? [0, rtl ? 1 : -1] : null
+                          if (!delta) return
+                          event.preventDefault()
+                          const [dr, dc] = delta
+                          const next = enabled.filter((cell) => dr ? cell.col === col && (cell.row - i) * dr > 0 : cell.row === i && (cell.col - col) * dc > 0)
+                            .sort((a, b) => dr ? Math.abs(a.row - i) - Math.abs(b.row - i) : Math.abs(a.col - col) - Math.abs(b.col - col))[0]
+                          if (next) event.currentTarget.closest("table")?.querySelector<HTMLButtonElement>(`[data-grid-cell="${next.key}"]`)?.focus()
+                        }}
                         data-opener={openerKey({ kind: "cell", attemptId: s.attemptId, questionId: q.questionId })}
                         onClick={() => onSelectCell(s.attemptId, q.questionId)}
                         className={cn(
                           "block h-[38px] w-[52px] rounded-[11px] motion-safe:transition-shadow motion-safe:duration-150 enabled:[@media(hover:hover)]:hover:shadow-[0_0_0_2px_var(--color-outline)]",
                           FOCUS,
-                          fill.kind === "blank" && "border-[1.5px] border-dashed border-outline",
-                          s.unshared && "opacity-45",
+                          fill.kind === "blank" && "border-[1.5px] border-dashed border-on-surface-variant",
+                          s.unshared && fill.kind !== "blank" && "opacity-45",
                           isSel && "shadow-[0_0_0_2px_var(--color-primary),0_0_0_4px_var(--color-surface-container-lowest)]",
                         )}
                         style={fill.background ? { background: fill.background } : undefined}

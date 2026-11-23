@@ -55,7 +55,7 @@ export function ExamScreen() {
 
   useEffect(() => {
     if (questionParam === null && opener.current) {
-      restoreOpenerFocus(bodyRef.current, opener.current)
+      if (document.activeElement === document.body) restoreOpenerFocus(bodyRef.current, opener.current)
       opener.current = null
     }
   }, [questionParam])

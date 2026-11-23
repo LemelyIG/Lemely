@@ -26,7 +26,7 @@ export function examLocation(params: URLSearchParams, exam: Pick<ClassExam, "hea
   const questionId = exam.heatmapReady && q !== null && exam.questions.some((x) => x.questionId === q) ? q : null
   const a = params.get("a")
   const attemptId = questionId !== null && a !== null && exam.students.some((s) => s.attemptId === a && !s.unshared) ? a : null
-  const pane: ExamPane = questionId === null ? view : view === "heatmap" && attemptId !== null ? "heatmap-answer" : "answers"
+  const pane: ExamPane = questionId === null ? view : view === "heatmap" && attemptId !== null && params.get("origin") === "cell" ? "heatmap-answer" : "answers"
   return { view, questionId, attemptId, pane }
 }
 
@@ -45,7 +45,7 @@ export function patchParams(current: URLSearchParams, patch: Patch): URLSearchPa
  * the answers in one press instead of walking every step. Opening and closing are real steps and push one.
  */
 export function replacesHistory(current: ExamLocation, patch: Patch): boolean {
-  return current.questionId !== null && patch.q !== null
+  return current.attemptId !== null && Boolean(patch.a)
 }
 
 export interface ExamActionDeps {
@@ -62,18 +62,18 @@ export function examActions({ params, location, setParams, remember }: ExamActio
   return {
     onView: (view: ExamView) => {
       remember(null)
-      go({ view: view === "summary" ? null : view, q: null, a: null })
+      go({ view: view === "summary" ? null : view, q: null, a: null, origin: null })
     },
     onSelectQuestion: (questionId: string) => {
       remember({ kind: "question", questionId })
-      go({ q: questionId, a: null })
+      go({ q: questionId, a: null, origin: null })
     },
     onSelectCell: (attemptId: string, questionId: string) => {
       remember({ kind: "cell", attemptId, questionId })
-      go({ a: attemptId, q: questionId })
+      go({ a: attemptId, q: questionId, origin: "cell" })
     },
     /** An empty id clears the answer and keeps the question (the phone's Answers button). */
     onSelectAnswer: (attemptId: string) => go({ a: attemptId || null }),
-    onClose: () => go({ q: null, a: null }),
+    onClose: () => go({ q: null, a: null, origin: null }),
   }
 }

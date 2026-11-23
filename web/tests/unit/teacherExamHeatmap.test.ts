@@ -168,7 +168,8 @@ describe("examLocation", () => {
     expect(at("q=2&a=a6").attemptId).toBeNull() // a6 is unshared: its paper never opens
   })
   it("shows the heatmap with the answer beside it when a cell is open in the heatmap view", () => {
-    expect(at("view=heatmap&q=2&a=a1").pane).toBe("heatmap-answer")
+    expect(at("view=heatmap&q=2&a=a1&origin=cell").pane).toBe("heatmap-answer")
+    expect(at("view=heatmap&q=2&a=a1").pane).toBe("answers")
     expect(at("view=heatmap&q=2").pane).toBe("answers")
     expect(at("view=heatmap&a=a1").pane).toBe("heatmap")
     expect(at("q=2&a=a1&view=heatmap", exam({ heatmapReady: false })).pane).toBe("summary")
@@ -185,8 +186,12 @@ describe("patchParams and replacesHistory", () => {
   it("replaces the history entry only when the answers stay open (stepping), not on open or close", () => {
     const open = examLocation(new URLSearchParams("q=2"), exam())
     const closed = examLocation(new URLSearchParams(""), exam())
-    expect(replacesHistory(open, { a: "a2" })).toBe(true)
-    expect(replacesHistory(open, { q: "3", a: "a2" })).toBe(true)
+    expect(replacesHistory(open, { a: "a2" })).toBe(false)
+    const answer = examLocation(new URLSearchParams("q=2&a=a1"), exam())
+    expect(replacesHistory(answer, { a: "a2" })).toBe(true)
+    expect(replacesHistory(answer, { a: null })).toBe(false)
+    expect(replacesHistory(open, { q: "3", a: "a2" })).toBe(false)
+    expect(replacesHistory(answer, { q: "3", a: "a2" })).toBe(true)
     expect(replacesHistory(open, { q: null, a: null })).toBe(false)
     expect(replacesHistory(closed, { q: "2", a: null })).toBe(false)
     expect(replacesHistory(closed, { view: "heatmap", q: null, a: null })).toBe(false)
@@ -273,6 +278,29 @@ describe("Heatmap", () => {
     expect(html).toContain(">31%<")
     expect((html.match(/<tbody>[\s\S]*<\/tbody>/)?.[0].match(/<tr\b/g) ?? []).length).toBe(6)
   })
+  it("uses one answer-cell tab stop and moves with arrow keys in both directions", () => {
+    const tree = Heatmap(props() as never)
+    const cells = walk(tree).filter((el) => typeof el.props["data-grid-cell"] === "string")
+    expect(cells.filter((el) => el.props.tabIndex === 0)).toHaveLength(1)
+    expect(walk(tree).some((el) => el.props.role === "grid")).toBe(true)
+    const focus = vi.fn()
+    const preventDefault = vi.fn()
+    const table = { querySelector: vi.fn(() => ({ focus })) }
+    const currentTarget = { closest: () => table }
+    const keyDown = cells[1].props.onKeyDown as (event: unknown) => void
+    try {
+      vi.stubGlobal("getComputedStyle", () => ({ direction: "ltr" }))
+      keyDown({ key: "ArrowRight", currentTarget, preventDefault })
+      expect(table.querySelector).toHaveBeenLastCalledWith('[data-grid-cell="0:2"]')
+      vi.stubGlobal("getComputedStyle", () => ({ direction: "rtl" }))
+      keyDown({ key: "ArrowRight", currentTarget, preventDefault })
+      expect(table.querySelector).toHaveBeenLastCalledWith('[data-grid-cell="0:0"]')
+      keyDown({ key: "ArrowDown", currentTarget, preventDefault })
+      expect(table.querySelector).toHaveBeenLastCalledWith('[data-grid-cell="1:1"]')
+      expect(focus).toHaveBeenCalledTimes(3)
+      expect(preventDefault).toHaveBeenCalledTimes(3)
+    } finally { vi.unstubAllGlobals() }
+  })
   it("labels every cell with the student, the question and the exact mark", () => {
     const html = render()
     expect(html).toContain('aria-label="Student Number1, Q1: 4/4"')
@@ -305,6 +333,7 @@ describe("Heatmap", () => {
     const html = render()
     const blank = html.match(/<button[^>]*aria-label="Student Number2, Q2: blank"[^>]*>/)?.[0] ?? ""
     expect(blank).toContain("border-dashed")
+    expect(blank).toContain("border-on-surface-variant")
     expect(blank).not.toMatch(/style="[^"]*background/)
     const filled = html.match(/<button[^>]*aria-label="Student Number1, Q1: 4\/4"[^>]*>/)?.[0] ?? ""
     expect(filled).toMatch(/style="[^"]*background/)
@@ -327,6 +356,7 @@ describe("Heatmap", () => {
     expect(html).toContain(">41<")
     expect(html).toContain('aria-label="Grade C"')
     expect(html).toContain(">/80<")
+    expect(html).toContain("Total out of 80")
   })
   it("tells the handlers which cell or question was pressed", () => {
     const p = props()
@@ -448,7 +478,9 @@ describe("QuestionAnswers", () => {
   it("gives the way out as the first control, named for where it leads", () => {
     const html = render()
     expect(html.indexOf("Summary")).toBeLessThan(html.indexOf("Student Number3"))
-    expect(render(props({ backLabel: "Heatmap" }))).toContain("Heatmap")
+    const fromHeatmap = render(props({ backLabel: "Heatmap" }))
+    expect(fromHeatmap).toContain('class="md:hidden">Summary</span>')
+    expect(fromHeatmap).toContain('class="max-md:hidden">Heatmap</span>')
   })
   it("opens the answer panel for the chosen attempt, with Previous and Next walking the list", () => {
     render(props({ attemptId: "a1" }))
