@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query"
@@ -25,6 +26,14 @@ export function usePaperResult(
   attemptId: string | null | undefined,
 ): UseQueryResult<PaperResult, Error> {
   return useQuery(paperResultQuery(attemptId))
+}
+
+/**
+ * The server's own answer for this attempt, however fresh the cache thinks it is, written to the cache.
+ * It rejects when the refetch fails, so a caller can tell "not there" from "could not look".
+ */
+export function fetchFreshResult(queryClient: QueryClient, attemptId: string): Promise<PaperResult> {
+  return queryClient.fetchQuery({ ...paperResultQuery(attemptId), staleTime: 0 })
 }
 
 /** Sends one challenge. The response is the fresh result, written straight into the cache. */

@@ -263,10 +263,20 @@ export function confirmCopy(row: WinRow, r: PaperResult): { title: string; body:
   }
 }
 
-export function reasonCounter(length: number, min: number): string {
-  return `${Math.min(length, min)}/${min} min`
+/** The most the API takes in a challenge's reason (`REASON_MAX_CHARS`); more is refused with a 422. */
+export const REASON_MAX_CHARS = 1000
+
+/** The reason as the server counts it: characters (not UTF-16 units) of the trimmed text, which is what is sent. */
+export function reasonLength(text: string): number {
+  return [...text.trim()].length
 }
 
-export function canSend(length: number, min: number, needsTick: boolean, ticked: boolean): boolean {
-  return length >= min && (!needsTick || ticked)
+/** Below the minimum it counts toward it; from there on it counts toward the limit, and says how far past it. */
+export function reasonCounter(length: number, min: number, max: number = REASON_MAX_CHARS): string {
+  if (length < min) return `${length}/${min} min`
+  return length > max ? `${length}/${max} · ${length - max} over` : `${length}/${max}`
+}
+
+export function canSend(length: number, min: number, needsTick: boolean, ticked: boolean, max: number = REASON_MAX_CHARS): boolean {
+  return length >= min && length <= max && (!needsTick || ticked)
 }

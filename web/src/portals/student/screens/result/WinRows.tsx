@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { HairRows } from "@/components/redesign"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toast"
-import { paperResultKey, useSendChallenge } from "@/lib/hooks/usePaperResultApi"
+import { fetchFreshResult, paperResultKey, useSendChallenge } from "@/lib/hooks/usePaperResultApi"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { ChallengeConfirm } from "./ChallengeConfirm"
 import { ChallengeSheet } from "./ChallengeSheet"
@@ -17,6 +17,7 @@ import {
   flowReducer,
   focusTarget,
   pruneEvent,
+  sheetPending,
   submitChallenge,
   type FlowHandlers,
   type FlowState,
@@ -144,6 +145,7 @@ export function WinRows({
     send: send.mutateAsync,
     dispatch,
     invalidate: () => void queryClient.invalidateQueries({ queryKey: paperResultKey(result.attemptId) }),
+    reconcile: () => fetchFreshResult(queryClient, result.attemptId),
     toast: (title) => void toast({ title }),
     guard,
   }
@@ -172,7 +174,7 @@ export function WinRows({
       shown={shown}
       hasMore={hasMore}
       flow={flow}
-      pending={send.isPending}
+      pending={sheetPending(flow, send.isPending)}
       onExpand={onExpand}
       onReturnFocus={returnFocus}
       {...handlers}

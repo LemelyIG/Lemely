@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api"
 import { challengeRefusal } from "@/lib/paperResultApi"
-import type { ChallengeInput } from "@/lib/paperResultTypes"
+import type { ChallengeInput, PaperResult } from "@/lib/paperResultTypes"
 import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 import type { WinRow } from "./resultModel"
 
@@ -24,6 +24,8 @@ export interface FlowState {
   selfReviewId: string | null
   error: string | null
   focus: FocusDest | null
+  /** A send failed in a way that may have committed, and the paper is being asked what it holds. */
+  checking: boolean
 }
 
 export const INITIAL_FLOW: FlowState = {
@@ -33,6 +35,7 @@ export const INITIAL_FLOW: FlowState = {
   selfReviewId: null,
   error: null,
   focus: null,
+  checking: false,
 }
 
 export type FlowEvent =
@@ -42,6 +45,7 @@ export type FlowEvent =
   | { type: "sure" }
   | { type: "cancel" }
   | { type: "sending" }
+  | { type: "checking" }
   | { type: "sent"; rowId: string }
   | { type: "refused"; rowId: string }
   | { type: "failed"; message: string }
@@ -65,14 +69,23 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
     case "sure":
       return state.confirmId === null ? state : { ...state, sheetId: state.confirmId, confirmId: null }
     case "cancel":
-      return { ...state, confirmId: null, sheetId: null, error: null }
+      return { ...state, confirmId: null, sheetId: null, error: null, checking: false }
     case "sending":
       return { ...state, error: null }
+    case "checking":
+      return { ...state, checking: true }
     case "sent":
     case "refused":
-      return { ...state, confirmId: null, sheetId: null, error: null, focus: { rowId: event.rowId, prefer: "row" } }
+      return {
+        ...state,
+        confirmId: null,
+        sheetId: null,
+        error: null,
+        checking: false,
+        focus: { rowId: event.rowId, prefer: "row" },
+      }
     case "failed":
-      return { ...state, error: event.message }
+      return { ...state, error: event.message, checking: false }
     case "selfReview":
       return { ...state, selfReviewId: event.rowId, focus: { rowId: event.rowId, prefer: "trigger" } }
     case "selfReviewClosed":
@@ -95,6 +108,11 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return same ? state : next
     }
   }
+}
+
+/** The sheet cannot be dismissed or sent again while a send is in flight or its outcome is being checked. */
+export function sheetPending(flow: FlowState, sending: boolean): boolean {
+  return sending || flow.checking
 }
 
 /** The live rows decide what is still standing: drop open state that points at a row that has gone. */
@@ -125,6 +143,24 @@ export function challengeFailure(err: unknown): ChallengeFailure {
   return { kind: "failed", message: studentSaveFailureMessage(err) }
 }
 
+/** Said when a send failed in a way that may have committed and the paper could not be asked either. */
+export const UNCONFIRMED_SEND =
+  "We couldn’t confirm that your challenge went through. Your reason is kept here. Check this answer before sending again."
+
+/**
+ * A failure that may have committed anyway: no response, a timeout, any 5xx, or something that is not an
+ * answer from the server at all. A client error is the server saying no, so nothing was written.
+ */
+export function isAmbiguousFailure(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true
+  return err.status === 0 || err.status === 408 || err.status >= 500
+}
+
+/** Whether the server holds a challenge for this row, in whatever state it is now. */
+export function challengeLanded(result: PaperResult, rowId: string): boolean {
+  return result.questions.some((question) => question.questionResultId === rowId && question.challenge !== null)
+}
+
 export function sentTitle(teacherName: string | null): string {
   return teacherName ? `Challenge sent. ${teacherName} will take a look.` : "Challenge sent."
 }
@@ -149,6 +185,8 @@ export interface SubmitDeps {
   dispatch: (event: FlowEvent) => void
   /** Refresh the cached result after a successful send or a refusal. */
   invalidate: () => void
+  /** The server's own result for this exact attempt, fetched again and cached. Rejects when it cannot be fetched. */
+  reconcile: () => Promise<PaperResult>
   toast: (title: string) => void
   /** A ref, not state: the second press can land before React has re-rendered the first. */
   guard: { current: boolean }
@@ -173,11 +211,36 @@ export async function submitChallenge(deps: SubmitDeps, rowId: string, reason: s
       deps.dispatch({ type: "refused", rowId })
       deps.invalidate()
       deps.toast(failure.message)
+    } else if (isAmbiguousFailure(err)) {
+      await reconcileSend(deps, rowId, failure.message)
     } else {
       deps.dispatch({ type: "failed", message: failure.message })
     }
   } finally {
     deps.guard.current = false
+  }
+}
+
+/*
+ * The request may have committed before the connection or the server gave up, so a failure here says
+ * nothing about the challenge. Ask the paper. Landed: it was sent, say so. Not there: the failure's own
+ * message, because trying again is now known to be safe. Could not ask: keep the sheet and the draft and
+ * say we cannot tell, without inviting a second send. The one-at-a-time guard is held throughout.
+ */
+async function reconcileSend(deps: SubmitDeps, rowId: string, failureMessage: string): Promise<void> {
+  deps.dispatch({ type: "checking" })
+  let fresh: PaperResult
+  try {
+    fresh = await deps.reconcile()
+  } catch {
+    deps.dispatch({ type: "failed", message: UNCONFIRMED_SEND })
+    return
+  }
+  if (challengeLanded(fresh, rowId)) {
+    deps.dispatch({ type: "sent", rowId })
+    deps.toast(sentTitle(deps.reviewerName))
+  } else {
+    deps.dispatch({ type: "failed", message: failureMessage })
   }
 }
 

@@ -2,7 +2,7 @@
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
-import { canSend, reasonCounter } from "./resultModel"
+import { REASON_MAX_CHARS, canSend, reasonCounter, reasonLength } from "./resultModel"
 
 export interface ChallengeSheetViewProps {
   open: boolean
@@ -25,13 +25,15 @@ export interface ChallengeSheetViewProps {
 /*
  * Mock #sheet. While a send is in flight the sheet cannot be dismissed (Escape, scrim and Cancel are all
  * inert), so a second send and a hidden failure are both impossible. The counter is described-by, not a
- * live region: it changes on every key, and a live region would announce each one.
+ * live region: it changes on every key, and a live region would announce each one. The API refuses a reason
+ * over 1000 characters, so the counter shows that limit and Send is off past it; nothing truncates a paste.
  */
 export function ChallengeSheetView({
   open, title, subtitle, minChars, needsTick, pending, error, reason, ticked, countId,
   onReason, onTick, onCancel, onSend, onReturnFocus,
 }: ChallengeSheetViewProps) {
-  const length = reason.trim().length
+  const length = reasonLength(reason)
+  const over = length > REASON_MAX_CHARS
   const ready = canSend(length, minChars, needsTick, ticked) && !pending
   return (
     <Sheet
@@ -58,6 +60,7 @@ export function ChallengeSheetView({
           autoFocus
           aria-label="Justification"
           aria-describedby={countId}
+          aria-invalid={over || undefined}
           placeholder="Tell your marker why this answer deserves more. Be specific."
           className="s1-why"
         />
@@ -91,7 +94,7 @@ export function ChallengeSheetView({
             {pending ? "Sending…" : "Send challenge"}
           </Button>
         </div>
-        <span id={countId} className="s1-count">
+        <span id={countId} className="s1-count" data-over={over || undefined}>
           {reasonCounter(length, minChars)}
         </span>
       </SheetContent>

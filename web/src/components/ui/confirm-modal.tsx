@@ -26,10 +26,11 @@ import { cn } from "@/lib/utils"
  * Two properties are load-bearing and are the reason this is one component
  * rather than a prop-bag around `Modal`:
  *
- * 1. **`dismissible={false}` with no close button.** `Modal` documents that
- *    flag for exactly this case. A stray Escape must not answer a destructive
+ * 1. **Non-dismissible by default, with no close button.** `Modal` documents
+ *    that flag for exactly this case. A stray Escape must not answer a destructive
  *    question on the reader's behalf; the decision has to be made in a footer
- *    button.
+ *    button. A confirmation where neither answer is destructive may opt in with
+ *    `dismissible`, and then every dismissal is Cancel; it can never be Confirm.
  * 2. **The cancel button carries the primary weight and the destructive one
  *    is secondary.** The easy path is the safe path. This inverts the usual
  *    "primary action on the right" habit deliberately, and it is why the
@@ -53,6 +54,7 @@ export function ConfirmModal({
   cancelLabel = "Keep it",
   pending = false,
   error = null,
+  dismissible = false,
   onConfirm,
   onCancel,
 }: {
@@ -77,6 +79,10 @@ export function ConfirmModal({
   pending?: boolean
   /** A sentence for the reader, never a raw `error.message`. */
   error?: string | null
+  /** False (default): Escape, a scrim tap, a drag and browser back cannot answer for the reader, which is
+   * what every destructive confirmation needs. A caller whose both answers are safe may pass true, so
+   * those gestures mean Cancel, never Confirm. Do not pass it for a destructive action. */
+  dismissible?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -88,7 +94,7 @@ export function ConfirmModal({
     // destructive row, then Cancel in its own group. Modal's sr-only title and
     // description are what the dialog's label and description point at, so the
     // visible copy is aria-hidden and nothing is read twice. Escape, a scrim tap
-    // and a drag still cannot answer for the reader (`dismissible={false}`).
+    // and a drag still cannot answer for the reader, unless the caller opts in (`dismissible`).
     return (
       <Modal
         open={open}
@@ -98,7 +104,7 @@ export function ConfirmModal({
         title={title}
         description={spoken}
         size="sm"
-        dismissible={false}
+        dismissible={dismissible}
         hideCloseButton
         presentation="action-sheet"
       >
@@ -146,7 +152,7 @@ export function ConfirmModal({
         title={title}
         description={description}
         size="sm"
-        dismissible={false}
+        dismissible={dismissible}
         hideCloseButton
         footerLayout="actions"
         footer={
@@ -180,7 +186,7 @@ export function ConfirmModal({
       title={title}
       description={description}
       size="sm"
-      dismissible={false}
+      dismissible={dismissible}
       hideCloseButton
       footer={
         <div className="flex flex-wrap justify-end gap-2">

@@ -3,12 +3,16 @@ import { ApiError } from "@/lib/api"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 import {
   INITIAL_FLOW,
+  UNCONFIRMED_SEND,
   challengeFailure,
+  challengeLanded,
   flowHandlers,
   flowReducer,
   focusTarget,
+  isAmbiguousFailure,
   pruneEvent,
   sentTitle,
+  sheetPending,
   submitChallenge,
   type FlowEvent,
   type FlowState,
@@ -140,6 +144,46 @@ describe("flowReducer: which row is open, which dialog is up", () => {
     expect(next.focus).toEqual({ rowId: lowRow.id, prefer: "row" })
   })
 
+  it("keeping the mark leaves focus aimed at the button that opened the confirm", () => {
+    const next = run(INITIAL_FLOW, { type: "challenge", row: confidentRow }, { type: "keep" })
+    expect(next.focus).toEqual({ rowId: confidentRow.id, prefer: "trigger" })
+    const opener = { isConnected: true }
+    const els = { trigger: opener, row: () => ({ isConnected: true }), heading: () => ({ isConnected: true }) }
+    expect(focusTarget(next.focus, els)).toBe(opener)
+  })
+
+  it("Escape or Cancel on the sheet, and closing self-review, leave focus aimed at the button that opened them", () => {
+    const opener = { isConnected: true }
+    const els = { trigger: opener, row: () => ({ isConnected: true }), heading: () => ({ isConnected: true }) }
+    const cancelled = run(INITIAL_FLOW, { type: "challenge", row: lowRow }, { type: "cancel" })
+    expect(cancelled.sheetId).toBeNull()
+    expect(focusTarget(cancelled.focus, els)).toBe(opener)
+    const closed = run(INITIAL_FLOW, { type: "selfReview", rowId: "a" }, { type: "selfReviewClosed" })
+    expect(closed.selfReviewId).toBeNull()
+    expect(focusTarget(closed.focus, els)).toBe(opener)
+  })
+
+  it("the sheet is held pending for the send and for the check that follows a failed one", () => {
+    expect(sheetPending(INITIAL_FLOW, false)).toBe(false)
+    expect(sheetPending(INITIAL_FLOW, true)).toBe(true)
+    expect(sheetPending({ ...INITIAL_FLOW, checking: true }, false)).toBe(true)
+  })
+
+  it("checking whether a send landed holds the sheet in its sending state until it is settled", () => {
+    const checking = run(INITIAL_FLOW, { type: "challenge", row: lowRow }, { type: "sending" }, { type: "checking" })
+    expect(checking.checking).toBe(true)
+    expect(checking.sheetId).toBe(lowRow.id)
+    for (const settled of [
+      { type: "sent", rowId: lowRow.id },
+      { type: "refused", rowId: lowRow.id },
+      { type: "failed", message: "no" },
+      { type: "cancel" },
+    ] as const) {
+      expect(run(checking, settled).checking, settled.type).toBe(false)
+    }
+    expect(INITIAL_FLOW.checking).toBe(false)
+  })
+
   it("opens and closes the self-review sheet for a row", () => {
     const open = run(INITIAL_FLOW, { type: "selfReview", rowId: "a" })
     expect(open.selfReviewId).toBe("a")
@@ -240,12 +284,17 @@ describe("focusTarget: where focus lands once a dialog is gone", () => {
   })
 })
 
+/* What the server says about the paper when a send's outcome is being checked. */
+const serverSays = (challenge: ResultQuestion["challenge"]) =>
+  result([q({ questionId: "8", challenge, canChallenge: challenge === null })])
+
 function deps(over: Partial<SubmitDeps> = {}) {
   const spies = {
     send: vi.fn().mockResolvedValue({}),
     dispatch: vi.fn(),
     invalidate: vi.fn(),
     toast: vi.fn(),
+    reconcile: vi.fn().mockResolvedValue(serverSays(null)),
   }
   const d: SubmitDeps = {
     attemptId: "a1",
@@ -310,6 +359,7 @@ describe("submitChallenge: the mutation", () => {
     expect(spies.invalidate).toHaveBeenCalledTimes(1)
     expect(spies.toast).toHaveBeenCalledTimes(1)
     expect(spies.toast).toHaveBeenCalledWith("You have used all 3 challenges on this paper.")
+    expect(spies.reconcile).not.toHaveBeenCalled()
     expect(d.guard.current).toBe(false)
   })
 
@@ -321,6 +371,7 @@ describe("submitChallenge: the mutation", () => {
     expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "failed", message: "Say a little more about why." })
     expect(spies.toast).not.toHaveBeenCalled()
     expect(spies.invalidate).not.toHaveBeenCalled()
+    expect(spies.reconcile).not.toHaveBeenCalled()
   })
 
   it("a network failure is surfaced inline, never swallowed, and the student can send again", async () => {
@@ -341,6 +392,90 @@ describe("submitChallenge: the mutation", () => {
     const { d, spies } = deps({ reviewerName: null })
     await submitChallenge(d, "qr-8", "reason", false)
     expect(spies.toast).toHaveBeenCalledWith("Challenge sent.")
+  })
+})
+
+describe("isAmbiguousFailure: when a failed send may still have been committed", () => {
+  it("no response, a timeout and any 5xx might have landed", () => {
+    for (const status of [0, 408, 500, 502, 503, 504]) expect(isAmbiguousFailure(new ApiError(status, "x")), String(status)).toBe(true)
+  })
+  it("a failure that is not an API answer at all might have landed too", () => {
+    expect(isAmbiguousFailure(new Error("aborted"))).toBe(true)
+  })
+  it("a client error is the server saying no, so nothing was committed", () => {
+    for (const status of [400, 401, 403, 404, 409, 410, 422, 429]) expect(isAmbiguousFailure(new ApiError(status, "x")), String(status)).toBe(false)
+  })
+})
+
+describe("challengeLanded: does the server hold this row's challenge", () => {
+  it("is true when the fresh result shows a challenge on that row, in any state", () => {
+    for (const state of ["open", "kept", "changed"] as const) {
+      expect(challengeLanded(serverSays({ state } as ResultQuestion["challenge"]), "qr-8"), state).toBe(true)
+    }
+  })
+  it("is false when that row has none, or the row is not in the result", () => {
+    expect(challengeLanded(serverSays(null), "qr-8")).toBe(false)
+    expect(challengeLanded(serverSays({ state: "open" } as ResultQuestion["challenge"]), "qr-other")).toBe(false)
+  })
+})
+
+describe("submitChallenge: a send whose outcome is not known", () => {
+  const types = (spies: { dispatch: ReturnType<typeof vi.fn> }) => spies.dispatch.mock.calls.map((c) => c[0].type)
+
+  it("looks at the exact paper again, and if the challenge landed says it was sent, once, and closes", async () => {
+    const reconcile = vi.fn().mockResolvedValue(serverSays({ state: "open" } as ResultQuestion["challenge"]))
+    const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(503, "bad gateway")), reconcile })
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(reconcile).toHaveBeenCalledTimes(1)
+    expect(types(spies)).toEqual(["sending", "checking", "sent"])
+    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "sent", rowId: "qr-8" })
+    expect(spies.toast).toHaveBeenCalledTimes(1)
+    expect(spies.toast).toHaveBeenCalledWith("Challenge sent. Ms. Hanna will take a look.")
+    expect(d.guard.current).toBe(false)
+  })
+
+  it("a dropped connection is checked the same way", async () => {
+    const reconcile = vi.fn().mockResolvedValue(serverSays({ state: "open" } as ResultQuestion["challenge"]))
+    const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(0, "Failed to fetch")), reconcile })
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(types(spies)).toEqual(["sending", "checking", "sent"])
+  })
+
+  it("if the challenge did not land, the sheet stays open with the message, nothing is announced as sent, and the draft is kept", async () => {
+    const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(503, "bad gateway")) })
+    await submitChallenge(d, "qr-8", "reason", false)
+    const last = spies.dispatch.mock.calls.at(-1)?.[0]
+    expect(types(spies)).toEqual(["sending", "checking", "failed"])
+    expect(last.message).toBe(challengeFailure(new ApiError(503, "bad gateway")).message)
+    for (const closing of ["sent", "refused", "cancel"]) expect(types(spies)).not.toContain(closing)
+    expect(spies.toast).not.toHaveBeenCalled()
+    expect(d.guard.current).toBe(false)
+  })
+
+  it("if the check itself fails, it says it cannot tell, keeps the sheet and draft, and does not invite a second send", async () => {
+    const reconcile = vi.fn().mockRejectedValue(new ApiError(0, "Failed to fetch"))
+    const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(504, "timeout")), reconcile })
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(types(spies)).toEqual(["sending", "checking", "failed"])
+    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "failed", message: UNCONFIRMED_SEND })
+    expect(UNCONFIRMED_SEND).not.toMatch(/try again/i)
+    expect(UNCONFIRMED_SEND).not.toMatch(/was sent|has been sent|did not go/i)
+    expect(spies.toast).not.toHaveBeenCalled()
+    expect(d.guard.current).toBe(false)
+  })
+
+  it("holds the one-at-a-time guard while it checks: a second press sends nothing", async () => {
+    let finish: (v: unknown) => void = () => {}
+    const reconcile = vi.fn(() => new Promise((resolve) => { finish = resolve }))
+    const send = vi.fn().mockRejectedValue(new ApiError(503, "x"))
+    const { d } = deps({ send, reconcile: reconcile as unknown as SubmitDeps["reconcile"] })
+    const first = submitChallenge(d, "qr-8", "reason", false)
+    await vi.waitFor(() => expect(reconcile).toHaveBeenCalledTimes(1))
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(send).toHaveBeenCalledTimes(1)
+    finish(serverSays(null))
+    await first
+    expect(d.guard.current).toBe(false)
   })
 })
 

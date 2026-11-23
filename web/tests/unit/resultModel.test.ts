@@ -15,7 +15,9 @@ import {
   paperMeta,
   practiceHref,
   questionLabel,
+  REASON_MAX_CHARS,
   reasonCounter,
+  reasonLength,
   resultLayout,
   scoreAriaLabel,
   sheetSubtitle,
@@ -279,12 +281,43 @@ describe("challenge copy and the send gate", () => {
     })
   })
 
-  it("counts toward the minimum and gates on the tick", () => {
+  it("counts toward the minimum, then toward the limit, and gates on the tick", () => {
     expect(reasonCounter(12, 40)).toBe("12/40 min")
-    expect(reasonCounter(55, 40)).toBe("40/40 min")
+    expect(reasonCounter(39, 40)).toBe("39/40 min")
+    expect(reasonCounter(40, 40)).toBe("40/1000")
+    expect(reasonCounter(55, 40)).toBe("55/1000")
     expect(canSend(39, 40, false, false)).toBe(false)
     expect(canSend(40, 40, true, false)).toBe(false)
     expect(canSend(40, 40, true, true)).toBe(true)
     expect(canSend(20, 20, false, false)).toBe(true)
+  })
+})
+
+describe("the reason's upper limit (the API refuses more than 1000 characters with a 422)", () => {
+  it("is the server's limit", () => {
+    expect(REASON_MAX_CHARS).toBe(1000)
+  })
+
+  it("send is on at exactly the limit and off one character over, either side of the minimum", () => {
+    expect(canSend(1000, 20, false, false)).toBe(true)
+    expect(canSend(1001, 20, false, false)).toBe(false)
+    expect(canSend(1000, 40, true, true)).toBe(true)
+    expect(canSend(1001, 40, true, true)).toBe(false)
+    expect(canSend(19, 20, false, false)).toBe(false)
+    expect(canSend(20, 20, false, false)).toBe(true)
+  })
+
+  it("the counter shows the limit once the minimum is met, and says how far over", () => {
+    expect(reasonCounter(1000, 20)).toBe("1000/1000")
+    expect(reasonCounter(1001, 20)).toBe("1001/1000 · 1 over")
+    expect(reasonCounter(1250, 20)).toBe("1250/1000 · 250 over")
+  })
+
+  it("counts what the server counts: characters of the trimmed text, not UTF-16 units", () => {
+    expect(reasonLength("  twelve chars  ")).toBe(12)
+    expect(reasonLength("")).toBe(0)
+    expect(reasonLength("😀".repeat(600))).toBe(600)
+    expect("😀".repeat(600).length).toBe(1200)
+    expect(canSend(reasonLength("😀".repeat(600)), 20, false, false)).toBe(true)
   })
 })

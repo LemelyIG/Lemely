@@ -424,7 +424,36 @@ describe("ChallengeSheetView", () => {
     expect(textOf(counter)).toBe("12/20 min")
     expect(elements(tree).find((e) => e.props["aria-label"] === "Justification")!.props["aria-describedby"]).toBe("c1")
     expect(elements(tree).filter((e) => "aria-live" in e.props)).toHaveLength(0)
-    expect(textOf(elements(view({ reason: "x".repeat(50) }).tree).find((e) => e.props.id === "c1"))).toBe("20/20 min")
+    expect(textOf(elements(view({ reason: "x".repeat(50) }).tree).find((e) => e.props.id === "c1"))).toBe("50/1000")
+  })
+
+  it("the limit is shown, and send turns off one character over it and on again at it", () => {
+    const counter = (reason: string) => elements(view({ reason }).tree).find((e) => e.props.id === "c1")!
+    const field = (reason: string) => elements(view({ reason }).tree).find((e) => e.props["aria-label"] === "Justification")!
+    const atLimit = "x".repeat(1000)
+    const over = "x".repeat(1001)
+
+    expect(sendButton(view({ reason: atLimit }).tree).props.disabled).toBe(false)
+    expect(textOf(counter(atLimit))).toBe("1000/1000")
+    expect(counter(atLimit).props["data-over"]).toBeUndefined()
+    expect(field(atLimit).props["aria-invalid"]).toBeUndefined()
+
+    expect(sendButton(view({ reason: over }).tree).props.disabled).toBe(true)
+    expect(textOf(counter(over))).toBe("1001/1000 · 1 over")
+    expect(counter(over).props["data-over"]).toBe(true)
+    expect(field(over).props["aria-invalid"]).toBe(true)
+  })
+
+  it("trailing spaces do not count against the limit, because only the trimmed reason is sent", () => {
+    const padded = "x".repeat(1000) + "   "
+    expect(sendButton(view({ reason: padded }).tree).props.disabled).toBe(false)
+    const { tree, props } = view({ reason: padded })
+    press(tree, "Send challenge")
+    expect(props.onSend).toHaveBeenCalledWith("x".repeat(1000), false)
+  })
+
+  it("an over-limit counter is marked in the error colour, still in the mono face", () => {
+    expect(CSS).toMatch(/\.s1-count\[data-over="true"\] \{[^}]*color: var\(--color-error\)/)
   })
 
   it("the counter is set in the mono face", () => {
@@ -476,6 +505,12 @@ describe("SelfReviewSheet", () => {
     ;(ofType(tree, Sheet)[0].props.onOpenChange as (next: boolean) => void)(true)
     expect(invalidateQueries).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("is open or closed as the owner says, and Escape or the scrim asks the owner to close it", () => {
+    const closed = SelfReviewSheet({ open: false, attemptId: "a1", questionResultId: "qr-8", title: "Q8", onClose: vi.fn(), onReturnFocus: vi.fn() })
+    expect(ofType(closed, Sheet)[0].props.open).toBe(false)
+    expect(ofType(view().tree, Sheet)[0].props.open).toBe(true)
   })
 
   it("focus goes where the owner says once the sheet has closed", () => {
