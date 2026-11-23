@@ -67,6 +67,9 @@ SCHOOL_ADMIN = frozenset({"school_admin"})
 PLATFORM_ADMIN = frozenset({"platform_admin"})
 TEACHER_OR_SCHOOL_ADMIN = frozenset({"teacher", "school_admin"})
 STAFF = frozenset({"teacher", "school_admin", "platform_admin"})
+# Marking progress (redesign L6): the student who owns the upload, or staff who can see
+# the teacher paper. Ownership and DS11 visibility are object-level (a foreign id is a 404).
+STUDENT_OR_STAFF = frozenset({"student", "teacher", "school_admin", "platform_admin"})
 # Tutoring (docs/tutoring/SPEC.md §c.1): decision-log row 10, parents browse and
 # book for a linked child.
 STUDENT_OR_PARENT = frozenset({"student", "parent"})
@@ -404,6 +407,10 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
+    # ── STUDENT_OR_STAFF (2) ────────────────────
+    # Marking progress, polled and streamed (redesign L6).
+    ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
     # ── STUDENT (80) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).

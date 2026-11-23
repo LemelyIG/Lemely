@@ -242,6 +242,8 @@ ignore = ["D100", "D101", "D102", "D103", "D104", "D107"]
 "lemely/web/routers/invites.py" = ["TC001", "TC002", "TC003"]
 "lemely/web/schemas_invites.py" = ["TC001", "TC002", "TC003"]
 "lemely/web/routers/client_errors.py" = ["TC001", "TC002", "TC003"]
+"lemely/web/routers/marking.py" = ["TC001", "TC002", "TC003"]
+"lemely/web/schemas_marking.py" = ["TC001", "TC002", "TC003"]
 "lemely/web/jobs.py" = ["ANN401"]
 "lemely/web/deps.py" = ["ANN401"]
 # SQLAlchemy 2.0 ORM models resolve Mapped[...] annotations at runtime, so the
@@ -366,6 +368,7 @@ module = [
   "lemely.web.schemas_flashcards",
   "lemely.web.schemas_parent",
   "lemely.web.schemas_me",
+  "lemely.web.schemas_marking",
   "lemely.web.schemas_announcements",
   "lemely.web.schemas_announcements_student",
   "lemely.web.schemas_exam_calendar",
@@ -546,6 +549,14 @@ reportAttributeAccessIssue = "none"
 
 [[tool.pyright.executionEnvironments]]
 root = "lemely/web/sse.py"
+reportAttributeAccessIssue = "none"
+
+[[tool.pyright.executionEnvironments]]
+root = "lemely/web/routers/marking.py"
+reportAttributeAccessIssue = "none"
+
+[[tool.pyright.executionEnvironments]]
+root = "lemely/web/services/marking_progress.py"
 reportAttributeAccessIssue = "none"
 
 # NOT A DEFECT: sympy ships no `py.typed` / stubs; pyright's fallback

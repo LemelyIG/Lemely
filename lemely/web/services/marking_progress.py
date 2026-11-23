@@ -2,22 +2,33 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import threading
-from typing import TYPE_CHECKING
+import time
+from typing import TYPE_CHECKING, Literal, cast
 
+import anyio
 import structlog
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.session import get_sessionmaker
 from lemely.runtime.events import Event, EventType, bus
 from lemely.web.deps import get_settings
+from lemely.web.schemas_marking import MarkingProgressDTO, TileQuestionDTO
+from lemely.web.sse import SSE_DONE_FRAME
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import AsyncIterator, Awaitable, Callable
     from datetime import datetime
 
+    from lemely.db.marking_progress_repo import ProgressSnapshot
+    from lemely.web.schemas_marking import PaperFoundDTO, StageLiteral
+
 log = structlog.get_logger(__name__)
+
+RunStatus = Literal["pending", "processing", "complete", "failed"]
 
 
 def estimate_eta_seconds(
@@ -156,3 +167,104 @@ class ProgressRecorder:
                     self._paper_id, question_id, blank=None, attempt=self._attempt
                 )
                 self._stage = "mark"
+
+
+def build_progress_dto(
+    *,
+    paper_id: str,
+    status: RunStatus,
+    lost: bool,
+    snapshot: ProgressSnapshot | None,
+    fallback_stage: str | None,
+    counter: tuple[int, int] | None,
+    paper: PaperFoundDTO | None,
+    error: str | None,
+    now: datetime,
+) -> MarkingProgressDTO:
+    """Assemble the progress DTO from the persisted row, or a teacher row's counter.
+
+    A student run has a snapshot with per-question tiles. A teacher run has only the
+    row's ``stage`` and ``(index, total)`` counter, so its board stays empty and the
+    counts come from the counter. Nothing here is estimated except the ETA.
+
+    ``error`` is passed in already fit for a browser: the snapshot's stored failure text
+    is never read here.
+    """
+    questions = list(snapshot.questions) if snapshot else []
+    if questions:
+        done, total = sum(1 for q in questions if q.state == "done"), len(questions)
+    elif counter is not None:
+        done, total = counter
+    else:
+        done, total = 0, None
+    stage = snapshot.stage if snapshot and snapshot.stage else fallback_stage
+    eta = (
+        estimate_eta_seconds(
+            done=done, total=total, mark_started_at=snapshot.mark_started_at, now=now
+        )
+        if snapshot and status == "processing" and not lost
+        else None
+    )
+    return MarkingProgressDTO(
+        paperId=paper_id,
+        status=status,
+        stage=cast("StageLiteral | None", stage),
+        lost=lost,
+        questions=[TileQuestionDTO(id=q.id, state=q.state, blank=q.blank) for q in questions],
+        done=done,
+        total=total,
+        etaSeconds=eta,
+        paper=paper,
+        error=error,
+        missingPages=list(snapshot.missing_pages) if snapshot else [],
+    )
+
+
+async def progress_event_stream(
+    load: Callable[[], MarkingProgressDTO],
+    *,
+    poll_seconds: float = 1.0,
+    heartbeat_seconds: float = 15.0,
+    max_seconds: float = 240.0,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = anyio.sleep,
+    is_disconnected: Callable[[], Awaitable[bool]] | None = None,
+) -> AsyncIterator[str]:
+    """Poll the persisted progress and stream changes as SSE (works on any instance).
+
+    Sends a frame only when the DTO changed, ``: ping`` after ``heartbeat_seconds``
+    without a frame (Cloudflare closes a response silent for 100 s), and closes itself
+    with a ``reconnect`` frame after ``max_seconds`` (Cloud Run cuts a request at
+    300 s). The heartbeat deadline runs from the last frame sent to the browser, as in
+    :func:`lemely.web.sse.bus_event_stream`. Ends with ``[DONE]`` on a terminal or lost
+    run. A failed load (the paper was deleted, the database blipped) ends the stream
+    with ``reconnect`` and ``[DONE]``: the client's next request gets the real answer.
+    """
+    started = last_write = clock()
+    last_body: str | None = None
+    while True:
+        try:
+            dto = await anyio.to_thread.run_sync(load)
+        except Exception:
+            log.exception("marking_progress_stream_load_failed")
+            yield f"data: {json.dumps({'type': 'reconnect'})}\n\n"
+            yield SSE_DONE_FRAME
+            return
+        body = dto.model_dump_json()
+        if body != last_body:
+            yield f'data: {{"type": "progress", "progress": {body}}}\n\n'
+            last_body, last_write = body, clock()
+        if dto.status in ("complete", "failed") or dto.lost:
+            yield SSE_DONE_FRAME
+            return
+        now = clock()
+        if now - started >= max_seconds:
+            yield f"data: {json.dumps({'type': 'reconnect'})}\n\n"
+            yield SSE_DONE_FRAME
+            return
+        if now - last_write >= heartbeat_seconds:
+            yield ": ping\n\n"
+            last_write = clock()
+        if is_disconnected is not None and await is_disconnected():
+            return
+        await sleep(poll_seconds)

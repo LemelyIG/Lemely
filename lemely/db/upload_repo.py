@@ -73,6 +73,19 @@ class UploadRun:
     started_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class UploadDetail:
+    """What the marking routes read about one owned upload."""
+
+    id: uuid.UUID
+    status: UploadStatus
+    original_filename: str | None
+    content_type: str | None
+    storage_path: str
+    metadata: ExamMetadata | None
+    updated_at: datetime
+
+
 class StudentUploadRepository:
     """CRUD for a student's :class:`Upload` rows, scoped to the owning user."""
 
@@ -275,6 +288,32 @@ class StudentUploadRepository:
                 original_filename=upload.original_filename,
             )
 
+    def get_detail(self, *, user_id: str, upload_id: str) -> UploadDetail | None:
+        """The caller-owned upload's detail, or ``None`` (malformed or foreign: one 404)."""
+        owner = parse_user_id(user_id)
+        try:
+            target = uuid.UUID(upload_id)
+        except (ValueError, AttributeError, TypeError):
+            return None
+        stmt = select(Upload).where(Upload.id == target, Upload.user_id == owner)
+        with self._sm() as session:
+            upload = session.scalars(stmt).one_or_none()
+            if upload is None:
+                return None
+            return UploadDetail(
+                id=upload.id,
+                status=upload.status,
+                original_filename=upload.original_filename,
+                content_type=upload.content_type,
+                storage_path=upload.storage_path,
+                metadata=(
+                    ExamMetadata.model_validate(upload.metadata_json)
+                    if upload.metadata_json is not None
+                    else None
+                ),
+                updated_at=upload.updated_at,
+            )
+
     def get_run(self, *, user_id: str, upload_id: str) -> UploadRun | None:
         """Return the caller-owned upload's *run state*, or ``None`` if foreign.
 
@@ -380,4 +419,4 @@ def _to_run(upload: Upload) -> UploadRun:
     )
 
 
-__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadRun"]
+__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadDetail", "UploadRun"]

@@ -507,6 +507,15 @@ def _track_progress(
             repo.set_progress(paper_id, index, total)
 
 
+#: The failure text for a paper with no resolvable mark scheme. The recent-uploads row
+#: and the progress route compare against it to show "No mark scheme" rather than
+#: "Marking stopped", so change the wording here, never at a call site.
+NO_SCHEME_MESSAGE = (
+    "No mark scheme could be resolved for this paper — nothing was marked. "
+    "Attach one on upload, or add it under Mark schemes and re-run."
+)
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -600,11 +609,7 @@ def _run_grading_job(
                     sibling, corpus, settings, gemini_client, metadata=metadata
                 )
                 if scheme is None:
-                    repo.fail(
-                        paper_id,
-                        "No mark scheme could be resolved for this paper — nothing was marked. "
-                        "Attach one on upload, or add it under Mark schemes and re-run.",
-                    )
+                    repo.fail(paper_id, NO_SCHEME_MESSAGE)
                     return
                 repo.set_mark_scheme(paper_id, scheme)
 

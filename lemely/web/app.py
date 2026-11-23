@@ -42,6 +42,7 @@ from lemely.web.routers import (
     friends,
     invites,
     leaderboard,
+    marking,
     me,
     meta,
     notifications,
@@ -222,6 +223,7 @@ def create_app() -> FastAPI:
     app.include_router(exam_calendar.router)
     app.include_router(notifications.router)
     app.include_router(student.router)
+    app.include_router(marking.router)
     app.include_router(school.router)
     app.include_router(admin.router)
     app.include_router(invites.router)

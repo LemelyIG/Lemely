@@ -1,0 +1,222 @@
+"""Marking progress, paper check, PDF and teacher recent uploads (redesign L6).
+
+Every route authorises through the table that owns the paper before reading
+``marking_progress``: a student through ``uploads`` (owner only), staff through
+``teacher_papers`` (DS11 visibility). Unknown, foreign and malformed ids are one 404.
+Nothing a route returns carries exception text: a failure shows one of a few fixed
+sentences.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+
+from lemely.core.schemas import ExamMetadata
+from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.history_repo import parse_user_id
+from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.teacher_paper_repo import TeacherPaperRepository
+from lemely.db.upload_repo import StudentUploadRepository
+from lemely.web.deps import (
+    AuthContext,
+    get_catalogue_service,
+    get_student_upload_repo,
+    get_teacher_paper_repo,
+    require_role,
+)
+from lemely.web.routers.student import MARKING_FAILED_MESSAGE, MARKING_RUN_STALE_AFTER
+from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
+from lemely.web.schemas_marking import MarkingProgressDTO, PaperFoundDTO
+from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
+from lemely.web.services.marking_progress import (
+    build_progress_dto,
+    get_marking_progress_repo,
+    progress_event_stream,
+)
+from lemely.web.sse import SSE_HEADERS
+
+router = APIRouter(prefix="/api")
+
+STAFF_ROLES = (Role.teacher, Role.school_admin, Role.platform_admin)
+_TEACHER_STAGES = {"scheme", "extract", "mark"}
+
+#: The only failure sentences a teacher row may show a browser as they are. Any other
+#: stored text is ``Grading failed: <exception>`` and is replaced by the generic one.
+_TEACHER_FACING_ERRORS = frozenset({NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE})
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedPaper:
+    paper_id: uuid.UUID
+    owner_kind: Literal["student", "teacher"]
+    status: UploadStatus
+    lost: bool
+    error: str | None
+    metadata: ExamMetadata | None
+    storage_path: str
+    content_type: str | None
+    original_filename: str | None
+    teacher_stage: str | None
+    counter: tuple[int, int] | None
+    no_scheme: bool
+
+
+def _not_found(paper_id: str) -> HTTPException:
+    return HTTPException(status_code=404, detail=f"Unknown paper: {paper_id}")
+
+
+def _teacher_error(stored: str | None) -> str | None:
+    """The stored failure text in a form a browser may see."""
+    if stored is None:
+        return None
+    return stored if stored in _TEACHER_FACING_ERRORS else MARKING_FAILED_MESSAGE
+
+
+def resolve_paper(
+    paper_id: str,
+    auth: AuthContext,
+    upload_repo: StudentUploadRepository,
+    teacher_repo: TeacherPaperRepository,
+) -> ResolvedPaper:
+    """The paper the caller may read, or a 404."""
+    role = Role(auth.role)
+    if role is Role.student:
+        detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+        if detail is None:
+            raise _not_found(paper_id)
+        lost = (
+            detail.status is UploadStatus.processing
+            and datetime.now(UTC) - detail.updated_at > MARKING_RUN_STALE_AFTER
+        )
+        return ResolvedPaper(
+            paper_id=detail.id,
+            owner_kind="student",
+            status=detail.status,
+            lost=lost,
+            error=None,
+            metadata=detail.metadata,
+            storage_path=detail.storage_path,
+            content_type=detail.content_type,
+            original_filename=detail.original_filename,
+            teacher_stage=None,
+            counter=None,
+            no_scheme=False,
+        )
+    try:
+        target = uuid.UUID(paper_id)
+    except ValueError:
+        raise _not_found(paper_id) from None
+    row = teacher_repo.get_visible(target, viewer_id=parse_user_id(auth.user_id), viewer_role=role)
+    if row is None:
+        raise _not_found(paper_id)
+    metadata = row.metadata or (row.report.correction.metadata if row.report else None)
+    stage = (
+        "queued"
+        if row.stage == _QUEUED_STAGE
+        else row.stage
+        if row.stage in _TEACHER_STAGES
+        else None
+    )
+    if row.status is UploadStatus.complete:
+        stage = "done"
+    return ResolvedPaper(
+        paper_id=row.id,
+        owner_kind="teacher",
+        status=row.status,
+        lost=row.stale,
+        error=_teacher_error(row.error),
+        metadata=metadata,
+        storage_path=row.storage_path,
+        content_type=row.content_type,
+        original_filename=row.original_filename,
+        teacher_stage=stage,
+        counter=row.progress,
+        no_scheme=row.error == NO_SCHEME_MESSAGE,
+    )
+
+
+def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFoundDTO:
+    """The detected exam in display form. Subject name from the catalogue when offered."""
+    name = next((s.name for s in catalogue.subjects() if s.code == metadata.subject_code), None)
+    return PaperFoundDTO(
+        subjectCode=metadata.subject_code,
+        subjectName=name,
+        paperNumber=metadata.paper_number,
+        variant=metadata.paper_variant,
+        sessionMonth=metadata.session_month,
+        sessionYear=metadata.session_year,
+        code=f"{metadata.subject_code}/{metadata.paper_number}{metadata.paper_variant}",
+    )
+
+
+def _load_progress(
+    paper_id: str,
+    auth: AuthContext,
+    upload_repo: StudentUploadRepository,
+    teacher_repo: TeacherPaperRepository,
+    progress_repo: MarkingProgressRepository,
+    catalogue: CatalogueService,
+) -> MarkingProgressDTO:
+    paper = resolve_paper(paper_id, auth, upload_repo, teacher_repo)
+    snapshot = progress_repo.get(paper.paper_id)
+    dto = build_progress_dto(
+        paper_id=str(paper.paper_id),
+        status=paper.status.value,
+        lost=paper.lost,
+        snapshot=snapshot,
+        fallback_stage=paper.teacher_stage,
+        counter=paper.counter,
+        paper=paper_found(paper.metadata, catalogue) if paper.metadata else None,
+        error=paper.error,
+        now=datetime.now(UTC),
+    )
+    if paper.no_scheme:
+        dto = dto.model_copy(update={"stage": "no_scheme"})
+    return dto
+
+
+_ANY_READER = Depends(require_role(Role.student, *STAFF_ROLES))
+
+
+@router.get("/marking/{paper_id}/progress", response_model=MarkingProgressDTO)
+def marking_progress(
+    paper_id: str,
+    auth: Annotated[AuthContext, _ANY_READER],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> MarkingProgressDTO:
+    """Polling fallback: the run's progress right now."""
+    return _load_progress(paper_id, auth, upload_repo, teacher_repo, progress_repo, catalogue)
+
+
+@router.get("/marking/{paper_id}/events")
+async def marking_events(
+    paper_id: str,
+    request: Request,
+    auth: Annotated[AuthContext, _ANY_READER],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> StreamingResponse:
+    """Live progress over SSE. Authorised before streaming, so a foreign id is a plain 404."""
+
+    def load() -> MarkingProgressDTO:
+        return _load_progress(paper_id, auth, upload_repo, teacher_repo, progress_repo, catalogue)
+
+    await anyio.to_thread.run_sync(load)
+    return StreamingResponse(
+        progress_event_stream(load, is_disconnected=request.is_disconnected),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
