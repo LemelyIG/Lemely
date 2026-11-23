@@ -80,7 +80,7 @@ const stepOf = (over: Partial<PaperResult> = {}) => {
 }
 
 const card = (over: Partial<Parameters<typeof NextStepCard>[0]> = {}) =>
-  h(NextStepCard, { step: stepOf(), binnyMood: "wink", binnyPop: false, showBinny: true, onPractise: noop, onPlan: noop, onScan: noop, ...over })
+  h(NextStepCard, { step: stepOf(), binnyMood: "wink", binnyPops: false, showBinny: true, onPractise: noop, onPlan: noop, onScan: noop, ...over })
 
 const binnyCount = (out: string) => (out.match(/class="rd-binny/g) ?? []).length
 
@@ -171,7 +171,7 @@ describe("NextStepCard", () => {
     expect(out).toContain("Mark another paper")
   })
   it("shows exactly one Binny, popping on the hand-over frame and idling after", () => {
-    const popping = html(card({ binnyPop: true }))
+    const popping = html(card({ binnyPops: true }))
     expect(binnyCount(popping)).toBe(1)
     expect(popping).toContain('data-motion="pop"')
     expect(popping).toContain('data-pop="true"')

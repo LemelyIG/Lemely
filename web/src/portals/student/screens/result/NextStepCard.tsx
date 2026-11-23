@@ -11,7 +11,7 @@ import type { NextStep } from "./resultModel"
 export function NextStepCard({
   step,
   binnyMood,
-  binnyPop,
+  binnyPops,
   showBinny,
   onPractise,
   onPlan,
@@ -20,7 +20,7 @@ export function NextStepCard({
   step: NextStep
   binnyMood: BinnyMood
   /** True for the frame the overlay hands over: the card Binny pops in. */
-  binnyPop: boolean
+  binnyPops: boolean
   /** False while the reveal's flying Binny is still on screen (one Binny at a time). */
   showBinny: boolean
   onPractise: () => void
@@ -33,8 +33,8 @@ export function NextStepCard({
         <h2 id="s1-next" className="s1-nx-title flex-1">
           {step.headline}
         </h2>
-        <div className="s1-nx-binny" data-pop={binnyPop || undefined}>
-          {showBinny ? <Binny mood={binnyMood} motion={binnyPop ? "pop" : "idle"} size={72} aria-hidden /> : null}
+        <div className="s1-nx-binny" data-pop={binnyPops || undefined}>
+          {showBinny ? <Binny mood={binnyMood} motion={binnyPops ? "pop" : "idle"} size={72} aria-hidden /> : null}
         </div>
       </div>
       <p className="text-body-sm text-pretty text-on-surface/80">{step.body}</p>
