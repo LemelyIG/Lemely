@@ -86,6 +86,7 @@ describe("grade copy and Binny", () => {
   it("maps grades to tiers and moods", () => {
     expect(["A*", "A", "B", "C", "D", "E", "U", null].map(gradeTier)).toEqual(["a", "a", "b", "c", "d", "d", "d", "d"])
     expect(["A*", "A", "B", "C", "D", "U"].map(binnyMoodFor)).toEqual(["happy", "happy", "wink", "open", "sad", "sad"])
+    expect([null, ""].map(binnyMoodFor)).toEqual(["thinking", "thinking"])
   })
 
   it("writes the mock's lines and uses the real gap", () => {
@@ -130,6 +131,8 @@ describe("layout", () => {
     expect(resultLayout(r({ isFirstPaper: true }))).toBe("first_paper")
     expect(resultLayout(r({ awardedMarks: 80, isFirstPaper: true }))).toBe("full_marks")
     expect(resultLayout(r({ questions: [] }))).toBe("no_detail")
+    expect(resultLayout(r({ questions: [q({ lostMarks: 0 })] }))).toBe("no_detail")
+    expect(resultLayout(r({ isFirstPaper: true, questions: [q({ lostMarks: 0 })] }))).toBe("no_detail")
     expect(lostTotal(r())).toBe(19)
   })
 })
@@ -202,6 +205,11 @@ describe("next step", () => {
       body: "Win that one back for full marks.",
       primary: { label: "Practise these" },
     })
+  })
+
+  it("does not offer student navigation to a parent", () => {
+    const parent = r({ viewer: "parent" })
+    expect(nextStep(parent, winRows(parent))).toBeNull()
   })
 
   it("is absent without losses", () => {

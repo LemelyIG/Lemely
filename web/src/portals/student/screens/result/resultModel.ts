@@ -59,6 +59,7 @@ export function gradeTier(grade: string | null): GradeTier {
 }
 
 export function binnyMoodFor(grade: string | null): BinnyMood {
+  if (!grade) return "thinking"
   return ({ a: "happy", b: "wink", c: "open", d: "sad" } as const)[gradeTier(grade)]
 }
 
@@ -121,6 +122,7 @@ export function lostTotal(r: PaperResult): number {
 export function resultLayout(r: PaperResult): ResultLayout {
   if (r.questions.length === 0) return "no_detail"
   if (lostTotal(r) === 0) return "full_marks"
+  if (!r.questions.some((q) => q.lostMarks > 0)) return "no_detail"
   if (r.isFirstPaper) return "first_paper"
   return "full"
 }
@@ -196,7 +198,7 @@ export function visibleRows(rows: WinRow[], expanded: boolean): { shown: WinRow[
 const joinAnd = (items: string[]) => items.join(" and ")
 
 export function nextStep(r: PaperResult, rows: WinRow[]): NextStep | null {
-  if (rows.length === 0) return null
+  if (r.viewer !== "student" || rows.length === 0) return null
   const top = rows.slice(0, 2)
   const families = [
     ...new Set(top.map((row) => topicFamily(row.topic)?.toLowerCase()).filter((f): f is string => !!f)),
