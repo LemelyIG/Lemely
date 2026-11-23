@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   clampHop,
   countValue,
+  flightUsable,
   freeZone,
   hasRevealed,
   heartbeatSeconds,
@@ -42,6 +43,13 @@ describe("hold", () => {
     expect([0, 0.03, 0.61, 0.86].map(holdHint)).toEqual(["Hold to reveal", "Keep holding", "Almost…", "Here it comes"])
   })
 
+  it("switches hints only strictly past each threshold", () => {
+    expect(holdHint(0.02)).toBe("Hold to reveal")
+    expect(holdHint(0.6)).toBe("Keep holding")
+    expect(holdHint(0.85)).toBe("Almost…")
+    expect(holdHint(0.851)).toBe("Here it comes")
+  })
+
   it("speeds the heartbeat and the scramble as tension rises", () => {
     expect(heartbeatSeconds(0)).toBe("1.40s")
     expect(heartbeatSeconds(1)).toBe("0.45s")
@@ -73,11 +81,16 @@ describe("hold", () => {
 describe("timings", () => {
   it("keeps the mock's durations when motion is allowed", () => {
     expect(TIMINGS).toEqual({ firstHopDelay: 900, fadeOut: 320, overlayOut: 420 })
-    expect(timingsFor(false)).toEqual({ count: 1100, firstHopDelay: 900, fadeOut: 320, overlayOut: 420 })
+    expect(timingsFor(false)).toEqual({ count: 1100, skipHops: false, firstHopDelay: 900, fadeOut: 320, overlayOut: 420 })
   })
 
   it("collapses every wait to nothing under reduced motion", () => {
-    expect(timingsFor(true)).toEqual({ count: 1, firstHopDelay: 0, fadeOut: 0, overlayOut: 0 })
+    expect(timingsFor(true)).toEqual({ count: 1, skipHops: true, firstHopDelay: 0, fadeOut: 0, overlayOut: 0 })
+  })
+
+  it("snaps Binny to rest instead of hopping only under reduced motion", () => {
+    expect(timingsFor(true).skipHops).toBe(true)
+    expect(timingsFor(false).skipHops).toBe(false)
   })
 })
 
@@ -127,6 +140,37 @@ describe("flight", () => {
     expect(Math.max(...clamped.map((h) => h.y))).toBeLessThanOrEqual(480)
   })
 
+  it("never lets a hop land below the zone bottom", () => {
+    // Rest and every lift sit past the bottom (a zone shorter than the rest point): all clamp to it.
+    const low = { top: 444, bottom: 704 }
+    const rest = { x: 135, y: 800 }
+    const unclamped = hopPlan("a", rest, 270)
+    expect(Math.max(...unclamped.map((h) => h.y))).toBe(800)
+    const clamped = hopPlan("a", rest, 270, low)
+    expect(clamped.map((h) => h.y)).toEqual([704, 704, 704, 704, 704, 704])
+    // The closing return hop is clamped on its own, on every tier.
+    for (const tier of ["a", "b", "c", "d"] as const) {
+      expect(hopPlan(tier, rest, 270, low).at(-1)?.y).toBe(704)
+    }
+  })
+
+  it("clamps the rest point to the zone bottom when the top margin overshoots it", () => {
+    // top + 30 = 474 is past a bottom of 460, so the rest point must settle on 460.
+    expect(restPoint({ top: 444, bottom: 460 }, 270).y).toBe(460)
+    expect(restPoint({ top: 444, bottom: 470 }, 270).y).toBe(470)
+  })
+
+  it("skips the flight when the zone has no room", () => {
+    const squeezed = { top: 500, bottom: 480 }
+    expect(flightUsable(squeezed)).toBe(false)
+    expect(flightUsable({ top: 480, bottom: 480 })).toBe(true)
+    expect(flightUsable({ top: 444, bottom: 704 })).toBe(true)
+    for (const tier of ["a", "b", "c", "d"] as const) {
+      expect(hopPlan(tier, { x: 135, y: 480 }, 270, squeezed)).toEqual([])
+    }
+    expect(hopPlan("a", { x: 135, y: 480 }, 270, { top: 480, bottom: 480 }).length).toBeGreaterThan(0)
+  })
+
   it("never peaks above the zone top", () => {
     expect(clampHop(170, { x: 0, y: 500 }, { x: 0, y: 480 }, 444)).toBe(36)
     expect(clampHop(170, { x: 0, y: 900 }, { x: 0, y: 700 }, 444)).toBe(170)
@@ -154,7 +198,15 @@ describe("when the reveal plays", () => {
     markRevealed("a1", store)
     expect(hasRevealed("a1", store)).toBe(true)
     for (let i = 0; i < 60; i += 1) markRevealed(`x${i}`, store)
-    expect(JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")).toHaveLength(50)
+    const kept: string[] = JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")
+    expect(kept).toHaveLength(50)
+    // The cap drops the oldest and keeps the newest, in order.
+    expect(kept[0]).toBe("x10")
+    expect(kept.at(-1)).toBe("x59")
+    expect(hasRevealed("x59", store)).toBe(true)
+    expect(hasRevealed("x10", store)).toBe(true)
+    expect(hasRevealed("x9", store)).toBe(false)
+    expect(hasRevealed("a1", store)).toBe(false)
     store.data.set(REVEALED_KEY, "{not json")
     expect(hasRevealed("a1", store)).toBe(false)
     const throwing: RevealStore = {
@@ -167,6 +219,30 @@ describe("when the reveal plays", () => {
     }
     expect(hasRevealed("a1", throwing)).toBe(true)
     expect(() => markRevealed("a1", throwing)).not.toThrow()
+  })
+
+  it("keeps one entry per attempt, newest last", () => {
+    const store = memoryStore()
+    markRevealed("p", store)
+    markRevealed("q", store)
+    markRevealed("p", store)
+    expect(JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")).toEqual(["q", "p"])
+    markRevealed("p", store)
+    expect(JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")).toEqual(["q", "p"])
+  })
+
+  it("ignores stored JSON that is not a list of ids", () => {
+    const store = memoryStore()
+    store.data.set(REVEALED_KEY, "{}")
+    expect(hasRevealed("a1", store)).toBe(false)
+    markRevealed("a1", store)
+    expect(JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")).toEqual(["a1"])
+
+    store.data.set(REVEALED_KEY, JSON.stringify([1, "a1", null]))
+    expect(hasRevealed("a1", store)).toBe(true)
+    expect(hasRevealed("1", store)).toBe(false)
+    markRevealed("b", store)
+    expect(JSON.parse(store.data.get(REVEALED_KEY) ?? "[]")).toEqual(["a1", "b"])
   })
 
   it("treats a missing store as already revealed, so it never loops", () => {

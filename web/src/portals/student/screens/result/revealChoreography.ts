@@ -21,6 +21,8 @@ export const TIMINGS = {
 
 export interface Timings {
   count: number
+  /** True under reduced motion: Binny snaps to rest instead of hopping, as the mock does. */
+  skipHops: boolean
   firstHopDelay: number
   fadeOut: number
   overlayOut: number
@@ -28,8 +30,8 @@ export interface Timings {
 
 /** Under reduced motion the mock counts in 1ms, skips the hops and fades, and docks at once. */
 export function timingsFor(reduced: boolean): Timings {
-  if (reduced) return { count: 1, firstHopDelay: 0, fadeOut: 0, overlayOut: 0 }
-  return { count: COUNT_MS, ...TIMINGS }
+  if (reduced) return { count: 1, skipHops: true, firstHopDelay: 0, fadeOut: 0, overlayOut: 0 }
+  return { count: COUNT_MS, skipHops: false, ...TIMINGS }
 }
 
 export interface Point {
@@ -89,6 +91,15 @@ export function freeZone(input: { stackBottom: number; viewportHeight: number; s
   return { top: input.stackBottom + 44, bottom: input.viewportHeight - BINNY_BOX.height - 8 - input.safeBottom }
 }
 
+/**
+ * False on a viewport too short to leave any room below the result stack (`top` past `bottom`).
+ * Every clamp then lands below `bottom` and above `top` at once, so the component skips the
+ * flight and docks at once instead.
+ */
+export function flightUsable(zone: Zone): boolean {
+  return zone.top <= zone.bottom
+}
+
 export function restPoint(zone: Zone, trackWidth: number): Point {
   return { x: Math.round(0.5 * trackWidth), y: Math.min(Math.max(zone.top + 30, zone.bottom - 20), zone.bottom) }
 }
@@ -123,9 +134,11 @@ const PLANS: Record<GradeTier, { fractions: [number, number][]; duration: number
 /**
  * The hops for a tier, ending with the return to `rest`. Pass the free `zone` so every landing is
  * clamped inside it, as the mock's `clampY` does: without it, tier a's upward steps can land
- * above a short zone and over the result stack.
+ * above a short zone and over the result stack. A zone that is not `flightUsable` yields no hops:
+ * the component docks at once.
  */
 export function hopPlan(tier: GradeTier, rest: Point, trackWidth: number, zone?: Zone): Hop[] {
+  if (zone && !flightUsable(zone)) return []
   const plan = PLANS[tier]
   const clampY = (y: number) => (zone ? Math.min(Math.max(y, zone.top), zone.bottom) : y)
   const hops: Hop[] = plan.fractions.map(([fx, dy]) => ({
