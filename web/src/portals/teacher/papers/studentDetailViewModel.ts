@@ -49,6 +49,11 @@ export function subjectRows(s: StudentDetail): SubjectRowModel[] {
   })
 }
 
+/** The subject the trend shows: the one picked, or the first when a refresh dropped it. */
+export function activeSubjectCode(subjects: readonly { code: string }[], chosen: string): string {
+  return subjects.some((s) => s.code === chosen) ? chosen : (subjects[0]?.code ?? "")
+}
+
 export interface TrendModel {
   points: { x: string; pct: number }[]
   last: number | null
@@ -80,6 +85,26 @@ export function trendFor(s: StudentDetail, subjectCode: string): TrendModel {
     ariaLabel:
       points.length > 1 ? `Percentage per paper, from ${first}% to ${last}%` : points.length === 1 ? `One paper, ${last}%` : "No papers yet",
   }
+}
+
+/**
+ * The vertical window a trend is drawn in, in percent. At least 40 points tall, every point and the grade line
+ * inside it, with 10 points of air above and below, on a 10-point grid. Data between 55 and 70 gives the mock's
+ * 40 to 80; a weak or a top student gets a window that still holds every point instead of one clipped off the
+ * chart, and three close papers stay a gentle line (the pinned 0 to 100 axis the old chart used flattened them).
+ */
+export function trendDomain(model: Pick<TrendModel, "points" | "gradeLine">): { lo: number; hi: number } {
+  const clamp = (v: number) => Math.min(100, Math.max(0, v))
+  const values = [...model.points.map((p) => p.pct), ...(model.gradeLine ? [model.gradeLine.pct] : [])].map(clamp)
+  if (values.length === 0) return { lo: 40, hi: 80 }
+  let lo = Math.max(0, Math.floor((Math.min(...values) - 10) / 10) * 10)
+  let hi = Math.min(100, Math.ceil((Math.max(...values) + 10) / 10) * 10)
+  while (hi - lo < 40) {
+    if (lo > 0) lo -= 10
+    else hi += 10
+    if (hi - lo < 40 && hi < 100) hi += 10
+  }
+  return { lo, hi }
 }
 
 export function riskModel(s: StudentDetail): { flags: { reason: string; summary: string; acknowledged: boolean }[] } | null {

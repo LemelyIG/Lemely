@@ -2,12 +2,14 @@
 import { describe, expect, it } from "vitest"
 import type { StudentDetail } from "@/lib/teacherTypes"
 import {
+  activeSubjectCode,
   engagement,
   headerSub,
   paperRows,
   riskModel,
   studentDetailState,
   subjectRows,
+  trendDomain,
   trendFor,
   weakTopics,
 } from "@/portals/teacher/papers/studentDetailViewModel"
@@ -149,5 +151,63 @@ describe("edge cases", () => {
     expect(weakTopics(none, 3)).toEqual([])
     const bare = base({ subjects: [{ ...base().subjects[0], subjectName: null }] })
     expect(subjectRows(bare)[0].name).toBe("0580")
+  })
+})
+
+describe("trendDomain", () => {
+  const model = (pcts: number[], line: number | null = null) => ({
+    points: pcts.map((pct, i) => ({ x: `2025-0${i + 1}-01`, pct })),
+    gradeLine: line === null ? null : { pct: line, label: "line" },
+  })
+
+  it("is the mock's 40 to 80 for marks in the fifties and sixties", () => {
+    expect(trendDomain(model([55, 70]))).toEqual({ lo: 40, hi: 80 })
+  })
+
+  it("widens for a weak student and for a top one, instead of clipping them off the chart", () => {
+    expect(trendDomain(model([12, 30]))).toEqual({ lo: 0, hi: 40 })
+    expect(trendDomain(model([95, 98]))).toEqual({ lo: 60, hi: 100 })
+  })
+
+  it("holds the grade line when no paper has reached it", () => {
+    expect(trendDomain(model([40, 45], 70))).toEqual({ lo: 30, hi: 80 })
+  })
+
+  it("is never shorter than 40 points, so three close papers stay a gentle line", () => {
+    expect(trendDomain(model([62, 63, 64]))).toEqual({ lo: 40, hi: 80 })
+  })
+
+  it("clamps off-scale percentages and falls back to the mock's window with nothing to draw", () => {
+    expect(trendDomain(model([-5, 130]))).toEqual({ lo: 0, hi: 100 })
+    expect(trendDomain(model([]))).toEqual({ lo: 40, hi: 80 })
+  })
+
+  it("holds every point and the grade line for every pair of marks, on a 10-point grid inside 0 to 100", () => {
+    for (let a = 0; a <= 100; a += 5) {
+      for (let b = a; b <= 100; b += 5) {
+        for (const line of [null, 0, 50, 100]) {
+          const { lo, hi } = trendDomain(model([a, b], line))
+          const inside = [a, b, ...(line === null ? [] : [line])]
+          expect(Math.min(...inside), `${a} ${b} ${line}`).toBeGreaterThanOrEqual(lo)
+          expect(Math.max(...inside), `${a} ${b} ${line}`).toBeLessThanOrEqual(hi)
+          expect(hi - lo, `${a} ${b} ${line}`).toBeGreaterThanOrEqual(40)
+          expect(lo % 10).toBe(0)
+          expect(hi % 10).toBe(0)
+          expect(lo).toBeGreaterThanOrEqual(0)
+          expect(hi).toBeLessThanOrEqual(100)
+        }
+      }
+    }
+  })
+})
+
+describe("activeSubjectCode", () => {
+  const subjects = [{ code: "0580" }, { code: "0625" }]
+  it("keeps the subject the teacher picked", () => {
+    expect(activeSubjectCode(subjects, "0625")).toBe("0625")
+  })
+  it("falls back to the first when a refresh dropped the picked one, and to nothing with no subjects", () => {
+    expect(activeSubjectCode(subjects, "0455")).toBe("0580")
+    expect(activeSubjectCode([], "0580")).toBe("")
   })
 })

@@ -54,7 +54,9 @@ describe("TableOrList (brief decision 4)", () => {
       "MarkSchemes",
       "Quizzes",
       "QuizResults",
-      "StudentDetail",
+      // The redesigned StudentDetail draws its papers in PaperRows; the tutor's page still draws the moved shared view.
+      "student/PaperRows",
+      "student/StudentDetailView",
       "ClassAnalytics",
       "Classes",
       "tutoring/PreviewReviews",

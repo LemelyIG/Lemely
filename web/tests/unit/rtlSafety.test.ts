@@ -75,6 +75,13 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/portals/teacher/screens/ClassDetail.tsx",
   "src/portals/teacher/screens/ClassRoster.tsx",
   "src/portals/teacher/screens/StudentDetail.tsx",
+  "src/portals/teacher/screens/student/StudentDetailView.tsx",
+  "src/portals/teacher/screens/student/StudentHeader.tsx",
+  "src/portals/teacher/screens/student/RiskBanner.tsx",
+  "src/portals/teacher/screens/student/TrendCard.tsx",
+  "src/portals/teacher/screens/student/WeakTopics.tsx",
+  "src/portals/teacher/screens/student/PaperRows.tsx",
+  "src/portals/teacher/screens/student/StudentFirstRun.tsx",
   "src/portals/teacher/screens/Announcements.tsx",
   // Phase 4, surface 6 — the parent portal. `index.tsx` was already listed
   // from Phase 3 and stays listed once.

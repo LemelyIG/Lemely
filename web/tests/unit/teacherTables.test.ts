@@ -41,7 +41,8 @@ const FILES: FileCheck[] = [
     mustNotContain: ["<table", "px-[16px]", "py-[10px]"],
   },
   {
-    file: "StudentDetail.tsx",
+    // The legacy view moved out of StudentDetail.tsx, which is now the redesigned screen (L8); the tables went with it.
+    file: "student/StudentDetailView.tsx",
     mustContain: ['<Table density="operate"'],
     mustNotContain: ["<table", "px-[16px]", "py-[10px]"],
   },
