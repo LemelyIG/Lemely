@@ -1,0 +1,74 @@
+/* web/src/portals/student/screens/result/result.css
+ * Lane L7, S1 result. Component CSS for what the token classes can't express
+ * (the mock's display sizes, radii, keyframes). No custom properties are declared
+ * here; it only reads the tokens. Values copied from .impeccable/mocks/student-r1 (s1.css wins over
+ * student.css, as it does in the mock). Tasks 12 and 13 append their parts below. */
+
+/* Title row */
+.s1-title { font: 800 21px/1.2 var(--font-sans); letter-spacing: -0.01em; }
+.s1-meta { font: 600 12px/1.3 var(--font-mono); letter-spacing: 0.02em; }
+.s1-ic {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: 14px; cursor: pointer; color: var(--color-primary);
+  background: var(--color-surface-container-lowest);
+  box-shadow: inset 0 0 0 1px var(--color-outline);
+  transition: background-color 0.15s var(--ease-out);
+}
+.s1-ic:hover { background: var(--color-surface-container-low); }
+
+.s1-sec { font: 800 24px/1.2 var(--font-sans); letter-spacing: -0.02em; text-wrap: balance; }
+
+/* Hero */
+.s1-hero { border-radius: 32px; padding: 22px 20px; display: grid; gap: 14px; overflow: hidden; }
+.s1-hero[data-variant="dark"] { background: var(--color-primary); color: var(--color-on-primary); }
+.s1-hero[data-variant="light"] { padding: 4px 0 0; }
+.s1-score { font: 800 88px/0.9 var(--font-display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.s1-score small { font-size: 34px; opacity: 0.7; letter-spacing: -0.03em; }
+.s1-hero[data-variant="light"] .s1-score { font-size: 76px; line-height: 1; color: var(--color-primary); }
+.s1-hero[data-variant="light"] .s1-score small { font-size: 30px; color: var(--color-on-surface-variant); opacity: 1; }
+.s1-gchip { display: inline-block; color: var(--color-white); border-radius: 12px; padding: 2px 14px; font: 800 36px/1.2 var(--font-display); }
+.s1-hero[data-variant="light"] .s1-gchip { min-width: 52px; height: 44px; font-size: 26px; padding: 0 10px; display: inline-grid; place-items: center; }
+.s1-delta { font: 600 13px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-inverse-primary); }
+.s1-line { font: 600 16px/1.35 var(--font-sans); max-width: 24ch; text-wrap: balance; }
+
+/* Next step */
+.s1-nx { border-radius: 24px; padding: 18px; display: grid; gap: 12px; background: var(--color-primary-container); }
+.s1-nx-title { font: 800 22px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--color-primary); text-wrap: balance; }
+.s1-nx-binny { width: 72px; height: 79px; flex: none; }
+.s1-nx-more {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer;
+  font: 600 13px/1.3 var(--font-sans); color: var(--color-primary);
+  background: var(--color-surface-container-lowest);
+  transition: background-color 0.15s var(--ease-out);
+}
+.s1-nx-more:hover { background: var(--color-surface-container-low); }
+
+/* Notes */
+.s1-note { display: grid; gap: 6px; padding: 16px; border-radius: 22px; }
+.s1-note[data-tone="first"] { background: var(--color-surface-container-lowest); box-shadow: inset 0 0 0 1px var(--color-outline-variant); }
+.s1-note[data-tone="full"] { background: var(--color-primary-container); display: flex; gap: 14px; align-items: center; }
+.s1-ghostline { width: 100%; height: 60px; }
+
+/* Page states */
+.s1-skel { background: var(--color-surface-container-high); border-radius: 14px; animation: s1-skp 1.6s ease-in-out infinite; }
+.s1-skel-hero { height: 250px; border-radius: 32px; }
+.s1-skel-card { height: 210px; border-radius: 24px; }
+.s1-skel-head { height: 28px; width: 60%; }
+.s1-skel-row { height: 76px; border-radius: 20px; }
+@keyframes s1-skp { 50% { opacity: 0.55; } }
+.s1-err { border-radius: 24px; padding: 28px 20px; display: grid; gap: 10px; box-shadow: inset 0 0 0 1px var(--color-outline); background: var(--color-surface-container-lowest); }
+.s1-err h2 { font: 800 24px/1.2 var(--font-sans); letter-spacing: -0.02em; }
+
+/* The page's content rises in once the overlay has gone (or at once with no overlay). */
+.s1-rise { opacity: 0; transform: translateY(8px); transition: opacity 0.4s var(--ease-out) 0.15s, transform 0.4s var(--ease-out) 0.15s; }
+.s1-rise[data-shown="true"] { opacity: 1; transform: none; }
+
+/* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */
+.s1-ic:focus-visible,
+.s1-nx-more:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s1-skel { animation: none; }
+  .s1-rise { transition: none; }
+  .s1-ic, .s1-nx-more { transition: none; }
+}
