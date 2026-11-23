@@ -181,3 +181,8 @@ export function answerSort(answers: ExamAnswer[], order: "lowest" | "highest"): 
   const sorted = [...answers].sort((a, b) => score(a) - score(b) || a.displayName.localeCompare(b.displayName))
   return order === "lowest" ? sorted : sorted.reverse()
 }
+
+/** Students who scored under half of the marks on one question. A blank answer scores nothing, so it counts. */
+export function answersUnderHalf(answers: ExamAnswer[]): number {
+  return answers.filter((a) => (a.awarded ?? 0) < a.maximum / 2).length
+}

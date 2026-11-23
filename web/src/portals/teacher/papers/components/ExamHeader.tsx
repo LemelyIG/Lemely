@@ -19,8 +19,8 @@ const SEG_ITEM =
  * leads to the class's papers) and the link hides here. The switch gives way to a Questions and Students
  * tab on the phone, so it hides there too, and Download marks becomes a labelled icon.
  *
- * The Summary and Heatmap switch draws only when `viewSwitch` is given. Nothing renders a heatmap yet,
- * so ExamScreen does not pass it; Task 11 passes it once the `view` param drives a second view.
+ * The Summary and Heatmap switch draws only when `viewSwitch` is given; ExamScreen passes it, driven by the
+ * `view` param. Heatmap is disabled, with the reason in visible text, until the exam has enough papers.
  */
 export function ExamHeader({
   exam,

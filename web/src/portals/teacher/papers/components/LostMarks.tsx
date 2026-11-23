@@ -2,6 +2,7 @@
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { LostMarkModel } from "../papersViewModel"
+import { openerKey } from "./answersFocus"
 
 const tonal = "border-0 bg-primary-container text-on-primary-container hover:bg-primary-container"
 
@@ -32,8 +33,8 @@ const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_56px] items-cent
 
 /**
  * Where the class lost marks: three cards with See answers / Assign practice, or rows beside the answers pane.
- * Without `onSeeAnswers` (the answers pane is not built yet) nothing here opens answers: the rows are plain
- * text, not buttons, and the cards drop See answers and keep Assign practice.
+ * Without `onSeeAnswers` nothing here opens answers: the rows are plain text, not buttons, and the cards drop
+ * See answers and keep Assign practice. Each opener marks itself so focus can return to it when the answers close.
  */
 export function LostMarks({
   items,
@@ -59,6 +60,7 @@ export function LostMarks({
                 <button
                   type="button"
                   aria-pressed={selected}
+                  data-opener={openerKey({ kind: "question", questionId: q.questionId })}
                   onClick={() => onSeeAnswers(q.questionId)}
                   className={cn(
                     ROW,
@@ -95,7 +97,13 @@ export function LostMarks({
           <Track q={q} />
           <div className="flex gap-1.5">
             {onSeeAnswers ? (
-              <Button size="sm" variant="secondary" className={cn("flex-1", tonal)} onClick={() => onSeeAnswers(q.questionId)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className={cn("flex-1", tonal)}
+                data-opener={openerKey({ kind: "question", questionId: q.questionId })}
+                onClick={() => onSeeAnswers(q.questionId)}
+              >
                 See answers
               </Button>
             ) : null}

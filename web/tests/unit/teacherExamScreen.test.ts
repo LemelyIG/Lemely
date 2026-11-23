@@ -47,12 +47,35 @@ vi.mock("@/components/ui/query-state", async (importOriginal) => {
     },
   }
 })
-const nav = vi.hoisted(() => ({ navigate: vi.fn() }))
+const nav = vi.hoisted(() => ({ navigate: vi.fn(), setParams: vi.fn(), search: "" }))
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-router-dom")>()),
   useNavigate: () => nav.navigate,
+  useSearchParams: () => [new URLSearchParams(nav.search), nav.setParams],
 }))
-vi.mock("@/lib/hooks/useClassExams", () => ({ useClassExam: () => state.exam }))
+const answersState = vi.hoisted(() => ({ query: {} as unknown }))
+vi.mock("@/lib/hooks/useClassExams", () => ({ useClassExam: () => state.exam, useExamQuestionAnswers: () => answersState.query }))
+/** The props ExamScreen hands each pane, recorded by a wrapper that still renders the real component. */
+const seen = vi.hoisted(() => ({
+  header: [] as Array<Record<string, unknown>>,
+  summary: [] as Array<Record<string, unknown>>,
+  heatmap: [] as Array<Record<string, unknown>>,
+  answers: [] as Array<Record<string, unknown>>,
+}))
+const recording = vi.hoisted(
+  () =>
+    <M extends Record<string, unknown>>(actual: M, name: keyof M & string, into: Array<Record<string, unknown>>) => ({
+      ...actual,
+      [name]: (props: Record<string, unknown>) => {
+        into.push(props)
+        return (actual[name] as (p: unknown) => unknown)(props)
+      },
+    }),
+)
+vi.mock("@/portals/teacher/papers/components/ExamHeader", async (io) => recording(await io<typeof import("@/portals/teacher/papers/components/ExamHeader")>(), "ExamHeader", seen.header))
+vi.mock("@/portals/teacher/papers/ExamSummary", async (io) => recording(await io<typeof import("@/portals/teacher/papers/ExamSummary")>(), "ExamSummary", seen.summary))
+vi.mock("@/portals/teacher/papers/ExamHeatmap", async (io) => recording(await io<typeof import("@/portals/teacher/papers/ExamHeatmap")>(), "ExamHeatmap", seen.heatmap))
+vi.mock("@/portals/teacher/papers/QuestionAnswers", async (io) => recording(await io<typeof import("@/portals/teacher/papers/QuestionAnswers")>(), "QuestionAnswers", seen.answers))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: vi.fn(), dismiss: vi.fn() }) }))
 
 const ROOT = join(import.meta.dirname, "..", "..")
@@ -102,10 +125,28 @@ const exam = (over: Record<string, unknown> = {}) => ({
 const sparse = (over: Record<string, unknown> = {}) =>
   exam({ paperCount: 3, unsharedCount: 0, heatmapReady: false, answersToReview: 0, students: [1, 2, 3].map((i) => student(i)), ...over })
 
+const answers = () => ({
+  examKey: "k1",
+  questionId: "2",
+  topic: "Topic 2",
+  maximumMarks: 4,
+  averagePercent: 31,
+  answers: [1, 2, 3].map((i) => ({
+    studentId: `s${i}`,
+    displayName: `Student Number${i}`,
+    attemptId: `a${i}`,
+    questionResultId: `r${i}`,
+    awarded: i,
+    maximum: 4,
+    studentAnswer: `Answer ${i}`,
+    reviewItemId: null,
+  })),
+})
 const success = (data: unknown) => ({ status: "success", data, error: null, refetch: vi.fn(), isFetching: false })
 const refreshError = (data: unknown, isFetching = false) => ({ status: "error", data, error: new Error("failed"), refetch: vi.fn(), isFetching })
 
 function render(search = "") {
+  nav.search = search.replace(/^\?/, "")
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -132,7 +173,11 @@ beforeEach(() => {
   notices.calls.length = 0
   gates.calls.length = 0
   nav.navigate.mockClear()
+  nav.setParams.mockClear()
+  nav.search = ""
+  for (const list of Object.values(seen)) list.length = 0
   state.exam = success(exam())
+  answersState.query = success(answers())
 })
 
 describe("exam screen header", () => {
@@ -285,56 +330,194 @@ describe("exam screen states (L_exam, R_exam)", () => {
 })
 
 /*
- * The view (`view`) and the open question (`q`) are written to the URL by nothing yet: the heatmap and the
- * answers pane arrive with Task 11. Until then the controls that would set them do nothing a teacher can
- * see, so the screen does not render them. Each component takes its handler as an optional prop and renders
- * the control only when it is given one, so Task 11 restores a control by passing the handler (ExamScreen
- * passes `viewSwitch` to ExamHeader, and `selectedQuestion` with `onSelectQuestion` to ExamSummary). The
- * second half of this block pins that path, so it is still working when Task 11 picks it up.
+ * Task 11 wired the rest of the screen: `view` picks Summary or Heatmap, `q` opens one question's answers and
+ * `a` one answer (heatmap cell taps set both). Every value is read from the URL and checked against the loaded
+ * exam, so a bad one falls back to the summary instead of a blank or a broken pane. The handlers each control
+ * carries are read from the props ExamScreen handed its children, since there is no DOM to click.
  */
-describe("controls that wait for Task 11 (view and q are not wired yet)", () => {
-  const assertNoDeadControls = (html: string) => {
-    expect(html).not.toContain("Heatmap")
-    expect(html).not.toContain('aria-label="Exam view"')
-    expect(html).not.toContain("See answers")
-    expect(html).not.toContain("aria-pressed")
-    const byQuestion = html.match(/aria-label="By question"[^]*?<\/ul>/)?.[0] ?? ""
-    expect(byQuestion).toContain("Topic 4")
-    expect(byQuestion).not.toContain("<button")
+describe("view, question and answer in the URL (Task 11)", () => {
+  const last = <T,>(list: T[]): T => list[list.length - 1]
+  const setCalls = () => nav.setParams.mock.calls as Array<[URLSearchParams, { replace: boolean }]>
+  const lastSet = () => {
+    const [next, options] = last(setCalls())
+    return { url: next.toString(), replace: options.replace }
   }
-  it("renders no Heatmap switch, See answers or question buttons on a full exam", () => {
+  type Switch = { view: string; onView: (v: string) => void }
+  const viewSwitch = () => last(seen.header).viewSwitch as Switch
+  const summary = () => last(seen.summary) as { selectedQuestion: string | null; onSelectQuestion: (id: string) => void }
+  const heatmap = () =>
+    last(seen.heatmap) as {
+      selected: { attemptId: string; questionId: string } | null
+      onSelectCell: (a: string, q: string) => void
+      onSelectQuestion: (q: string) => void
+      onClose: () => void
+    }
+  const answersPane = () =>
+    last(seen.answers) as {
+      questionId: string
+      attemptId: string | null
+      backLabel: string
+      onSelectAnswer: (id: string) => void
+      onClose: () => void
+    }
+
+  it("draws the Summary and Heatmap switch, See answers and the question rows on a full exam", () => {
     const html = render()
-    assertNoDeadControls(html)
-    expect(html).toContain("Assign practice") // this one works today: it opens the quiz form
+    expect(html).toContain('aria-label="Exam view"')
+    expect(html).toMatch(/<button[^>]*>Heatmap/)
+    expect(html).toContain("See answers")
+    expect(html).toContain("aria-pressed")
+    expect(viewSwitch().view).toBe("summary")
+    expect(summary().selectedQuestion).toBeNull()
+    expect(typeof summary().onSelectQuestion).toBe("function")
+    expect(seen.heatmap).toHaveLength(0)
+    expect(seen.answers).toHaveLength(0)
   })
-  it("renders none of them with view and q in the URL, and does not break", () => {
-    assertNoDeadControls(render("?view=heatmap&q=2"))
+  it("draws the heatmap, and says so in the switch, for ?view=heatmap", () => {
+    const html = render("?view=heatmap")
+    expect(viewSwitch().view).toBe("heatmap")
+    expect(seen.heatmap).toHaveLength(1)
+    expect(heatmap().selected).toBeNull()
+    expect(html).toContain("Every answer")
+    expect(html).toContain('aria-label="Every answer, scrollable both ways"')
   })
-  it("renders none of them on a sparse exam", () => {
+  it("keeps the summary for the phone, where there is no heatmap switch, when the URL asks for the heatmap", () => {
+    const html = render("?view=heatmap")
+    expect(html).toContain('<div data-pane="heatmap" class="max-md:hidden">')
+    expect(html).toContain('<div data-pane="phone" class="md:hidden">')
+    expect(html.indexOf('data-pane="phone"')).toBeGreaterThan(html.indexOf("Every answer"))
+    expect(html.slice(html.indexOf('data-pane="phone"'))).toContain("Where the class lost marks")
+    expect(seen.summary).toHaveLength(1)
+  })
+  it("falls back to the summary for a bad view, an unknown question or answer, or a heatmap the exam cannot show", () => {
+    for (const search of ["?view=bogus", "?view=", "?q=99", "?q=", "?a=a1", "?view=heatmap&q=99&a=a1"]) {
+      seen.header.length = seen.summary.length = seen.heatmap.length = seen.answers.length = 0
+      const html = render(search)
+      expect(seen.answers, search).toHaveLength(0)
+      expect(html, search).toContain("Where the class lost marks")
+    }
+    seen.header.length = seen.summary.length = seen.heatmap.length = seen.answers.length = 0
     state.exam = success(sparse())
-    const html = render()
-    expect(html).not.toContain("Heatmap")
-    expect(html).not.toContain('aria-label="Exam view"')
+    const html = render("?view=heatmap&q=2&a=a1")
+    expect(seen.heatmap).toHaveLength(0)
+    expect(seen.answers).toHaveLength(0)
+    expect(html).toContain("Marked so far")
+    expect(viewSwitch().view).toBe("summary")
+  })
+  it("opens one question's answers for ?q=, naming the summary as the way back", () => {
+    render("?q=2")
+    expect(seen.answers).toHaveLength(1)
+    expect(answersPane().questionId).toBe("2")
+    expect(answersPane().attemptId).toBeNull()
+    expect(answersPane().backLabel).toBe("Summary")
+    expect(seen.summary).toHaveLength(0)
+  })
+  it("names the heatmap as the way back when the answers were opened from it", () => {
+    render("?view=heatmap&q=2")
+    expect(answersPane().backLabel).toBe("Heatmap")
+    expect(seen.heatmap).toHaveLength(0)
+  })
+  it("keeps the heatmap beside the answer for a cell, and the answer alone on the phone", () => {
+    const html = render("?view=heatmap&q=2&a=a1")
+    expect(heatmap().selected).toEqual({ attemptId: "a1", questionId: "2" })
+    expect(answersPane().attemptId).toBe("a1")
+    expect(html).toContain('<div data-pane="heatmap" class="max-md:hidden">')
+    expect(html).toContain('<div data-pane="phone" class="md:hidden">')
+    expect(seen.summary).toHaveLength(0)
+  })
+  it("never has two page headings, whichever pane is showing", () => {
+    for (const search of ["", "?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1"]) expect(h1s(render(search)), search).toHaveLength(1)
+  })
+  it("says nothing exclamatory in any pane", () => {
+    for (const search of ["?view=heatmap", "?q=2", "?view=heatmap&q=2&a=a1"]) expect(visibleText(render(search)), search).not.toContain("!")
+  })
+
+  it("the switch sets the view and clears the open question and answer", () => {
+    render("?q=2&a=a1")
+    viewSwitch().onView("heatmap")
+    expect(lastSet()).toEqual({ url: "view=heatmap", replace: false })
+    seen.header.length = 0
+    render("?view=heatmap")
+    viewSwitch().onView("summary")
+    expect(lastSet()).toEqual({ url: "", replace: false })
+  })
+  it("opening a question from the summary writes q and no answer, as a new history entry", () => {
+    render()
+    summary().onSelectQuestion("4")
+    expect(lastSet()).toEqual({ url: "q=4", replace: false })
+  })
+  it("a heatmap cell writes both the answer and the question and keeps the view", () => {
+    render("?view=heatmap")
+    heatmap().onSelectCell("a2", "3")
+    expect(lastSet()).toEqual({ url: "view=heatmap&a=a2&q=3", replace: false })
+  })
+  it("a heatmap column header opens the whole question, dropping any chosen answer", () => {
+    render("?view=heatmap&q=2&a=a1")
+    heatmap().onSelectQuestion("3")
+    expect(lastSet()).toEqual({ url: "view=heatmap&q=3", replace: true })
+  })
+  it("stepping to another cell or answer replaces the history entry, so Back leaves the answers", () => {
+    render("?view=heatmap&q=2&a=a1")
+    heatmap().onSelectCell("a4", "2")
+    expect(lastSet().replace).toBe(true)
+    seen.answers.length = 0
+    render("?q=2&a=a1")
+    answersPane().onSelectAnswer("a2")
+    expect(lastSet()).toEqual({ url: "q=2&a=a2", replace: true })
+  })
+  it("the phone's Answers button clears only the answer", () => {
+    render("?q=2&a=a1")
+    answersPane().onSelectAnswer("")
+    expect(lastSet()).toEqual({ url: "q=2", replace: true })
+  })
+  it("closing the answers writes neither q nor a and keeps the view", () => {
+    render("?view=heatmap&q=2&a=a1")
+    heatmap().onClose()
+    expect(lastSet()).toEqual({ url: "view=heatmap", replace: false })
+    seen.answers.length = 0
+    render("?q=2&a=a1")
+    answersPane().onClose()
+    expect(lastSet()).toEqual({ url: "", replace: false })
+  })
+  it("keeps the loaded exam, the heatmap included, under a notice when a refresh fails", () => {
+    state.exam = refreshError(exam())
+    const html = render("?view=heatmap")
+    expect(html).toContain(NOTICE_TEXT)
+    expect(html).toContain("Every answer")
+    expect(h1s(html)).toHaveLength(1)
+    expect(notices.calls).toHaveLength(1)
+  })
+  it("renders no heatmap while the exam loads or fails to load", () => {
+    state.exam = { status: "pending", data: undefined, error: null, refetch: vi.fn(), fetchStatus: "fetching" }
+    render("?view=heatmap&q=2&a=a1")
+    state.exam = { status: "error", data: undefined, error: new Error("failed"), refetch: vi.fn() }
+    render("?view=heatmap&q=2&a=a1")
+    expect(seen.heatmap).toHaveLength(0)
+    expect(seen.answers).toHaveLength(0)
+    expect(nav.setParams).not.toHaveBeenCalled()
   })
 
   const header = (e: unknown, extra: Record<string, unknown> = {}) =>
     renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ExamHeader, { exam: e as ClassExam, ...extra })))
-  const viewSwitch = { view: "summary" as const, onView: vi.fn() }
+  const switchProps = { view: "summary" as const, onView: vi.fn() }
 
   it("ExamHeader draws the Summary and Heatmap switch once it is given one", () => {
-    const html = header(exam(), { viewSwitch })
+    const html = header(exam(), { viewSwitch: switchProps })
     expect(html).toContain('aria-label="Exam view"')
     expect(html).toMatch(/<button[^>]*>Summary/)
     expect(html).toMatch(/<button[^>]*>Heatmap/)
     expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Heatmap/)
   })
   it("ExamHeader says in visible text why Heatmap is off, and points the button at it", () => {
-    const html = header(sparse(), { viewSwitch })
+    const html = header(sparse(), { viewSwitch: switchProps })
     expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Heatmap/)
     const describedBy = html.match(/<button[^>]*aria-describedby="([^"]+)"[^>]*>Heatmap/)?.[1]
     expect(describedBy).toBeTruthy()
     expect(html).toMatch(new RegExp(`id="${describedBy}"[^>]*>Heatmap shows once 5 papers are marked<`))
-    expect(header(exam(), { viewSwitch })).not.toContain("papers are marked")
+    expect(header(exam(), { viewSwitch: switchProps })).not.toContain("papers are marked")
+  })
+  it("ExamHeader draws no switch without one", () => {
+    expect(header(exam())).not.toContain('aria-label="Exam view"')
   })
   it("LostMarks offers See answers and selectable rows only with a handler", () => {
     const items = [{ questionId: "4", label: "Q4", topic: "Topic 4", averagePercent: 12, weak: true }]
@@ -350,6 +533,13 @@ describe("controls that wait for Task 11 (view and q are not wired yet)", () => 
     expect(rows).not.toContain("aria-pressed")
     expect(rows).not.toContain("<button")
     expect(rows).toContain("Topic 4")
+  })
+  it("LostMarks and QuestionBars mark their openers so focus can return to them", () => {
+    const items = [{ questionId: "4", label: "Q4", topic: "Topic 4", averagePercent: 12, weak: true }]
+    const cards = renderToStaticMarkup(createElement(LostMarks, { items, layout: "cards", onAssign: () => {}, onSeeAnswers: () => {} }))
+    const rows = renderToStaticMarkup(createElement(LostMarks, { items, layout: "rows", onAssign: () => {}, onSeeAnswers: () => {} }))
+    const bars = renderToStaticMarkup(createElement(QuestionBars, { bars: items, onSelect: () => {} }))
+    for (const html of [cards, rows, bars]) expect(html).toContain('data-opener="question:4"')
   })
   it("QuestionBars are buttons only with a handler", () => {
     const bars = [{ questionId: "4", label: "Q4", topic: "Topic 4", averagePercent: 12, weak: true }]
@@ -375,7 +565,23 @@ describe("wiring that markup cannot show", () => {
   it("gates the screen through QueryState and keeps cached data on a failed refresh", () => {
     const screen = source("ExamScreen.tsx")
     expect(screen).toMatch(/<QueryState\b/)
-    expect(screen).toMatch(/query\.status === "error" && query\.data !== undefined/)
+    expect(screen).toMatch(/refreshGate\(query\)/)
     expect(screen).toMatch(/<RefreshNotice\b/)
+  })
+  it("reads the view, question and answer through examLocation, not raw params", () => {
+    const screen = source("ExamScreen.tsx")
+    expect(screen).toMatch(/useSearchParams\(\)/)
+    expect(screen).toMatch(/examLocation\(params, exam\)/)
+    expect(screen).not.toMatch(/params\.get\("(view|q|a)"\)\s*(===|\?)/)
+  })
+  it("hands focus back to what opened the answers once they close", () => {
+    const screen = source("ExamScreen.tsx")
+    expect(screen).toMatch(/restoreOpenerFocus\(/)
+    expect(screen).toMatch(/useEffect\(/)
+  })
+  it("sends every pane's cached-data failure through refreshGate, not a second hand-rolled check", () => {
+    for (const file of ["QuestionAnswers.tsx", "ExamHeatmap.tsx"]) expect(source(file), file).toMatch(/refreshGate\(/)
+    expect(source("QuestionAnswers.tsx")).toMatch(/<RefreshNotice\b/)
+    expect(source("ExamHeatmap.tsx")).toMatch(/<RefreshNotice\b/)
   })
 })

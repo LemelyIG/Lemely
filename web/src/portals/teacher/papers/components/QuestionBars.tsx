@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { cn } from "@/lib/utils"
 import type { LostMarkModel } from "../papersViewModel"
+import { openerKey } from "./answersFocus"
 
 function Row({ q }: { q: LostMarkModel }) {
   return (
@@ -21,7 +22,7 @@ const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_46px] items-cent
 
 /**
  * Phone view of the class by question (mock .qb): average per question, weak ones in red. Each row opens its
- * answers when `onSelect` is given; without it (the answers pane is not built yet) the rows are plain text.
+ * answers when `onSelect` is given; without it the rows are plain text.
  */
 export function QuestionBars({ bars, onSelect }: { bars: LostMarkModel[]; onSelect?: (questionId: string) => void }) {
   return (
@@ -31,6 +32,7 @@ export function QuestionBars({ bars, onSelect }: { bars: LostMarkModel[]; onSele
           {onSelect ? (
             <button
               type="button"
+              data-opener={openerKey({ kind: "question", questionId: q.questionId })}
               onClick={() => onSelect(q.questionId)}
               aria-label={`Question ${q.label}, ${q.topic}, class average ${q.averagePercent}%`}
               className={cn(

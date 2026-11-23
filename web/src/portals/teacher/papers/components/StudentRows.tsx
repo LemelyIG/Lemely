@@ -46,7 +46,7 @@ function Reshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
         ref={handoff.claim(row.attemptId, "reshare")}
         size="sm"
         variant="secondary"
-        className="border-0 bg-primary-container text-on-primary-container hover:bg-primary-container"
+        className="border-0 bg-primary-container text-on-primary-container hover:bg-primary-container motion-safe:transition-colors"
         aria-label={`Reshare ${row.name}’s paper with the class`}
         loading={reshare.isPending}
         onClick={() => {
