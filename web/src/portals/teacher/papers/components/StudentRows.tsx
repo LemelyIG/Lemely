@@ -1,23 +1,43 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useState } from "react"
+import { type QueryKey, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { HairRow, HairRows } from "@/components/redesign"
 import { Chevron } from "@/components/redesign/icons"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
+import { classExamKeys } from "@/lib/classExamApi"
 import { useReshareClassPaper, useUnshareClassPaper } from "@/lib/hooks/useTeacherApi"
 import { classPaperActionFailureMessage } from "@/lib/teacherOutcome"
 import { unshareConsequence } from "@/lib/teacherPaperDeletion"
 import { cn } from "@/lib/utils"
 import type { StudentRowModel } from "../papersViewModel"
-import { createFocusHandoff, type FocusHandoff } from "./focusHandoff"
+import {
+  createFocusHandoff,
+  type FocusHandoff,
+  fetchFingerprint,
+  refetching,
+  subscribeToExamFetches,
+} from "./focusHandoff"
 import { GradeChip } from "./GradeChip"
 
 const DELTA_TONE = { up: "text-success-text", down: "text-error", neutral: "text-on-surface-variant" } as const
 
-function Reshare({ classId, row, handoff }: { classId: string; row: StudentRowModel; handoff: FocusHandoff }) {
+interface ShareControlProps {
+  classId: string
+  row: StudentRowModel
+  handoff: FocusHandoff
+  /** The exam query the rows are built from: the refetch the row's swap waits for. */
+  examQueryKey: QueryKey
+}
+
+function Reshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
   const reshare = useReshareClassPaper()
+  const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
+  // Unmounting before the open button took over (the row left the list) abandons the request. Passive cleanup runs
+  // after the replacement's ref has claimed it, so a swap that did happen is never undone here.
+  useEffect(() => () => handoff.cancel(row.attemptId), [handoff, row.attemptId])
   return (
     <div className="flex flex-col items-end gap-1">
       <Button
@@ -32,8 +52,9 @@ function Reshare({ classId, row, handoff }: { classId: string; row: StudentRowMo
           reshare.mutate(
             { classId, attemptId: row.attemptId },
             {
-              // This button unmounts when the row comes back shared; the row's open button takes focus.
-              onSuccess: () => handoff.request(row.attemptId, "open"),
+              // This button unmounts when the row comes back shared; the row's open button takes focus. The hook's own
+              // success handler has already started the exam refetch; this only asks whether it is still in flight.
+              onSuccess: () => handoff.request(row.attemptId, "open", refetching(queryClient, examQueryKey)),
               onError: (e) => setError(classPaperActionFailureMessage(e)),
             },
           )
@@ -50,10 +71,13 @@ function Reshare({ classId, row, handoff }: { classId: string; row: StudentRowMo
   )
 }
 
-function Unshare({ classId, row, handoff }: { classId: string; row: StudentRowModel; handoff: FocusHandoff }) {
+function Unshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
   const unshare = useUnshareClassPaper()
+  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // As in Reshare: unmounting without Reshare having mounted abandons the request.
+  useEffect(() => () => handoff.cancel(row.attemptId), [handoff, row.attemptId])
   return (
     <>
       <Button
@@ -83,7 +107,7 @@ function Unshare({ classId, row, handoff }: { classId: string; row: StudentRowMo
               onSuccess: () => {
                 setOpen(false)
                 // This button unmounts when the row comes back unshared; Reshare takes focus.
-                handoff.request(row.attemptId, "reshare")
+                handoff.request(row.attemptId, "reshare", refetching(queryClient, examQueryKey))
               },
               onError: (e) => setError(classPaperActionFailureMessage(e)),
             },
@@ -151,6 +175,7 @@ function OpenRow({
   onOpen,
   showUnshare,
   handoff,
+  examQueryKey,
 }: {
   row: StudentRowModel
   classId: string
@@ -158,6 +183,7 @@ function OpenRow({
   onOpen: () => void
   showUnshare: boolean
   handoff: FocusHandoff
+  examQueryKey: QueryKey
 }) {
   return (
     <li className={cn("rd-hairrow-item", showUnshare && "flex items-center gap-2")}>
@@ -181,7 +207,7 @@ function OpenRow({
         </span>
         {showUnshare ? null : <Chevron />}
       </button>
-      {showUnshare ? <Unshare classId={classId} row={row} handoff={handoff} /> : null}
+      {showUnshare ? <Unshare classId={classId} row={row} handoff={handoff} examQueryKey={examQueryKey} /> : null}
     </li>
   )
 }
@@ -190,17 +216,35 @@ function OpenRow({
 export function StudentRows({
   rows,
   classId,
+  examKey,
   onOpen,
   selectedAttemptId,
   showUnshare,
 }: {
   rows: StudentRowModel[]
   classId: string
+  /** The exam these rows are from: with `classId` it names the one query whose refetch swaps a row. */
+  examKey: string
   onOpen: (row: StudentRowModel) => void
   selectedAttemptId?: string
   showUnshare?: boolean
 }) {
   const [handoff] = useState(createFocusHandoff)
+  const queryClient = useQueryClient()
+  const examQueryKey = useMemo(() => classExamKeys.exam(classId, examKey), [classId, examKey])
+  // Tracks the exact query's fetch. The rows arrive as props from a separate observer, so this snapshot alone
+  // does not prove those props have committed when the query settles.
+  const fingerprint = useSyncExternalStore(
+    useCallback((onChange) => subscribeToExamFetches(queryClient, examQueryKey, onChange), [queryClient, examQueryKey]),
+    () => fetchFingerprint(queryClient, examQueryKey),
+    () => "idle:0:0",
+  )
+  // A passive effect, so it runs after this commit's refs: a swap in this very commit has claimed focus already.
+  // Whatever request is still pending then was not answered (the refetch changed nothing, or failed): drop it,
+  // so a later render of the same control cannot take focus from wherever the user has gone since.
+  useEffect(() => {
+    if (fingerprint.startsWith("idle:")) handoff.settled()
+  }, [handoff, fingerprint])
   return (
     <HairRows aria-label="Students">
       {rows.map((row) => {
@@ -214,6 +258,7 @@ export function StudentRows({
               onOpen={() => onOpen(row)}
               showUnshare={Boolean(showUnshare)}
               handoff={handoff}
+              examQueryKey={examQueryKey}
             />
           )
         }
@@ -226,7 +271,7 @@ export function StudentRows({
             trailing={
               <span className="flex items-center gap-3.5">
                 <Score row={row} />
-                <Reshare classId={classId} row={row} handoff={handoff} />
+                <Reshare classId={classId} row={row} handoff={handoff} examQueryKey={examQueryKey} />
               </span>
             }
           />

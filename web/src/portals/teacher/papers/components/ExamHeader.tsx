@@ -1,0 +1,100 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { CaretLeft, DownloadSimple } from "@phosphor-icons/react"
+import { useState } from "react"
+import { Link } from "react-router-dom"
+import { Button } from "@/components/ui/button"
+import { PageHeading } from "@/components/ui/page-heading"
+import { useToast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { downloadExamMarks, marksFileName } from "@/lib/classExamApi"
+import type { ClassExam } from "@/lib/classExamTypes"
+
+const SEG_ITEM =
+  "rounded-[9px] px-3 py-1.5 text-[13px] font-bold text-on-surface-variant min-h-11 md:min-h-0 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-[0_1px_2px_#0001] motion-safe:transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+
+/**
+ * The exam screen's header (mock HDX): the way back to the class, the paper's name, a mono line of
+ * code, session and counts, the Summary and Heatmap switch, and Download marks. On the phone the app
+ * bar carries the way back and the switch gives way to a Questions and Students tab, so both hide
+ * here and Download marks becomes a labelled icon.
+ */
+export function ExamHeader({
+  exam,
+  view,
+  onView,
+}: {
+  exam: ClassExam
+  view: "summary" | "heatmap"
+  onView: (v: "summary" | "heatmap") => void
+}) {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      await downloadExamMarks(exam.classId, exam.examKey, marksFileName(exam.className, exam.code, exam.session))
+    } catch {
+      toast({ variant: "error", title: "Couldn’t download the marks", description: "Try again." })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const sub = [exam.code, exam.session, `${exam.paperCount} papers`, exam.unsharedCount ? `${exam.unsharedCount} unshared` : null]
+    .filter(Boolean)
+    .join(" · ")
+  return (
+    <header className="flex flex-wrap items-end gap-4 pb-2.5">
+      <div className="min-w-0 flex-1">
+        <Link
+          to={`/teacher/classes/${exam.classId}/papers`}
+          className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-primary max-md:hidden"
+        >
+          <CaretLeft aria-hidden /> {exam.className}
+        </Link>
+        <PageHeading
+          repeatsTitle={false}
+          className="text-[21px] leading-[1.2] font-extrabold md:text-[32px] md:leading-[1.1] md:tracking-[-0.02em]"
+        >
+          {exam.title}
+        </PageHeading>
+        <div className="mt-1 font-mono text-[12px] font-semibold text-on-surface-variant md:text-[12.5px]">{sub}</div>
+      </div>
+      <ToggleGroup
+        type="single"
+        value={view}
+        onValueChange={(v) => v && onView(v as "summary" | "heatmap")}
+        aria-label="Exam view"
+        className="inline-flex rounded-xl bg-surface-container p-[3px] max-md:hidden"
+      >
+        <ToggleGroupItem value="summary" className={SEG_ITEM}>
+          Summary
+        </ToggleGroupItem>
+        <ToggleGroupItem
+          value="heatmap"
+          className={SEG_ITEM}
+          disabled={!exam.heatmapReady}
+          title={exam.heatmapReady ? undefined : `Shows once ${exam.heatmapMinPapers} papers are marked`}
+        >
+          Heatmap
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <Button
+        variant="secondary"
+        className="border-0 bg-primary-container text-on-primary-container max-md:hidden"
+        loading={busy}
+        onClick={() => void download()}
+      >
+        Download marks
+      </Button>
+      <button
+        type="button"
+        aria-label="Download marks"
+        disabled={busy}
+        onClick={() => void download()}
+        className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary disabled:opacity-45 md:hidden"
+      >
+        <DownloadSimple aria-hidden />
+      </button>
+    </header>
+  )
+}

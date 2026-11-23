@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 import { oklchToSrgb, readTokenBlock } from "../../vite/brandTokens"
-import { createFocusHandoff } from "@/portals/teacher/papers/components/focusHandoff"
+import { classExamKeys } from "@/lib/classExamApi"
+import {
+  createFocusHandoff,
+  fetchFingerprint,
+  refetching,
+  subscribeToExamFetches,
+} from "@/portals/teacher/papers/components/focusHandoff"
 import { GhostExamTiles } from "@/portals/teacher/papers/components/GhostExamTiles"
 import { StudentRows } from "@/portals/teacher/papers/components/StudentRows"
 import type { StudentRowModel } from "@/portals/teacher/papers/papersViewModel"
@@ -78,7 +84,7 @@ const row = (over: Partial<StudentRowModel>): StudentRowModel => ({
 })
 
 const rows = (list: StudentRowModel[], showUnshare = true) =>
-  render(createElement(StudentRows, { rows: list, classId: "c1", onOpen: () => {}, showUnshare }))
+  render(createElement(StudentRows, { rows: list, classId: "c1", examKey: "e1", onOpen: () => {}, showUnshare }))
 
 // ── finding 2: the muted token is real, AA, in both themes ───────────────────
 
@@ -189,7 +195,7 @@ describe("createFocusHandoff", () => {
 
   it("focuses the control that replaces the one that unmounted, once", () => {
     const h = createFocusHandoff()
-    h.request("a1", "reshare")
+    h.request("a1", "reshare", true)
     const reshare = el()
     h.claim("a1", "reshare")(reshare)
     h.claim("a1", "reshare")(reshare) // a re-render re-attaches the ref
@@ -205,7 +211,7 @@ describe("createFocusHandoff", () => {
 
   it("ignores other rows and the wrong control, and keeps waiting for the right one", () => {
     const h = createFocusHandoff()
-    h.request("a1", "open")
+    h.request("a1", "open", true)
     const other = el()
     const wrong = el()
     const right = el()
@@ -219,7 +225,7 @@ describe("createFocusHandoff", () => {
 
   it("does not steal focus the user has already moved elsewhere, and drops the request", () => {
     const h = createFocusHandoff()
-    h.request("a1", "reshare")
+    h.request("a1", "reshare", true)
     const moved = el({ some: "other control" })
     h.claim("a1", "reshare")(moved)
     expect(moved.focus).not.toHaveBeenCalled()
@@ -230,7 +236,7 @@ describe("createFocusHandoff", () => {
 
   it("treats a null activeElement like <body> (focus dropped)", () => {
     const h = createFocusHandoff()
-    h.request("a1", "open")
+    h.request("a1", "open", true)
     const dropped = el(null)
     h.claim("a1", "open")(dropped)
     expect(dropped.focus).toHaveBeenCalledTimes(1)
@@ -238,7 +244,7 @@ describe("createFocusHandoff", () => {
 
   it("ignores the null a ref reports on unmount, and cancel() drops a pending request", () => {
     const h = createFocusHandoff()
-    h.request("a1", "open")
+    h.request("a1", "open", true)
     expect(() => h.claim("a1", "open")(null)).not.toThrow()
     h.cancel()
     const open = el()
@@ -248,14 +254,259 @@ describe("createFocusHandoff", () => {
 
   it("a newer request replaces an older one", () => {
     const h = createFocusHandoff()
-    h.request("a1", "reshare")
-    h.request("a2", "open")
+    h.request("a1", "reshare", true)
+    h.request("a2", "open", true)
     const first = el()
     const second = el()
     h.claim("a1", "reshare")(first)
     h.claim("a2", "open")(second)
     expect(first.focus).not.toHaveBeenCalled()
     expect(second.focus).toHaveBeenCalledTimes(1)
+  })
+
+  // ── a request must not outlive the replacement it was waiting for ──────────
+
+  it("cancel(attemptId) drops that row's request and leaves another row's alone", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "open", true)
+    h.cancel("a2")
+    const kept = el()
+    h.claim("a1", "open")(kept)
+    expect(kept.focus).toHaveBeenCalledTimes(1)
+
+    h.request("a1", "open", true)
+    h.cancel("a1")
+    const dropped = el()
+    h.claim("a1", "open")(dropped)
+    expect(dropped.focus).not.toHaveBeenCalled()
+  })
+
+  it("is not armed when no refetch is in flight: nothing is coming to take the focus", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "open", false)
+    const late = el()
+    h.claim("a1", "open")(late)
+    expect(late.focus).not.toHaveBeenCalled()
+  })
+
+  it("settled() drops a request the swap did not claim, so a later unrelated mount keeps focus off", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "reshare", true)
+    // The refetch landed (success with no swap, or a failure) and its commit has run: no replacement came.
+    h.settled()
+    const late = el()
+    h.claim("a1", "reshare")(late)
+    expect(late.focus).not.toHaveBeenCalled()
+  })
+
+  it("a swap's own commit claims in the ref phase, before the settle effect runs", () => {
+    const h = createFocusHandoff()
+    h.request("a1", "reshare", true)
+    const reshare = el()
+    h.claim("a1", "reshare")(reshare) // layout phase of the commit that carries the refetched data
+    h.settled() // passive effect of that same commit
+    expect(reshare.focus).toHaveBeenCalledTimes(1)
+  })
+
+  it("settled() with nothing pending does nothing", () => {
+    const h = createFocusHandoff()
+    expect(() => h.settled()).not.toThrow()
+    const open = el()
+    h.claim("a1", "open")(open)
+    expect(open.focus).not.toHaveBeenCalled()
+  })
+})
+
+// ── the exact exam query is what the handoff watches ─────────────────────────
+
+describe("watching the exam query the rows come from", () => {
+  // A real timer: react-query tells its listeners from a `setTimeout(0)` flush, which `setImmediate` can beat.
+  const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 5))
+  const examKey = classExamKeys.exam("c1", "e1")
+  const questionKey = classExamKeys.question("c1", "e1", "q1") // a descendant of examKey
+  const listKey = classExamKeys.list("c1") // a sibling under the class prefix
+  const ANALYTICS = ["teacher", "class", "c1", "analytics"] as const
+
+  /** An observed query whose fetches are counted, so a stray extra fetch shows up. */
+  function observed(client: QueryClient, key: readonly unknown[], fail = { on: false }) {
+    const calls = { n: 0 }
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: async () => {
+        calls.n += 1
+        await settled()
+        if (fail.on) throw new Error("boom")
+        return { same: "data" }
+      },
+    })
+    const unsubscribe = observer.subscribe(() => {})
+    return { calls, observer, unsubscribe }
+  }
+  const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+  it("refetching() is true only while that exact query, observed, is fetching", async () => {
+    const client = newClient()
+    const exam = observed(client, examKey)
+    const question = observed(client, questionKey)
+    const list = observed(client, listKey)
+    await settled()
+    await settled()
+    expect(refetching(client, examKey)).toBe(false)
+
+    // Siblings and descendants fetching is not the exam fetching.
+    void question.observer.refetch()
+    void list.observer.refetch()
+    expect(refetching(client, examKey)).toBe(false)
+    await settled()
+    await settled()
+
+    void exam.observer.refetch()
+    expect(refetching(client, examKey)).toBe(true)
+    await settled()
+    await settled()
+    expect(refetching(client, examKey)).toBe(false)
+    exam.unsubscribe()
+    question.unsubscribe()
+    list.unsubscribe()
+  })
+
+  it("refetching() is false for a query nobody observes (inactive) or that does not exist", async () => {
+    const client = newClient()
+    expect(refetching(client, examKey)).toBe(false)
+    const exam = observed(client, examKey)
+    await settled()
+    await settled()
+    exam.unsubscribe() // the screen left: inactive from here on
+    void client.invalidateQueries({ queryKey: ["teacher", "class", "c1"], refetchType: "all" })
+    expect(refetching(client, examKey)).toBe(false)
+    await settled()
+  })
+
+  it("the fingerprint ignores query siblings and descendants settling, success or failure", async () => {
+    const client = newClient()
+    const exam = observed(client, examKey)
+    const failing = { on: true }
+    const question = observed(client, questionKey, failing)
+    const analytics = observed(client, ANALYTICS, failing)
+    await settled()
+    await settled()
+    const before = fetchFingerprint(client, examKey)
+    void question.observer.refetch()
+    void analytics.observer.refetch()
+    await settled()
+    await settled()
+    failing.on = false
+    void question.observer.refetch()
+    await settled()
+    await settled()
+    expect(fetchFingerprint(client, examKey)).toBe(before)
+    exam.unsubscribe()
+    question.unsubscribe()
+    analytics.unsubscribe()
+  })
+
+  it("the fingerprint moves when the exam fetch settles, even if success returns identical data", async () => {
+    const client = newClient()
+    const fail = { on: false }
+    const exam = observed(client, examKey, fail)
+    await settled()
+    await settled()
+    const idle = fetchFingerprint(client, examKey)
+    expect(idle.startsWith("idle:")).toBe(true)
+
+    void exam.observer.refetch()
+    expect(fetchFingerprint(client, examKey).startsWith("busy:")).toBe(true)
+    await settled()
+    await settled()
+    const afterSame = fetchFingerprint(client, examKey)
+    expect(afterSame.startsWith("idle:")).toBe(true)
+    expect(afterSame).not.toBe(idle) // structural sharing kept the data object; the count still moved
+
+    fail.on = true
+    void exam.observer.refetch()
+    await settled()
+    await settled()
+    const afterFail = fetchFingerprint(client, examKey)
+    expect(afterFail.startsWith("idle:")).toBe(true)
+    expect(afterFail).not.toBe(afterSame)
+    exam.unsubscribe()
+  })
+
+  it("a settle is visible in the same instant the observer's own result shows the new data", async () => {
+    // What makes the settle effect safe against React's commit: the fingerprint and the data the rows are
+    // built from come from one query state, so a render that sees one sees the other. A promise would not.
+    const client = newClient()
+    let n = 0
+    const observer = new QueryObserver(client, {
+      queryKey: examKey,
+      queryFn: async () => {
+        n += 1
+        await settled()
+        return { n }
+      },
+    })
+    const seen: string[] = []
+    const unsubscribe = observer.subscribe(() => {})
+    await observer.refetch()
+    await settled()
+    const stop = subscribeToExamFetches(client, examKey, () => {
+      const data = observer.getCurrentResult().data as { n: number }
+      seen.push(`${fetchFingerprint(client, examKey).split(":")[0]}:n=${data.n}`)
+    })
+    await observer.refetch()
+    await settled()
+    stop()
+    unsubscribe()
+    expect(seen.at(-1)).toBe("idle:n=2")
+    // Never a moment where the fetch reads finished but the rows would still be the old data.
+    expect(seen).not.toContain("idle:n=1")
+  })
+
+  it("subscribeToExamFetches() hears the exam query only, and stops when told", async () => {
+    const client = newClient()
+    const exam = observed(client, examKey)
+    const question = observed(client, questionKey)
+    await settled()
+    await settled()
+    const heard = vi.fn()
+    const stop = subscribeToExamFetches(client, examKey, heard)
+    void question.observer.refetch()
+    await settled()
+    await settled()
+    expect(heard).not.toHaveBeenCalled()
+    void exam.observer.refetch()
+    await settled()
+    await settled()
+    expect(heard).toHaveBeenCalled()
+    stop()
+    heard.mockClear()
+    void exam.observer.refetch()
+    await settled()
+    await settled()
+    expect(heard).not.toHaveBeenCalled()
+    exam.unsubscribe()
+    question.unsubscribe()
+  })
+
+  it("watching starts no fetch of its own", async () => {
+    const client = newClient()
+    const exam = observed(client, examKey)
+    const question = observed(client, questionKey)
+    await settled()
+    await settled()
+    const baseline = { exam: exam.calls.n, question: question.calls.n }
+    const stop = subscribeToExamFetches(client, examKey, () => {})
+    for (let i = 0; i < 5; i++) {
+      refetching(client, examKey)
+      fetchFingerprint(client, examKey)
+    }
+    await settled()
+    await settled()
+    stop()
+    expect(exam.calls.n).toBe(baseline.exam)
+    expect(question.calls.n).toBe(baseline.question)
+    exam.unsubscribe()
+    question.unsubscribe()
   })
 })
 
@@ -268,12 +519,40 @@ describe("StudentRows wires the focus handoff through refs", () => {
 
   it("asks for Reshare after an Unshare succeeds", () => {
     const body = functionBody(src, "Unshare")
-    expect(body).toMatch(/onSuccess:\s*\(\)\s*=>\s*\{[^}]*handoff\.request\(row\.attemptId,\s*"reshare"\)/)
+    expect(body).toMatch(/onSuccess:\s*\(\)\s*=>\s*\{[^}]*handoff\.request\(row\.attemptId,\s*"reshare",/)
   })
 
   it("asks for the row button after a Reshare succeeds", () => {
     const body = functionBody(src, "Reshare")
-    expect(body).toMatch(/onSuccess:[^]*handoff\.request\(row\.attemptId,\s*"open"\)/)
+    expect(body).toMatch(/onSuccess:[^]*handoff\.request\(row\.attemptId,\s*"open",/)
+  })
+
+  it("arms each request only when the exact exam query is mid-refetch", () => {
+    expect(functionBody(src, "Unshare")).toMatch(/handoff\.request\(row\.attemptId,\s*"reshare",\s*refetching\(queryClient,\s*examQueryKey\)\)/)
+    expect(functionBody(src, "Reshare")).toMatch(/handoff\.request\(row\.attemptId,\s*"open",\s*refetching\(queryClient,\s*examQueryKey\)\)/)
+  })
+
+  it("watches the exact exam key, not the class prefix its siblings share", () => {
+    expect(src).toMatch(/classExamKeys\.exam\(classId,\s*examKey\)/)
+    expect(src).not.toMatch(/\["teacher",\s*"class"/)
+  })
+
+  it("settles the handoff from a commit effect keyed on the exam fetch, never from a promise", () => {
+    const body = functionBody(src, "StudentRows")
+    expect(body).toMatch(/useSyncExternalStore\(/)
+    expect(body).toMatch(/useEffect\([^]*handoff\.settled\(\)[^]*\[[^\]]*fingerprint[^\]]*\]/)
+    expect(src).not.toMatch(/\.then\(|\.catch\(|await /)
+  })
+
+  it("starts no fetch of its own: it observes the refetch the mutation hooks already started", () => {
+    expect(src).not.toMatch(/invalidateQueries|refetchQueries|fetchQuery|\.refetch\(|prefetchQuery/)
+    expect(source("focusHandoff.ts")).not.toMatch(/invalidateQueries|refetchQueries|fetchQuery|\.refetch\(|prefetchQuery|\.fetch\(/)
+  })
+
+  it("cancels its own request when the control unmounts without a replacement", () => {
+    for (const name of ["Unshare", "Reshare"]) {
+      expect(functionBody(src, name)).toMatch(/useEffect\([^]*handoff\.cancel\(row\.attemptId\)/)
+    }
   })
 
   it("attaches the claim ref to the Reshare button and to the open row's button", () => {

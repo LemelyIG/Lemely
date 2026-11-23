@@ -72,6 +72,7 @@ const ClassAnalytics = lazy(() =>
 const ClassPapers = lazy(() =>
   import("./screens/ClassPapers").then((m) => ({ default: m.ClassPapers })),
 )
+const ExamScreen = lazy(() => import("./papers/ExamScreen").then((m) => ({ default: m.ExamScreen })))
 // D7.10 / Task 21 — the create-first-class step the teacher setup screen
 // (`home/TeacherSetup`) links to. Lazy for the same reason as every
 // other screen here (P6.1b): most sessions, most of the time, never mount it.
@@ -533,6 +534,13 @@ export const teacherRoute: RouteObject = {
       path: "classes",
       element: <Classes />,
       handle: { title: "Classes", skeleton: "card-grid" },
+    },
+    {
+      // A top-level child, ahead of `classes/:classId`, so the exam is its own screen and not an outlet of
+      // the class layout (its header, tabs and h1 would repeat the exam's own).
+      path: "classes/:classId/papers/:examKey",
+      element: <ExamScreen />,
+      handle: { title: "Exam", skeleton: "page-header" },
     },
     {
       path: "classes/:classId",
