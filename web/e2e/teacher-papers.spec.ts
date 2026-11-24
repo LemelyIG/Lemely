@@ -29,6 +29,13 @@ async function signInAsTeacher(page: Page) {
 
 const classPapersPath = (classId: string) => `/teacher/classes/${classId}/papers`
 
+/**
+ * The Paper 1 tile among a class's exam tiles. Playwright joins a tile's child text with no separator, so the
+ * tile reads "Paper 10625/11 · May/Jun 2024 ..." and a `/Paper 1\b/` text filter never matches. The title is its
+ * own element, so match that whole text.
+ */
+const paperOneTile = (page: Page, tiles: Locator) => tiles.filter({ has: page.getByText("Paper 1", { exact: true }) })
+
 /** A student's row on the exam summary. The row's own button starts with the name; its Unshare button starts with "Unshare". */
 const studentRow = (rows: Locator, name: string) =>
   rows.getByRole("button", { name: new RegExp(`^${escapeRegExp(name)}`) })
@@ -51,9 +58,10 @@ test("teacher opens a class's exams and one exam's summary", async ({ page }) =>
   await page.goto(classPapersPath(seed.class.classId))
   const tiles = page.locator("main a").filter({ hasText: /Paper \d/ })
   await expect(tiles).toHaveCount(3, { timeout: 15_000 })
-  await expect(page.getByText("3 students · 3 exams marked")).toBeVisible()
+  await expect(page.getByText("3 students · 3 exams marked", { exact: true })).toBeVisible()
 
-  const paperOne = tiles.filter({ hasText: /Paper 1\b/ })
+  const paperOne = paperOneTile(page, tiles)
+  await expect(paperOne).toHaveCount(1)
   await expect(paperOne).toContainText("0625/11 · May/Jun 2024")
   await expect(paperOne).toContainText("average · 3 papers")
   await paperOne.click()
@@ -124,8 +132,11 @@ test.describe("student detail", () => {
 
     await expect(page).toHaveURL(new RegExp(`/teacher/students/${declining.userId}$`))
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(declining.displayName, { timeout: 15_000 })
-    // The history Back control is the phone's way out; from md up the sidebar and breadcrumb are.
-    await expect(page.getByRole("button", { name: "Back", exact: true })).toBeHidden()
+    // The history Back control is the phone's way out; from md up the sidebar and breadcrumb are. It stays in the
+    // page, hidden by CSS: the count keeps this from passing when the control is gone altogether.
+    const back = page.getByRole("button", { name: "Back", exact: true })
+    await expect(back).toHaveCount(1)
+    await expect(back).toBeHidden()
 
     const risk = page.getByRole("region", { name: "At risk" })
     await expect(risk).toBeVisible()
@@ -165,7 +176,7 @@ test.describe("on a phone", () => {
     await signInAsTeacher(page)
 
     await page.goto(classPapersPath(seed.class.classId))
-    const paperOne = page.locator("main a").filter({ hasText: /Paper 1\b/ })
+    const paperOne = paperOneTile(page, page.locator("main a"))
     await expect(paperOne).toBeVisible({ timeout: 15_000 })
     await paperOne.click()
 
@@ -173,7 +184,10 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(examPath)
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Paper 1")
     // The Summary and Heatmap switch is for md and up, and the phone's download is the icon button.
-    await expect(page.getByRole("radio", { name: "Heatmap" })).toBeHidden()
+    // The switch is in the page and hidden by CSS: the count keeps this from passing when it is gone altogether.
+    const heatmapSwitch = page.getByRole("radio", { name: "Heatmap" })
+    await expect(heatmapSwitch).toHaveCount(1)
+    await expect(heatmapSwitch).toBeHidden()
     await expect(page.getByRole("button", { name: "Download marks" })).toBeVisible()
     await saveMarks(page)
 
