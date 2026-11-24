@@ -336,6 +336,11 @@ _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVa
 _script_cost: contextvars.ContextVar[dict[str, float] | None] = contextvars.ContextVar(
     "lemely_script_cost", default=None
 )
+#: The key of the open `script_cost_scope`, stamped on every `gemini_call` line so the
+#: calls of one script (even from separate scopes with the same key) add up by key.
+_script_key: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "lemely_script_key", default=None
+)
 
 
 #: `GeminiSettings.paper_cost_target_usd`'s default, used when settings carry a
@@ -352,9 +357,11 @@ def script_cost_scope(settings: Settings, *, script_key: str) -> Iterator[dict[s
     """
     costs: dict[str, float] = {}
     token = _script_cost.set(costs)
+    key_token = _script_key.set(script_key)
     try:
         yield costs
     finally:
+        _script_key.reset(key_token)
         _script_cost.reset(token)
         total = sum(costs.values())
         target = settings.gemini.paper_cost_target_usd
@@ -2239,6 +2246,9 @@ class GeminiClient:
             # M0.4 reads this off the log to record which generation parameters
             # a sweep actually ran under.
             params_fingerprint=params_fingerprint,
+            # The open script_cost_scope's key (None outside one), so the detection
+            # and marking lines of one upload sum by key.
+            script_key=_script_key.get(),
             **extra_usage,
             **(extra_log_fields or {}),
         )
