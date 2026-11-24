@@ -29,7 +29,7 @@ from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
-from lemely.db.upload_repo import StudentUploadRepository
+from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
 from lemely.io.gemini import GeminiClient, script_cost_scope
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
@@ -45,7 +45,7 @@ from lemely.web.deps import (
     get_teacher_paper_repo,
     require_role,
 )
-from lemely.web.routers.student import MARKING_FAILED_MESSAGE, MARKING_RUN_STALE_AFTER
+from lemely.web.routers.student import MARKING_FAILED_MESSAGE, marking_run_is_lost
 from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
 from lemely.web.schemas_marking import (
     DetectResultDTO,
@@ -112,10 +112,7 @@ def resolve_paper(
         detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
         if detail is None:
             raise _not_found(paper_id)
-        lost = (
-            detail.status is UploadStatus.processing
-            and datetime.now(UTC) - detail.updated_at > MARKING_RUN_STALE_AFTER
-        )
+        lost = marking_run_is_lost(detail.status, detail.updated_at)
         return ResolvedPaper(
             paper_id=detail.id,
             owner_kind="student",
@@ -274,9 +271,16 @@ def _scheme_source(
 BEING_MARKED_MESSAGE = "This paper is being marked right now. Wait for it to finish."
 
 
-def _refuse_while_marking(status: UploadStatus) -> None:
-    """The paper check is for before marking: a run in flight has already read the exam."""
-    if status is UploadStatus.processing:
+def _refuse_while_marking(detail: UploadDetail) -> None:
+    """The paper check is for before marking: a run in flight has already read the exam.
+
+    "In flight" is ``processing`` and not lost. A run past the stale window is one nothing
+    is behind (the same :func:`marking_run_is_lost` the progress routes report), and
+    refusing it would leave a paid marking run, perhaps on the wrong paper, as the only exit.
+    """
+    if detail.status is UploadStatus.processing and not marking_run_is_lost(
+        detail.status, detail.updated_at
+    ):
         raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
 
 
@@ -319,7 +323,8 @@ def detect_paper(
     Detection runs under the marking run's cost key (``upload:{id}``) and is stored, so
     ``POST /student/correct`` does not detect again: a paper still costs one detection.
     A failed or unavailable detection (including a scan that cannot be read back) is not
-    an error; the screen then asks the student. 409 while the paper is being marked.
+    an error; the screen then asks the student. 409 while the paper is being marked (a
+    run past the stale window is lost, not being marked, and is not refused).
 
     The detected exam is written only while none is set, so a detection that finishes
     after the student chose the paper never overwrites the choice (theirs is returned).
@@ -329,10 +334,10 @@ def detect_paper(
     ``script_cost_scope``, so the per-paper cost warning never sees both. The shared
     ``script_key`` on the ``gemini_call`` lines lets logs be summed offline.
     """
-    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
         raise _not_found(paper_id)
-    _refuse_while_marking(detail.status)
+    _refuse_while_marking(detail)
     metadata = detail.metadata
     if metadata is None and llm_key_configured(settings, "scan_metadata"):
         detected = _detect_exam(detail.id, detail.storage_path, storage, settings, gemini_client)
@@ -360,12 +365,17 @@ def choose_paper(
 ) -> DetectResultDTO:
     """The student names the paper ("No, change it"); marking uses this, not detection.
 
-    Always written, over a detection or an earlier choice. 409 while the paper is being marked.
+    Always written, over a detection or an earlier choice. 409 while the paper is being
+    marked, as for detect (a lost run is not refused).
+
+    The status check and the write are two steps, not one transaction: a run that starts in
+    between keeps the exam it read, and the student's retry then gets the 409. Small window,
+    recorded rather than closed.
     """
-    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
         raise _not_found(paper_id)
-    _refuse_while_marking(detail.status)
+    _refuse_while_marking(detail)
     metadata = ExamMetadata(
         subject_code=choice.subjectCode,
         paper_number=choice.paperNumber,

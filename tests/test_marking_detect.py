@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.attempts import Upload
@@ -29,11 +32,14 @@ from lemely.web.deps import (
     get_student_upload_repo,
 )
 from lemely.web.routers import marking
+from lemely.web.routers import student as student_router
+from lemely.web.routers.student import MARKING_RUN_STALE_AFTER
 from lemely.web.services.marking_progress import parse_page_crops
 from tests.marking_fixtures import pg_sessionmaker, seed_upload, seed_user  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -594,3 +600,201 @@ def test_upload_refuses_crops_that_do_not_describe_a_paper(
     )
     assert resp.status_code == 422
     assert storage._objects == {}
+
+
+# ---------------------------------------------------------------------------
+# A run that died is not "being marked" (fix round 2)
+# ---------------------------------------------------------------------------
+
+
+def _age_upload(sm: sessionmaker[Session], pid: uuid.UUID, by: timedelta) -> datetime:
+    """Move the row's run clock ``by`` into the past; return the stored value."""
+    moment = datetime.now(UTC) - by
+    with sm.begin() as session:
+        session.execute(sa.update(Upload).where(Upload.id == pid).values(updated_at=moment))
+    return _clock(sm, pid)
+
+
+def _clock(sm: sessionmaker[Session], pid: uuid.UUID) -> datetime:
+    with sm() as session:
+        return session.execute(sa.select(Upload.updated_at).where(Upload.id == pid)).scalar_one()
+
+
+def _stale_processing(sm: sessionmaker[Session], student: uuid.UUID) -> uuid.UUID:
+    pid = seed_upload(sm, student, status=UploadStatus.processing)
+    _age_upload(sm, pid, MARKING_RUN_STALE_AFTER + timedelta(minutes=1))
+    return pid
+
+
+def test_the_lost_rule_has_one_definition() -> None:
+    from lemely.web.routers.student import marking_run_is_lost
+
+    now = datetime.now(UTC)
+    processing, pending = UploadStatus.processing, UploadStatus.pending
+    assert not marking_run_is_lost(processing, now - MARKING_RUN_STALE_AFTER, now=now)
+    assert marking_run_is_lost(
+        processing, now - MARKING_RUN_STALE_AFTER - timedelta(seconds=1), now=now
+    )
+    assert not marking_run_is_lost(processing, now, now=now)
+    assert not marking_run_is_lost(pending, now - timedelta(days=1), now=now)
+
+
+def test_every_reader_judges_a_run_lost_by_the_same_rule(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Narrow the one window and the progress routes, the run DTO and the 409 all follow."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    owner = seed_user(sm)
+    pid = seed_upload(sm, owner, status=UploadStatus.processing)
+    _age_upload(sm, pid, timedelta(minutes=10))
+    api = _client(sm, owner, settings, storage, found=False)
+    auth = AuthContext(user_id=str(owner), role="student")
+    repo = StudentUploadRepository(sm)
+    url = f"/api/student/uploads/{pid}/paper"
+
+    assert marking.resolve_paper(str(pid), auth, repo, MagicMock()).lost is False
+    assert api.put(url, json=CHOICE_BODY).status_code == 409
+
+    monkeypatch.setattr(student_router, "MARKING_RUN_STALE_AFTER", timedelta(minutes=5))
+    assert marking.resolve_paper(str(pid), auth, repo, MagicMock()).lost is True
+    assert api.put(url, json=CHOICE_BODY).status_code == 200
+    run = repo.get_run(user_id=str(owner), upload_id=str(pid))
+    assert run is not None
+    assert student_router._run_dto(run).stale is True
+
+
+def test_detect_on_a_stale_processing_row_runs_and_stores(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = _stale_processing(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    resp = _client(sm, student, settings, storage, found=True).post(
+        f"/api/student/uploads/{pid}/detect"
+    )
+    assert resp.status_code == 200
+    assert len(calls) == 1
+    assert StudentUploadRepository(sm).get_metadata(pid) == META
+
+
+def test_choose_paper_on_a_stale_processing_row_is_allowed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = _stale_processing(sm, student)
+    resp = _client(sm, student, settings, storage, found=False).put(
+        f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY
+    )
+    assert resp.status_code == 200
+    assert StudentUploadRepository(sm).get_metadata(pid) == CHOSEN
+
+
+def test_a_run_still_inside_the_stale_window_is_refused(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.processing)
+    _age_upload(sm, pid, MARKING_RUN_STALE_AFTER - timedelta(minutes=1))
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=True)
+    assert api.post(f"/api/student/uploads/{pid}/detect").status_code == 409
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 409
+    assert calls == []
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_a_paper_check_on_a_stale_row_does_not_make_the_run_read_as_live(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``updated_at`` is the run's start clock: a metadata write must not restart it.
+
+    Both writes (detect, choose) on a stale row leave the clock where it was, so the
+    run still reads as lost and the next paper check is not refused for 20 more minutes.
+    """
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = _stale_processing(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=True)
+    before = _clock(sm, pid)
+
+    assert api.post(f"/api/student/uploads/{pid}/detect").status_code == 200
+    assert _clock(sm, pid) == before
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
+    assert _clock(sm, pid) == before
+    # Still lost, so the student can change the paper again.
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
+    resolved = marking.resolve_paper(
+        str(pid),
+        AuthContext(user_id=str(student), role="student"),
+        StudentUploadRepository(sm),
+        MagicMock(),
+    )
+    assert resolved.lost is True
+
+
+def test_get_metadata_reads_an_invalid_row_as_none(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def _invalid_events(logs: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    return [e for e in logs if e["event"] == "stored_scan_metadata_invalid"]
+
+
+def test_the_progress_poll_does_not_log_an_invalid_stored_exam_each_time(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """``resolve_paper`` runs every second per open stream: it stays quiet."""
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    auth = AuthContext(user_id=str(student), role="student")
+    with capture_logs() as logs:
+        for _ in range(3):
+            marking.resolve_paper(str(pid), auth, StudentUploadRepository(sm), MagicMock())
+    assert _invalid_events(logs) == []
+
+
+def test_an_invalid_stored_exam_is_logged_once_by_detect_and_by_choose(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    api = _client(sm, student, settings, storage, found=True)
+    _never_called(monkeypatch)
+
+    detected = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, detected)
+    _store_raw_metadata(sm, detected, {"subject_code": "not a code"})
+    with capture_logs() as logs:
+        assert api.post(f"/api/student/uploads/{detected}/detect").status_code == 200
+    assert len(_invalid_events(logs)) == 1
+
+    chosen = seed_upload(sm, student)
+    _store_raw_metadata(sm, chosen, {"subject_code": "not a code"})
+    with capture_logs() as logs:
+        assert api.put(f"/api/student/uploads/{chosen}/paper", json=CHOICE_BODY).status_code == 200
+    assert len(_invalid_events(logs)) == 1

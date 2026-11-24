@@ -291,11 +291,16 @@ class StudentUploadRepository:
                 original_filename=upload.original_filename,
             )
 
-    def get_detail(self, *, user_id: str, upload_id: str) -> UploadDetail | None:
+    def get_detail(
+        self, *, user_id: str, upload_id: str, log_invalid: bool = False
+    ) -> UploadDetail | None:
         """The caller-owned upload's detail, or ``None`` (malformed or foreign: one 404).
 
-        Stored metadata that no longer validates reads as ``None`` (logged): a bad row
-        must not turn every route that shows the paper into a 500.
+        Stored metadata that no longer validates reads as ``None``: a bad row must not
+        turn every route that shows the paper into a 500. It is logged only when
+        ``log_invalid`` is set, which the paper check's write paths (detect, choose)
+        do. The progress routes read this every second per open stream and leave it
+        off, or one bad row would log on every poll.
         """
         owner = parse_user_id(user_id)
         try:
@@ -313,7 +318,7 @@ class StudentUploadRepository:
                 original_filename=upload.original_filename,
                 content_type=upload.content_type,
                 storage_path=upload.storage_path,
-                metadata=_valid_metadata(upload.id, upload.metadata_json),
+                metadata=_valid_metadata(upload.id, upload.metadata_json, log_invalid=log_invalid),
                 updated_at=upload.updated_at,
             )
 
@@ -397,32 +402,52 @@ class StudentUploadRepository:
             return True
 
     def get_metadata(self, upload_id: uuid.UUID) -> ExamMetadata | None:
-        """The exam the paper check stored for this upload, if any."""
+        """The exam the paper check stored for this upload, if any.
+
+        Stored metadata that no longer validates reads as ``None`` (logged), like
+        :meth:`get_detail`: the caller detects again instead of failing.
+        """
         with self._sm() as session:
             upload = session.get(Upload, upload_id)
-            if upload is None or upload.metadata_json is None:
+            if upload is None:
                 return None
-            return ExamMetadata.model_validate(upload.metadata_json)
+            return _valid_metadata(upload.id, upload.metadata_json)
 
     def set_metadata(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> None:
-        """Store the detected (or student-chosen) exam for this upload."""
+        """Store the detected (or student-chosen) exam for this upload.
+
+        Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`).
+        """
         with self._sm.begin() as session:
-            upload = session.get(Upload, upload_id)
-            if upload is not None:
-                upload.metadata_json = metadata.model_dump(mode="json")
+            session.execute(
+                update(Upload)
+                .where(Upload.id == upload_id)
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .execution_options(synchronize_session=False)
+            )
 
     def set_metadata_if_unset(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> bool:
         """Store a *detected* exam only while none is set; ``True`` when it was written.
 
         The row is locked ``FOR UPDATE`` so this cannot interleave with a student's
         choice: a detection that finishes after "No, change it" must not undo it.
-        Stored metadata that no longer validates counts as unset.
+        Stored metadata that no longer validates counts as unset (not logged here: the
+        caller's :meth:`get_detail` read already did). Leaves ``updated_at`` alone (see
+        :data:`_KEEP_RUN_CLOCK`).
         """
         with self._sm.begin() as session:
             upload = session.get(Upload, upload_id, with_for_update=True)
-            if upload is None or _valid_metadata(upload.id, upload.metadata_json) is not None:
+            if (
+                upload is None
+                or _valid_metadata(upload.id, upload.metadata_json, log_invalid=False) is not None
+            ):
                 return False
-            upload.metadata_json = metadata.model_dump(mode="json")
+            session.execute(
+                update(Upload)
+                .where(Upload.id == upload_id)
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .execution_options(synchronize_session=False)
+            )
             return True
 
     def set_page_crops(self, upload_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
@@ -434,14 +459,25 @@ class StudentUploadRepository:
                 upload.page_count = len(crops) or upload.page_count
 
 
-def _valid_metadata(upload_id: uuid.UUID, raw: object) -> ExamMetadata | None:
+#: ``updated_at`` is the run's clock: the write of ``processing`` stamps it and every
+#: reader (``resolve_paper``, the run DTO, the paper check's 409) judges a run lost from
+#: it. Naming the column to itself in an UPDATE stops ``onupdate=now()`` firing, so a
+#: write that is not a run event leaves it where it was. Without this, a paper check on
+#: a dead run would make that run read as live again for the whole stale window.
+_KEEP_RUN_CLOCK = {"updated_at": Upload.updated_at}
+
+
+def _valid_metadata(
+    upload_id: uuid.UUID, raw: object, *, log_invalid: bool = True
+) -> ExamMetadata | None:
     """The stored exam, or ``None`` when none is stored or it no longer validates."""
     if raw is None:
         return None
     try:
         return ExamMetadata.model_validate(raw)
     except ValidationError:
-        log.warning("stored_scan_metadata_invalid", upload_id=str(upload_id))
+        if log_invalid:
+            log.warning("stored_scan_metadata_invalid", upload_id=str(upload_id))
         return None
 
 

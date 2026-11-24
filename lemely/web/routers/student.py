@@ -34,7 +34,6 @@ import anyio
 import structlog
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 # WeaknessReport and HistoryStoreProtocol stay as runtime imports (noqa: TC001):
@@ -803,21 +802,30 @@ async def student_upload(
 MARKING_RUN_STALE_AFTER = timedelta(minutes=20)
 
 
-def _run_dto(run: UploadRun, *, now: datetime | None = None) -> UploadRunDTO:
-    """Render one upload's run state, including the staleness judgement.
+def marking_run_is_lost(
+    status: UploadStatus, started_at: datetime, *, now: datetime | None = None
+) -> bool:
+    """Whether a run is one nothing is behind any more: ``processing`` past the stale window.
 
-    ``stale`` is only ever true for a ``processing`` row. A ``failed`` upload is
-    not stale, it is finished; conflating the two would put a paper that has a
-    real reported failure into the "we lost track of this" copy.
+    The one definition of "lost". The run DTO's ``stale``, the progress routes' ``lost``
+    and the paper check's 409 all ask this, so they can never disagree about one row.
+    ``started_at`` is the row's ``updated_at``, which the write of ``processing`` stamped.
+    Only a ``processing`` row can be lost: a ``failed`` upload is finished, and calling it
+    lost would put a real reported failure into the "we lost track of this" copy.
     """
     moment = now or datetime.now(UTC)
+    return status is UploadStatus.processing and (moment - started_at) > MARKING_RUN_STALE_AFTER
+
+
+def _run_dto(run: UploadRun, *, now: datetime | None = None) -> UploadRunDTO:
+    """Render one upload's run state, including the staleness judgement."""
     processing = run.status is UploadStatus.processing
     return UploadRunDTO(
         paperId=str(run.id),
         status=run.status.value,
         filename=run.original_filename,
         startedAt=run.started_at if processing else None,
-        stale=processing and (moment - run.started_at) > MARKING_RUN_STALE_AFTER,
+        stale=marking_run_is_lost(run.status, run.started_at, now=now),
     )
 
 
@@ -1162,14 +1170,10 @@ def student_correct(
                 with script_cost_scope(settings, script_key=f"upload:{owned.id}"):
                     # The paper check (POST /student/uploads/{id}/detect) may already
                     # have paid for detection; reuse it so a paper costs one call.
-                    metadata: ExamMetadata | None
-                    try:
-                        metadata = upload_repo.get_metadata(owned.id)
-                    except ValidationError:
-                        # A stored row that no longer validates is as good as none:
-                        # detect it again below rather than failing the paid run.
-                        log.warning("stored_scan_metadata_invalid", upload_id=str(owned.id))
-                        metadata = None
+                    # A stored row that no longer validates reads as none (and is logged
+                    # by the repository): detect it again below rather than failing
+                    # the paid run.
+                    metadata: ExamMetadata | None = upload_repo.get_metadata(owned.id)
                     if metadata is None and llm_key_configured(settings, "scan_metadata"):
                         try:
                             metadata = ScanMetadataExtractor(gemini_client)(scan_path)
