@@ -1,13 +1,15 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 /* Student detail, teacher view (L8 redesign of T-05). The shared tutor view lives in ./student/StudentDetailView. */
 import { useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { Link, useNavigate, useParams } from "react-router-dom"
+import { BackControl } from "@/components/ui/back-control"
 import { EmptyState } from "@/components/ui/state-views"
 import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { useAcknowledgeAtRisk, useStudentDetail } from "@/lib/hooks/useTeacherApi"
 import { teacherLoadFailureMessage, teacherMutationFailureMessage } from "@/lib/teacherOutcome"
+import { cn } from "@/lib/utils"
 import { refreshGate } from "../papers/components/refreshGate"
 import { RefreshNotice } from "../papers/components/RefreshNotice"
 import {
@@ -69,6 +71,7 @@ export function StudentDetail() {
   const { refreshFailed, displayQuery } = refreshGate(query)
   return (
     <div className="grid min-w-0 gap-4">
+      <BackControl fallback="/teacher" className="md:hidden native:hidden -ms-3 min-h-11 justify-self-start" />
       {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
       <QueryState
         query={displayQuery}
@@ -96,7 +99,7 @@ export function StudentDetail() {
             return (
               <>
                 <StudentHeader name={s.displayName} sub={sub} showAssign={false} />
-                {risk ? <StudentRisk studentId={s.studentId} flags={risk.flags} /> : null}
+                {risk ? <StudentRisk key={s.studentId} studentId={s.studentId} flags={risk.flags} /> : null}
                 <StudentFirstRun name={s.displayName} />
               </>
             )
@@ -106,7 +109,7 @@ export function StudentDetail() {
           return (
             <>
               <StudentHeader name={s.displayName} sub={sub} showAssign />
-              {risk ? <StudentRisk studentId={s.studentId} flags={risk.flags} /> : null}
+              {risk ? <StudentRisk key={s.studentId} studentId={s.studentId} flags={risk.flags} /> : null}
               <TrendCard
                 subjects={subjectRows(s)}
                 trendFor={(code) => trendFor(s, code)}
@@ -123,14 +126,15 @@ export function StudentDetail() {
                   rows={rows}
                   footer={
                     state === "sparse" ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="justify-self-start border-0 bg-primary-container text-on-primary-container"
-                        onClick={() => navigate("/teacher/grading")}
+                      <Link
+                        to="/teacher/grading"
+                        className={cn(
+                          buttonVariants({ size: "sm", variant: "secondary" }),
+                          "justify-self-start border-0 bg-primary-container text-on-primary-container",
+                        )}
                       >
                         Mark another paper
-                      </Button>
+                      </Link>
                     ) : (
                       <div className="flex flex-wrap gap-x-[22px] gap-y-3 pt-2 shadow-[0_-1px_0_var(--color-outline-variant)]">
                         {eng.map((e) => (

@@ -1,13 +1,12 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { DeviceMobile, FileArrowUp } from "@phosphor-icons/react"
-import { useNavigate } from "react-router-dom"
+import { Link } from "react-router-dom"
 import { Walkthrough } from "@/components/redesign"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { initials } from "../../papers/papersViewModel"
 
 /** A student with no marked paper yet (frame Z_student_empty): what appears once one is marked, and two ways to get one. */
 export function StudentFirstRun({ name }: { name: string }) {
-  const navigate = useNavigate()
   const first = name.split(/\s+/)[0] ?? name
   return (
     <section
@@ -18,8 +17,8 @@ export function StudentFirstRun({ name }: { name: string }) {
         <span aria-hidden="true" className="grid size-14 flex-none place-items-center rounded-full bg-primary-container text-[20px] font-extrabold text-primary">
           {initials(name)}
         </span>
-        <div>
-          <h2 id="student-first-run" className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance text-primary max-md:text-[22px]">
+        <div className="min-w-0">
+          <h2 id="student-first-run" className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance break-words text-primary">
             No marked papers for {first} yet
           </h2>
           <p className="mt-1 max-w-[46ch] text-on-surface-variant">Their grade, trend and weak topics appear here once a paper is marked.</p>
@@ -32,9 +31,9 @@ export function StudentFirstRun({ name }: { name: string }) {
         ]}
       />
       <div className="flex gap-2.5">
-        <Button variant="primary" onClick={() => navigate("/teacher/grading")}>
+        <Link to="/teacher/grading" className={buttonVariants({ variant: "primary" })}>
           Mark papers
-        </Button>
+        </Link>
       </div>
     </section>
   )

@@ -4,6 +4,7 @@ import { createElement as h, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import type { StudentDetail as StudentDetailData } from "@/lib/teacherTypes"
 import { StudentDetail, StudentDetailView } from "@/portals/teacher/screens/StudentDetail"
 import { PaperRows } from "@/portals/teacher/screens/student/PaperRows"
@@ -32,8 +33,28 @@ const harness = vi.hoisted(() => ({
   ackIds: [] as string[],
   ack: undefined as unknown as AckState,
   banner: [] as Array<Record<string, unknown>>,
+  /** The props StudentDetail hands the failed-refresh notice and the query gate. */
+  refresh: [] as Array<{ retry: () => unknown; pending: boolean }>,
+  gate: [] as Array<Record<string, unknown>>,
+  /** Every value written through a `useState` setter, in order. */
+  stateWrites: [] as unknown[],
   native: false,
 }))
+/** Records what a `useState` setter is given: a static render cannot re-render, so a handler's effect is read here. */
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>()
+  const useState = ((initial: unknown) => {
+    const [value, set] = actual.useState(initial)
+    return [
+      value,
+      (next: unknown) => {
+        harness.stateWrites.push(next)
+        set(next as never)
+      },
+    ]
+  }) as typeof actual.useState
+  return { ...actual, useState }
+})
 vi.mock("@/lib/hooks/useTeacherApi", () => ({
   useStudentDetail: () => harness.query,
   useAcknowledgeAtRisk: (studentId: string) => {
@@ -49,6 +70,26 @@ vi.mock("@/portals/teacher/screens/student/RiskBanner", async (importOriginal) =
     RiskBanner: (props: Record<string, unknown>) => {
       harness.banner.push(props)
       return (actual.RiskBanner as (p: unknown) => unknown)(props)
+    },
+  }
+})
+vi.mock("@/portals/teacher/papers/components/RefreshNotice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/portals/teacher/papers/components/RefreshNotice")>()
+  return {
+    ...actual,
+    RefreshNotice: (props: { retry: () => unknown; pending: boolean }) => {
+      harness.refresh.push(props)
+      return actual.RefreshNotice(props)
+    },
+  }
+})
+vi.mock("@/components/ui/query-state", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui/query-state")>()
+  return {
+    ...actual,
+    QueryState: (props: Record<string, unknown>) => {
+      harness.gate.push(props)
+      return (actual.QueryState as (p: unknown) => unknown)(props)
     },
   }
 })
@@ -137,6 +178,9 @@ beforeEach(() => {
   harness.query = success(detail())
   harness.ackIds.length = 0
   harness.banner.length = 0
+  harness.refresh.length = 0
+  harness.gate.length = 0
+  harness.stateWrites.length = 0
   harness.ack = { isPending: false, variables: undefined, mutate: vi.fn() }
   harness.native = false
   nav.navigate.mockClear()
@@ -150,6 +194,23 @@ describe("StudentDetail · normal (S4)", () => {
     expect(markup.match(/<h1\b/g)).toHaveLength(1)
     expect(markup).toMatch(/<h1[^>]*>Omar Saleh<\/h1>/)
     expect(text(markup)).toMatch(/Mathematics, Physics · active .*ago/)
+  })
+
+  it("opens with a history Back control for a phone: hidden from the desktop and the native frame, above the name (S14)", () => {
+    const markup = screen()
+    const back = tags(markup, "button").find((b) => /\bmd:hidden\b/.test(b) && /\bnative:hidden\b/.test(b))
+    expect(back, "the Back control").toBeDefined()
+    const at = markup.indexOf(back as string)
+    expect(text(markup.slice(at, markup.indexOf("</button>", at)))).toContain("Back")
+    expect(at).toBeLessThan(markup.indexOf("<h1"))
+    expect(source("StudentDetail.tsx")).toMatch(/<BackControl fallback="\/teacher"/)
+  })
+
+  it("keeps the Back control in every state, so a phone is never left without a way out", () => {
+    for (const query of [pending(), idle(), failure(), success(emptyDetail()), success(sparseDetail())]) {
+      harness.query = query
+      expect(tags(screen(), "button").some((b) => /\bmd:hidden\b/.test(b) && /\bnative:hidden\b/.test(b))).toBe(true)
+    }
   })
 
   it("stacks header, risk, trend, weak topics, papers in the phone order", () => {
@@ -187,6 +248,14 @@ describe("StudentDetail · normal (S4)", () => {
     const links = assignLinks(screen())
     expect(links).toHaveLength(1 + 2)
     expect(links.filter((a) => a.includes("max-md:hidden"))).toHaveLength(1)
+  })
+
+  it("shows no one-paper hint under the weak topics once there are enough papers", () => {
+    expect(text(screen())).not.toContain("Weak topics firm up")
+  })
+
+  it("links to marking nowhere on a screen that already has papers", () => {
+    expect(tags(screen(), "a").filter((a) => a.includes('href="/teacher/grading"'))).toHaveLength(0)
   })
 
   it("shows the weakest topics first, three at most, each with its marks lost", () => {
@@ -245,14 +314,31 @@ describe("StudentDetail · risk (S2, S3)", () => {
     expect(harness.ackIds).toEqual(["s1"])
   })
 
-  it("sends the flag's reason when Acknowledge is pressed, with a failure handler", () => {
+  it("sends the flag's reason when Acknowledge is pressed", () => {
     screen()
     const props = harness.banner.at(-1) as { onAcknowledge: (reason: string) => void }
     props.onAcknowledge("declining")
     expect(harness.ack.mutate).toHaveBeenCalledTimes(1)
-    const [body, options] = harness.ack.mutate.mock.calls[0] as [unknown, { onError: unknown }]
+    const [body] = harness.ack.mutate.mock.calls[0] as [unknown]
     expect(body).toEqual({ reason: "declining" })
-    expect(typeof options.onError).toBe("function")
+  })
+
+  it("clears the last failure when Acknowledge is pressed, then shows the failure message if the call fails", () => {
+    screen()
+    const props = harness.banner.at(-1) as { onAcknowledge: (reason: string) => void }
+    harness.stateWrites.length = 0
+    props.onAcknowledge("declining")
+    expect(harness.stateWrites).toEqual([null])
+    const [, options] = harness.ack.mutate.mock.calls[0] as [unknown, { onError: (e: unknown) => void }]
+    const failed = new Error("network down")
+    options.onError(failed)
+    const message = teacherMutationFailureMessage(failed)
+    expect(message.length).toBeGreaterThan(0)
+    expect(harness.stateWrites).toEqual([null, message])
+  })
+
+  it("keys the banner by student, so one student's failure message never carries over to the next", () => {
+    expect(source("StudentDetail.tsx").match(/<StudentRisk\s+key=\{s\.studentId\}/g)).toHaveLength(2)
   })
 
   it("marks only the flag being acknowledged as in flight, and only while the call is pending", () => {
@@ -296,6 +382,10 @@ describe("StudentDetail · one paper (Z_student_sparse)", () => {
     expect(t).not.toContain("days since practice")
   })
 
+  it("makes Mark another paper a link to the grading screen", () => {
+    expect(screen()).toMatch(/<a [^>]*href="\/teacher\/grading"[^>]*>Mark another paper<\/a>/)
+  })
+
   it("keeps the header's Assign practice: one paper is enough to practise from", () => {
     expect(assignLinks(screen()).length).toBeGreaterThanOrEqual(1)
   })
@@ -313,6 +403,10 @@ describe("StudentDetail · no papers (Z_student_empty)", () => {
     expect(t).toContain("Mark a paper Omar sat")
     expect(t).toContain("Or let Omar upload their own")
     expect(t).toContain("Mark papers")
+  })
+
+  it("makes Mark papers a link to the grading screen", () => {
+    expect(screen()).toMatch(/<a [^>]*href="\/teacher\/grading"[^>]*>Mark papers<\/a>/)
   })
 
   it("has no trend, weak topics, papers or Assign practice yet, but still the h1", () => {
@@ -354,6 +448,42 @@ describe("StudentDetail · loading, error, idle and a failed refresh", () => {
     expect(t).toContain("Couldn't load this student")
     expect(t).toContain("Go back")
     expect(t).not.toContain("Omar Saleh")
+  })
+
+  it("sends Go back to the previous page from the idle card and from the first-load error", () => {
+    harness.query = idle()
+    screen()
+    const gate = harness.gate.at(-1) as {
+      idle: { props: { action: { onClick: () => void } } }
+      error: { secondaryAction: { label: string; onClick: () => void } }
+    }
+    gate.idle.props.action.onClick()
+    expect(nav.navigate).toHaveBeenLastCalledWith(-1)
+    nav.navigate.mockClear()
+    expect(gate.error.secondaryAction.label).toBe("Go back")
+    gate.error.secondaryAction.onClick()
+    expect(nav.navigate).toHaveBeenLastCalledWith(-1)
+  })
+
+  it("draws no refresh notice while the data is fresh", () => {
+    screen()
+    expect(harness.refresh).toHaveLength(0)
+  })
+
+  it("asks the query to try again when Try again is pressed, and disables it while that runs", () => {
+    const query = failure(detail())
+    harness.query = query
+    screen()
+    const notice = harness.refresh.at(-1)
+    expect(notice, "the refresh notice").toBeDefined()
+    expect(notice?.pending).toBe(false)
+    expect(query.refetch).not.toHaveBeenCalled()
+    notice?.retry()
+    expect(query.refetch).toHaveBeenCalledTimes(1)
+    harness.refresh.length = 0
+    harness.query = { ...query, isFetching: true }
+    screen()
+    expect(harness.refresh.at(-1)?.pending).toBe(true)
   })
 
   it("keeps the student on screen when only a refresh failed, and says the data may be old", () => {
@@ -438,6 +568,16 @@ describe("TrendCard", () => {
     expect(text(table)).toContain("2025-02-01 48%")
     expect(text(table)).not.toContain("Jun")
     expect(text(markup.slice(0, markup.indexOf("<table")))).toContain("Jun")
+  })
+
+  it("lifts the chosen subject with a hairline shadow and eases the switch in 150ms", () => {
+    const toggle = tags(draw(), "button").filter((b) => b.includes("data-[state=on]:bg-surface-container-lowest"))
+    expect(toggle).toHaveLength(2)
+    for (const b of toggle) {
+      expect(b).toContain("data-[state=on]:shadow-[0_1px_2px_#0001]")
+      expect(b).toMatch(/\btransition-colors\b/)
+      expect(b).toMatch(/\bduration-150\b/)
+    }
   })
 
   it("falls back to the axis label for the table when no date label is given", () => {
@@ -581,9 +721,17 @@ describe("StudentFirstRun", () => {
     const t = text(markup)
     expect(t).toContain("No marked papers for Omar yet")
     expect(t).not.toContain("Omar Saleh yet")
-    expect(markup).toMatch(/<button[^>]*>Mark papers<\/button>/)
+    expect(markup).toMatch(/<a [^>]*href="\/teacher\/grading"[^>]*>Mark papers<\/a>/)
     expect(markup).toMatch(/<h2 id="student-first-run"/)
     expect(markup).toContain('aria-labelledby="student-first-run"')
+  })
+
+  it("holds the display face at 28px on a phone: no smaller size is declared for the heading", () => {
+    const markup = inRouter(h(StudentFirstRun, { name: "Omar Saleh" }))
+    const heading = tags(markup, "h2").find((t) => t.includes('id="student-first-run"')) as string
+    expect(heading).toContain("font-display")
+    expect(heading).toContain("text-[28px]")
+    expect(heading).not.toMatch(/max-\w+:text-\[/)
   })
 })
 

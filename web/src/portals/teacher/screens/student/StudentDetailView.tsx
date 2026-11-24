@@ -12,10 +12,12 @@ import type { Attempt, StudentDetail as StudentDetailData, StudentWeakness } fro
 import { PageHeading } from "@/components/ui/page-heading"
 
 /*
- * Student detail, teacher view (T-05). `GET /teacher/students/{studentId}`
- * (`useStudentDetail()`) is the single fetch — every panel below is a direct
- * projection of one `StudentDetailDTO` field, never a client-side
- * recomputation:
+ * The shared student view (T-05 composition), now drawn by the tutor's student page (T-20,
+ * `TutorStudentDetail`). The teacher's own screen is `../StudentDetail.tsx` and its components in this folder
+ * (the L8 redesign); it no longer composes this view. The view takes one
+ * `StudentDetailDTO` (the tutor's page gets the tutor projection of it through
+ * `useTutorStudent()`) — every panel below is a direct projection of one of its
+ * fields, never a client-side recomputation:
  *
  *  - Subjects & predicted grades  -> `subjects` (`GradeBadge basis="predicted"`,
  *    same convention as T-03's roster column — this DTO's own docstring says
@@ -32,18 +34,16 @@ import { PageHeading } from "@/components/ui/page-heading"
  *    §11); see `StudentTrendPanel` below.
  *  - At-risk status and reason     -> `isAtRisk`/`atRiskFlags`, each flag's
  *    real `summary` sentence rendered directly, acknowledged flags tagged
- *    and never hidden (D3.5). Display only here, same as T-03's roster — the
- *    acknowledge *action* lives on T-06.
+ *    and never hidden (D3.5). Display only: this view has no acknowledge
+ *    control (the teacher's screen owns that).
  *  - Activity/engagement           -> `engagement`.
  *
- * **Shared with T-20.** The composition below `QueryState` is `StudentDetailView`,
- * a pure extraction (T26): the tutor's student page (`TutorStudentDetail`) draws
- * the same panels from the tutor projection of the same DTO. Everything that
- * differs between the two audiences is a prop, never a branch on who is looking:
- * the two teacher-only controls (`attemptAction`, `footer`) are slots the tutor
- * page leaves empty, so for a tutor they do not exist rather than being hidden;
- * the acknowledged tag is `showAcknowledged`; and every date goes through
- * `dates` (the teacher gets relative times, the tutor gets calendar days).
+ * Everything that differs between audiences is a prop, never a branch on who
+ * is looking: `back` is the caller's way out, the two optional controls
+ * (`attemptAction`, `footer`) are slots the tutor page leaves empty, so for a
+ * tutor they do not exist rather than being hidden; the acknowledged tag is
+ * `showAcknowledged`; and every date goes through `dates` (`teacherDates` gives
+ * relative times, the tutor's `tutorStudentDatesIn` gives calendar days).
  *
  * **Integrity signals are deliberately absent from this screen.** The spec
  * asks for them "phrased neutrally... never presented as a conclusion", but
@@ -54,16 +54,6 @@ import { PageHeading } from "@/components/ui/page-heading"
  * honest to render, so nothing renders — no stub panel, no placeholder, no
  * "not available" note standing in for a real signal. Reported as an absent
  * field, not fixed here (adding it would be a backend change out of scope).
- *
- * **"Open any attempt" (S-15/16/17 teacher view + remark) and "assign
- * practice" have no route yet** — remark lands with T-08 (P3.8), practice
- * assignment with P4. Per the established precedent (`Overview.tsx`,
- * `ClassRoster.tsx`), both render as visibly disabled controls with a
- * "Coming soon" tag rather than a dead link or a silently-inert button.
- * "Contact route if the school configures one" is omitted entirely, not
- * disabled — there is no school-contact-config field anywhere to gate a
- * disabled control on, so unlike the two deferred *features* above this is
- * an absent *data source*, same category as the integrity signals.
  */
 
 function subjectPercent(latestPercentage: number): string {
@@ -178,9 +168,9 @@ function StudentTrendPanel({
 }
 
 /*
- * What differs between the audiences, as data. The teacher's relative times are
- * the original behaviour; the tutor's calendar days live in
- * `lib/tutoring/tutorStudentView.ts` (`tutorStudentDates`).
+ * What differs between the audiences, as data. The relative times live in
+ * `./teacherDates.ts` (`teacherDates`); the tutor's calendar days live in
+ * `lib/tutoring/tutorStudentView.ts` (`tutorStudentDatesIn`).
  */
 export interface StudentDetailDates {
   /** The header line's activity clause: "active 3 hours ago" / "never active". */
@@ -198,7 +188,7 @@ export interface StudentDetailDates {
 export interface StudentDetailViewProps {
   student: StudentDetailData
   dates: StudentDetailDates
-  /** The way out: the teacher's history-back button, the tutor's link to T-19. */
+  /** The way out: the tutor's link to T-19. */
   back: ReactNode
   /** Drawn under the heading, before the panels (the tutor's consent line). */
   intro?: ReactNode
@@ -207,7 +197,7 @@ export interface StudentDetailViewProps {
    * actions column at all: there is no drill-down to offer.
    */
   attemptAction?: (attempt: Attempt) => ReactNode
-  /** Controls after the last panel (the teacher's Assign practice). */
+  /** Controls after the last panel. */
   footer?: ReactNode
   /** Tag a flag a teacher has acknowledged. Teachers only; default true. */
   showAcknowledged?: boolean

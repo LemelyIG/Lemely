@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useId, useState } from "react"
+import { useState } from "react"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { GradeChip } from "../../papers/components/GradeChip"
 import { activeSubjectCode, trendDomain, type SubjectRowModel, type TrendModel } from "../../papers/studentDetailViewModel"
@@ -65,7 +65,6 @@ export function TrendCard({
   // A refresh can drop the subject the teacher had picked; fall back to the first instead of drawing nothing.
   const code = activeSubjectCode(subjects, chosen)
   const model = trendFor(code)
-  const tableId = useId()
   return (
     <section className="grid items-center gap-6 rounded-[24px] bg-surface-container-lowest px-5 py-[18px] shadow-[inset_0_0_0_1px_var(--color-outline-variant)] xl:grid-cols-[240px_minmax(0,1fr)]">
       <div className="grid content-center gap-3 max-xl:flex max-xl:flex-wrap max-xl:gap-[18px]">
@@ -90,7 +89,7 @@ export function TrendCard({
               <ToggleGroupItem
                 key={s.code}
                 value={s.code}
-                className="min-h-11 rounded-[9px] px-3 text-[13px] font-bold text-on-surface-variant data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary md:min-h-0 md:py-1.5"
+                className="min-h-11 rounded-[9px] px-3 text-[13px] font-bold text-on-surface-variant transition-colors duration-150 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-[0_1px_2px_#0001] md:min-h-0 md:py-1.5"
               >
                 {s.name}
               </ToggleGroupItem>
@@ -116,7 +115,7 @@ export function TrendCard({
         <div>
           <div className="max-md:hidden"><TrendSvg model={model} width={820} height={170} label={monthLabel} /></div>
           <div className="md:hidden"><TrendSvg model={model} width={358} height={130} label={monthLabel} /></div>
-          <table id={tableId} className="sr-only">
+          <table className="sr-only">
             <caption>Percentage per paper</caption>
             <thead><tr><th>Date</th><th>Percentage</th></tr></thead>
             <tbody>{model.points.map((p, i) => <tr key={`${p.x}-${i}`}><td>{dateLabel(p.x)}</td><td>{p.pct}%</td></tr>)}</tbody>
