@@ -290,9 +290,21 @@ export function classesItemActive(pathname: string, visibleClassIds: string[]): 
 
 const trimmed = (pathname: string) => pathname.replace(/\/+$/, "") || pathname
 
-/** The landing a Papers tap ends on for a teacher with one class: that class's papers listing. */
-export function isPapersLanding(pathname: string): boolean {
-  return /^\/teacher\/classes\/[^/]+\/papers$/.test(trimmed(pathname))
+/**
+ * Whether the teacher has exactly one class, the only case where `/teacher/papers` forwards on to a class's papers.
+ * `undefined` (the class list still loading, or failed) is not one: a page then reads as a drill-in, which only
+ * ever costs a back arrow, where wrongly reading as a tab root would strand the teacher with none.
+ */
+export function hasSingleClass(classes: readonly unknown[] | undefined): boolean {
+  return classes?.length === 1
+}
+
+/**
+ * The landing a Papers tap ends on for a teacher with one class: that class's papers listing. For a teacher with
+ * several classes the same URL is a drill-in from the Papers class picker, so it is not a landing.
+ */
+export function isPapersLanding(pathname: string, singleClass: boolean): boolean {
+  return singleClass && /^\/teacher\/classes\/[^/]+\/papers$/.test(trimmed(pathname))
 }
 
 /**
@@ -312,9 +324,20 @@ export function isPapersSection(pathname: string): boolean {
  * The Papers pages that are a tab's first stop, with the large title and no back arrow: the class papers listing
  * (where the one-class shortcut lands) and the marking console. An exam below the listing is a drill-in and
  * keeps its back arrow, so it is lit but not a root. `/teacher/papers` itself is a tab path already.
+ *
+ * Only for a teacher with one class: with several, both pages are reached from the Papers class picker, so they
+ * keep their back arrow and a Papers re-tap pops to `/teacher/papers`. They still light the Papers tab.
  */
-export function isPapersRoot(pathname: string): boolean {
-  return isPapersLanding(pathname) || trimmed(pathname) === "/teacher/grading"
+export function isPapersRoot(pathname: string, singleClass: boolean): boolean {
+  return isPapersLanding(pathname, singleClass) || (singleClass && trimmed(pathname) === "/teacher/grading")
+}
+
+/**
+ * Where the top bar's back arrow goes when there is no history to pop (a deep link): a Papers page belongs under
+ * Papers, so it falls back to the picker rather than to Overview.
+ */
+export function teacherBackFallback(pagePath: string): string {
+  return isPapersSection(pagePath) ? "/teacher/papers" : "/teacher"
 }
 
 /**
@@ -341,8 +364,15 @@ export function teacherTabActive(tabId: string, pathname: string): boolean | und
  * The top bar's title level for a page: a tab root (large title, no back arrow) or a drill-in. A bottom tab's own
  * path is a root, and so are the Papers pages that stand in as that tab's first stop.
  */
-export function teacherTitleLevel(pagePath: string, tabPaths: readonly string[]): "root" | "detail" {
-  return titleLevelFor(resolveTrail(pagePath), isTabRoot(pagePath, tabPaths, isPapersRoot))
+export function teacherTitleLevel(
+  pagePath: string,
+  tabPaths: readonly string[],
+  singleClass: boolean,
+): "root" | "detail" {
+  return titleLevelFor(
+    resolveTrail(pagePath),
+    isTabRoot(pagePath, tabPaths, (path) => isPapersRoot(path, singleClass)),
+  )
 }
 
 /* ── Shared stat card ────────────────────────────────────────────────────── */

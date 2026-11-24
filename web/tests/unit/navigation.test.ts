@@ -13,10 +13,12 @@ import {
   navItems,
   resolveTrail,
   classesItemActive,
+  hasSingleClass,
   isClassesSection,
   isPapersLanding,
   isPapersRoot,
   isPapersSection,
+  teacherBackFallback,
   teacherTabActive,
   teacherTitleLevel,
 } from "@/portals/teacher/data"
@@ -464,27 +466,62 @@ describe("Papers tab lighting and root level", () => {
     }
   })
 
-  const level = (pagePath: string) =>
-    teacherTitleLevel(pagePath, TEACHER_BOTTOM_TABS.map((tab) => tab.to))
+  // Owner decision 2026-11-24, as the lead read it: the root treatment is the one-class shortcut's alone. A
+  // teacher with several classes reaches the same URLs from the Papers class picker, so they keep a back arrow.
+  const level = (pagePath: string, singleClass: boolean) =>
+    teacherTitleLevel(
+      pagePath,
+      TEACHER_BOTTOM_TABS.map((tab) => tab.to),
+      singleClass,
+    )
 
   it("is a root on the one-class landing and the console, a detail on an exam", () => {
-    expect(level("/teacher/classes/c1/papers")).toBe("root")
-    expect(level("/teacher/classes/c1/papers/")).toBe("root")
-    expect(level("/teacher/grading")).toBe("root")
-    expect(level("/teacher/papers")).toBe("root")
-    expect(level("/teacher/classes/c1/papers/k1")).toBe("detail")
-    expect(level("/teacher/classes/c1")).toBe("detail")
-    expect(level("/teacher/classes/c1/analytics")).toBe("detail")
+    expect(level("/teacher/classes/c1/papers", true)).toBe("root")
+    expect(level("/teacher/classes/c1/papers/", true)).toBe("root")
+    expect(level("/teacher/grading", true)).toBe("root")
+    expect(level("/teacher/papers", true)).toBe("root")
+    expect(level("/teacher/classes/c1/papers/k1", true)).toBe("detail")
+    expect(level("/teacher/classes/c1", true)).toBe("detail")
+    expect(level("/teacher/classes/c1/analytics", true)).toBe("detail")
+  })
+
+  it("is a detail on class papers and the console for a teacher with several classes, and still a root on /teacher/papers", () => {
+    expect(level("/teacher/classes/c1/papers", false)).toBe("detail")
+    expect(level("/teacher/classes/c1/papers/", false)).toBe("detail")
+    expect(level("/teacher/grading", false)).toBe("detail")
+    expect(level("/teacher/classes/c1/papers/k1", false)).toBe("detail")
+    expect(level("/teacher/papers", false)).toBe("root")
+  })
+
+  it("reads one class only from a loaded list of exactly one", () => {
+    expect(hasSingleClass([{ id: "c1" }])).toBe(true)
+    expect(hasSingleClass([{ id: "c1" }, { id: "c2" }])).toBe(false)
+    expect(hasSingleClass([])).toBe(false)
+    // Loading or failed: a drill-in, so the teacher is never left without a way back.
+    expect(hasSingleClass(undefined)).toBe(false)
   })
 
   it("names the roots, and only the landing is where a Papers tap counts as already home", () => {
-    expect(isPapersRoot("/teacher/classes/c1/papers")).toBe(true)
-    expect(isPapersRoot("/teacher/grading")).toBe(true)
-    expect(isPapersRoot("/teacher/classes/c1/papers/k1")).toBe(false)
+    expect(isPapersRoot("/teacher/classes/c1/papers", true)).toBe(true)
+    expect(isPapersRoot("/teacher/grading", true)).toBe(true)
+    expect(isPapersRoot("/teacher/classes/c1/papers/k1", true)).toBe(false)
+    expect(isPapersRoot("/teacher/classes/c1/papers", false)).toBe(false)
+    expect(isPapersRoot("/teacher/grading", false)).toBe(false)
     // A tap on the lit Papers tab from the console must leave it, not scroll it, so the console is no tap root.
-    expect(isPapersLanding("/teacher/classes/c1/papers")).toBe(true)
-    expect(isPapersLanding("/teacher/grading")).toBe(false)
-    expect(isPapersLanding("/teacher/classes/c1/papers/k1")).toBe(false)
+    expect(isPapersLanding("/teacher/classes/c1/papers", true)).toBe(true)
+    expect(isPapersLanding("/teacher/grading", true)).toBe(false)
+    expect(isPapersLanding("/teacher/classes/c1/papers/k1", true)).toBe(false)
+    // With several classes a Papers re-tap on a class's papers pops to /teacher/papers instead of scrolling.
+    expect(isPapersLanding("/teacher/classes/c1/papers", false)).toBe(false)
+  })
+
+  it("falls back to Papers, not Overview, when a Papers page has no history to go back to", () => {
+    for (const path of ["/teacher/classes/c1/papers", "/teacher/classes/c1/papers/k1", "/teacher/grading"]) {
+      expect(teacherBackFallback(path), path).toBe("/teacher/papers")
+    }
+    for (const path of ["/teacher/classes/c1", "/teacher/classes/c1/analytics", "/teacher/students/s9"]) {
+      expect(teacherBackFallback(path), path).toBe("/teacher")
+    }
   })
 })
 

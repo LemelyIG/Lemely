@@ -103,9 +103,15 @@ describe("student and teacher shells mount BottomNav with the five labels in ord
     const source = stripComments(read("portals/teacher/index.tsx"))
     // Each tab takes its forced lit state from teacherTabActive, and the layout takes its level from teacherTitleLevel.
     expect(source).toMatch(/active:\s*teacherTabActive\(tab\.id,\s*location\.pathname\)/)
-    expect(source).toMatch(/const level = teacherTitleLevel\(\s*pagePath,\s*TEACHER_BOTTOM_TABS\.map\(\(tab\) => tab\.to\)/)
-    // A Papers tap on the landing scrolls; from the console or an exam it pops back.
-    expect(source).toMatch(/isRoot:\s*tab\.id === "papers" \? isPapersLanding : undefined/)
+    expect(source).toMatch(
+      /const level = teacherTitleLevel\(\s*pagePath,\s*TEACHER_BOTTOM_TABS\.map\(\(tab\) => tab\.to\),\s*singleClass,?\s*\)/,
+    )
+    // The root treatment follows the class list: exactly one class, read off the query TeacherLayout already holds.
+    expect(source).toMatch(/const singleClass = hasSingleClass\(classesQuery\.data\?\.classes\)/)
+    // A Papers tap on the landing scrolls; from the console, an exam or a multi-class listing it pops back.
+    expect(source).toMatch(/isRoot:\s*tab\.id === "papers" \? \(path: string\) => isPapersLanding\(path, singleClass\) : undefined/)
+    // With no history the back arrow falls back to Papers on a Papers page.
+    expect(source).toMatch(/backFallback:\s*teacherBackFallback\(pagePath\)/)
     // The sidebar's Papers row lights for the same pages.
     expect(source).toMatch(/item\.to === "\/teacher\/papers"\s*\?\s*isPapersSection\(location\.pathname\)/)
   })

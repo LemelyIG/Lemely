@@ -27,8 +27,10 @@ import {
   navItems,
   resolveTrail,
   classesItemActive,
+  hasSingleClass,
   isPapersLanding,
   isPapersSection,
+  teacherBackFallback,
   teacherTabActive,
   teacherTitleLevel,
   type NavItem,
@@ -458,9 +460,12 @@ function TeacherLayout() {
   // width (the D1.5 back affordance for drilled-into screens).
   const pagePath = underlyingPathname({ pathname: location.pathname, state: location.state, overlayBase: TEACHER_SETTINGS_BASE })
   const trail = resolveTrail(pagePath)
+  // The Papers root treatment is the one-class shortcut's alone; a loading or failed list reads as a drill-in.
+  const singleClass = hasSingleClass(classesQuery.data?.classes)
   const level = teacherTitleLevel(
     pagePath,
     TEACHER_BOTTOM_TABS.map((tab) => tab.to),
+    singleClass,
   )
   const rootLevel = level === "root"
   return (
@@ -474,7 +479,7 @@ function TeacherLayout() {
         title: trail[trail.length - 1]?.label ?? "Overview",
         trail,
         titleLevel: level,
-        backFallback: "/teacher",
+        backFallback: teacherBackFallback(pagePath),
         navLabel: "Open teacher navigation",
         actions: TeacherTopBarActions(create),
         largeTitleAction: (
@@ -512,8 +517,8 @@ function TeacherLayout() {
           activeIcon: <tab.icon size={22} weight="fill" aria-hidden="true" />,
           active: teacherTabActive(tab.id, location.pathname),
           // A Papers tap on the one-class landing is already at the tab's root, so it scrolls rather than
-          // navigating; on the console or an exam it pops back to Papers.
-          isRoot: tab.id === "papers" ? isPapersLanding : undefined,
+          // navigating; on the console, an exam, or a multi-class teacher's class papers it pops back to Papers.
+          isRoot: tab.id === "papers" ? (path: string) => isPapersLanding(path, singleClass) : undefined,
           badge: tab.id === "review" && reviewQueueCount && reviewQueueCount > 0 ? reviewQueueCount : undefined,
         }),
       )}
