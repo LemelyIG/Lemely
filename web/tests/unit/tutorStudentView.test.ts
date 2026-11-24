@@ -84,6 +84,8 @@ vi.mock("@/lib/hooks/useTeacherApi", () => ({
   useAcknowledgeAtRisk: () => ({ isPending: false, variables: undefined, mutate: vi.fn() }),
 }))
 vi.mock("@/components/ui/lazy-chart", () => ({ LineChart: () => null }))
+// The teacher page reads the served grade vocabularies; this suite renders it without a query client.
+vi.mock("@/lib/hooks/useReferenceApi", () => ({ useReference: () => ({ data: undefined }) }))
 
 const WEB = join(import.meta.dirname, "..", "..")
 const SPEC = readFileSync(join(WEB, "..", "docs", "tutoring", "SPEC.md"), "utf8")

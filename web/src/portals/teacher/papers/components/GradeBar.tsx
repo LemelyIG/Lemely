@@ -8,7 +8,7 @@ export function GradeBar({ segments, marking }: { segments: GradeSegment[]; mark
       <div
         role="img"
         aria-label={`${marking.done} of ${marking.total} marked`}
-        className="flex h-3.5 gap-0.5 overflow-hidden rounded-[7px] bg-surface-container-high"
+        className="flex h-3.5 gap-0.5 overflow-hidden rounded-bar bg-surface-container-high"
       >
         <i className="block h-full bg-primary" style={{ flex: marking.done }} />
         <i className="block h-full" style={{ flex: Math.max(0, marking.total - marking.done) }} />
@@ -19,7 +19,7 @@ export function GradeBar({ segments, marking }: { segments: GradeSegment[]; mark
     <div
       role="img"
       aria-label={segments.map((s) => `${s.grade}: ${s.count}`).join(", ")}
-      className="flex h-3.5 gap-0.5 overflow-hidden rounded-[7px]"
+      className="flex h-3.5 gap-0.5 overflow-hidden rounded-bar"
     >
       {segments.map((s) => (
         <i key={s.grade} className={`block h-full ${s.className}`} style={{ flex: s.count }} title={`${s.grade}: ${s.count}`} />

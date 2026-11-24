@@ -18,11 +18,11 @@ function ExamSkeleton() {
   return (
     <div className="grid max-w-[1000px] gap-[22px]" aria-busy="true">
       <SkeletonBlock className="h-[34px] w-[360px] max-w-full" />
-      <SkeletonBlock className="h-[62px] rounded-[18px]" />
-      <SkeletonBlock className="h-[120px] rounded-[20px]" />
+      <SkeletonBlock className="h-[62px] rounded-inner" />
+      <SkeletonBlock className="h-[120px] rounded-tile" />
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <SkeletonBlock key={i} className="h-[120px] rounded-[20px]" />
+          <SkeletonBlock key={i} className="h-[120px] rounded-tile" />
         ))}
       </div>
     </div>

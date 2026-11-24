@@ -17,7 +17,7 @@ function TilesSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
       {[0, 1, 2].map((i) => (
-        <SkeletonBlock key={i} className="h-[150px] rounded-[22px]" />
+        <SkeletonBlock key={i} className="h-[150px] rounded-tile" />
       ))}
     </div>
   )
@@ -63,7 +63,7 @@ export function ClassExams() {
           return (
             <div className="grid gap-[18px]">
               <div className="flex items-center justify-between gap-4">
-                <p className="font-mono text-[12.5px] font-semibold text-on-surface-variant">
+                <p className="font-mono text-dense-sm font-semibold text-on-surface-variant">
                   {data.studentCount} students · {data.exams.length} exam{data.exams.length === 1 ? "" : "s"} marked
                 </p>
                 <Button variant="primary" onClick={mark}>

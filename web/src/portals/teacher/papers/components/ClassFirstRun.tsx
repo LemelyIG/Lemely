@@ -32,14 +32,14 @@ export function ClassFirstRun({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "grid max-w-[820px] rounded-[28px] bg-surface-container-lowest shadow-[inset_0_0_0_1px_var(--color-outline-variant)]",
+        "grid max-w-[820px] rounded-board bg-surface-container-lowest shadow-[inset_0_0_0_1px_var(--color-outline-variant)]",
         compact ? "gap-4 p-5" : "gap-[22px] p-7",
       )}
     >
       <div className="flex items-center gap-4">
         <Binny mood="open" size={compact ? 48 : 56} motion="none" headCrop aria-hidden />
         <div className="min-w-0">
-          <h2 id={headingId}className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance text-primary">
+          <h2 id={headingId}className="font-display text-3xl leading-[1.15] font-extrabold tracking-[-0.03em] text-balance text-primary">
             Mark {className}’s first paper
           </h2>
           {compact ? null : (

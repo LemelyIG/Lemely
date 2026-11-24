@@ -53,7 +53,7 @@ function HeatmapAnswer({
       {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
       <QueryState
         query={displayQuery}
-        skeleton={<SkeletonBlock className="h-[320px] rounded-[20px]" />}
+        skeleton={<SkeletonBlock className="h-[320px] rounded-tile" />}
         error={{
           heading: "Couldn’t load this answer",
           body: teacherLoadFailureMessage,
@@ -67,8 +67,8 @@ function HeatmapAnswer({
           const answer = index >= 0 ? list[index] : null
           if (!answer) {
             return (
-              <div className="grid justify-items-start gap-2 rounded-[18px] bg-surface-container-low px-4 py-3.5">
-                <p className="text-[14.5px] font-semibold text-on-surface">This answer isn’t available.</p>
+              <div className="grid justify-items-start gap-2 rounded-inner bg-surface-container-low px-4 py-3.5">
+                <p className="text-md font-semibold text-on-surface">This answer isn’t available.</p>
                 <Button variant="text" size="sm" onClick={onClose}>
                   Close
                 </Button>
@@ -115,16 +115,16 @@ export function ExamHeatmap({
       <div className="grid min-w-0 content-start gap-3.5">
         <div className="grid gap-2">
           <SectionTitle title="Every answer" hint="tap a question for the whole class" />
-          <div className="flex flex-wrap items-center gap-3.5 font-mono text-[12px] font-semibold text-on-surface-variant">
+          <div className="flex flex-wrap items-center gap-3.5 font-mono text-xs font-semibold text-on-surface-variant">
             <span>Lost</span>
-            <span className="h-2.5 w-[120px] rounded-[5px]" style={{ background: HEATMAP_LEGEND.ramp }} aria-hidden />
+            <span className="h-2.5 w-[120px] rounded-bar" style={{ background: HEATMAP_LEGEND.ramp }} aria-hidden />
             <span>Full</span>
             <span className="inline-flex items-center gap-1.5">
-              <i className="h-3 w-3.5 rounded-[3px] border-[1.5px] border-dashed border-on-surface-variant" aria-hidden />
+              <i className="h-3 w-3.5 rounded-bar border-[1.5px] border-dashed border-on-surface-variant" aria-hidden />
               <span>Blank</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <i className="h-3 w-3.5 rounded-[3px] bg-error-container" aria-hidden />
+              <i className="h-3 w-3.5 rounded-bar bg-error-container" aria-hidden />
               <span>Weak question</span>
             </span>
           </div>

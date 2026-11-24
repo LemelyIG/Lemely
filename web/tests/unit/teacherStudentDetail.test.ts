@@ -62,6 +62,17 @@ vi.mock("@/lib/hooks/useTeacherApi", () => ({
     return harness.ack
   },
 }))
+/** The served vocabularies a subject's grade movement is read from; this suite renders without a query client. */
+vi.mock("@/lib/hooks/useReferenceApi", () => ({
+  useReference: () => ({
+    data: {
+      targetGradeVocabularies: [
+        { subjectCode: "0580", tier: null, grades: ["A*", "A", "B", "C", "D", "E", "F", "G", "U"] },
+        { subjectCode: "0625", tier: null, grades: ["A*", "A", "B", "C", "D", "E", "F", "G", "U"] },
+      ],
+    },
+  }),
+}))
 /** The props StudentDetail hands the banner, recorded by a wrapper that still renders the real component. */
 vi.mock("@/portals/teacher/screens/student/RiskBanner", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/portals/teacher/screens/student/RiskBanner")>()
@@ -233,7 +244,9 @@ describe("StudentDetail · normal (S4)", () => {
   it("draws the trend of the first subject with its accessible label and a hidden table of the same points", () => {
     const markup = screen()
     expect(markup).toContain('aria-label="Percentage per paper, from 48% to 63%"')
-    expect(markup).toMatch(/<table[^>]*class="sr-only"/)
+    // The wrapper is hidden, never the table itself (a11yRules: sr-only on a table-display element has no 1px box).
+    expect(markup).toMatch(/<div class="sr-only"><table>/)
+    expect(markup).not.toMatch(/<table[^>]*class="sr-only"/)
     const table = markup.slice(markup.indexOf("<table"), markup.indexOf("</table>"))
     expect(text(table)).toContain("Feb 1, 2025 48% May 20, 2025 63%")
   })
@@ -574,7 +587,7 @@ describe("TrendCard", () => {
     const toggle = tags(draw(), "button").filter((b) => b.includes("data-[state=on]:bg-surface-container-lowest"))
     expect(toggle).toHaveLength(2)
     for (const b of toggle) {
-      expect(b).toContain("data-[state=on]:shadow-[0_1px_2px_#0001]")
+      expect(b).toContain("data-[state=on]:shadow-xs")
       expect(b).toMatch(/\btransition-colors\b/)
       expect(b).toMatch(/\bduration-150\b/)
     }
@@ -726,12 +739,13 @@ describe("StudentFirstRun", () => {
     expect(markup).toContain('aria-labelledby="student-first-run"')
   })
 
-  it("holds the display face at 28px on a phone: no smaller size is declared for the heading", () => {
+  it("holds the display face at or above its 28px floor on a phone: no smaller size is declared for the heading", () => {
     const markup = inRouter(h(StudentFirstRun, { name: "Omar Saleh" }))
     const heading = tags(markup, "h2").find((t) => t.includes('id="student-first-run"')) as string
     expect(heading).toContain("font-display")
-    expect(heading).toContain("text-[28px]")
-    expect(heading).not.toMatch(/max-\w+:text-\[/)
+    // text-3xl is 30px, the stock rung at or above the floor; the old arbitrary 28px literal is a token-gate offence.
+    expect(heading).toContain("text-3xl")
+    expect(heading).not.toMatch(/max-\w+:text-/)
   })
 })
 

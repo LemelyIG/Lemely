@@ -1,9 +1,11 @@
 // web/tests/unit/papersViewModel.test.ts
 import { describe, expect, it } from "vitest"
 import type { ClassExam, ClassExamList, ClassExamTile, GradeCount } from "@/lib/classExamTypes"
+import type { ReferenceData } from "@/lib/referenceTypes"
 import {
   answerSort,
   classExamsState,
+  examGrades,
   examScreenState,
   examTileModel,
   histogramColumns,
@@ -99,13 +101,44 @@ describe("examTileModel", () => {
   })
 })
 
+describe("examGrades", () => {
+  // A minimal served catalogue: 0580 Core (paper 2) and Extended (paper 4) publish different grades.
+  const reference = {
+    subjects: [
+      {
+        code: "0580",
+        papers: [
+          { number: 2, tier: "core" },
+          { number: 4, tier: "extended" },
+        ],
+      },
+    ],
+    targetGradeVocabularies: [
+      { subjectCode: "0580", tier: "core", grades: ["C", "D", "E", "F", "G", "U"] },
+      { subjectCode: "0580", tier: "extended", grades: ["A*", "A", "B", "C", "D", "E", "U"] },
+    ],
+  } as unknown as ReferenceData
+  it("reads the grades from the paper's own tier in the served catalogue", () => {
+    expect(examGrades(reference, "0580/42")).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
+    expect(examGrades(reference, "0580/22")).toEqual(["C", "D", "E", "F", "G", "U"])
+  })
+  it("is empty while the catalogue loads or the code is unknown", () => {
+    expect(examGrades(undefined, "0580/42")).toEqual([])
+    expect(examGrades(reference, "9999/42")).toEqual([])
+  })
+})
+
 describe("histogramColumns", () => {
-  it("always shows A* to E and U, F and G only when present", () => {
-    expect(histogramColumns(ladder({ B: 3 })).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
-    expect(histogramColumns(ladder({ F: 1 })).map((c) => c.grade)).toContain("F")
+  const extended = ["A*", "A", "B", "C", "D", "E", "U"]
+  it("always shows the grades the paper can award, and others only when present", () => {
+    expect(histogramColumns(ladder({ B: 3 }), extended).map((c) => c.grade)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
+    expect(histogramColumns(ladder({ F: 1 }), extended).map((c) => c.grade)).toContain("F")
+  })
+  it("shows only awarded grades while the served vocabulary is still loading", () => {
+    expect(histogramColumns(ladder({ B: 3, C: 1 })).map((c) => c.grade)).toEqual(["B", "C"])
   })
   it("scales to the tallest bar with a 6% floor", () => {
-    const cols = histogramColumns(ladder({ A: 10, B: 5 }))
+    const cols = histogramColumns(ladder({ A: 10, B: 5 }), extended)
     expect(cols.find((c) => c.grade === "A")?.heightPct).toBe(100)
     expect(cols.find((c) => c.grade === "B")?.heightPct).toBe(50)
     expect(cols.find((c) => c.grade === "U")?.heightPct).toBe(6)

@@ -55,12 +55,21 @@ describe("header and subjects", () => {
   it("lists subject names then activity", () => {
     expect(headerSub(base(), "active 2 h ago")).toBe("Mathematics, Physics · active 2 h ago")
   })
+  // The vocabularies `/api/reference` serves: the ladder is read from them, never declared in the view model.
+  const served = [
+    { subjectCode: "0580", grades: ["A*", "A", "B", "C", "D", "E", "U"] },
+    { subjectCode: "0580", grades: ["C", "D", "E", "F", "G", "U"] },
+    { subjectCode: "0625", grades: ["A*", "A", "B", "C", "D", "E", "F", "G", "U"] },
+  ]
   it("says which way the predicted grade moved", () => {
-    expect(subjectRows(base()).map((s) => s.line)).toEqual(["predicted · up from C", "from 1 paper"])
+    expect(subjectRows(base(), served).map((s) => s.line)).toEqual(["predicted · up from C", "from 1 paper"])
     const down = base({ subjects: [{ ...base().subjects[0], predictedGrade: "C", previousGrade: "A" }] })
-    expect(subjectRows(down)[0].line).toBe("predicted · down from A")
+    expect(subjectRows(down, served)[0].line).toBe("predicted · down from A")
     const same = base({ subjects: [{ ...base().subjects[0], previousGrade: "B" }] })
-    expect(subjectRows(same)[0].line).toBe("predicted · steady")
+    expect(subjectRows(same, served)[0].line).toBe("predicted · steady")
+  })
+  it("reads as steady while the vocabularies are still loading, rather than guessing a direction", () => {
+    expect(subjectRows(base())[0].line).toBe("predicted · steady")
   })
 })
 

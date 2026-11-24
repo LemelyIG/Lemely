@@ -24,11 +24,11 @@ export function Spread({
       className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-end", compact ? "gap-4" : "gap-9 pt-11 pb-2")}
     >
       <div className="grid gap-2.5">
-        <div className={cn("font-display leading-none font-extrabold tracking-[-0.04em] tabular-nums text-primary", compact ? "text-[48px]" : "text-[56px]")}>
+        <div className={cn("font-display leading-none font-extrabold tracking-[-0.04em] tabular-nums text-primary", compact ? "text-5xl" : "text-6xl")}>
           {average ?? "–"}
-          <small className="text-[24px] text-on-surface-variant">%</small>
+          <small className="text-2xl text-on-surface-variant">%</small>
         </div>
-        <div className="font-mono text-[12.5px] font-semibold text-on-surface-variant">{caption}</div>
+        <div className="font-mono text-dense-sm font-semibold text-on-surface-variant">{caption}</div>
       </div>
       <div
         role="img"
@@ -46,9 +46,9 @@ export function Spread({
               )}
               style={{ height: `${ghost ? (GHOST_HEIGHTS[i] ?? 20) : c.heightPct}%` }}
             />
-            <span className="mt-1 justify-self-center text-center font-display text-[14px] font-extrabold text-on-surface-variant">
+            <span className="mt-1 justify-self-center text-center font-display text-sm font-extrabold text-on-surface-variant">
               {c.grade}
-              {ghost || compact ? null : <small className="mt-px block font-mono text-[12px] font-semibold tabular-nums">{c.count}</small>}
+              {ghost || compact ? null : <small className="mt-px block font-mono text-xs font-semibold tabular-nums">{c.count}</small>}
             </span>
           </div>
         ))}

@@ -6,19 +6,19 @@ import { openerKey } from "./answersFocus"
 function Row({ q }: { q: LostMarkModel }) {
   return (
     <>
-      <span className={cn("font-mono text-[14px] font-bold", q.weak && "text-error")}>{q.label}</span>
+      <span className={cn("font-mono text-sm font-bold", q.weak && "text-error")}>{q.label}</span>
       <span className="min-w-0">
-        <span className="block truncate text-[12.5px] font-semibold text-on-surface-variant">{q.topic}</span>
-        <span className="mt-1 block h-2.5 overflow-hidden rounded-[5px] bg-surface-container-high">
-          <b className={cn("block h-full rounded-[5px]", q.weak ? "bg-error" : "bg-primary")} style={{ width: `${q.averagePercent}%` }} />
+        <span className="block truncate text-dense-sm font-semibold text-on-surface-variant">{q.topic}</span>
+        <span className="mt-1 block h-2.5 overflow-hidden rounded-bar bg-surface-container-high">
+          <b className={cn("block h-full rounded-bar", q.weak ? "bg-error" : "bg-primary")} style={{ width: `${q.averagePercent}%` }} />
         </span>
       </span>
-      <span className="text-end font-mono text-[13px] font-bold tabular-nums">{q.averagePercent}%</span>
+      <span className="text-end font-mono text-dense font-bold tabular-nums">{q.averagePercent}%</span>
     </>
   )
 }
 
-const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_46px] items-center gap-3 rounded-[12px] px-1 py-2 text-start"
+const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_46px] items-center gap-3 rounded-chip px-1 py-2 text-start"
 
 /**
  * Phone view of the class by question (mock .qb): average per question, weak ones in red. Each row opens its

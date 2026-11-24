@@ -1,8 +1,10 @@
 // web/src/portals/teacher/papers/studentDetailViewModel.ts
 /* Decisions for the redesigned StudentDetail (L8, frames S4/T_S4/M_student/Z_student_*). */
+import { gradeRank, widestVocabularyFor } from "@/lib/grades"
 import type { StudentDetail } from "@/lib/teacherTypes"
 
-const LADDER = ["A*", "A", "B", "C", "D", "E", "F", "G", "U"]
+/** The vocabularies `/api/reference` serves (`useReference().data?.targetGradeVocabularies`). */
+export type GradeVocabularies = readonly { subjectCode: string; grades: readonly string[] }[]
 
 export const SESSION_SHORT: Record<string, string> = {
   "May/June": "May/Jun",
@@ -30,16 +32,19 @@ export interface SubjectRowModel {
   grade: string
   line: string
 }
-export function subjectRows(s: StudentDetail): SubjectRowModel[] {
+/** `vocabularies` is empty while `/api/reference` loads, so a movement reads as steady rather than guessed. */
+export function subjectRows(s: StudentDetail, vocabularies: GradeVocabularies = []): SubjectRowModel[] {
   return s.subjects.map((sub) => {
     let line: string
     if (sub.paperCount <= 0) line = "no papers yet"
     else if (sub.paperCount === 1 || !sub.previousGrade) line = `from ${sub.paperCount} paper${sub.paperCount === 1 ? "" : "s"}`
     else {
-      const now = LADDER.indexOf(sub.predictedGrade)
-      const before = LADDER.indexOf(sub.previousGrade)
+      const ladder = widestVocabularyFor(vocabularies, sub.subjectCode)
+      const known = ladder.includes(sub.predictedGrade) && ladder.includes(sub.previousGrade)
+      const now = gradeRank(sub.predictedGrade, ladder)
+      const before = gradeRank(sub.previousGrade, ladder)
       line =
-        now === before || now < 0 || before < 0
+        now === before || !known
           ? "predicted · steady"
           : now < before
             ? `predicted · up from ${sub.previousGrade}`

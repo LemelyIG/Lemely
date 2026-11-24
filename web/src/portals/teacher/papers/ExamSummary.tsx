@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { ClassExam } from "@/lib/classExamTypes"
+import { useReference } from "@/lib/hooks/useReferenceApi"
 import { LostMarks } from "./components/LostMarks"
 import { NeedsStrip } from "./components/NeedsStrip"
 import { QuestionBars } from "./components/QuestionBars"
@@ -11,6 +12,7 @@ import { SectionTitle } from "./components/SectionTitle"
 import { Spread } from "./components/Spread"
 import { StudentRows } from "./components/StudentRows"
 import {
+  examGrades,
   examScreenState,
   histogramColumns,
   lostMarks,
@@ -22,7 +24,7 @@ import {
 } from "./papersViewModel"
 
 const PHONE_TAB =
-  "min-h-11 rounded-[9px] px-3 text-[13px] font-bold text-on-surface-variant data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary"
+  "min-h-11 rounded-row px-3 text-dense font-bold text-on-surface-variant data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary"
 
 /**
  * The exam's calm summary (frames X5, T_X5, M_exam, Z_exam_sparse): the problems strip, the class
@@ -45,7 +47,8 @@ export function ExamSummary({
   const [showAll, setShowAll] = useState(false)
   const [phoneTab, setPhoneTab] = useState<"questions" | "students">("questions")
   const sparse = examScreenState(exam) === "sparse"
-  const cols = histogramColumns(exam.gradeCounts)
+  const { data: reference } = useReference()
+  const cols = histogramColumns(exam.gradeCounts, examGrades(reference, exam.code))
   const openStudent = (studentId: string) => navigate(`/teacher/students/${studentId}`)
   const assign = () => navigate("/teacher/quizzes?new=1")
   const needs = needsItems(exam, exam.classId)
@@ -55,10 +58,10 @@ export function ExamSummary({
     const line = sparseLine(exam)
     return (
       <div className="grid max-w-[1000px] gap-6">
-        <div className="flex flex-col gap-4 rounded-[20px] bg-primary-container px-[18px] py-4 md:flex-row md:items-center">
+        <div className="flex flex-col gap-4 rounded-tile bg-primary-container px-[18px] py-4 md:flex-row md:items-center">
           <div className="flex-1">
-            <b className="text-[16px] font-bold text-primary">{line.title}</b>
-            <p className="mt-0.5 text-[14px] text-primary opacity-85">{line.body}</p>
+            <b className="text-base font-bold text-primary">{line.title}</b>
+            <p className="mt-0.5 text-sm text-primary opacity-85">{line.body}</p>
           </div>
           <Button variant="primary" onClick={() => navigate("/teacher/grading")}>
             Add papers

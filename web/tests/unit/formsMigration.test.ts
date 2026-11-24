@@ -63,6 +63,13 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
       "Scan and mark-scheme upload inputs — native file input keeps the OS picker; each already carries its own visible <label>.",
   },
   {
+    file: "src/portals/teacher/papers/MarkPapersConsole.tsx",
+    type: "file",
+    count: 2,
+    reason:
+      "Scan and mark-scheme upload inputs on the mark papers console — the same two native file inputs as Grading.tsx, kept so the OS picker is used; each has its own visible label and data-kit-field=\"file\".",
+  },
+  {
     file: "src/portals/settings/ProfileSettings.tsx",
     type: "file",
     count: 1,

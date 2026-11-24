@@ -132,7 +132,7 @@ function Lead({ row }: { row: StudentRowModel }) {
     <span
       aria-hidden
       className={cn(
-        "grid size-7 place-items-center rounded-full text-[12px] font-bold",
+        "grid size-7 place-items-center rounded-full text-xs font-bold",
         row.unshared ? `bg-surface-container-high ${MUTED}` : "bg-primary-container text-primary",
       )}
     >
@@ -153,12 +153,12 @@ function Name({ row }: { row: StudentRowModel }) {
 function Score({ row }: { row: StudentRowModel }) {
   return (
     <span className="flex items-center gap-3.5">
-      <span className={cn("font-mono text-[15px] font-bold tabular-nums", row.unshared && MUTED)}>
+      <span className={cn("font-mono text-md font-bold tabular-nums", row.unshared && MUTED)}>
         {row.marks}
         <small className="font-semibold text-on-surface-variant">/{row.outOf}</small>
       </span>
       <GradeChip grade={row.grade} />
-      <span className={cn("w-12 font-mono text-[12.5px] font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
+      <span className={cn("w-12 font-mono text-dense-sm font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
         {row.delta?.text ?? ""}
       </span>
     </span>

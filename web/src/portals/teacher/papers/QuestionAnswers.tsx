@@ -18,7 +18,7 @@ import { SectionTitle } from "./components/SectionTitle"
 import { answerSort, answersUnderHalf, initials } from "./papersViewModel"
 
 const ORDER_ITEM =
-  "min-h-11 rounded-[9px] px-3 text-[13px] font-bold text-on-surface-variant data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary md:min-h-0 md:py-1.5"
+  "min-h-11 rounded-row px-3 text-dense font-bold text-on-surface-variant data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary md:min-h-0 md:py-1.5"
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -97,12 +97,12 @@ function AnswersBody({
           </ToggleGroup>
         </div>
         {data.answers.length === 0 ? (
-          <p className="rounded-[18px] bg-surface-container-low px-4 py-3.5 text-[14.5px] font-semibold text-on-surface">No answers for this question yet.</p>
+          <p className="rounded-inner bg-surface-container-low px-4 py-3.5 text-md font-semibold text-on-surface">No answers for this question yet.</p>
         ) : (
           <>
             {underHalf > 0 ? (
-              <div className="flex items-center gap-3.5 rounded-[18px] bg-primary-container px-4 py-3.5">
-                <p className="flex-1 text-[14.5px] leading-[1.35] font-semibold text-primary">{plural(underHalf, "student", "students")} scored under half.</p>
+              <div className="flex items-center gap-3.5 rounded-inner bg-primary-container px-4 py-3.5">
+                <p className="flex-1 text-md leading-[1.35] font-semibold text-primary">{plural(underHalf, "student", "students")} scored under half.</p>
                 <Button variant="primary" onClick={() => navigate("/teacher/quizzes?new=1")}>
                   Assign practice
                 </Button>
@@ -124,19 +124,19 @@ function AnswersBody({
                         : "[@media(hover:hover)]:hover:bg-surface-container-low",
                     )}
                   >
-                    <span className="grid size-7 place-items-center rounded-full bg-primary-container text-[11px] font-bold text-primary">{initials(x.displayName)}</span>
-                    <b className="truncate text-[14px] font-semibold">{x.displayName}</b>
-                    <span className="truncate rounded-lg bg-surface-container-lowest px-2.5 py-1.5 text-[13px] italic shadow-[inset_0_0_0_1px_var(--color-outline)] max-md:hidden">
+                    <span className="grid size-7 place-items-center rounded-full bg-primary-container text-2xs font-bold text-primary">{initials(x.displayName)}</span>
+                    <b className="truncate text-sm font-semibold">{x.displayName}</b>
+                    <span className="truncate rounded-lg bg-surface-container-lowest px-2.5 py-1.5 text-dense italic shadow-[inset_0_0_0_1px_var(--color-outline)] max-md:hidden">
                       {x.studentAnswer ?? (x.awarded === null ? "Blank" : "—")}
                     </span>
                     <span
                       className={cn(
-                        "text-end font-display text-[24px] leading-none font-extrabold",
+                        "text-end font-display text-2xl leading-none font-extrabold",
                         x.awarded === x.maximum ? "text-success-text" : (x.awarded ?? 0) < x.maximum / 2 ? "text-error" : "text-on-surface",
                       )}
                     >
                       {x.awarded ?? "–"}
-                      <small className="text-[14px] text-on-surface-variant">/{x.maximum}</small>
+                      <small className="text-sm text-on-surface-variant">/{x.maximum}</small>
                     </span>
                   </button>
                 </li>
@@ -194,7 +194,7 @@ export function QuestionAnswers({
       {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
       <QueryState
         query={displayQuery}
-        skeleton={<SkeletonBlock className="h-[320px] rounded-[20px]" />}
+        skeleton={<SkeletonBlock className="h-[320px] rounded-tile" />}
         error={{
           heading: "Couldn’t load these answers",
           body: teacherLoadFailureMessage,

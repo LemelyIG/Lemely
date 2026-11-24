@@ -17,19 +17,19 @@ function Track({ q, thin }: { q: LostMarkModel; thin?: boolean }) {
 function RowBody({ q }: { q: LostMarkModel }) {
   return (
     <>
-      <span className="font-mono text-[15px] font-bold text-primary">{q.label}</span>
+      <span className="font-mono text-md font-bold text-primary">{q.label}</span>
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-bold">{q.topic}</span>
+        <span className="block truncate text-md font-bold">{q.topic}</span>
         <Track q={q} thin />
       </span>
-      <span className={cn("text-end font-display text-[24px] leading-none font-extrabold tabular-nums", q.weak ? "text-error" : "text-primary")}>
+      <span className={cn("text-end font-display text-2xl leading-none font-extrabold tabular-nums", q.weak ? "text-error" : "text-primary")}>
         {q.averagePercent}%
       </span>
     </>
   )
 }
 
-const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_56px] items-center gap-3 rounded-[14px] px-3 py-2.5 text-start"
+const ROW = "grid min-h-11 w-full grid-cols-[44px_minmax(0,1fr)_56px] items-center gap-3 rounded-button px-3 py-2.5 text-start"
 
 /**
  * Where the class lost marks: three cards with See answers / Assign practice, or rows beside the answers pane.
@@ -86,11 +86,11 @@ export function LostMarks({
   return (
     <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
       {items.map((q) => (
-        <div key={q.questionId} className="grid min-w-0 gap-2.5 rounded-[20px] bg-surface-container-lowest p-4 shadow-[inset_0_0_0_1px_var(--color-outline-variant)]">
+        <div key={q.questionId} className="grid min-w-0 gap-2.5 rounded-tile bg-surface-container-lowest p-4 shadow-[inset_0_0_0_1px_var(--color-outline-variant)]">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[15px] font-bold text-primary">{q.label}</span>
-            <span className="min-w-0 flex-1 text-[15px] font-bold">{q.topic}</span>
-            <span className={cn("font-display text-[24px] leading-none font-extrabold tabular-nums", q.weak ? "text-error" : "text-primary")}>
+            <span className="font-mono text-md font-bold text-primary">{q.label}</span>
+            <span className="min-w-0 flex-1 text-md font-bold">{q.topic}</span>
+            <span className={cn("font-display text-2xl leading-none font-extrabold tabular-nums", q.weak ? "text-error" : "text-primary")}>
               {q.averagePercent}%
             </span>
           </div>

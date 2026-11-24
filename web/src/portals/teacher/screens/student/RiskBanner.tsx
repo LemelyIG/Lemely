@@ -31,10 +31,10 @@ export function RiskBanner({
     if (error) focus.cancel()
   }, [error, focus])
   return (
-    <section aria-label="At risk" className="grid gap-1 rounded-[18px] bg-error-container px-3.5 py-3">
+    <section aria-label="At risk" className="grid gap-1 rounded-inner bg-error-container px-3.5 py-3">
       {flags.map((f) => (
         <div key={f.reason} className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-[14px] leading-[1.4] font-semibold text-on-error-container">At risk: {f.summary}</p>
+          <p className="min-w-0 flex-1 text-sm leading-[1.4] font-semibold text-on-error-container">At risk: {f.summary}</p>
           {f.acknowledged ? (
             <span ref={focus.claim(f.reason)} tabIndex={-1} className="inline-flex flex-none rounded-full">
               <Chip tone="neutral">Acknowledged</Chip>

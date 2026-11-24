@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/state-views"
 import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { buttonVariants } from "@/components/ui/button"
+import { useReference } from "@/lib/hooks/useReferenceApi"
 import { useAcknowledgeAtRisk, useStudentDetail } from "@/lib/hooks/useTeacherApi"
 import { teacherLoadFailureMessage, teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
@@ -38,10 +39,10 @@ function Skeleton() {
   return (
     <div className="grid gap-4" aria-busy="true">
       <SkeletonBlock className="h-14 w-[320px] max-w-full rounded-full" />
-      <SkeletonBlock className="h-[200px] rounded-[24px]" />
+      <SkeletonBlock className="h-[200px] rounded-card" />
       <div className="grid gap-[22px] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <SkeletonBlock className="h-[220px] rounded-[24px]" />
-        <SkeletonBlock className="h-[220px] rounded-[24px]" />
+        <SkeletonBlock className="h-[220px] rounded-card" />
+        <SkeletonBlock className="h-[220px] rounded-card" />
       </div>
     </div>
   )
@@ -68,6 +69,7 @@ export function StudentDetail() {
   const { studentId } = useParams<{ studentId: string }>()
   const navigate = useNavigate()
   const query = useStudentDetail(studentId)
+  const { data: reference } = useReference()
   const { refreshFailed, displayQuery } = refreshGate(query)
   return (
     <div className="grid min-w-0 gap-4">
@@ -111,7 +113,7 @@ export function StudentDetail() {
               <StudentHeader name={s.displayName} sub={sub} showAssign />
               {risk ? <StudentRisk key={s.studentId} studentId={s.studentId} flags={risk.flags} /> : null}
               <TrendCard
-                subjects={subjectRows(s)}
+                subjects={subjectRows(s, reference?.targetGradeVocabularies)}
                 trendFor={(code) => trendFor(s, code)}
                 monthLabel={month}
                 dateLabel={teacherDates.tableDate}
@@ -138,8 +140,8 @@ export function StudentDetail() {
                     ) : (
                       <div className="flex flex-wrap gap-x-[22px] gap-y-3 pt-2 shadow-[0_-1px_0_var(--color-outline-variant)]">
                         {eng.map((e) => (
-                          <div key={e.label} className="font-mono text-[12px] font-semibold text-on-surface-variant">
-                            <b className="mb-0.5 block font-display text-[26px] leading-none font-extrabold tabular-nums text-primary">{e.value}</b>
+                          <div key={e.label} className="font-mono text-xs font-semibold text-on-surface-variant">
+                            <b className="mb-0.5 block font-display text-2xl leading-none font-extrabold tabular-nums text-primary">{e.value}</b>
                             {e.label}
                           </div>
                         ))}

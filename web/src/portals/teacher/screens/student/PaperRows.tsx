@@ -20,7 +20,7 @@ export function PaperRows({
   action?: (row: PaperRowModel) => ReactNode
 }) {
   return (
-    <section className="grid content-start gap-2.5 rounded-[24px] bg-surface-container-lowest px-5 py-[18px] shadow-[inset_0_0_0_1px_var(--color-outline-variant)]">
+    <section className="grid content-start gap-2.5 rounded-card bg-surface-container-lowest px-5 py-[18px] shadow-[inset_0_0_0_1px_var(--color-outline-variant)]">
       <SectionTitle title="Papers" />
       <TableOrList
         label="Papers"
@@ -34,7 +34,7 @@ export function PaperRows({
                 subtitle={`${p.when}${p.toReview ? ` · ${p.toReview}` : ""}`}
                 trailing={
                   <span className="flex items-center gap-2">
-                    <span className="font-mono text-[15px] font-bold tabular-nums text-on-surface">
+                    <span className="font-mono text-md font-bold tabular-nums text-on-surface">
                       {p.marks}
                       <small className="text-on-surface-variant">/{p.outOf}</small>
                     </span>
@@ -58,8 +58,8 @@ export function PaperRows({
                   }
                 >
                   <div className="min-w-0">
-                    <b className="block truncate text-[15px] font-bold">{p.title}</b>
-                    <div className="font-mono text-[12px] font-semibold text-on-surface-variant">
+                    <b className="block truncate text-md font-bold">{p.title}</b>
+                    <div className="font-mono text-xs font-semibold text-on-surface-variant">
                       {p.when}
                       {p.toReview ? (
                         <>
@@ -69,7 +69,7 @@ export function PaperRows({
                       ) : null}
                     </div>
                   </div>
-                  <span className="text-end font-mono text-[15px] font-bold tabular-nums">
+                  <span className="text-end font-mono text-md font-bold tabular-nums">
                     {p.marks}
                     <small className="text-on-surface-variant">/{p.outOf}</small>
                   </span>

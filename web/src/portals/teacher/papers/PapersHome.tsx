@@ -18,7 +18,7 @@ export function PapersHome() {
   const displayQuery = refreshFailed ? { ...query, status: "success" as const } : query
   return (
     <div className="grid gap-[18px]">
-      <PageHeading repeatsTitle className="text-[32px] leading-[1.1] font-extrabold tracking-[-0.02em]">
+      <PageHeading repeatsTitle className="text-3xl leading-[1.1] font-extrabold tracking-[-0.02em]">
         Papers
       </PageHeading>
       {refreshFailed ? <RefreshNotice retry={query.refetch} pending={query.isFetching} /> : null}
@@ -27,7 +27,7 @@ export function PapersHome() {
         skeleton={
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
             {[0, 1, 2].map((i) => (
-              <SkeletonBlock key={i} className="h-[120px] rounded-[22px]" />
+              <SkeletonBlock key={i} className="h-[120px] rounded-tile" />
             ))}
           </div>
         }
@@ -42,18 +42,18 @@ export function PapersHome() {
                 <Link
                   key={c.id}
                   to={`/teacher/classes/${c.id}/papers`}
-                  className="grid min-w-0 gap-2 rounded-[22px] bg-surface-container-lowest p-[18px] text-on-surface shadow-[inset_0_0_0_1px_var(--color-outline-variant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:transition-transform motion-safe:duration-150 [@media(hover:hover)]:hover:-translate-y-0.5"
+                  className="grid min-w-0 gap-2 rounded-tile bg-surface-container-lowest p-[18px] text-on-surface shadow-[inset_0_0_0_1px_var(--color-outline-variant)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:transition-transform motion-safe:duration-150 [@media(hover:hover)]:hover:-translate-y-0.5"
                 >
-                  <b className="truncate text-[19px] font-extrabold tracking-[-0.01em]">{c.label}</b>
-                  <span className="font-mono text-[12px] font-semibold text-on-surface-variant">
+                  <b className="truncate text-xl font-extrabold tracking-[-0.01em]">{c.label}</b>
+                  <span className="font-mono text-xs font-semibold text-on-surface-variant">
                     {c.subjectName ?? c.subjectCode ?? "No subject"} · {c.studentCount} students
                   </span>
                   <span className="flex flex-wrap items-baseline gap-x-2.5">
-                    <span className="font-display text-[44px] leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
+                    <span className="font-display text-5xl leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
                       {c.average == null ? "–" : Math.round(c.average)}
-                      <span className="text-[22px] text-on-surface-variant">{c.average == null ? "" : "%"}</span>
+                      <span className="text-xl text-on-surface-variant">{c.average == null ? "" : "%"}</span>
                     </span>
-                    <span className="font-mono text-[12.5px] font-semibold text-on-surface-variant">
+                    <span className="font-mono text-dense-sm font-semibold text-on-surface-variant">
                       {c.average == null ? "no marks yet" : "average mark"}
                     </span>
                   </span>

@@ -10,7 +10,7 @@ import { downloadExamMarks, marksFileName } from "@/lib/classExamApi"
 import type { ClassExam } from "@/lib/classExamTypes"
 
 const SEG_ITEM =
-  "rounded-[9px] px-3 py-1.5 text-[13px] font-bold text-on-surface-variant min-h-11 md:min-h-0 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-[0_1px_2px_#0001] motion-safe:transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+  "rounded-row px-3 py-1.5 text-dense font-bold text-on-surface-variant min-h-11 md:min-h-0 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-xs motion-safe:transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
 
 /**
  * The exam screen's header (mock HDX): the way back to the class, the paper's name, a mono line of
@@ -50,17 +50,17 @@ export function ExamHeader({
       <div className="min-w-0 flex-1">
         <Link
           to={`/teacher/classes/${exam.classId}/papers`}
-          className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-primary max-md:hidden"
+          className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 text-dense font-semibold text-primary max-md:hidden"
         >
           <CaretLeft aria-hidden /> {exam.className}
         </Link>
         <PageHeading
           repeatsTitle={false}
-          className="text-[21px] leading-[1.2] font-extrabold md:text-[32px] md:leading-[1.1] md:tracking-[-0.02em]"
+          className="text-xl leading-[1.2] font-extrabold md:text-3xl md:leading-[1.1] md:tracking-[-0.02em]"
         >
           {exam.title}
         </PageHeading>
-        <div className="mt-1 font-mono text-[12px] font-semibold text-on-surface-variant md:text-[12.5px]">{sub}</div>
+        <div className="mt-1 font-mono text-xs font-semibold text-on-surface-variant md:text-dense-sm">{sub}</div>
       </div>
       {viewSwitch ? (
         <div className="grid justify-items-end gap-1 max-md:hidden">
@@ -84,7 +84,7 @@ export function ExamHeader({
             </ToggleGroupItem>
           </ToggleGroup>
           {exam.heatmapReady ? null : (
-            <p id={heatmapHintId} className="text-[12px] font-semibold text-on-surface-variant">
+            <p id={heatmapHintId} className="text-xs font-semibold text-on-surface-variant">
               {`Heatmap shows once ${exam.heatmapMinPapers} papers are marked`}
             </p>
           )}
@@ -103,7 +103,7 @@ export function ExamHeader({
         aria-label="Download marks"
         disabled={busy}
         onClick={() => void download()}
-        className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary disabled:opacity-45 md:hidden"
+        className="grid size-11 place-items-center rounded-button bg-primary-container text-primary disabled:opacity-45 md:hidden"
       >
         <DownloadSimple aria-hidden />
       </button>

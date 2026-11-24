@@ -11,6 +11,8 @@ import type {
   ExamStudent,
   GradeCount,
 } from "@/lib/classExamTypes"
+import { subjectFor, targetGradesFor, tierForPapers } from "@/lib/reference"
+import type { ReferenceData } from "@/lib/referenceTypes"
 
 export const GRADE_BG: Record<string, string> = {
   "A*": "bg-grade-a-star",
@@ -24,8 +26,19 @@ export const GRADE_BG: Record<string, string> = {
   U: "bg-grade-u",
 }
 
-const ALWAYS = ["A*", "A", "B", "C", "D", "E", "U"]
 const WEAK = 40
+
+/**
+ * The grades one paper can award, from the served catalogue. A paper code reads "0580/42": the
+ * subject, then paper 4 variant 2. Empty while `/api/reference` loads or when the code is unknown,
+ * so the histogram then shows only the grades that were actually awarded.
+ */
+export function examGrades(reference: ReferenceData | undefined, paperCode: string): string[] {
+  const [subjectCode, component = ""] = paperCode.split("/")
+  const paper = Number.parseInt(component.charAt(0), 10)
+  const tier = tierForPapers(subjectFor(reference, subjectCode), Number.isNaN(paper) ? [] : [paper])
+  return targetGradesFor(reference, subjectCode, tier)
+}
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export type ClassExamsState = "first-run" | "sparse" | "normal"
@@ -74,8 +87,9 @@ export interface HistogramColumn {
   heightPct: number
   className: string
 }
-export function histogramColumns(counts: GradeCount[]): HistogramColumn[] {
-  const shown = counts.filter((c) => ALWAYS.includes(c.grade) || c.count > 0)
+/** A column for every grade the paper can award (`examGrades`), plus any grade that was awarded anyway. */
+export function histogramColumns(counts: GradeCount[], awardable: readonly string[] = []): HistogramColumn[] {
+  const shown = counts.filter((c) => awardable.includes(c.grade) || c.count > 0)
   const tallest = Math.max(1, ...shown.map((c) => c.count))
   return shown.map((c) => ({
     grade: c.grade,

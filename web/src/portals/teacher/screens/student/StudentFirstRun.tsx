@@ -11,14 +11,14 @@ export function StudentFirstRun({ name }: { name: string }) {
   return (
     <section
       aria-labelledby="student-first-run"
-      className="grid max-w-[820px] gap-[22px] rounded-[28px] bg-surface-container-lowest p-7 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] max-md:gap-4 max-md:p-5"
+      className="grid max-w-[820px] gap-[22px] rounded-board bg-surface-container-lowest p-7 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] max-md:gap-4 max-md:p-5"
     >
       <div className="flex items-center gap-4">
-        <span aria-hidden="true" className="grid size-14 flex-none place-items-center rounded-full bg-primary-container text-[20px] font-extrabold text-primary">
+        <span aria-hidden="true" className="grid size-14 flex-none place-items-center rounded-full bg-primary-container text-xl font-extrabold text-primary">
           {initials(name)}
         </span>
         <div className="min-w-0">
-          <h2 id="student-first-run" className="font-display text-[28px] leading-[1.15] font-extrabold tracking-[-0.03em] text-balance break-words text-primary">
+          <h2 id="student-first-run" className="font-display text-3xl leading-[1.15] font-extrabold tracking-[-0.03em] text-balance break-words text-primary">
             No marked papers for {first} yet
           </h2>
           <p className="mt-1 max-w-[46ch] text-on-surface-variant">Their grade, trend and weak topics appear here once a paper is marked.</p>
