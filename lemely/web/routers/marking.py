@@ -9,32 +9,50 @@ sentences.
 
 from __future__ import annotations
 
+import tempfile
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 
 import anyio
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from lemely.core.object_keys import sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.history_repo import parse_user_id
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository
+from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.scan_metadata import ScanMetadataExtractor
+from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
+from lemely.runtime.config import Settings, llm_key_configured
 from lemely.web.deps import (
     AuthContext,
     get_catalogue_service,
+    get_gemini_client,
+    get_scheme_corpus_repo,
+    get_settings,
+    get_storage_backend,
     get_student_upload_repo,
     get_teacher_paper_repo,
     require_role,
 )
 from lemely.web.routers.student import MARKING_FAILED_MESSAGE, MARKING_RUN_STALE_AFTER
 from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
-from lemely.web.schemas_marking import MarkingProgressDTO, PaperFoundDTO
+from lemely.web.schemas_marking import (
+    DetectResultDTO,
+    MarkingProgressDTO,
+    PaperChoiceDTO,
+    PaperFoundDTO,
+)
 from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
 from lemely.web.services.marking_progress import (
     build_progress_dto,
@@ -42,6 +60,8 @@ from lemely.web.services.marking_progress import (
     progress_event_stream,
 )
 from lemely.web.sse import SSE_HEADERS
+
+log = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -219,4 +239,94 @@ async def marking_events(
         progress_event_stream(load, is_disconnected=request.is_disconnected),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
+    )
+
+
+SchemeSource = Literal["own", "official", "none", "unknown"]
+
+
+def _scheme_source(
+    storage_path: str,
+    metadata: ExamMetadata | None,
+    storage: StorageBackend,
+    settings: Settings,
+    corpus: SchemeCorpusRepository,
+) -> SchemeSource:
+    """Where marking will take its scheme from: the student's own, the corpus, or nowhere."""
+    try:
+        storage.download(settings.storage.bucket, sibling_scheme_key(storage_path))
+    except StorageObjectNotFoundError:
+        pass
+    else:
+        return "own"
+    if metadata is None:
+        return "unknown"
+    return "official" if corpus.find_for(metadata) is not None else "none"
+
+
+@router.post("/student/uploads/{paper_id}/detect", response_model=DetectResultDTO)
+def detect_paper(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+    gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+) -> DetectResultDTO:
+    """Read which exam this is, once. ``def`` (threadpool): the model call blocks.
+
+    Logged under the same cost key as the marking run (``upload:{id}``), and stored so
+    ``POST /student/correct`` does not detect again: a paper still costs one detection.
+    A failed or unavailable detection is not an error; the screen then asks the student.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    if detail is None:
+        raise _not_found(paper_id)
+    metadata = detail.metadata
+    if metadata is None and llm_key_configured(settings, "scan_metadata"):
+        with tempfile.TemporaryDirectory() as tmp:
+            scan_path = Path(tmp) / Path(detail.storage_path).name
+            scan_path.write_bytes(storage.download(settings.storage.bucket, detail.storage_path))
+            try:
+                with script_cost_scope(settings, script_key=f"upload:{detail.id}"):
+                    metadata = ScanMetadataExtractor(gemini_client)(scan_path)
+            except Exception:
+                log.warning("paper_detect_failed", paper_id=str(detail.id), exc_info=True)
+                metadata = None
+        if metadata is not None:
+            upload_repo.set_metadata(detail.id, metadata)
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue) if metadata else None,
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+@router.put("/student/uploads/{paper_id}/paper", response_model=DetectResultDTO)
+def choose_paper(
+    paper_id: str,
+    choice: PaperChoiceDTO,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> DetectResultDTO:
+    """The student names the paper ("No, change it"); marking uses this, not detection."""
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    if detail is None:
+        raise _not_found(paper_id)
+    metadata = ExamMetadata(
+        subject_code=choice.subjectCode,
+        paper_number=choice.paperNumber,
+        paper_variant=choice.variant,
+        session_month=choice.sessionMonth,
+        session_year=choice.sessionYear,
+    )
+    upload_repo.set_metadata(detail.id, metadata)
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue),
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
     )

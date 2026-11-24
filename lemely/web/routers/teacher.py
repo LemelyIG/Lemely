@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 
 from lemely.core.analytics import (
     aggregate_weaknesses_from_history,
@@ -172,6 +172,7 @@ from lemely.web.schemas_teacher import (
     StudentRowDTO,
     UploadResponseDTO,
 )
+from lemely.web.services.marking_progress import parse_page_crops
 from lemely.web.upload_utils import (
     SANDBOX_FAILED_DETAIL,
     SCHEME_PARSE_UNAVAILABLE_DETAIL,
@@ -892,6 +893,7 @@ async def upload_paper(
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
+    crops: Annotated[str | None, Form()] = None,
 ) -> UploadResponseDTO:
     """Store the scan (+ optional scheme) in object storage, insert the row, start marking.
 
@@ -909,6 +911,10 @@ async def upload_paper(
     the shape decision D6.13 removed from this route once already.
     """
     uploaded_by, _ = _viewer(auth)
+    try:
+        page_crops = parse_page_crops(crops)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     paper_id = uuid.uuid4()
     prefix = f"teacher/{uploaded_by}/{paper_id.hex}"
 
@@ -948,6 +954,8 @@ async def upload_paper(
         content_type=scan.content_type,
         byte_size=len(scan_bytes),
     )
+    if page_crops:
+        repo.set_page_crops(paper_id, [c.model_dump(mode="json") for c in page_crops])
     # Marking starts here, not when a browser asks for it. A teacher who
     # uploads and immediately closes the tab still gets a graded paper.
     _start_run_if_claimed(paper_id, settings, repo, storage, history_store, gemini_client, corpus)

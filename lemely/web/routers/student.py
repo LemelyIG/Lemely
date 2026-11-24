@@ -32,7 +32,7 @@ from typing import Annotated, NoReturn, TypedDict
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
@@ -150,7 +150,11 @@ from lemely.web.services.grading import (
     extract_answers,
     grade_paper,
 )
-from lemely.web.services.marking_progress import ProgressRecorder, get_marking_progress_repo
+from lemely.web.services.marking_progress import (
+    ProgressRecorder,
+    get_marking_progress_repo,
+    parse_page_crops,
+)
 from lemely.web.sse import SSE_HEADERS
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
@@ -679,6 +683,7 @@ async def student_upload(
     storage_backend: Annotated[StorageBackend, Depends(get_storage_backend)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
+    crops: Annotated[str | None, Form()] = None,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> StudentUploadResponse:
     """Persist a student's scanned paper (+ optional mark scheme) and register it.
@@ -699,6 +704,10 @@ async def student_upload(
     """
     if idempotency_key is not None and not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
+    try:
+        page_crops = parse_page_crops(crops)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     if idempotency_key is not None:
         since = datetime.now(UTC) - IDEMPOTENCY_KEY_WINDOW
@@ -744,6 +753,8 @@ async def student_upload(
         upload_id=paper_id,
         idempotency_key=idempotency_key,
     )
+    if new_id == paper_id and page_crops:
+        upload_repo.set_page_crops(new_id, [c.model_dump(mode="json") for c in page_crops])
     if new_id != paper_id:
         # A concurrent request holding the same idempotency key won the
         # race inside `create_upload` (see its docstring): the DB row this

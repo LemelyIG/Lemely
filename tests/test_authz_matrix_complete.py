@@ -411,7 +411,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # Marking progress, polled and streamed (redesign L6).
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
-    # ── STUDENT (80) ────────────────────
+    # ── STUDENT (82) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -512,6 +512,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/uploads"): STUDENT,
     ("GET", "/api/student/uploads/active"): STUDENT,
     ("GET", "/api/student/uploads/{paper_id}"): STUDENT,
+    # The paper check: detect once, or let the student name the paper (redesign L6).
+    ("POST", "/api/student/uploads/{paper_id}/detect"): STUDENT,
+    ("PUT", "/api/student/uploads/{paper_id}/paper"): STUDENT,
     ("GET", "/api/student/widget"): STUDENT,
     ("GET", "/api/student/xp"): STUDENT,
 }

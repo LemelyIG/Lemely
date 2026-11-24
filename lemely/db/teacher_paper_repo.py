@@ -326,6 +326,13 @@ class TeacherPaperRepository:
         """Cache the detected exam metadata."""
         self._update(paper_id, metadata_json=metadata.model_dump(mode="json"))
 
+    def set_page_crops(self, paper_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
+        """Save the per-page crops a teacher's phone capture produced."""
+        with self._sm.begin() as session:
+            row = session.get(TeacherPaper, paper_id)
+            if row is not None:
+                row.page_crops = crops
+
     def set_mark_scheme(self, paper_id: uuid.UUID, scheme: MarkScheme) -> None:
         """Cache the resolved scheme so a regrade need not re-parse."""
         self._update(paper_id, mark_scheme_json=scheme.model_dump(mode="json"))

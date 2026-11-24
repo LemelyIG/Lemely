@@ -596,6 +596,36 @@ def test_upload_filename_cannot_escape_sandbox(
     assert keys == [f"teacher/{teacher_user}/{uuid.UUID(paper_id).hex}/evil.pdf"]
 
 
+def test_upload_saves_the_page_crops(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """The ``crops`` field is stored on the row, as the browser's JSON round-trips it."""
+    crops = [
+        {"page": 1, "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], "rotation": 90}
+    ]
+    resp = client.post(
+        "/api/papers/upload",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 data", "application/pdf")},
+        data={"crops": json.dumps(crops)},
+    )
+    assert resp.status_code == 200, resp.text
+    with pg_sessionmaker() as session:
+        row = session.get(TeacherPaper, uuid.UUID(resp.json()["paperId"]))
+        assert row is not None and row.page_crops == crops
+
+
+def test_upload_refuses_bad_crops_before_storing_anything(
+    client: TestClient, storage_backend: FakeStorageBackend
+) -> None:
+    resp = client.post(
+        "/api/papers/upload",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 data", "application/pdf")},
+        data={"crops": "{not json"},
+    )
+    assert resp.status_code == 422
+    assert storage_backend._objects == {}
+
+
 def test_upload_over_size_cap_is_413(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """A scan larger than the module cap is rejected with 413, not written whole."""
     monkeypatch.setattr(teacher, "_MAX_UPLOAD_BYTES", 8)

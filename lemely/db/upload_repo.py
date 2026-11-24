@@ -408,6 +408,14 @@ class StudentUploadRepository:
             if upload is not None:
                 upload.metadata_json = metadata.model_dump(mode="json")
 
+    def set_page_crops(self, upload_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
+        """Save the per-page crops and the page count they imply."""
+        with self._sm.begin() as session:
+            upload = session.get(Upload, upload_id)
+            if upload is not None:
+                upload.page_crops = crops
+                upload.page_count = len(crops) or upload.page_count
+
 
 def _to_run(upload: Upload) -> UploadRun:
     """Detach the reader-facing fields of an :class:`Upload` row."""

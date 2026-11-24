@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING, Literal, cast
 
 import anyio
 import structlog
+from pydantic import TypeAdapter, ValidationError
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.session import get_sessionmaker
 from lemely.runtime.events import Event, EventType, bus
 from lemely.web.deps import get_settings
-from lemely.web.schemas_marking import MarkingProgressDTO, TileQuestionDTO
+from lemely.web.schemas_marking import MarkingProgressDTO, PageCropDTO, TileQuestionDTO
 from lemely.web.sse import SSE_DONE_FRAME
 
 if TYPE_CHECKING:
@@ -29,6 +30,9 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 RunStatus = Literal["pending", "processing", "complete", "failed"]
+
+_CROPS = TypeAdapter(list[PageCropDTO])
+MAX_PAGES = 60
 
 
 def estimate_eta_seconds(
@@ -268,3 +272,16 @@ async def progress_event_stream(
         if is_disconnected is not None and await is_disconnected():
             return
         await sleep(poll_seconds)
+
+
+def parse_page_crops(raw: str | None) -> list[PageCropDTO]:
+    """Parse the ``crops`` multipart field. Empty means "no crops saved"."""
+    if raw is None or raw.strip() == "":
+        return []
+    try:
+        crops = _CROPS.validate_json(raw)
+    except ValidationError as exc:
+        raise ValueError(f"Malformed crops: {exc.errors()[0]['msg']}") from exc
+    if len(crops) > MAX_PAGES:
+        raise ValueError(f"Too many crops: at most {MAX_PAGES} pages")
+    return crops
