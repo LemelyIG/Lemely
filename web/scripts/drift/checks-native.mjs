@@ -979,7 +979,7 @@ const normTitle = (s) => s.trim().toLowerCase().replace(/\s+/g, " ").replace(/^(
  * their real roots land, so none of the three is a fixed path to audit. */
 export const STUDENT_TAB_PATHS = ["/student", "/student/profile"];
 /** The `to` of each teacher bottom tab (TEACHER_BOTTOM_TABS in portals/teacher/index.tsx). */
-export const TEACHER_TAB_PATHS = ["/teacher", "/teacher/grading", "/teacher/review", "/teacher/classes"];
+export const TEACHER_TAB_PATHS = ["/teacher", "/teacher/papers", "/teacher/review", "/teacher/classes"];
 
 /** An app at `path` whose mocks are the home's, then `extra`'s. */
 const headingApp = (base, path, extra) => ({
@@ -1544,7 +1544,7 @@ NATIVE_CHECKS.push(
 /** The routes a phone's tab bar already holds, per portal; More must not repeat them. */
 const TAB_TARGETS = {
   student: ["/student", "/student/classes", "/student/profile", "/student/correct"],
-  teacher: ["/teacher", "/teacher/grading", "/teacher/review", "/teacher/classes"],
+  teacher: ["/teacher", "/teacher/papers", "/teacher/review", "/teacher/classes"],
 };
 
 NATIVE_CHECKS.push(

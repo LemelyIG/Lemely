@@ -23,11 +23,19 @@ import { useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useReviewQueueCount } from "@/lib/hooks/useReviewQueueCount"
 import { STAFF_INBOX_ERROR, TEACHER_INBOX_EMPTY, staffDestinationFor } from "@/lib/staffInbox"
-import { navItems, resolveTrail, classesItemActive, type NavItem } from "./data"
+import {
+  navItems,
+  resolveTrail,
+  classesItemActive,
+  isPapersLanding,
+  isPapersSection,
+  teacherTabActive,
+  teacherTitleLevel,
+  type NavItem,
+} from "./data"
 import { ForwardArrow } from "@/components/ui/inline-arrow"
 import { CREATE_LABEL, CreateSheet, createGlyph } from "./components/CreateSheet"
 import { ScrollFab } from "@/components/ui/fab"
-import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
 import { PortalShell } from "@/components/shell/PortalShell"
 import { ShellIcon } from "@/components/shell/icons"
 import { ShellUserBlock, type ShellSidebarContent } from "@/components/shell/ShellSidebar"
@@ -327,7 +335,12 @@ function useTeacherSidebar(): ShellSidebarContent {
   const profile = useProfile()
   const toShell = (item: NavItem) =>
     toNavShellItem(item, {
-      forceActive: item.to === "/teacher/classes" ? classesItemActive(location.pathname, visibleClassIds) : undefined,
+      forceActive:
+        item.to === "/teacher/classes"
+          ? classesItemActive(location.pathname, visibleClassIds)
+          : item.to === "/teacher/papers"
+            ? isPapersSection(location.pathname)
+            : undefined,
       badge: item.badge === "review-queue" ? reviewBadge : undefined,
       urgent: item.badge === "review-queue",
     })
@@ -393,7 +406,10 @@ function TeacherTopBarActions(create: CreateControl) {
 /** The four route-backed BottomNav tabs, exported so `navigation.test.ts` can
  * assert each `to` resolves to a mounted route without rendering the shell.
  * The shell appends the fifth "More" tab itself; `navShells.test.ts` matches
- * these four labels in tab order ("Overview", "Papers", "Review", "Classes"). */
+ * these four labels in tab order ("Overview", "Papers", "Review", "Classes").
+ * Papers and Classes take their lit state from `isPapersSection` and
+ * `isClassesSection` (see `data.ts`), because a class's papers sit under the
+ * Classes prefix but belong to Papers; Classes therefore sets `end`. */
 export const TEACHER_BOTTOM_TABS: readonly {
   id: string
   label: string
@@ -404,7 +420,7 @@ export const TEACHER_BOTTOM_TABS: readonly {
   { id: "overview", label: "Overview", to: "/teacher", end: true, icon: SquaresFour },
   { id: "papers", label: "Papers", to: "/teacher/papers", icon: FileText },
   { id: "review", label: "Review", to: "/teacher/review", icon: SealQuestion },
-  { id: "classes", label: "Classes", to: "/teacher/classes", icon: ChartBar },
+  { id: "classes", label: "Classes", to: "/teacher/classes", end: true, icon: ChartBar },
 ]
 
 interface CreateControl {
@@ -442,9 +458,9 @@ function TeacherLayout() {
   // width (the D1.5 back affordance for drilled-into screens).
   const pagePath = underlyingPathname({ pathname: location.pathname, state: location.state, overlayBase: TEACHER_SETTINGS_BASE })
   const trail = resolveTrail(pagePath)
-  const level = titleLevelFor(
-    trail,
-    isTabRoot(pagePath, TEACHER_BOTTOM_TABS.map((tab) => tab.to)),
+  const level = teacherTitleLevel(
+    pagePath,
+    TEACHER_BOTTOM_TABS.map((tab) => tab.to),
   )
   const rootLevel = level === "root"
   return (
@@ -494,6 +510,10 @@ function TeacherLayout() {
           label: tab.label,
           icon: <tab.icon size={22} aria-hidden="true" />,
           activeIcon: <tab.icon size={22} weight="fill" aria-hidden="true" />,
+          active: teacherTabActive(tab.id, location.pathname),
+          // A Papers tap on the one-class landing is already at the tab's root, so it scrolls rather than
+          // navigating; on the console or an exam it pops back to Papers.
+          isRoot: tab.id === "papers" ? isPapersLanding : undefined,
           badge: tab.id === "review" && reviewQueueCount && reviewQueueCount > 0 ? reviewQueueCount : undefined,
         }),
       )}

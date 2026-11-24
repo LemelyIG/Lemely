@@ -1,4 +1,4 @@
-import { matchRoutes } from "react-router-dom"
+import { matchPath, matchRoutes } from "react-router-dom"
 import { describe, expect, it } from "vitest"
 
 import { titleLevelFor } from "@/components/shell/largeTitle"
@@ -9,7 +9,17 @@ import { MarkPapersConsole } from "@/portals/teacher/papers/MarkPapersConsole"
 import { PapersHome } from "@/portals/teacher/papers/PapersHome"
 import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
 import { Grading } from "@/portals/teacher/screens/Grading"
-import { navItems, resolveTrail, classesItemActive } from "@/portals/teacher/data"
+import {
+  navItems,
+  resolveTrail,
+  classesItemActive,
+  isClassesSection,
+  isPapersLanding,
+  isPapersRoot,
+  isPapersSection,
+  teacherTabActive,
+  teacherTitleLevel,
+} from "@/portals/teacher/data"
 import { studentRoute, STUDENT_BOTTOM_TABS } from "@/portals/student"
 import { teacherRoute, TEACHER_BOTTOM_TABS } from "@/portals/teacher"
 import { platformAdminRoute, schoolAdminRoute } from "@/portals/admin"
@@ -402,6 +412,82 @@ describe("classesItemActive — the Classes row's fallback highlight", () => {
   })
 })
 
+/*
+ * Owner decision 2026-11-24: a teacher with one class is sent straight from /teacher/papers to that class's
+ * papers, and the marking console lives at /teacher/grading. Both are the Papers tab's own pages, so Papers lights
+ * there and they read as a tab root (large title, no back arrow). `/teacher/classes/:id/papers` sits under the
+ * Classes prefix, so Classes has to be held off it. The exam below the listing is a drill-in: lit, but not a root.
+ */
+describe("Papers tab lighting and root level", () => {
+  /** What the tab bar lights: the router's own match (as NavShellLink computes it) ORed with the forced state. */
+  const litTabs = (pathname: string) =>
+    TEACHER_BOTTOM_TABS.filter(
+      (tab) =>
+        !!matchPath({ path: tab.to, end: tab.end ?? false }, pathname) || !!teacherTabActive(tab.id, pathname),
+    ).map((tab) => tab.id)
+
+  it.each([
+    ["/teacher", ["overview"]],
+    ["/teacher/papers", ["papers"]],
+    ["/teacher/classes/c1/papers", ["papers"]],
+    ["/teacher/classes/c1/papers/0625-11-mj-2024", ["papers"]],
+    ["/teacher/grading", ["papers"]],
+    ["/teacher/review", ["review"]],
+    ["/teacher/classes", ["classes"]],
+    ["/teacher/classes/c1", ["classes"]],
+    ["/teacher/classes/c1/analytics", ["classes"]],
+    ["/teacher/students/s9", []],
+  ])("lights exactly %j on %s", (pathname, lit) => {
+    expect(litTabs(pathname)).toEqual(lit)
+  })
+
+  it("keeps Classes off every Papers page", () => {
+    for (const path of ["/teacher/classes/c1/papers", "/teacher/classes/c1/papers/k1", "/teacher/grading"]) {
+      expect(litTabs(path), path).not.toContain("classes")
+      expect(isClassesSection(path), path).toBe(false)
+    }
+  })
+
+  it("knows the Papers section, with or without a trailing slash", () => {
+    for (const path of [
+      "/teacher/papers",
+      "/teacher/grading",
+      "/teacher/grading/",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/",
+      "/teacher/classes/c1/papers/k1",
+    ]) {
+      expect(isPapersSection(path), path).toBe(true)
+    }
+    for (const path of ["/teacher", "/teacher/classes", "/teacher/classes/c1", "/teacher/classes/c1/analytics", "/teacher/review"]) {
+      expect(isPapersSection(path), path).toBe(false)
+    }
+  })
+
+  const level = (pagePath: string) =>
+    teacherTitleLevel(pagePath, TEACHER_BOTTOM_TABS.map((tab) => tab.to))
+
+  it("is a root on the one-class landing and the console, a detail on an exam", () => {
+    expect(level("/teacher/classes/c1/papers")).toBe("root")
+    expect(level("/teacher/classes/c1/papers/")).toBe("root")
+    expect(level("/teacher/grading")).toBe("root")
+    expect(level("/teacher/papers")).toBe("root")
+    expect(level("/teacher/classes/c1/papers/k1")).toBe("detail")
+    expect(level("/teacher/classes/c1")).toBe("detail")
+    expect(level("/teacher/classes/c1/analytics")).toBe("detail")
+  })
+
+  it("names the roots, and only the landing is where a Papers tap counts as already home", () => {
+    expect(isPapersRoot("/teacher/classes/c1/papers")).toBe(true)
+    expect(isPapersRoot("/teacher/grading")).toBe(true)
+    expect(isPapersRoot("/teacher/classes/c1/papers/k1")).toBe(false)
+    // A tap on the lit Papers tab from the console must leave it, not scroll it, so the console is no tap root.
+    expect(isPapersLanding("/teacher/classes/c1/papers")).toBe(true)
+    expect(isPapersLanding("/teacher/grading")).toBe(false)
+    expect(isPapersLanding("/teacher/classes/c1/papers/k1")).toBe(false)
+  })
+})
+
 describe("resolveTrail — D1.5's back affordance", () => {
   it("renders no trail on the portal root (one crumb, and the heading says it)", () => {
     expect(resolveTrail("/teacher")).toHaveLength(1)
@@ -421,6 +507,9 @@ describe("resolveTrail — D1.5's back affordance", () => {
     ["/teacher/classes/c1/analytics", ["Overview", "Classes", "This class", "Analytics"]],
     ["/teacher/classes/c1/papers", ["Overview", "Classes", "This class", "Papers"]],
     ["/teacher/classes/c1/papers/k1", ["Overview", "Classes", "This class", "Papers", "This exam"]],
+    // The marking console is not a nav item, so it must not fall through to the bare root: its header and
+    // breadcrumb name the Papers section it is reached from.
+    ["/teacher/grading", ["Overview", "Papers", "Mark papers"]],
     ["/teacher/students/s9", ["Overview", "This student"]],
     ["/teacher/quizzes/q1", ["Overview", "AI quizzes", "This quiz"]],
     [
@@ -466,6 +555,7 @@ describe("resolveTrail — D1.5's back affordance", () => {
   it("gives every crumb but the last a destination that the router mounts", () => {
     const paths = [
       "/teacher/papers",
+      "/teacher/grading",
       "/teacher/review",
       "/teacher/review/abc-123",
       "/teacher/classes/c1",

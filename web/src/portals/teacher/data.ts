@@ -20,6 +20,8 @@
  * file now would break both. See the phase report.
  */
 
+import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
+
 /* ── Sidebar ─────────────────────────────────────────────────────────────── */
 
 export interface NavItem {
@@ -59,7 +61,7 @@ export interface NavItem {
  * teacher could not go and check whether the queue was empty; they could only
  * be told it was not.
  *
- * It sits directly after Grading because that is the order the work happens
+ * It sits directly after Papers because that is the order the work happens
  * in: mark the papers, then look at what marking flagged.
  */
 export const navItems: NavItem[] = [
@@ -138,6 +140,12 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
   // trail and the sidebar can never disagree about what a section is called.
   const flat = find(path)
   if (flat) return [root, { label: flat }]
+
+  // The marking console is not a nav item (Papers is), so it is not a flat section above. It is reached from
+  // the Papers screens, and a teacher leaving it is going back to them.
+  if (path === "/teacher/grading") {
+    return [root, { label: "Papers", to: "/teacher/papers" }, { label: "Mark papers" }]
+  }
 
   const reviewItem = path.match(/^\/teacher\/review\/[^/]+$/)
   if (reviewItem) {
@@ -271,6 +279,70 @@ export function classesItemActive(pathname: string, visibleClassIds: string[]): 
   const match = path.match(/^\/teacher\/classes\/([^/]+)(?:\/analytics)?$/)
   if (!match) return false
   return !visibleClassIds.includes(match[1])
+}
+
+/*
+ * The Papers tab and row. `/teacher/papers` is where the nav item points, but a teacher with one class is sent
+ * straight on to that class's papers (the one-class shortcut in `PapersHome`), and the marking console lives at
+ * `/teacher/grading`. Those pages are the Papers section too, so Papers lights there; and because
+ * `/teacher/classes/:id/papers` sits under the Classes prefix, Classes has to be held off it.
+ */
+
+const trimmed = (pathname: string) => pathname.replace(/\/+$/, "") || pathname
+
+/** The landing a Papers tap ends on for a teacher with one class: that class's papers listing. */
+export function isPapersLanding(pathname: string): boolean {
+  return /^\/teacher\/classes\/[^/]+\/papers$/.test(trimmed(pathname))
+}
+
+/**
+ * Pages that belong to the Papers tab: its own screens, a class's papers (the listing and the exams under it),
+ * and the marking console. Lights the Papers tab and row.
+ */
+export function isPapersSection(pathname: string): boolean {
+  const path = trimmed(pathname)
+  return (
+    path === "/teacher/grading" ||
+    /^\/teacher\/papers(\/|$)/.test(path) ||
+    /^\/teacher\/classes\/[^/]+\/papers(\/|$)/.test(path)
+  )
+}
+
+/**
+ * The Papers pages that are a tab's first stop, with the large title and no back arrow: the class papers listing
+ * (where the one-class shortcut lands) and the marking console. An exam below the listing is a drill-in and
+ * keeps its back arrow, so it is lit but not a root. `/teacher/papers` itself is a tab path already.
+ */
+export function isPapersRoot(pathname: string): boolean {
+  return isPapersLanding(pathname) || trimmed(pathname) === "/teacher/grading"
+}
+
+/**
+ * Whether the Classes tab reads as active: the listing and a class's own pages, but not that class's papers,
+ * which belong to Papers. The tab sets `end` and takes its prefix match from here, since the router's own
+ * prefix match cannot leave `/teacher/classes/:id/papers` out.
+ */
+export function isClassesSection(pathname: string): boolean {
+  const path = trimmed(pathname)
+  return (path === "/teacher/classes" || path.startsWith("/teacher/classes/")) && !isPapersSection(path)
+}
+
+/**
+ * What a bottom tab adds to the router's own match: Papers also lights for a class's papers and the marking
+ * console, and Classes is held off a class's papers. `undefined` leaves a tab to the router alone.
+ */
+export function teacherTabActive(tabId: string, pathname: string): boolean | undefined {
+  if (tabId === "papers") return isPapersSection(pathname)
+  if (tabId === "classes") return isClassesSection(pathname)
+  return undefined
+}
+
+/**
+ * The top bar's title level for a page: a tab root (large title, no back arrow) or a drill-in. A bottom tab's own
+ * path is a root, and so are the Papers pages that stand in as that tab's first stop.
+ */
+export function teacherTitleLevel(pagePath: string, tabPaths: readonly string[]): "root" | "detail" {
+  return titleLevelFor(resolveTrail(pagePath), isTabRoot(pagePath, tabPaths, isPapersRoot))
 }
 
 /* ── Shared stat card ────────────────────────────────────────────────────── */

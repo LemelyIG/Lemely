@@ -98,4 +98,15 @@ describe("student and teacher shells mount BottomNav with the five labels in ord
     expect(source).toMatch(/<PortalShell\b/)
     expect(source).toMatch(/"Overview"[\s\S]*"Papers"[\s\S]*"Review"[\s\S]*"Classes"/)
   })
+
+  it("teacher/index.tsx feeds the Papers section into the tabs, the title level and the sidebar row", () => {
+    const source = stripComments(read("portals/teacher/index.tsx"))
+    // Each tab takes its forced lit state from teacherTabActive, and the layout takes its level from teacherTitleLevel.
+    expect(source).toMatch(/active:\s*teacherTabActive\(tab\.id,\s*location\.pathname\)/)
+    expect(source).toMatch(/const level = teacherTitleLevel\(\s*pagePath,\s*TEACHER_BOTTOM_TABS\.map\(\(tab\) => tab\.to\)/)
+    // A Papers tap on the landing scrolls; from the console or an exam it pops back.
+    expect(source).toMatch(/isRoot:\s*tab\.id === "papers" \? isPapersLanding : undefined/)
+    // The sidebar's Papers row lights for the same pages.
+    expect(source).toMatch(/item\.to === "\/teacher\/papers"\s*\?\s*isPapersSection\(location\.pathname\)/)
+  })
 })
