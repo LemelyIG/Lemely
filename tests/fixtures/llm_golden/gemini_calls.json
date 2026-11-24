@@ -45,6 +45,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 7000,
     "params_fingerprint": "de5c8c1243b2",
+    "script_key": null,
     "task": "binding_second_read",
     "thoughts_tokens": 0,
     "usd_cost": 0.04425
@@ -173,6 +174,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 72,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 12,
     "usd_cost": 0.000333
@@ -283,6 +285,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 370,
     "params_fingerprint": "58cfae39a199",
+    "script_key": null,
     "task": "correction_borderline",
     "thoughts_tokens": 300,
     "usd_cost": 0.000755
@@ -399,6 +402,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 20,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 3.3e-05
@@ -538,6 +542,7 @@
     "output_tokens": 0,
     "params_fingerprint": "ada25c4ba840",
     "prefix_cache": "cachedContents/golden-prefix",
+    "script_key": null,
     "storage_usd": 0.000167,
     "storage_usd_2027": 0.000333,
     "task": "correction",
@@ -555,6 +560,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 40,
     "params_fingerprint": "aecc57dcd215",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 0.000375
@@ -689,6 +695,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 20,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 3.3e-05
@@ -731,6 +738,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 20,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 3.3e-05
@@ -875,6 +883,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 40,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 0.000135
@@ -1012,6 +1021,7 @@
     "model": "gemini-3.1-flash-lite",
     "output_tokens": 20,
     "params_fingerprint": "d0aed2b4ef80",
+    "script_key": null,
     "task": "correction",
     "thoughts_tokens": 0,
     "usd_cost": 0.000255
@@ -1147,6 +1157,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 570,
     "params_fingerprint": "1e07dffe95d0",
+    "script_key": null,
     "task": "escalation",
     "thoughts_tokens": 500,
     "usd_cost": 0.002737
@@ -1265,6 +1276,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 32768,
     "params_fingerprint": "b3bccca49fe6",
+    "script_key": null,
     "task": "extraction",
     "thoughts_tokens": 0,
     "usd_cost": 0.14088
@@ -1298,6 +1310,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 9000,
     "params_fingerprint": "b3bccca49fe6",
+    "script_key": null,
     "task": "extraction",
     "thoughts_tokens": 0,
     "usd_cost": 0.05175
@@ -1476,6 +1489,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 9000,
     "params_fingerprint": "0536a19d3502",
+    "script_key": null,
     "task": "extraction",
     "thoughts_tokens": 0,
     "usd_cost": 0.05175
@@ -1619,6 +1633,7 @@
     "model": "gemini-3.8-flash",
     "output_tokens": 9000,
     "params_fingerprint": "0536a19d3502",
+    "script_key": null,
     "task": "extraction",
     "thoughts_tokens": 0,
     "usd_cost": 0.05175
@@ -1747,6 +1762,7 @@
     "model": "gemini-3.5-flash-lite",
     "output_tokens": 20,
     "params_fingerprint": "60e30d9c7193",
+    "script_key": null,
     "task": "generation",
     "thoughts_tokens": 0,
     "usd_cost": 5.3e-05
@@ -1857,6 +1873,7 @@
     "model": "gemini-2.5-flash",
     "output_tokens": 27000,
     "params_fingerprint": "5a47b98f4c70",
+    "script_key": null,
     "task": "mark_scheme",
     "thoughts_tokens": 7000,
     "usd_cost": 0.0765
@@ -1967,6 +1984,7 @@
     "model": "gemini-2.5-flash",
     "output_tokens": 5,
     "params_fingerprint": "0197e421d5e4",
+    "script_key": null,
     "task": "question_validity",
     "thoughts_tokens": 0,
     "tool": "code_execution",
@@ -2057,6 +2075,7 @@
     "model": "gemini-3.5-flash-lite",
     "output_tokens": 100,
     "params_fingerprint": "60e30d9c7193",
+    "script_key": null,
     "task": "scan_metadata",
     "thoughts_tokens": 0,
     "usd_cost": 0.00175
@@ -2178,6 +2197,7 @@
     "model": "gemini-2.5-flash",
     "output_tokens": 20,
     "params_fingerprint": "616a142c3025",
+    "script_key": null,
     "task": "untagged",
     "thoughts_tokens": 0,
     "usd_cost": 5.3e-05
