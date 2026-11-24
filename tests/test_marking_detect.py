@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.attempts import Upload
+from lemely.db.models.enums import UploadStatus
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.io import gemini
 from lemely.io.gemini import GeminiClient
@@ -325,3 +326,271 @@ def test_a_failed_detection_is_unknown_and_never_leaks_its_error(
     assert resp.json() == {"paper": None, "schemeSource": "unknown"}
     assert "secret" not in resp.text
     assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+CHOSEN = ExamMetadata(
+    subject_code="0580",
+    paper_number=2,
+    paper_variant=3,
+    session_month="Oct/Nov",
+    session_year=2024,
+)
+CHOICE_BODY = {
+    "subjectCode": "0580",
+    "paperNumber": 2,
+    "variant": 3,
+    "sessionMonth": "Oct/Nov",
+    "sessionYear": 2024,
+}
+SECRET = "bucket secret"
+
+
+class _FailingStorage(FakeStorageBackend):
+    """A backend whose reads of keys ending in ``suffix`` fail with a leaky message."""
+
+    def __init__(self, suffix: str) -> None:
+        super().__init__()
+        self.suffix = suffix
+
+    def download(self, bucket: str, object_path: str) -> bytes:
+        if object_path.endswith(self.suffix):
+            raise RuntimeError(SECRET)
+        return super().download(bucket, object_path)
+
+
+def _store_raw_metadata(sm: sessionmaker[Session], pid: uuid.UUID, raw: dict[str, object]) -> None:
+    with sm.begin() as session:
+        session.get(Upload, pid).metadata_json = raw  # type: ignore[union-attr]
+
+
+def _crop(page: int) -> dict[str, object]:
+    return {"page": page, "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]}
+
+
+def _never_called(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    calls: list[object] = []
+
+    class Extractor:
+        def __init__(self, client: object) -> None: ...
+        def __call__(self, path: object) -> ExamMetadata:
+            calls.append(path)
+            return META
+
+    monkeypatch.setattr(marking, "ScanMetadataExtractor", Extractor)
+    monkeypatch.setattr(marking, "llm_key_configured", lambda *a, **k: True)
+    return calls
+
+
+def test_choose_paper_foreign_upload_404(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    pid = seed_upload(sm, seed_user(sm))
+    resp = _client(sm, seed_user(sm), settings, storage, found=False).put(
+        f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY
+    )
+    assert resp.status_code == 404
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_a_late_detection_never_overwrites_the_students_choice(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+
+    class SlowExtractor:
+        def __init__(self, client: object) -> None: ...
+        def __call__(self, path: object) -> ExamMetadata:
+            # The student answers "No, change it" while the model is still reading.
+            StudentUploadRepository(sm).set_metadata(pid, CHOSEN)
+            return META
+
+    monkeypatch.setattr(marking, "ScanMetadataExtractor", SlowExtractor)
+    monkeypatch.setattr(marking, "llm_key_configured", lambda *a, **k: True)
+    body = (
+        _client(sm, student, settings, storage, found=True)
+        .post(f"/api/student/uploads/{pid}/detect")
+        .json()
+    )
+    assert body["paper"]["code"] == "0580/23"
+    assert StudentUploadRepository(sm).get_metadata(pid) == CHOSEN
+
+
+def test_detect_is_refused_while_the_paper_is_being_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.processing)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    resp = _client(sm, student, settings, storage, found=True).post(
+        f"/api/student/uploads/{pid}/detect"
+    )
+    assert resp.status_code == 409
+    assert calls == []
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_choose_paper_is_refused_while_the_paper_is_being_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.processing)
+    resp = _client(sm, student, settings, storage, found=False).put(
+        f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY
+    )
+    assert resp.status_code == 409
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_invalid_stored_metadata_reads_as_none(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    detail = StudentUploadRepository(sm).get_detail(user_id=str(student), upload_id=str(pid))
+    assert detail is not None and detail.metadata is None
+
+
+def test_detect_with_invalid_stored_metadata_is_unknown_not_a_500(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    resp = _client(sm, student, settings, storage, found=False).post(
+        f"/api/student/uploads/{pid}/detect"
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"paper": None, "schemeSource": "unknown"}
+
+
+def test_detect_replaces_invalid_stored_metadata(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    calls = _never_called(monkeypatch)
+    body = (
+        _client(sm, student, settings, storage, found=True)
+        .post(f"/api/student/uploads/{pid}/detect")
+        .json()
+    )
+    assert body["paper"]["code"] == "0580/42"
+    assert len(calls) == 1
+    assert StudentUploadRepository(sm).get_metadata(pid) == META
+
+
+def test_choose_paper_replaces_invalid_stored_metadata(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_raw_metadata(sm, pid, {"subject_code": "not a code"})
+    resp = _client(sm, student, settings, storage, found=False).put(
+        f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY
+    )
+    assert resp.status_code == 200
+    assert StudentUploadRepository(sm).get_metadata(pid) == CHOSEN
+
+
+def test_a_scan_download_failure_is_unknown_and_never_leaks_its_error(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, settings = pg_sessionmaker, _settings(tmp_path, key=True)
+    storage = _FailingStorage("scan.pdf")
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    calls = _never_called(monkeypatch)
+    resp = _client(sm, student, settings, storage, found=True).post(
+        f"/api/student/uploads/{pid}/detect"
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"paper": None, "schemeSource": "unknown"}
+    assert SECRET not in resp.text
+    assert calls == []
+
+
+def test_a_scheme_lookup_failure_is_unknown_and_never_leaks_its_error(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, settings = pg_sessionmaker, _settings(tmp_path, key=False)
+    storage = _FailingStorage("mark_scheme.pdf")
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    resp = _client(sm, student, settings, storage, found=True).put(
+        f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY
+    )
+    assert resp.status_code == 200
+    assert resp.json()["paper"]["code"] == "0580/23"
+    assert resp.json()["schemeSource"] == "unknown"
+    assert SECRET not in resp.text
+
+
+def test_parse_page_crops_refuses_duplicate_pages() -> None:
+    with pytest.raises(ValueError, match="unique"):
+        parse_page_crops(json.dumps([_crop(1), _crop(2), _crop(1)]))
+
+
+def test_parse_page_crops_bounds_the_page_number_by_the_page_cap() -> None:
+    assert [c.page for c in parse_page_crops(json.dumps([_crop(60)]))] == [60]
+    with pytest.raises(ValueError, match="crops"):
+        parse_page_crops(json.dumps([_crop(61)]))
+
+
+def test_parse_page_crops_refuses_more_than_the_page_cap() -> None:
+    # Pages 1..60 plus one repeat: the length cap names the problem, not the repeat.
+    too_many = [_crop(page) for page in range(1, 61)] + [_crop(1)]
+    with pytest.raises(ValueError, match="Too many crops"):
+        parse_page_crops(json.dumps(too_many))
+    assert len(parse_page_crops(json.dumps([_crop(page) for page in range(1, 61)]))) == 60
+
+
+@pytest.mark.parametrize(
+    "crops",
+    [
+        [_crop(1), _crop(1)],
+        [_crop(61)],
+        [_crop(page) for page in range(1, 61)] + [_crop(1)],
+    ],
+    ids=["duplicate-pages", "page-over-cap", "more-than-cap"],
+)
+def test_upload_refuses_crops_that_do_not_describe_a_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    crops: list[dict[str, object]],
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    resp = _client(sm, seed_user(sm), settings, storage, found=False).post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+        data={"crops": json.dumps(crops)},
+    )
+    assert resp.status_code == 422
+    assert storage._objects == {}

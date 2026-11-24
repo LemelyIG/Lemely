@@ -11,6 +11,9 @@ TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
 StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
 SessionMonthLiteral = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
 
+#: The most pages one saved set of crops may describe; a crop's ``page`` is 1..this.
+MAX_PAGES = 60
+
 
 class TileQuestionDTO(BaseModel):
     """One question on the marking board. L12 fills ``blank``; L6 leaves it ``None``."""
@@ -60,7 +63,7 @@ class PaperChoiceDTO(BaseModel):
 class PageCropDTO(BaseModel):
     """A saved crop: four corners as fractions of the photo (TL, TR, BR, BL) plus rotation."""
 
-    page: int = Field(ge=1, le=200)
+    page: int = Field(ge=1, le=MAX_PAGES)
     corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
     rotation: Literal[0, 90, 180, 270] = 0
 

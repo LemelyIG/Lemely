@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import structlog
+from pydantic import ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session, sessionmaker
 
+log = structlog.get_logger(__name__)
 
 #: How long a submitted ``Idempotency-Key`` still dedupes a retry. Enforced
 #: above ``ux_uploads_user_idempotency`` (migration 0036), which has no time
@@ -289,7 +292,11 @@ class StudentUploadRepository:
             )
 
     def get_detail(self, *, user_id: str, upload_id: str) -> UploadDetail | None:
-        """The caller-owned upload's detail, or ``None`` (malformed or foreign: one 404)."""
+        """The caller-owned upload's detail, or ``None`` (malformed or foreign: one 404).
+
+        Stored metadata that no longer validates reads as ``None`` (logged): a bad row
+        must not turn every route that shows the paper into a 500.
+        """
         owner = parse_user_id(user_id)
         try:
             target = uuid.UUID(upload_id)
@@ -306,11 +313,7 @@ class StudentUploadRepository:
                 original_filename=upload.original_filename,
                 content_type=upload.content_type,
                 storage_path=upload.storage_path,
-                metadata=(
-                    ExamMetadata.model_validate(upload.metadata_json)
-                    if upload.metadata_json is not None
-                    else None
-                ),
+                metadata=_valid_metadata(upload.id, upload.metadata_json),
                 updated_at=upload.updated_at,
             )
 
@@ -408,6 +411,20 @@ class StudentUploadRepository:
             if upload is not None:
                 upload.metadata_json = metadata.model_dump(mode="json")
 
+    def set_metadata_if_unset(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> bool:
+        """Store a *detected* exam only while none is set; ``True`` when it was written.
+
+        The row is locked ``FOR UPDATE`` so this cannot interleave with a student's
+        choice: a detection that finishes after "No, change it" must not undo it.
+        Stored metadata that no longer validates counts as unset.
+        """
+        with self._sm.begin() as session:
+            upload = session.get(Upload, upload_id, with_for_update=True)
+            if upload is None or _valid_metadata(upload.id, upload.metadata_json) is not None:
+                return False
+            upload.metadata_json = metadata.model_dump(mode="json")
+            return True
+
     def set_page_crops(self, upload_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
         """Save the per-page crops and the page count they imply."""
         with self._sm.begin() as session:
@@ -415,6 +432,17 @@ class StudentUploadRepository:
             if upload is not None:
                 upload.page_crops = crops
                 upload.page_count = len(crops) or upload.page_count
+
+
+def _valid_metadata(upload_id: uuid.UUID, raw: object) -> ExamMetadata | None:
+    """The stored exam, or ``None`` when none is stored or it no longer validates."""
+    if raw is None:
+        return None
+    try:
+        return ExamMetadata.model_validate(raw)
+    except ValidationError:
+        log.warning("stored_scan_metadata_invalid", upload_id=str(upload_id))
+        return None
 
 
 def _to_run(upload: Upload) -> UploadRun:

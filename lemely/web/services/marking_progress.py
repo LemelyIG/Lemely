@@ -16,7 +16,7 @@ from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.session import get_sessionmaker
 from lemely.runtime.events import Event, EventType, bus
 from lemely.web.deps import get_settings
-from lemely.web.schemas_marking import MarkingProgressDTO, PageCropDTO, TileQuestionDTO
+from lemely.web.schemas_marking import MAX_PAGES, MarkingProgressDTO, PageCropDTO, TileQuestionDTO
 from lemely.web.sse import SSE_DONE_FRAME
 
 if TYPE_CHECKING:
@@ -32,7 +32,6 @@ log = structlog.get_logger(__name__)
 RunStatus = Literal["pending", "processing", "complete", "failed"]
 
 _CROPS = TypeAdapter(list[PageCropDTO])
-MAX_PAGES = 60
 
 
 def estimate_eta_seconds(
@@ -284,4 +283,6 @@ def parse_page_crops(raw: str | None) -> list[PageCropDTO]:
         raise ValueError(f"Malformed crops: {exc.errors()[0]['msg']}") from exc
     if len(crops) > MAX_PAGES:
         raise ValueError(f"Too many crops: at most {MAX_PAGES} pages")
+    if len({crop.page for crop in crops}) != len(crops):
+        raise ValueError("Malformed crops: pages must be unique")
     return crops

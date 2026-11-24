@@ -252,16 +252,55 @@ def _scheme_source(
     settings: Settings,
     corpus: SchemeCorpusRepository,
 ) -> SchemeSource:
-    """Where marking will take its scheme from: the student's own, the corpus, or nowhere."""
+    """Where marking will take its scheme from: the student's own, the corpus, or nowhere.
+
+    A storage failure while looking is "unknown" (logged server-side), not an error: the
+    own scheme wins over the corpus, so with no answer about it there is no honest one.
+    """
     try:
         storage.download(settings.storage.bucket, sibling_scheme_key(storage_path))
     except StorageObjectNotFoundError:
         pass
+    except Exception:
+        log.warning("scheme_lookup_failed", exc_info=True)
+        return "unknown"
     else:
         return "own"
     if metadata is None:
         return "unknown"
     return "official" if corpus.find_for(metadata) is not None else "none"
+
+
+BEING_MARKED_MESSAGE = "This paper is being marked right now. Wait for it to finish."
+
+
+def _refuse_while_marking(status: UploadStatus) -> None:
+    """The paper check is for before marking: a run in flight has already read the exam."""
+    if status is UploadStatus.processing:
+        raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
+
+
+def _detect_exam(
+    upload_id: uuid.UUID,
+    storage_path: str,
+    storage: StorageBackend,
+    settings: Settings,
+    gemini_client: GeminiClient,
+) -> ExamMetadata | None:
+    """Read the exam off the scan. Never raises: any failure is logged and reads as ``None``.
+
+    Reading the scan back from storage is part of detecting, so a storage error is as
+    quiet as a model error. The exception can quote SQL or bucket names: it stays in the log.
+    """
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            scan_path = Path(tmp) / Path(storage_path).name
+            scan_path.write_bytes(storage.download(settings.storage.bucket, storage_path))
+            with script_cost_scope(settings, script_key=f"upload:{upload_id}"):
+                return ScanMetadataExtractor(gemini_client)(scan_path)
+    except Exception:
+        log.warning("paper_detect_failed", paper_id=str(upload_id), exc_info=True)
+        return None
 
 
 @router.post("/student/uploads/{paper_id}/detect", response_model=DetectResultDTO)
@@ -277,26 +316,31 @@ def detect_paper(
 ) -> DetectResultDTO:
     """Read which exam this is, once. ``def`` (threadpool): the model call blocks.
 
-    Logged under the same cost key as the marking run (``upload:{id}``), and stored so
+    Detection runs under the marking run's cost key (``upload:{id}``) and is stored, so
     ``POST /student/correct`` does not detect again: a paper still costs one detection.
-    A failed or unavailable detection is not an error; the screen then asks the student.
+    A failed or unavailable detection (including a scan that cannot be read back) is not
+    an error; the screen then asks the student. 409 while the paper is being marked.
+
+    The detected exam is written only while none is set, so a detection that finishes
+    after the student chose the paper never overwrites the choice (theirs is returned).
+
+    Known gaps, recorded for the final review: a failed detection is not remembered, so
+    a repeat POST pays again; and detection and marking each open their own
+    ``script_cost_scope``, so the per-paper cost warning never sees both. The shared
+    ``script_key`` on the ``gemini_call`` lines lets logs be summed offline.
     """
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
     if detail is None:
         raise _not_found(paper_id)
+    _refuse_while_marking(detail.status)
     metadata = detail.metadata
     if metadata is None and llm_key_configured(settings, "scan_metadata"):
-        with tempfile.TemporaryDirectory() as tmp:
-            scan_path = Path(tmp) / Path(detail.storage_path).name
-            scan_path.write_bytes(storage.download(settings.storage.bucket, detail.storage_path))
-            try:
-                with script_cost_scope(settings, script_key=f"upload:{detail.id}"):
-                    metadata = ScanMetadataExtractor(gemini_client)(scan_path)
-            except Exception:
-                log.warning("paper_detect_failed", paper_id=str(detail.id), exc_info=True)
-                metadata = None
-        if metadata is not None:
-            upload_repo.set_metadata(detail.id, metadata)
+        detected = _detect_exam(detail.id, detail.storage_path, storage, settings, gemini_client)
+        if detected is not None and not upload_repo.set_metadata_if_unset(detail.id, detected):
+            # The student chose the paper while the model was reading: that choice stands.
+            current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+            detected = (current.metadata if current is not None else None) or detected
+        metadata = detected
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue) if metadata else None,
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
@@ -314,10 +358,14 @@ def choose_paper(
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
 ) -> DetectResultDTO:
-    """The student names the paper ("No, change it"); marking uses this, not detection."""
+    """The student names the paper ("No, change it"); marking uses this, not detection.
+
+    Always written, over a detection or an earlier choice. 409 while the paper is being marked.
+    """
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
     if detail is None:
         raise _not_found(paper_id)
+    _refuse_while_marking(detail.status)
     metadata = ExamMetadata(
         subject_code=choice.subjectCode,
         paper_number=choice.paperNumber,
