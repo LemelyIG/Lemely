@@ -30,11 +30,17 @@ async function signInAsTeacher(page: Page) {
 const classPapersPath = (classId: string) => `/teacher/classes/${classId}/papers`
 
 /**
- * The Paper 1 tile among a class's exam tiles. Playwright joins a tile's child text with no separator, so the
- * tile reads "Paper 10625/11 · May/Jun 2024 ..." and a `/Paper 1\b/` text filter never matches. The title is its
- * own element, so match that whole text.
+ * The exam title as the server writes it (`_title` in class_exams.py): the subject's name, then "Paper N". The
+ * seeded class sits 0625, whose profile name is "Physics". Both the tile and the exam page's h1 carry it.
  */
-const paperOneTile = (page: Page, tiles: Locator) => tiles.filter({ has: page.getByText("Paper 1", { exact: true }) })
+const EXAM_TITLE = "Physics Paper 1"
+
+/**
+ * The Paper 1 tile among a class's exam tiles, found by its link: ExamTile is one anchor to
+ * `/teacher/classes/:classId/papers/:examKey`. Matching the title text would not do, because the title is
+ * "Physics Paper 1" and a text match on "Paper 1" alone never finds it.
+ */
+const paperOneTile = (page: Page) => page.locator(`main a[href$="/papers/${PAPER_ONE}"]`)
 
 /** A student's row on the exam summary. The row's own button starts with the name; its Unshare button starts with "Unshare". */
 const studentRow = (rows: Locator, name: string) =>
@@ -60,14 +66,15 @@ test("teacher opens a class's exams and one exam's summary", async ({ page }) =>
   await expect(tiles).toHaveCount(3, { timeout: 15_000 })
   await expect(page.getByText("3 students · 3 exams marked", { exact: true })).toBeVisible()
 
-  const paperOne = paperOneTile(page, tiles)
+  const paperOne = paperOneTile(page)
   await expect(paperOne).toHaveCount(1)
+  await expect(paperOne).toContainText(EXAM_TITLE)
   await expect(paperOne).toContainText("0625/11 · May/Jun 2024")
   await expect(paperOne).toContainText("average · 3 papers")
   await paperOne.click()
 
   await expect(page).toHaveURL(new RegExp(`${escapeRegExp(classPapersPath(seed.class.classId))}/${PAPER_ONE}$`))
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Paper 1")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(EXAM_TITLE)
   await expect(page.getByText("0625/11 · May/Jun 2024 · 3 papers")).toBeVisible()
   await expect(page.locator("main").getByRole("link", { name: seed.class.name, exact: true })).toHaveAttribute(
     "href",
@@ -99,7 +106,7 @@ test("teacher downloads one exam's marks as a CSV", async ({ page }) => {
   await signInAsTeacher(page)
 
   await page.goto(`${classPapersPath(seed.class.classId)}/${PAPER_ONE}`)
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Paper 1", { timeout: 15_000 })
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(EXAM_TITLE, { timeout: 15_000 })
 
   const download = await saveMarks(page)
   const csv = await readFile(await download.path(), "utf8")
@@ -176,13 +183,13 @@ test.describe("on a phone", () => {
     await signInAsTeacher(page)
 
     await page.goto(classPapersPath(seed.class.classId))
-    const paperOne = paperOneTile(page, page.locator("main a"))
+    const paperOne = paperOneTile(page)
     await expect(paperOne).toBeVisible({ timeout: 15_000 })
     await paperOne.click()
 
     const examPath = new RegExp(`${escapeRegExp(classPapersPath(seed.class.classId))}/${PAPER_ONE}$`)
     await expect(page).toHaveURL(examPath)
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Paper 1")
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(EXAM_TITLE)
     // The Summary and Heatmap switch is for md and up, and the phone's download is the icon button.
     // The switch is in the page and hidden by CSS: the count keeps this from passing when it is gone altogether.
     const heatmapSwitch = page.getByRole("radio", { name: "Heatmap" })
@@ -197,7 +204,7 @@ test.describe("on a phone", () => {
 
     await page.getByRole("button", { name: "Back", exact: true }).click()
     await expect(page).toHaveURL(examPath)
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Paper 1")
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(EXAM_TITLE)
 
     expect(errors).toEqual([])
   })
