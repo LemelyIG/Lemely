@@ -96,6 +96,6 @@ describe("student and teacher shells mount BottomNav with the five labels in ord
   it("teacher/index.tsx passes its four tabs to PortalShell in order", () => {
     const source = stripComments(read("portals/teacher/index.tsx"))
     expect(source).toMatch(/<PortalShell\b/)
-    expect(source).toMatch(/"Overview"[\s\S]*"Grading"[\s\S]*"Review"[\s\S]*"Classes"/)
+    expect(source).toMatch(/"Overview"[\s\S]*"Papers"[\s\S]*"Review"[\s\S]*"Classes"/)
   })
 })

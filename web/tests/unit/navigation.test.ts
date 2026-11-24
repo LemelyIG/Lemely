@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest"
 import { titleLevelFor } from "@/components/shell/largeTitle"
 import { navGroups, crumbs, resolveCrumb, resolveCrumbTrail } from "@/portals/student/data"
 import { ExamScreen } from "@/portals/teacher/papers/ExamScreen"
+import { ClassExams } from "@/portals/teacher/papers/ClassExams"
+import { MarkPapersConsole } from "@/portals/teacher/papers/MarkPapersConsole"
+import { PapersHome } from "@/portals/teacher/papers/PapersHome"
 import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
+import { Grading } from "@/portals/teacher/screens/Grading"
 import { navItems, resolveTrail, classesItemActive } from "@/portals/teacher/data"
 import { studentRoute, STUDENT_BOTTOM_TABS } from "@/portals/student"
 import { teacherRoute, TEACHER_BOTTOM_TABS } from "@/portals/teacher"
@@ -278,9 +282,9 @@ describe("teacher nav — D1.2", () => {
     expect(navItems.map((item) => item.to)).toContain("/teacher/review")
   })
 
-  it("places Review directly after Grading, the order the work happens in", () => {
+  it("places Review directly after Papers, the order the work happens in", () => {
     const paths = navItems.map((item) => item.to)
-    expect(paths.indexOf("/teacher/review")).toBe(paths.indexOf("/teacher/grading") + 1)
+    expect(paths.indexOf("/teacher/review")).toBe(paths.indexOf("/teacher/papers") + 1)
   })
 
   it("points every nav entry at a route the router mounts", () => {
@@ -385,7 +389,7 @@ describe("classesItemActive — the Classes row's fallback highlight", () => {
   })
 
   it("is not active for an unrelated teacher route", () => {
-    expect(classesItemActive("/teacher/grading", visibleIds)).toBe(false)
+    expect(classesItemActive("/teacher/papers", visibleIds)).toBe(false)
     expect(classesItemActive("/teacher", visibleIds)).toBe(false)
   })
 
@@ -461,7 +465,7 @@ describe("resolveTrail — D1.5's back affordance", () => {
    */
   it("gives every crumb but the last a destination that the router mounts", () => {
     const paths = [
-      "/teacher/grading",
+      "/teacher/papers",
       "/teacher/review",
       "/teacher/review/abc-123",
       "/teacher/classes/c1",
@@ -543,10 +547,32 @@ describe("teacher route table: class papers", () => {
     expect(chain).toEqual(["teacher", "classes/:classId/papers/:examKey"])
   })
 
-  it("mounts the papers list for a class, inside the class layout", async () => {
+  it("mounts the class's exam tiles, inside the class layout", async () => {
     const { chain, screen } = await mounted("/teacher/classes/c1/papers")
-    expect(screen).toBe(ClassPapers)
+    expect(screen).toBe(ClassExams)
+    expect(screen).not.toBe(ClassPapers)
     expect(chain).toEqual(["teacher", "classes/:classId", "papers"])
+  })
+
+  it("mounts the papers home, with the class tiles, at /teacher/papers", async () => {
+    const { chain, screen } = await mounted("/teacher/papers")
+    expect(screen).toBe(PapersHome)
+    expect(chain).toEqual(["teacher", "papers"])
+  })
+
+  it("keeps the marking console at /teacher/grading, as MarkPapersConsole", async () => {
+    const { chain, screen } = await mounted("/teacher/grading")
+    expect(screen).toBe(MarkPapersConsole)
+    expect(screen).not.toBe(Grading)
+    expect(chain).toEqual(["teacher", "grading"])
+  })
+
+  it("titles the three papers routes", () => {
+    const title = (pathname: string) =>
+      (matchRoutes([teacherRoute], pathname)!.at(-1)!.route.handle as { title: string }).title
+    expect(title("/teacher/papers")).toBe("Papers")
+    expect(title("/teacher/grading")).toBe("Mark papers")
+    expect(title("/teacher/classes/c1/papers")).toBe("Class papers")
   })
 })
 

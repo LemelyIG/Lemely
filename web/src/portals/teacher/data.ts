@@ -64,7 +64,7 @@ export interface NavItem {
  */
 export const navItems: NavItem[] = [
   { to: "/teacher", label: "Overview", icon: "overview", end: true },
-  { to: "/teacher/grading", label: "Grading", icon: "grading" },
+  { to: "/teacher/papers", label: "Papers", icon: "grading" },
   { to: "/teacher/review", label: "Review", icon: "review", badge: "review-queue" },
   // `end: true`: without it this row also matched `/teacher/classes/:id`, so
   // opening a class from "Your classes" below highlighted both rows at once.

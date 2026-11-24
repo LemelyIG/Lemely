@@ -55,7 +55,10 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // they no longer ride along in the bundle every route pays for. Named
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
-const Grading = lazy(() => import("./screens/Grading").then((m) => ({ default: m.Grading })))
+const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
+const MarkPapersConsole = lazy(() =>
+  import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
+)
 const RecentlyDeleted = lazy(() =>
   import("./screens/RecentlyDeleted").then((m) => ({ default: m.RecentlyDeleted })),
 )
@@ -69,9 +72,7 @@ const ClassRoster = lazy(() => import("./screens/ClassRoster").then((m) => ({ de
 const ClassAnalytics = lazy(() =>
   import("./screens/ClassAnalytics").then((m) => ({ default: m.ClassAnalytics })),
 )
-const ClassPapers = lazy(() =>
-  import("./screens/ClassPapers").then((m) => ({ default: m.ClassPapers })),
-)
+const ClassExams = lazy(() => import("./papers/ClassExams").then((m) => ({ default: m.ClassExams })))
 const ExamScreen = lazy(() => import("./papers/ExamScreen").then((m) => ({ default: m.ExamScreen })))
 // D7.10 / Task 21 — the create-first-class step the teacher setup screen
 // (`home/TeacherSetup`) links to. Lazy for the same reason as every
@@ -392,7 +393,7 @@ function TeacherTopBarActions(create: CreateControl) {
 /** The four route-backed BottomNav tabs, exported so `navigation.test.ts` can
  * assert each `to` resolves to a mounted route without rendering the shell.
  * The shell appends the fifth "More" tab itself; `navShells.test.ts` matches
- * these four labels in tab order ("Overview", "Grading", "Review", "Classes"). */
+ * these four labels in tab order ("Overview", "Papers", "Review", "Classes"). */
 export const TEACHER_BOTTOM_TABS: readonly {
   id: string
   label: string
@@ -401,7 +402,7 @@ export const TEACHER_BOTTOM_TABS: readonly {
   icon: Icon
 }[] = [
   { id: "overview", label: "Overview", to: "/teacher", end: true, icon: SquaresFour },
-  { id: "grading", label: "Grading", to: "/teacher/grading", icon: FileText },
+  { id: "papers", label: "Papers", to: "/teacher/papers", icon: FileText },
   { id: "review", label: "Review", to: "/teacher/review", icon: SealQuestion },
   { id: "classes", label: "Classes", to: "/teacher/classes", icon: ChartBar },
 ]
@@ -511,9 +512,14 @@ export const teacherRoute: RouteObject = {
       handle: { title: "Teacher dashboard", skeleton: "card-grid" },
     },
     {
+      path: "papers",
+      element: <PapersHome />,
+      handle: { title: "Papers", skeleton: "card-grid" },
+    },
+    {
       path: "grading",
-      element: <Grading />,
-      handle: { title: "Grading console", skeleton: "page-header" },
+      element: <MarkPapersConsole />,
+      handle: { title: "Mark papers", skeleton: "page-header" },
     },
     {
       path: "deleted",
@@ -562,8 +568,8 @@ export const teacherRoute: RouteObject = {
         },
         {
           path: "papers",
-          element: <ClassPapers />,
-          handle: { title: "Class papers", skeleton: "page-header" },
+          element: <ClassExams />,
+          handle: { title: "Class papers", skeleton: "card-grid" },
         },
       ],
     },
