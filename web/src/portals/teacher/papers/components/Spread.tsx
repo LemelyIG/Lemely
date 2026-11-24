@@ -21,7 +21,14 @@ export function Spread({
   return (
     <section
       aria-label="Spread of grades"
-      className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-end", compact ? "gap-4" : "gap-9 pt-11 pb-2")}
+      className={cn(
+        "grid items-end",
+        compact && "grid-cols-[auto_minmax(0,1fr)] gap-4",
+        !compact && !ghost && "grid-cols-[auto_minmax(0,1fr)] gap-9 pt-11 pb-2",
+        // The sparse caption ("average so far · N papers") is ~208px wide: beside the chart it leaves a phone ~100px
+        // for seven columns. Below md the number and caption sit above a full-width chart instead.
+        !compact && ghost && "grid-cols-1 gap-4 pt-4 pb-2 md:grid-cols-[auto_minmax(0,1fr)] md:gap-9 md:pt-11",
+      )}
     >
       <div className="grid gap-2.5">
         <div className={cn("font-display leading-none font-extrabold tracking-[-0.04em] tabular-nums text-primary", compact ? "text-5xl" : "text-numeral-xl")}>

@@ -57,4 +57,9 @@ describe("hero numeral tokens", () => {
     expect(spread).toMatch(/compact \? "text-5xl" : "text-numeral-xl"/)
     expect(spread).not.toMatch(/text-6xl/)
   })
+
+  it("Spread's sparse (ghost) variant stacks the chart under the caption below md", () => {
+    expect(spread).toMatch(/!compact && ghost && "grid-cols-1[^"]*md:grid-cols-\[auto_minmax\(0,1fr\)\]/)
+    expect(spread).not.toMatch(/!compact && !ghost && "grid-cols-1/)
+  })
 })
