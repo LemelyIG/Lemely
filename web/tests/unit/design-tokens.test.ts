@@ -71,7 +71,9 @@ const block = utils.match(/CUSTOM_FONT_SIZE_CLASSES = \[([\s\S]*?)\] as const/)
 const registered = block ? [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : []
 const defined = new Set([
   ...[...css.matchAll(/^\.text-([a-z0-9-]+)\s*\{/gm)].map((m) => m[1]),
-  ...[...css.matchAll(/^\s*--text-([a-z0-9-]+)\s*:/gm)].map((m) => m[1]),
+  // A Tailwind v4 companion such as `--text-numeral-xl--line-height` modifies
+  // the size's own class; it is not a class, so the `--` modifier is excluded.
+  ...[...css.matchAll(/^\s*--text-([a-z0-9]+(?:-[a-z0-9]+)*)\s*:/gm)].map((m) => m[1]),
 ])
 
 describe("tailwind-merge classification of our custom type classes", () => {

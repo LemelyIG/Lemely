@@ -23,7 +23,7 @@ export function ExamTile({ model, to }: { model: ExamTileModel; to: string }) {
         <div className="mt-[3px] font-mono text-xs font-semibold text-on-surface-variant">{model.codeLine}</div>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <span className="font-display text-5xl leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
+        <span className="font-display text-numeral-lg leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
           {model.big}
           <span className="text-xl text-on-surface-variant">{model.bigUnit}</span>
         </span>

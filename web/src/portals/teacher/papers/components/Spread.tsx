@@ -24,7 +24,7 @@ export function Spread({
       className={cn("grid grid-cols-[auto_minmax(0,1fr)] items-end", compact ? "gap-4" : "gap-9 pt-11 pb-2")}
     >
       <div className="grid gap-2.5">
-        <div className={cn("font-display leading-none font-extrabold tracking-[-0.04em] tabular-nums text-primary", compact ? "text-5xl" : "text-6xl")}>
+        <div className={cn("font-display leading-none font-extrabold tracking-[-0.04em] tabular-nums text-primary", compact ? "text-5xl" : "text-numeral-xl")}>
           {average ?? "–"}
           <small className="text-2xl text-on-surface-variant">%</small>
         </div>

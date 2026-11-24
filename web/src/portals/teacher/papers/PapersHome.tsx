@@ -49,7 +49,7 @@ export function PapersHome() {
                     {c.subjectName ?? c.subjectCode ?? "No subject"} · {c.studentCount} students
                   </span>
                   <span className="flex flex-wrap items-baseline gap-x-2.5">
-                    <span className="font-display text-5xl leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
+                    <span className="font-display text-numeral-lg leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">
                       {c.average == null ? "–" : Math.round(c.average)}
                       <span className="text-xl text-on-surface-variant">{c.average == null ? "" : "%"}</span>
                     </span>
