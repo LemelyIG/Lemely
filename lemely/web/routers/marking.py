@@ -31,8 +31,14 @@ from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
 from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
-from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
+from lemely.io.storage import (
+    StorageBackend,
+    StorageObjectNotFoundError,
+    StorageObjectTooLargeError,
+)
+from lemely.runtime import sandbox
 from lemely.runtime.config import Settings, llm_key_configured
 from lemely.web.deps import (
     AuthContext,
@@ -59,6 +65,7 @@ from lemely.web.schemas_marking import (
 )
 from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
 from lemely.web.services.marking_progress import (
+    SCAN_NOT_CONVERTIBLE_MESSAGE,
     build_progress_dto,
     get_marking_progress_repo,
     pdf_filename,
@@ -66,6 +73,11 @@ from lemely.web.services.marking_progress import (
     scan_bytes_as_pdf,
 )
 from lemely.web.sse import SSE_HEADERS
+from lemely.web.upload_utils import (
+    MAX_UPLOAD_BYTES,
+    SANDBOX_FAILED_DETAIL,
+    sandbox_failure_to_http,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -393,6 +405,11 @@ def choose_paper(
     )
 
 
+#: The most bytes the PDF download reads from storage, and the most it sends: the
+#: upload cap, so a stored PDF is never refused and a converted image is no larger.
+_PDF_MAX_BYTES = MAX_UPLOAD_BYTES
+
+
 @router.get("/marking/{paper_id}/pdf")
 def marking_pdf(
     paper_id: str,
@@ -404,19 +421,37 @@ def marking_pdf(
 ) -> Response:
     """Download PDF: the scan the server holds, as one PDF, for its owner or visible staff.
 
-    ``def`` (threadpool): the download and the conversion both block. An object that is
-    gone from storage is the same plain 404 as an unknown paper (the storage path stays
-    out of the body); a scan Pillow cannot read is a 415 with one fixed sentence.
+    ``def`` (threadpool): the download blocks. Ownership is settled before storage is
+    touched. The read stops past :data:`_PDF_MAX_BYTES`; a stored PDF goes back byte for
+    byte, and an image is converted in the interactive worker, under the same bound.
+    An object gone from storage is the same plain 404 as an unknown paper (the storage
+    path stays out of the body). An object over the bound, or a scan the conversion
+    refuses (unreadable, a format outside the allowlist, too many frames or pixels, a
+    PDF over the bound) is a 415 with one fixed sentence; its reason goes to the log.
+    A worker failure is ``sandbox_failure_to_http``'s 503 or 422, as for the preview.
     """
     paper = resolve_paper(paper_id, auth, upload_repo, teacher_repo)
     try:
-        data = storage.download(settings.storage.bucket, paper.storage_path)
+        data = storage.download(
+            settings.storage.bucket, paper.storage_path, max_bytes=_PDF_MAX_BYTES
+        )
     except StorageObjectNotFoundError:
         raise _not_found(paper_id) from None
+    except StorageObjectTooLargeError:
+        log.warning("marking_pdf_refused", paper_id=paper_id, reason="stored_bytes")
+        raise HTTPException(status_code=415, detail=SCAN_NOT_CONVERTIBLE_MESSAGE) from None
     try:
-        pdf = scan_bytes_as_pdf(data, paper.content_type)
-    except ValueError as exc:
-        raise HTTPException(status_code=415, detail=str(exc)) from exc
+        pdf = scan_bytes_as_pdf(data, paper.content_type, _PDF_MAX_BYTES)
+    except ScanRejectedError as exc:
+        log.warning("marking_pdf_refused", paper_id=paper_id, reason=exc.reason)
+        raise HTTPException(status_code=415, detail=SCAN_NOT_CONVERTIBLE_MESSAGE) from exc
+    except sandbox.SandboxFailure as exc:
+        raise sandbox_failure_to_http(exc, event="marking_pdf_failed", paper_id=paper_id) from exc
+    except Exception as exc:
+        # The in-process path (sandbox disabled): the converter's own exceptions arrive
+        # unchanged. Their text is for the log; the client gets the fixed message.
+        log.warning("marking_pdf_failed", paper_id=paper_id, error=str(exc))
+        raise HTTPException(status_code=422, detail=SANDBOX_FAILED_DETAIL) from exc
     return Response(
         content=pdf,
         media_type="application/pdf",

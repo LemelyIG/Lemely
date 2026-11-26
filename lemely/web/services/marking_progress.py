@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-import io
 import json
 import queue
+import re
 import threading
 import time
 from typing import TYPE_CHECKING, Literal, cast
 
 import anyio
 import structlog
-from PIL import Image
 from pydantic import TypeAdapter, ValidationError
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.session import get_sessionmaker
+from lemely.io.scan_limits import looks_like_pdf
+from lemely.runtime import sandbox
 from lemely.runtime.events import Event, EventType, bus
 from lemely.web.deps import get_settings
 from lemely.web.schemas_marking import MAX_PAGES, MarkingProgressDTO, PageCropDTO, TileQuestionDTO
@@ -291,30 +292,46 @@ def parse_page_crops(raw: str | None) -> list[PageCropDTO]:
     return crops
 
 
-def scan_bytes_as_pdf(data: bytes, content_type: str | None) -> bytes:
-    """The stored scan as a PDF: a PDF as-is, an image converted page-for-page.
+#: The child-side function that turns an image scan into the downloaded PDF.
+SCAN_PDF_TARGET = "lemely.io.scan_render.image_scan_as_pdf"
 
-    Uploads already passed ``check_scan_geometry``, so Pillow's own decompression-bomb
-    guard is a second line, not the only one. Anything Pillow cannot read, a bomb included,
-    is one ``ValueError`` with a fixed sentence (``UnidentifiedImageError`` is an ``OSError``).
+#: The one sentence a scan the PDF download refuses shows a browser.
+SCAN_NOT_CONVERTIBLE_MESSAGE = "The stored scan is not a readable image or PDF"
+
+#: A subject code a ``Content-Disposition`` filename may carry: four ASCII digits.
+#: The metadata validators accept any Unicode decimal digit, which the Latin-1
+#: header cannot encode.
+_ASCII_SUBJECT_CODE = re.compile(r"[0-9]{4}")
+
+
+def scan_bytes_as_pdf(data: bytes, content_type: str | None, max_bytes: int) -> bytes:
+    """The stored scan as a PDF: a stored PDF byte for byte, an image converted page-for-page.
+
+    A PDF is recognised by its bytes or by the type it was accepted as, and is
+    returned unchanged. An image is converted in
+    :data:`~lemely.runtime.sandbox.INTERACTIVE_WORKER` (memory-limited, killed past
+    ``preview_timeout_seconds``) by :func:`~lemely.io.scan_render.image_scan_as_pdf`,
+    whose PDF is at most ``max_bytes``. Its refusals arrive as
+    :class:`~lemely.io.scan_limits.ScanRejectedError`; a worker failure as
+    :class:`~lemely.runtime.sandbox.SandboxFailure`. The caller maps both.
     """
-    if data.startswith(b"%PDF") or content_type == "application/pdf":
+    if looks_like_pdf(data) or content_type == "application/pdf":
         return data
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            frames = []
-            for index in range(getattr(image, "n_frames", 1)):
-                image.seek(index)
-                frames.append(image.convert("RGB"))
-    except (OSError, EOFError, Image.DecompressionBombError) as exc:
-        raise ValueError("The stored scan is not a readable image or PDF") from exc
-    out = io.BytesIO()
-    frames[0].save(out, format="PDF", save_all=True, append_images=frames[1:], resolution=150)
-    return out.getvalue()
+    return sandbox.INTERACTIVE_WORKER.call(
+        SCAN_PDF_TARGET,
+        data,
+        max_bytes,
+        timeout=sandbox.sandbox_settings().preview_timeout_seconds,
+        result_type=bytes,
+    )
 
 
 def pdf_filename(metadata: ExamMetadata | None) -> str:
-    """``0580-42-scan.pdf`` for paper 4 variant 2 of 0580; ``scan.pdf`` until the paper is known."""
-    if metadata is None:
+    """``0580-42-scan.pdf`` for paper 4 variant 2 of 0580; ``scan.pdf`` until the paper is known.
+
+    Also ``scan.pdf`` for a subject code that is not four ASCII digits: the name
+    goes into a Latin-1 header, and the stored metadata stays as it was accepted.
+    """
+    if metadata is None or not _ASCII_SUBJECT_CODE.fullmatch(metadata.subject_code):
         return "scan.pdf"
     return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"

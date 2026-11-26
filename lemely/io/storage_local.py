@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from lemely.io.storage import StorageObjectNotFoundError
+from lemely.io.storage import StorageObjectNotFoundError, StorageObjectTooLargeError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,13 +46,23 @@ class LocalFileStorageBackend:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
 
-    def download(self, bucket: str, object_path: str) -> bytes:
-        """Return the stored bytes, or raise :class:`StorageObjectNotFoundError`."""
+    def download(self, bucket: str, object_path: str, *, max_bytes: int | None = None) -> bytes:
+        """Return the stored bytes, or raise :class:`StorageObjectNotFoundError`.
+
+        With ``max_bytes``, reads at most ``max_bytes + 1`` bytes and raises
+        :class:`StorageObjectTooLargeError` for a longer file.
+        """
         target = self._path(bucket, object_path)
         try:
-            return target.read_bytes()
+            with target.open("rb") as handle:
+                data = handle.read() if max_bytes is None else handle.read(max_bytes + 1)
         except FileNotFoundError as exc:
             raise StorageObjectNotFoundError(f"No object at {bucket}/{object_path}") from exc
+        if max_bytes is not None and len(data) > max_bytes:
+            raise StorageObjectTooLargeError(
+                f"Object {bucket}/{object_path} exceeds {max_bytes} bytes"
+            )
+        return data
 
     def create_signed_url(
         self,

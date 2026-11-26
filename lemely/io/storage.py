@@ -33,6 +33,14 @@ class StorageObjectNotFoundError(KeyError):
     """
 
 
+class StorageObjectTooLargeError(ValueError):
+    """Raised by :meth:`StorageBackend.download` for an object past the caller's ``max_bytes``.
+
+    The backend stops reading one byte past the cap, so the caller never holds
+    more than ``max_bytes + 1`` bytes of an object it will refuse anyway.
+    """
+
+
 class StorageBackend(Protocol):
     """Upload, download, delete and signed-URL operations against object storage."""
 
@@ -46,8 +54,12 @@ class StorageBackend(Protocol):
         """Write ``data`` to ``object_path`` in ``bucket``."""
         ...
 
-    def download(self, bucket: str, object_path: str) -> bytes:
-        """Return the bytes stored at ``object_path`` in ``bucket``."""
+    def download(self, bucket: str, object_path: str, *, max_bytes: int | None = None) -> bytes:
+        """Return the bytes stored at ``object_path`` in ``bucket``.
+
+        With ``max_bytes``, at most ``max_bytes + 1`` bytes are read, and an
+        object longer than ``max_bytes`` raises :class:`StorageObjectTooLargeError`.
+        """
         ...
 
     def delete(self, bucket: str, object_path: str) -> None:

@@ -24,6 +24,8 @@ from lemely.io._scan_common import _PAGE_COUNT_UNREADABLE_MESSAGE, ScanRejectedE
 from lemely.io.rasterise import RasterisedPage, looks_like_pdf, single_channel_or_rgb
 from lemely.io.reread import REREAD_UPSCALE, crop_and_upscale, padded_crop_rect
 from lemely.io.scan_limits import (
+    MAX_SCAN_PAGES,
+    MAX_SCAN_TOTAL_PX,
     ScanTooLargeError,
     check_pdf_page_content,
     decode_pixel_cap,
@@ -50,6 +52,7 @@ __all__ = [
     "crop_pdf_scan",
     "decode_within_ceiling",
     "fitted_region",
+    "image_scan_as_pdf",
     "pdf_crop_plan",
     "refuse_too_large",
     "render_preview_png",
@@ -231,6 +234,92 @@ def render_preview_png(data: bytes) -> bytes:
         pixmap = page.get_pixmap(matrix=matrix)
         png: bytes = pixmap.tobytes("png")
     return png
+
+
+#: A downloaded image scan's page size: one pixel is 1/150 inch, so an A4 scan
+#: at 150 dpi is an A4 page.
+PDF_PAGE_DPI = 150.0
+
+
+def _upright_frame(data: bytes, index: int, remaining_px: int) -> tuple[PILImage, int]:
+    """Frame ``index`` of an image scan, decoded as extraction decodes an image.
+
+    The steps of ``rasterise._rasterise_single_image``, per frame: the allowlisted
+    opener, the decode cap for the frame's mode and format from its header, a JPEG's
+    reduced decode, the EXIF orientation flag, transparency onto white, then a reduce
+    to :data:`~lemely.io.scan_limits.MAX_PAGE_PX` and RGB. Each frame is opened afresh,
+    so a frame's decode and its in-place transpose never touch another frame.
+
+    Before any pixel is decoded, the frame's pixels after its planned reduce must fit
+    ``remaining_px`` (the scan's budget, ``scan_px``). Returns the page and what it
+    was charged.
+    """
+    from PIL import ImageOps, JpegImagePlugin
+
+    with open_scan_image(data) as opened:
+        opened.seek(index)
+        image_format = opened.format
+        factor = plan_image(opened.width, opened.height, opened.mode, image_format)
+        planned = -(-opened.width // factor) * -(-opened.height // factor)
+        if planned > remaining_px:
+            raise ScanTooLargeError(
+                "This scan's pages together have too many pixels to convert.", reason="scan_px"
+            )
+        if factor > 1 and index == 0 and isinstance(opened, JpegImagePlugin.JpegImageFile):
+            opened.draft(None, (opened.width // factor, opened.height // factor))
+        ImageOps.exif_transpose(opened, in_place=True)
+        page = single_channel_or_rgb(opened, in_place=True)
+        page.load()
+    factor = plan_image(page.width, page.height, page.mode, image_format)
+    if factor > 1:
+        page = page.reduce(factor)
+    return (page.convert("RGB") if page.mode != "RGB" else page), planned
+
+
+def image_scan_as_pdf(data: bytes, max_bytes: int) -> bytes:
+    """An image scan, ``data``, as a PDF of one page per frame: the stored scan's download.
+
+    Runs in the interactive worker (positional arguments). Bounded before decoding:
+    the frame count (:data:`~lemely.io.scan_limits.MAX_SCAN_PAGES`, ``page_cap``), each
+    frame's decode cap (``image_px``) and the frames' pixels together
+    (:data:`~lemely.io.scan_limits.MAX_SCAN_TOTAL_PX`, ``scan_px``). Pages are
+    appended one at a time, so one decoded frame is held at once, and the PDF is
+    refused once it passes ``max_bytes`` (``scan_content``).
+
+    Every refusal is a :class:`~lemely.io.scan_limits.ScanRejectedError`: a format
+    outside the allowlist (``format_not_allowed``), Pillow's own bomb error
+    (``image_px``), and anything Pillow cannot read (``uncheckable``; measured, a
+    truncated TIFF raises ``TypeError``).
+    """
+    from PIL import Image
+
+    out = io.BytesIO()
+    try:
+        with open_scan_image(data) as opened:
+            frame_count = int(getattr(opened, "n_frames", 1))
+        if frame_count > MAX_SCAN_PAGES:
+            raise ScanTooLargeError(
+                f"This scan has more than {MAX_SCAN_PAGES} pages.", reason="page_cap"
+            )
+        remaining_px = MAX_SCAN_TOTAL_PX
+        for index in range(frame_count):
+            page, charged = _upright_frame(data, index, remaining_px)
+            remaining_px -= charged
+            page.save(out, format="PDF", append=index > 0, resolution=PDF_PAGE_DPI)
+            del page
+            if out.seek(0, io.SEEK_END) > max_bytes:
+                raise ScanTooLargeError(
+                    "This scan is too large to download as a PDF.", reason="scan_content"
+                )
+    except Image.DecompressionBombError as exc:
+        raise ScanTooLargeError(
+            "image declares too many pixels to decode", reason="image_px"
+        ) from exc
+    except (OSError, EOFError, SyntaxError, TypeError, ValueError) as exc:
+        raise ScanRejectedError(
+            "The stored scan is not a readable image.", reason="uncheckable"
+        ) from exc
+    return out.getvalue()
 
 
 class PdfCropPlan(NamedTuple):

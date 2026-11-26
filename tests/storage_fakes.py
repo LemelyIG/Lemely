@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from lemely.io.storage import StorageObjectNotFoundError
+from lemely.io.storage import StorageObjectNotFoundError, StorageObjectTooLargeError
 from lemely.runtime.errors import ExternalServiceError
 
 
@@ -44,11 +44,16 @@ class FakeStorageBackend:
             )
         self._objects[(bucket, object_path)] = data
 
-    def download(self, bucket: str, object_path: str) -> bytes:
+    def download(self, bucket: str, object_path: str, *, max_bytes: int | None = None) -> bytes:
         try:
-            return self._objects[(bucket, object_path)]
+            data = self._objects[(bucket, object_path)]
         except KeyError as exc:
             raise StorageObjectNotFoundError(f"No object at {bucket}/{object_path}") from exc
+        if max_bytes is not None and len(data) > max_bytes:
+            raise StorageObjectTooLargeError(
+                f"Object {bucket}/{object_path} exceeds {max_bytes} bytes"
+            )
+        return data
 
     def delete(self, bucket: str, object_path: str) -> None:
         """Idempotent, matching the Protocol: a missing object is not an error.
