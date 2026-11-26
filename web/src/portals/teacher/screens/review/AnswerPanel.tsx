@@ -43,6 +43,8 @@ export interface AnswerPanelProps {
   showShortcuts?: boolean
   /** Hide review resolution when the caller has no review history. */
   hideResolutionStatus?: boolean
+  /** Drop the "Student said" section when the caller has no self-review data to show. Default shows it. */
+  hideSelfReview?: boolean
 }
 
 const ICON_BACK = <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4 6 9l5 5" /></svg>
@@ -53,7 +55,7 @@ const NAV_BTN = `grid size-11 place-items-center rounded-chip bg-primary-contain
 const LABEL = "font-mono text-xs font-semibold uppercase tracking-[0.08em] text-on-surface-variant"
 const FRAME = "m-0 grid gap-1.5 rounded-2xl bg-surface-container-lowest p-3.5 shadow-[inset_0_0_0_1px_var(--color-outline)]"
 
-export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, hideResolutionStatus = false }: AnswerPanelProps) {
+export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, hideResolutionStatus = false, hideSelfReview = false }: AnswerPanelProps) {
   const [mode, setMode] = useState<"crop" | "page">("crop")
   const [dismissNote, setDismissNote] = useState("")
   const uid = useId()
@@ -142,6 +144,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
       )}
       </div>
 
+      {hideSelfReview ? null : (
       <section className="grid gap-0.5 rounded-button bg-surface-container-low px-3.5 py-2.5">
         <span className={LABEL}>Student said</span>
         {view.selfReview.length === 0 ? (
@@ -155,6 +158,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
           ))
         )}
       </section>
+      )}
 
       {view.status === "open" && marking && !view.integrity ? (
         <MarkControls points={view.points} state={marking.state} max={view.maximumMarks} lemely={view.lemelyMarks} disabled={!view.canAdjust} disabledReason={view.cannotAdjustReason} clampNote={view.clampNote} matchedPointIds={view.matchedPointIds} onChange={marking.onChange} />

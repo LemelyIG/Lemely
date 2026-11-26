@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { toAnswerView, type PaperAnswer } from "@/portals/teacher/papers/paperAnswerView"
+import { paperAnswerSubtitle, toAnswerView, type PaperAnswer } from "@/portals/teacher/papers/paperAnswerView"
 
 const base: PaperAnswer = {
   key: "qr1",
@@ -43,5 +44,28 @@ describe("toAnswerView", () => {
   })
   it("labels a blank answer", () => {
     expect(toAnswerView({ ...base, transcription: null, awarded: null }).transcription).toBe("Left blank")
+  })
+})
+
+describe("mark fractions in right-to-left text", () => {
+  it("writes a marked answer as topic, mark over maximum, code", () => {
+    expect(paperAnswerSubtitle("Density and units", 1, 4, "0580/42")).toBe("Density and units · 1/4 · 0580/42")
+    expect(paperAnswerSubtitle(null, 0, 1, "0580/42")).toBe("Question · 0/1 · 0580/42")
+  })
+
+  it("never writes a blank as a fraction, because 3/– reorders to –/3 when the line is right-to-left", () => {
+    expect(paperAnswerSubtitle("Density", null, 4, "0580/42")).toBe("Density · Blank · 4 marks · 0580/42")
+    expect(paperAnswerSubtitle("Density", null, 1, "0580/42")).toBe("Density · Blank · 1 mark · 0580/42")
+    expect(paperAnswerSubtitle("Density", null, 4, "0580/42")).not.toMatch(/\/–|–\//)
+  })
+
+  /* The rows hold a bare number and a <small>/max</small>; a dash for a blank
+     answer makes that run reorder under dir="rtl" unless it is isolated. */
+  it.each([
+    ["StudentPaper.tsx", "q"],
+    ["QuestionAnswers.tsx", "x"],
+  ])("isolates the score fraction in %s", (file, row) => {
+    const source = readFileSync(new URL(`../../src/portals/teacher/papers/${file}`, import.meta.url), "utf8")
+    expect(source).toMatch(new RegExp(`<bdi dir="ltr">\\s*\\{${row}\\.awarded \\?\\? "–"\\}\\s*<small[^>]*>/\\{${row}\\.maximum\\}</small>\\s*</bdi>`))
   })
 })

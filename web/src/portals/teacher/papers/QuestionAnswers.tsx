@@ -12,6 +12,7 @@ import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
 import { focusDecision, openerKey, restoreOpenerFocus } from "./components/answersFocus"
 import { PaperAnswerPanel } from "./PaperAnswerPanel"
+import { paperAnswerSubtitle } from "./paperAnswerView"
 import { useIsPhone } from "./useIsPhone"
 import { RefreshNotice } from "./components/RefreshNotice"
 import { refreshGate } from "./components/refreshGate"
@@ -137,8 +138,10 @@ function AnswersBody({
                         x.awarded === x.maximum ? "text-success-text" : (x.awarded ?? 0) < x.maximum / 2 ? "text-error" : "text-on-surface",
                       )}
                     >
-                      {x.awarded ?? "–"}
-                      <small className="text-sm text-on-surface-variant">/{x.maximum}</small>
+                      <bdi dir="ltr">
+                        {x.awarded ?? "–"}
+                        <small className="text-sm text-on-surface-variant">/{x.maximum}</small>
+                      </bdi>
                     </span>
                   </button>
                 </li>
@@ -148,7 +151,7 @@ function AnswersBody({
         )}
       </div>
       {current ? (
-        <div ref={panelHeading} tabIndex={-1}>
+        <div ref={panelHeading} tabIndex={-1} role="region" aria-label={`${current.displayName}'s answer to question ${data.questionId}`} className="outline-none">
           <PaperAnswerPanel
             phone={isPhone}
             onBack={() => onSelectAnswer("")}
@@ -160,7 +163,7 @@ function AnswersBody({
               key: current.questionResultId,
               reviewItemId: current.reviewItemId,
               title: `${current.displayName} · Q${data.questionId}`,
-              subtitle: `${data.topic ?? "Question"} · ${current.awarded ?? "–"}/${current.maximum} · ${exam.code}`,
+              subtitle: paperAnswerSubtitle(data.topic, current.awarded, current.maximum, exam.code),
               studentHref: `/teacher/students/${current.studentId}`,
               transcription: current.studentAnswer,
               expected: null,

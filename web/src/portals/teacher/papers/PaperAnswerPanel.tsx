@@ -22,11 +22,13 @@ export function PaperAnswerPanel({
   phone?: boolean
 }) {
   /* On a phone the list row that opened this view unmounts, so focus would fall
-     to the page. Land it on the way back instead. */
+     to the page. Land it on the way back instead, once, when the panel opens.
+     Stepping to another answer must leave focus where the teacher put it (on
+     Next or Previous), so the answer is deliberately not a dependency. */
   const backRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (phone) backRef.current?.focus()
-  }, [phone, answer.key])
+  }, [phone])
   const view = toAnswerView(answer)
   const images = useAnswerImages(answer.reviewItemId ?? undefined, view.hasScan)
   const props = {
@@ -35,6 +37,9 @@ export function PaperAnswerPanel({
     nav: { pos, total, onPrev, onNext },
     marking: null,
     hideResolutionStatus: true,
+    /* The papers API carries no self-review, so say nothing about it rather
+       than claim "No self-review yet." */
+    hideSelfReview: true,
   }
   const reviewItemId = answer.reviewItemId
   const queueLink = reviewItemId ? (

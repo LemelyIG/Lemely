@@ -2,7 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import type { PaperAnswer } from "@/portals/teacher/papers/paperAnswerView"
+import { toAnswerView, type PaperAnswer } from "@/portals/teacher/papers/paperAnswerView"
+import { AnswerPanel, type AnswerImages } from "@/portals/teacher/screens/review"
 
 const imageHook = vi.hoisted(() => vi.fn(() => ({ url: null, onDecodeError: () => {} })))
 vi.mock("@/lib/hooks/useTeacherApi", () => ({ useReviewItemImage: imageHook }))
@@ -47,5 +48,34 @@ describe("PaperAnswerPanel", () => {
     expect(html.match(/Back to answers/g)).toHaveLength(1)
     expect(html).not.toContain("Back to the queue")
     expect(html).not.toContain('data-testid="primary-action"')
+  })
+
+  it("says nothing about self-review, which the papers API does not carry", () => {
+    for (const phone of [false, true]) {
+      const html = render(answer, phone)
+      expect(html).not.toContain("Student said")
+      expect(html).not.toContain("No self-review yet.")
+    }
+  })
+})
+
+describe("L5 AnswerPanel hideSelfReview", () => {
+  const images: AnswerImages = { cropUrl: null, onCropError() {}, pageUrl: null, onPageError() {}, pageRequested: false, requestPage() {} }
+  const panel = (view: ReturnType<typeof toAnswerView>, hideSelfReview?: boolean) => renderToStaticMarkup(
+    createElement(MemoryRouter, null, createElement(AnswerPanel, { view, images, marking: null, hideSelfReview })),
+  )
+  const claimed = { ...toAnswerView(answer), selfReview: [{ code: "M1", claim: "Claims earned", evidence: null, judge: "Agreed" }] }
+
+  it("keeps the section by default, so the review queue is unchanged", () => {
+    expect(panel(toAnswerView(answer))).toContain("Student said")
+    expect(panel(toAnswerView(answer))).toContain("No self-review yet.")
+    expect(panel(claimed)).toContain("Claims earned")
+    expect(panel(claimed, false)).toContain("Student said")
+  })
+
+  it("drops the whole section when the caller opts out, even if it holds claims", () => {
+    expect(panel(toAnswerView(answer), true)).not.toContain("Student said")
+    expect(panel(claimed, true)).not.toContain("Student said")
+    expect(panel(claimed, true)).not.toContain("Claims earned")
   })
 })

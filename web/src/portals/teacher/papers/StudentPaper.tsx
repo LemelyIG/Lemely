@@ -11,6 +11,7 @@ import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
 import { GradeChip } from "./components/GradeChip"
 import { PaperAnswerPanel } from "./PaperAnswerPanel"
+import { paperAnswerSubtitle } from "./paperAnswerView"
 
 export function StudentPaper() {
   const { studentId, attemptId } = useParams<{ studentId: string; attemptId: string }>()
@@ -90,7 +91,7 @@ export function StudentPaper() {
                       </span>
                     </span>
                     <span className={cn("font-display text-2xl leading-none font-extrabold", q.marksLost === 0 && "text-success-text")}>
-                      {q.awarded ?? "–"}<small className="text-sm text-on-surface-variant">/{q.maximum}</small>
+                      <bdi dir="ltr">{q.awarded ?? "–"}<small className="text-sm text-on-surface-variant">/{q.maximum}</small></bdi>
                     </span>
                   </button>
                 ))}
@@ -110,7 +111,7 @@ export function StudentPaper() {
                     key: current.questionResultId,
                     reviewItemId: current.reviewItemId,
                     title: `${p.displayName} · Q${current.questionId}`,
-                    subtitle: `${current.topic ?? "Question"} · ${current.awarded ?? "–"}/${current.maximum} · ${p.code}`,
+                    subtitle: paperAnswerSubtitle(current.topic, current.awarded, current.maximum, p.code),
                     studentHref: `/teacher/students/${p.studentId}`,
                     transcription: current.studentAnswer,
                     expected: current.expectedAnswer,
