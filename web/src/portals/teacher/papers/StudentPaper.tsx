@@ -100,27 +100,29 @@ export function StudentPaper() {
                 ) : null}
               </div>
               {current ? (
-                <PaperAnswerPanel
-                  phone={isPhone}
-                  onBack={() => { restoreId.current = current.questionResultId; select(null) }}
-                  pos={index + 1}
-                  total={list.length}
-                  onPrev={() => index > 0 && select(list[index - 1].questionResultId)}
-                  onNext={() => index < list.length - 1 && select(list[index + 1].questionResultId)}
-                  answer={{
-                    key: current.questionResultId,
-                    reviewItemId: current.reviewItemId,
-                    title: `${p.displayName} · Q${current.questionId}`,
-                    subtitle: paperAnswerSubtitle(current.topic, current.awarded, current.maximum, p.code),
-                    studentHref: `/teacher/students/${p.studentId}`,
-                    transcription: current.studentAnswer,
-                    expected: current.expectedAnswer,
-                    topic: current.topic,
-                    feedback: current.feedback,
-                    awarded: current.awarded,
-                    maximum: current.maximum,
-                  }}
-                />
+                <div className="grid min-h-0 content-start md:px-5 md:pt-4">
+                  <PaperAnswerPanel
+                    phone={isPhone}
+                    onBack={() => { restoreId.current = current.questionResultId; select(null) }}
+                    pos={index + 1}
+                    total={list.length}
+                    onPrev={() => index > 0 && select(list[index - 1].questionResultId)}
+                    onNext={() => index < list.length - 1 && select(list[index + 1].questionResultId)}
+                    answer={{
+                      key: current.questionResultId,
+                      reviewItemId: current.reviewItemId,
+                      title: `${p.displayName} · Q${current.questionId}`,
+                      subtitle: paperAnswerSubtitle(current.topic, current.awarded, current.maximum, p.code),
+                      studentHref: `/teacher/students/${p.studentId}`,
+                      transcription: current.studentAnswer,
+                      expected: current.expectedAnswer,
+                      topic: current.topic,
+                      feedback: current.feedback,
+                      awarded: current.awarded,
+                      maximum: current.maximum,
+                    }}
+                  />
+                </div>
               ) : null}
             </div>
           </div>
