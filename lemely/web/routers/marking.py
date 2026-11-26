@@ -474,5 +474,10 @@ def recent_uploads(
     rows = repo.list_visible(
         viewer_id=parse_user_id(auth.user_id), viewer_role=Role(auth.role), limit=limit
     )
-    open_items = repo.open_review_counts([r.id for r in rows])
+    # Platform admins can see papers but cannot access the review queue.
+    open_items = (
+        {}
+        if Role(auth.role) is Role.platform_admin
+        else repo.open_review_counts([r.id for r in rows])
+    )
     return RecentUploadsDTO(uploads=[recent_upload_dto(r, open_items.get(r.id, 0)) for r in rows])

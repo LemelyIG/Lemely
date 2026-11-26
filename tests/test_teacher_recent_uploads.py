@@ -16,7 +16,7 @@ from lemely.web import create_app
 from lemely.web.deps import AuthContext, get_auth_context, get_teacher_paper_repo
 from lemely.web.routers.teacher import NO_SCHEME_MESSAGE
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper, seed_user  # noqa: F401
-from tests.test_teacher_paper_repo import _report
+from tests.test_teacher_paper_repo import _report, _school_with
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -181,6 +181,44 @@ def test_to_review_counts_open_review_items_only(
     assert to_review() == (1, 0, None)
     _set_item_status(sm, flagged, "3", ReviewStatus.resolved)
     assert to_review() == (0, 0, None)
+
+
+def test_platform_admin_sees_paper_without_actionable_review_count(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    school_admin = seed_user(sm, Role.school_admin)
+    platform_admin = seed_user(sm, Role.platform_admin)
+    _school_with(sm, admin=school_admin, teachers=[teacher])
+    repo = TeacherPaperRepository(sm, stale_after=timedelta(minutes=15))
+    paper = seed_teacher_paper(sm, teacher, status=UploadStatus.processing)
+    repo.finish(paper, _report(question_ids=("1", "2")))
+    assert repo.open_review_counts([paper]) == {paper: 2}
+
+    for user, role, count in (
+        (teacher, Role.teacher, 2),
+        (school_admin, Role.school_admin, 2),
+        (platform_admin, Role.platform_admin, 0),
+    ):
+        rows = _uploads(sm, user, role)
+        assert [(row["paperId"], row["toReview"]) for row in rows] == [(str(paper), count)]
+
+
+def test_platform_admin_skips_review_count_query(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    from unittest.mock import patch
+
+    sm = pg_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    platform_admin = seed_user(sm, Role.platform_admin)
+    paper = seed_teacher_paper(sm, teacher, status=UploadStatus.processing)
+    TeacherPaperRepository(sm, stale_after=timedelta(minutes=15)).finish(paper, _report())
+    with patch.object(TeacherPaperRepository, "open_review_counts") as count:
+        rows = _uploads(sm, platform_admin, Role.platform_admin)
+    assert [row["paperId"] for row in rows] == [str(paper)]
+    count.assert_not_called()
 
 
 def test_complete_row_without_a_report_is_marked(
