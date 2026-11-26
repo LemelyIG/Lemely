@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from lemely.core.object_keys import sibling_scheme_key
@@ -62,6 +62,7 @@ from lemely.web.schemas_marking import (
     MarkingProgressDTO,
     PaperChoiceDTO,
     PaperFoundDTO,
+    RecentUploadsDTO,
 )
 from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
 from lemely.web.services.marking_progress import (
@@ -70,6 +71,7 @@ from lemely.web.services.marking_progress import (
     get_marking_progress_repo,
     pdf_filename,
     progress_event_stream,
+    recent_upload_dto,
     scan_bytes_as_pdf,
 )
 from lemely.web.sse import SSE_HEADERS
@@ -460,3 +462,14 @@ def marking_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get("/teacher/uploads/recent", response_model=RecentUploadsDTO)
+def recent_uploads(
+    auth: Annotated[AuthContext, Depends(require_role(*STAFF_ROLES))],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> RecentUploadsDTO:
+    """The teacher's latest uploads with their marking state (DS11 visibility, newest first)."""
+    rows = repo.list_visible(viewer_id=parse_user_id(auth.user_id), viewer_role=Role(auth.role))
+    return RecentUploadsDTO(uploads=[recent_upload_dto(r) for r in rows[:limit]])

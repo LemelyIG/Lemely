@@ -14,12 +14,20 @@ import structlog
 from pydantic import TypeAdapter, ValidationError
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.models.enums import UploadStatus
+from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.session import get_sessionmaker
 from lemely.io.scan_limits import looks_like_pdf
 from lemely.runtime import sandbox
 from lemely.runtime.events import Event, EventType, bus
 from lemely.web.deps import get_settings
-from lemely.web.schemas_marking import MAX_PAGES, MarkingProgressDTO, PageCropDTO, TileQuestionDTO
+from lemely.web.schemas_marking import (
+    MAX_PAGES,
+    MarkingProgressDTO,
+    PageCropDTO,
+    RecentUploadDTO,
+    TileQuestionDTO,
+)
 from lemely.web.sse import SSE_DONE_FRAME
 
 if TYPE_CHECKING:
@@ -29,6 +37,7 @@ if TYPE_CHECKING:
 
     from lemely.core.schemas import ExamMetadata
     from lemely.db.marking_progress_repo import ProgressSnapshot
+    from lemely.db.teacher_paper_repo import TeacherPaperRow
     from lemely.web.schemas_marking import PaperFoundDTO, StageLiteral
 
 log = structlog.get_logger(__name__)
@@ -335,3 +344,46 @@ def pdf_filename(metadata: ExamMetadata | None) -> str:
     if metadata is None or not _ASCII_SUBJECT_CODE.fullmatch(metadata.subject_code):
         return "scan.pdf"
     return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"
+
+
+def recent_upload_dto(row: TeacherPaperRow) -> RecentUploadDTO:
+    """One teacher upload as a recent-uploads row. ``namesNeedYou`` is L12's to fill."""
+    # Lazy: the router imports this module, so a top-level import would be a cycle.
+    from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
+
+    metadata = row.metadata or (row.report.correction.metadata if row.report else None)
+    code = (
+        f"{metadata.subject_code}/{metadata.paper_number}{metadata.paper_variant}"
+        if metadata
+        else None
+    )
+    done: int | None = None
+    total: int | None = None
+    to_review: int | None = None
+    if row.report is not None and row.status is UploadStatus.complete:
+        kind = "marked"
+        to_review = sum(
+            1
+            for q in row.report.correction.questions
+            if next(review_reasons_for(q), None) is not None
+        )
+    elif row.stale or row.status is UploadStatus.failed:
+        kind = "no_scheme" if row.error == NO_SCHEME_MESSAGE else "stopped"
+    elif row.status is UploadStatus.processing and row.stage != _QUEUED_STAGE:
+        kind = "marking"
+        if row.progress is not None:
+            done, total = row.progress
+    else:
+        kind = "queued"
+    return RecentUploadDTO(
+        paperId=str(row.id),
+        title=row.original_filename or "Scan",
+        code=code,
+        uploadedAt=row.created_at,
+        papers=1,
+        kind=kind,
+        done=done,
+        total=total,
+        toReview=to_review,
+        namesNeedYou=None,
+    )

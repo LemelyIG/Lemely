@@ -342,7 +342,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (44) ────────────────────
+    # ── STAFF (45) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
     # Console paper deletion (Task 17, R2). Row-level: only the uploader may
@@ -407,6 +407,8 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
+    # The teacher's latest uploads with their marking state (redesign L6).
+    ("GET", "/api/teacher/uploads/recent"): STAFF,
     # ── STUDENT_OR_STAFF (3) ────────────────────
     # Marking progress, polled and streamed, and the stored scan as a PDF (redesign L6).
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
