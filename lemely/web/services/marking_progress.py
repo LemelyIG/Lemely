@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import queue
 import threading
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 import anyio
 import structlog
+from PIL import Image
 from pydantic import TypeAdapter, ValidationError
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
     from datetime import datetime
 
+    from lemely.core.schemas import ExamMetadata
     from lemely.db.marking_progress_repo import ProgressSnapshot
     from lemely.web.schemas_marking import PaperFoundDTO, StageLiteral
 
@@ -286,3 +289,32 @@ def parse_page_crops(raw: str | None) -> list[PageCropDTO]:
     if len({crop.page for crop in crops}) != len(crops):
         raise ValueError("Malformed crops: pages must be unique")
     return crops
+
+
+def scan_bytes_as_pdf(data: bytes, content_type: str | None) -> bytes:
+    """The stored scan as a PDF: a PDF as-is, an image converted page-for-page.
+
+    Uploads already passed ``check_scan_geometry``, so Pillow's own decompression-bomb
+    guard is a second line, not the only one. Anything Pillow cannot read, a bomb included,
+    is one ``ValueError`` with a fixed sentence (``UnidentifiedImageError`` is an ``OSError``).
+    """
+    if data.startswith(b"%PDF") or content_type == "application/pdf":
+        return data
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            frames = []
+            for index in range(getattr(image, "n_frames", 1)):
+                image.seek(index)
+                frames.append(image.convert("RGB"))
+    except (OSError, EOFError, Image.DecompressionBombError) as exc:
+        raise ValueError("The stored scan is not a readable image or PDF") from exc
+    out = io.BytesIO()
+    frames[0].save(out, format="PDF", save_all=True, append_images=frames[1:], resolution=150)
+    return out.getvalue()
+
+
+def pdf_filename(metadata: ExamMetadata | None) -> str:
+    """``0580-42-scan.pdf`` for paper 4 variant 2 of 0580; ``scan.pdf`` until the paper is known."""
+    if metadata is None:
+        return "scan.pdf"
+    return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"

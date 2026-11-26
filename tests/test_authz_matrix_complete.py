@@ -407,10 +407,11 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
-    # ── STUDENT_OR_STAFF (2) ────────────────────
-    # Marking progress, polled and streamed (redesign L6).
+    # ── STUDENT_OR_STAFF (3) ────────────────────
+    # Marking progress, polled and streamed, and the stored scan as a PDF (redesign L6).
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
     # ── STUDENT (82) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).

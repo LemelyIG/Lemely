@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from lemely.core.object_keys import sibling_scheme_key
@@ -61,7 +61,9 @@ from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
 from lemely.web.services.marking_progress import (
     build_progress_dto,
     get_marking_progress_repo,
+    pdf_filename,
     progress_event_stream,
+    scan_bytes_as_pdf,
 )
 from lemely.web.sse import SSE_HEADERS
 
@@ -388,4 +390,38 @@ def choose_paper(
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue),
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+@router.get("/marking/{paper_id}/pdf")
+def marking_pdf(
+    paper_id: str,
+    auth: Annotated[AuthContext, _ANY_READER],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+) -> Response:
+    """Download PDF: the scan the server holds, as one PDF, for its owner or visible staff.
+
+    ``def`` (threadpool): the download and the conversion both block. An object that is
+    gone from storage is the same plain 404 as an unknown paper (the storage path stays
+    out of the body); a scan Pillow cannot read is a 415 with one fixed sentence.
+    """
+    paper = resolve_paper(paper_id, auth, upload_repo, teacher_repo)
+    try:
+        data = storage.download(settings.storage.bucket, paper.storage_path)
+    except StorageObjectNotFoundError:
+        raise _not_found(paper_id) from None
+    try:
+        pdf = scan_bytes_as_pdf(data, paper.content_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{pdf_filename(paper.metadata)}"',
+            "Cache-Control": "private, no-store",
+        },
     )
