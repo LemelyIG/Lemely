@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.schemas import ExamMetadata
@@ -64,10 +64,12 @@ class UploadRun:
     needs to answer "what is happening to my paper" after the browser that
     started the run has gone away.
 
-    ``started_at`` is the row's ``updated_at``, which is the moment the status
-    last changed. While the status is ``processing`` that is exactly the moment
-    marking began, because ``processing`` is written once, at the top of the
-    run. It is meaningless for the other three states and is not read for them.
+    ``started_at`` is the row's ``updated_at``, the run clock. While the status is
+    ``processing`` it is the moment the current run began: every run writes
+    ``processing`` at its top, and :meth:`StudentUploadRepository.set_status` restamps
+    the clock even when the row already read ``processing`` (a retry of a run that died).
+    Metadata writes leave it alone (:data:`_KEEP_RUN_CLOCK`). It is meaningless for the
+    other three states and is not read for them.
     """
 
     id: uuid.UUID
@@ -370,10 +372,10 @@ class StudentUploadRepository:
     ) -> bool:
         """Update a single upload's processing status; ``True`` when it was written.
 
-        ``updated_at`` moves with every call (``TimestampMixin.onupdate``), so
-        the write of :attr:`UploadStatus.processing` is also the record of when
-        marking started. That is what lets a reload find a run in flight without
-        a new column or a job table.
+        ``updated_at`` moves with every status change (``TimestampMixin.onupdate``), and
+        the write of :attr:`UploadStatus.processing` always restamps it, even when the
+        row was already ``processing``, so it is the record of when *this* run started.
+        That is what lets a reload find a run in flight without a new column or a job table.
 
         ``run_attempt`` is the attempt the calling run got from
         :meth:`MarkingProgressRepository.reset`, the one atomic "this run is now the
@@ -399,6 +401,12 @@ class StudentUploadRepository:
             if upload is None:
                 return False
             upload.status = status
+            if status is UploadStatus.processing:
+                # A retry of a run that died writes the status the row already holds, which
+                # is no change and so no UPDATE: ``onupdate`` would never fire and the new
+                # run would inherit the dead one's clock, reading as lost from its first
+                # second. Assigning a SQL expression is always emitted.
+                upload.updated_at = func.now()
             return True
 
     def get_metadata(self, upload_id: uuid.UUID) -> ExamMetadata | None:
@@ -416,12 +424,13 @@ class StudentUploadRepository:
     def set_metadata(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> None:
         """Store the detected (or student-chosen) exam for this upload.
 
-        Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`).
+        Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`). A soft-deleted upload is
+        skipped, like every ORM read of it (a Core UPDATE is not filtered by itself).
         """
         with self._sm.begin() as session:
             session.execute(
                 update(Upload)
-                .where(Upload.id == upload_id)
+                .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
                 .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
                 .execution_options(synchronize_session=False)
             )
@@ -459,7 +468,7 @@ class StudentUploadRepository:
                 upload.page_count = len(crops) or upload.page_count
 
 
-#: ``updated_at`` is the run's clock: the write of ``processing`` stamps it and every
+#: ``updated_at`` is the run's clock: every write of ``processing`` stamps it and every
 #: reader (``resolve_paper``, the run DTO, the paper check's 409) judges a run lost from
 #: it. Naming the column to itself in an UPDATE stops ``onupdate=now()`` firing, so a
 #: write that is not a run event leaves it where it was. Without this, a paper check on

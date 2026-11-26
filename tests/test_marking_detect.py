@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
 from lemely.core.schemas import ExamMetadata
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.db.upload_repo import StudentUploadRepository
@@ -798,3 +799,73 @@ def test_an_invalid_stored_exam_is_logged_once_by_detect_and_by_choose(
     with capture_logs() as logs:
         assert api.put(f"/api/student/uploads/{chosen}/paper", json=CHOICE_BODY).status_code == 200
     assert len(_invalid_events(logs)) == 1
+
+
+# ---------------------------------------------------------------------------
+# A retried run is live from its own start (fix round 3)
+# ---------------------------------------------------------------------------
+
+
+def _restart_run(sm: sessionmaker[Session], pid: uuid.UUID) -> None:
+    """What ``student_correct`` does at the top of a retry: reset, then write ``processing``."""
+    attempt = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
+    assert StudentUploadRepository(sm).set_status(pid, UploadStatus.processing, run_attempt=attempt)
+
+
+def test_a_retried_run_reads_as_live_from_its_own_start(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The dead run left the row ``processing``; the retry writes the same status again.
+
+    That write must still restamp the run clock, or the new run is judged lost from its
+    first second and the paper check's 409 stops protecting it.
+    """
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = _stale_processing(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=True)
+    auth = AuthContext(user_id=str(student), role="student")
+    repo = StudentUploadRepository(sm)
+    before = _clock(sm, pid)
+
+    # Lost before the retry: the paper check is allowed.
+    assert marking.resolve_paper(str(pid), auth, repo, MagicMock()).lost is True
+    _restart_run(sm, pid)
+
+    assert _clock(sm, pid) > before
+    assert marking.resolve_paper(str(pid), auth, repo, MagicMock()).lost is False
+    run = repo.get_run(user_id=str(student), upload_id=str(pid))
+    assert run is not None
+    assert student_router._run_dto(run).stale is False
+    # Inside the window the retry is protected.
+    assert api.post(f"/api/student/uploads/{pid}/detect").status_code == 409
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 409
+    assert calls == []
+    assert repo.get_metadata(pid) is None
+
+    # And once the retry itself is past the window, it is lost like any other run.
+    _age_upload(sm, pid, MARKING_RUN_STALE_AFTER + timedelta(minutes=1))
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
+    assert repo.get_metadata(pid) == CHOSEN
+
+
+def test_set_metadata_skips_a_soft_deleted_upload(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == pid).values(deleted_at=datetime.now(UTC))
+        )
+    StudentUploadRepository(sm).set_metadata(pid, META)
+    with sm() as session:
+        stored = session.execute(
+            sa.select(Upload.metadata_json).where(Upload.id == pid),
+            execution_options={"include_deleted": True},
+        ).scalar_one()
+    assert stored is None

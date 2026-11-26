@@ -809,7 +809,8 @@ def marking_run_is_lost(
 
     The one definition of "lost". The run DTO's ``stale``, the progress routes' ``lost``
     and the paper check's 409 all ask this, so they can never disagree about one row.
-    ``started_at`` is the row's ``updated_at``, which the write of ``processing`` stamped.
+    ``started_at`` is the row's ``updated_at``: every run's write of ``processing`` restamps it
+    (``set_status``), a retry of a dead run included.
     Only a ``processing`` row can be lost: a ``failed`` upload is finished, and calling it
     lost would put a real reported failure into the "we lost track of this" copy.
     """
