@@ -126,6 +126,7 @@ export function StudentDetail() {
                 />
                 <PaperRows
                   rows={rows}
+                  action={(row) => row.attemptId ? <Link to={`/teacher/students/${s.studentId}/papers/${row.attemptId}`} className="inline-flex min-h-11 items-center rounded-button px-3 text-sm font-bold shadow-[inset_0_0_0_1.5px_var(--color-outline)]">Open</Link> : null}
                   footer={
                     state === "sparse" ? (
                       <Link

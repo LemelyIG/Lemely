@@ -209,3 +209,13 @@ test.describe("on a phone", () => {
     expect(errors).toEqual([])
   })
 })
+
+test("teacher opens a student's paper in the review layout", async ({ page }) => {
+  const seed = readSeed()
+  await signInAsTeacher(page)
+  await page.goto(`/teacher/students/${seed.students.declining.userId}`)
+  await page.getByRole("link", { name: "Open" }).first().click()
+  await expect(page).toHaveURL(/\/papers\/[0-9a-f-]{36}/)
+  await expect(page.getByRole("radio", { name: "Marks lost" }).or(page.getByRole("button", { name: "Marks lost" }))).toBeVisible()
+  await expect(page.getByRole("button", { name: "Next answer" })).toBeVisible()
+})

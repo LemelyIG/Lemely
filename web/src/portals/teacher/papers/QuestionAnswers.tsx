@@ -11,7 +11,8 @@ import { useExamQuestionAnswers } from "@/lib/hooks/useClassExams"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
 import { focusDecision, openerKey, restoreOpenerFocus } from "./components/answersFocus"
-import { AnswerPreview } from "./components/AnswerPreview"
+import { PaperAnswerPanel } from "./PaperAnswerPanel"
+import { useIsPhone } from "./useIsPhone"
 import { RefreshNotice } from "./components/RefreshNotice"
 import { refreshGate } from "./components/refreshGate"
 import { SectionTitle } from "./components/SectionTitle"
@@ -38,9 +39,10 @@ function AnswersBody({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const isPhone = useIsPhone()
   const [order, setOrder] = useState<"lowest" | "highest">("lowest")
   const rootRef = useRef<HTMLDivElement>(null)
-  const panelHeading = useRef<HTMLHeadingElement>(null)
+  const panelHeading = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
   const lastOpen = useRef("")
   const list = answerSort(data.answers, order)
@@ -146,18 +148,27 @@ function AnswersBody({
         )}
       </div>
       {current ? (
-        <div>
-          <Button variant="text" size="sm" className="max-md:min-h-11 md:hidden" onClick={() => onSelectAnswer("")}>
-            <CaretLeft aria-hidden /> Answers
-          </Button>
-          <AnswerPreview
-            answer={current}
-            topic={data.topic}
-            code={exam.code}
-            headingRef={panelHeading}
-            onPrev={index > 0 ? () => onSelectAnswer(list[index - 1].attemptId) : undefined}
-            onNext={index < list.length - 1 ? () => onSelectAnswer(list[index + 1].attemptId) : undefined}
-            onClose={() => onSelectAnswer("")}
+        <div ref={panelHeading} tabIndex={-1}>
+          <PaperAnswerPanel
+            phone={isPhone}
+            onBack={() => onSelectAnswer("")}
+            pos={index + 1}
+            total={list.length}
+            onPrev={() => index > 0 && onSelectAnswer(list[index - 1].attemptId)}
+            onNext={() => index < list.length - 1 && onSelectAnswer(list[index + 1].attemptId)}
+            answer={{
+              key: current.questionResultId,
+              reviewItemId: current.reviewItemId,
+              title: `${current.displayName} · Q${data.questionId}`,
+              subtitle: `${data.topic ?? "Question"} · ${current.awarded ?? "–"}/${current.maximum} · ${exam.code}`,
+              studentHref: `/teacher/students/${current.studentId}`,
+              transcription: current.studentAnswer,
+              expected: null,
+              topic: data.topic,
+              feedback: null,
+              awarded: current.awarded,
+              maximum: current.maximum,
+            }}
           />
         </div>
       ) : null}
