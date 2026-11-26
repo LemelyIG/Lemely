@@ -807,7 +807,11 @@ def test_an_invalid_stored_exam_is_logged_once_by_detect_and_by_choose(
 
 
 def _restart_run(sm: sessionmaker[Session], pid: uuid.UUID) -> None:
-    """What ``student_correct`` does at the top of a retry: reset, then write ``processing``."""
+    """A run superseding a dead one: raise the attempt, then write ``processing`` again.
+
+    ``student_correct`` does both in one step (``claim_run``); this drives the
+    ``set_status`` path, which must restamp the clock just the same.
+    """
     attempt = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
     assert StudentUploadRepository(sm).set_status(pid, UploadStatus.processing, run_attempt=attempt)
 

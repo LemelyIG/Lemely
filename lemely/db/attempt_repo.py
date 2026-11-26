@@ -130,6 +130,10 @@ _CONFIDENCE_BAND_WEAKNESS_ORDER: dict[DBConfidenceBand, int] = {
 }
 
 
+#: The student-facing sentence for :class:`UploadDeletedError`.
+UPLOAD_DELETED_MESSAGE = "This paper was deleted while it was being marked."
+
+
 class UploadDeletedError(Exception):
     """The upload was soft-deleted before this marking run could be persisted.
 
@@ -520,7 +524,7 @@ def _lock_live_upload(session: Session, upload_id: uuid.UUID) -> None:
         .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
     ).one_or_none()
     if upload is None or upload.deleted_at is not None:
-        raise UploadDeletedError("This paper was deleted while it was being marked.")
+        raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
 
 
 def _weakest_confidence_band(questions: Sequence[CorrectedQuestion]) -> DBConfidenceBand:

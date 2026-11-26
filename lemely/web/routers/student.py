@@ -801,6 +801,10 @@ async def student_upload(
 #: honest waiting.
 MARKING_RUN_STALE_AFTER = timedelta(minutes=20)
 
+#: What a student hears when a live run already holds the paper: the paper check's 409
+#: and a ``/correct`` whose claim was refused.
+BEING_MARKED_MESSAGE = "This paper is being marked right now. Wait for it to finish."
+
 
 def marking_run_is_lost(
     status: UploadStatus, started_at: datetime, *, now: datetime | None = None
@@ -809,8 +813,10 @@ def marking_run_is_lost(
 
     The one definition of "lost". The run DTO's ``stale``, the progress routes' ``lost``
     and the paper check's 409 all ask this, so they can never disagree about one row.
+    :meth:`StudentUploadRepository.claim_run` asks the same question in SQL (it must, to
+    be atomic), with the same window and the same strict comparison.
     ``started_at`` is the row's ``updated_at``: every run's write of ``processing`` restamps it
-    (``set_status``), a retry of a dead run included.
+    (``claim_run``, ``set_status``), a retry of a dead run included.
     Only a ``processing`` row can be lost: a ``failed`` upload is finished, and calling it
     lost would put a real reported failure into the "we lost track of this" copy.
     """
@@ -1074,7 +1080,7 @@ def student_correct(
             already guarded), and a lock timeout or a connection blip must not turn a
             paid marking run into an error frame.
 
-            A run whose ``reset`` failed owns no attempt, and without one a write is
+            Before its claim succeeds a run owns no attempt, and without one a write is
             unfenced: it would land on whatever run last wrote the row. Such a run
             writes no progress at all.
             """
@@ -1128,26 +1134,30 @@ def student_correct(
         # other, and if it throws from outside the block then `finally:
         # bus.publish_done()` never runs and the client's stream hangs open
         # instead of failing.
+        #
+        # The write is the run's claim: one transaction that admits this run only if
+        # no live run holds the paper, writes `processing`, and raises the progress
+        # attempt that fences every older run's writes. Exactly one run per upload
+        # gets past it. A claim that is refused stops here, before any paid call and
+        # without touching the paper. A claim that fails (a database error) leaves
+        # `attempt` unset and falls into the handler below, which writes nothing for
+        # a run that owns no attempt: an unfenced write could land on another run.
         try:
-            try:
-                attempt = progress_repo.reset(owned.id, owner_kind="student")
-            except Exception:
-                # Progress is a display: a reset that fails must not abort a paid run.
-                # With no attempt this run has no recorder and writes no progress (see
-                # ``record_progress``) and no status/result fence; it still marks.
-                log.exception("marking_progress_reset_failed", upload_id=str(owned.id))
-            if attempt is not None:
-                # Assigned before ``start``: a start that fails (no thread to spare) has
-                # still subscribed, and the ``finally`` below can only unsubscribe a
-                # recorder it can see.
-                recorder = ProgressRecorder(
-                    progress_repo,
-                    owned.id,
-                    scope=current_run_id.get() or run_scope,
-                    attempt=attempt,
-                )
-                recorder.start()
-            upload_repo.set_status(owned.id, UploadStatus.processing, run_attempt=attempt)
+            attempt = upload_repo.claim_run(owned.id, stale_after=MARKING_RUN_STALE_AFTER)
+            if attempt is None:
+                log.info("marking_run_refused", upload_id=str(owned.id))
+                bus.publish(EventType.ERROR, paper_id=payload.paperId, message=BEING_MARKED_MESSAGE)
+                return
+            # Assigned before ``start``: a start that fails (no thread to spare) has
+            # still subscribed, and the ``finally`` below can only unsubscribe a
+            # recorder it can see.
+            recorder = ProgressRecorder(
+                progress_repo,
+                owned.id,
+                scope=current_run_id.get() or run_scope,
+                attempt=attempt,
+            )
+            recorder.start()
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
                 scan_bytes = storage_backend.download(settings.storage.bucket, owned.storage_path)
@@ -1178,7 +1188,14 @@ def student_correct(
                     if metadata is None and llm_key_configured(settings, "scan_metadata"):
                         try:
                             metadata = ScanMetadataExtractor(gemini_client)(scan_path)
-                            upload_repo.set_metadata(owned.id, metadata)
+                            # Detection takes seconds. Stored only while this run is
+                            # still the current attempt and no exam is set: a student's
+                            # "No, change it" or a newer run's detection that landed in
+                            # the meantime wins, and this run marks against it.
+                            if not upload_repo.set_metadata_if_unset(
+                                owned.id, metadata, run_attempt=attempt
+                            ):
+                                metadata = upload_repo.get_metadata(owned.id) or metadata
                         except Exception:
                             # The exception can quote SQL and its parameters: log it,
                             # tell the browser only that detection did not work.
@@ -1421,7 +1438,8 @@ def student_correct(
             )
             stop_progress(str(exc))
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
-            upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
+            if attempt is not None:
+                upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
         except Exception as exc:
             log.exception("marking_run_failed", upload_id=str(owned.id))
             message = (
@@ -1429,7 +1447,10 @@ def student_correct(
             )
             stop_progress(message)
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=message)
-            upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
+            # A run whose claim failed owns no attempt and so nothing on the paper: its
+            # status belongs to whichever run holds it, if any.
+            if attempt is not None:
+                upload_repo.set_status(owned.id, UploadStatus.failed, run_attempt=attempt)
         finally:
             # Before ``publish_done``, so the final progress write and the
             # ``complete`` frame are in before the stream ends. Idempotent: the

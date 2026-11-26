@@ -8,7 +8,9 @@ the router tests' own copies of it. The ``seed_*`` helpers return the new row's 
 
 from __future__ import annotations
 
+import time
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -109,3 +111,49 @@ def seed_teacher_paper(sm: sessionmaker[Session], owner: uuid.UUID, **fields: An
     with sm.begin() as session:
         session.add(TeacherPaper(**values))
     return pid
+
+
+def wait_for_lock_waiters(sm: sessionmaker[Session], count: int, timeout: float = 10.0) -> bool:
+    """Poll ``pg_stat_activity`` until ``count`` other sessions are waiting on a lock."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with sm() as probe:
+            waiting = probe.execute(
+                sa.text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'"
+                )
+            ).scalar_one()
+        if waiting >= count:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@contextmanager
+def holding_upload_row(sm: sessionmaker[Session], upload_id: uuid.UUID) -> Iterator[None]:
+    """Hold the upload row ``FOR UPDATE`` until the block ends: a gate racing writers queue on."""
+    with sm.begin() as session:
+        session.execute(sa.select(Upload.id).where(Upload.id == upload_id).with_for_update())
+        yield
+
+
+def refuse_progress_writes(sm: sessionmaker[Session]) -> None:
+    """Make every insert into or update of ``marking_progress`` fail, like a database fault.
+
+    A trigger rather than a patched method, so whichever code path writes the row (a
+    standalone reset, or a statement inside a larger transaction) hits the same failure.
+    """
+    with sm.begin() as session:
+        session.execute(
+            sa.text(
+                "CREATE FUNCTION refuse_progress_write() RETURNS trigger LANGUAGE plpgsql AS "
+                "$$ BEGIN RAISE EXCEPTION 'marking_progress is unavailable'; END $$"
+            )
+        )
+        session.execute(
+            sa.text(
+                "CREATE TRIGGER refuse_progress_write BEFORE INSERT OR UPDATE ON marking_progress "
+                "FOR EACH ROW EXECUTE FUNCTION refuse_progress_write()"
+            )
+        )

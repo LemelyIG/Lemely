@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+    from sqlalchemy.sql.dml import ReturningInsert
 
 OwnerKind = Literal["student", "teacher"]
 TileState = Literal["waiting", "done", "missing", "stopped"]
@@ -86,6 +87,41 @@ def _locked_row(
     return row
 
 
+def begin_attempt_statement(
+    paper_id: uuid.UUID, *, owner_kind: OwnerKind, stage: str | None
+) -> ReturningInsert[tuple[int]]:
+    """The one statement that starts a new attempt, returning its number.
+
+    Creates the row at attempt 1, or wipes the previous run's progress and raises the
+    attempt by one. :meth:`MarkingProgressRepository.begin_attempt` runs it on its own;
+    :meth:`~lemely.db.upload_repo.StudentUploadRepository.claim_run` runs it inside the
+    transaction that admits a student's run, so admission and the raise commit together.
+    """
+    if stage is not None and stage not in STAGES:
+        raise ValueError(f"Unknown marking stage: {stage}")
+    stmt = insert(MarkingProgress).values(
+        paper_id=paper_id,
+        owner_kind=owner_kind,
+        stage=stage,
+        questions=[],
+        missing_pages=[],
+        attempt=1,
+    )
+    return stmt.on_conflict_do_update(
+        index_elements=[MarkingProgress.paper_id],
+        set_={
+            "stage": stage,
+            "questions": sa.cast(sa.literal("[]"), MarkingProgress.questions.type),
+            "missing_pages": sa.cast(sa.literal("[]"), MarkingProgress.missing_pages.type),
+            "mark_started_at": None,
+            "attempt": MarkingProgress.attempt + 1,
+            "delivery": None,
+            "error": None,
+            "updated_at": sa.func.now(),
+        },
+    ).returning(MarkingProgress.attempt)
+
+
 class MarkingProgressRepository:
     """CRUD for marking progress rows."""
 
@@ -115,29 +151,7 @@ class MarkingProgressRepository:
         first delivery can claim it. The returned number names the task, so a task
         left over from an older attempt can never run (:meth:`claim_delivery`).
         """
-        if stage is not None and stage not in STAGES:
-            raise ValueError(f"Unknown marking stage: {stage}")
-        stmt = insert(MarkingProgress).values(
-            paper_id=paper_id,
-            owner_kind=owner_kind,
-            stage=stage,
-            questions=[],
-            missing_pages=[],
-            attempt=1,
-        )
-        upsert = stmt.on_conflict_do_update(
-            index_elements=[MarkingProgress.paper_id],
-            set_={
-                "stage": stage,
-                "questions": sa.cast(sa.literal("[]"), MarkingProgress.questions.type),
-                "missing_pages": sa.cast(sa.literal("[]"), MarkingProgress.missing_pages.type),
-                "mark_started_at": None,
-                "attempt": MarkingProgress.attempt + 1,
-                "delivery": None,
-                "error": None,
-                "updated_at": sa.func.now(),
-            },
-        ).returning(MarkingProgress.attempt)
+        upsert = begin_attempt_statement(paper_id, owner_kind=owner_kind, stage=stage)
         with self._sm.begin() as session:
             return int(session.execute(upsert).scalar_one())
 

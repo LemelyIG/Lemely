@@ -45,7 +45,11 @@ from lemely.web.deps import (
     get_teacher_paper_repo,
     require_role,
 )
-from lemely.web.routers.student import MARKING_FAILED_MESSAGE, marking_run_is_lost
+from lemely.web.routers.student import (
+    BEING_MARKED_MESSAGE,
+    MARKING_FAILED_MESSAGE,
+    marking_run_is_lost,
+)
 from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
 from lemely.web.schemas_marking import (
     DetectResultDTO,
@@ -266,9 +270,6 @@ def _scheme_source(
     if metadata is None:
         return "unknown"
     return "official" if corpus.find_for(metadata) is not None else "none"
-
-
-BEING_MARKED_MESSAGE = "This paper is being marked right now. Wait for it to finish."
 
 
 def _refuse_while_marking(detail: UploadDetail) -> None:

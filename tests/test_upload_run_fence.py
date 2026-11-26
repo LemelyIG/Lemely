@@ -1,10 +1,11 @@
 """Only the run that owns a paper's progress attempt may write its lifecycle or result.
 
-Two runs can overlap on one upload (a dropped browser leaves the first marking on its
-worker thread while a retry starts). ``MarkingProgressRepository.reset`` raises the
-attempt and is the single atomic "this run is now the current one" step; the upload's
-status and the persisted attempt are written under a ``FOR UPDATE`` lock on that same
-row, so a superseded run's write is refused rather than overwriting the current run's.
+An upload has one live run: ``StudentUploadRepository.claim_run`` admits a run only when
+no live run holds the paper, and raises the progress attempt in the same transaction.
+Two runs still overlap when the first is judged lost while its worker is in fact still
+marking and a retry takes over. The upload's status, its detected exam and the persisted
+attempt are written under a ``FOR UPDATE`` lock on the progress row, so a superseded
+run's write is refused rather than overwriting the current run's.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -27,13 +29,20 @@ from lemely.core.schemas import (
     GradePrediction,
     WeaknessReport,
 )
-from lemely.db.attempt_repo import AttemptRepository, RunSupersededError
+from lemely.db.attempt_repo import AttemptRepository, RunSupersededError, UploadDeletedError
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.db.models.marking import MarkingProgress
 from lemely.db.upload_repo import StudentUploadRepository
-from tests.marking_fixtures import pg_sessionmaker, seed_upload, seed_user  # noqa: F401
+from tests.marking_fixtures import (  # noqa: F401
+    holding_upload_row,
+    pg_sessionmaker,
+    refuse_progress_writes,
+    seed_upload,
+    seed_user,
+    wait_for_lock_waiters,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -153,7 +162,7 @@ def test_a_status_write_from_a_superseded_run_changes_nothing(
 
     assert uploads.set_status(pid, UploadStatus.complete, run_attempt=second) is True
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
-    # A caller with no attempt of its own (its reset failed) is not fenced.
+    # A caller outside a marking run (no attempt of its own) is not fenced.
     assert uploads.set_status(pid, UploadStatus.failed) is True
     assert _status(pg_sessionmaker, pid) == UploadStatus.failed
 
@@ -239,3 +248,214 @@ def test_persist_correction_without_a_run_attempt_is_unfenced(
         user_id=str(owner), report=_report(), upload_id=pid
     )
     assert _attempt_count(pg_sessionmaker) == 1
+
+
+# ---------------------------------------------------------------------------
+# One live run per upload: the claim (fix round 4)
+# ---------------------------------------------------------------------------
+
+STALE = timedelta(minutes=20)
+
+DETECTED = ExamMetadata(
+    subject_code="0580",
+    session_month="May/June",
+    session_year=2024,
+    paper_number=2,
+    paper_variant=1,
+)
+
+
+def _clock(sm: sessionmaker[Session], upload_id: uuid.UUID) -> datetime:
+    with sm() as session:
+        return session.execute(select(Upload.updated_at).where(Upload.id == upload_id)).scalar_one()
+
+
+def _progress_attempt(sm: sessionmaker[Session], upload_id: uuid.UUID) -> int | None:
+    with sm() as session:
+        return session.execute(
+            select(MarkingProgress.attempt).where(MarkingProgress.paper_id == upload_id)
+        ).scalar_one_or_none()
+
+
+def _lost_run(sm: sessionmaker[Session]) -> tuple[uuid.UUID, int]:
+    """An upload whose run went quiet past the window: ``processing``, an old clock, attempt 1."""
+    pid = seed_upload(sm, seed_user(sm), status=UploadStatus.processing)
+    attempt = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload)
+            .where(Upload.id == pid)
+            .values(updated_at=datetime.now(UTC) - STALE - timedelta(minutes=1))
+        )
+    return pid, attempt
+
+
+@pytest.mark.parametrize("held_by", ["nobody", "a lost run"])
+def test_two_concurrent_claims_admit_exactly_one_run(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    held_by: str,
+) -> None:
+    """Both claims are queued on the paper, then let go at once: one wins, one is refused."""
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm)) if held_by == "nobody" else _lost_run(sm)[0]
+    uploads = StudentUploadRepository(sm)
+    results: list[int | None] = []
+    errors: list[BaseException] = []
+    lock = threading.Lock()
+
+    def claim() -> None:
+        try:
+            got = uploads.claim_run(pid, stale_after=STALE)
+        except BaseException as exc:  # handed back to the test thread
+            errors.append(exc)
+            return
+        with lock:
+            results.append(got)
+
+    claims = [threading.Thread(target=claim, daemon=True) for _ in range(2)]
+    with holding_upload_row(sm, pid):
+        for thread in claims:
+            thread.start()
+        assert wait_for_lock_waiters(sm, 2), "the two claims never queued on the paper"
+    for thread in claims:
+        thread.join(15)
+    assert not any(thread.is_alive() for thread in claims)
+
+    assert errors == []
+    winners = [r for r in results if r is not None]
+    assert len(winners) == 1
+    assert results.count(None) == 1
+    assert _progress_attempt(sm, pid) == winners[0]
+    assert _status(sm, pid) == UploadStatus.processing
+
+
+def test_a_claim_is_refused_while_a_live_run_holds_the_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    uploads = StudentUploadRepository(sm)
+    first = uploads.claim_run(pid, stale_after=STALE)
+    assert first == 1
+    clock = _clock(sm, pid)
+
+    assert uploads.claim_run(pid, stale_after=STALE) is None
+    # A refused claim moves nothing: not the attempt, not the run clock.
+    assert _progress_attempt(sm, pid) == first
+    assert _clock(sm, pid) == clock
+    assert _status(sm, pid) == UploadStatus.processing
+
+
+def test_a_failed_run_can_be_claimed_again_at_once(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    uploads = StudentUploadRepository(sm)
+    first = uploads.claim_run(pid, stale_after=STALE)
+    assert first is not None
+    assert uploads.set_status(pid, UploadStatus.failed, run_attempt=first) is True
+
+    assert uploads.claim_run(pid, stale_after=STALE) == first + 1
+    assert _status(sm, pid) == UploadStatus.processing
+
+
+def test_a_claim_takes_over_a_lost_run_and_fences_it_off(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid, lost = _lost_run(sm)
+    before = _clock(sm, pid)
+    uploads = StudentUploadRepository(sm)
+
+    taken = uploads.claim_run(pid, stale_after=STALE)
+
+    assert taken == lost + 1
+    assert _clock(sm, pid) > before  # the new run is live from its own start
+    assert uploads.claim_run(pid, stale_after=STALE) is None
+    # The lost run, if its worker is in fact still going, can no longer write anything.
+    assert uploads.set_status(pid, UploadStatus.failed, run_attempt=lost) is False
+    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=lost) is False
+    assert _status(sm, pid) == UploadStatus.processing
+    assert uploads.get_metadata(pid) is None
+
+
+def test_a_claim_on_a_deleted_upload_raises_and_writes_nothing(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == pid).values(deleted_at=datetime.now(UTC))
+        )
+
+    with pytest.raises(UploadDeletedError):
+        StudentUploadRepository(sm).claim_run(pid, stale_after=STALE)
+    with pytest.raises(UploadDeletedError):
+        StudentUploadRepository(sm).claim_run(uuid.uuid4(), stale_after=STALE)
+
+    assert _progress_attempt(sm, pid) is None
+    with sm() as session:
+        status = session.execute(
+            select(Upload.status).where(Upload.id == pid),
+            execution_options={"include_deleted": True},
+        ).scalar_one()
+    assert status == UploadStatus.pending
+
+
+def test_a_claim_that_fails_leaves_the_upload_and_its_progress_as_they_were(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """Admission and the attempt raise commit together: a fault in the raise undoes both."""
+    sm = pg_sessionmaker
+    pid, lost = _lost_run(sm)
+    before = _clock(sm, pid)
+    refuse_progress_writes(sm)
+
+    with pytest.raises(sa.exc.DBAPIError):
+        StudentUploadRepository(sm).claim_run(pid, stale_after=STALE)
+
+    assert _progress_attempt(sm, pid) == lost
+    assert _clock(sm, pid) == before
+    assert _status(sm, pid) == UploadStatus.processing
+
+
+def test_a_detected_exam_is_stored_only_for_the_current_run_and_only_once(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    uploads = StudentUploadRepository(sm)
+    first = uploads.claim_run(pid, stale_after=STALE)
+    assert first is not None
+    second = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
+
+    # Superseded: the late detection of the older run is dropped.
+    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=first) is False
+    assert uploads.get_metadata(pid) is None
+
+    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=second) is True
+    assert uploads.get_metadata(pid) == DETECTED
+
+    # Already set (a student's choice or an earlier detection): never overwritten.
+    other = DETECTED.model_copy(update={"paper_variant": 3})
+    assert uploads.set_metadata_if_unset(pid, other, run_attempt=second) is False
+    assert uploads.get_metadata(pid) == DETECTED
+
+
+def test_a_detected_exam_waits_for_a_concurrent_supersede_and_then_is_dropped(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    uploads = StudentUploadRepository(sm)
+    first = uploads.claim_run(pid, stale_after=STALE)
+    assert first is not None
+
+    outcome = _write_while_another_run_supersedes(
+        sm, pid, lambda: uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=first)
+    )
+
+    assert outcome == {"value": False}
+    assert uploads.get_metadata(pid) is None
