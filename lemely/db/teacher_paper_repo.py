@@ -75,7 +75,7 @@ from lemely.db.session import INCLUDE_DELETED
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterator
 
     from sqlalchemy.orm import Session, sessionmaker
     from sqlalchemy.sql import ColumnElement
@@ -237,15 +237,50 @@ class TeacherPaperRepository:
             row = session.scalars(stmt).one_or_none()
             return None if row is None else self._snapshot(row)
 
-    def list_visible(self, *, viewer_id: uuid.UUID, viewer_role: Role) -> list[TeacherPaperRow]:
-        """Every paper the viewer may see, newest first."""
+    def list_visible(
+        self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int | None = None
+    ) -> list[TeacherPaperRow]:
+        """The papers the viewer may see, newest first (``id`` breaks a ``created_at`` tie).
+
+        ``limit`` is applied in the query, so only the newest ``limit`` rows are loaded and
+        snapshotted. ``None`` returns every visible paper.
+        """
         stmt = (
             select(TeacherPaper)
             .where(self._visible(viewer_id, viewer_role))
-            .order_by(TeacherPaper.created_at.desc())
+            .order_by(TeacherPaper.created_at.desc(), TeacherPaper.id.desc())
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         with self._sm() as session:
             return [self._snapshot(r) for r in session.scalars(stmt)]
+
+    def open_review_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Open review-queue items per paper, in one query.
+
+        Counts open ``review_queue`` rows, not the flags in ``report_json``: resolving or
+        dismissing an item never rewrites the report, so the report would keep claiming work
+        that is already done. It counts what the teacher's queue lists, so a question flagged
+        for two reasons (two rows) counts twice. A paper with none open is absent.
+
+        There is no visibility filter: pass ids a visibility-scoped read such as
+        :meth:`list_visible` returned.
+        """
+        if not paper_ids:
+            return {}
+        stmt = (
+            select(
+                ReviewQueueItem.teacher_paper_id,
+                sa.func.count(ReviewQueueItem.id),
+            )
+            .where(
+                ReviewQueueItem.teacher_paper_id.in_(paper_ids),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .group_by(ReviewQueueItem.teacher_paper_id)
+        )
+        with self._sm() as session:
+            return {pid: n for pid, n in session.execute(stmt) if pid is not None}
 
     # -- lifecycle ------------------------------------------------------------
 

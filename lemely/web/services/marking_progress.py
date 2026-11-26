@@ -15,7 +15,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import UploadStatus
-from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.session import get_sessionmaker
 from lemely.io.scan_limits import looks_like_pdf
 from lemely.runtime import sandbox
@@ -346,8 +345,13 @@ def pdf_filename(metadata: ExamMetadata | None) -> str:
     return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"
 
 
-def recent_upload_dto(row: TeacherPaperRow) -> RecentUploadDTO:
-    """One teacher upload as a recent-uploads row. ``namesNeedYou`` is L12's to fill."""
+def recent_upload_dto(row: TeacherPaperRow, open_review_items: int) -> RecentUploadDTO:
+    """One teacher upload as a recent-uploads row. ``namesNeedYou`` is L12's to fill.
+
+    ``open_review_items`` is the paper's open review-queue count (see
+    ``TeacherPaperRepository.open_review_counts``). It becomes ``toReview`` only for a
+    finished paper: a run in flight has queued nothing yet.
+    """
     # Lazy: the router imports this module, so a top-level import would be a cycle.
     from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
 
@@ -360,13 +364,10 @@ def recent_upload_dto(row: TeacherPaperRow) -> RecentUploadDTO:
     done: int | None = None
     total: int | None = None
     to_review: int | None = None
-    if row.report is not None and row.status is UploadStatus.complete:
+    if row.status is UploadStatus.complete:
+        # Same as the progress route, which reports any complete row as done.
         kind = "marked"
-        to_review = sum(
-            1
-            for q in row.report.correction.questions
-            if next(review_reasons_for(q), None) is not None
-        )
+        to_review = open_review_items
     elif row.stale or row.status is UploadStatus.failed:
         kind = "no_scheme" if row.error == NO_SCHEME_MESSAGE else "stopped"
     elif row.status is UploadStatus.processing and row.stage != _QUEUED_STAGE:

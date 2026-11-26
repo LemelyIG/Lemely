@@ -6,14 +6,17 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.enums import ReviewReason, ReviewStatus, Role, UploadStatus
+from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.web import create_app
 from lemely.web.deps import AuthContext, get_auth_context, get_teacher_paper_repo
 from lemely.web.routers.teacher import NO_SCHEME_MESSAGE
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper, seed_user  # noqa: F401
+from tests.test_teacher_paper_repo import _report
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -28,6 +31,10 @@ def _client(sm: sessionmaker[Session], user: uuid.UUID, role: Role) -> TestClien
         sm, stale_after=timedelta(minutes=15)
     )
     return TestClient(app)
+
+
+def _uploads(sm: sessionmaker[Session], user: uuid.UUID, role: Role, query: str = "") -> list[dict]:
+    return _client(sm, user, role).get(f"/api/teacher/uploads/recent{query}").json()["uploads"]
 
 
 def test_rows_map_each_state(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
@@ -75,14 +82,48 @@ def test_rows_map_each_state(pg_sessionmaker: sessionmaker[Session]) -> None:  #
     assert all(r["papers"] == 1 and r["namesNeedYou"] is None for r in rows.values())
 
 
-def test_limit_and_visibility(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+def test_lists_only_the_callers_own_papers(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
     sm = pg_sessionmaker
     t, other = seed_user(sm, Role.teacher), seed_user(sm, Role.teacher)
-    for _ in range(3):
-        seed_teacher_paper(sm, t)
-    seed_teacher_paper(sm, other)
-    body = _client(sm, t, Role.teacher).get("/api/teacher/uploads/recent?limit=2").json()
-    assert len(body["uploads"]) == 2
+    own = {seed_teacher_paper(sm, t) for _ in range(3)}
+    foreign = seed_teacher_paper(sm, other)
+    ids = {u["paperId"] for u in _uploads(sm, t, Role.teacher, "?limit=50")}
+    assert ids == {str(i) for i in own}
+    assert str(foreign) not in ids
+
+
+def test_newest_first_and_limit_keeps_the_newest(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    # Seeded out of order, so neither insertion order nor id order can pass for newest-first.
+    middle = seed_teacher_paper(sm, t, created_at=base + timedelta(hours=1))
+    oldest = seed_teacher_paper(sm, t, created_at=base)
+    newest = seed_teacher_paper(sm, t, created_at=base + timedelta(hours=2))
+    everything = [u["paperId"] for u in _uploads(sm, t, Role.teacher, "?limit=50")]
+    assert everything == [str(newest), str(middle), str(oldest)]
+    two = [u["paperId"] for u in _uploads(sm, t, Role.teacher, "?limit=2")]
+    assert two == [str(newest), str(middle)]
+
+
+def test_equal_created_at_orders_by_id_descending(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    stamp = datetime(2026, 1, 1, tzinfo=UTC)
+    ids = [seed_teacher_paper(sm, t, created_at=stamp) for _ in range(6)]
+    got = [u["paperId"] for u in _uploads(sm, t, Role.teacher, "?limit=50")]
+    assert got == [str(i) for i in sorted(ids, reverse=True)]
+    assert [u["paperId"] for u in _uploads(sm, t, Role.teacher, "?limit=3")] == got[:3]
+
+
+def test_limit_outside_one_to_fifty_is_rejected(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    client = _client(sm, t, Role.teacher)
+    assert client.get("/api/teacher/uploads/recent?limit=0").status_code == 422
+    assert client.get("/api/teacher/uploads/recent?limit=51").status_code == 422
+    assert client.get("/api/teacher/uploads/recent?limit=1").status_code == 200
+    assert client.get("/api/teacher/uploads/recent?limit=50").status_code == 200
 
 
 def test_students_are_refused(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
@@ -91,34 +132,62 @@ def test_students_are_refused(pg_sessionmaker: sessionmaker[Session]) -> None:  
     assert _client(sm, s, Role.student).get("/api/teacher/uploads/recent").status_code == 403
 
 
-def test_marked_counts_review_items() -> None:
-    from unittest.mock import MagicMock
+def _set_item_status(
+    sm: sessionmaker[Session], paper_id: uuid.UUID, question_id: str, status: ReviewStatus
+) -> None:
+    with sm.begin() as session:
+        session.execute(
+            sa.update(ReviewQueueItem)
+            .where(
+                ReviewQueueItem.teacher_paper_id == paper_id,
+                ReviewQueueItem.question_id == question_id,
+            )
+            .values(status=status)
+        )
 
-    from lemely.web.services.marking_progress import recent_upload_dto
 
-    q_ok, q_review = MagicMock(), MagicMock()
-    row = MagicMock()
-    row.id, row.original_filename, row.created_at = uuid.uuid4(), "f.pdf", datetime.now(UTC)
-    row.status, row.stale, row.error, row.stage, row.progress = (
-        UploadStatus.complete,
-        False,
-        None,
-        "mark",
-        None,
-    )
-    row.metadata = None
-    row.report.correction.questions = [q_ok, q_review]
-    row.report.correction.metadata.subject_code, row.report.correction.metadata.paper_number = (
-        "0580",
-        4,
-    )
-    row.report.correction.metadata.paper_variant = 2
-    import lemely.web.services.marking_progress as svc
+def test_to_review_counts_open_review_items_only(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    repo = TeacherPaperRepository(sm, stale_after=timedelta(minutes=15))
+    flagged = seed_teacher_paper(sm, t, status=UploadStatus.processing)
+    repo.finish(flagged, _report(question_ids=("1", "2", "3")))
+    clean = seed_teacher_paper(sm, t, status=UploadStatus.processing)
+    repo.finish(clean, _report(question_ids=("1",), needs_review=False, confidence_score=0.95))
+    running = seed_teacher_paper(sm, t, status=UploadStatus.processing, stage="mark")
 
-    original = svc.review_reasons_for
-    svc.review_reasons_for = lambda q: iter(["low"]) if q is q_review else iter([])  # type: ignore[assignment]
-    try:
-        dto = recent_upload_dto(row)
-    finally:
-        svc.review_reasons_for = original  # type: ignore[assignment]
-    assert (dto.kind, dto.toReview, dto.code) == ("marked", 1, "0580/42")
+    def rows() -> dict[str, dict]:
+        return {u["paperId"]: u for u in _uploads(sm, t, Role.teacher, "?limit=50")}
+
+    def to_review() -> tuple[int | None, int | None, int | None]:
+        got = rows()
+        return tuple(got[str(p)]["toReview"] for p in (flagged, clean, running))  # type: ignore[return-value]
+
+    assert to_review() == (3, 0, None)
+    assert rows()[str(flagged)]["kind"] == "marked"
+    assert rows()[str(flagged)]["code"] == "0625/31"
+    # A second reason on a flagged question is a second item in the queue, so it counts.
+    with sm.begin() as session:
+        session.add(
+            ReviewQueueItem(teacher_paper_id=flagged, question_id="1", reason=ReviewReason.manual)
+        )
+    assert to_review() == (4, 0, None)
+    # Working the queue drops items out of the count; the report still lists the flags.
+    _set_item_status(sm, flagged, "1", ReviewStatus.resolved)
+    assert to_review() == (2, 0, None)
+    _set_item_status(sm, flagged, "2", ReviewStatus.dismissed)
+    assert to_review() == (1, 0, None)
+    _set_item_status(sm, flagged, "3", ReviewStatus.resolved)
+    assert to_review() == (0, 0, None)
+
+
+def test_complete_row_without_a_report_is_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    seed_teacher_paper(sm, t, status=UploadStatus.complete)
+    (row,) = _uploads(sm, t, Role.teacher)
+    assert (row["kind"], row["toReview"], row["code"]) == ("marked", 0, None)

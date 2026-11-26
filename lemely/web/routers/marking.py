@@ -471,5 +471,8 @@ def recent_uploads(
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> RecentUploadsDTO:
     """The teacher's latest uploads with their marking state (DS11 visibility, newest first)."""
-    rows = repo.list_visible(viewer_id=parse_user_id(auth.user_id), viewer_role=Role(auth.role))
-    return RecentUploadsDTO(uploads=[recent_upload_dto(r) for r in rows[:limit]])
+    rows = repo.list_visible(
+        viewer_id=parse_user_id(auth.user_id), viewer_role=Role(auth.role), limit=limit
+    )
+    open_items = repo.open_review_counts([r.id for r in rows])
+    return RecentUploadsDTO(uploads=[recent_upload_dto(r, open_items.get(r.id, 0)) for r in rows])
