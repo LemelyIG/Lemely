@@ -101,7 +101,7 @@ export function Heatmap({
                   )}
                 >
                   <span className="block text-dense-sm font-bold">Q{q.questionId}</span>
-                  <span className="mt-0.5 block text-2xs font-medium">{q.averagePercent}%</span>
+                  <span className="mt-0.5 block text-xs font-medium">{q.averagePercent}%</span>
                 </button>
               </th>
             ))}

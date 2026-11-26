@@ -124,7 +124,7 @@ function AnswersBody({
                         : "[@media(hover:hover)]:hover:bg-surface-container-low",
                     )}
                   >
-                    <span className="grid size-7 place-items-center rounded-full bg-primary-container text-2xs font-bold text-primary">{initials(x.displayName)}</span>
+                    <span className="grid size-7 place-items-center rounded-full bg-primary-container text-xs font-bold text-primary">{initials(x.displayName)}</span>
                     <b className="truncate text-sm font-semibold">{x.displayName}</b>
                     <span className="truncate rounded-lg bg-surface-container-lowest px-2.5 py-1.5 text-dense italic shadow-[inset_0_0_0_1px_var(--color-outline)] max-md:hidden">
                       {x.studentAnswer ?? (x.awarded === null ? "Blank" : "—")}

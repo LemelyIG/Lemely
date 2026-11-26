@@ -85,6 +85,7 @@ function Unshare({ classId, row, handoff, examQueryKey }: ShareControlProps) {
       <Button
         size="sm"
         variant="ghost"
+        className="max-md:min-h-11"
         aria-label={`Unshare ${row.name}’s paper from the class`}
         onClick={() => {
           setError(null)

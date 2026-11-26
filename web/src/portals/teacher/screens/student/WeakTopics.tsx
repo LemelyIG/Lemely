@@ -17,7 +17,7 @@ export function WeakTopics({ items, hint }: { items: WeakTopicModel[]; hint?: st
               <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 px-1.5 py-2.5 md:grid-cols-[76px_minmax(0,1fr)_auto]">
                 <span className="grid justify-items-center rounded-button bg-error-container px-1 py-2 text-on-error-container">
                   <b className="font-display text-2xl leading-none font-extrabold tabular-nums">{w.lost}</b>
-                  <small className="text-3xs font-semibold">marks</small>
+                  <small className="text-xs font-semibold">marks</small>
                 </span>
                 <div className="min-w-0">
                   <b className="block text-md font-bold">{w.topic}</b>

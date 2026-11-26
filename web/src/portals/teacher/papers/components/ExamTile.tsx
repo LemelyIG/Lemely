@@ -13,7 +13,7 @@ export function ExamTile({ model, to }: { model: ExamTileModel; to: string }) {
     >
       <div className="min-w-0">
         <div className="flex items-baseline justify-between gap-2">
-          <b className="block min-w-0 truncate text-lg leading-[1.2] font-extrabold tracking-[-0.01em]">{model.title}</b>
+          <b className="block min-w-0 text-lg leading-[1.2] font-extrabold tracking-[-0.01em] text-pretty">{model.title}</b>
           {model.chip ? (
             <Chip tone="err" className="flex-none">
               {model.chip.label}

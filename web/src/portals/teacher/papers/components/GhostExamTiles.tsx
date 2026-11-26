@@ -27,7 +27,7 @@ export function GhostExamTiles({ variant, onMark }: { variant: "first-run" | "sp
       <div className="grid content-start gap-3 rounded-tile p-[18px] outline-2 -outline-offset-2 outline-outline outline-dashed">
         <b className="text-lg font-extrabold">Your next paper</b>
         <p className="text-sm text-on-surface-variant">Mark a second paper and you’ll see who is improving and who is slipping.</p>
-        <Button size="sm" variant="secondary" className={`justify-self-start ${tonal}`} onClick={onMark}>
+        <Button size="sm" variant="secondary" className={`justify-self-start max-md:min-h-11 ${tonal}`} onClick={onMark}>
           Mark papers
         </Button>
       </div>

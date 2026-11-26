@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { GradeChip } from "../../papers/components/GradeChip"
 import { activeSubjectCode, trendDomain, type SubjectRowModel, type TrendModel } from "../../papers/studentDetailViewModel"
@@ -14,14 +14,14 @@ function TrendSvg({ model, width, height, label }: { model: TrendModel; width: n
       {model.gradeLine ? (
         <>
           <line x1={30} x2={width - 30} y1={y(model.gradeLine.pct)} y2={y(model.gradeLine.pct)} stroke="var(--color-grade-b)" strokeDasharray="4 5" strokeWidth={1.5} />
-          <text x={30} y={y(model.gradeLine.pct) - 7} className="fill-on-surface-variant font-mono text-2xs">{model.gradeLine.label}</text>
+          <text x={30} y={y(model.gradeLine.pct) - 7} className="fill-on-surface-variant font-mono text-xs">{model.gradeLine.label}</text>
         </>
       ) : null}
       <polyline fill="none" stroke="var(--color-primary)" strokeWidth={3} strokeLinejoin="round" points={pts.map((p, i) => `${x(i)},${y(p.pct)}`).join(" ")} />
       {pts.map((p, i) => (
         <g key={`${p.x}-${i}`}>
           <circle cx={x(i)} cy={y(p.pct)} r={i === pts.length - 1 ? 5.5 : 3.5} fill="var(--color-primary)" />
-          <text x={x(i)} y={height - 6} textAnchor="middle" className="fill-on-surface-variant font-mono text-2xs">{label(p.x)}</text>
+          <text x={x(i)} y={height - 6} textAnchor="middle" className="fill-on-surface-variant font-mono text-xs">{label(p.x)}</text>
         </g>
       ))}
       {model.last !== null && pts.length ? (
@@ -38,6 +38,45 @@ function GhostTrend({ width, height, points, dot }: { width: number; height: num
       <polyline fill="none" stroke="var(--color-outline)" strokeWidth={3} strokeDasharray="8 8" points={points} />
       <circle cx={dot[0]} cy={dot[1]} r={6} fill="var(--color-primary)" />
     </svg>
+  )
+}
+
+/**
+ * The trend line drawn at the width it is shown at, so its axis labels keep their set 12px. A fixed viewBox scaled
+ * into a narrower column shrank them to about 8px at 1280. The line redraws as the column resizes.
+ */
+function TrendChart({
+  model,
+  monthLabel,
+  dateLabel,
+}: {
+  model: TrendModel
+  monthLabel: (iso: string) => string
+  dateLabel: (iso: string) => string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(358)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const measure = () => setWidth(Math.max(280, Math.round(el.getBoundingClientRect().width)))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <div ref={ref}>
+      <TrendSvg model={model} width={width} height={width >= 600 ? 170 : 130} label={monthLabel} />
+      {/* The wrapper is visually hidden, not the table: a table-display element does not shrink to a 1px box. */}
+      <div className="sr-only">
+        <table>
+          <caption>Percentage per paper</caption>
+          <thead><tr><th>Date</th><th>Percentage</th></tr></thead>
+          <tbody>{model.points.map((p, i) => <tr key={`${p.x}-${i}`}><td>{dateLabel(p.x)}</td><td>{p.pct}%</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
@@ -89,7 +128,7 @@ export function TrendCard({
               <ToggleGroupItem
                 key={s.code}
                 value={s.code}
-                className="min-h-11 rounded-row px-3 text-dense font-bold text-on-surface-variant transition-colors duration-150 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-xs md:min-h-0 md:py-1.5"
+                className="min-h-11 rounded-row px-3 text-dense font-bold text-on-surface-variant motion-safe:transition-colors motion-safe:duration-150 data-[state=on]:bg-surface-container-lowest data-[state=on]:text-primary data-[state=on]:shadow-xs md:min-h-0 md:py-1.5"
               >
                 {s.name}
               </ToggleGroupItem>
@@ -112,18 +151,7 @@ export function TrendCard({
           </div>
         </div>
       ) : (
-        <div>
-          <div className="max-md:hidden"><TrendSvg model={model} width={820} height={170} label={monthLabel} /></div>
-          <div className="md:hidden"><TrendSvg model={model} width={358} height={130} label={monthLabel} /></div>
-          {/* The wrapper is visually hidden, not the table: a table-display element does not shrink to a 1px box. */}
-          <div className="sr-only">
-            <table>
-              <caption>Percentage per paper</caption>
-              <thead><tr><th>Date</th><th>Percentage</th></tr></thead>
-              <tbody>{model.points.map((p, i) => <tr key={`${p.x}-${i}`}><td>{dateLabel(p.x)}</td><td>{p.pct}%</td></tr>)}</tbody>
-            </table>
-          </div>
-        </div>
+        <TrendChart model={model} monthLabel={monthLabel} dateLabel={dateLabel} />
       )}
     </section>
   )
