@@ -112,6 +112,24 @@ export function trendDomain(model: Pick<TrendModel, "points" | "gradeLine">): { 
   return { lo, hi }
 }
 
+/** Narrowest the trend line is drawn; below this the axis labels would collide. */
+export const TREND_MIN_WIDTH = 280
+/** The phone frame, used only before the chart is measured (a render with no layout, such as a node test). */
+export const TREND_FALLBACK_WIDTH = 358
+/**
+ * Columns at least this wide get the tall 170px chart, narrower ones the 130px phone chart. The line is drawn at
+ * its column's width, which is about 307px at a 390 phone, 751px at an 834 tablet and 601px in the 1280 desktop
+ * layout. 480 sits well clear of both ends, so a pixel or two of scrollbar or sidebar never swaps the heights.
+ */
+export const TREND_TALL_FROM = 480
+
+/** The size the trend line is drawn at for a column measured `measured` px wide (`null` before it is measured). */
+export function trendChartSize(measured: number | null): { width: number; height: number } {
+  if (measured === null || !Number.isFinite(measured)) return { width: TREND_FALLBACK_WIDTH, height: 130 }
+  const width = Math.max(TREND_MIN_WIDTH, Math.round(measured))
+  return { width, height: width >= TREND_TALL_FROM ? 170 : 130 }
+}
+
 export function riskModel(s: StudentDetail): { flags: { reason: string; summary: string; acknowledged: boolean }[] } | null {
   if (!s.isAtRisk && s.atRiskFlags.length === 0) return null
   return {

@@ -66,7 +66,7 @@ export function ClassExams() {
                 <p className="font-mono text-dense-sm font-semibold text-on-surface-variant">
                   {data.studentCount} students · {data.exams.length} exam{data.exams.length === 1 ? "" : "s"} marked
                 </p>
-                <Button variant="primary" className="max-md:min-h-11" onClick={mark}>
+                <Button variant="primary" onClick={mark}>
                   Mark papers
                 </Button>
               </div>

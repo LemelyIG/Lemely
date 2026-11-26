@@ -50,7 +50,7 @@ export function ExamHeader({
       <div className="min-w-0 flex-1">
         <Link
           to={`/teacher/classes/${exam.classId}/papers`}
-          className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 text-dense font-semibold text-primary max-md:hidden"
+          className="mb-1.5 inline-flex min-h-11 items-center gap-1.5 text-dense font-semibold text-primary pointer-coarse:min-w-11 max-md:hidden"
         >
           <CaretLeft aria-hidden /> {exam.className}
         </Link>

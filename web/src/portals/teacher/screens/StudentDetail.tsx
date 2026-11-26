@@ -132,7 +132,7 @@ export function StudentDetail() {
                         to="/teacher/grading"
                         className={cn(
                           buttonVariants({ size: "sm", variant: "secondary" }),
-                          "justify-self-start border-0 bg-primary-container text-on-primary-container max-md:min-h-11",
+                          "justify-self-start border-0 bg-primary-container text-on-primary-container",
                         )}
                       >
                         Mark another paper

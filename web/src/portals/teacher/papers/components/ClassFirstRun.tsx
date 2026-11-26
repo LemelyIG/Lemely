@@ -49,7 +49,7 @@ export function ClassFirstRun({
       </div>
       <Walkthrough steps={steps} />
       <div className={cn("flex gap-2.5", compact ? "flex-col" : "items-center")}>
-        <Button variant="primary" className="max-md:min-h-11" onClick={onMark}>
+        <Button variant="primary" onClick={onMark}>
           Mark papers
         </Button>
       </div>

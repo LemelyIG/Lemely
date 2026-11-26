@@ -63,7 +63,7 @@ export function ExamSummary({
             <b className="text-base font-bold text-primary">{line.title}</b>
             <p className="mt-0.5 text-sm text-primary">{line.body}</p>
           </div>
-          <Button variant="primary" className="max-md:min-h-11" onClick={() => navigate("/teacher/grading")}>
+          <Button variant="primary" onClick={() => navigate("/teacher/grading")}>
             Add papers
           </Button>
         </div>

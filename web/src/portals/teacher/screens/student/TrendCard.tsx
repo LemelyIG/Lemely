@@ -1,8 +1,14 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { GradeChip } from "../../papers/components/GradeChip"
-import { activeSubjectCode, trendDomain, type SubjectRowModel, type TrendModel } from "../../papers/studentDetailViewModel"
+import {
+  activeSubjectCode,
+  trendChartSize,
+  trendDomain,
+  type SubjectRowModel,
+  type TrendModel,
+} from "../../papers/studentDetailViewModel"
 
 function TrendSvg({ model, width, height, label }: { model: TrendModel; width: number; height: number; label: (iso: string) => string }) {
   const pts = model.points
@@ -43,7 +49,9 @@ function GhostTrend({ width, height, points, dot }: { width: number; height: num
 
 /**
  * The trend line drawn at the width it is shown at, so its axis labels keep their set 12px. A fixed viewBox scaled
- * into a narrower column shrank them to about 8px at 1280. The line redraws as the column resizes.
+ * into a narrower column shrank them to about 8px at 1280. The line redraws as the column resizes. The column is
+ * measured in a layout effect, before the first paint, so no frame is drawn at a guessed width; the size decision
+ * itself is `trendChartSize`.
  */
 function TrendChart({
   model,
@@ -55,19 +63,21 @@ function TrendChart({
   dateLabel: (iso: string) => string
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(358)
-  useEffect(() => {
+  const [measured, setMeasured] = useState<number | null>(null)
+  useLayoutEffect(() => {
     const el = ref.current
-    if (!el || typeof ResizeObserver === "undefined") return
-    const measure = () => setWidth(Math.max(280, Math.round(el.getBoundingClientRect().width)))
+    if (!el) return
+    const measure = () => setMeasured(Math.round(el.getBoundingClientRect().width))
     measure()
+    if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  const { width, height } = trendChartSize(measured)
   return (
     <div ref={ref}>
-      <TrendSvg model={model} width={width} height={width >= 600 ? 170 : 130} label={monthLabel} />
+      <TrendSvg model={model} width={width} height={height} label={monthLabel} />
       {/* The wrapper is visually hidden, not the table: a table-display element does not shrink to a 1px box. */}
       <div className="sr-only">
         <table>

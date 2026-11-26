@@ -3,7 +3,6 @@ import { DeviceMobile, FileArrowUp } from "@phosphor-icons/react"
 import { Link } from "react-router-dom"
 import { Walkthrough } from "@/components/redesign"
 import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { initials } from "../../papers/papersViewModel"
 
 /** A student with no marked paper yet (frame Z_student_empty): what appears once one is marked, and two ways to get one. */
@@ -32,7 +31,7 @@ export function StudentFirstRun({ name }: { name: string }) {
         ]}
       />
       <div className="flex gap-2.5">
-        <Link to="/teacher/grading" className={cn(buttonVariants({ variant: "primary" }), "max-md:min-h-11")}>
+        <Link to="/teacher/grading" className={buttonVariants({ variant: "primary" })}>
           Mark papers
         </Link>
       </div>
