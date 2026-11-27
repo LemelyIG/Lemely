@@ -34,6 +34,10 @@ export interface QueuedUpload {
   scanName: string
   markScheme: Blob | null
   createdAt: number
+  /** Page count, for the Offline · saved card ("16 pages · saved 2 min ago"). */
+  pages?: number
+  /** Card title, e.g. "Mathematics · 0580/42", or the file name. */
+  title?: string
   attempts: number
   status: "queued" | "uploaded"
   paperId?: string

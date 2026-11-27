@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { runCorrection, uploadScan } from "@/lib/hooks/useStudentApi"
 import { drainUploadQueue, listQueuedUploads, type QueuedUpload } from "@/lib/offline/uploadQueue"
@@ -24,6 +24,10 @@ import { drainUploadQueue, listQueuedUploads, type QueuedUpload } from "@/lib/of
  * queue drains to nothing in one cheap `listQueuedUploads` call), and a
  * `count` this hook itself computed a render ago can already be stale by
  * the time an event fires.
+ *
+ * The drain guard is module-level since L6: the shell banner and the
+ * Offline · saved screen both mount this hook, and a per-instance guard
+ * would let both drain at once.
  */
 
 const SW_DRAIN_MESSAGE = "UPLOAD_QUEUE_DRAINED"
@@ -62,49 +66,73 @@ async function correctQueuedPaper(paperId: string): Promise<void> {
   }
 }
 
+let drainInFlight: Promise<void> | null = null
+const listeners = new Set<() => void>()
+
+/** One drain per tab, shared by every hook instance. Exported for tests. */
+export function drainOnce(): Promise<void> {
+  if (drainInFlight) return drainInFlight
+  // A failed attempt leaves its entries queued (`drainUploadQueue` bumps
+  // `attempts` itself); nothing here needs its own error surface.
+  drainInFlight = drainUploadQueue({ upload: uploadQueuedEntry, correct: correctQueuedPaper })
+    .then(() => undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      drainInFlight = null
+      listeners.forEach((notify) => notify())
+    })
+  return drainInFlight
+}
+
+export interface QueuedSummary {
+  id: string
+  title: string
+  pages: number | null
+  createdAt: number
+}
+
 export interface UseUploadQueueResult {
   /** How many uploads are currently queued. */
   count: number
+  /** The queued uploads, oldest first, for the Offline · saved cards. */
+  entries: QueuedSummary[]
   /** Manually nudge a drain, for a reader who does not want to wait for the
    * next automatic trigger. */
   retry: () => void
 }
 
 export function useUploadQueue(): UseUploadQueueResult {
-  const [count, setCount] = useState(0)
-  const draining = useRef(false)
+  const [entries, setEntries] = useState<QueuedSummary[]>([])
   const queryClient = useQueryClient()
 
-  const refreshCount = useCallback(async () => {
-    const entries = await listQueuedUploads()
-    setCount(entries.length)
+  const refresh = useCallback(async () => {
+    const queued = await listQueuedUploads()
+    setEntries(
+      queued
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((e) => ({
+          id: e.id,
+          title: e.title ?? e.scanName,
+          pages: e.pages ?? null,
+          createdAt: e.createdAt,
+        })),
+    )
   }, [])
 
   const drain = useCallback(() => {
-    // Re-entrant triggers (mount + an `online` event firing in the same
-    // tick, say) must not run two drains over the same entries at once —
-    // `drainUploadQueue` has no locking of its own, and a concurrent second
-    // pass could double-upload an entry the first pass has already started.
-    if (draining.current) return
-    draining.current = true
-    drainUploadQueue({ upload: uploadQueuedEntry, correct: correctQueuedPaper })
-      .catch(() => {
-        // A failed attempt leaves its entries queued (`drainUploadQueue`
-        // bumps `attempts` itself); nothing here needs its own error
-        // surface — `refreshCount` below still reflects the real count.
-      })
-      .finally(() => {
-        draining.current = false
-        void refreshCount()
-        // A drained entry may have just started a marking run this tab was
-        // not already watching — the same "recovered run" path a reload
-        // triggers (`useActiveUpload`/`useUploadRun` in `useStudentApi.ts`).
-        void queryClient.invalidateQueries({ queryKey: ["student", "upload", "active"] })
-      })
-  }, [queryClient, refreshCount])
+    void drainOnce()
+  }, [])
 
   useEffect(() => {
-    void refreshCount()
+    const onDrained = () => {
+      void refresh()
+      // A drained entry may have just started a marking run this tab was
+      // not already watching — the same "recovered run" path a reload
+      // triggers (`useActiveUpload`/`useUploadRun` in `useStudentApi.ts`).
+      void queryClient.invalidateQueries({ queryKey: ["student", "upload", "active"] })
+    }
+    listeners.add(onDrained)
+    void refresh()
     drain()
 
     window.addEventListener("online", drain)
@@ -115,10 +143,11 @@ export function useUploadQueue(): UseUploadQueueResult {
     navigator.serviceWorker?.addEventListener("message", onMessage)
 
     return () => {
+      listeners.delete(onDrained)
       window.removeEventListener("online", drain)
       navigator.serviceWorker?.removeEventListener("message", onMessage)
     }
-  }, [drain, refreshCount])
+  }, [drain, refresh, queryClient])
 
-  return { count, retry: drain }
+  return { count: entries.length, entries, retry: drain }
 }
