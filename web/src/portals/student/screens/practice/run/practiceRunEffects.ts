@@ -40,6 +40,8 @@ export interface Autosave {
   cache: () => CachedAnswers
   edit: (questionRef: string, entry: LocalAnswer) => void
   markClean: (questionRef: string, entry: LocalAnswer) => void
+  /** Replaces the question's entry with `entry` (clean) and drops any pending save, so a draft the screen no longer shows is never sent. */
+  adopt: (questionRef: string, entry: LocalAnswer) => void
   /** Saves now (blocking). With `refs`, only those questions. True when none of them is left dirty. */
   flush: (refs?: string[]) => Promise<boolean>
   retryDirty: (canSave?: (questionRef: string) => boolean) => Promise<void>
@@ -110,6 +112,10 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
     markClean(ref, entry) {
       // A newer edit stays dirty and keeps its debounce, so it still gets saved.
       if (!isCacheEntryUnchanged(cache[ref], entry)) return
+      cancel(ref)
+      write(ref, entry, false)
+    },
+    adopt(ref, entry) {
       cancel(ref)
       write(ref, entry, false)
     },

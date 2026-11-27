@@ -39,7 +39,7 @@ export function QuestionBody({
   const selected = tiles.findIndex((tile) => tile.option === answer.answerText)
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 pb-3 pt-[18px]", dim && "opacity-40")}>
-      <div ref={promptRef} tabIndex={-1} className="grid gap-4">
+      <div ref={promptRef} tabIndex={-1} role="group" aria-label={`Question ${question.position}`} className="grid gap-4">
         <span className="font-sans text-[13px] font-semibold text-on-surface-variant">
           Question {question.position} · <span className="font-mono">{question.totalMarks}</span> mark{question.totalMarks === 1 ? "" : "s"}
         </span>

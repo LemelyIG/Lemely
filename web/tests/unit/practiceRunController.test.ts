@@ -4,13 +4,14 @@ import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api"
+import { answerCacheKey, writeCachedAnswers } from "@/components/quiz/quizTakerData"
 import { practiceRunKeys } from "@/lib/hooks/usePracticeRunApi"
 import type { PracticeCheck, PracticeRun, PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import { PracticeRun as PracticeRunScreen } from "@/portals/student/screens/practice/run/PracticeRun"
 import { PracticeStart } from "@/portals/student/screens/practice/run/PracticeStart"
 import { usePracticeRunController } from "@/portals/student/screens/practice/run/usePracticeRunController"
 
-const api = vi.hoisted(() => ({ save: vi.fn(), submit: vi.fn(), check: vi.fn(), poll: vi.fn(), flag: vi.fn(), toast: vi.fn(), navigate: vi.fn() }))
+const api = vi.hoisted(() => ({ save: vi.fn(), submit: vi.fn(), check: vi.fn(), poll: vi.fn(), flag: vi.fn(), fetchRun: vi.fn(), toast: vi.fn(), navigate: vi.fn() }))
 vi.mock("react-router-dom", () => ({ useNavigate: () => api.navigate }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: api.toast }) }))
 vi.mock("@/lib/online", () => ({ useOnlineStatus: () => true }))
@@ -18,7 +19,7 @@ vi.mock("@/lib/hooks/usePlacementApi", () => ({
   useSaveQuizAnswer: () => ({ mutateAsync: api.save }),
   useSubmitQuiz: () => ({ mutateAsync: api.submit }),
 }))
-vi.mock("@/lib/practiceRunApi", () => ({ postPracticeCheck: api.check, fetchPracticeCheck: api.poll, putPracticeFlag: api.flag }))
+vi.mock("@/lib/practiceRunApi", () => ({ postPracticeCheck: api.check, fetchPracticeCheck: api.poll, putPracticeFlag: api.flag, fetchPracticeRun: api.fetchRun }))
 
 function deferred() {
   let release!: () => void
@@ -31,6 +32,7 @@ const check = (status: PracticeCheck["status"]): PracticeCheck => ({
   points: [], correctOption: null, feedback: null, needsTeacherReview: false, error: null,
   combo: 0, bestCombo: 0, wonMarks: 0,
 })
+const checkFor = (questionRef: string, status: PracticeCheck["status"]): PracticeCheck => ({ ...check(status), questionRef })
 const question = (questionRef: string, overrides?: Partial<PracticeRunQuestion>): PracticeRunQuestion => ({
   questionRef, position: questionRef === "q1" ? 1 : 2, topic: null, questionType: "calculation", prompt: "Question", totalMarks: 1,
   mcqOptions: null, answerText: null, workingText: null, flagged: false, check: null, ...overrides,
@@ -57,6 +59,7 @@ async function close() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  api.fetchRun.mockResolvedValue(null)
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   vi.useFakeTimers()
   const storage = new Map<string, string>()
@@ -155,8 +158,10 @@ describe("practice run races", () => {
     api.check.mockImplementation(() => { locked = true; return check("checked") })
     await open()
     await act(async () => ctl.onAnswer("answerText", "checked answer"))
-    await act(async () => ctl.onPrimary())
+    const press = ctl.onPrimary
+    await act(async () => press())
     expect(api.save).toHaveBeenCalledTimes(1)
+    await act(async () => press())
     await act(async () => ctl.onAnswer("answerText", "late edit"))
     await act(async () => save.release())
     await act(async () => ctl.onGoTo(1))
@@ -184,5 +189,97 @@ describe("practice run races", () => {
     expect(premature).toBe(false)
     expect(api.submit).toHaveBeenCalledTimes(1)
     expect(api.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }))
+  })
+
+  const LOCKED = "Question has been checked; its answer is locked"
+  const adoptServerAnswer = async () => {
+    api.save.mockRejectedValue(new ApiError(422, LOCKED))
+    api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "orig", check: check("checking") })))
+    await open(run(question("q1", { answerText: "orig" })))
+    await act(async () => ctl.onAnswer("answerText", "draft"))
+    await act(async () => ctl.onPrimary())
+    api.save.mockClear()
+    api.poll.mockResolvedValue(check("failed"))
+    api.save.mockImplementation(async ({ body }) => body)
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+  }
+  const savedBodies = () => api.save.mock.calls.map(([arg]) => arg.body.answerText)
+
+  it("R1: after reconcile adopts the server answer, submit never saves the hidden draft", async () => {
+    await adoptServerAnswer()
+    expect(ctl.state.checks.q1.status).toBe("failed")
+    expect(ctl.state.answers.q1.answerText).toBe("orig")
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(savedBodies()).not.toContain("draft")
+    expect(api.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("R1: after reconcile adopts the server answer, a retried Check sends what is on screen", async () => {
+    await adoptServerAnswer()
+    api.check.mockResolvedValue(check("checked"))
+    await act(async () => ctl.onPrimary())
+    expect(api.check).toHaveBeenCalledWith("a1", "q1", { answerText: "orig", workingText: null })
+    expect(savedBodies()).not.toContain("draft")
+  })
+
+  it("R1: the discarded draft is still shown while the answer is locked", async () => {
+    api.save.mockRejectedValue(new ApiError(422, LOCKED))
+    api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "orig", check: check("checking") })))
+    await open(run(question("q1", { answerText: "orig" })))
+    await act(async () => ctl.onAnswer("answerText", "draft"))
+    await act(async () => ctl.onPrimary())
+    expect(ctl.lockedDraft?.answerText).toBe("draft")
+    expect(client.getQueryData<PracticeRun>(practiceRunKeys.run("a1"))!.questions[0].check?.status).toBe("checking")
+  })
+
+  it("C1b/RET/I2y: a locked question keeps the server answer and its cached draft is never saved", async () => {
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    api.save.mockImplementation(async ({ body }) => body)
+    await open(run(question("q1", { answerText: "server", check: check("checked") })))
+    expect(ctl.state.answers.q1.answerText).toBe("server")
+    expect(ctl.lockedDraft?.answerText).toBe("draft")
+    expect(api.save).not.toHaveBeenCalled()
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(savedBodies()).not.toContain("draft")
+    expect(api.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("C1c: a flag change is patched into the cached run snapshot", async () => {
+    api.flag.mockImplementation(async (_id, questionRef, flagged) => ({ questionRef, flagged }))
+    await open()
+    await act(async () => { void ctl.onChallenge() })
+    expect(client.getQueryData<PracticeRun>(practiceRunKeys.run("a1"))!.questions[0].flagged).toBe(true)
+  })
+
+  it("C2a: polls a checking question that is not the current one", async () => {
+    api.poll.mockImplementation(async (_id, ref) => checkFor(ref, "checked"))
+    const snapshot = run(question("q1"))
+    snapshot.questions[1] = question("q2", { answerText: "second", check: checkFor("q2", "checking") })
+    await open(snapshot)
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+    expect(api.poll).toHaveBeenCalledWith("a1", "q2")
+    expect(ctl.state.checks.q2.status).toBe("checked")
+  })
+
+  it("I2x: refuses to submit while a check is still running", async () => {
+    api.poll.mockReturnValue(new Promise(() => {}))
+    await open(run(question("q1", { answerText: "saved", check: check("checking") })))
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(api.submit).not.toHaveBeenCalled()
+    expect(ctl.state.submitError).toContain("still being checked")
+  })
+
+  it("R8: stays disabled after a successful submit, so a second tap sends nothing", async () => {
+    api.submit.mockResolvedValue(undefined)
+    await open(run(question("q1", { answerText: "saved" })))
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(api.submit).toHaveBeenCalledTimes(1)
+    expect(ctl.submitting).toBe(true)
+    await act(async () => ctl.onNext())
+    expect(api.submit).toHaveBeenCalledTimes(1)
   })
 })

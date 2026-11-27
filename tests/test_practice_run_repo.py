@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import uuid
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from lemely.db import practice_run_repo
 from lemely.db.class_repo import ClassService
-from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
+from lemely.db.models.practice_runs import (
+    CHECK_STALE_AFTER,
+    PracticeCheckStatus,
+    PracticeQuestionState,
+)
 from lemely.db.practice_run_repo import (
     CHECK_ATTEMPT_LIMIT,
     PracticeRunLimitError,
@@ -326,6 +331,50 @@ def test_a_billed_marker_failure_records_the_cost(
         state = session.get(PracticeQuestionState, job.state_id)
         assert state is not None and state.check_status == PracticeCheckStatus.failed
         assert state.cost_usd == pytest.approx(0.02)
+
+
+def test_cost_accumulates_across_restarted_checks(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+
+    @contextmanager
+    def cost_scope(_key: str) -> Any:
+        yield {"marker": 0.02}
+
+    def fail(**_kwargs: Any) -> Any:
+        raise RuntimeError("provider response could not be parsed")
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", fail)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, cost_scope=cost_scope)
+    args = (seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    _taking(pg_sessionmaker).save_answer(*args, answer_text="9")
+    for _ in range(2):
+        service.perform_check(service.begin_check(*args))
+    with pg_sessionmaker() as session:
+        state = session.query(PracticeQuestionState).one()
+        assert state.cost_usd == pytest.approx(0.04)
+
+
+def test_a_worker_whose_lease_expired_before_it_started_makes_no_model_call(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    now = datetime.now(UTC)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, now=lambda: now)
+    args = (seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    _taking(pg_sessionmaker).save_answer(*args, answer_text="9")
+    job = service.begin_check(*args)
+    now += CHECK_STALE_AFTER * 2
+    called: list[object] = []
+
+    def mark(**_kwargs: Any) -> Any:
+        called.append(1)
+        return fake_correction(seeded.typed_ref, 3, 3)
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", mark)
+    service.perform_check(job)
+    assert called == [], "a stale lease still paid for a model call"
 
 
 def test_the_fourth_typed_check_makes_no_model_call_and_hits_the_limit(

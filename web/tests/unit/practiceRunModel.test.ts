@@ -133,6 +133,16 @@ describe("reducer", () => {
     expect(state.checks.q1.status).toBe("failed")
   })
 
+  it("R6: a stale submit error clears when a check settles or times out", () => {
+    let state = initialRunState(run(), null)
+    state = runReducer(state, { type: "checkUpdated", check: check("q1", null, 2, { status: "checking" }) })
+    state = runReducer(state, { type: "submitFailed", message: "We couldn't save that." })
+    const timedOut = runReducer(state, { type: "checkTimedOut", questionRef: "q1" })
+    expect(timedOut.submitError).toBeNull()
+    const settled = runReducer(state, { type: "checkUpdated", check: check("q1", 2, 2) })
+    expect(settled.submitError).toBeNull()
+  })
+
   it("skip moves on without a check, and goTo clamps", () => {
     let state = initialRunState(run(), null)
     state = runReducer(state, { type: "skip" })

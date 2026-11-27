@@ -10,7 +10,11 @@ from sqlalchemy import select
 
 from lemely.db import practice_run_repo
 from lemely.db.class_repo import ClassService
-from lemely.db.models.practice_runs import CHECK_STALE_AFTER, PracticeQuestionState
+from lemely.db.models.practice_runs import (
+    CHECK_STALE_AFTER,
+    PracticeCheckStatus,
+    PracticeQuestionState,
+)
 from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.quiz_taking_repo import QuizTakingService, QuizTakingValidationError
 from tests import practice_run_fixtures as _fixtures
@@ -97,6 +101,23 @@ def test_a_stale_checking_row_is_editable_like_a_failed_one(
         seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.22"
     )
     assert row_after.answer_text == "9.22"
+
+
+def test_submit_retires_a_stale_check_lease(pg_sessionmaker: sessionmaker[Session]) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    now = datetime.now(UTC)
+    taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker), now=lambda: now)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, now=lambda: now)
+    args = (seeded.student_id, seeded.assignment_id)
+    taking.save_answer(*args, seeded.typed_ref, answer_text="9")
+    job = service.begin_check(*args, seeded.typed_ref)
+    now += CHECK_STALE_AFTER * 2
+    taking.submit(*args)
+    with pg_sessionmaker() as session:
+        row = session.get(PracticeQuestionState, job.state_id)
+        assert row is not None
+        assert row.check_status == PracticeCheckStatus.failed
+        assert row.check_started_at is None
 
 
 def test_stale_worker_cannot_relock_an_accepted_working_edit(

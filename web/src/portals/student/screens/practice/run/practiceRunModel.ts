@@ -102,6 +102,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         checks: { ...state.checks, [action.check.questionRef]: action.check },
         revealRef: action.reveal === false ? state.revealRef : action.check.questionRef,
         answers: action.answer ? { ...state.answers, [action.check.questionRef]: action.answer } : state.answers,
+        submitError: action.check.status === "checking" ? state.submitError : null,
         combo: action.check.combo,
         bestCombo: action.check.bestCombo,
         wonMarks: action.check.wonMarks,
@@ -112,7 +113,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case "checkTimedOut": {
       const current = state.checks[action.questionRef]
       if (!current || current.status !== "checking") return state
-      return { ...state, checks: { ...state.checks, [action.questionRef]: { ...current, status: "failed", error: "check_failed" } } }
+      return { ...state, submitError: null, checks: { ...state.checks, [action.questionRef]: { ...current, status: "failed", error: "check_failed" } } }
     }
     case "next":
     case "skip":
