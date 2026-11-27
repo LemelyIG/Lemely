@@ -7,6 +7,7 @@
  * Needs user decision 7.
  */
 import { ApiError } from "@/lib/api"
+import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 import type { PracticeCheck, PracticeRun, PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import type { BinnyMood } from "@/components/redesign"
 import {
@@ -52,10 +53,52 @@ export type RunAction =
   | { type: "flag"; questionRef: string; flagged: boolean }
   | { type: "openSheet"; sheet: "leave" | "blank" }
   | { type: "closeSheet" }
+  | { type: "restoreDraft"; questionRef: string; answer: LocalAnswer }
   | { type: "submitFailed"; message: string }
   | { type: "clearSubmitError" }
 
+/** Same sentence as the server's submit refusal detail (`quiz_taking_repo.submit`), so both paths read alike. */
+export const SUBMIT_STILL_CHECKING = "An answer is still being checked. Wait for it to finish and try again."
+
 const clamp = (i: number, total: number) => Math.max(0, Math.min(i, Math.max(0, total - 1)))
+
+const isLockedCheck = (check: PracticeCheck | null | undefined): boolean =>
+  check?.status === "checking" || check?.status === "checked"
+
+/**
+ * N1: a dirty cached draft never stays the live answer of a question whose editor shows the server's locked
+ * answer. Each such draft moves to `held` (a newer draft replaces an older held one) and the cache takes the
+ * server answer, clean. Returns the same objects when nothing moves, so the caller can skip the storage writes.
+ */
+export function holdLockedDrafts(
+  run: PracticeRun,
+  cache: CachedAnswers,
+  held: CachedAnswers,
+): { cache: CachedAnswers; held: CachedAnswers } {
+  let nextCache = cache
+  let nextHeld = held
+  for (const q of run.questions) {
+    const draft = cache[q.questionRef]
+    if (!isLockedCheck(q.check) || !draft?.dirty) continue
+    nextHeld = { ...nextHeld, [q.questionRef]: { answerText: draft.answerText, workingText: draft.workingText, dirty: true } }
+    nextCache = { ...nextCache, [q.questionRef]: { answerText: q.answerText, workingText: q.workingText, dirty: false } }
+  }
+  return { cache: nextCache, held: nextHeld }
+}
+
+/** N2: held drafts whose question is no longer locked; they go back in the editor. */
+export function releasableDrafts(held: CachedAnswers, checks: Record<string, PracticeCheck>): string[] {
+  return Object.keys(held).filter((ref) => !isLockedCheck(checks[ref]))
+}
+
+/** The server's "still being checked" refusal keeps its own sentence; everything else is a save failure. */
+export function submitFailureMessage(err: unknown): string {
+  if (err instanceof ApiError && err.status === 422 && err.detail === SUBMIT_STILL_CHECKING) return SUBMIT_STILL_CHECKING
+  return studentSaveFailureMessage(err)
+}
+
+/** R6: only the "still being checked" refusal goes stale when a check settles; any other error stays. */
+const settledSubmitError = (error: string | null): string | null => (error === SUBMIT_STILL_CHECKING ? null : error)
 
 export function initialRunState(run: PracticeRun, cached: CachedAnswers | null): RunState {
   const server: Record<string, LocalAnswer> = {}
@@ -68,7 +111,7 @@ export function initialRunState(run: PracticeRun, cached: CachedAnswers | null):
   }
   const answers = mergeAnswers(server, cached)
   for (const q of run.questions) {
-    if (q.check?.status === "checking" || q.check?.status === "checked") answers[q.questionRef] = server[q.questionRef]
+    if (isLockedCheck(q.check)) answers[q.questionRef] = server[q.questionRef]
   }
   return {
     total: run.questions.length,
@@ -102,7 +145,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         checks: { ...state.checks, [action.check.questionRef]: action.check },
         revealRef: action.reveal === false ? state.revealRef : action.check.questionRef,
         answers: action.answer ? { ...state.answers, [action.check.questionRef]: action.answer } : state.answers,
-        submitError: action.check.status === "checking" ? state.submitError : null,
+        submitError: action.check.status === "checking" ? state.submitError : settledSubmitError(state.submitError),
         combo: action.check.combo,
         bestCombo: action.check.bestCombo,
         wonMarks: action.check.wonMarks,
@@ -113,8 +156,10 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case "checkTimedOut": {
       const current = state.checks[action.questionRef]
       if (!current || current.status !== "checking") return state
-      return { ...state, submitError: null, checks: { ...state.checks, [action.questionRef]: { ...current, status: "failed", error: "check_failed" } } }
+      return { ...state, submitError: settledSubmitError(state.submitError), checks: { ...state.checks, [action.questionRef]: { ...current, status: "failed", error: "check_failed" } } }
     }
+    case "restoreDraft":
+      return { ...state, answers: { ...state.answers, [action.questionRef]: action.answer } }
     case "next":
     case "skip":
       return { ...state, revealRef: null, index: clamp(state.index + 1, state.total) }

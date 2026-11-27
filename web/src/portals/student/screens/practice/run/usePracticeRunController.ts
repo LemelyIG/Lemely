@@ -23,20 +23,24 @@ import {
   readCachedAnswers,
   writeCachedAnswers,
   type CachedAnswers,
-  type LocalAnswer,
 } from "@/components/quiz/quizTakerData"
 import {
   answerKind,
   blankPositions,
+  holdLockedDrafts,
   initialRunState,
   primaryAction,
   limitRevealView,
+  releasableDrafts,
   revealView,
   runReducer,
+  submitFailureMessage,
+  SUBMIT_STILL_CHECKING,
 } from "./practiceRunModel"
 import {
   createAutosave,
   createFlagQueue,
+  heldDraftsKey,
   practiceInvalidationKeys,
   startCheckPoll,
   type Autosave,
@@ -73,19 +77,38 @@ export function usePracticeRunController(run: PracticeRun) {
   const flagQuestion = useFlagQuestion(id)
 
   const cacheKey = answerCacheKey(id)
+  const heldKey = heldDraftsKey(id)
   const initialCache = useRef<CachedAnswers>({})
+  // Drafts set aside while the server's locked answer is shown: displayed, never saved or checked, kept in
+  // browser storage under their own key, and put back in the editor when the lock lifts (N1, N2).
+  const heldRef = useRef<CachedAnswers>({})
   const [state, dispatch] = useReducer(runReducer, undefined, () => {
     const storage = safeStorage()
-    initialCache.current = (storage && readCachedAnswers(storage, cacheKey)) ?? {}
-    return initialRunState(run, initialCache.current)
+    const cached = (storage && readCachedAnswers(storage, cacheKey)) ?? {}
+    const stored = (storage && readCachedAnswers(storage, heldKey)) ?? {}
+    const settled = holdLockedDrafts(run, cached, stored)
+    // Held first, so the draft is never only in memory while the cache drops it.
+    if (storage && settled.held !== stored) writeCachedAnswers(storage, heldKey, settled.held)
+    if (storage && settled.cache !== cached) writeCachedAnswers(storage, cacheKey, settled.cache)
+    initialCache.current = settled.cache
+    heldRef.current = settled.held
+    return initialRunState(run, settled.cache)
   })
   const [saveStatus, setSaveStatus] = useState<Record<string, SaveStatus>>({})
   const [submitting, setSubmitting] = useState(false)
   const submitPending = useRef(false)
   const starts = useRef(new Set<string>())
   const [starting, setStarting] = useState<Record<string, boolean>>({})
-  // Drafts set aside when the server's locked answer replaced them: shown, never saved or checked.
-  const [heldDrafts, setHeldDrafts] = useState<Record<string, LocalAnswer>>({})
+  const [heldDrafts, setHeldDrafts] = useState<CachedAnswers>(() => heldRef.current)
+  const setHeld = useCallback((next: CachedAnswers) => {
+    heldRef.current = next
+    const storage = safeStorage()
+    if (storage) {
+      if (Object.keys(next).length) writeCachedAnswers(storage, heldKey, next)
+      else storage.removeItem(heldKey)
+    }
+    setHeldDrafts(next)
+  }, [heldKey])
   const runKey = practiceRunKeys.run(id)
 
   const current = run.questions[state.index]
@@ -166,7 +189,10 @@ export function usePracticeRunController(run: PracticeRun) {
     if (!current || submitPending.current) return
     const ref = current.questionRef
     if (starts.current.has(ref) || locked(ref)) return
-    setHeldDrafts(({ [ref]: _released, ...rest }) => rest)
+    if (heldRef.current[ref]) {
+      const { [ref]: _superseded, ...rest } = heldRef.current
+      setHeld(rest)
+    }
     const draft = getAutosave().cache()[ref]
     const prev = (draft?.dirty ? draft : state.answers[ref]) ?? { answerText: null, workingText: null }
     dispatch({ type: "answer", questionRef: ref, field, value })
@@ -206,6 +232,25 @@ export function usePracticeRunController(run: PracticeRun) {
     }
   }, [id, queryClient, state.checks])
 
+  // N2: when a question's lock lifts (its check failed or timed out), its held draft goes back in the editor and
+  // into the autosave, so what is shown is what gets saved. A newer unsaved edit, if any, wins over the held copy.
+  useEffect(() => {
+    const free = releasableDrafts(heldRef.current, state.checks).filter((ref) => !starts.current.has(ref))
+    if (!free.length) return
+    const autosave = getAutosave()
+    const rest = { ...heldRef.current }
+    for (const ref of free) {
+      const pending = autosave.cache()[ref]
+      const source = pending?.dirty ? pending : rest[ref]
+      const answer = { answerText: source.answerText, workingText: source.workingText }
+      delete rest[ref]
+      dispatch({ type: "restoreDraft", questionRef: ref, answer })
+      autosave.edit(ref, answer)
+    }
+    setHeld(rest)
+    // `heldDrafts` and `starting` are read through refs; listing them re-runs this when a draft is held or a Check ends.
+  }, [state.checks, heldDrafts, starting, getAutosave, setHeld])
+
   async function reconcileLocked(ref: string) {
     const snapshot = await fetchPracticeRun(id).catch(() => null)
     const question = snapshot?.questions.find((q) => q.questionRef === ref)
@@ -213,8 +258,9 @@ export function usePracticeRunController(run: PracticeRun) {
     queryClient.setQueryData(runKey, snapshot)
     const server = { answerText: question.answerText, workingText: question.workingText }
     // The screen now shows the server answer, so the unsaved draft must not stay in the autosave cache.
+    // Stored before `adopt` rewrites the cache, so the draft is on this device at every step.
     const draft = getAutosave().cache()[ref]
-    if (draft?.dirty) setHeldDrafts((held) => ({ ...held, [ref]: { answerText: draft.answerText, workingText: draft.workingText } }))
+    if (draft?.dirty) setHeld({ ...heldRef.current, [ref]: { answerText: draft.answerText, workingText: draft.workingText, dirty: true } })
     getAutosave().adopt(ref, server)
     dispatch({ type: "checkUpdated", check: question.check, answer: server, reveal: false })
     return true
@@ -250,7 +296,7 @@ export function usePracticeRunController(run: PracticeRun) {
   async function submit() {
     if (submitPending.current) return
     if (starts.current.size || Object.values(state.checks).some((check) => check.status === "checking")) {
-      dispatch({ type: "submitFailed", message: "An answer is still being checked. Wait for it to finish and try again." })
+      dispatch({ type: "submitFailed", message: SUBMIT_STILL_CHECKING })
       return
     }
     submitPending.current = true
@@ -267,11 +313,13 @@ export function usePracticeRunController(run: PracticeRun) {
       }
       await submitQuiz.mutateAsync()
       if (!Object.values(autosave.cache()).some((entry) => entry.dirty)) safeStorage()?.removeItem(cacheKey)
+      // The run is over: a draft set aside on a checked question can no longer be used.
+      safeStorage()?.removeItem(heldKey)
       invalidate()
       submitted = true
       navigate(`/student/practice/result/${id}`, { state: { justSubmitted: true } })
     } catch (err) {
-      dispatch({ type: "submitFailed", message: studentSaveFailureMessage(err) })
+      dispatch({ type: "submitFailed", message: submitFailureMessage(err) })
     } finally {
       // After a successful submit the button stays disabled until the route unmounts, so a double tap cannot send twice.
       if (!submitted) {

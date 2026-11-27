@@ -4,12 +4,16 @@ import { act, createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api"
-import { answerCacheKey, writeCachedAnswers } from "@/components/quiz/quizTakerData"
+import { answerCacheKey, readCachedAnswers, writeCachedAnswers } from "@/components/quiz/quizTakerData"
 import { practiceRunKeys } from "@/lib/hooks/usePracticeRunApi"
 import type { PracticeCheck, PracticeRun, PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import { PracticeRun as PracticeRunScreen } from "@/portals/student/screens/practice/run/PracticeRun"
 import { PracticeStart } from "@/portals/student/screens/practice/run/PracticeStart"
 import { usePracticeRunController } from "@/portals/student/screens/practice/run/usePracticeRunController"
+import { heldDraftsKey } from "@/portals/student/screens/practice/run/practiceRunEffects"
+
+// Mirrors the server's refusal detail (`quiz_taking_repo.submit`), so the test does not borrow the constant under test.
+const SUBMIT_STILL_CHECKING = "An answer is still being checked. Wait for it to finish and try again."
 
 const api = vi.hoisted(() => ({ save: vi.fn(), submit: vi.fn(), check: vi.fn(), poll: vi.fn(), flag: vi.fn(), fetchRun: vi.fn(), toast: vi.fn(), navigate: vi.fn() }))
 vi.mock("react-router-dom", () => ({ useNavigate: () => api.navigate }))
@@ -205,31 +209,35 @@ describe("practice run races", () => {
   }
   const savedBodies = () => api.save.mock.calls.map(([arg]) => arg.body.answerText)
 
-  it("R1: after reconcile adopts the server answer, submit never saves the hidden draft", async () => {
+  // What the editor shows for q1 at the moment of a save; every save must match it.
+  const onScreen = () => ctl.state.answers.q1.answerText
+
+  it("R1: after reconcile and a failed check, the draft is back on screen and submit saves only what is shown", async () => {
     await adoptServerAnswer()
     expect(ctl.state.checks.q1.status).toBe("failed")
-    expect(ctl.state.answers.q1.answerText).toBe("orig")
+    expect(onScreen()).toBe("draft")
     await act(async () => ctl.onGoTo(1))
     await act(async () => ctl.onNext())
-    expect(savedBodies()).not.toContain("draft")
+    expect(savedBodies()).toEqual(["draft"])
     expect(api.submit).toHaveBeenCalledTimes(1)
   })
 
-  it("R1: after reconcile adopts the server answer, a retried Check sends what is on screen", async () => {
+  it("R1: after reconcile and a failed check, a retried Check sends what is on screen", async () => {
     await adoptServerAnswer()
     api.check.mockResolvedValue(check("checked"))
     await act(async () => ctl.onPrimary())
-    expect(api.check).toHaveBeenCalledWith("a1", "q1", { answerText: "orig", workingText: null })
-    expect(savedBodies()).not.toContain("draft")
+    expect(api.check).toHaveBeenCalledWith("a1", "q1", { answerText: onScreen(), workingText: null })
+    expect(savedBodies().every((body) => body === onScreen())).toBe(true)
   })
 
-  it("R1: the discarded draft is still shown while the answer is locked", async () => {
+  it("R1: the discarded draft is still shown while the answer is locked, and the answer cache holds the server answer", async () => {
     api.save.mockRejectedValue(new ApiError(422, LOCKED))
     api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "orig", check: check("checking") })))
     await open(run(question("q1", { answerText: "orig" })))
     await act(async () => ctl.onAnswer("answerText", "draft"))
     await act(async () => ctl.onPrimary())
     expect(ctl.lockedDraft?.answerText).toBe("draft")
+    expect(readCachedAnswers(localStorage, answerCacheKey("a1"))?.q1).toEqual({ answerText: "orig", workingText: null, dirty: false })
     expect(client.getQueryData<PracticeRun>(practiceRunKeys.run("a1"))!.questions[0].check?.status).toBe("checking")
   })
 
@@ -281,5 +289,126 @@ describe("practice run races", () => {
     expect(ctl.submitting).toBe(true)
     await act(async () => ctl.onNext())
     expect(api.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("N4: the server's still-being-checked refusal shows its own message", async () => {
+    api.submit.mockRejectedValue(new ApiError(422, SUBMIT_STILL_CHECKING, SUBMIT_STILL_CHECKING))
+    await open(run(question("q1", { answerText: "saved" })))
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(ctl.state.submitError).toBe(SUBMIT_STILL_CHECKING)
+  })
+})
+
+describe("held drafts (N1, N2)", () => {
+  const LOCKED = "Question has been checked; its answer is locked"
+  const bodies = () => api.save.mock.calls.map(([arg]) => arg.body)
+  const held = () => readCachedAnswers(localStorage, heldDraftsKey("a1"))
+  const cached = () => readCachedAnswers(localStorage, answerCacheKey("a1"))
+  // Every save and check body must be what the editor showed: the rule N1 enforces.
+  const expectSentEqualsScreen = () => {
+    const screen = { answerText: ctl.state.answers.q1.answerText, workingText: ctl.state.answers.q1.workingText }
+    for (const body of bodies()) expect(body).toEqual(screen)
+    for (const [, , body] of api.check.mock.calls) expect(body).toEqual(screen)
+  }
+  const reloadWithDraftWhileChecking = async () => {
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    api.save.mockImplementation(async ({ body }) => body)
+    api.poll.mockResolvedValue(check("failed"))
+    await open(run(question("q1", { answerText: "orig", check: check("checking") })))
+  }
+
+  it("N1: at mount, a locked question's dirty draft moves to held storage and the cache takes the server answer", async () => {
+    api.poll.mockReturnValue(new Promise(() => {}))
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    await open(run(question("q1", { answerText: "orig", check: check("checking") })))
+    expect(ctl.state.answers.q1.answerText).toBe("orig")
+    expect(ctl.lockedDraft?.answerText).toBe("draft")
+    expect(cached()?.q1).toEqual({ answerText: "orig", workingText: null, dirty: false })
+    expect(held()?.q1?.answerText).toBe("draft")
+  })
+
+  it("N1/P1: after a reload while checking and a failed check, Check sends what the editor shows", async () => {
+    await reloadWithDraftWhileChecking()
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+    expect(ctl.state.checks.q1.status).toBe("failed")
+    expect(ctl.state.answers.q1.answerText).toBe("draft")
+    expect(ctl.lockedDraft).toBeNull()
+    api.check.mockResolvedValue(check("checked"))
+    await act(async () => ctl.onPrimary())
+    expect(api.check).toHaveBeenCalledTimes(1)
+    expectSentEqualsScreen()
+  })
+
+  it("N1/P2: after a reload while checking and a failed check, submit saves only what the editor shows", async () => {
+    await reloadWithDraftWhileChecking()
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(api.submit).toHaveBeenCalledTimes(1)
+    expectSentEqualsScreen()
+  })
+
+  it("N1/P3: after a reload while checking and a failed check, a working-only edit saves the shown answer", async () => {
+    await reloadWithDraftWhileChecking()
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+    api.save.mockClear()
+    await act(async () => ctl.onAnswer("workingText", "w"))
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(bodies()).toHaveLength(1)
+    expectSentEqualsScreen()
+  })
+
+  it("N1/P4: after a reload while checking and the client timeout, Check sends what the editor shows", async () => {
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    api.save.mockImplementation(async ({ body }) => body)
+    api.poll.mockResolvedValue(check("checking"))
+    await open(run(question("q1", { answerText: "orig", check: check("checking") })))
+    await act(async () => vi.advanceTimersByTimeAsync(61_000))
+    api.check.mockResolvedValue(check("checked"))
+    await act(async () => ctl.onPrimary())
+    expect(ctl.state.checks.q1.status).toBe("checked")
+    expectSentEqualsScreen()
+  })
+
+  const reconcile = async () => {
+    api.save.mockRejectedValue(new ApiError(422, LOCKED))
+    api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "orig", check: check("checking") })))
+    await open(run(question("q1", { answerText: "orig" })))
+    await act(async () => ctl.onAnswer("answerText", "draft"))
+    await act(async () => ctl.onPrimary())
+  }
+
+  it("N2/P5: the draft held by reconcile is stored on this device and survives a reload while still checking", async () => {
+    await reconcile()
+    expect(held()?.q1?.answerText).toBe("draft")
+    await close()
+    api.poll.mockReturnValue(new Promise(() => {}))
+    await open(run(question("q1", { answerText: "orig", check: check("checking") })))
+    expect(ctl.lockedDraft?.answerText).toBe("draft")
+    expect(ctl.state.answers.q1.answerText).toBe("orig")
+  })
+
+  it("N2/P6: when the check fails, the held draft goes back in the editor and is saved", async () => {
+    await reconcile()
+    api.save.mockImplementation(async ({ body }) => body)
+    api.poll.mockResolvedValue(check("failed"))
+    await act(async () => vi.advanceTimersByTimeAsync(1500))
+    expect(ctl.state.checks.q1.status).toBe("failed")
+    expect(ctl.state.answers.q1.answerText).toBe("draft")
+    expect(ctl.lockedDraft).toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(bodies()).toContainEqual({ answerText: "draft", workingText: null })
+    expect(cached()?.q1).toEqual({ answerText: "draft", workingText: null, dirty: false })
+    expect(held()?.q1).toBeUndefined()
+  })
+
+  it("N2: a held draft found after a reload once the check has failed goes back in the editor", async () => {
+    writeCachedAnswers(localStorage, heldDraftsKey("a1"), { q1: { answerText: "draft", workingText: "work", dirty: true } })
+    api.save.mockImplementation(async ({ body }) => body)
+    await open(run(question("q1", { answerText: "orig", check: check("failed") })))
+    expect(ctl.state.answers.q1).toEqual({ answerText: "draft", workingText: "work" })
+    expect(held()?.q1).toBeUndefined()
+    expect(cached()?.q1?.answerText).toBe("draft")
   })
 })

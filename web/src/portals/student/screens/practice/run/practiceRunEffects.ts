@@ -19,6 +19,14 @@ import { CHECK_TIMEOUT_MS, type RunAction } from "./practiceRunModel"
 
 export const AUTOSAVE_DEBOUNCE_MS = 600
 
+/**
+ * Drafts set aside while a question's answer is locked (the screen shows the server's answer) live under their
+ * own key, so `Autosave.adopt` rewriting the answer cache never removes them, and they survive a reload.
+ */
+export function heldDraftsKey(assignmentId: string): string {
+  return `lm.practice.held.${assignmentId}`
+}
+
 export type SaveStatus = "idle" | "saving" | "saved" | "error"
 
 export interface Timers {

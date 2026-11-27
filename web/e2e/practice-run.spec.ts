@@ -5,8 +5,10 @@ import { injectSession, readSeed, type SeedAccount } from "./seed"
 
 /*
  * L3 happy paths. The run: start screen, answer, check, reveal, leave sheet.
- * The check endpoint is stubbed with page.route, so CI never makes a model
- * call (the marker path is covered by pytest with a stubbed correct_paper).
+ * The check and answer-save endpoints are stubbed with page.route: CI never
+ * makes a model call (the marker path is covered by pytest with a stubbed
+ * correct_paper), and the seeded set is never changed, so every attempt,
+ * a CI retry included, must meet the Start screen.
  * The result: a real marked set from the seed.
  */
 
@@ -34,26 +36,30 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
     })
   })
 
+  await page.route("**/api/student/quizzes/*/answers/*", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue()
+    const ref = route.request().url().split("/answers/")[1].split(/[/?]/)[0]
+    const body = route.request().postDataJSON() as { answerText: string | null; workingText: string | null }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ questionRef: decodeURIComponent(ref), ...body, answeredAt: new Date().toISOString() }),
+    })
+  })
+
   await page.goto(`/student/practice/set/${student.unsubmittedAssignmentId}`)
 
-  // This test autosaves an answer to the seeded set, so a CI retry meets a resumed set with no Start
-  // screen. The first attempt must show Start; a retry is allowed to resume, and says so.
   const start = page.getByRole("button", { name: "Start" })
-  if (test.info().retry === 0) await expect(start).toBeVisible({ timeout: 15_000 })
-  const resumed = !(await start.isVisible({ timeout: 15_000 }).catch(() => false))
-  if (resumed) {
-    test.info().annotations.push({ type: "resumed", description: "Retry found the seeded set already started; Start checks skipped." })
-  } else {
-    const answerHere = page.getByRole("radio", { name: /Answer here/ })
-    await expect(answerHere).toHaveAttribute("aria-checked", "true")
-    await answerHere.focus()
-    await page.keyboard.press("ArrowRight")
-    const print = page.getByRole("radio", { name: /Print and scan/ })
-    await expect(print).toBeFocused()
-    await expect(print).toHaveAttribute("aria-checked", "true")
-    await page.keyboard.press("ArrowLeft")
-    await start.click()
-  }
+  await expect(start).toBeVisible({ timeout: 15_000 })
+  const answerHere = page.getByRole("radio", { name: /Answer here/ })
+  await expect(answerHere).toHaveAttribute("aria-checked", "true")
+  await answerHere.focus()
+  await page.keyboard.press("ArrowRight")
+  const print = page.getByRole("radio", { name: /Print and scan/ })
+  await expect(print).toBeFocused()
+  await expect(print).toHaveAttribute("aria-checked", "true")
+  await page.keyboard.press("ArrowLeft")
+  await start.click()
 
   const label = page.getByText(/^Question \d+ · \d+ marks?$/)
   await expect(label).toBeVisible({ timeout: 15_000 })

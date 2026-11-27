@@ -23,7 +23,12 @@ import {
   shouldShowStart,
   startView,
   wonMeta,
+  holdLockedDrafts,
+  releasableDrafts,
+  submitFailureMessage,
+  SUBMIT_STILL_CHECKING,
 } from "@/portals/student/screens/practice/run/practiceRunModel"
+import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 
 function q(position: number, over: Partial<PracticeRunQuestion> = {}): PracticeRunQuestion {
   return {
@@ -133,14 +138,34 @@ describe("reducer", () => {
     expect(state.checks.q1.status).toBe("failed")
   })
 
-  it("R6: a stale submit error clears when a check settles or times out", () => {
+  it("R6: the still-being-checked refusal clears when a check settles or times out", () => {
     let state = initialRunState(run(), null)
     state = runReducer(state, { type: "checkUpdated", check: check("q1", null, 2, { status: "checking" }) })
-    state = runReducer(state, { type: "submitFailed", message: "We couldn't save that." })
+    state = runReducer(state, { type: "submitFailed", message: SUBMIT_STILL_CHECKING })
     const timedOut = runReducer(state, { type: "checkTimedOut", questionRef: "q1" })
     expect(timedOut.submitError).toBeNull()
     const settled = runReducer(state, { type: "checkUpdated", check: check("q1", 2, 2) })
     expect(settled.submitError).toBeNull()
+  })
+
+  it("N4: a settling check keeps an unrelated submit error", () => {
+    let state = initialRunState(run(), null)
+    state = runReducer(state, { type: "checkUpdated", check: check("q1", null, 2, { status: "checking" }) })
+    state = runReducer(state, { type: "submitFailed", message: "We couldn't save that." })
+    expect(runReducer(state, { type: "checkTimedOut", questionRef: "q1" }).submitError).toBe("We couldn't save that.")
+    expect(runReducer(state, { type: "checkUpdated", check: check("q1", 2, 2) }).submitError).toBe("We couldn't save that.")
+  })
+
+  it("N4: the server's still-being-checked 422 gets its own message; other failures keep the generic one", () => {
+    expect(submitFailureMessage(new ApiError(422, SUBMIT_STILL_CHECKING, SUBMIT_STILL_CHECKING))).toBe(SUBMIT_STILL_CHECKING)
+    expect(submitFailureMessage(new ApiError(422, "Submission is already submitted", "Submission is already submitted")))
+      .toBe(studentSaveFailureMessage(new ApiError(422, "x")))
+    expect(submitFailureMessage(new Error("boom"))).toBe(studentSaveFailureMessage(new Error("boom")))
+  })
+
+  it("N2: restoreDraft puts a whole held draft back as the question's answer", () => {
+    const state = runReducer(initialRunState(run(), null), { type: "restoreDraft", questionRef: "q1", answer: { answerText: "draft", workingText: "w" } })
+    expect(state.answers.q1).toEqual({ answerText: "draft", workingText: "w" })
   })
 
   it("skip moves on without a check, and goTo clamps", () => {
@@ -323,5 +348,43 @@ describe("check limit reached", () => {
     state = runReducer(state, { type: "checkLimitReached", questionRef: "q1" })
     state = runReducer(state, { type: "checkUpdated", check: check("q1", 1, 2) })
     expect(state.limited.q1).toBeUndefined()
+  })
+})
+
+describe("held drafts (N1, N2)", () => {
+  const draft = (answerText: string, dirty = true) => ({ answerText, workingText: null, dirty })
+  const locked = run({
+    questions: [
+      q(1, { answerText: "srv1", check: check("q1", null, 2, { status: "checking" }) }),
+      q(2, { answerText: "srv2", check: check("q2", 1, 2) }),
+      q(3, { answerText: "srv3" }),
+    ],
+  })
+
+  it("moves a locked question's dirty draft to held and gives the cache the server answer", () => {
+    const out = holdLockedDrafts(locked, { q1: draft("d1"), q2: draft("d2"), q3: draft("d3") }, {})
+    expect(out.cache).toEqual({ q1: draft("srv1", false), q2: draft("srv2", false), q3: draft("d3") })
+    expect(out.held).toEqual({ q1: draft("d1"), q2: draft("d2") })
+  })
+
+  it("leaves clean entries and unlocked drafts alone, returning the same objects when nothing moves", () => {
+    const cache = { q1: draft("srv1", false), q3: draft("d3") }
+    const held = { q1: draft("older") }
+    const out = holdLockedDrafts(locked, cache, held)
+    expect(out.cache).toBe(cache)
+    expect(out.held).toBe(held)
+  })
+
+  it("a newer dirty draft replaces an older held one", () => {
+    expect(holdLockedDrafts(locked, { q1: draft("newer") }, { q1: draft("older") }).held).toEqual({ q1: draft("newer") })
+  })
+
+  it("only drafts whose question is no longer checking or checked can be released", () => {
+    const checks = {
+      q1: check("q1", null, 2, { status: "checking" }),
+      q2: check("q2", 1, 2),
+      q3: check("q3", null, 2, { status: "failed" }),
+    }
+    expect(releasableDrafts({ q1: draft("a"), q2: draft("b"), q3: draft("c"), q4: draft("d") }, checks)).toEqual(["q3", "q4"])
   })
 })
