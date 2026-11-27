@@ -122,22 +122,40 @@ test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => 
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
 
-test("every child page head carries the child switcher, and switching keeps topics", async ({ page }) => {
+test("every child page head carries one child switcher, and switching keeps topics", async ({ page }) => {
   const errors = watchConsole(page)
   const seed = await asParent(page)
   const child = seed.students.declining
   const other = "99999999-9999-4999-8999-999999999999"
   const kid = (childId: string, displayName: string) => ({ childId, displayName, classes: [], statusLine: "", trend: null, lastActivityAt: null })
   await page.route("**/api/parent/children", (route) => route.fulfill({ json: { children: [kid(child.userId, child.displayName), kid(other, "Second Child")] } }))
-  await page.setViewportSize({ width: 390, height: 844 })
-  for (const tail of ["", "/subjects/0625", "/topics"]) {
-    await page.goto(`/parent/children/${child.userId}${tail}`)
-    // Exactly one: the head's (the shell hides its own copy on these routes), inside the page, not the bar.
-    await expect(page.locator("main").getByRole("combobox", { name: /child/i })).toHaveCount(1, { timeout: 15_000 })
-    await expect(page.getByRole("combobox", { name: /child/i })).toHaveCount(1)
+  const picker = page.getByRole("combobox", { name: /child/i })
+  // Phone (bar plus bottom tabs) and desktop (rail): the shell carries no copy at either width, so exactly one, inside the page.
+  for (const size of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size)
+    for (const tail of ["", "/subjects/0625", "/topics", "/tutoring", "/tutor-access", "/sessions/00000000-0000-4000-8000-000000000000"]) {
+      await page.goto(`/parent/children/${child.userId}${tail}`)
+      await expect(page.locator("main").getByRole("combobox", { name: /child/i }), `${size.width}px ${tail || "/"}`).toHaveCount(1, { timeout: 15_000 })
+      await expect(picker).toHaveCount(1)
+    }
   }
   await page.goto(`/parent/children/${child.userId}/topics`)
-  await page.getByRole("combobox", { name: /child/i }).selectOption(other)
+  // Themed listbox, not the OS picker: keyboard first (open, move, Home/End, Escape keeps focus), then choose.
+  await picker.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(picker).toHaveAttribute("aria-expanded", "true")
+  const list = page.getByRole("listbox", { name: /child/i })
+  await expect(list.getByRole("option")).toHaveCount(2)
+  for (const option of await list.getByRole("option").all()) expect((await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+  await page.keyboard.press("End")
+  await expect(list.getByRole("option", { name: "Second Child" })).toHaveAttribute("id", (await picker.getAttribute("aria-activedescendant")) ?? "")
+  await page.keyboard.press("Escape")
+  await expect(list).toHaveCount(0)
+  await expect(picker).toBeFocused()
+  await expect(page).toHaveURL(new RegExp(`/parent/children/${child.userId}/topics$`))
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
   await expect(page).toHaveURL(new RegExp(`/parent/children/${other}/topics$`))
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })

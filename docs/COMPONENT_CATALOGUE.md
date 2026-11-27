@@ -356,6 +356,17 @@ in all of these files.
   Esc closes the picker before the dialog). It is waitlist-specific, not a catalogue
   primitive.
 
+## Listbox select (themed single-choice picker)
+- `web/src/components/ui/listbox-select.tsx` — `ListboxSelect({ label, options, value, onChange, children, triggerClassName, className, align, defaultOpen })`;
+  keyboard rules in `web/src/lib/listboxModel.ts` (pure, unit-tested).
+- Replaces the OS-native `<select>` picker where a dropdown must match the design (standing rule). WAI-ARIA select-only
+  combobox: a real `<button role="combobox">` named by `label` (its content is the value), focus stays on it, the active
+  option is named by `aria-activedescendant`. Arrows open then move (no wrap), Home/End, Enter/Space open then choose,
+  Escape closes with focus kept, Tab closes without choosing (choosing can navigate). 44px options, logical edges
+  (`align="end"` default), `lm-in` entry under `motion-safe`.
+- Small lists only: no typeahead, scrolling engine or virtualisation. First user: the parent `ChildSwitcher`. `Select`
+  (native) stays for long lists and forms where the OS picker is the better control.
+
 ## Known follow-ups for the P2.5.3 retrofit
 - Two pre-token-system components duplicate new library components and
   should be deleted in favor of the new ones once screens are retrofitted:

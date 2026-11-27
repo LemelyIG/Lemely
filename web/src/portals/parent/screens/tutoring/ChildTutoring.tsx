@@ -12,6 +12,7 @@ import { useChildren } from "@/lib/hooks/useParentApi"
 import { useParentChildBookings } from "@/lib/hooks/useTutoringApi"
 import { parentLoadFailureMessage } from "@/lib/parentOutcome"
 import type { ChildSummary } from "@/lib/parentTypes"
+import { ChildSwitcher } from "@/portals/parent/ChildSwitcher"
 import {
   findTutorLinkLabel,
   noSessionsLine,
@@ -75,30 +76,39 @@ function ChildNotFound({ srHeading }: { srHeading: string }) {
 export function ChildScope({
   childId,
   srHeading,
+  nameless = false,
   children,
 }: {
   childId: string
   srHeading: string
+  /** True when the page's own h1 names the child, so the head's switcher drops the repeated name. */
+  nameless?: boolean
   children: (child: ChildSummary) => ReactNode
 }) {
   const query = useChildren()
   return (
-    <QueryState
-      query={query}
-      srHeading={srHeading}
-      skeleton={
-        <div className="flex flex-col gap-6">
-          <PageHeaderSkeleton />
-          <ListSkeleton rows={3} />
-        </div>
-      }
-      error={{ heading: "We couldn't load your children", body: parentLoadFailureMessage }}
-    >
-      {(data) => {
-        const child = resolveLinkedChild(data.children, childId)
-        return child ? children(child) : <ChildNotFound srHeading={srHeading} />
-      }}
-    </QueryState>
+    <div className="flex flex-col gap-4">
+      {/* The head's child switcher sits outside the query state, so it is there while the page loads, fails or finds nothing. */}
+      <div data-child-head="" className="flex w-full max-w-160 justify-end empty:hidden">
+        <ChildSwitcher nameless={nameless} />
+      </div>
+      <QueryState
+        query={query}
+        srHeading={srHeading}
+        skeleton={
+          <div className="flex flex-col gap-6">
+            <PageHeaderSkeleton />
+            <ListSkeleton rows={3} />
+          </div>
+        }
+        error={{ heading: "We couldn't load your children", body: parentLoadFailureMessage }}
+      >
+        {(data) => {
+          const child = resolveLinkedChild(data.children, childId)
+          return child ? children(child) : <ChildNotFound srHeading={srHeading} />
+        }}
+      </QueryState>
+    </div>
   )
 }
 
@@ -292,7 +302,7 @@ function ChildTutoringBody({ child }: { child: ChildSummary }) {
 export function ChildTutoring() {
   const { childId = "" } = useParams()
   return (
-    <ChildScope key={childId} childId={childId} srHeading="Tutoring">
+    <ChildScope key={childId} childId={childId} srHeading="Tutoring" nameless>
       {(child) => <ChildTutoringBody child={child} />}
     </ChildScope>
   )

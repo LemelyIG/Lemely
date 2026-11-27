@@ -17,8 +17,10 @@ export function ParentPageHead({
   repeatsTitle: boolean
 }) {
   return (
-    <header className="flex items-center gap-2.5 pt-3.5 pb-1.5 xl:gap-5 xl:pt-6 xl:pb-2">
-      <div className="grid min-w-0 flex-1">
+    // flex-wrap: a wide trailing control (the Topics subject chips with a long subject name) drops to its own
+    // row instead of squeezing the title to a letter a line. The title's 8rem basis keeps title and pill on one row at 320.
+    <header className="flex flex-wrap items-center gap-x-2.5 gap-y-3 pt-3.5 pb-1.5 xl:gap-x-5 xl:pt-6 xl:pb-2">
+      <div className="grid min-w-0 flex-[1_1_8rem]">
         <PageHeading repeatsTitle={repeatsTitle} className="font-display text-3xl text-balance leading-[1.1] font-extrabold tracking-[-0.03em] text-primary">
           {title}
         </PageHeading>

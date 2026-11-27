@@ -132,12 +132,7 @@ export function ShellTopBar({
           <ShellIcon name="menu" />
         </button>
         {/* aria-hidden: the page's h1 carries the name, so a screen reader would hear it twice. */}
-        <p data-shell-title aria-hidden="true" className={cn(
-            "me-auto min-w-0 truncate text-title-bar text-on-surface lm-native-inline-title",
-            // A child pill in the bar (parent) takes the room: the title is the page's own h1 again just below, so it steps aside on small web phones.
-            !native && "[header:has([data-child-switcher])_&]:max-phone:hidden",
-          )}
-        >
+        <p data-shell-title aria-hidden="true" className="me-auto min-w-0 truncate text-title-bar text-on-surface lm-native-inline-title">
           {title}
         </p>
         {actions}

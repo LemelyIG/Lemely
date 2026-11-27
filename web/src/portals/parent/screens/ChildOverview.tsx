@@ -232,6 +232,11 @@ export function ChildOverview() {
 
   return (
     <div className="flex flex-col gap-8">
+      {/* The switcher is outside the query state, so a parent can reach the other child while this one loads or fails.
+          Nameless: the h1 below is this child's name. -mb-4 closes half the section gap under the row. */}
+      <div data-child-head="" className="-mb-4 flex justify-end empty:hidden">
+        <ChildSwitcher nameless />
+      </div>
       <QueryState
         query={query}
         srHeading="Child overview"
@@ -249,10 +254,7 @@ export function ChildOverview() {
           return (
             <>
               <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2.5 xl:gap-5">
-                  <h1 className="min-w-0 flex-1 text-display-lg text-on-surface">{data.displayName}</h1>
-                  <ChildSwitcher className="shrink-0" />
-                </div>
+                <h1 className="min-w-0 text-display-lg text-on-surface">{data.displayName}</h1>
                 <p className="text-body-md text-on-surface-variant">
                   How they're getting on, from their marked papers.
                 </p>
