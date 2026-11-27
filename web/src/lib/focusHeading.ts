@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { useLocation } from "react-router-dom"
+import { NavigationType, useLocation, useNavigationType } from "react-router-dom"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 
 /*
@@ -21,7 +21,7 @@ export interface HeadingLike {
   isConnected: boolean
   hasAttribute(name: string): boolean
   setAttribute(name: string, value: string): void
-  focus(): void
+  focus(options?: { preventScroll?: boolean }): void
 }
 
 export interface HeadingRoot {
@@ -49,7 +49,8 @@ export function focusHeadingWhenReady(root: HeadingRoot, env: FocusEnv): () => v
       if (focused.isConnected || (active !== null && active !== env.body)) return
     }
     if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1")
-    h1.focus()
+    // preventScroll: ScrollRestoration has already placed the page; focusing must not scroll it again.
+    h1.focus({ preventScroll: true })
     focused = h1
   }
   const stopWatching = env.watch(attempt)
@@ -63,28 +64,49 @@ export function focusHeadingWhenReady(root: HeadingRoot, env: FocusEnv): () => v
 
 const WINDOW_MS = 4000
 
-/** Mount once in a shell: acts on a navigation that carries FOCUS_HEADING_STATE. */
+/*
+ * Only a PUSH is a deliberate switch. react-router rebuilds `location.state` from `history.state` on
+ * Back, Forward, swipe-back and reload (all POP), so the flag alone would pull focus on those too.
+ */
+export function shouldFocusHeading(navigationType: NavigationType, state: unknown): boolean {
+  return navigationType === NavigationType.Push && wantsHeadingFocus(state)
+}
+
+/** The slice of `window` the DOM wiring uses, so it is testable with a fake. */
+export interface FocusWindow {
+  MutationObserver: typeof MutationObserver
+  setTimeout: Window["setTimeout"]
+  clearTimeout: Window["clearTimeout"]
+}
+
+/** Watches `main` (by id) for the new page's h1 and focuses it; returns a cancel function. */
+export function focusMainHeading(doc: Document, win: FocusWindow): () => void {
+  const main = doc.getElementById(MAIN_CONTENT_ID)
+  if (!main) return () => {}
+  let observer: MutationObserver | null = null
+  return focusHeadingWhenReady(main, {
+    body: doc.body,
+    active: () => doc.activeElement,
+    watch(onChange) {
+      observer = new win.MutationObserver(onChange)
+      observer.observe(main, { childList: true, subtree: true })
+      return () => observer?.disconnect()
+    },
+    after(fn) {
+      const id = win.setTimeout(fn, WINDOW_MS)
+      return () => win.clearTimeout(id)
+    },
+  })
+}
+
+/** Mount once in a shell: acts on a PUSH navigation that carries FOCUS_HEADING_STATE. */
 export function useFocusHeadingAfterSwitch(): void {
   const { key, state } = useLocation()
+  const navigationType = useNavigationType()
   useEffect(() => {
-    if (!wantsHeadingFocus(state)) return
-    const main = document.getElementById(MAIN_CONTENT_ID)
-    if (!main) return
-    let observer: MutationObserver | null = null
-    return focusHeadingWhenReady(main, {
-      body: document.body,
-      active: () => document.activeElement,
-      watch(onChange) {
-        observer = new MutationObserver(onChange)
-        observer.observe(main, { childList: true, subtree: true })
-        return () => observer?.disconnect()
-      },
-      after(fn) {
-        const id = window.setTimeout(fn, WINDOW_MS)
-        return () => window.clearTimeout(id)
-      },
-    })
-    // The location key identifies the navigation; `state` rides with it.
+    if (!shouldFocusHeading(navigationType, state)) return
+    return focusMainHeading(document, window)
+    // The location key identifies the navigation; `state` and the type ride with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 }

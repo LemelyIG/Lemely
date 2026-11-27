@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { NavigationType } from "react-router-dom"
 import { describe, expect, it } from "vitest"
-import { FOCUS_HEADING_STATE, focusHeadingWhenReady, wantsHeadingFocus, type HeadingLike } from "@/lib/focusHeading"
+import { FOCUS_HEADING_STATE, focusHeadingWhenReady, shouldFocusHeading, wantsHeadingFocus, type HeadingLike } from "@/lib/focusHeading"
 
 /*
  * Task 3 fix round (I1): choosing a child navigates, and on subject, tutoring, tutor-access and session
@@ -13,15 +14,19 @@ import { FOCUS_HEADING_STATE, focusHeadingWhenReady, wantsHeadingFocus, type Hea
 const SRC = join(fileURLToPath(new URL(".", import.meta.url)), "../../../src")
 const read = (p: string) => readFileSync(join(SRC, p), "utf8")
 
-function heading(): HeadingLike & { attrs: Record<string, string>; focusCount: number } {
+type FakeHeading = HeadingLike & { attrs: Record<string, string>; focusCount: number; focusArgs: unknown[] }
+
+function heading(): FakeHeading {
   const attrs: Record<string, string> = {}
-  const h: HeadingLike & { attrs: Record<string, string>; focusCount: number } = {
+  const h: FakeHeading = {
     attrs,
     focusCount: 0,
+    focusArgs: [],
     isConnected: true,
     hasAttribute: (n) => n in attrs,
     setAttribute: (n, v) => void (attrs[n] = v),
-    focus() {
+    focus(options) {
+      h.focusArgs.push(options)
       h.focusCount += 1
       env.activeEl = h
     },
@@ -63,6 +68,14 @@ describe("the child switch carries a focus request", () => {
     expect(wantsHeadingFocus({ navDirection: "back" })).toBe(false)
     expect(wantsHeadingFocus("focusHeading")).toBe(false)
   })
+  it("I1-new: only a PUSH carrying the flag moves focus; Back, Forward and reload (POP) and REPLACE never do", () => {
+    expect(shouldFocusHeading(NavigationType.Push, FOCUS_HEADING_STATE)).toBe(true)
+    // history.state.usr carries the flag back on Back/Forward/reload, as a POP.
+    expect(shouldFocusHeading(NavigationType.Pop, FOCUS_HEADING_STATE)).toBe(false)
+    expect(shouldFocusHeading(NavigationType.Replace, FOCUS_HEADING_STATE)).toBe(false)
+    expect(shouldFocusHeading(NavigationType.Push, null)).toBe(false)
+    expect(shouldFocusHeading(NavigationType.Push, { navDirection: "back" })).toBe(false)
+  })
   it("ChildSwitcher navigates with the flag, and the parent shell acts on it", () => {
     expect(read("portals/parent/ChildSwitcher.tsx")).toMatch(/navigate\(switchChildPath\(.*\), \{ state: FOCUS_HEADING_STATE \}\)/)
     expect(read("portals/parent/shell.tsx")).toContain("useFocusHeadingAfterSwitch()")
@@ -77,6 +90,12 @@ describe("focusHeadingWhenReady", () => {
     expect(h1.focusCount).toBe(1)
     expect(h1.attrs.tabindex).toBe("-1")
     expect(env.activeEl).toBe(h1)
+  })
+  it("I1-new: focuses without scrolling, so ScrollRestoration is not undone", () => {
+    reset()
+    const h1 = heading()
+    focusHeadingWhenReady({ querySelector: () => h1 }, env.api)
+    expect(h1.focusArgs).toEqual([{ preventScroll: true }])
   })
   it("keeps an h1 that is already focusable as it is", () => {
     reset()

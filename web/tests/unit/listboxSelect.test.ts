@@ -45,4 +45,13 @@ describe("ListboxSelect markup", () => {
     expect(id).toBeTruthy()
     expect(open).toContain(`aria-controls="${id}"`)
   })
+  it("M3: each option label truncates at its own end (dir=auto)", () => {
+    const labels = render(true).match(/<span dir="auto"[^>]*>/g) ?? []
+    expect(labels).toHaveLength(3)
+  })
+  it("M-new1: the label is not stretched (flex-1), so under dir=auto it stays beside its initial; the check takes the far edge", () => {
+    const out = render(true)
+    for (const tag of out.match(/<span dir="auto"[^>]*>/g) ?? []) expect(tag).not.toContain("flex-1")
+    expect(out).toMatch(/<svg[^>]*class="[^"]*\bms-auto\b/)
+  })
 })

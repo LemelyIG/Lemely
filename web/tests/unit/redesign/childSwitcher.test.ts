@@ -101,7 +101,7 @@ describe("ChildSwitcher states (P2, P4, single child, loading, error)", () => {
     state.value = { data: { children: KIDS }, isPending: false }
     expect(html("/parent/children/zzz")).toBe("")
   })
-  it("M3: the name truncates at its own end in both directions (dir=auto), pill, label and options", () => {
+  it("M3: the name truncates at its own end in both directions (dir=auto), pill and label (options: listboxSelect.test.ts)", () => {
     const pill = html("/parent/children/c1/topics")
     expect(pill).toMatch(/<span dir="auto" class="min-w-0 truncate">Amira<\/span>/)
     state.value = { data: { children: [KIDS[0]] }, isPending: false }

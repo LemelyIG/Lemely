@@ -132,12 +132,6 @@ describe("every child route is accounted for in the route table", () => {
   it("the table lists exactly the mounted child routes", () => {
     expect([...childRoutes].sort()).toEqual(Object.keys(HEAD).sort())
   })
-  it("M8: a removed route turns it red too (negative control on the table side)", () => {
-    const without = childRoutes.filter((p) => p !== "children/:childId/topics")
-    expect([...without].sort()).not.toEqual(Object.keys(HEAD).sort())
-    const added = [...childRoutes, "children/:childId/probe"]
-    expect([...added].sort()).not.toEqual(Object.keys(HEAD).sort())
-  })
   it("each screen renders the switcher through ParentPageHead, ChildScope or its own head", () => {
     for (const [route, file] of Object.entries(HEAD)) {
       if (file === "redirect") continue

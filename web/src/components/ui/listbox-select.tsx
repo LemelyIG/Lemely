@@ -145,8 +145,8 @@ export function ListboxSelect({
                 )}
               >
                 {option.leading}
-                <span dir="auto" className="min-w-0 flex-1 truncate">{option.label}</span>
-                {isSelected ? <Check size={16} weight="bold" aria-hidden="true" className="flex-none text-primary" /> : null}
+                <span dir="auto" className="min-w-0 truncate">{option.label}</span>
+                {isSelected ? <Check size={16} weight="bold" aria-hidden="true" className="ms-auto flex-none text-primary" /> : null}
               </li>
             )
           })}
