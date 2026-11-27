@@ -101,6 +101,12 @@ describe("selectMarkingView", () => {
     const w = selectMarkingView({ ...base, local: { phase: "sending", loaded: 1_000_000, total: undefined, pages: null } })
     expect(w).toMatchObject({ kind: "sending", big: "1.0", unit: "MB", fraction: null })
   })
+  it("says one page, not 1 pages", () => {
+    const withTotal = selectMarkingView({ ...base, local: { phase: "sending", loaded: 1_000_000, total: 2_000_000, pages: 1 } })
+    expect(withTotal).toMatchObject({ detail: "sending 1 page · 1.0 of 2.0 MB" })
+    const noTotal = selectMarkingView({ ...base, local: { phase: "sending", loaded: 1_000_000, total: undefined, pages: 1 } })
+    expect(noTotal).toMatchObject({ detail: "sending 1 page" })
+  })
   it("offline, send failed, status error, loading", () => {
     expect(selectMarkingView({ ...base, local: { phase: "saved_offline", savedAt: 1, pages: 16, title: "Mathematics · 0580/42" } }).kind).toBe("saved_offline")
     expect(selectMarkingView({ ...base, local: { phase: "send_failed", message: "x" } })).toEqual({ kind: "stopped", sent: false, tiles: [], message: "x" })
@@ -155,6 +161,7 @@ describe("recentRowFromUpload", () => {
     expect(recentRowFromUpload(up({ kind: "no_scheme" }), now)).toMatchObject({ status: { text: "No mark scheme", tone: "bad" }, action: { kind: "add_scheme", label: "Add scheme" } })
     expect(recentRowFromUpload(up({ kind: "queued" }), now).status.text).toBe("Next in line")
     expect(recentRowFromUpload(up({ namesNeedYou: 3 }), now)).toMatchObject({ status: { text: "3 names need you", tone: "chip" }, action: { kind: "names", label: "Check names" } })
+    expect(recentRowFromUpload(up({ namesNeedYou: 1 }), now).status.text).toBe("1 name needs you")
     expect(recentRowFromUpload(up({ uploadedAt: "2026-11-15T11:00:00Z" }), now).sub).toBe("1 paper · uploaded 1 h ago")
   })
 })

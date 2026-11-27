@@ -119,8 +119,8 @@ export interface MarkingViewInput {
 
 function sendingView(loaded: number, total: number | undefined, pages: number | null): MarkingView {
   const mb = (bytes: number) => (bytes / 1_000_000).toFixed(1)
+  const what = pages ? `sending ${pages} ${pages === 1 ? "page" : "pages"}` : "sending"
   if (total !== undefined && total > 0) {
-    const what = pages ? `sending ${pages} pages` : "sending"
     return {
       kind: "sending",
       big: String(Math.round((loaded / total) * 100)),
@@ -129,7 +129,7 @@ function sendingView(loaded: number, total: number | undefined, pages: number | 
       fraction: loaded / total,
     }
   }
-  return { kind: "sending", big: mb(loaded), unit: "MB", detail: pages ? `sending ${pages} pages` : "sending", fraction: null }
+  return { kind: "sending", big: mb(loaded), unit: "MB", detail: what, fraction: null }
 }
 
 export function selectMarkingView(input: MarkingViewInput): MarkingView {
@@ -223,7 +223,7 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
     key: upload.paperId, title, sub, status, action, paperId: upload.paperId,
   })
   if (upload.namesNeedYou && upload.namesNeedYou > 0) {
-    return row({ text: `${upload.namesNeedYou} names need you`, tone: "chip" }, { kind: "names", label: "Check names", tone: "tonal" })
+    return row({ text: `${upload.namesNeedYou} ${upload.namesNeedYou === 1 ? "name needs" : "names need"} you`, tone: "chip" }, { kind: "names", label: "Check names", tone: "tonal" })
   }
   switch (upload.kind) {
     case "marking":
