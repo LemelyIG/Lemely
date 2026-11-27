@@ -194,7 +194,7 @@ button.rd-step { cursor: pointer; }
 .rd-h2, .rd-at > b, .rd-tile-title, .rd-bubble { word-spacing: 0.1em; }
 .rd-h2link { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; min-height: 44px; }
 .rd-lnk {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; min-width: 44px; padding: 0;
   border: 0; background: none; cursor: pointer; text-decoration: none;
   font: 700 14px var(--font-sans); color: var(--md-primary);
 }
