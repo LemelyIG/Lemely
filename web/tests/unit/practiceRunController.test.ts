@@ -411,4 +411,38 @@ describe("held drafts (N1, N2)", () => {
     expect(held()?.q1).toBeUndefined()
     expect(cached()?.q1?.answerText).toBe("draft")
   })
+
+  it("I1a: a successful submit removes the held drafts and the answer cache from this device", async () => {
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    await open(run(question("q1", { answerText: "orig", check: check("checked") })))
+    expect(localStorage.getItem(heldDraftsKey("a1"))).not.toBeNull()
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onNext())
+    expect(api.submit).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(heldDraftsKey("a1"))).toBeNull()
+    expect(localStorage.getItem(answerCacheKey("a1"))).toBeNull()
+  })
+
+  it("I1b: a draft held for one assignment does not appear in another assignment's run", async () => {
+    const entry = { q1: { answerText: "draft", workingText: null, dirty: true } }
+    writeCachedAnswers(localStorage, heldDraftsKey("a1"), entry)
+    api.poll.mockReturnValue(new Promise(() => {}))
+    await open({ ...run(question("q1", { answerText: "orig", check: check("checking") })), assignmentId: "a2" })
+    expect(ctl.lockedDraft).toBeNull()
+    expect(ctl.state.answers.q1.answerText).toBe("orig")
+    expect(readCachedAnswers(localStorage, heldDraftsKey("a1"))).toEqual(entry)
+  })
+
+  it("I1c: a newer unsaved edit wins over the older held draft when the lock lifts", async () => {
+    writeCachedAnswers(localStorage, heldDraftsKey("a1"), { q1: { answerText: "draft", workingText: null, dirty: true } })
+    writeCachedAnswers(localStorage, answerCacheKey("a1"), { q1: { answerText: "newer", workingText: null, dirty: true } })
+    api.save.mockImplementation(async ({ body }) => body)
+    await open(run(question("q1", { answerText: "orig", check: check("failed") })))
+    expect(ctl.state.answers.q1.answerText).toBe("newer")
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(bodies()).toContainEqual({ answerText: "newer", workingText: null })
+    expect(bodies().some((body) => body.answerText === "draft")).toBe(false)
+    expect(cached()?.q1?.answerText).toBe("newer")
+    expect(held()?.q1).toBeUndefined()
+  })
 })

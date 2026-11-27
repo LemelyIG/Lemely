@@ -22,8 +22,11 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   const student = seed.practice.students.active
   await asStudent(page, student)
 
+  // Order of the stubbed writes: the answer must be saved before Check sends anything (R4).
+  const writes: string[] = []
   await page.route("**/api/student/practice/*/questions/*/check", async (route) => {
     if (route.request().method() !== "POST") return route.continue()
+    writes.push("check")
     const ref = route.request().url().split("/questions/")[1].split("/")[0]
     await route.fulfill({
       status: 200,
@@ -40,6 +43,7 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
     if (route.request().method() !== "PUT") return route.continue()
     const ref = route.request().url().split("/answers/")[1].split(/[/?]/)[0]
     const body = route.request().postDataJSON() as { answerText: string | null; workingText: string | null }
+    if (body.answerText) writes.push("save")
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -72,6 +76,8 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   }
   await page.getByRole("button", { name: /^Check/ }).click()
   await expect(page.getByText("Spot on", { exact: true })).toBeVisible()
+  expect(writes, "the answer is saved before Check, and Check ran once").toEqual([...writes.filter((w) => w === "save"), "check"])
+  expect(writes.length).toBeGreaterThan(1)
   const next = page.getByRole("button", { name: "Next question" })
   await next.focus()
   await page.keyboard.press("Enter")
