@@ -6,17 +6,16 @@
  */
 
 import { confidenceTierFor } from "@/lib/markingConfidence"
-import type { PracticePreview, PracticeResult, PracticeTopicCount } from "@/lib/practiceTypes"
+import type { PracticePreview, PracticeTopicCount } from "@/lib/practiceTypes"
 
 /*
- * `PracticeConfidenceTier`/`PracticeMarkState` deliberately duplicate the
- * literal unions `ConfidenceTier` (`components/ui/confidence-indicator.tsx`)
- * and `MarkState` (`components/ui/question-row.tsx`) rather than importing
- * them: this module is pulled in by `tests/unit/practice.test.ts` under
- * `tsconfig.test.json`, which has no `jsx` compiler option set (D3.20's
+ * `PracticeConfidenceTier` deliberately duplicates the literal union
+ * `ConfidenceTier` (`components/ui/confidence-indicator.tsx`) rather than
+ * importing it: this module is pulled in by `tests/unit/practice.test.ts`
+ * under `tsconfig.test.json`, which has no `jsx` compiler option set (D3.20's
  * unit-only, no-jsdom runner has no need for one) — even a type-only import
  * of a `.tsx` module fails to resolve under that config (TS6142). The
- * literal sets are identical, so a value typed here still satisfies the
+ * literal set is identical, so a value typed here still satisfies the
  * component prop's own type at every call site (structural typing).
  *
  * `markingConfidence.ts` is a plain `.ts` module (no JSX, no DOM), so
@@ -24,7 +23,6 @@ import type { PracticePreview, PracticeResult, PracticeTopicCount } from "@/lib/
  * only the `.tsx`-declared *type* has the resolution problem above.
  */
 export type PracticeConfidenceTier = "confident" | "uncertain" | "needs-review" | "not-marked"
-export type PracticeMarkState = "correct" | "partial" | "wrong"
 
 // ── S-20: topic chips nested by syllabusGroup ────────────────────────────
 
@@ -173,55 +171,7 @@ export function practiceUnavailableMessage(reason: string | null): PracticeUnava
   }
 }
 
-// ── S-21: unsubmitted / marking / marked, never a fabricated zero ───────
-
-export type PracticeResultView =
-  | { kind: "not_submitted" }
-  | { kind: "marking" }
-  | {
-      kind: "marked"
-      awardedMarks: number
-      maximumMarks: number
-      questions: PracticeResult["questions"]
-    }
-
-/**
- * The whole S-21 finish-summary render decision as one discriminated union.
- * `marked: false` never yields a marks field the screen could coerce into a
- * rendered `0` — `"not_submitted"` and `"marking"` both carry no marks slot
- * at all (by the type, not by convention), split by `submissionStatus` so
- * "haven't started/finished yet" reads differently from "submitted, being
- * marked". `"marked"` only fires once the server has actually supplied both
- * mark fields — a `marked: true` row with a `null` mark field (should not
- * happen, but the wire type allows it) still falls through to `"marking"`
- * rather than rendering an invented number.
- */
-export function practiceResultView(result: PracticeResult): PracticeResultView {
-  if (result.marked && result.awardedMarks !== null && result.maximumMarks !== null) {
-    return {
-      kind: "marked",
-      awardedMarks: result.awardedMarks,
-      maximumMarks: result.maximumMarks,
-      questions: result.questions,
-    }
-  }
-  if (result.submissionStatus === "not_started" || result.submissionStatus === "in_progress") {
-    return { kind: "not_submitted" }
-  }
-  return { kind: "marking" }
-}
-
-// ── S-21: per-question mark state + confidence tier ──────────────────────
-
-/** Correct/partial/wrong from a real awarded/total pair — mirrors
- * `PaperResult.tsx`'s identical judgement call for the placement/paper
- * result surfaces, kept local here since practice results are a distinct
- * DTO the two screens don't share. */
-export function practiceMarkState(awardedMarks: number, totalMarks: number): PracticeMarkState {
-  if (awardedMarks >= totalMarks) return "correct"
-  if (awardedMarks <= 0) return "wrong"
-  return "partial"
-}
+// ── S-21: confidence tier ────────────────────────────────────────────────
 
 /**
  * `confidenceBand` on the wire is `"high" | "medium" | "low"`

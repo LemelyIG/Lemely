@@ -1,7 +1,7 @@
 /*
  * L3 result screen decisions (mock frames ZF and DZ). The not-submitted and
- * marking split mirrors the old `practiceResultView` exactly (K37, K38), so
- * that function can be deleted from practiceData.ts.
+ * marking split mirrors the old practice result view exactly (K37, K38); that
+ * view has since been removed from practiceData.ts.
  */
 import { formatQuestionTopic } from "@/components/quiz/quizTakerData"
 import type { BinnyMood } from "@/components/redesign"

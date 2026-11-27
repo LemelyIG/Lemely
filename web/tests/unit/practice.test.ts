@@ -3,12 +3,10 @@ import {
   confidenceBandTier,
   groupTopicsBySyllabusGroup,
   practiceAvailabilityView,
-  practiceMarkState,
-  practiceResultView,
   practiceUnavailableMessage,
   weakTopicPrefill,
 } from "@/portals/student/screens/practice/practiceData"
-import type { PracticePreview, PracticeResult, PracticeTopicCount } from "@/lib/practiceTypes"
+import type { PracticePreview, PracticeTopicCount } from "@/lib/practiceTypes"
 
 function topicCount(overrides: Partial<PracticeTopicCount> & { topic: string }): PracticeTopicCount {
   return { availableCount: 10, syllabusGroup: overrides.topic, marksLost: 0, ...overrides }
@@ -127,69 +125,6 @@ describe("practiceUnavailableMessage — a specific message per reason, never ge
   it("a null reason never crashes and never invents a reason string", () => {
     const msg = practiceUnavailableMessage(null)
     expect(msg.body).not.toContain("null")
-  })
-})
-
-function practiceResult(overrides: Partial<PracticeResult> = {}): PracticeResult {
-  return {
-    assignmentId: "a1",
-    quizId: "q1",
-    subjectCode: "0625",
-    marked: false,
-    submissionStatus: "not_started",
-    awardedMarks: null,
-    maximumMarks: null,
-    questions: [],
-    ...overrides,
-  }
-}
-
-describe("practiceResultView — not submitted / marking / marked, never a fabricated zero", () => {
-  it("submissionStatus not_started (or in_progress) with marked:false yields 'not_submitted'", () => {
-    const view = practiceResultView(practiceResult({ submissionStatus: "in_progress" }))
-    expect(view.kind).toBe("not_submitted")
-    expect("awardedMarks" in view).toBe(false)
-  })
-
-  it("submissionStatus submitted with marked:false yields 'marking', still carrying no marks field", () => {
-    const view = practiceResultView(practiceResult({ submissionStatus: "submitted" }))
-    expect(view.kind).toBe("marking")
-    expect("awardedMarks" in view).toBe(false)
-  })
-
-  it("inverse: marked:true with real mark fields yields 'marked' carrying the real numbers", () => {
-    const view = practiceResultView(
-      practiceResult({ marked: true, submissionStatus: "submitted", awardedMarks: 7, maximumMarks: 10 }),
-    )
-    expect(view.kind).toBe("marked")
-    if (view.kind === "marked") {
-      expect(view.awardedMarks).toBe(7)
-      expect(view.maximumMarks).toBe(10)
-    }
-  })
-
-  it("a defensive case — marked:true but a null mark field — still falls back to 'marking' rather than inventing a number", () => {
-    const view = practiceResultView(
-      practiceResult({ marked: true, submissionStatus: "submitted", awardedMarks: null, maximumMarks: null }),
-    )
-    expect(view.kind).toBe("marking")
-  })
-
-  it("an unmarked result never has a zero anywhere in its view", () => {
-    const view = practiceResultView(practiceResult())
-    expect(JSON.stringify(view)).not.toContain("0")
-  })
-})
-
-describe("practiceMarkState — correct/partial/wrong, both directions", () => {
-  it("awarded === total is correct", () => {
-    expect(practiceMarkState(4, 4)).toBe("correct")
-  })
-  it("awarded <= 0 is wrong", () => {
-    expect(practiceMarkState(0, 4)).toBe("wrong")
-  })
-  it("inverse: a partial award between 0 and total is partial, neither correct nor wrong", () => {
-    expect(practiceMarkState(2, 4)).toBe("partial")
   })
 })
 
