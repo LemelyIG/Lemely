@@ -37,10 +37,16 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   await page.goto(`/student/practice/set/${student.unsubmittedAssignmentId}`)
 
   const start = page.getByRole("button", { name: "Start" })
-  if (await start.isVisible({ timeout: 15_000 }).catch(() => false)) {
-    await expect(page.getByRole("radio", { name: /Answer here/ })).toHaveAttribute("aria-checked", "true")
-    await start.click()
-  }
+  await expect(start).toBeVisible({ timeout: 15_000 })
+  const answerHere = page.getByRole("radio", { name: /Answer here/ })
+  await expect(answerHere).toHaveAttribute("aria-checked", "true")
+  await answerHere.focus()
+  await page.keyboard.press("ArrowRight")
+  const print = page.getByRole("radio", { name: /Print and scan/ })
+  await expect(print).toBeFocused()
+  await expect(print).toHaveAttribute("aria-checked", "true")
+  await page.keyboard.press("ArrowLeft")
+  await start.click()
 
   await expect(page.getByText(/^Question \d+ · \d+ marks?$/)).toBeVisible({ timeout: 15_000 })
   const choices = page.getByRole("radiogroup", { name: "Choose an answer" })
@@ -51,6 +57,10 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   }
   await page.getByRole("button", { name: /^Check/ }).click()
   await expect(page.getByText("Spot on", { exact: true })).toBeVisible()
+  const next = page.getByRole("button", { name: "Next question" })
+  await next.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator('[tabindex="-1"]', { hasText: /Question 2 ·/ }).filter({ has: page.getByText(/^Question 2 · \d+ marks?$/) }).last()).toBeFocused()
 
   await page.getByRole("button", { name: "Leave for now" }).first().click()
   await expect(page.getByText("Leave for now?")).toBeVisible()
@@ -58,6 +68,14 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   await expect(page).toHaveURL(/\/student$/)
 
   expect(errors, JSON.stringify(errors, null, 2)).toEqual([])
+})
+
+test("practice run · resumes a set with a saved answer without showing Start", async ({ page }) => {
+  const student = readSeed().practice.students.active
+  await asStudent(page, student)
+  await page.goto(`/student/practice/set/${student.resumedAssignmentId}`)
+  await expect(page.getByRole("radio", { checked: true })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(0)
 })
 
 test("practice result · a marked set shows the hero, answers and a next step", async ({ page }) => {

@@ -136,6 +136,7 @@ const SHAPE: Record<string, "string" | "number"> = {
   "practice.subjectCode": "string",
   ...account("practice.students.active"),
   "practice.students.active.unsubmittedAssignmentId": "string",
+  "practice.students.active.resumedAssignmentId": "string",
   "practice.students.active.markingAssignmentId": "string",
   "practice.students.active.markedAssignmentId": "string",
   "practice.students.active.deckId": "string",

@@ -225,6 +225,7 @@ export interface SeedContract {
     students: {
       active: SeedAccount & {
         unsubmittedAssignmentId: string
+        resumedAssignmentId: string
         markingAssignmentId: string
         markedAssignmentId: string
         deckId: string

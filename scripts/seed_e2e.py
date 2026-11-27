@@ -3259,6 +3259,18 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # Deliberately no quiz_marking_service.mark_submission call here — see the
     # log line above for why that omission is what makes this state seedable.
 
+    _log("Creating practice-active's set D: one saved answer to exercise resume")
+    set_d = practice_service.create(active_uuid, practice_request)
+    first_question = quiz_taking_service.get_take(active_uuid, set_d.assignment_id).questions[0]
+    if not is_placement_seed_prompt(first_question.prompt):
+        raise RuntimeError("The practice resume fixture must use a seeded MCQ")
+    quiz_taking_service.save_answer(
+        active_uuid,
+        set_d.assignment_id,
+        first_question.question_ref,
+        answer_text=PLACEMENT_MCQ_ANSWER,
+    )
+
     _log("Creating practice-active's manual flashcard deck (3 cards, due now — S-22/S-23 default)")
     active_deck = flashcard_service.create_deck(
         active_uuid,
@@ -3413,6 +3425,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
             "active": {
                 **practice_active,
                 "unsubmittedAssignmentId": str(set_b.assignment_id),
+                "resumedAssignmentId": str(set_d.assignment_id),
                 "markingAssignmentId": str(set_c.assignment_id),
                 "markedAssignmentId": str(set_a.assignment_id),
                 "deckId": str(active_deck.id),
