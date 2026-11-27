@@ -121,3 +121,23 @@ test("Emails flips one weekly summary with a one-item PUT", async ({ page }) => 
   await expect(firstWeekly).toHaveAttribute("aria-checked", flipped)
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
 })
+
+test("every child page head carries the child switcher, and switching keeps topics", async ({ page }) => {
+  const errors = watchConsole(page)
+  const seed = await asParent(page)
+  const child = seed.students.declining
+  const other = "99999999-9999-4999-8999-999999999999"
+  const kid = (childId: string, displayName: string) => ({ childId, displayName, classes: [], statusLine: "", trend: null, lastActivityAt: null })
+  await page.route("**/api/parent/children", (route) => route.fulfill({ json: { children: [kid(child.userId, child.displayName), kid(other, "Second Child")] } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const tail of ["", "/subjects/0625", "/topics"]) {
+    await page.goto(`/parent/children/${child.userId}${tail}`)
+    // Exactly one: the head's (the shell hides its own copy on these routes), inside the page, not the bar.
+    await expect(page.locator("main").getByRole("combobox", { name: /child/i })).toHaveCount(1, { timeout: 15_000 })
+    await expect(page.getByRole("combobox", { name: /child/i })).toHaveCount(1)
+  }
+  await page.goto(`/parent/children/${child.userId}/topics`)
+  await page.getByRole("combobox", { name: /child/i }).selectOption(other)
+  await expect(page).toHaveURL(new RegExp(`/parent/children/${other}/topics$`))
+  expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])
+})

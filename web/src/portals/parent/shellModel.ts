@@ -106,3 +106,13 @@ export function switchChildPath(pathname: string, nextChildId: string): string {
   const tail = KEPT_TAILS.find((t) => clean(pathname).endsWith(t)) ?? ""
   return `${childBase(nextChildId)}${tail}`
 }
+
+/**
+ * Routes whose page head already carries the child switcher (ParentPageHead, and the overview's own head).
+ * The shell hides its rail and bar copies there so one page never shows two. Routes with their own bespoke
+ * heads (tutoring, tutor access, session detail) keep the shell copy.
+ */
+export function headOwnsSwitcher(pathname: string): boolean {
+  const p = clean(pathname)
+  return /^\/parent\/children\/[^/]+(\/subjects\/[^/]+|\/topics|\/weaknesses)?$/.test(p)
+}

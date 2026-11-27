@@ -1842,7 +1842,7 @@ function buildRouteRegistry(seed) {
       slug: "parent-weaknesses",
       path: `/parent/children/${childId}/weaknesses`,
       session: parentSession,
-      ready: (page) => waitForText(page, "What to work on next"),
+      ready: (page) => waitForText(page, "Topics to work on"),
       authed: true,
     },
     // ── Student — parent-link management (P3.9 chunk d, no spec id yet) ───

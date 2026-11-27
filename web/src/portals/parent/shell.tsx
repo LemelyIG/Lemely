@@ -15,7 +15,7 @@ import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useCachedChildSubject, useChildren } from "@/lib/hooks/useParentApi"
 import { PARENT_INBOX_EMPTY, STAFF_INBOX_ERROR, staffDestinationFor, unreadBadgeLabel } from "@/lib/staffInbox"
 import { ChildSwitcher } from "./ChildSwitcher"
-import { type ParentTabId, parentPageTitle, parentShellTrail, parentTabs, resolveChildId, topicsActive, validChildParam } from "./shellModel"
+import { type ParentTabId, headOwnsSwitcher, parentPageTitle, parentShellTrail, parentTabs, resolveChildId, topicsActive, validChildParam } from "./shellModel"
 
 const SETTINGS_TO = "/settings/devices"
 const INBOX_TO = "/parent/notifications"
@@ -68,6 +68,7 @@ export function ParentShell() {
   const subjectLabel = subject?.subjectName ?? code ?? null
   const path = location.pathname
   const tabs = parentTabs(childId)
+  const shellSwitcher = !headOwnsSwitcher(path)
   const trail = parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel })
   const titleLevel = titleLevelFor(trail, isTabRoot(path, tabs.map((t) => t.to)))
 
@@ -106,7 +107,7 @@ export function ParentShell() {
         homeTo: "/parent",
         homeLabel: "Lemely, your children",
         items: sidebarItems,
-        lead: <ChildSwitcher className="w-full" />,
+        lead: shellSwitcher ? <ChildSwitcher className="w-full" /> : undefined,
         user: profile.data ? (
           <ShellUserBlock name={profileName(profile.data)} avatarUrl={profile.data.avatarUrl} detail={null} />
         ) : (
@@ -120,7 +121,7 @@ export function ParentShell() {
         backFallback: childId ? tabs[0].to : "/parent",
         navLabel: "Open parent navigation",
         // max-phone:ms-auto: below 414px the compact title is hidden (display none drops its me-auto), so the pill takes the margin and the actions stay at the trailing edge.
-        actions: <ChildSwitcher className="shell-lg:hidden max-phone:ms-auto" />,
+        actions: shellSwitcher ? <ChildSwitcher className="shell-lg:hidden max-phone:ms-auto" /> : undefined,
         notifications: PARENT_NOTIFICATIONS_PANEL,
         settingsTo: SETTINGS_TO,
         account: { links: PARENT_ACCOUNT_LINKS, detail: null },

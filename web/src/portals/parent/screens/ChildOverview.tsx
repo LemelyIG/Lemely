@@ -13,6 +13,7 @@ import { subjectIdentifier } from "@/lib/subjectIdentifier"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { accuracyTone, TONE_TO_SEVERITY } from "@/lib/severity"
 import { relativeTime } from "@/lib/utils"
+import { ChildSwitcher } from "@/portals/parent/ChildSwitcher"
 import type { ParentAtRiskFlag, SubjectOverview, WeakTopic } from "@/lib/parentTypes"
 
 /*
@@ -248,7 +249,10 @@ export function ChildOverview() {
           return (
             <>
               <div className="flex flex-col gap-1">
-                <h1 className="text-display-lg text-on-surface">{data.displayName}</h1>
+                <div className="flex items-center gap-2.5 xl:gap-5">
+                  <h1 className="min-w-0 flex-1 text-display-lg text-on-surface">{data.displayName}</h1>
+                  <ChildSwitcher className="shrink-0" />
+                </div>
                 <p className="text-body-md text-on-surface-variant">
                   How they're getting on, from their marked papers.
                 </p>

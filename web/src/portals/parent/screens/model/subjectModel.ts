@@ -30,7 +30,8 @@ export type SubjectState =
   | { kind: "first-run"; childName: string; subjectName: string }
   | { kind: "ready"; detail: SubjectDetail }
 
-function isNoPapers(error: unknown): boolean {
+/** The backend's 404 for a child with no marked papers in this subject; the screen answers it with the first-run walkthrough. */
+export function isFirstRunError(error: unknown): boolean {
   return (
     error instanceof ApiError &&
     error.status === 404 &&
@@ -45,7 +46,7 @@ export function subjectState(
 ): SubjectState {
   if (q.status === "pending") return { kind: "loading" }
   if (q.status === "error") {
-    if (ctx.childKnown && isNoPapers(q.error)) {
+    if (ctx.childKnown && isFirstRunError(q.error)) {
       return { kind: "first-run", childName: ctx.childName, subjectName: ctx.subjectName }
     }
     return {
