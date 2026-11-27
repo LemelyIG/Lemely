@@ -1,6 +1,7 @@
 /*
- * Pure data + decision logic for S-20 (practice generator) and S-21
- * (practice set working view + finish summary). No React, no DOM —
+ * Pure data + decision logic for S-20 (practice generator) and the shared
+ * practice helpers S-21 (practice set working view) still uses. The finish
+ * summary now lives in `result/practiceResultModel.ts`. No React, no DOM —
  * exercised directly by `web/tests/unit/practice.test.ts`, same split as
  * `placementData.ts` (D3.20: `vitest.config.ts` runs unit-only, no jsdom).
  */

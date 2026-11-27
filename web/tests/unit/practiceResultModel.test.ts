@@ -72,6 +72,11 @@ describe("result screen", () => {
     expect(practiceResultScreen(result({ marked: false, submissionStatus: "submitted", awardedMarks: null, maximumMarks: null, questions: [] }), undefined, "Mathematics").kind).toBe("marking")
   })
 
+  it("never shows an invented zero when marked but the marks are missing", () => {
+    expect(practiceResultScreen(result({ marked: true, submissionStatus: "marked", awardedMarks: null }), undefined, "Mathematics").kind).toBe("marking")
+    expect(practiceResultScreen(result({ marked: true, submissionStatus: "marked", maximumMarks: null }), undefined, "Mathematics").kind).toBe("marking")
+  })
+
   it("marked with a target: marks back hero, gains, mastery, rows and Next", () => {
     const view = practiceResultScreen(result(), summary(), "Mathematics")
     if (view.kind !== "marked") throw new Error("expected marked")
