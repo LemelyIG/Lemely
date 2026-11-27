@@ -64,7 +64,7 @@ const REASON = "My working shows the gradient is two, which the scheme accepts."
 const NOT_SEEN_YET =
   "Nothing has shown up yet, but it may still be on its way. Your reason is kept here. Check again in a moment."
 
-function paper(): PaperResult {
+function paper(over: Partial<ResultQuestion> = {}): PaperResult {
   const question: ResultQuestion = {
     questionResultId: "qr-1",
     questionId: "1",
@@ -86,6 +86,7 @@ function paper(): PaperResult {
     confirmChallenge: true,
     minReasonChars: 20,
     needsSchemeTick: false,
+    ...over,
   }
   return {
     attemptId: "a1",
@@ -110,17 +111,24 @@ afterEach(async () => {
   net.toast.mockReset()
 })
 
-async function mountFlow(): Promise<FakeNode> {
-  const result = paper()
-  view = await mount(
-    dom,
-    h(
-      QueryClientProvider,
-      { client: new QueryClient() },
-      h(MemoryRouter, null, h(WinRows, { result, rows: winRows(result), expanded: false, onExpand: () => {} })),
-    ),
+const client = new QueryClient()
+/* The page as WinRows sees it: the same providers every time, so a re-render keeps WinRows mounted. */
+const page = (result: PaperResult) =>
+  h(
+    QueryClientProvider,
+    { client },
+    h(MemoryRouter, null, h(WinRows, { result, rows: winRows(result), expanded: false, onExpand: () => {} })),
   )
+
+async function mountFlow(over: Partial<ResultQuestion> = {}): Promise<FakeNode> {
+  view = await mount(dom, page(paper(over)))
   return view.container
+}
+
+/** The page hands WinRows a newer paper, as a refetch does. */
+async function rerender(result: PaperResult) {
+  if (!view) throw new Error("nothing mounted")
+  await view.render(page(result))
 }
 
 function button(root: FakeNode, label: string): FakeNode {
@@ -129,7 +137,9 @@ function button(root: FakeNode, label: string): FakeNode {
   return node
 }
 const shell = (root: FakeNode, name: "sheet" | "confirm") => find(root, (n) => n.getAttribute("data-shell") === name)
-const textarea = (root: FakeNode) => find(root, (n) => n.nodeName === "TEXTAREA")
+/* The kit's field and tick (components/ui), never a bare native control: each carries the kit's marker. */
+const textarea = (root: FakeNode) => find(root, (n) => n.nodeName === "TEXTAREA" && n.getAttribute("data-kit-field") === "textarea")
+const tick = (root: FakeNode) => find(root, (n) => n.nodeName === "INPUT" && n.getAttribute("data-kit-field") === "checkbox")
 /* What the field shows. A browser reflects a textarea's initial `defaultValue` into `value`; the fake DOM does
    not, so a freshly mounted field (the reopened sheet) carries its text in `defaultValue`. */
 const shownText = (field: FakeNode | null) => {
@@ -144,23 +154,32 @@ const settle = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** Opens the row, answers the real confirm with "Yes, challenge", and types a reason into the real sheet. */
-async function openSheetWithReason(root: FakeNode) {
-  const toggle = find(root, (n) => n.getAttribute("data-row-toggle") === "qr-1")
-  if (!toggle) throw new Error("no row toggle")
-  await act(async () => press(toggle))
+/** Opens the row and answers the real confirm with "Yes, challenge". */
+async function openSheet(root: FakeNode) {
+  // The row may already be open (a re-rendered page keeps it open); a press on its toggle would close it.
+  if (!find(root, byText("button", "Challenge this mark"))) {
+    const toggle = find(root, (n) => n.getAttribute("data-row-toggle") === "qr-1")
+    if (!toggle) throw new Error("no row toggle")
+    await act(async () => press(toggle))
+  }
   await act(async () => press(button(root, "Challenge this mark")))
   expect(shell(root, "confirm"), "a confident mark asks first").not.toBeNull()
   expect(button(root, "Keep my mark")).toBeTruthy()
   await act(async () => press(button(root, "Yes, challenge")))
   expect(shell(root, "confirm")).toBeNull()
+}
+
+/** Opens the sheet as above and types a reason into the real field. */
+async function openSheetWithReason(root: FakeNode) {
+  await openSheet(root)
   const field = textarea(root)
   if (!field) throw new Error("no reason field")
   await act(async () => {
     ;(field as unknown as { value: string }).value = REASON
     field.dispatchEvent(new FakeEvent("input"))
   })
-  expect(button(root, "Send challenge").hasAttribute("disabled")).toBe(false)
+  // A row that needs the scheme tick stays off until it is ticked; the tick's own test covers that.
+  expect(button(root, "Send challenge").hasAttribute("disabled")).toBe(Boolean(tick(root)))
 }
 
 describe("challenge flow, mounted: the per-answer hold inside submitChallenge", () => {
@@ -233,5 +252,107 @@ describe("challenge flow, mounted: a timeout or 5xx then a negative read is inco
     expect(button(again, "Check status")).toBeTruthy()
     expect(shownText(textarea(again))).toBe(REASON)
     expect(net.send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("challenge flow, mounted: the sheet's field and tick are the kit controls", () => {
+  it("the reason field is named by its own label, and the tick is a labelled kit checkbox that gates Send", async () => {
+    const root = await mountFlow({ needsSchemeTick: true })
+    await openSheetWithReason(root)
+    const field = textarea(root)
+    if (!field) throw new Error("no kit reason field")
+    const label = find(root, (n) => n.nodeName === "LABEL" && n.getAttribute("for") === field.getAttribute("id"))
+    expect(label?.textContent).toBe("Justification")
+    expect(label?.getAttribute("class")).toContain("sr-only")
+    expect(field.getAttribute("class")).toContain("s1-why")
+
+    const box = tick(root)
+    if (!box) throw new Error("no kit tick")
+    const kind = box as unknown as { type?: string }
+    expect(kind.type ?? box.getAttribute("type")).toBe("checkbox")
+    // The kit wraps the box in its label, so the sentence names it (and a tap on the sentence ticks it).
+    let wrap: FakeNode | null = box.parentNode as FakeNode | null
+    while (wrap && wrap.nodeName !== "LABEL") wrap = wrap.parentNode as FakeNode | null
+    expect(wrap?.textContent).toBe("I have compared my answer with the mark scheme.")
+    expect(button(root, "Send challenge").hasAttribute("disabled")).toBe(true)
+
+    await act(async () => {
+      ;(box as unknown as { checked: boolean }).checked = true
+      box.dispatchEvent(new FakeEvent("click"))
+    })
+    expect(button(root, "Send challenge").hasAttribute("disabled")).toBe(false)
+  })
+
+  it("an unresolved send keeps the tick as sent, and it can no longer be changed", async () => {
+    const root = await mountFlow({ needsSchemeTick: true })
+    await openSheetWithReason(root)
+    await act(async () => {
+      const box = tick(root)!
+      ;(box as unknown as { checked: boolean }).checked = true
+      box.dispatchEvent(new FakeEvent("click"))
+    })
+    net.send.mockRejectedValueOnce(new ApiError(503, "Service unavailable"))
+    net.reconcile.mockResolvedValue(paper({ needsSchemeTick: true }))
+    await act(async () => {
+      press(button(root, "Send challenge"))
+      await settle()
+    })
+    const box = tick(root)
+    expect(box?.hasAttribute("disabled")).toBe(true)
+    expect((box as unknown as { checked: boolean }).checked).toBe(true)
+    expect(textarea(root)?.hasAttribute("readOnly")).toBe(true)
+  })
+})
+
+describe("challenge flow, mounted: an unresolved answer resolves", () => {
+  /** A 503 and then a read that shows nothing: the answer is held, its sheet up in the unresolved mode. */
+  async function leaveUnresolved(root: FakeNode) {
+    await openSheetWithReason(root)
+    net.send.mockRejectedValueOnce(new ApiError(503, "Service unavailable"))
+    net.reconcile.mockResolvedValueOnce(paper())
+    await act(async () => {
+      press(button(root, "Send challenge"))
+      await settle()
+    })
+    expect(button(root, "Check status")).toBeTruthy()
+  }
+
+  it("Check status that finds the challenge says sent once, closes the sheet and never posts", async () => {
+    const root = await mountFlow()
+    await leaveUnresolved(root)
+    net.reconcile.mockResolvedValueOnce(paper({ challenge: { state: "open" } as ResultQuestion["challenge"], canChallenge: false }))
+
+    await act(async () => {
+      press(button(root, "Check status"))
+      await settle()
+    })
+
+    expect(net.reconcile).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([["Challenge sent. Ms. Hanna will take a look."]])
+    expect(shell(root, "sheet")).toBeNull()
+    expect(findAll(root, (n) => n.getAttribute("role") === "alert")).toEqual([])
+    expect(net.send).toHaveBeenCalledTimes(1)
+  })
+
+  it("the hold follows the live rows: once the paper stops offering the answer, a later offer can send again", async () => {
+    const root = await mountFlow()
+    await leaveUnresolved(root)
+
+    // A refetch says the answer can no longer be challenged (here the paper's limit is used up), so the
+    // unresolved sheet goes and the answer is settled by the paper, not by this screen's memory.
+    await act(async () => rerender(paper({ canChallenge: false, challengeBlock: "limit" } as Partial<ResultQuestion>)))
+    expect(shell(root, "sheet")).toBeNull()
+    expect(find(root, byText("button", "Challenge this mark"))).toBeNull()
+
+    // The paper offers it again: it is a fresh challenge, and its Send posts.
+    await act(async () => rerender(paper()))
+    await openSheetWithReason(root)
+    net.send.mockResolvedValueOnce(paper())
+    await act(async () => {
+      press(button(root, "Send challenge"))
+      await settle()
+    })
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([["Challenge sent. Ms. Hanna will take a look."]])
   })
 })

@@ -1,7 +1,9 @@
 /* Hallmark · pre-emit critique: P4 H3 E4 S4 R4 V3 */
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
 import { REASON_MAX_CHARS, canSend, reasonCounter, reasonLength } from "./resultModel"
 
 export interface ChallengeSheetViewProps {
@@ -59,29 +61,29 @@ export function ChallengeSheetView({
       >
         <SheetTitle className="s1-sheet-title">{title}</SheetTitle>
         <SheetDescription className="text-body-md text-on-surface-variant">{subtitle}</SheetDescription>
-        <textarea
+        {/* The kit field, its label kept for assistive technology only (the title and subtitle say what to
+            write). `s1-why` is the mock's field; its read-only rule makes a kept draft read as held text. */}
+        <Textarea
+          label="Justification"
+          labelClassName="sr-only"
           value={reason}
           onChange={(e) => onReason(e.target.value)}
           autoComplete="off"
           autoFocus={!unresolved}
           readOnly={unresolved}
-          aria-label="Justification"
           aria-describedby={unresolved ? undefined : countId}
           aria-invalid={over || undefined}
           placeholder="Tell your marker why this answer deserves more. Be specific."
           className="s1-why"
         />
         {needsTick ? (
-          <label className="flex items-start gap-2.5 text-body-md text-on-surface">
-            <input
-              type="checkbox"
-              checked={ticked}
-              disabled={unresolved}
-              onChange={(e) => onTick(e.target.checked)}
-              className="s1-tick"
-            />
-            <span>I have compared my answer with the mark scheme.</span>
-          </label>
+          <Checkbox
+            label="I have compared my answer with the mark scheme."
+            checked={ticked}
+            disabled={unresolved}
+            onChange={(e) => onTick(e.target.checked)}
+            className="items-start"
+          />
         ) : null}
         {error ? (
           <p

@@ -100,12 +100,10 @@
 .s1-why::placeholder { color: var(--color-on-surface-variant); }
 /* A draft whose send may still land is kept, not edited: it reads as held text, not as a field to type in. */
 .s1-why:read-only { background: var(--color-surface-container); box-shadow: none; color: var(--color-on-surface-variant); }
-.s1-tick { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--color-primary); }
 .s1-count { font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
 .s1-count[data-over="true"] { color: var(--color-error); }
 
 /* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */
 .s1-row-head:focus-visible,
-.s1-why:focus-visible,
-.s1-tick:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.s1-why:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .s1-sec:focus { outline: none; }

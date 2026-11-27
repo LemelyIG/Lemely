@@ -3,8 +3,10 @@ import { join } from "node:path"
 import { createElement as h, isValidElement, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
+import { Textarea } from "@/components/ui/textarea"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 import { INITIAL_FLOW, type FlowState } from "@/portals/student/screens/result/challengeFlow"
 import { winRows, type WinRow as Row } from "@/portals/student/screens/result/resultModel"
@@ -351,7 +353,7 @@ describe("ChallengeSheetView", () => {
 
   it("typing reports the text to the owner of the state", () => {
     const { tree, props } = view()
-    const area = elements(tree).find((e) => e.props["aria-label"] === "Justification")!
+    const area = elements(tree).find((e) => e.type === Textarea && e.props.label === "Justification")!
     ;(area.props.onChange as (e: unknown) => void)({ target: { value: "I showed the unit" } })
     expect(props.onReason).toHaveBeenCalledTimes(1)
     expect(props.onReason).toHaveBeenCalledWith("I showed the unit")
@@ -371,10 +373,10 @@ describe("ChallengeSheetView", () => {
   })
 
   it("the tick row exists only when a tick is needed, and ticking reports the new value", () => {
-    expect(textOf(view({ needsTick: false }).tree)).not.toContain("compared my answer with the mark scheme")
+    expect(elements(view({ needsTick: false }).tree).some((e) => e.type === Checkbox)).toBe(false)
     const { tree, props } = view({ needsTick: true })
-    expect(textOf(tree)).toContain("I have compared my answer with the mark scheme.")
-    const box = elements(tree).find((e) => e.type === "input" && e.props.type === "checkbox")!
+    const box = elements(tree).find((e) => e.type === Checkbox)!
+    expect(box.props.label).toBe("I have compared my answer with the mark scheme.")
     ;(box.props.onChange as (e: unknown) => void)({ target: { checked: true } })
     expect(props.onTick).toHaveBeenCalledWith(true)
   })
@@ -426,11 +428,11 @@ describe("ChallengeSheetView", () => {
 
     it("keeps the draft on screen but read-only, tick included", () => {
       const { tree } = view({ ...draft, needsTick: true, ticked: true })
-      const area = elements(tree).find((e) => e.props["aria-label"] === "Justification")!
+      const area = elements(tree).find((e) => e.type === Textarea && e.props.label === "Justification")!
       expect(area.props.value).toBe(draft.reason)
       expect(area.props.readOnly).toBe(true)
       expect(area.props.autoFocus).toBe(false)
-      const box = elements(tree).find((e) => e.type === "input" && e.props.type === "checkbox")!
+      const box = elements(tree).find((e) => e.type === Checkbox)!
       expect(box.props.disabled).toBe(true)
       expect(box.props.checked).toBe(true)
     })
@@ -477,14 +479,14 @@ describe("ChallengeSheetView", () => {
     const { tree } = view({ reason: "twelve chars" })
     const counter = elements(tree).find((e) => e.props.id === "c1")!
     expect(textOf(counter)).toBe("12/20 min")
-    expect(elements(tree).find((e) => e.props["aria-label"] === "Justification")!.props["aria-describedby"]).toBe("c1")
+    expect(elements(tree).find((e) => e.type === Textarea && e.props.label === "Justification")!.props["aria-describedby"]).toBe("c1")
     expect(elements(tree).filter((e) => "aria-live" in e.props)).toHaveLength(0)
     expect(textOf(elements(view({ reason: "x".repeat(50) }).tree).find((e) => e.props.id === "c1"))).toBe("50/1000")
   })
 
   it("the limit is shown, and send turns off one character over it and on again at it", () => {
     const counter = (reason: string) => elements(view({ reason }).tree).find((e) => e.props.id === "c1")!
-    const field = (reason: string) => elements(view({ reason }).tree).find((e) => e.props["aria-label"] === "Justification")!
+    const field = (reason: string) => elements(view({ reason }).tree).find((e) => e.type === Textarea && e.props.label === "Justification")!
     const atLimit = "x".repeat(1000)
     const over = "x".repeat(1001)
 
