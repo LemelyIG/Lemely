@@ -86,6 +86,15 @@ describe("tutoring routes carry the switcher in their head", () => {
     mocks.kids = { data: undefined, isPending: true }
     expect(scope()).toContain("data-child-head")
   })
+  it("M9: when the children list fails there is no switcher, and the page offers Try again and a Your children way out", () => {
+    mocks.kids = { status: "error", fetchStatus: "idle", data: undefined, isPending: false, error: new Error("boom"), refetch: () => {} } as unknown as typeof mocks.kids
+    const out = scope()
+    expect(count(out, "data-child-switcher")).toBe(0)
+    expect(out).toContain("We couldn&#x27;t load your children")
+    expect(out).toContain("Try again")
+    expect(out).toContain("Your children")
+    expect(out).not.toContain(">body<")
+  })
   it("none for a child who is not linked", () => {
     const out = renderAt(
       "/parent/children/zzz/tutoring",
@@ -122,6 +131,12 @@ describe("every child route is accounted for in the route table", () => {
   const childRoutes = (parentRoute.children ?? []).map((r) => r.path ?? "").filter((p) => p.startsWith("children/:childId"))
   it("the table lists exactly the mounted child routes", () => {
     expect([...childRoutes].sort()).toEqual(Object.keys(HEAD).sort())
+  })
+  it("M8: a removed route turns it red too (negative control on the table side)", () => {
+    const without = childRoutes.filter((p) => p !== "children/:childId/topics")
+    expect([...without].sort()).not.toEqual(Object.keys(HEAD).sort())
+    const added = [...childRoutes, "children/:childId/probe"]
+    expect([...added].sort()).not.toEqual(Object.keys(HEAD).sort())
   })
   it("each screen renders the switcher through ParentPageHead, ChildScope or its own head", () => {
     for (const [route, file] of Object.entries(HEAD)) {

@@ -100,7 +100,7 @@ export function ListboxSelect({
         aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={state.open}
-        aria-controls={listId}
+        aria-controls={state.open ? listId : undefined}
         aria-activedescendant={state.open ? optionId(state.active) : undefined}
         title={title}
         onClick={() => setState(state.open ? closedListbox() : openListbox(selected, options.length))}
@@ -131,7 +131,9 @@ export function ListboxSelect({
                 id={optionId(index)}
                 role="option"
                 aria-selected={isSelected}
-                // Not a tab stop (the trigger holds focus), but if assistive tech ever focuses an option its keys still work.
+                // Options are never focused in practice: the list's mousedown is prevented and the trigger keeps focus.
+                // tabIndex and the key handler exist for the keyboard gate (a click handler needs both), not as a
+                // second way to drive the list: an option that did take focus would blur the trigger, which closes the list.
                 tabIndex={-1}
                 onKeyDown={onKeyDown}
                 onPointerEnter={() => setState({ open: true, active: index })}
@@ -143,7 +145,7 @@ export function ListboxSelect({
                 )}
               >
                 {option.leading}
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <span dir="auto" className="min-w-0 flex-1 truncate">{option.label}</span>
                 {isSelected ? <Check size={16} weight="bold" aria-hidden="true" className="flex-none text-primary" /> : null}
               </li>
             )

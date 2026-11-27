@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 — one column that answers "what is happening with tutors" for one child: two quiet links first, then who, then when; the same hairline list the student sees, in the parent's words. */
 import type { ReactNode } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { CaretRight } from "@phosphor-icons/react"
 import { BookingStatus } from "@/components/ui/booking-status"
 import { Button } from "@/components/ui/button"
@@ -86,6 +86,7 @@ export function ChildScope({
   children: (child: ChildSummary) => ReactNode
 }) {
   const query = useChildren()
+  const navigate = useNavigate()
   return (
     <div className="flex flex-col gap-4">
       {/* The head's child switcher sits outside the query state, so it is there while the page loads, fails or finds nothing. */}
@@ -101,7 +102,12 @@ export function ChildScope({
             <ListSkeleton rows={3} />
           </div>
         }
-        error={{ heading: "We couldn't load your children", body: parentLoadFailureMessage }}
+        error={{
+          heading: "We couldn't load your children",
+          body: parentLoadFailureMessage,
+          // No switcher without the list, so the page keeps a way out besides retrying.
+          secondaryAction: { label: "Your children", onClick: () => navigate("/parent") },
+        }}
       >
         {(data) => {
           const child = resolveLinkedChild(data.children, childId)

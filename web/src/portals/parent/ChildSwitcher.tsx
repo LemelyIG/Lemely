@@ -2,6 +2,7 @@
 import { CaretDown } from "@phosphor-icons/react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { ListboxSelect } from "@/components/ui/listbox-select"
+import { FOCUS_HEADING_STATE } from "@/lib/focusHeading"
 import { useChildren } from "@/lib/hooks/useParentApi"
 import { cn } from "@/lib/utils"
 import { switchChildPath } from "./shellModel"
@@ -58,7 +59,7 @@ function ChildSwitcherFor({ childId, className, nameless }: { childId: string; c
     return (
       <span data-child-switcher="" className={cn("inline-flex min-h-11 max-w-full min-w-0 flex-none items-center gap-2 text-label text-on-surface max-phone:max-w-36", className)}>
         <Initial name={current.displayName} />
-        <span className="min-w-0 truncate" title={current.displayName}>{current.displayName}</span>
+        <span dir="auto" className="min-w-0 truncate" title={current.displayName}>{current.displayName}</span>
       </span>
     )
   }
@@ -68,14 +69,14 @@ function ChildSwitcherFor({ childId, className, nameless }: { childId: string; c
       label="Choose which child to view"
       title={current.displayName}
       value={childId}
-      onChange={(next) => navigate(switchChildPath(location.pathname, next))}
+      onChange={(next) => navigate(switchChildPath(location.pathname, next), { state: FOCUS_HEADING_STATE })}
       options={children.map((child) => ({ value: child.childId, label: child.displayName, leading: <Initial name={child.displayName} /> }))}
       className={cn("min-w-0 max-w-full flex-none", !nameless && "max-phone:max-w-36", className)}
       triggerClassName={PILL}
     >
       <Initial name={current.displayName} />
       {/* The name is the combobox's value, so it is read; only the initial is decorative. Below 414px the whole pill is capped at 9rem so the page title keeps its room (390 left "Ph" of "Physics"), and a long name truncates. */}
-      {nameless ? <span className="sr-only">{current.displayName}</span> : <span className="min-w-0 truncate">{current.displayName}</span>}
+      {nameless ? <span className="sr-only">{current.displayName}</span> : <span dir="auto" className="min-w-0 truncate">{current.displayName}</span>}
       <CaretDown size={12} weight="bold" aria-hidden="true" className="flex-none" />
     </ListboxSelect>
   )

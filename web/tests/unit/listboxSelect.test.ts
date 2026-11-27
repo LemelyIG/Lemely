@@ -38,4 +38,11 @@ describe("ListboxSelect markup", () => {
     expect(out).toContain("end-0")
     expect(out).not.toMatch(/\b(?:left|right)-\d|text-(?:left|right)/)
   })
+  it("M2: aria-controls points at the list only while it exists", () => {
+    expect(render(false)).not.toContain("aria-controls")
+    const open = render(true)
+    const id = open.match(/<ul id="([^"]+)"/)?.[1]
+    expect(id).toBeTruthy()
+    expect(open).toContain(`aria-controls="${id}"`)
+  })
 })

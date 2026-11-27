@@ -10,6 +10,7 @@ import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
 import { profileName } from "@/components/shell/ShellAvatar"
 import { ShellUserBlock } from "@/components/shell/ShellSidebar"
 import type { NavShellItem } from "@/components/ui/nav-shells"
+import { useFocusHeadingAfterSwitch } from "@/lib/focusHeading"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useCachedChildSubject, useChildren } from "@/lib/hooks/useParentApi"
@@ -49,6 +50,7 @@ const PARENT_ACCOUNT_LINKS: readonly AccountLink[] = [
  */
 export function ParentShell() {
   const location = useLocation()
+  useFocusHeadingAfterSwitch()
   const { childId: paramChild, code } = useParams<{ childId?: string; code?: string }>()
   const { data } = useChildren()
   const profile = useProfile()
