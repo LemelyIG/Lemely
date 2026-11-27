@@ -261,6 +261,7 @@ class SubjectPaperDTO(ApiModel):
     """One recorded paper for this subject (grade-bearing only)."""
 
     paperId: str
+    resultId: str
     marks: str
     grade: str
     recordedAt: str

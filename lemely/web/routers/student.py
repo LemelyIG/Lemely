@@ -27,7 +27,7 @@ import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, NoReturn, TypedDict
+from typing import Annotated, NoReturn
 
 import anyio
 import structlog
@@ -106,6 +106,7 @@ from lemely.web.notify import notify_safely
 # leaves an unresolvable ForwardRef that raises PydanticUserError on the
 # route's *first request* rather than at import (P5.6 chunk C1).
 from lemely.web.push import NotificationTransport
+from lemely.web.result_dto import build_result_dto, result_header_fields
 from lemely.web.routers.invites import parent_link_change_notices, tutor_class_join_notices
 from lemely.web.schemas import question_to_dto
 from lemely.web.schemas_classes import JoinClassRequestDTO, JoinClassResponseDTO
@@ -118,7 +119,6 @@ from lemely.web.schemas_parent import (
 )
 from lemely.web.schemas_student import (
     CorrectRequest,
-    IntegrityRowDTO,
     MomentumDTO,
     MomentumPointDTO,
     OverviewDTO,
@@ -505,55 +505,6 @@ def _paper_label(record: PaperRecord) -> str:
     return f"{m.subject_code}/{m.paper_number}{m.paper_variant}{year}"
 
 
-class _ResultHeaderFields(TypedDict):
-    """Return shape of :func:`_result_header_fields`.
-
-    CamelCase, matching :class:`~lemely.web.schemas_student.ResultDTO`'s field
-    names directly. A plain ``dict[str, str | int]`` would force every
-    read-site to re-narrow the value type, so a TypedDict is used instead.
-    """
-
-    code: str
-    paper: str
-    session: str
-    boundaryYear: str
-    railLeft: int
-    railFoot: str
-
-
-def _result_header_fields(
-    metadata: ExamMetadata, awarded: int, maximum: int
-) -> _ResultHeaderFields:
-    """Compute the code/paper/session/boundaryYear/railLeft/railFoot header fields.
-
-    Shared by GET /student/result/{id} and the POST /student/correct SSE
-    complete frame — same boundary-store call, same format strings, so the two
-    paths are provably consistent rather than duplicated logic that could
-    silently drift.
-
-    Returns camelCase keys matching :class:`ResultDTO`'s field names directly —
-    ``student_result`` spreads them straight into the DTO constructor.
-    ``student_correct``'s SSE call site renames ``boundaryYear``/``railLeft``/
-    ``railFoot`` to snake_case explicitly when spreading these into
-    ``bus.publish(...)`` kwargs, since raw SSE frames use snake_case top-level
-    keys (``EventBus.publish`` forwards kwargs as-is, bypassing the DTO alias
-    layer that ``ResultDTO`` relies on).
-    """
-    boundaries, _ = GradeBoundaryStore().resolve(metadata)
-    a_pct = boundaries.get("A")
-    a_marks = round((a_pct / 100.0) * maximum) if a_pct is not None else None
-    rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
-    year = metadata.session_year
-    return {
-        "code": metadata.subject_code,
-        "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
-        "session": metadata.session_month + (f" {year}" if year else ""),
-        "boundaryYear": str(year) if year else "",
-        "railLeft": round((awarded / maximum) * 100) if maximum else 0,
-        "railFoot": rail_foot,
-    }
-
-
 # ── Paper result (flagship) ───────────────────────────────────────────────────
 
 
@@ -588,55 +539,7 @@ def student_result(
     # silently wrap to a tail record (Python's negative indexing).
     if index < 0 or index >= len(history.records):
         raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
-    record = history.records[index]
-
-    max_marks = record.maximum_marks
-    header = _result_header_fields(record.metadata, record.awarded_marks, max_marks)
-    return ResultDTO(
-        code=header["code"],
-        paper=header["paper"],
-        session=header["session"],
-        markerLabel="",
-        headline=f"{record.awarded_marks} out of {record.maximum_marks}.",
-        summary="",
-        awarded=record.awarded_marks,
-        max=max_marks,
-        pct=round(record.percentage),
-        grade=record.grade,
-        boundaryYear=header["boundaryYear"],
-        railLeft=header["railLeft"],
-        railFoot=header["railFoot"],
-        railNote="",
-        theory=[],
-        integrity=_integrity_summary(record),
-        provenance=record.metadata.source_document or "",
-        attemptId=record.attempt_id,
-    )
-
-
-def _integrity_summary(record: PaperRecord) -> list[IntegrityRowDTO]:
-    """Integrity rows derivable from a history record (data-backed subset).
-
-    A history record has no per-question answers, so the plagiarism check
-    cannot run here — it runs in the live ``/correct`` flow. The one row we
-    *can* assert from the record is grade-boundary provenance, so the student
-    sees a real, non-fabricated integrity line rather than mock copy.
-    """
-    _, source = GradeBoundaryStore().resolve(record.metadata)
-    detail = {
-        "exact": "Official CAIE boundary matched for this exact variant.",
-        "subject_default": "Estimated from this subject's historical average boundary "
-        "(no exact-variant data for this session).",
-        "global_default": "Estimated from a global average boundary (no subject data).",
-    }[source]
-    return [
-        IntegrityRowDTO(
-            mark="check" if source == "exact" else "dash",
-            color="ok" if source == "exact" else "t2",
-            label="Grade boundary resolved",
-            detail=detail,
-        )
-    ]
+    return build_result_dto(history.records[index])
 
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
@@ -1198,8 +1101,8 @@ def student_correct(
                 # lookup or a student-supplied sibling PDF, and — unlike
                 # ``mark_scheme.metadata`` itself, which is a distinct
                 # ``loose_schemas.MarkSchemeMetadata`` — it is already the
-                # ``ExamMetadata`` type ``_result_header_fields`` expects.
-                header = _result_header_fields(
+                # ``ExamMetadata`` type ``result_header_fields`` expects.
+                header = result_header_fields(
                     report.correction.metadata,
                     report.correction.awarded_marks,
                     report.correction.maximum_marks,
