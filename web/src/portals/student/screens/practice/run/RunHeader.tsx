@@ -25,7 +25,7 @@ export function RunHeader({ run, ctl }: { run: PracticeRun; ctl: PracticeRunCont
         <button type="button" aria-label="Leave for now" onClick={ctl.openLeave} className="grid size-11 flex-none place-items-center rounded-[14px] bg-surface-container-high text-on-surface">
           <X size={20} aria-hidden />
         </button>
-        <nav aria-label={dots[ctl.state.index]?.label} className="grid flex-1 auto-cols-fr grid-flow-col gap-1.5">
+        <nav aria-label={dots[ctl.state.index]?.label} className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-x-1.5">
           {dots.map((d, i) => (
             <button
               key={run.questions[i].questionRef}

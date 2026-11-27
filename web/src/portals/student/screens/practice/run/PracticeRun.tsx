@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 // web/src/portals/student/screens/practice/run/PracticeRun.tsx
-import { useEffect } from "react"
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
 import type { PracticeRun as Run } from "@/lib/practiceRunTypes"
 import { Kbd } from "@/components/ui/kbd"
 import { checkIsFullMarks, enterTarget, keyAction, mcqTiles } from "./practiceRunModel"
@@ -19,45 +19,58 @@ export function PracticeRun({ run }: { run: Run }) {
   const q = ctl.current
   const answer = q ? (ctl.state.answers[q.questionRef] ?? { answerText: null, workingText: null }) : { answerText: null, workingText: null }
   const check = q ? ctl.state.checks[q.questionRef] : undefined
-  const locked = check?.status === "checked" || check?.status === "checking"
+  const locked = ctl.locked
   const revealOpen = ctl.state.revealRef !== null
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null
-      const action = keyAction(e.key, {
-        kind: ctl.kind,
-        optionCount: q?.mcqOptions?.length ?? 0,
-        blocked: ctl.state.sheet !== null || e.metaKey || e.ctrlKey || e.altKey,
-        inTextField: !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"),
-        inTextarea: target?.tagName === "TEXTAREA",
-      })
-      if (!action) return
-      if (action.type === "primary") {
-        const enter = enterTarget(revealOpen ? (ctl.reveal?.kind ?? null) : null, target?.tagName === "BUTTON")
-        if (enter === "native") return
-        e.preventDefault()
-        if (enter === "next") ctl.onNext()
-        else ctl.onPrimary()
-        return
-      }
+  const prompt = useRef<HTMLDivElement>(null)
+  const focusNext = useRef(false)
+  useLayoutEffect(() => {
+    if (!focusNext.current) return
+    focusNext.current = false
+    prompt.current?.focus()
+  }, [q?.questionRef])
+
+  function onNext() {
+    if (ctl.state.index < run.questions.length - 1) focusNext.current = true
+    ctl.onNext()
+  }
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    const target = e.target
+    if (e.defaultPrevented || !(target instanceof HTMLElement) || !e.currentTarget.contains(target)) return
+    const action = keyAction(e.key, {
+      kind: ctl.kind,
+      optionCount: q?.mcqOptions?.length ?? 0,
+      blocked: ctl.state.sheet !== null || e.metaKey || e.ctrlKey || e.altKey,
+      inTextField: target.tagName === "INPUT" || target.tagName === "TEXTAREA",
+      inTextarea: target.tagName === "TEXTAREA",
+    })
+    if (!action) return
+    if (action.type === "primary") {
+      const enter = enterTarget(revealOpen ? (ctl.reveal?.kind ?? null) : null, target.tagName === "BUTTON")
+      if (enter === "native") return
       e.preventDefault()
-      if (!locked && q) {
-        ctl.onChoose(mcqTiles(q.mcqOptions ?? [])[action.index].option)
-      }
+      if (enter === "next") onNext()
+      else ctl.onPrimary()
+      return
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [ctl, q, locked, revealOpen])
+    const group = target.closest('[role="radiogroup"]')
+    if (!locked && q && group) {
+      e.preventDefault()
+      group.querySelectorAll<HTMLButtonElement>('button[role="radio"]')[action.index]?.focus()
+      ctl.onChoose(mcqTiles(q.mcqOptions ?? [])[action.index].option)
+    }
+  }
 
   if (!q) return null
   const p = ctl.primary
   return (
-    <div ref={fit} className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col sidebar:pt-3">
+    <div ref={fit} onKeyDown={onKey} className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col sidebar:pt-3">
       <h1 className="sr-only">{run.title}</h1>
       <RunHeader run={run} ctl={ctl} />
       {!ctl.online ? <OfflineBanner /> : null}
       <QuestionBody
+        promptRef={prompt}
         question={q}
         kind={ctl.kind}
         answer={answer}
@@ -68,6 +81,14 @@ export function PracticeRun({ run }: { run: Run }) {
         onAnswer={ctl.onAnswer}
         onChoose={ctl.onChoose}
       />
+      {ctl.lockedDraft ? (
+        <details className="mx-[18px] rounded-lg bg-surface-container p-3 text-on-surface">
+          <summary>See your unsaved draft</summary>
+          <p>Your saved answer is locked. This draft stays on this device and won't be marked.</p>
+          {ctl.lockedDraft.answerText ? <p className="whitespace-pre-wrap break-words">{ctl.lockedDraft.answerText}</p> : null}
+          {ctl.lockedDraft.workingText ? <p className="whitespace-pre-wrap break-words">{ctl.lockedDraft.workingText}</p> : null}
+        </details>
+      ) : null}
       {!revealOpen ? (
         <div className="grid gap-1 px-[18px] pb-[26px] pt-2.5">
           {ctl.state.submitError ? <p role="alert" className="m-0 text-center font-sans text-[13px] text-error">{ctl.state.submitError}</p> : null}
@@ -79,7 +100,7 @@ export function PracticeRun({ run }: { run: Run }) {
             className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)] disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none"
           >
             {ctl.submitting ? "Submitting…" : p.label}
-            <Kbd className="ml-2 hidden bg-[oklch(1_0_0/0.18)] sidebar:inline">Enter</Kbd>
+            <Kbd className="ms-2 hidden bg-[oklch(1_0_0/0.18)] sidebar:inline">Enter</Kbd>
           </button>
           {!ctl.online && p.kind === "waitOnline" ? (
             <button type="button" onClick={ctl.onSkip} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">
@@ -88,7 +109,7 @@ export function PracticeRun({ run }: { run: Run }) {
           ) : null}
           {ctl.kind === "mcq" ? (
             <p className="m-0 mt-2.5 hidden text-center font-sans text-[13px] text-on-surface-variant sidebar:block">
-              Press <Kbd>A</Kbd>–<Kbd>D</Kbd> to choose
+              With an answer focused, press <Kbd>A</Kbd>–<Kbd>D</Kbd> to choose
             </p>
           ) : null}
         </div>
@@ -97,7 +118,7 @@ export function PracticeRun({ run }: { run: Run }) {
         <RevealSheet
           view={ctl.reveal}
           isLast={ctl.state.index === run.questions.length - 1}
-          onNext={ctl.onNext}
+          onNext={onNext}
           onRetry={ctl.onPrimary}
           onChallenge={ctl.onChallenge}
         />

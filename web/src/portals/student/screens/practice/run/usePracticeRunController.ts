@@ -12,12 +12,12 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { useSaveQuizAnswer, useSubmitQuiz } from "@/lib/hooks/usePlacementApi"
-import { useCheckQuestion, useFlagQuestion } from "@/lib/hooks/usePracticeRunApi"
-import { fetchPracticeCheck } from "@/lib/practiceRunApi"
+import { practiceRunKeys, useCheckQuestion, useFlagQuestion } from "@/lib/hooks/usePracticeRunApi"
+import { fetchPracticeCheck, fetchPracticeRun } from "@/lib/practiceRunApi"
 import { useOnlineStatus } from "@/lib/online"
 import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 import { useToast } from "@/components/ui/toast"
-import type { PracticeRun } from "@/lib/practiceRunTypes"
+import { isCheckLimitReached, type PracticeRun } from "@/lib/practiceRunTypes"
 import {
   answerCacheKey,
   readCachedAnswers,
@@ -34,7 +34,6 @@ import {
   runReducer,
 } from "./practiceRunModel"
 import {
-  checkResultAction,
   createAutosave,
   createFlagQueue,
   practiceInvalidationKeys,
@@ -81,8 +80,17 @@ export function usePracticeRunController(run: PracticeRun) {
   })
   const [saveStatus, setSaveStatus] = useState<Record<string, SaveStatus>>({})
   const [submitting, setSubmitting] = useState(false)
+  const submitPending = useRef(false)
+  const starts = useRef(new Set<string>())
+  const [starting, setStarting] = useState<Record<string, boolean>>({})
+  const runKey = practiceRunKeys.run(id)
 
   const current = run.questions[state.index]
+  const currentRef = useRef(current?.questionRef)
+  currentRef.current = current?.questionRef
+  const locked = (ref: string) => state.checks[ref]?.status === "checking" || state.checks[ref]?.status === "checked"
+  const lockedRef = useRef(locked)
+  lockedRef.current = locked
   const kind = current ? answerKind(current) : "structured"
 
   const saveMutateAsync = saveAnswer.mutateAsync
@@ -94,7 +102,17 @@ export function usePracticeRunController(run: PracticeRun) {
     if (!autosaveRef.current) {
       autosaveRef.current = createAutosave({
         initial: initialCache.current,
-        save: (questionRef, body) => saveRef.current({ questionRef, body }),
+        save: async (questionRef, body) => {
+          const saved = await saveRef.current({ questionRef, body })
+          const key = practiceRunKeys.run(id)
+          await queryClient.cancelQueries({ queryKey: key, exact: true })
+          queryClient.setQueryData<PracticeRun>(key, (snapshot) => snapshot && ({
+            ...snapshot,
+            questions: snapshot.questions.map((q) => q.questionRef === questionRef ? {
+              ...q, answerText: saved.answerText, workingText: saved.workingText,
+            } : q),
+          }))
+        },
         persist: (cache) => {
           const storage = safeStorage()
           if (storage) writeCachedAnswers(storage, cacheKey, cache)
@@ -104,7 +122,7 @@ export function usePracticeRunController(run: PracticeRun) {
       })
     }
     return autosaveRef.current
-  }, [cacheKey])
+  }, [cacheKey, id, queryClient])
 
   const flagMutateAsync = flagQuestion.mutateAsync
   const flagSendRef = useRef(flagMutateAsync)
@@ -113,7 +131,14 @@ export function usePracticeRunController(run: PracticeRun) {
   const getFlagQueue = (): FlagQueue => {
     if (!flagQueueRef.current) {
       flagQueueRef.current = createFlagQueue({
-        send: (questionRef, flagged) => flagSendRef.current({ questionRef, flagged }),
+        send: async (questionRef, flagged) => {
+          const saved = await flagSendRef.current({ questionRef, flagged })
+          await queryClient.cancelQueries({ queryKey: runKey, exact: true })
+          queryClient.setQueryData<PracticeRun>(runKey, (snapshot) => snapshot && ({
+            ...snapshot,
+            questions: snapshot.questions.map((q) => q.questionRef === questionRef ? { ...q, flagged: saved.flagged } : q),
+          }))
+        },
         apply: (questionRef, flagged) => dispatch({ type: "flag", questionRef, flagged }),
         onError: () => toast({ variant: "error", title: "Couldn't save the flag" }),
       })
@@ -127,7 +152,7 @@ export function usePracticeRunController(run: PracticeRun) {
   }, [getAutosave])
 
   useEffect(() => {
-    if (online) void getAutosave().retryDirty()
+    if (online) void getAutosave().retryDirty((ref) => !lockedRef.current(ref))
   }, [online, getAutosave])
 
   const invalidate = () => {
@@ -135,9 +160,11 @@ export function usePracticeRunController(run: PracticeRun) {
   }
 
   const onAnswer = (field: "answerText" | "workingText", value: string) => {
-    if (!current) return
+    if (!current || submitPending.current) return
     const ref = current.questionRef
-    const prev = state.answers[ref] ?? { answerText: null, workingText: null }
+    if (starts.current.has(ref) || locked(ref)) return
+    const draft = getAutosave().cache()[ref]
+    const prev = (draft?.dirty ? draft : state.answers[ref]) ?? { answerText: null, workingText: null }
     dispatch({ type: "answer", questionRef: ref, field, value })
     getAutosave().edit(ref, { ...prev, [field]: value })
   }
@@ -145,57 +172,98 @@ export function usePracticeRunController(run: PracticeRun) {
   const onChoose = (option: string) => onAnswer("answerText", option)
 
   // ── Check and poll ───────────────────────────────────────────────────
-  const pendingRef =
-    state.revealRef && state.checks[state.revealRef]?.status === "checking" ? state.revealRef : null
+  const polls = useRef(new Map<string, () => void>())
   useEffect(() => {
-    if (!pendingRef) return
-    return startCheckPoll({
-      fetchCheck: () => fetchPracticeCheck(id, pendingRef),
-      onCheck: (check) => {
-        dispatch({ type: "checkUpdated", check })
-        invalidate()
-      },
-      onTimeout: () => dispatch({ type: "checkTimedOut", questionRef: pendingRef }),
-      timers: browserTimers,
-    })
-    // `invalidate` only closes over `id` and the stable query client.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, pendingRef])
+    const active = polls.current
+    return () => {
+      for (const stop of active.values()) stop()
+      active.clear()
+    }
+  }, [id])
+  useEffect(() => {
+    const active = polls.current
+    for (const [ref, stop] of active) {
+      if (state.checks[ref]?.status !== "checking") {
+        stop()
+        active.delete(ref)
+      }
+    }
+    for (const [ref, check] of Object.entries(state.checks)) {
+      if (check.status !== "checking" || active.has(ref)) continue
+      active.set(ref, startCheckPoll({
+        fetchCheck: () => fetchPracticeCheck(id, ref),
+        onCheck: (check) => {
+          dispatch({ type: "checkUpdated", check, reveal: currentRef.current === ref })
+          for (const queryKey of practiceInvalidationKeys(id)) void queryClient.invalidateQueries({ queryKey })
+        },
+        onTimeout: () => dispatch({ type: "checkTimedOut", questionRef: ref }),
+        timers: browserTimers,
+      }))
+    }
+  }, [id, queryClient, state.checks])
+
+  async function reconcileLocked(ref: string) {
+    const snapshot = await fetchPracticeRun(id).catch(() => null)
+    const question = snapshot?.questions.find((q) => q.questionRef === ref)
+    if (question?.check?.status !== "checking" && question?.check?.status !== "checked") return false
+    queryClient.setQueryData(runKey, snapshot)
+    dispatch({ type: "checkUpdated", check: question.check, answer: { answerText: question.answerText, workingText: question.workingText }, reveal: false })
+    return true
+  }
 
   async function onCheck() {
-    if (!current) return
+    if (!current || submitPending.current) return
     const ref = current.questionRef
-    const answer = state.answers[ref] ?? { answerText: null, workingText: null }
-    // The check body carries the answer, so only this question's queue must drain first.
-    await getAutosave().flush([ref]).catch(() => false)
+    if (starts.current.has(ref) || locked(ref)) return
+    starts.current.add(ref)
+    setStarting((pending) => ({ ...pending, [ref]: true }))
+    const autosave = getAutosave()
+    const answer = autosave.cache()[ref]?.dirty ? autosave.cache()[ref] : state.answers[ref]
     try {
-      const result = await checkQuestion.mutateAsync({ questionRef: ref, body: { answerText: answer.answerText, workingText: answer.workingText } })
-      getAutosave().markClean(ref, answer)
-      dispatch(checkResultAction(ref, result))
+      if (!(await autosave.flush([ref]))) {
+        if (await reconcileLocked(ref)) return
+        throw new Error(FLUSH_FAILED)
+      }
+      const result = await checkQuestion.mutateAsync({ questionRef: ref, body: { answerText: answer?.answerText ?? null, workingText: answer?.workingText ?? null } })
+      const reveal = currentRef.current === ref
+      if (isCheckLimitReached(result)) dispatch({ type: "checkLimitReached", questionRef: ref, reveal })
+      else dispatch({ type: "checkUpdated", check: result, reveal })
       invalidate()
     } catch (err) {
-      toast({ variant: "error", title: "Couldn't check this one", description: studentSaveFailureMessage(err) })
+      if (!(await reconcileLocked(ref))) toast({ variant: "error", title: "Couldn't check this one", description: studentSaveFailureMessage(err) })
+    } finally {
+      starts.current.delete(ref)
+      setStarting((pending) => ({ ...pending, [ref]: false }))
     }
   }
 
   // ── Navigation, finish and submit (K2, K22, K25, K28–K30) ────────────
   async function submit() {
-    setSubmitting(true)
-    dispatch({ type: "clearSubmitError" })
-    const ok = await getAutosave().flush()
-    if (!ok) {
-      setSubmitting(false)
-      dispatch({ type: "submitFailed", message: FLUSH_FAILED })
+    if (submitPending.current) return
+    if (starts.current.size || Object.values(state.checks).some((check) => check.status === "checking")) {
+      dispatch({ type: "submitFailed", message: "An answer is still being checked. Wait for it to finish and try again." })
       return
     }
+    submitPending.current = true
+    setSubmitting(true)
+    dispatch({ type: "clearSubmitError" })
     try {
+      const autosave = getAutosave()
+      const editable = run.questions.map((q) => q.questionRef).filter((ref) => !locked(ref))
+      const [answersSaved, flagsSaved] = await Promise.all([autosave.flush(editable), getFlagQueue().flush()])
+      if (!answersSaved || !flagsSaved) {
+        dispatch({ type: "submitFailed", message: answersSaved ? "We couldn't save your flag. Flag it again before submitting." : FLUSH_FAILED })
+        return
+      }
       await submitQuiz.mutateAsync()
-      safeStorage()?.removeItem(cacheKey)
+      if (!Object.values(autosave.cache()).some((entry) => entry.dirty)) safeStorage()?.removeItem(cacheKey)
       invalidate()
       navigate(`/student/practice/result/${id}`, { state: { justSubmitted: true } })
     } catch (err) {
-      setSubmitting(false)
       dispatch({ type: "submitFailed", message: studentSaveFailureMessage(err) })
+    } finally {
+      submitPending.current = false
+      setSubmitting(false)
     }
   }
 
@@ -204,7 +272,8 @@ export function usePracticeRunController(run: PracticeRun) {
     else void submit()
   }
 
-  const primary = primaryAction(run, state, online)
+  const currentStarting = current ? starting[current.questionRef] : false
+  const primary = currentStarting ? { kind: "checking", label: "Checking…", disabled: true } as const : primaryAction(run, state, online)
   function onPrimary() {
     if (primary.disabled) return
     if (primary.kind === "check") void onCheck()
@@ -214,14 +283,16 @@ export function usePracticeRunController(run: PracticeRun) {
   const onNext = () => (state.index === run.questions.length - 1 ? finish() : dispatch({ type: "next" }))
 
   function onToggleFlag(ref = current?.questionRef) {
-    if (!ref) return
-    getFlagQueue().toggle(ref, !state.flagged[ref], Boolean(state.flagged[ref]))
+    if (!ref || submitPending.current) return
+    void getFlagQueue().toggle(ref, !state.flagged[ref], Boolean(state.flagged[ref]))
   }
 
-  function onChallenge() {
-    if (!current) return
-    if (!state.flagged[current.questionRef]) onToggleFlag(current.questionRef)
-    toast({ variant: "success", title: "Flagged. A teacher will look again." })
+  async function onChallenge() {
+    if (!current || submitPending.current) return
+    const ref = current.questionRef
+    const queue = getFlagQueue()
+    const saved = state.flagged[ref] ? await queue.flush() : await queue.toggle(ref, true, false)
+    if (saved) toast({ variant: "success", title: "Flagged. A teacher will look again." })
   }
 
   const reveal = state.revealRef && state.limited[state.revealRef]
@@ -233,9 +304,12 @@ export function usePracticeRunController(run: PracticeRun) {
       )
     : null
 
+  const draft = current ? (autosaveRef.current?.cache() ?? initialCache.current)[current.questionRef] : undefined
   return {
     state,
     current,
+    locked: !!current && (currentStarting || locked(current.questionRef) || submitting),
+    lockedDraft: current && locked(current.questionRef) && draft?.dirty ? draft : null,
     kind,
     online,
     saveStatus: current ? (saveStatus[current.questionRef] ?? "idle") : "idle",

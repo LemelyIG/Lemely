@@ -44,9 +44,9 @@ export interface RunState {
 export type RunAction =
   | { type: "answer"; questionRef: string; field: "answerText" | "workingText"; value: string }
   | { type: "goTo"; index: number }
-  | { type: "checkUpdated"; check: PracticeCheck }
+  | { type: "checkUpdated"; check: PracticeCheck; reveal?: boolean; answer?: LocalAnswer }
   | { type: "checkTimedOut"; questionRef: string }
-  | { type: "checkLimitReached"; questionRef: string }
+  | { type: "checkLimitReached"; questionRef: string; reveal?: boolean }
   | { type: "next" }
   | { type: "skip" }
   | { type: "flag"; questionRef: string; flagged: boolean }
@@ -66,10 +66,14 @@ export function initialRunState(run: PracticeRun, cached: CachedAnswers | null):
     if (q.check) checks[q.questionRef] = q.check
     if (q.flagged) flagged[q.questionRef] = true
   }
+  const answers = mergeAnswers(server, cached)
+  for (const q of run.questions) {
+    if (q.check?.status === "checking" || q.check?.status === "checked") answers[q.questionRef] = server[q.questionRef]
+  }
   return {
     total: run.questions.length,
     index: clamp(run.resumeIndex, run.questions.length),
-    answers: mergeAnswers(server, cached),
+    answers,
     checks,
     limited: {},
     flagged,
@@ -96,14 +100,15 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         ...state,
         limited,
         checks: { ...state.checks, [action.check.questionRef]: action.check },
-        revealRef: action.check.questionRef,
+        revealRef: action.reveal === false ? state.revealRef : action.check.questionRef,
+        answers: action.answer ? { ...state.answers, [action.check.questionRef]: action.answer } : state.answers,
         combo: action.check.combo,
         bestCombo: action.check.bestCombo,
         wonMarks: action.check.wonMarks,
       }
     }
     case "checkLimitReached":
-      return { ...state, limited: { ...state.limited, [action.questionRef]: true }, revealRef: action.questionRef }
+      return { ...state, limited: { ...state.limited, [action.questionRef]: true }, revealRef: action.reveal === false ? state.revealRef : action.questionRef }
     case "checkTimedOut": {
       const current = state.checks[action.questionRef]
       if (!current || current.status !== "checking") return state

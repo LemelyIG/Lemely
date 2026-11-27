@@ -65,6 +65,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "axe-core": "^4.12.1",
+    "happy-dom": "^21.0.4",
     "lighthouse": "^13.4.1",
     "oxlint": "^1.71.0",
     "pixelmatch": "^7.2.0",

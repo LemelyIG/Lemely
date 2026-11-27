@@ -1,6 +1,8 @@
-import { createElement as h } from "react"
+// @vitest-environment happy-dom
+import { act, createElement as h } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { RevealSheet } from "@/portals/student/screens/practice/run/RevealSheet"
 import { BlankSheet } from "@/portals/student/screens/practice/run/RunSheets"
 import type { PracticeRun } from "@/lib/practiceRunTypes"
@@ -48,8 +50,30 @@ describe("RevealSheet markup", () => {
 })
 
 describe("BlankSheet", () => {
-  const run = { questions: [] } as unknown as PracticeRun
-  it("renders nothing with no blanks", () => {
-    expect(renderToStaticMarkup(h(BlankSheet, { open: true, run, state: initialRunState(run, null), onGoTo: noop, onFinish: noop, onClose: noop, submitting: false }))).toBe("")
+  it.each([true, false])("shows the portal dialog only when blank = %s", async (blank) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(host)
+    const run = { questions: [{ questionRef: "q1", position: 1, answerText: blank ? null : "answer", workingText: null }] } as PracticeRun
+    const onGoTo = vi.fn()
+    const onFinish = vi.fn()
+    try {
+      await act(async () => root.render(h(BlankSheet, { open: true, run, state: initialRunState(run, null), onGoTo, onFinish, onClose: noop, submitting: false })))
+      const dialog = document.body.querySelector('[role="dialog"]')
+      if (!blank) {
+        expect(dialog).toBeNull()
+        return
+      }
+      expect(dialog).not.toBeNull()
+      const actions = [...dialog!.querySelectorAll("button")]
+      expect(actions.map((button) => button.textContent)).toEqual(["Go to question 1", "Finish anyway"])
+      await act(async () => { actions[0].click(); actions[1].click() })
+      expect(onGoTo).toHaveBeenCalledOnce()
+      expect(onFinish).toHaveBeenCalledOnce()
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -42,7 +42,7 @@ export interface Autosave {
   markClean: (questionRef: string, entry: LocalAnswer) => void
   /** Saves now (blocking). With `refs`, only those questions. True when none of them is left dirty. */
   flush: (refs?: string[]) => Promise<boolean>
-  retryDirty: () => Promise<void>
+  retryDirty: (canSave?: (questionRef: string) => boolean) => Promise<void>
   dispose: () => void
 }
 
@@ -120,8 +120,8 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
       const dirty = dirtyQuestionRefs(cache)
       return refs ? refs.every((r) => !dirty.includes(r)) : dirty.length === 0
     },
-    async retryDirty() {
-      await Promise.all(refsToRetry(cache, busy).map(enqueue))
+    async retryDirty(canSave = () => true) {
+      await Promise.all(refsToRetry(cache, busy).filter(canSave).map(enqueue))
     },
     dispose() {
       for (const ref of [...handles.keys()]) cancel(ref)
@@ -201,7 +201,8 @@ export interface FlagQueueDeps {
 
 export interface FlagQueue {
   /** `before` is the on-screen value ahead of this toggle. Only the first toggle per question reads it. */
-  toggle: (questionRef: string, next: boolean, before: boolean) => void
+  toggle: (questionRef: string, next: boolean, before: boolean) => Promise<boolean>
+  flush: () => Promise<boolean>
 }
 
 /**
@@ -211,7 +212,7 @@ export interface FlagQueue {
  */
 export function createFlagQueue(deps: FlagQueueDeps): FlagQueue {
   const confirmed = new Map<string, boolean>()
-  const chains = new Map<string, Promise<void>>()
+  const chains = new Map<string, Promise<boolean>>()
   const latest = new Map<string, number>()
   let seq = 0
 
@@ -221,18 +222,28 @@ export function createFlagQueue(deps: FlagQueueDeps): FlagQueue {
       const mine = ++seq
       latest.set(ref, mine)
       deps.apply(ref, next)
-      const run = async (): Promise<void> => {
+      const run = async (): Promise<boolean> => {
         try {
           await deps.send(ref, next)
           confirmed.set(ref, next)
+          return true
         } catch {
-          if (latest.get(ref) !== mine) return
-          deps.apply(ref, confirmed.get(ref) ?? before)
-          deps.onError(ref)
+          if (latest.get(ref) === mine) {
+            deps.apply(ref, confirmed.get(ref) ?? before)
+            deps.onError(ref)
+          }
+          return false
+        } finally {
+          if (latest.get(ref) === mine) chains.delete(ref)
         }
       }
       const prev = chains.get(ref) ?? Promise.resolve()
-      chains.set(ref, prev.then(run))
+      const pending = prev.then(run)
+      chains.set(ref, pending)
+      return pending
+    },
+    async flush() {
+      return (await Promise.all(chains.values())).every(Boolean)
     },
   }
 }

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { Binny } from "@/components/redesign"
 import type { PracticeRun } from "@/lib/practiceRunTypes"
 import { startView } from "./practiceRunModel"
+import { navigateRadioGroup } from "./radioNavigation"
 import { useFitViewport } from "./useFitViewport"
 import "./practiceRun.css"
 
@@ -60,13 +61,13 @@ export function PracticeStart({
           ))}
         </div>
       ) : null}
-      <div role="radiogroup" aria-label="How do you want to answer?" className="mt-auto grid grid-cols-2 gap-2.5">
-        <button type="button" role="radio" aria-checked={mode === "here"} onClick={() => setMode("here")} className={card("here")}>
+      <div role="radiogroup" aria-label="How do you want to answer?" onKeyDown={navigateRadioGroup} className="mt-auto grid grid-cols-2 gap-2.5">
+        <button type="button" role="radio" aria-checked={mode === "here"} tabIndex={mode === "here" ? 0 : -1} onClick={() => setMode("here")} className={card("here")}>
           <Keyboard size={20} aria-hidden className="mb-1 text-primary" />
           <b className="font-sans text-[15px] font-bold">Answer here</b>
           <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Type or tap. Checked after each one.</span>
         </button>
-        <button type="button" role="radio" aria-checked={mode === "print"} onClick={() => setMode("print")} className={card("print")}>
+        <button type="button" role="radio" aria-checked={mode === "print"} tabIndex={mode === "print" ? 0 : -1} onClick={() => setMode("print")} className={card("print")}>
           <Printer size={20} aria-hidden className="mb-1 text-primary" />
           <b className="font-sans text-[15px] font-bold">Print and scan</b>
           <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Solve on paper, away from the screen.</span>

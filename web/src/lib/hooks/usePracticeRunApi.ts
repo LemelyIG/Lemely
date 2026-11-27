@@ -1,13 +1,11 @@
 import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query"
 import {
-  fetchPracticeCheck,
   fetchPracticeRun,
   fetchPracticeSummary,
   postPracticeCheck,
   putPracticeFlag,
 } from "@/lib/practiceRunApi"
 import type {
-  PracticeCheck,
   PracticeCheckRequest,
   PracticeCheckResult,
   PracticeCheckStatus,
@@ -44,17 +42,6 @@ export function usePracticeRun(id: string): UseQueryResult<PracticeRun, Error> {
     // The run is local state once loaded. A refetch mid-run would fight the reducer.
     refetchOnWindowFocus: false,
     staleTime: Infinity,
-  })
-}
-
-/** Polls one running check. `ref === null` turns polling off. */
-export function usePracticeCheck(id: string, ref: string | null): UseQueryResult<PracticeCheck, Error> {
-  return useQuery({
-    queryKey: practiceRunKeys.check(id, ref ?? ""),
-    queryFn: () => fetchPracticeCheck(id, ref ?? ""),
-    enabled: !!id && ref !== null,
-    refetchInterval: (query) => checkRefetchInterval(query.state.data?.status, query.state.status === "error"),
-    gcTime: 0,
   })
 }
 

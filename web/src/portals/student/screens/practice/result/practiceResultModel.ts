@@ -90,6 +90,7 @@ export function practiceResultScreen(
   result: PracticeResult,
   summary: PracticeSummary | undefined,
   subjectName: string,
+  summaryFailed = false,
 ): PracticeResultScreen {
   if (!result.marked || result.awardedMarks === null || result.maximumMarks === null) {
     return result.submissionStatus === "not_started" || result.submissionStatus === "in_progress"
@@ -140,7 +141,7 @@ export function practiceResultScreen(
 
   return {
     kind: "marked",
-    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${combo}${summary ? "" : " · Your summary is on its way."}`, mood, awarded: a, max: m },
+    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${combo}${summary || summaryFailed ? "" : " · Your summary is on its way."}`, mood, awarded: a, max: m },
     gains,
     mastery: masteryView(summary?.mastery ?? null),
     answers,

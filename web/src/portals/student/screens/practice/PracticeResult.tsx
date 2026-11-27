@@ -55,7 +55,7 @@ export function PracticeResult() {
   }
 
   function renderResult(result: PracticeResultData) {
-    const view = practiceResultScreen(result, summary.data, subjectName)
+    const view = practiceResultScreen(result, summary.data, subjectName, summary.isError)
     if (view.kind === "not_submitted") {
       return <ResultMessage title="This set isn't finished" body={`Finish your ${subjectName} practice set to see how you did.`} action="Continue the set" onAction={() => navigate(`/student/practice/set/${assignmentId}`)} back="Back to dashboard" onBack={() => navigate("/student")} />
     }
@@ -74,6 +74,14 @@ export function PracticeResult() {
             {view.hero.sub.slice(view.hero.sub.indexOf(" on "))}
           </p>
         </div>
+        {summary.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-on-surface-variant">
+            <p role="status">Couldn't load your practice summary.</p>
+            <button type="button" disabled={summary.isFetching} onClick={() => void summary.refetch()} className="min-h-11 px-3 font-semibold text-primary disabled:opacity-60">
+              Retry summary
+            </button>
+          </div>
+        ) : null}
         {view.gains ? <ResultGains gains={view.gains} justSubmitted={justSubmitted} /> : null}
         {view.mastery ? <MasteryBar view={view.mastery} /> : null}
         <AnswerRows rows={view.answers} onOpen={setOpenRef} />
@@ -87,7 +95,7 @@ export function PracticeResult() {
             {view.primary.label}
           </button>
           {view.again ? (
-            <button type="button" onClick={() => startSet(view.again!.request)} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">
+            <button type="button" disabled={create.isPending} onClick={() => startSet(view.again!.request)} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant disabled:opacity-60">
               {view.again.label}
             </button>
           ) : null}

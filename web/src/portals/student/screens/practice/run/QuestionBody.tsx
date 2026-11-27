@@ -1,15 +1,18 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V4 */
 // web/src/portals/student/screens/practice/run/QuestionBody.tsx
+import type { Ref } from "react"
 import { Check } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import type { AnswerInputKind, LocalAnswer } from "@/components/quiz/quizTakerData"
 import type { PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import { mcqTiles } from "./practiceRunModel"
+import { navigateRadioGroup } from "./radioNavigation"
 
 const field =
   "w-full resize-none rounded-[16px] border-0 bg-surface-container-lowest px-3.5 py-3 font-mono text-[16px] leading-[1.5] text-on-surface shadow-[inset_0_0_0_1.5px_var(--md-outline)] outline-none focus:shadow-[inset_0_0_0_2px_var(--md-primary)] disabled:opacity-70"
 
 export function QuestionBody({
+  promptRef,
   question,
   kind,
   answer,
@@ -20,6 +23,7 @@ export function QuestionBody({
   onAnswer,
   onChoose,
 }: {
+  promptRef?: Ref<HTMLDivElement>
   question: PracticeRunQuestion
   kind: AnswerInputKind
   answer: LocalAnswer
@@ -31,15 +35,19 @@ export function QuestionBody({
   onAnswer: (field: "answerText" | "workingText", value: string) => void
   onChoose: (option: string) => void
 }) {
+  const tiles = mcqTiles(question.mcqOptions ?? [])
+  const selected = tiles.findIndex((tile) => tile.option === answer.answerText)
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 pb-3 pt-[18px]", dim && "opacity-40")}>
-      <span className="font-sans text-[13px] font-semibold text-on-surface-variant">
-        Question {question.position} · <span className="font-mono">{question.totalMarks}</span> mark{question.totalMarks === 1 ? "" : "s"}
-      </span>
-      <p className="m-0 whitespace-pre-line font-sans text-[19px] font-semibold leading-[1.5] text-on-surface [text-wrap:pretty]">{question.prompt}</p>
+      <div ref={promptRef} tabIndex={-1} className="grid gap-4">
+        <span className="font-sans text-[13px] font-semibold text-on-surface-variant">
+          Question {question.position} · <span className="font-mono">{question.totalMarks}</span> mark{question.totalMarks === 1 ? "" : "s"}
+        </span>
+        <p className="m-0 whitespace-pre-line font-sans text-[19px] font-semibold leading-[1.5] text-on-surface [text-wrap:pretty]">{question.prompt}</p>
+      </div>
       {kind === "mcq" ? (
-        <div role="radiogroup" aria-label="Choose an answer" className="grid grid-cols-2 gap-2.5">
-          {mcqTiles(question.mcqOptions ?? []).map((t) => {
+        <div role="radiogroup" aria-label="Choose an answer" onKeyDown={navigateRadioGroup} className="grid grid-cols-2 gap-2.5">
+          {tiles.map((t, index) => {
             const on = answer.answerText === t.option
             return (
               <button
@@ -47,6 +55,7 @@ export function QuestionBody({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={index === Math.max(0, selected) ? 0 : -1}
                 disabled={locked}
                 onClick={() => onChoose(t.option)}
                 className={cn(
@@ -59,7 +68,7 @@ export function QuestionBody({
                       : "shadow-[inset_0_0_0_1.5px_var(--md-outline)]",
                 )}
               >
-                <span className="absolute left-2.5 top-2 font-sans text-[12px] font-bold text-on-surface-variant">{t.letter}</span>
+                <span className="absolute start-2.5 top-2 font-sans text-[12px] font-bold text-on-surface-variant">{t.letter}</span>
                 <span className={t.body ? "font-mono text-[18px]" : "font-mono font-bold"}>{t.body ?? t.letter}</span>
               </button>
             )
