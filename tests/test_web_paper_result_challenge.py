@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import threading
+import time
 import uuid
 from typing import TYPE_CHECKING
 
 import pytest
 import sqlalchemy as sa
 
+from lemely.db import paper_result_repo
 from lemely.db.class_repo import ClassService
 from lemely.db.models import ParentChildLink
+from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.enums import ReviewReason, Role
 from lemely.db.models.ops import ReviewQueueItem
 from tests import test_web_paper_result as _routes
@@ -248,3 +252,94 @@ def test_who_may_challenge(
         ).status_code
         == 404
     )
+
+
+def _a_backend_waits_on_a_lock(sm: sessionmaker[Session]) -> bool:
+    """Whether another connection to this test database is blocked waiting for a lock."""
+    with sm.kw["bind"].connect() as conn:
+        waiting = conn.execute(
+            sa.text(
+                "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+                "WHERE NOT l.granted AND a.datname = current_database()"
+            )
+        ).scalar_one()
+    return bool(waiting)
+
+
+def test_two_concurrent_sends_on_one_question_make_one_challenge_and_one_already_sent(
+    monkeypatch: pytest.MonkeyPatch,
+    pg_sessionmaker: sessionmaker[Session],
+    storage: FakeStorageBackend,
+) -> None:
+    """Two sends race through separate sessions, as a double tap on two tabs would.
+
+    The attempt row is locked ``FOR UPDATE`` before the one-per-question check, so the
+    second send waits for the first to commit, then sees its challenge and is refused
+    ``already_sent``. The first send to reach the check holds there until the other
+    send is either blocked on a lock (the lock is doing its job) or has reached the
+    check too (no lock: both pass, and the unique constraint turns the loser into an
+    IntegrityError, not a refusal).
+    """
+    student, _, attempt, question = _setup(pg_sessionmaker, storage)
+    service = paper_result_repo.PaperResultService(pg_sessionmaker)
+
+    real_block = paper_result_repo.challenge_block
+    reached: list[str] = []
+    reached_lock = threading.Lock()
+    other_waited_on_lock = threading.Event()
+
+    def gated_block(q: object, view: object) -> object:
+        code = real_block(q, view)  # type: ignore[arg-type]
+        with reached_lock:
+            reached.append(threading.current_thread().name)
+            first = len(reached) == 1
+        if first:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and len(reached) < 2:
+                if _a_backend_waits_on_a_lock(pg_sessionmaker):
+                    other_waited_on_lock.set()
+                    break
+                time.sleep(0.02)
+        return code
+
+    monkeypatch.setattr(paper_result_repo, "challenge_block", gated_block)
+
+    start = threading.Barrier(2, timeout=10)
+    outcomes: dict[str, str] = {}
+
+    def send(name: str) -> None:
+        start.wait()
+        try:
+            service.send_challenge(
+                student, attempt, question, reason=GOOD, compared_with_scheme=True
+            )
+            outcomes[name] = "sent"
+        except paper_result_repo.ChallengeRefusedError as refused:
+            outcomes[name] = refused.code
+        except Exception as other:
+            outcomes[name] = type(other).__name__
+
+    threads = [threading.Thread(target=send, args=(n,), name=n) for n in ("first", "second")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert not any(t.is_alive() for t in threads), "a send never finished"
+
+    assert sorted(outcomes.values()) == ["already_sent", "sent"], outcomes
+    assert other_waited_on_lock.is_set(), "the second send reached the check instead of waiting"
+    with pg_sessionmaker() as session:
+        challenges = session.scalar(
+            sa.select(sa.func.count())
+            .select_from(MarkChallenge)
+            .where(MarkChallenge.question_result_id == question)
+        )
+        queued = session.scalar(
+            sa.select(sa.func.count())
+            .select_from(ReviewQueueItem)
+            .where(
+                ReviewQueueItem.question_result_id == question,
+                ReviewQueueItem.reason == ReviewReason.student_challenge,
+            )
+        )
+    assert (challenges, queued) == (1, 1)
