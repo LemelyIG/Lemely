@@ -7,8 +7,10 @@ database (mirrors ``tests/test_web_teacher.py``'s Postgres-backed fixture
 block) with a real :class:`~lemely.io.history_store.HistoryStore` for the
 history side. Proves:
 
-* A parent reaches every screen for a real linked child, and gets a clean 403
-  for a real, *unlinked* student — including the two-parent/two-child
+* A parent reaches every screen for a real linked child. Any child id that is
+  not linked to the caller right now (never linked, revoked, pending invite,
+  no such user, a user of another role) gets one identical 404, so a parent
+  cannot tell whether the id exists — including the two-parent/two-child
   disjoint-link regression (parent A must never see child B's data).
 * Every non-parent role (student, teacher) is 403'd off every ``/api/parent/*``
   route.
@@ -24,6 +26,7 @@ history side. Proves:
 
 from __future__ import annotations
 
+import copy
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -42,6 +45,7 @@ from lemely.core.schemas import ExamMetadata, WeakArea
 from lemely.db.base import Base
 from lemely.db.child_topic_activity_repo import ChildTopicActivityReader
 from lemely.db.class_repo import ClassService
+from lemely.db.invite_repo import InviteService
 from lemely.db.models import ParentChildLink, Subject, User
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ParentLinkService
@@ -62,7 +66,7 @@ from lemely.web.deps import (
     get_student_profile_service,
 )
 from lemely.web.routers.parent import _grade_boundary_distance, _parent_at_risk_flag_dto
-from tests.test_student_self_review_web import _seed_attempt
+from tests._attempt_seed import seed_attempt
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -159,6 +163,10 @@ def client(
     )
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+# The one response for any child id not linked to the caller right now.
+NOT_FOUND = {"detail": "Not found"}
 
 
 # ---------------------------------------------------------------------------
@@ -322,7 +330,7 @@ def test_parent_reaches_every_screen_for_a_linked_child(
     assert weaknesses.json()["weakTopics"][0]["topic"] == "Thermal physics"
 
 
-def test_parent_gets_403_on_a_real_unlinked_student(
+def test_parent_gets_the_uniform_404_on_a_real_unlinked_student(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
     parent = _seed_user(pg_sessionmaker, Role.parent)
@@ -331,7 +339,8 @@ def test_parent_gets_403_on_a_real_unlinked_student(
     _auth_as(client, parent, Role.parent)
     resp = client.get(f"/api/parent/children/{stranger}")
 
-    assert resp.status_code == 403
+    assert resp.status_code == 404
+    assert resp.json() == NOT_FOUND
 
 
 def test_parent_gets_404_for_a_child_id_matching_no_user(
@@ -343,6 +352,7 @@ def test_parent_gets_404_for_a_child_id_matching_no_user(
     resp = client.get(f"/api/parent/children/{uuid.uuid4()}")
 
     assert resp.status_code == 404
+    assert resp.json() == NOT_FOUND
 
 
 def test_two_parent_two_child_disjoint_links_never_cross(
@@ -361,14 +371,14 @@ def test_two_parent_two_child_disjoint_links_never_cross(
     _auth_as(client, parent_a, Role.parent)
     own_home = client.get("/api/parent/children").json()
     assert [c["childId"] for c in own_home["children"]] == [str(child_a)]
-    assert client.get(f"/api/parent/children/{child_b}").status_code == 403
-    assert client.get(f"/api/parent/children/{child_b}/subjects/0625").status_code == 403
-    assert client.get(f"/api/parent/children/{child_b}/weaknesses").status_code == 403
+    assert client.get(f"/api/parent/children/{child_b}").status_code == 404
+    assert client.get(f"/api/parent/children/{child_b}/subjects/0625").status_code == 404
+    assert client.get(f"/api/parent/children/{child_b}/weaknesses").status_code == 404
 
     _auth_as(client, parent_b, Role.parent)
     other_home = client.get("/api/parent/children").json()
     assert [c["childId"] for c in other_home["children"]] == [str(child_b)]
-    assert client.get(f"/api/parent/children/{child_a}").status_code == 403
+    assert client.get(f"/api/parent/children/{child_a}").status_code == 404
 
 
 @pytest.mark.parametrize("role", [Role.student, Role.teacher, Role.school_admin])
@@ -902,10 +912,10 @@ def test_parent_paper_route_never_reads_another_childs_paper(
     _auth_as(client, parent_a, Role.parent)
     own = client.get(_paper_path(child_a, 0))
     assert own.status_code == 200 and own.json()["grade"] == "A"
-    # Unlinked real child: 403 with the module's standard body, no paper data.
+    # Unlinked real child: the uniform 404, no paper data.
     resp = client.get(_paper_path(child_b, 0))
-    assert resp.status_code == 403
-    assert resp.json() == {"detail": f"Child {child_b} is not linked to this parent"}
+    assert resp.status_code == 404
+    assert resp.json() == NOT_FOUND
     # Own child with an index that exists only in B's history: 404, not B's paper.
     resp = client.get(_paper_path(child_a, 1))
     assert resp.status_code == 404
@@ -922,13 +932,13 @@ def test_other_family_parent_is_refused_on_both_paper_routes(
     _link(pg_sessionmaker, parent_id=parent_a, child_id=child_a)
     _link(pg_sessionmaker, parent_id=parent_b, child_id=child_b)
     history_store.append(str(child_a), _paper(student_id=child_a, grade="A"))
-    attempt_a, _ = _seed_attempt(pg_sessionmaker, str(child_a), with_scheme=False)
+    attempt_a, _ = seed_attempt(pg_sessionmaker, str(child_a), with_scheme=False)
 
     _auth_as(client, parent_b, Role.parent)
     for path in (_paper_path(child_a, 0), _questions_path(child_a, attempt_a)):
         resp = client.get(path)
-        assert resp.status_code == 403, path
-        assert resp.json() == {"detail": f"Child {child_a} is not linked to this parent"}
+        assert resp.status_code == 404, path
+        assert resp.json() == NOT_FOUND
 
 
 def test_parent_paper_route_status_matrix(
@@ -944,7 +954,7 @@ def test_parent_paper_route_status_matrix(
     unknown = uuid.uuid4()
     resp = client.get(_paper_path(unknown, 0))
     assert resp.status_code == 404
-    assert resp.json() == {"detail": f"Unknown child: {unknown}"}
+    assert resp.json() == NOT_FOUND
     assert client.get(_paper_path("not-a-uuid", 0)).status_code == 422
     # Index 1 is a quiz record: not grade-bearing, so not a parent-visible
     # paper, and its 404 has the same shape as an index that does not exist.
@@ -964,7 +974,7 @@ def test_non_parent_roles_are_refused_on_the_paper_routes(
     """Even the child themself, as a student, cannot use the parent routes."""
     student = _seed_user(pg_sessionmaker, Role.student)
     history_store.append(str(student), _paper(student_id=student))
-    attempt, _ = _seed_attempt(pg_sessionmaker, str(student), with_scheme=False)
+    attempt, _ = seed_attempt(pg_sessionmaker, str(student), with_scheme=False)
 
     _auth_as(client, student, role)
     assert client.get(_paper_path(student, 0)).status_code == 403
@@ -976,7 +986,7 @@ def test_unauthenticated_caller_is_401_on_the_paper_routes(
 ) -> None:
     student = _seed_user(pg_sessionmaker, Role.student)
     history_store.append(str(student), _paper(student_id=student))
-    attempt, _ = _seed_attempt(pg_sessionmaker, str(student), with_scheme=False)
+    attempt, _ = seed_attempt(pg_sessionmaker, str(student), with_scheme=False)
 
     assert client.get(_paper_path(student, 0)).status_code == 401
     assert client.get(_questions_path(student, attempt)).status_code == 401
@@ -988,7 +998,7 @@ def test_parent_reads_a_linked_childs_attempt_questions(
     parent = _seed_user(pg_sessionmaker, Role.parent)
     child = _seed_user(pg_sessionmaker, Role.student)
     _link(pg_sessionmaker, parent_id=parent, child_id=child)
-    attempt, _ = _seed_attempt(pg_sessionmaker, str(child), with_scheme=False)
+    attempt, _ = seed_attempt(pg_sessionmaker, str(child), with_scheme=False)
 
     _auth_as(client, parent, Role.parent)
     resp = client.get(_questions_path(child, attempt))
@@ -1012,7 +1022,7 @@ def test_parent_attempt_questions_use_the_same_404_for_not_yours_and_not_found(
     child = _seed_user(pg_sessionmaker, Role.student)
     stranger = _seed_user(pg_sessionmaker, Role.student)
     _link(pg_sessionmaker, parent_id=parent, child_id=child)
-    stranger_attempt, _ = _seed_attempt(pg_sessionmaker, str(stranger), with_scheme=False)
+    stranger_attempt, _ = seed_attempt(pg_sessionmaker, str(stranger), with_scheme=False)
 
     _auth_as(client, parent, Role.parent)
     not_yours = client.get(_questions_path(child, stranger_attempt))
@@ -1038,3 +1048,200 @@ def test_parent_paper_routes_define_no_mutation_methods() -> None:
         "/api/parent/children/{child_id}/papers/{paper_id}",
         "/api/parent/children/{child_id}/attempts/{attempt_id}/questions",
     }
+
+
+# ---------------------------------------------------------------------------
+# One 404 for every child not linked to the caller right now (no existence
+# oracle), across every child-scoped parent route.
+# ---------------------------------------------------------------------------
+
+_CHILD_SCOPED_ROUTES = {
+    "/api/parent/children/{child_id}": "/api/parent/children/{child}",
+    "/api/parent/children/{child_id}/subjects/{code}": "/api/parent/children/{child}/subjects/0625",
+    "/api/parent/children/{child_id}/weaknesses": "/api/parent/children/{child}/weaknesses",
+    "/api/parent/children/{child_id}/papers/{paper_id}": "/api/parent/children/{child}/papers/0",
+    "/api/parent/children/{child_id}/attempts/{attempt_id}/questions": (
+        "/api/parent/children/{child}/attempts/{attempt}/questions"
+    ),
+}
+
+_NOT_LINKED_CASES = (
+    "never_linked",
+    "revoked",
+    "pending_invite",
+    "nonexistent",
+    "teacher_id",
+    "other_parent_id",
+    "own_id",
+)
+
+
+def _not_linked_child(
+    case: str, sm: sessionmaker[Session], history_store: HistoryStore, parent: uuid.UUID
+) -> tuple[uuid.UUID, str]:
+    """A child id the parent is not linked to now, and an attempt id under it.
+
+    Every id that belongs to a real user carries a real paper and a real
+    attempt, so a leak of either would show in the body.
+    """
+    if case == "nonexistent":
+        return uuid.uuid4(), str(uuid.uuid4())
+    if case == "own_id":
+        child = parent
+    else:
+        role = {"teacher_id": Role.teacher, "other_parent_id": Role.parent}.get(case, Role.student)
+        child = _seed_user(sm, role)
+    history_store.append(str(child), _paper(student_id=child))
+    attempt, _ = seed_attempt(sm, str(child), with_scheme=False)
+    if case == "revoked":
+        _link(sm, parent_id=parent, child_id=child)
+        assert ParentLinkService(sm).unlink(child, parent)
+    elif case == "pending_invite":
+        InviteService(sm, ClassService(sm), ParentLinkService(sm)).mint_parent_invite(
+            child, reusable=False
+        )
+    return child, attempt
+
+
+def test_uniform_404_route_list_covers_every_child_scoped_parent_route() -> None:
+    """A new ``{child_id}`` route must join the uniform-404 test below."""
+    from lemely.web.routers.parent import router
+
+    child_scoped = {
+        getattr(route, "path", "")
+        for route in router.routes
+        if "{child_id}" in getattr(route, "path", "")
+    }
+    assert child_scoped == set(_CHILD_SCOPED_ROUTES)
+
+
+@pytest.mark.parametrize("case", _NOT_LINKED_CASES)
+@pytest.mark.parametrize("route", list(_CHILD_SCOPED_ROUTES.values()))
+def test_every_not_linked_child_gets_one_identical_404(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    history_store: HistoryStore,
+    route: str,
+    case: str,
+) -> None:
+    """Never linked, revoked, pending, no such user, another role's id, the
+    caller's own id: same status, same body bytes, same headers as an id no
+    user has."""
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child, attempt = _not_linked_child(case, pg_sessionmaker, history_store, parent)
+
+    _auth_as(client, parent, Role.parent)
+    resp = client.get(route.format(child=child, attempt=attempt))
+    missing = client.get(route.format(child=uuid.uuid4(), attempt=uuid.uuid4()))
+
+    assert resp.status_code == missing.status_code == 404
+    assert resp.json() == NOT_FOUND
+    assert resp.content == missing.content
+    assert dict(resp.headers) == dict(missing.headers)
+
+
+def test_revoked_link_loses_every_child_route_on_the_next_call(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child)
+    history_store.append(str(child), _paper(student_id=child))
+    attempt, _ = seed_attempt(pg_sessionmaker, str(child), with_scheme=False)
+
+    _auth_as(client, parent, Role.parent)
+    for route in _CHILD_SCOPED_ROUTES.values():
+        assert client.get(route.format(child=child, attempt=attempt)).status_code == 200, route
+
+    assert ParentLinkService(pg_sessionmaker).unlink(child, parent)
+    for route in _CHILD_SCOPED_ROUTES.values():
+        resp = client.get(route.format(child=child, attempt=attempt))
+        missing = client.get(route.format(child=uuid.uuid4(), attempt=uuid.uuid4()))
+        assert resp.status_code == 404, route
+        assert resp.json() == NOT_FOUND, route
+        assert resp.content == missing.content, route
+        assert dict(resp.headers) == dict(missing.headers), route
+
+
+def test_sibling_attempt_and_paper_through_the_wrong_childs_path_are_the_missing_404(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    """Parent links A and B. B's attempt or paper index, addressed under A's
+    path, is byte-identical to one that does not exist; under B's path it reads."""
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child_a = _seed_user(pg_sessionmaker, Role.student)
+    child_b = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child_a)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child_b)
+    history_store.append(str(child_a), _paper(student_id=child_a, grade="A"))
+    history_store.append(str(child_b), _paper(student_id=child_b, grade="E"))
+    history_store.append(str(child_b), _paper(student_id=child_b, grade="D"))
+    attempt_b, _ = seed_attempt(pg_sessionmaker, str(child_b), with_scheme=False)
+
+    _auth_as(client, parent, Role.parent)
+    wrong_path = client.get(_questions_path(child_a, attempt_b))
+    missing = client.get(_questions_path(child_a, uuid.uuid4()))
+    assert wrong_path.status_code == missing.status_code == 404
+    assert wrong_path.json() == {"detail": "No such question"}
+    assert wrong_path.content == missing.content
+    assert dict(wrong_path.headers) == dict(missing.headers)
+    assert client.get(_questions_path(child_b, attempt_b)).status_code == 200
+
+    # Index 1 exists only in B's history.
+    wrong_paper = client.get(_paper_path(child_a, 1))
+    assert wrong_paper.status_code == 404
+    assert wrong_paper.json() == {"detail": "No paper 1"}
+    assert dict(wrong_paper.headers) == dict(client.get(_paper_path(child_a, 7)).headers)
+    own_b = client.get(_paper_path(child_b, 1))
+    assert own_b.status_code == 200 and own_b.json()["grade"] == "D"
+
+
+def test_parent_paper_routes_send_private_no_store_on_every_status(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], history_store: HistoryStore
+) -> None:
+    """A minor's marks and answers never sit in a browser or shared cache,
+    matching the parent tutoring routes (``TutoringRoute``)."""
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child)
+    history_store.append(str(child), _paper(student_id=child))
+    attempt, _ = seed_attempt(pg_sessionmaker, str(child), with_scheme=False)
+
+    _auth_as(client, parent, Role.parent)
+    responses = {
+        "paper 200": client.get(_paper_path(child, 0)),
+        "questions 200": client.get(_questions_path(child, attempt)),
+        "paper 404": client.get(_paper_path(child, 9)),
+        "questions 404": client.get(_questions_path(child, uuid.uuid4())),
+        "paper not linked": client.get(_paper_path(uuid.uuid4(), 0)),
+        "questions not linked": client.get(_questions_path(uuid.uuid4(), attempt)),
+    }
+    for name, resp in responses.items():
+        assert resp.headers.get("cache-control") == "private, no-store", name
+
+
+def test_subject_papers_keep_their_result_ids_when_grade_bearing_returns_copies(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    history_store: HistoryStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``resultId`` is matched on the record itself, not on object identity: a
+    grade-bearing filter that hands back equal copies must not empty ``papers``."""
+    from lemely.web.routers import parent as parent_router
+
+    real = parent_router.grade_bearing
+    monkeypatch.setattr(
+        parent_router, "grade_bearing", lambda records: [copy.deepcopy(r) for r in real(records)]
+    )
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child)
+    history_store.append(str(child), _paper(student_id=child, grade="A", percentage=90.0))
+    history_store.append(str(child), _quiz(student_id=child))
+    history_store.append(str(child), _paper(student_id=child, grade="C", percentage=60.0))
+
+    _auth_as(client, parent, Role.parent)
+    papers = client.get(f"/api/parent/children/{child}/subjects/0625").json()["papers"]
+
+    assert [(p["resultId"], p["grade"]) for p in papers] == [("2", "C"), ("0", "A")]

@@ -192,14 +192,14 @@ def test_no_papers_for_the_subject_is_still_404_with_its_detail(
     assert res.json()["detail"] == "No papers for subject 0580"
 
 
-def test_subject_route_is_403_for_an_unlinked_child(
+def test_subject_route_is_404_for_an_unlinked_child(
     client: TestClient,  # noqa: F811
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     parent = _seed_user(pg_sessionmaker, Role.parent)
     stranger = _seed_user(pg_sessionmaker, Role.student, display_name="Not Mine")
     _auth_as(client, parent, Role.parent)
-    assert client.get(f"/api/parent/children/{stranger}/subjects/0625").status_code == 403
+    assert client.get(f"/api/parent/children/{stranger}/subjects/0625").status_code == 404
 
 
 def test_subject_route_is_404_for_a_child_id_matching_no_user(

@@ -11,27 +11,16 @@ grade/percentage/paper-count claim, and
 :class:`~lemely.io.grade_boundaries.GradeBoundaryStore` for boundary
 distance. Nothing here re-implements any of those.
 
-**Authz — copies ``teacher_student_detail``'s pattern and its honesty about
-what it is** (``lemely.web.routers.teacher``): :meth:`ParentLinkService.get_child`
-is the single seam that decides whether the authenticated parent may see a
-child's data. When it returns ``None``, this module distinguishes "child
-exists but isn't linked to this parent" (403) from "no such user at all"
-(404) via :meth:`~lemely.db.class_repo.ClassService.user_exists` — reused
-rather than re-implemented as a second method on :class:`ParentLinkService`,
-since it already does exactly this and does it generically (any user id, not
-student-specific). Its docstring still says "staff caller"; a parent caller
-now reaches it too, but the one-bit contract it documents is unchanged, so
-that wording was left as-is rather than edited for a caller this chunk adds
-(flagged in the P3.6a delivery notes for whoever next touches it).
-
-Note honestly what the 403-vs-404 split *is*: a user-existence oracle. An
-authenticated parent caller who probes an id learns whether it belongs to a
-real user, even when they may not see that user's data. This is the same
-accepted trade ``teacher_student_detail`` documents — ids are random 122-bit
-UUIDs, so enumerating them is infeasible rather than merely discouraged. No
-child *data* crosses the parent-link boundary either way. A malformed
-(non-UUID) ``child_id`` is a clean 422, never a 500 — :func:`ParentLinkService
-._as_uuid`'s ``ValueError`` is caught at every route.
+**Authz.** :meth:`ParentLinkService.get_child` is the single seam that decides
+whether the authenticated parent may see a child's data. When it returns
+``None`` the answer is one 404 (``{"detail": "Not found"}``) whatever the reason:
+never linked, revoked, pending invite, no such user, or an id that belongs to
+another role. There is deliberately no second lookup that could tell those apart,
+so a parent cannot use these routes to learn whether an id is a registered user.
+A malformed (non-UUID) ``child_id`` is a clean 422, never a 500 —
+:func:`ParentLinkService._as_uuid`'s ``ValueError`` is caught at every route. The
+router sends ``Cache-Control: private, no-store`` on every response, as the parent
+tutoring routes do.
 
 **What the child is doing (L11).** P-04's "constructive framing on what the
 child is doing about it" now has a source: :mod:`lemely.core.parent_topics`
@@ -63,6 +52,7 @@ from lemely.core.history import (
     HistoryStoreProtocol,
     StudentHistory,
     grade_bearing,
+    is_grade_bearing,
     is_paper,
 )
 from lemely.core.parent_topics import RankedTopic, rank_topics
@@ -110,13 +100,20 @@ from lemely.web.schemas_parent import (
     WeakTopicDTO,
 )
 from lemely.web.schemas_student import ResultDTO
+from lemely.web.tutoring_http import TutoringRoute
 
 if TYPE_CHECKING:
     from lemely.core.at_risk import AtRiskFlag
     from lemely.core.history import HistoryStoreProtocol, PaperRecord
     from lemely.core.schemas import WeakArea
 
-router = APIRouter(prefix="/api/parent", dependencies=[Depends(require_role(Role.parent))])
+NOT_FOUND_DETAIL = "Not found"
+
+router = APIRouter(
+    prefix="/api/parent",
+    dependencies=[Depends(require_role(Role.parent))],
+    route_class=TutoringRoute,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -126,24 +123,22 @@ router = APIRouter(prefix="/api/parent", dependencies=[Depends(require_role(Role
 
 def _authorized_child(
     parent_link_service: ParentLinkService,
-    class_service: ClassService,
     auth: AuthContext,
     child_id: str,
 ) -> ChildRow:
-    """Return the linked child, or raise the 403/404/422 this module documents."""
+    """Return the actively linked child, or raise the one 404 / the 422 this module documents.
+
+    Every id that is not linked to the caller right now (never linked, revoked,
+    pending, no such user, a user of another role) is the same 404 with the same
+    body, so the response never says whether the id exists.
+    """
     try:
         child = parent_link_service.get_child(auth.user_id, child_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if child is not None:
-        return child
-    try:
-        exists = class_service.user_exists(child_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if not exists:
-        raise HTTPException(status_code=404, detail=f"Unknown child: {child_id}")
-    raise HTTPException(status_code=403, detail=f"Child {child_id} is not linked to this parent")
+    if child is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL)
+    return child
 
 
 # ---------------------------------------------------------------------------
@@ -491,20 +486,19 @@ def parent_child_overview(
     child_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
 ) -> ChildOverviewDTO:
     """Return P-02: per-subject grades, recent papers, weaknesses, activity, at-risk.
 
-    Authz per :func:`_authorized_child` (403/404/422, see module docstring).
+    Authz per :func:`_authorized_child` (404/422, see module docstring).
     ``target`` is always ``null`` on every subject row — see
     ``SubjectOverviewDTO``'s docstring. ``recentPapers``/subject ``trend`` are
     grade-bearing only (a paper claim, D3.9); ``weakTopics`` folds *every*
     record, quizzes included, same as every other weakness surface in this
     codebase.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
     now = datetime.now(UTC)
     enrolments = {e.subject_code: e for e in profile_service.list_enrolments(child.child_id)}
@@ -566,7 +560,6 @@ def parent_child_subject(
     code: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
     activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
@@ -582,7 +575,7 @@ def parent_child_subject(
     are synthetic). L11 adds ``series`` (grade-bearing, by paper number), the
     goal and target, and this subject's ranked ``topics``.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
 
     subject_records = [r for r in history.records if r.metadata.subject_code == code]
@@ -593,7 +586,6 @@ def parent_child_subject(
     # ``resultId`` is the record's index in the child's FULL history, the same
     # addressing ``GET /student/result/{id}`` uses, so it must be taken before
     # the subject and grade-bearing filters drop anything.
-    bearing = {id(r) for r in records}
     papers = [
         SubjectPaperDTO(
             paperId=_paper_id(r),
@@ -603,7 +595,7 @@ def parent_child_subject(
             recordedAt=r.recorded_at,
         )
         for i, r in reversed(list(enumerate(history.records)))
-        if id(r) in bearing
+        if r.metadata.subject_code == code and is_grade_bearing(r)
     ]
     subject_history = StudentHistory(student_id=history.student_id, records=subject_records)
 
@@ -658,7 +650,6 @@ def parent_child_paper(
     paper_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
 ) -> ResultDTO:
     """A linked child's paper result, read-only.
@@ -667,7 +658,7 @@ def parent_child_paper(
     from :func:`_authorized_child`, never the path value or the caller. A quiz
     record is not grade-bearing (D3.9), so it 404s exactly like a missing index.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     index = _result_index(paper_id)
     records = history_store.load(str(child.child_id)).records
     if index >= len(records) or not grade_bearing([records[index]]):
@@ -684,7 +675,6 @@ def parent_child_attempt_questions(
     attempt_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     service: Annotated[SelfReviewService, Depends(get_self_review_service)],
 ) -> list[QuestionResultDTO]:
     """The per-question rows of one of a linked child's attempts.
@@ -692,7 +682,7 @@ def parent_child_attempt_questions(
     ``SelfReviewService.list_questions`` checks the attempt belongs to the id
     passed, so another student's attempt is the same fixed 404 as a missing one.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     try:
         rows = service.list_questions(child.child_id, attempt_id)
     except SelfReviewError as exc:
@@ -710,7 +700,6 @@ def parent_child_weaknesses(
     child_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
 ) -> ChildWeaknessesDTO:
@@ -720,7 +709,7 @@ def parent_child_weaknesses(
     worst-accuracy-first order; ``topics`` is L11's marks-lost ranking with
     "what they're doing". ``paperCount`` counts real past papers only.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
     return ChildWeaknessesDTO(
         childId=str(child.child_id),

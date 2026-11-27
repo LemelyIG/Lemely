@@ -173,7 +173,7 @@ def test_no_history_reads_as_zero_papers_and_no_topics(
     assert (body["paperCount"], body["topics"], stub_reader.calls) == (0, [], [])
 
 
-def test_unlinked_child_is_403_before_any_activity_read(
+def test_unlinked_child_is_404_before_any_activity_read(
     client: TestClient,  # noqa: F811
     stub_reader: StubReader,
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
@@ -184,5 +184,5 @@ def test_unlinked_child_is_403_before_any_activity_read(
     history_store.append(str(stranger), _paper(student_id=stranger))
 
     _auth_as(client, parent, Role.parent)
-    assert client.get(f"/api/parent/children/{stranger}/weaknesses").status_code == 403
+    assert client.get(f"/api/parent/children/{stranger}/weaknesses").status_code == 404
     assert stub_reader.calls == []

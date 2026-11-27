@@ -3,7 +3,7 @@
 Reuses ``tests/test_student_correct.py``'s ``client`` fixture (real repos over
 a throwaway database, Gemini mocked) and adds exactly one override: the
 self-review service bound to the same throwaway sessionmaker, with no judge.
-The attempt is seeded straight through ``AttemptRepository`` with the shared
+The attempt is seeded by ``tests._attempt_seed.seed_attempt`` with the shared
 ``_scheme()`` so it has point rows — the fixture's own MCQ marking path has
 none, by design (spec 1: no answer points, no ledger).
 """
@@ -17,16 +17,6 @@ from typing import TYPE_CHECKING, cast
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from lemely.core.schemas import (
-    AccuracyReport,
-    ConfidenceBand,
-    CorrectedQuestion,
-    CorrectionResult,
-    ExamMetadata,
-    GradePrediction,
-    WeaknessReport,
-)
-from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import QuestionResult, QuestionResultPoint
 from lemely.db.models.enums import MarkerSource, ReviewReason
 from lemely.db.models.ops import ReviewQueueItem
@@ -35,7 +25,7 @@ from lemely.io.correction_ai import _BLANK_ANSWER_REVIEW_REASON
 from lemely.web.deps import get_self_review_service
 from lemely.web.schemas_student_self_review import SelfReviewPendingDTO, SelfReviewPendingPointDTO
 from tests import test_student_correct as _student_correct
-from tests.conftest import _scheme
+from tests._attempt_seed import seed_attempt
 from tests.test_student_correct import _seed_user
 
 # Fixtures are re-exported by attribute, not imported by name: a plain ``from
@@ -55,63 +45,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.db.upload_repo import StudentUploadRepository
-
-
-def _low_confidence_report() -> AccuracyReport:
-    """One question ("1a", 3 marks, p1 matched) at confidence 0.55 — low."""
-    question = CorrectedQuestion(
-        question_id="1a",
-        awarded_marks=1,
-        maximum_marks=3,
-        confidence=ConfidenceBand.LOW,
-        confidence_score=0.55,
-        needs_teacher_review=True,
-        student_answer="F = ma so F = 12",
-        marker_source="ai",
-        feedback="Answer not given to 3 s.f.",
-        matched_point_ids=["p1"],
-        # Seeded so the route's pass-through of these two is provable: with
-        # both null, an assertion on them holds under any implementation that
-        # drops the field.
-        review_reason="low confidence",
-        topic="Forces",
-    )
-    correction = CorrectionResult(
-        metadata=ExamMetadata(
-            subject_code="0580",
-            session_month="May/June",
-            session_year=2024,
-            paper_number=2,
-            paper_variant=1,
-        ),
-        questions=[question],
-    )
-    return AccuracyReport(
-        correction=correction,
-        weaknesses=WeaknessReport(weak_areas=[]),
-        grade_prediction=GradePrediction(
-            awarded_marks=1,
-            maximum_marks=3,
-            percentage=33.33,
-            grade="E",
-            confidence=ConfidenceBand.LOW,
-        ),
-    )
-
-
-def _seed_attempt(
-    sm: sessionmaker[Session], student_id: str, *, with_scheme: bool = True
-) -> tuple[str, str]:
-    attempt_id = AttemptRepository(sm).persist_correction(
-        user_id=student_id,
-        report=_low_confidence_report(),
-        mark_scheme=_scheme() if with_scheme else None,
-    )
-    with sm() as session:
-        qr_id = session.scalars(
-            select(QuestionResult.id).where(QuestionResult.attempt_id == attempt_id)
-        ).one()
-    return str(attempt_id), str(qr_id)
 
 
 def _wire(
@@ -209,7 +142,7 @@ def test_get_before_submission_withholds_the_verdict_entirely(
     feature would be defeated by opening devtools while every other test
     still passed."""
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     resp = api.get(_path(attempt_id, qr_id))
 
@@ -260,7 +193,7 @@ def test_post_reveals_and_applies_a_low_confidence_self_mark(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     resp = api.post(_path(attempt_id, qr_id), json=_full_pass())
 
@@ -277,7 +210,7 @@ def test_post_reveals_and_applies_a_low_confidence_self_mark(
     assert [p["studentSelfmark"] for p in body["points"]] == [True, True, True]
     assert [p["markChanged"] for p in body["points"]] == [False, True, True]
     assert [p["evidenceVerdict"] for p in body["points"]] == [None, "not_required", "not_required"]
-    # Legacy path: the seeded question (`_low_confidence_report`) writes no
+    # Legacy path: the seeded question (`tests._attempt_seed.low_confidence_report`) writes no
     # `point_verdicts` row at all. `verdict` goes to None while `evidenceSpan`
     # and `ecfApplied` fall back to their column defaults `""`/`False` --
     # they do not default together in one obvious way, so pin all three
@@ -297,7 +230,7 @@ def test_second_post_is_409(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
     assert api.post(_path(attempt_id, qr_id), json=_full_pass()).status_code == 200
 
     assert api.post(_path(attempt_id, qr_id), json=_full_pass()).status_code == 409
@@ -308,7 +241,7 @@ def test_partial_submission_is_422(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     resp = api.post(
         _path(attempt_id, qr_id),
@@ -331,7 +264,7 @@ def test_another_students_attempt_is_404_on_both_verbs(
 ) -> None:
     api, _ = _wire(client, pg_sessionmaker)
     other = _seed_user(pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, other)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, other)
 
     assert api.get(_path(attempt_id, qr_id)).status_code == 404
     assert api.post(_path(attempt_id, qr_id), json=_full_pass()).status_code == 404
@@ -347,8 +280,8 @@ def test_mismatched_attempt_and_question_is_404_on_both_verbs(
     branch (``qr.attempt_id != attempt.id``) in ``_owned_question``, distinct
     from the other-student ownership branch covered above."""
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_a_id, _ = _seed_attempt(pg_sessionmaker, student_id)
-    _, qr_b_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_a_id, _ = seed_attempt(pg_sessionmaker, student_id)
+    _, qr_b_id = seed_attempt(pg_sessionmaker, student_id)
 
     assert api.get(_path(attempt_a_id, qr_b_id)).status_code == 404
     assert api.post(_path(attempt_a_id, qr_b_id), json=_full_pass()).status_code == 404
@@ -369,7 +302,7 @@ def test_evidence_input_is_bounded_at_the_edge(
 ) -> None:
     """Loose input meets a strict constraint at the DTO, not in the transaction."""
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     assert api.post(_path(attempt_id, qr_id), json=_full_pass("ok\x00")).status_code == 422
     assert api.post(_path(attempt_id, qr_id), json=_full_pass("x" * 2001)).status_code == 422
@@ -399,7 +332,7 @@ def test_attempt_questions_route_lists_rows_with_ids_and_no_integrity_flags(
     ``test_no_student_payload_but_the_panels_own_names_a_mark_point``.
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     resp = api.get(f"/api/student/attempts/{attempt_id}/questions")
 
@@ -446,7 +379,7 @@ def test_attempt_questions_route_pending_teacher_settles_but_review_reason_stays
     current-truth signal, not a rewrite of the marker's own record.
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     assert api.post(_path(attempt_id, qr_id), json=_full_pass()).status_code == 200
 
@@ -469,7 +402,7 @@ def test_attempt_questions_route_never_shows_a_student_an_integrity_finding(
     teacher-only. The ordinary reason must still come through.
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
     with pg_sessionmaker.begin() as session:
         row = session.get(QuestionResult, uuid.UUID(qr_id))
         assert row is not None
@@ -517,7 +450,7 @@ def test_attempt_questions_route_sends_no_question_result_id_without_point_rows(
     ever sees the point-bearing case, where an unconditional id passes.
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, _ = _seed_attempt(pg_sessionmaker, student_id, with_scheme=False)
+    attempt_id, _ = seed_attempt(pg_sessionmaker, student_id, with_scheme=False)
 
     [row] = api.get(f"/api/student/attempts/{attempt_id}/questions").json()
 
@@ -530,7 +463,7 @@ def test_attempt_questions_route_is_404_for_another_student(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
     api, _ = _wire(client, pg_sessionmaker)
-    attempt_id, _ = _seed_attempt(pg_sessionmaker, _seed_user(pg_sessionmaker))
+    attempt_id, _ = seed_attempt(pg_sessionmaker, _seed_user(pg_sessionmaker))
     assert api.get(f"/api/student/attempts/{attempt_id}/questions").status_code == 404
     assert api.get("/api/student/attempts/nope/questions").status_code == 404
 
@@ -571,7 +504,7 @@ def test_no_student_payload_but_the_panels_own_names_a_mark_point(
     nowhere else on the attempt, at any depth.
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
 
     with pg_sessionmaker() as session:
         point_ids = set(
@@ -636,7 +569,7 @@ def test_attempt_questions_route_carries_a_blank_marker_source(
     ``pendingTeacher``, or a question no marker read renders as "confident".
     """
     api, student_id = _wire(client, pg_sessionmaker)
-    attempt_id, qr_id = _seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
     with pg_sessionmaker.begin() as session:
         row = session.get(QuestionResult, uuid.UUID(qr_id))
         assert row is not None
