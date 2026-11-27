@@ -84,9 +84,9 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
   if (!data) return <ShellAvatarPlaceholder />
   const name = profileName(data)
   const label = `Your profile and account, ${name}`
-  const signOut = () => {
+  const signOut = async () => {
     // Session caches finish clearing before the sign-in screen mounts.
-    void logout().then(() => navigate("/login", { replace: true }))
+    if (await logout()) navigate("/login", { replace: true })
   }
   const trigger = <ShellAvatar name={name} src={data.avatarUrl} />
   return native ? (

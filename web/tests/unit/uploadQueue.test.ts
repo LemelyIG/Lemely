@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   clearUploadQueue,
   drainUploadQueue,
@@ -33,9 +33,10 @@ function memoryStore(): UploadQueueAdapter {
   }
 }
 
-function baseEntry(id: string): Omit<QueuedUpload, "attempts" | "status"> {
+function baseEntry(id: string): Omit<QueuedUpload, "attempts" | "status"> & { ownerId: string } {
   return {
     id,
+    ownerId: "a",
     idempotencyKey: `key-${id}`,
     scan: new Blob(["scan-bytes"]),
     scanName: "scan.pdf",
@@ -88,11 +89,18 @@ describe("uploadQueue store", () => {
     expect(await listQueuedUploads(store)).toEqual([])
   })
 
-  it("clears every queued entry, leaving unrelated keys alone", async () => {
+  it("sign-out removes only the confirmed owner's entries", async () => {
+    await enqueueUpload(baseEntry("a"), store)
+    await enqueueUpload({ ...baseEntry("b"), ownerId: "b" }, store)
+    await clearUploadQueue("a", store)
+    expect((await listQueuedUploads(store)).map(({ id }) => id)).toEqual(["b"])
+  })
+
+  it("clears this owner's queued entries, leaving unrelated keys alone", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await enqueueUpload(baseEntry("b"), store)
     await store.set("unrelated-key", "keep-me")
-    await clearUploadQueue(store)
+    await clearUploadQueue("a", store)
     expect(await listQueuedUploads(store)).toEqual([])
     expect(await store.get("unrelated-key")).toBe("keep-me")
   })
@@ -110,6 +118,7 @@ describe("drainUploadQueue", () => {
     const uploaded: string[] = []
     const corrected: string[] = []
     const result = await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async (entry) => {
         uploaded.push(entry.id)
@@ -130,6 +139,7 @@ describe("drainUploadQueue", () => {
     await markUploaded("a", "paper-a", store)
     const uploadCalls: string[] = []
     const result = await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async (entry) => {
         uploadCalls.push(entry.id)
@@ -143,7 +153,7 @@ describe("drainUploadQueue", () => {
 
   it("bumps attempts and keeps the entry queued when the server answers 5xx", async () => {
     await enqueueUpload(baseEntry("a"), store)
-    const result = await drainUploadQueue({ store, upload: failWith(500), correct: async () => {} })
+    const result = await drainUploadQueue({ store, currentOwner: () => "a", upload: failWith(500), correct: async () => {} })
     expect(result).toEqual({ drained: [], failed: ["a"] })
     const [listed] = await listQueuedUploads(store)
     expect(listed.attempts).toBe(1)
@@ -152,13 +162,14 @@ describe("drainUploadQueue", () => {
 
   it("bumps attempts when the server answers 4xx", async () => {
     await enqueueUpload(baseEntry("a"), store)
-    await drainUploadQueue({ store, upload: failWith(422), correct: async () => {} })
+    await drainUploadQueue({ store, currentOwner: () => "a", upload: failWith(422), correct: async () => {} })
     expect((await listQueuedUploads(store))[0].attempts).toBe(1)
   })
 
   it("bumps attempts when the upload lands but correct answers 5xx", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async () => ({ paperId: "paper-a" }),
       correct: async () => {
@@ -174,21 +185,21 @@ describe("drainUploadQueue", () => {
       throw new TypeError("Failed to fetch")
     }
     for (let i = 0; i < 10; i++) {
-      expect(await drainUploadQueue({ store, upload, correct: async () => {} })).toEqual({ drained: [], failed: ["a"] })
+      expect(await drainUploadQueue({ store, currentOwner: () => "a", upload, correct: async () => {} })).toEqual({ drained: [], failed: ["a"] })
     }
     expect((await listQueuedUploads(store))[0]).toMatchObject({ attempts: 0, status: "queued" })
   })
 
   it("does not count a status-0 failure", async () => {
     await enqueueUpload(baseEntry("a"), store)
-    await drainUploadQueue({ store, upload: failWith(0), correct: async () => {} })
+    await drainUploadQueue({ store, currentOwner: () => "a", upload: failWith(0), correct: async () => {} })
     expect((await listQueuedUploads(store))[0].attempts).toBe(0)
   })
 
   it("does not count a 401, the service worker's ordinary answer", async () => {
     await enqueueUpload(baseEntry("a"), store)
     for (let i = 0; i < 10; i++) {
-      await drainUploadQueue({ store, upload: failWith(401), correct: async () => {} })
+      await drainUploadQueue({ store, currentOwner: () => "a", upload: failWith(401), correct: async () => {} })
     }
     expect((await listQueuedUploads(store))[0]).toMatchObject({ attempts: 0, status: "queued" })
   })
@@ -201,7 +212,7 @@ describe("drainUploadQueue", () => {
       throw withStatus(500)
     }
     for (let i = 0; i < 10; i++) {
-      expect(await drainUploadQueue({ store, upload, correct: async () => {}, online: () => false })).toEqual({
+      expect(await drainUploadQueue({ store, currentOwner: () => "a", upload, correct: async () => {}, online: () => false })).toEqual({
         drained: [],
         failed: [],
       })
@@ -214,6 +225,7 @@ describe("drainUploadQueue", () => {
     await enqueueUpload(baseEntry("a"), store)
     let online = true
     await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       online: () => online,
       upload: async () => {
@@ -233,6 +245,7 @@ describe("drainUploadQueue", () => {
     Date.now = () => now
     try {
       const result = await drainUploadQueue({
+      currentOwner: () => "a",
         store,
         upload: async () => {
           called = true
@@ -251,11 +264,12 @@ describe("drainUploadQueue", () => {
   it("keeps an entry that reaches 5 attempts and stops retrying it", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await store.set("lemely-upload:a", { ...baseEntry("a"), attempts: 4, status: "queued" })
-    await drainUploadQueue({ store, upload: failWith(500), correct: async () => {} })
+    await drainUploadQueue({ store, currentOwner: () => "a", upload: failWith(500), correct: async () => {} })
     expect((await listQueuedUploads(store))[0].attempts).toBe(5)
 
     let called = false
     const result = await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async () => {
         called = true
@@ -270,10 +284,30 @@ describe("drainUploadQueue", () => {
     expect(kept.scan).toBeInstanceOf(Blob)
   })
 
+  it("drains only the current owner's entries and quarantines unowned legacy papers", async () => {
+    await enqueueUpload({ ...baseEntry("mine"), ownerId: "a" }, store)
+    await enqueueUpload({ ...baseEntry("other"), ownerId: "b" }, store)
+    await store.set("lemely-upload:legacy", { ...baseEntry("legacy"), ownerId: undefined, attempts: 0, status: "queued" })
+    const sent: string[] = []
+    await drainUploadQueue({ store, currentOwner: () => "a", upload: async ({ id }) => { sent.push(id); return { paperId: id } }, correct: async () => {} })
+    expect(sent).toEqual(["mine"])
+    expect((await listQueuedUploads(store)).map(({ id }) => id).sort()).toEqual(["legacy", "other"])
+  })
+
+  it("does not start marking if accounts switch during upload", async () => {
+    await enqueueUpload({ ...baseEntry("mine"), ownerId: "a" }, store)
+    let owner = "a"
+    const correct = vi.fn()
+    await drainUploadQueue({ store, currentOwner: () => owner, upload: async () => { owner = "b"; return { paperId: "p" } }, correct })
+    expect(correct).not.toHaveBeenCalled()
+    expect(await listQueuedUploads(store)).toMatchObject([{ status: "uploaded", paperId: "p" }])
+  })
+
   it("drains multiple independent entries", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await enqueueUpload(baseEntry("b"), store)
     const result = await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async (entry) => ({ paperId: `paper-${entry.id}` }),
       correct: async () => {},
@@ -297,7 +331,7 @@ describe("failed uploads: the student's own Try again and Remove", () => {
 
   it("Try again re-arms only the failed entries, and the next drain sends them", async () => {
     const now = Date.now()
-    await rearmFailedUploads(now, store)
+    await rearmFailedUploads("a", now, store)
     const byId = Object.fromEntries((await listQueuedUploads(store)).map((e) => [e.id, e]))
     expect(byId.capped).toMatchObject({ attempts: 0, retriedAt: now })
     expect(byId.old).toMatchObject({ attempts: 0, retriedAt: now })
@@ -305,6 +339,7 @@ describe("failed uploads: the student's own Try again and Remove", () => {
     expect(byId.waiting.retriedAt).toBeUndefined()
 
     const result = await drainUploadQueue({
+      currentOwner: () => "a",
       store,
       upload: async (entry) => ({ paperId: `paper-${entry.id}` }),
       correct: async () => {},
@@ -312,8 +347,74 @@ describe("failed uploads: the student's own Try again and Remove", () => {
     expect(result.drained.sort()).toEqual(["capped", "old", "waiting"])
   })
 
-  it("Remove deletes only the failed entries", async () => {
-    await removeFailedUploads(Date.now(), store)
+  it("Remove deletes only the papers the screen showed as failed: one that crossed 24h since is kept", async () => {
+    const shown = ["capped", "old"]
+    const confirmTime = Date.now() + DAY_MS + 1
+    const waiting = (await listQueuedUploads(store)).find((entry) => entry.id === "waiting")!
+    expect(confirmTime - waiting.createdAt).toBeGreaterThan(DAY_MS)
+    await removeFailedUploads("a", shown, confirmTime, store)
     expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["waiting"])
+  })
+
+  it("Remove keeps a shown paper that is no longer failed, such as one sent again from another tab", async () => {
+    const now = Date.now()
+    await rearmFailedUploads("a", now, store)
+    await removeFailedUploads("a", ["capped", "old"], now, store)
+    expect((await listQueuedUploads(store)).map((e) => e.id).sort()).toEqual(["capped", "old", "waiting"])
+  })
+
+  it("Try again and Remove never touch another student's failed paper", async () => {
+    await store.set("lemely-upload:theirs", { ...baseEntry("theirs"), ownerId: "b", attempts: 5, status: "queued" })
+    const now = Date.now()
+    await rearmFailedUploads("a", now, store)
+    await removeFailedUploads("a", ["theirs"], now, store)
+    const [theirs] = (await listQueuedUploads(store)).filter((e) => e.id === "theirs")
+    expect(theirs).toMatchObject({ ownerId: "b", attempts: 5 })
+    expect(theirs.retriedAt).toBeUndefined()
+  })
+})
+
+describe("papers saved before owners were recorded", () => {
+  let store: UploadQueueAdapter
+
+  beforeEach(async () => {
+    store = memoryStore()
+    await store.set("lemely-upload:legacy", { ...baseEntry("legacy"), ownerId: undefined, attempts: 0, status: "queued" })
+  })
+
+  const drainAs = (owner: string) => {
+    const sent: string[] = []
+    return drainUploadQueue({
+      store,
+      currentOwner: () => owner,
+      upload: async ({ id }) => {
+        sent.push(id)
+        return { paperId: id }
+      },
+      correct: async () => {},
+    }).then(() => sent)
+  }
+
+  it("is never sent on its own, whoever is signed in", async () => {
+    expect(await drainAs("a")).toEqual([])
+    expect(await drainAs("b")).toEqual([])
+    expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["legacy"])
+  })
+
+  it("Try again claims it for the student who tapped, and only then does a drain send it, as them", async () => {
+    await rearmFailedUploads("a", Date.now(), store)
+    expect((await listQueuedUploads(store))[0]).toMatchObject({ id: "legacy", ownerId: "a" })
+    expect(await drainAs("b")).toEqual([])
+    expect(await drainAs("a")).toEqual(["legacy"])
+  })
+
+  it("Remove deletes it once the student who was shown it confirms", async () => {
+    await removeFailedUploads("a", ["legacy"], Date.now(), store)
+    expect(await listQueuedUploads(store)).toEqual([])
+  })
+
+  it("is left alone by a sign-out", async () => {
+    await clearUploadQueue("a", store)
+    expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["legacy"])
   })
 })

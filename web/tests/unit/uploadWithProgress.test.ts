@@ -379,11 +379,9 @@ describe("401 replay", () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(1) // one refresh attempt, no retry loop
     expect(FakeXHR.instances).toHaveLength(1) // never replayed with no renewed token
-    // H1/H2: a refused refresh ends the session as completely as a
-    // deliberate sign-out — the persisted query cache and the offline
-    // upload queue must not survive for the next reader on this device.
+    // Forced session loss clears cached reads but keeps the paper for its owner.
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).toHaveBeenCalledTimes(1)
+    expect(clearUploadQueueMock).not.toHaveBeenCalled()
   })
 })
 

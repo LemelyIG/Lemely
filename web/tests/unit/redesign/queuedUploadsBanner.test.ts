@@ -84,6 +84,13 @@ describe("QueuedUploadsBannerView, papers that could not send", () => {
  * `vitest.config.ts`). What they guard: the banner is one element that is always in the shell, so
  * the queue hook mounts once per session and going Home, Scan, Home never drains again.
  */
+it("Remove opens a confirmation; only its confirm handler deletes the displayed ids", () => {
+  const source = stripComments(fs.readFileSync(path.join(import.meta.dirname, "../../../src/components/scan/QueuedUploadsBanner.tsx"), "utf8"))
+  expect(source).toMatch(/onRemoveFailed=\{\(\) => setRemoval\(\{ ids: entries\.filter\(\(entry\) => entry\.failed\)/)
+  expect(source).toMatch(/<ConfirmModal\b[^]*?onConfirm=\{\(\) => \{\s*removeFailed\(removal\.ids\)/)
+  expect(source.match(/\bremoveFailed\(/g)).toHaveLength(1)
+})
+
 describe("student shell mounts the queued banner", () => {
   const source = stripComments(
     fs.readFileSync(path.join(import.meta.dirname, "..", "..", "..", "src/portals/student/shell.tsx"), "utf8"),

@@ -51,7 +51,7 @@ export function shouldQueueUpload(error: unknown): boolean {
 export function countsAsAttempt(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("status" in error)) return false
   const status = (error as { status: unknown }).status
-  return typeof status === "number" && status > 0 && status !== 401
+  return typeof status === "number" && status > 0 && ![401, 408, 429, 503, 511].includes(status)
 }
 
 /** After 24h or 5 counted attempts an entry stops being retried on its own:

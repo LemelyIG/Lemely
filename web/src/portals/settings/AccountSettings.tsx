@@ -121,12 +121,14 @@ function SignOutEverywhereSection() {
     setPending(true)
     setError(null)
     try {
-      for (const deviceId of signOutOrder(list)) {
-        await revoke.mutateAsync(deviceId)
+      // Nothing is revoked until a student with papers not sent yet has agreed to lose them.
+      const signedOut = await logout(async () => {
+        for (const deviceId of signOutOrder(list)) await revoke.mutateAsync(deviceId)
+      })
+      if (!signedOut) {
+        setPending(false)
+        setConfirming(false)
       }
-      // This device's token is revoked by now (or it held no listed
-      // session); either way the local session goes too.
-      logout()
     } catch (err) {
       setError(settingsSaveFailureMessage(err))
       setPending(false)

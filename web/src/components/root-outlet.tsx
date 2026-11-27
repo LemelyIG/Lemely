@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H4 E5 S5 R4 V4 */
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { Outlet, ScrollRestoration, useLocation, useMatches, useNavigationType } from "react-router-dom"
+import { SignOutConfirm } from "@/components/shell/SignOutConfirm"
 import { createScrollKeyer } from "@/lib/nav/scrollRestorationKey"
 import { resolveDirection } from "@/lib/nav/navigationDirection"
 import { stateDirection } from "@/lib/nav/navDirectionState"
@@ -85,6 +86,7 @@ export function RootOutlet() {
     <>
       <Outlet />
       <ScrollRestoration getKey={scrollKey} />
+      <SignOutConfirm />
     </>
   )
 }

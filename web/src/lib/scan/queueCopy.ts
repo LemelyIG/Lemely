@@ -12,8 +12,19 @@ export function queueFailedText(count: number): string | null {
 /** The confirm before Remove: it deletes the only copy of something the student scanned. */
 export function removeFailedCopy(count: number): { title: string; description: string; cancelLabel: string } {
   return count === 1
-    ? { title: "Remove this paper?", description: "It was never sent, so it is only saved on this device.", cancelLabel: "Keep it" }
-    : { title: `Remove these ${count} papers?`, description: "They were never sent, so they are only saved on this device.", cancelLabel: "Keep them" }
+    ? { title: "Remove this paper?", description: "This removes the saved copy from this device.", cancelLabel: "Keep it" }
+    : { title: `Remove these ${count} papers?`, description: "This removes the saved copies from this device.", cancelLabel: "Keep them" }
+}
+
+/** The confirm before a sign-out that would delete papers the student has not sent yet. */
+export function signOutUnsentCopy(count: number): { title: string; description: string } {
+  return {
+    title: "Sign out?",
+    description:
+      count === 1
+        ? "You have 1 paper not sent yet. Signing out removes it."
+        : `You have ${count} papers not sent yet. Signing out removes them.`,
+  }
 }
 
 export function savedAgo(createdAt: number, now: number): string {

@@ -2,6 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+const auth = vi.hoisted(() => ({ owner: "a" }))
+vi.mock("@/lib/auth/storage", () => ({ getSession: () => ({ userId: auth.owner, role: "student" }) }))
 vi.mock("@/lib/hooks/useStudentApi", () => ({ runCorrection: vi.fn(), uploadScan: vi.fn() }))
 vi.mock("@/lib/offline/uploadQueue", () => ({
   drainUploadQueue: vi.fn(),
@@ -19,6 +21,7 @@ const listMock = vi.mocked(listQueuedUploads)
 const done = { drained: [], failed: [] }
 
 const queued = (overrides: Partial<QueuedUpload> = {}): QueuedUpload => ({
+  ownerId: "a",
   id: "q1",
   idempotencyKey: "k1",
   scan: new Blob(["x"]),
@@ -64,6 +67,20 @@ describe("drainOnce guard", () => {
 })
 
 describe("the queue list every hook instance shares", () => {
+  it("never shows or counts another student's papers, including from a list read before the switch", async () => {
+    listMock.mockResolvedValue([queued(), queued({ id: "theirs", ownerId: "b", attempts: 5 })])
+    await refreshUploadQueue()
+    expect(getUploadQueueSnapshot().map((e) => e.id)).toEqual(["q1"])
+    auth.owner = "b"
+    try { expect(getUploadQueueSnapshot()).toEqual([]) } finally { auth.owner = "a" }
+  })
+
+  it("shows a paper saved before owners were recorded as failed, so it waits for Try again or Remove", async () => {
+    listMock.mockResolvedValue([queued({ id: "legacy", ownerId: undefined })])
+    await refreshUploadQueue()
+    expect(getUploadQueueSnapshot()).toMatchObject([{ id: "legacy", failed: true }])
+  })
+
   it("splits what is still waiting from what has failed", async () => {
     listMock.mockResolvedValue([
       queued({ id: "late", createdAt: Date.now() - 1000 }),

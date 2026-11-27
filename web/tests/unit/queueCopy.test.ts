@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { queueBannerText, queueFailedText, removeFailedCopy, savedAgo } from "@/lib/scan/queueCopy"
+import { queueBannerText, queueFailedText, removeFailedCopy, savedAgo, signOutUnsentCopy } from "@/lib/scan/queueCopy"
 
 describe("queueCopy", () => {
   it("banner text", () => {
@@ -15,14 +15,19 @@ describe("queueCopy", () => {
   it("remove confirm names what is lost, in the singular and the plural", () => {
     expect(removeFailedCopy(1)).toEqual({
       title: "Remove this paper?",
-      description: "It was never sent, so it is only saved on this device.",
+      description: "This removes the saved copy from this device.",
       cancelLabel: "Keep it",
     })
     expect(removeFailedCopy(2)).toEqual({
       title: "Remove these 2 papers?",
-      description: "They were never sent, so they are only saved on this device.",
+      description: "This removes the saved copies from this device.",
       cancelLabel: "Keep them",
     })
+  })
+  it("sign-out confirm says how many papers go, in the singular and the plural, without shouting", () => {
+    expect(signOutUnsentCopy(1)).toEqual({ title: "Sign out?", description: "You have 1 paper not sent yet. Signing out removes it." })
+    expect(signOutUnsentCopy(2)).toEqual({ title: "Sign out?", description: "You have 2 papers not sent yet. Signing out removes them." })
+    expect(JSON.stringify([signOutUnsentCopy(1), signOutUnsentCopy(2)])).not.toContain("!")
   })
   it("saved ago", () => {
     const now = 10 * 60_000

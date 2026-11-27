@@ -79,12 +79,13 @@ export function QueuedUploadsBanner({ hideWaiting = false }: { hideWaiting?: boo
   // The hook re-reads the queue (a new `entries` array) whenever a drain finishes, so "sending"
   // is simply "the list has not been re-read since the tap". Derived, so no effect to clean up.
   const [tappedAt, setTappedAt] = useState<QueuedSummary[] | null>(null)
-  const [confirmingRemove, setConfirmingRemove] = useState(false)
+  // The ids stay after the modal closes, so its copy does not change while it animates out.
+  const [removal, setRemoval] = useState<{ ids: string[]; open: boolean }>({ ids: [], open: false })
   const onRetry = () => {
     setTappedAt(entries)
     retry()
   }
-  const closeConfirm = () => setConfirmingRemove(false)
+  const closeConfirm = () => setRemoval((shown) => ({ ...shown, open: false }))
   return (
     <>
       <QueuedUploadsBannerView
@@ -94,14 +95,14 @@ export function QueuedUploadsBanner({ hideWaiting = false }: { hideWaiting?: boo
         hideWaiting={hideWaiting}
         failedCount={failedCount}
         onRetryFailed={retryFailed}
-        onRemoveFailed={() => setConfirmingRemove(true)}
+        onRemoveFailed={() => setRemoval({ ids: entries.filter((entry) => entry.failed).map((entry) => entry.id), open: true })}
       />
       <ConfirmModal
-        open={confirmingRemove && failedCount > 0}
-        {...removeFailedCopy(failedCount)}
+        open={removal.open && removal.ids.length > 0}
+        {...removeFailedCopy(removal.ids.length)}
         confirmLabel="Remove"
         onConfirm={() => {
-          removeFailed()
+          removeFailed(removal.ids)
           closeConfirm()
         }}
         onCancel={closeConfirm}

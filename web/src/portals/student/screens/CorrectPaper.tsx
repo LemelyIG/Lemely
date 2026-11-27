@@ -40,6 +40,7 @@ import { defaultScanSource } from "@/lib/scanSource"
 import { shouldAutoStartCamera } from "@/lib/cameraAutoStart"
 import { readSharedScan } from "@/lib/sharedScan"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
+import { getSession } from "@/lib/auth/storage"
 import { enqueueUpload } from "@/lib/offline/uploadQueue"
 import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
@@ -641,6 +642,8 @@ export function CorrectPaper() {
       return resumableId
     }
     if (!scanFile) return null
+    // Read before the upload starts: a paper that ends up queued belongs to whoever picked it.
+    const ownerId = getSession()?.userId
     setStages((prev) => advanceStage(prev, STAGE_ORDER, "upload", undefined, false))
     try {
       const uploaded = await uploadScan(scanFile, schemeFile ?? undefined, {
@@ -662,8 +665,9 @@ export function CorrectPaper() {
       // queuing it again would duplicate the upload rather than resume it —
       // that case keeps the ordinary failure panel (`OfflineState`, via
       // `studentLoadFailureMessage`, where it already applies elsewhere).
-      if (shouldQueueUpload(err)) {
+      if (ownerId && shouldQueueUpload(err)) {
         await enqueueUpload({
+          ownerId,
           id: randomUuid(),
           idempotencyKey: randomUuid(),
           scan: scanFile,

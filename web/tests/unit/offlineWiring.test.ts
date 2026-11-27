@@ -37,23 +37,19 @@ describe("sw.ts — Background Sync drain", () => {
     expect(source).toMatch(/import\s*\{[^}]*\bQueue\b[^}]*\}\s*from\s*"workbox-background-sync"/)
   })
 
-  it("imports drainUploadQueue from the shared offline queue module", () => {
-    expect(source).toMatch(/import\s*\{[^}]*\bdrainUploadQueue\b[^}]*\}\s*from\s*"@\/lib\/offline\/uploadQueue"/)
-  })
-
-  // The worker has no token, so its own attempts answer 401. `countsAsAttempt` can only tell that
-  // from a real refusal if both failures carry the response status.
-  it("throws upload and correct failures with the response status attached", () => {
-    expect(source.match(/throw Object\.assign\(new Error\([^)]*\), \{ status: res\.status \}\)/g)).toHaveLength(2)
-    expect(source).not.toMatch(/if \(!res\.ok\) throw new Error\(`offline queue/)
+  it("only notifies pages: without an identity the worker must never submit a paper", () => {
+    expect(source).not.toMatch(/fetch\("\/api\/student\/(?:correct|uploads)"|await drainUploadQueue\(/)
+    expect(source).toContain('client.postMessage({ type: "UPLOAD_QUEUE_DRAINED" })')
   })
 })
 
 describe("CorrectPaper.tsx — offline enqueue and queued banner", () => {
   const source = read("src/portals/student/screens/CorrectPaper.tsx")
 
-  it("imports enqueueUpload", () => {
-    expect(source).toMatch(/enqueueUpload/)
+  it("records the owner on enqueue, read before the upload starts", () => {
+    expect(source).toMatch(/enqueueUpload\(\{\s*ownerId,/)
+    expect(source.indexOf("const ownerId = getSession()?.userId")).toBeGreaterThan(-1)
+    expect(source.indexOf("const ownerId = getSession()?.userId")).toBeLessThan(source.indexOf("await uploadScan("))
   })
 
   it("imports QueuedBanner", () => {
@@ -74,10 +70,41 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () 
   // `endSession` (`auth/storage.ts`) now owns both, alongside
   // `RequireAuth.tsx`'s stranded-session redirect and `api.ts`'s refused
   // silent refresh — see `endSession`'s own doc comment for the full guard.
-  it("calls endSession, not a bare clearSession or a direct clearUploadQueue", () => {
+  // The decision itself is tested in `signOut.test.ts`. These pin that every sign-out goes through it.
+  it("runs every sign-out through deliberateSignOut, with the real queue behind it", () => {
+    expect(source).toMatch(/return await deliberateSignOut\(\{/)
+    expect(source).toContain("entry.ownerId === ownerId")
+    expect(source).toContain("removePapers: (ownerId) => clearUploadQueue(ownerId)")
+    expect(source).toContain("end: () => endSession()")
+  })
+
+  // AuthProvider sits outside the router and Modal needs one, so the confirm is mounted by the root route.
+  it("leaves the confirm to SignOutConfirm, mounted once inside the router", () => {
+    expect(source).not.toMatch(/confirm-modal/)
+    expect(read("src/components/root-outlet.tsx").match(/<SignOutConfirm \/>/g)).toHaveLength(1)
+    const confirm = read("src/components/shell/SignOutConfirm.tsx")
+    expect(confirm).toMatch(/<ConfirmModal\s[^]*?confirmLabel="Sign out anyway"[^]*?cancelLabel="Keep"/)
+    expect(confirm).toMatch(/onConfirm=\{\(\) => signOutPrompt\?\.answer\(true\)\}/)
+    expect(confirm).toMatch(/onCancel=\{\(\) => signOutPrompt\?\.answer\(false\)\}/)
+  })
+
+  it("calls endSession, not a bare clearSession", () => {
     expect(source).toMatch(/endSession\(/)
     expect(source).not.toMatch(/clearSession\(/)
-    expect(source).not.toMatch(/clearUploadQueue\(/)
+  })
+
+  it.each(["src/components/shell/AccountPanel.tsx", "src/portals/auth/VerifyEmail.tsx"])('%s navigates only after deliberate sign-out', (file) => {
+    expect(read(file)).toMatch(/if \(await logout\(\)\) navigate\(/)
+  })
+
+  it.each(["src/portals/settings/AccountSettings.tsx", "src/portals/settings/DeviceSettings.tsx"])('%s puts revocation inside the confirmed sign-out', (file) => {
+    expect(read(file)).toMatch(/logout\(async \(\) => \{/)
+  })
+
+  it.each(["src/main.tsx", "src/lib/auth/RequireAuth.tsx", "src/lib/api.ts"])('%s ends access without deleting owned papers', (file) => {
+    const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+    expect(code).toMatch(/endSession\(\)/)
+    expect(code).not.toMatch(/clearUploadQueue|logout\(/)
   })
 })
 
@@ -87,6 +114,6 @@ describe("storage.ts — endSession clears every session-scoped cache (H1/H2)", 
   it("wires its default caches to the real query client, persister and upload queue", () => {
     expect(source).toMatch(/queryClient\.clear\(\)/)
     expect(source).toMatch(/persister\.removeClient\(\)/)
-    expect(source).toMatch(/clearUploadQueue,/)
+    expect(source).not.toMatch(/import\s*\{[^}]*clearUploadQueue/)
   })
 })

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ApiError, request } from "@/lib/api"
+import { ApiError, request, streamActivity } from "@/lib/api"
 import { getSession, setSession, takeSessionExpired } from "@/lib/auth/storage"
 
 /*
@@ -197,6 +197,17 @@ describe("recovering from an expired access token", () => {
 })
 
 describe("when the session cannot be saved", () => {
+  it("never replays queued marking with another account's refresh token", async () => {
+    setSession({ accessToken: live(), refreshToken: "r1", userId: "a", role: "student" })
+    fetchMock.mockImplementationOnce(() => {
+      setSession({ accessToken: live(), refreshToken: "r2", userId: "b", role: "student" })
+      return expiredTokenResponse()
+    }).mockResolvedValue(json(401, {}))
+    await expect(streamActivity("/student/correct", {}, "a").next()).rejects.toMatchObject({ status: 401 })
+    expect(calledPaths()).toEqual(["/api/student/correct"])
+    expect(getSession()?.userId).toBe("b")
+  })
+
   it("clears it and flags the expiry, so the guard can explain itself", async () => {
     setSession({
       accessToken: live(),
@@ -216,7 +227,7 @@ describe("when the session cannot be saved", () => {
     // deliberate sign-out — the persisted query cache and the offline
     // upload queue must not survive for the next reader on this device.
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).toHaveBeenCalledTimes(1)
+    expect(clearUploadQueueMock).not.toHaveBeenCalled()
   })
 
   it("keeps the session when the refresh could not be delivered at all", async () => {

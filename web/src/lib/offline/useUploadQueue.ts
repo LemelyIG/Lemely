@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { getSession } from "@/lib/auth/storage"
 import { runCorrection, uploadScan } from "@/lib/hooks/useStudentApi"
 import { isFailedUpload } from "@/lib/offline/queueDecision"
 import {
@@ -58,7 +59,7 @@ async function uploadQueuedEntry(entry: QueuedUpload): Promise<{ paperId: string
         type: entry.markScheme.type || "application/pdf",
       })
     : undefined
-  return uploadScan(scan, markScheme, { idempotencyKey: entry.idempotencyKey })
+  return uploadScan(scan, markScheme, { ownerId: entry.ownerId, idempotencyKey: entry.idempotencyKey })
 }
 
 /**
@@ -73,8 +74,8 @@ async function uploadQueuedEntry(entry: QueuedUpload): Promise<{ paperId: string
  * `for await` calls the async generator's own `return()`, which is what
  * releases the underlying stream reader.
  */
-async function correctQueuedPaper(paperId: string): Promise<void> {
-  for await (const _frame of runCorrection(paperId)) {
+async function correctQueuedPaper(paperId: string, ownerId: string): Promise<void> {
+  for await (const _frame of runCorrection(paperId, ownerId)) {
     break
   }
 }
@@ -89,6 +90,9 @@ export interface QueuedSummary {
   failed: boolean
 }
 
+const currentOwner = () => getSession()?.userId
+const emptySnapshot: QueuedSummary[] = []
+let snapshotOwner: string | undefined
 let drainInFlight: Promise<void> | null = null
 let snapshot: QueuedSummary[] = []
 const subscribers = new Set<() => void>()
@@ -96,7 +100,7 @@ const drainedListeners = new Set<() => void>()
 
 /** The queued uploads as last read, oldest first. A new array on every read,
  * which is what the banner's "Sending…" watches for. Exported for tests. */
-export const getUploadQueueSnapshot = (): QueuedSummary[] => snapshot
+export const getUploadQueueSnapshot = (): QueuedSummary[] => currentOwner() === snapshotOwner ? snapshot : emptySnapshot
 
 function subscribe(notify: () => void): () => void {
   subscribers.add(notify)
@@ -109,20 +113,25 @@ function subscribe(notify: () => void): () => void {
 
 /** Re-read the queue for every hook instance. Exported for tests. */
 export async function refreshUploadQueue(): Promise<void> {
+  const owner = currentOwner()
   const now = Date.now()
   const queued = await listQueuedUploads().catch(() => null)
   // A read that failed keeps the last list but still hands out a new array, so nothing waits on it forever.
+  if (currentOwner() !== owner) return
+  const previous = getUploadQueueSnapshot()
+  snapshotOwner = owner
   snapshot = queued
     ? queued
+        .filter((e) => owner !== undefined && (e.ownerId === owner || e.ownerId === undefined))
         .sort((a, b) => a.createdAt - b.createdAt)
         .map((e) => ({
           id: e.id,
           title: e.title ?? e.scanName,
           pages: e.pages ?? null,
           createdAt: e.createdAt,
-          failed: isFailedUpload(e, now),
+          failed: e.ownerId === undefined || isFailedUpload(e, now),
         }))
-    : [...snapshot]
+    : [...previous]
   subscribers.forEach((notify) => notify())
 }
 
@@ -132,7 +141,7 @@ export function drainOnce(): Promise<void> {
   if (drainInFlight) return drainInFlight
   // A failed attempt leaves its entries queued (`drainUploadQueue` counts the
   // attempt itself when it should); nothing here needs its own error surface.
-  drainInFlight = drainUploadQueue({ upload: uploadQueuedEntry, correct: correctQueuedPaper })
+  drainInFlight = drainUploadQueue({ currentOwner, upload: uploadQueuedEntry, correct: correctQueuedPaper })
     .then(() => undefined)
     .catch(() => undefined)
     .then(() => {
@@ -155,11 +164,12 @@ export interface UseUploadQueueResult {
   retry: () => void
   /** Put every failed upload back in line and try now. */
   retryFailed: () => void
-  /** Delete every failed upload. The caller confirms first. */
-  removeFailed: () => void
+  /** Delete the failed uploads with these ids, the ones the screen showed. The caller confirms first. */
+  removeFailed: (ids: readonly string[]) => void
 }
 
 export function useUploadQueue(): UseUploadQueueResult {
+  const ownerId = currentOwner()
   const entries = useSyncExternalStore(subscribe, getUploadQueueSnapshot, getUploadQueueSnapshot)
   const queryClient = useQueryClient()
 
@@ -167,11 +177,13 @@ export function useUploadQueue(): UseUploadQueueResult {
     void drainOnce()
   }, [])
   const retryFailed = useCallback(() => {
-    void rearmFailedUploads(Date.now()).then(drainOnce, drainOnce)
-  }, [])
-  const removeFailed = useCallback(() => {
-    void removeFailedUploads(Date.now()).then(refreshUploadQueue, refreshUploadQueue)
-  }, [])
+    if (!ownerId || currentOwner() !== ownerId) return
+    void rearmFailedUploads(ownerId, Date.now()).then(drainOnce, drainOnce)
+  }, [ownerId])
+  const removeFailed = useCallback((ids: readonly string[]) => {
+    if (!ownerId || currentOwner() !== ownerId) return
+    void removeFailedUploads(ownerId, ids, Date.now()).then(refreshUploadQueue, refreshUploadQueue)
+  }, [ownerId])
 
   useEffect(() => {
     const onDrained = () => {

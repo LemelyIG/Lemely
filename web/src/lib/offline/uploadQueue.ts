@@ -23,11 +23,14 @@ import { countsAsAttempt, isFailedUpload, nextQueueAction } from "@/lib/offline/
  * IndexedDB — plus the `Idempotency-Key` this entry sends on every attempt,
  * page or worker, so a request that in fact already reached the server
  * (Task 9's dedupe window) is never double-charged against Gemini or double
- * stored. Deliberately carries no credential of any kind — see
- * `AuthContext.tsx`'s `clearUploadQueue()` call and this file's own
- * `clearUploadQueue` below: the only secret this store ever holds is the
- * scan itself, which sign-out clears same as everything else session-scoped. */
+ * stored. Deliberately carries no credential of any kind: `ownerId` says
+ * whose paper it is, and a drain sends it only while that student is the one
+ * signed in. */
 export interface QueuedUpload {
+  /** The student who queued this paper. Missing only on a paper saved before
+   * owners were recorded: its owner is never guessed, so it is never sent on
+   * its own. It waits, shown as failed, for a student to send or remove it. */
+  ownerId?: string
   id: string
   idempotencyKey: string
   scan: Blob
@@ -74,7 +77,7 @@ const keyFor = (id: string): string => `${QUEUE_PREFIX}${id}`
 
 /** Add a new upload to the queue, queued and unattempted. */
 export async function enqueueUpload(
-  entry: Omit<QueuedUpload, "attempts" | "status">,
+  entry: Omit<QueuedUpload, "attempts" | "status"> & { ownerId: string },
   store: UploadQueueAdapter = defaultStore,
 ): Promise<void> {
   const full: QueuedUpload = { ...entry, attempts: 0, status: "queued" }
@@ -115,28 +118,43 @@ export async function removeQueued(
   await store.del(keyFor(id))
 }
 
-/** Drop every queued entry. `AuthContext.tsx`'s `logout()` calls this — the
- * scans in here are session-scoped the same way every other cached read is,
- * and unlike a query-cache row, an entry here still holds the original
- * bytes, not just a JSON response. */
-export async function clearUploadQueue(store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const allKeys = await store.keys()
+/** Delete one student's papers, for their confirmed sign-out. Another
+ * student's papers, and papers with no recorded owner, are left alone. */
+export async function clearUploadQueue(ownerId: string, store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const owned = (await listQueuedUploads(store)).filter((entry) => entry.ownerId === ownerId)
+  await Promise.all(owned.map((entry) => removeQueued(entry.id, store)))
+}
+
+/** True for an entry this student is shown as failed: their own once it has
+ * stopped retrying, or one with no recorded owner. Never another student's. */
+export function needsStudent(entry: QueuedUpload, ownerId: string, now: number): boolean {
+  return entry.ownerId === undefined || (entry.ownerId === ownerId && isFailedUpload(entry, now))
+}
+
+/** Put this student's failed entries back in line, for their "Try again": the
+ * attempt count starts over and the 24h window restarts from `now`. A paper
+ * with no recorded owner becomes theirs here, by that explicit tap and no
+ * other way. */
+export async function rearmFailedUploads(ownerId: string, now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const failed = (await listQueuedUploads(store)).filter((entry) => needsStudent(entry, ownerId, now))
+  await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, ownerId, attempts: 0, retriedAt: now })))
+}
+
+/** Delete the failed entries the student was shown, for their confirmed
+ * "Remove". Only those ids: a paper that became failed after the screen was
+ * drawn was never offered, and one that is no longer failed is being sent. */
+export async function removeFailedUploads(
+  ownerId: string,
+  ids: readonly string[],
+  now: number,
+  store: UploadQueueAdapter = defaultStore,
+): Promise<void> {
   await Promise.all(
-    allKeys.filter((key) => key.startsWith(QUEUE_PREFIX)).map((key) => store.del(key)),
+    ids.map(async (id) => {
+      const entry = await store.get<QueuedUpload>(keyFor(id))
+      if (entry && needsStudent(entry, ownerId, now)) await removeQueued(id, store)
+    }),
   )
-}
-
-/** Put every failed entry back in line, for the student's "Try again": the
- * attempt count starts over and the 24h window restarts from `now`. */
-export async function rearmFailedUploads(now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const failed = (await listQueuedUploads(store)).filter((entry) => isFailedUpload(entry, now))
-  await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
-}
-
-/** Delete every failed entry, for the student's confirmed "Remove". */
-export async function removeFailedUploads(now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const failed = (await listQueuedUploads(store)).filter((entry) => isFailedUpload(entry, now))
-  await Promise.all(failed.map((entry) => removeQueued(entry.id, store)))
 }
 
 /** `navigator.onLine` exists on a page and in a worker; anywhere it does not, assume a connection. */
@@ -146,8 +164,10 @@ const browserOnline = (): boolean => typeof navigator === "undefined" || navigat
  * drain logic runs with a real, authenticated page session or inside a
  * worker that has none. */
 export interface DrainUploadQueueDeps {
+  /** The student signed in right now. Only their entries are sent. */
+  currentOwner: () => string | undefined
   upload: (entry: QueuedUpload) => Promise<{ paperId: string }>
-  correct: (paperId: string) => Promise<void>
+  correct: (paperId: string, ownerId: string) => Promise<void>
   store?: UploadQueueAdapter
   /** Whether there is a connection to try on. Defaults to `navigator.onLine`. */
   online?: () => boolean
@@ -179,6 +199,7 @@ export async function drainUploadQueue(
   const entries = await listQueuedUploads(store)
 
   for (const entry of entries) {
+    if (!entry.ownerId || entry.ownerId !== deps.currentOwner()) continue
     const action = nextQueueAction(entry, now)
     if (action === "failed") continue
     try {
@@ -191,7 +212,9 @@ export async function drainUploadQueue(
       // `paperId` is always set by this point: `action === "correct"` only
       // ever comes from `nextQueueAction` when `entry.paperId` is already
       // present, and the `upload` branch above just set it.
-      await deps.correct(paperId as string)
+      // The account can change while the upload is in flight. Marking waits for the owner.
+      if (entry.ownerId !== deps.currentOwner()) continue
+      await deps.correct(paperId as string, entry.ownerId)
       await removeQueued(entry.id, store)
       drained.push(entry.id)
     } catch (error) {

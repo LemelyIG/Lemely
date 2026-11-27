@@ -45,6 +45,10 @@ function entry(overrides: Partial<QueuedUpload> = {}): QueuedUpload {
   }
 }
 
+it.each([408, 429, 503, 511])("does not charge HTTP %i to the paper's attempts", (status) => {
+  expect(countsAsAttempt(new ApiError(status, "retry later"))).toBe(false)
+})
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 describe("nextQueueAction", () => {
@@ -122,6 +126,6 @@ describe("countsAsAttempt", () => {
   it("counts a real 4xx or 5xx answer from the server", () => {
     expect(countsAsAttempt(new ApiError(422, "Unreadable scan"))).toBe(true)
     expect(countsAsAttempt(new ApiError(500, "Internal Server Error"))).toBe(true)
-    expect(countsAsAttempt(withStatus(503))).toBe(true)
+    expect(countsAsAttempt(withStatus(500))).toBe(true)
   })
 })

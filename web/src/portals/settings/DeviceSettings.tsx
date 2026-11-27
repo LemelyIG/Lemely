@@ -99,11 +99,10 @@ export function DeviceSettingsSection() {
     setRowNotice(null)
     revoke.mutate(deviceId, {
       onSuccess: (result) => {
-        // Signing out the device you are using invalidates this very token — the
-        // next request would 401. Clearing the session here turns that into an
-        // ordinary sign-out instead of a screen that mysteriously stops working.
+        // A row that turned out to be this device after all: the token is dead
+        // either way, so this is a sign-out. It still asks before removing papers.
         if (result.wasCurrent) {
-          logout()
+          void logout()
           return
         }
         // A 200 that removed nothing. Not an error, and not a success worth
@@ -224,7 +223,19 @@ export function DeviceSettingsSection() {
         cancelLabel="Stay signed in"
         pending={pendingId !== null}
         onConfirm={() => {
-          if (confirmingCurrent !== null) signOut(confirmingCurrent)
+          if (confirmingCurrent === null) return
+          const id = confirmingCurrent
+          setPendingId(id)
+          setRowNotice(null)
+          // The device is revoked only once a student with papers not sent yet has agreed to lose them.
+          void logout(async () => {
+            await revoke.mutateAsync(id)
+          })
+            .catch((error: unknown) => setRowNotice({ id, message: settingsSaveFailureMessage(error) }))
+            .finally(() => {
+              setPendingId(null)
+              setConfirmingCurrent(null)
+            })
         }}
         onCancel={() => setConfirmingCurrent(null)}
       />
