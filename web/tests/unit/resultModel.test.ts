@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 import {
@@ -152,8 +153,14 @@ describe("gradeColour", () => {
     }
   })
 
-  it("keeps white text on the fallback at 4.5:1 or better", () => {
-    expect(whiteContrastOver(UNKNOWN_GRADE_COLOUR)).toBeGreaterThanOrEqual(4.5)
+  it("keeps white text on the fallback at 4.5:1 or better, in light and dark alike", () => {
+    expect(UNKNOWN_GRADE_COLOUR).toBe("var(--grade-unknown)")
+    const css = readFileSync(new URL("../../src/index.css", import.meta.url), "utf8")
+    const light = /--grade-unknown:\s*(oklch\([^)]*\));/.exec(css)
+    expect(light, "--grade-unknown is declared in index.css").not.toBeNull()
+    expect(whiteContrastOver(light![1])).toBeGreaterThanOrEqual(4.5)
+    // the grade scale does not flip in dark mode, so no dark (or other) block may redefine the token
+    expect(css.match(/--grade-unknown:/g)).toHaveLength(1)
     // the contrast helper itself: the old fallback (the pale outline) must read as failing
     expect(whiteContrastOver("oklch(0.87 0.012 240)")).toBeLessThan(2)
   })

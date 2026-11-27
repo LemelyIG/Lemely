@@ -61,10 +61,10 @@ export function gradeTier(grade: string | null): GradeTier {
 
 /**
  * What the grade chip sits on when the grade is missing or not on the scale. White text goes over it,
- * so it has to be dark (about 9:1); the pale outline the shared helper falls back to is 1.5:1. A literal
- * and not a theme token on purpose: the grade scale does not flip in dark mode, so neither may this.
+ * so it has to be dark (about 9:1); the pale outline the shared helper falls back to is 1.5:1. The token
+ * lives beside the grade scale in index.css and, like the scale, does not flip in dark mode.
  */
-export const UNKNOWN_GRADE_COLOUR = "oklch(0.40 0.010 235)"
+export const UNKNOWN_GRADE_COLOUR = "var(--grade-unknown)"
 
 /**
  * The grade scale's own colour, via the shared helper (it trims and upper-cases, so " a* " finds A*).
