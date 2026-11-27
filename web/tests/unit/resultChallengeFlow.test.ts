@@ -3,9 +3,12 @@ import { ApiError } from "@/lib/api"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
 import {
   INITIAL_FLOW,
+  NOT_SEEN_YET,
   UNCONFIRMED_SEND,
   challengeFailure,
   challengeLanded,
+  checkChallenge,
+  releaseSettled,
   flowHandlers,
   flowReducer,
   focusTarget,
@@ -300,6 +303,7 @@ function deps(over: Partial<SubmitDeps> = {}) {
     attemptId: "a1",
     reviewerName: "Ms. Hanna",
     guard: { current: false },
+    held: { current: new Set<string>() },
     ...spies,
     ...over,
   }
@@ -374,13 +378,13 @@ describe("submitChallenge: the mutation", () => {
     expect(spies.reconcile).not.toHaveBeenCalled()
   })
 
-  it("a network failure is surfaced inline, never swallowed, and the student can send again", async () => {
-    const send = vi.fn().mockRejectedValueOnce(new ApiError(0, "Failed to fetch")).mockResolvedValueOnce({})
+  it("a definite client error is surfaced inline, never swallowed, and the student can send again", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new ApiError(400, "bad request")).mockResolvedValueOnce({})
     const { d, spies } = deps({ send })
     await submitChallenge(d, "qr-8", "reason", false)
     const last = spies.dispatch.mock.calls.at(-1)?.[0]
     expect(last.type).toBe("failed")
-    expect(last.message).toMatch(/connection/i)
+    expect(spies.reconcile).not.toHaveBeenCalled()
     expect(spies.toast).not.toHaveBeenCalled()
     expect(d.guard.current).toBe(false)
     await submitChallenge(d, "qr-8", "reason", false)
@@ -441,13 +445,15 @@ describe("submitChallenge: a send whose outcome is not known", () => {
     expect(types(spies)).toEqual(["sending", "checking", "sent"])
   })
 
-  it("if the challenge did not land, the sheet stays open with the message, nothing is announced as sent, and the draft is kept", async () => {
+  it("if the challenge is not there yet, it stays unresolved: the draft is kept, nothing is announced as sent, and a send is not offered again", async () => {
     const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(503, "bad gateway")) })
     await submitChallenge(d, "qr-8", "reason", false)
     const last = spies.dispatch.mock.calls.at(-1)?.[0]
-    expect(types(spies)).toEqual(["sending", "checking", "failed"])
-    expect(last.message).toBe(challengeFailure(new ApiError(503, "bad gateway")).message)
-    for (const closing of ["sent", "refused", "cancel"]) expect(types(spies)).not.toContain(closing)
+    expect(types(spies)).toEqual(["sending", "checking", "unconfirmed"])
+    expect(last).toEqual({ type: "unconfirmed", rowId: "qr-8", reason: "reason", ticked: false, message: NOT_SEEN_YET })
+    expect(NOT_SEEN_YET).not.toMatch(/try again/i)
+    expect(NOT_SEEN_YET).not.toMatch(/was sent|has been sent|did not go/i)
+    for (const closing of ["sent", "refused", "cancel", "failed"]) expect(types(spies)).not.toContain(closing)
     expect(spies.toast).not.toHaveBeenCalled()
     expect(d.guard.current).toBe(false)
   })
@@ -456,8 +462,10 @@ describe("submitChallenge: a send whose outcome is not known", () => {
     const reconcile = vi.fn().mockRejectedValue(new ApiError(0, "Failed to fetch"))
     const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(504, "timeout")), reconcile })
     await submitChallenge(d, "qr-8", "reason", false)
-    expect(types(spies)).toEqual(["sending", "checking", "failed"])
-    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "failed", message: UNCONFIRMED_SEND })
+    expect(types(spies)).toEqual(["sending", "checking", "unconfirmed"])
+    expect(spies.dispatch).toHaveBeenLastCalledWith({
+      type: "unconfirmed", rowId: "qr-8", reason: "reason", ticked: false, message: UNCONFIRMED_SEND,
+    })
     expect(UNCONFIRMED_SEND).not.toMatch(/try again/i)
     expect(UNCONFIRMED_SEND).not.toMatch(/was sent|has been sent|did not go/i)
     expect(spies.toast).not.toHaveBeenCalled()
@@ -479,13 +487,70 @@ describe("submitChallenge: a send whose outcome is not known", () => {
   })
 })
 
+describe("submitChallenge: the per-answer hold, checked inside the send itself", () => {
+  it("an answer left unresolved is never posted again, even with the one-at-a-time guard open", async () => {
+    const send = vi.fn().mockRejectedValue(new ApiError(504, "timeout"))
+    const { d, spies } = deps({ send })
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(d.guard.current).toBe(false)
+    expect(d.held.current.has("qr-8")).toBe(true)
+    spies.dispatch.mockClear()
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(spies.dispatch).not.toHaveBeenCalled()
+  })
+
+  it("another answer is not held by it", async () => {
+    const send = vi.fn().mockRejectedValueOnce(new ApiError(504, "timeout")).mockResolvedValueOnce({})
+    const { d } = deps({ send })
+    await submitChallenge(d, "qr-8", "reason", false)
+    await submitChallenge(d, "qr-9", "reason", false)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect([...d.held.current]).toEqual(["qr-8"])
+  })
+
+  it("is let go when the answer resolves: sent, refused, a definite no, or a check that finds it", async () => {
+    const refusal = new ApiError(409, "conflict")
+    refusal.detail = { code: "limit", message: "No challenges left." }
+    for (const outcome of [undefined, refusal, new ApiError(400, "bad")]) {
+      const { d } = deps({ send: outcome ? vi.fn().mockRejectedValue(outcome) : vi.fn().mockResolvedValue({}) })
+      await submitChallenge(d, "qr-8", "reason", false)
+      expect(d.held.current.size, String(outcome)).toBe(0)
+    }
+    const reconcile = vi.fn().mockResolvedValueOnce(serverSays(null)).mockResolvedValueOnce(serverSays({ state: "open" } as ResultQuestion["challenge"]))
+    const { d } = deps({ send: vi.fn().mockRejectedValue(new ApiError(503, "x")), reconcile })
+    await submitChallenge(d, "qr-8", "reason", false)
+    expect(d.held.current.has("qr-8")).toBe(true)
+    await checkChallenge(d, { rowId: "qr-8", reason: "reason", ticked: false, message: NOT_SEEN_YET })
+    expect(d.held.current.has("qr-8")).toBe(false)
+  })
+
+  it("a check that still finds nothing, or cannot ask, keeps it held", async () => {
+    const reconcile = vi.fn().mockResolvedValueOnce(serverSays(null)).mockRejectedValueOnce(new ApiError(0, "x"))
+    const { d } = deps({ send: vi.fn().mockRejectedValue(new ApiError(503, "x")), reconcile })
+    await submitChallenge(d, "qr-8", "reason", false)
+    await checkChallenge(d, { rowId: "qr-8", reason: "reason", ticked: false, message: NOT_SEEN_YET })
+    expect(d.held.current.has("qr-8")).toBe(true)
+  })
+
+  it("releaseSettled lets go of an answer the live rows no longer offer to challenge, and only that", () => {
+    const held = new Set([lowRow.id, "qr-gone"])
+    releaseSettled(held, [lowRow, confidentRow])
+    expect([...held]).toEqual([lowRow.id])
+  })
+})
+
 describe("flowHandlers: what each control does", () => {
   const setup = (rows: WinRow[] = [lowRow, confidentRow]) => {
     const dispatch = vi.fn()
     const navigate = vi.fn()
     const send = vi.fn()
+    const check = vi.fn()
     const trigger: { current: HTMLButtonElement | null } = { current: null }
-    return { dispatch, navigate, send, trigger, handlers: flowHandlers({ rows, dispatch, trigger, navigate, send }) }
+    return {
+      dispatch, navigate, send, check, trigger,
+      handlers: flowHandlers({ rows, dispatch, trigger, navigate, send, check, unresolved: {} }),
+    }
   }
   const button = { tagName: "BUTTON" } as unknown as HTMLButtonElement
 
@@ -538,5 +603,182 @@ describe("flowHandlers: what each control does", () => {
     handlers.onSend("qr-8", "because", true)
     expect(send).toHaveBeenCalledWith("qr-8", "because", true)
     expect(dispatch).not.toHaveBeenCalled()
+  })
+})
+
+describe("an unresolved send: the challenge may still land, so only a status check is safe", () => {
+  const unresolved = { rowId: "qr-8", reason: "I showed the working", ticked: true, message: NOT_SEEN_YET }
+  const held = run(
+    INITIAL_FLOW,
+    { type: "challenge", row: lowRow },
+    { type: "sending" },
+    { type: "checking" },
+    { type: "unconfirmed", ...unresolved },
+  )
+
+  it("keeps the sheet, the message and the draft, and stops checking", () => {
+    expect(held.sheetId).toBe(lowRow.id)
+    expect(held.error).toBe(NOT_SEEN_YET)
+    expect(held.checking).toBe(false)
+    expect(held.unresolved).toEqual({ "qr-8": unresolved })
+    expect(INITIAL_FLOW.unresolved).toEqual({})
+  })
+
+  it("dismissing the sheet does not forget it", () => {
+    const closed = run(held, { type: "cancel" })
+    expect(closed.sheetId).toBeNull()
+    expect(closed.unresolved).toEqual({ "qr-8": unresolved })
+  })
+
+  it("pressing Challenge on that answer again opens the sheet straight away, with the message, even for a confirm row", () => {
+    const confirmRow = { ...lowRow, action: { ...lowRow.action, confirm: true } } as WinRow
+    const reopened = run(held, { type: "cancel" }, { type: "challenge", row: confirmRow })
+    expect(reopened.confirmId).toBeNull()
+    expect(reopened.sheetId).toBe(lowRow.id)
+    expect(reopened.error).toBe(NOT_SEEN_YET)
+  })
+
+  it("another answer is unaffected: it opens fresh, with no message", () => {
+    const other = run(held, { type: "cancel" }, { type: "challenge", row: confidentRow })
+    expect(other.confirmId).toBe(confidentRow.id)
+    expect(other.error).toBeNull()
+  })
+
+  it("is settled by the challenge landing or being refused, and by the row going away", () => {
+    expect(run(held, { type: "sent", rowId: "qr-8" }).unresolved).toEqual({})
+    expect(run(held, { type: "refused", rowId: "qr-8" }).unresolved).toEqual({})
+    expect(run(held, { type: "prune", rowIds: ["x"], challengeIds: [] }).unresolved).toEqual({})
+    expect(run(held, { type: "prune", rowIds: ["qr-8"], challengeIds: ["qr-8"] }).unresolved).toEqual({ "qr-8": unresolved })
+  })
+
+  it("onSend does nothing for an unresolved answer, and onCheck asks the paper instead", () => {
+    const dispatch = vi.fn()
+    const send = vi.fn()
+    const check = vi.fn()
+    const handlers = flowHandlers({
+      rows: [lowRow], dispatch, navigate: vi.fn(), send, check,
+      trigger: { current: null }, unresolved: { "qr-8": unresolved },
+    })
+    handlers.onSend("qr-8", "I showed the working", true)
+    expect(send).not.toHaveBeenCalled()
+    handlers.onCheck("qr-8")
+    expect(check).toHaveBeenCalledWith(unresolved)
+    handlers.onSend("qr-other", "reason", false)
+    expect(send).toHaveBeenCalledWith("qr-other", "reason", false)
+  })
+
+  it("onCheck for an answer that is not unresolved does nothing", () => {
+    const check = vi.fn()
+    const handlers = flowHandlers({
+      rows: [lowRow], dispatch: vi.fn(), navigate: vi.fn(), send: vi.fn(), check,
+      trigger: { current: null }, unresolved: {},
+    })
+    handlers.onCheck("qr-8")
+    expect(check).not.toHaveBeenCalled()
+  })
+})
+
+describe("checkChallenge: a status check that can never send", () => {
+  const u = { rowId: "qr-8", reason: "I showed the working", ticked: true, message: NOT_SEEN_YET }
+  const types = (spies: { dispatch: ReturnType<typeof vi.fn> }) => spies.dispatch.mock.calls.map((c) => c[0].type)
+
+  it("a challenge that has landed since is announced as sent, once", async () => {
+    const reconcile = vi.fn().mockResolvedValue(serverSays({ state: "open" } as ResultQuestion["challenge"]))
+    const { d, spies } = deps({ reconcile })
+    await checkChallenge(d, u)
+    expect(types(spies)).toEqual(["checking", "sent"])
+    expect(spies.toast).toHaveBeenCalledTimes(1)
+    expect(spies.send).not.toHaveBeenCalled()
+    expect(d.guard.current).toBe(false)
+  })
+
+  it("still not there: stays unresolved with the same draft", async () => {
+    const { d, spies } = deps()
+    await checkChallenge(d, u)
+    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "unconfirmed", ...u, message: NOT_SEEN_YET })
+    expect(spies.send).not.toHaveBeenCalled()
+    expect(spies.toast).not.toHaveBeenCalled()
+  })
+
+  it("cannot ask: says it cannot tell, and stays unresolved", async () => {
+    const { d, spies } = deps({ reconcile: vi.fn().mockRejectedValue(new ApiError(0, "Failed to fetch")) })
+    await checkChallenge(d, u)
+    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "unconfirmed", ...u, message: UNCONFIRMED_SEND })
+    expect(spies.send).not.toHaveBeenCalled()
+  })
+
+  it("is one at a time: a press while a check or send is in flight does nothing", async () => {
+    const { d, spies } = deps()
+    d.guard.current = true
+    await checkChallenge(d, u)
+    expect(spies.reconcile).not.toHaveBeenCalled()
+    expect(spies.dispatch).not.toHaveBeenCalled()
+  })
+})
+
+describe("regression: dismiss and reopen the same answer while its send is unresolved", () => {
+  /* The real reducer, handlers, submit and check wired together the way WinRows wires them. */
+  function session(reconcileResults: Array<ResultQuestion["challenge"] | Error>) {
+    let state = INITIAL_FLOW
+    const rows = [lowRow]
+    const guard = { current: false }
+    const send = vi.fn().mockRejectedValue(new ApiError(504, "gateway timeout"))
+    const toast = vi.fn()
+    const queue = [...reconcileResults]
+    const reconcile = vi.fn(async () => {
+      const next = queue.shift()
+      if (next instanceof Error) throw next
+      return serverSays(next ?? null)
+    })
+    const dispatch = (event: FlowEvent) => { state = flowReducer(state, event) }
+    const held = { current: new Set<string>() }
+    const d: SubmitDeps = { attemptId: "a1", reviewerName: "Ms. Hanna", send, dispatch, invalidate: vi.fn(), reconcile, toast, guard, held }
+    const handlers = () =>
+      flowHandlers({
+        rows, dispatch, navigate: vi.fn(), trigger: { current: null }, unresolved: state.unresolved,
+        send: (rowId, reason, ticked) => void submitChallenge(d, rowId, reason, ticked),
+        check: (u) => void checkChallenge(d, u),
+      })
+    return { get state() { return state }, handlers, send, reconcile, toast, d }
+  }
+  const button = { tagName: "BUTTON" } as unknown as HTMLButtonElement
+
+  it("keeps the draft, offers only a status check, and never posts twice; a late commit is found by the check", async () => {
+    const s = session([null, { state: "open" } as ResultQuestion["challenge"]])
+    s.handlers().onChallenge(lowRow.id, button)
+    s.handlers().onSend(lowRow.id, "I showed the working", true)
+    await vi.waitFor(() => expect(s.state.unresolved[lowRow.id]).toBeDefined())
+    expect(s.state.unresolved[lowRow.id]).toMatchObject({ reason: "I showed the working", ticked: true })
+
+    s.handlers().onCancel()
+    expect(s.state.sheetId).toBeNull()
+    s.handlers().onChallenge(lowRow.id, button)
+    expect(s.state.sheetId).toBe(lowRow.id)
+    expect(s.state.error).toBe(NOT_SEEN_YET)
+    expect(s.state.unresolved[lowRow.id]).toMatchObject({ reason: "I showed the working", ticked: true })
+
+    s.handlers().onSend(lowRow.id, "I showed the working", true)
+    expect(s.send).toHaveBeenCalledTimes(1)
+
+    s.handlers().onCheck(lowRow.id)
+    await vi.waitFor(() => expect(s.state.unresolved[lowRow.id]).toBeUndefined())
+    expect(s.state.sheetId).toBeNull()
+    expect(s.send).toHaveBeenCalledTimes(1)
+    expect(s.toast).toHaveBeenCalledTimes(1)
+    expect(s.toast).toHaveBeenCalledWith("Challenge sent. Ms. Hanna will take a look.")
+  })
+
+  it("a status check that fails leaves it unresolved and still never posts", async () => {
+    const s = session([new ApiError(0, "Failed to fetch"), new ApiError(0, "Failed to fetch")])
+    s.handlers().onChallenge(lowRow.id, button)
+    s.handlers().onSend(lowRow.id, "reason", false)
+    await vi.waitFor(() => expect(s.state.unresolved[lowRow.id]?.message).toBe(UNCONFIRMED_SEND))
+    s.handlers().onCancel()
+    s.handlers().onChallenge(lowRow.id, button)
+    s.handlers().onCheck(lowRow.id)
+    await vi.waitFor(() => expect(s.reconcile).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(s.state.checking).toBe(false))
+    expect(s.state.unresolved[lowRow.id]).toBeDefined()
+    expect(s.send).toHaveBeenCalledTimes(1)
   })
 })

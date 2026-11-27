@@ -325,6 +325,7 @@ describe("ChallengeSheetView", () => {
     needsTick: false,
     pending: false,
     error: null as string | null,
+    unresolved: false,
     reason: "",
     ticked: false,
     countId: "c1",
@@ -332,6 +333,7 @@ describe("ChallengeSheetView", () => {
     onTick: vi.fn(),
     onCancel: vi.fn(),
     onSend: vi.fn(),
+    onCheck: vi.fn(),
     onReturnFocus: vi.fn(),
   })
   const view = (over: Partial<ReturnType<typeof base>> = {}) => {
@@ -408,6 +410,59 @@ describe("ChallengeSheetView", () => {
     expect(control(tree, "Cancel").props.disabled).toBe(true)
     ;(sheet(tree).props.onOpenChange as (next: boolean) => void)(false)
     expect(props.onCancel).not.toHaveBeenCalled()
+  })
+
+  describe("while the send's outcome is unresolved", () => {
+    const note = "Nothing has shown up yet, but it may still be on its way. Your reason is kept here. Check again in a moment."
+    const draft = { reason: "I showed the unit and the working", unresolved: true, error: note, minChars: 20 }
+
+    it("offers Check status and no Send; pressing it checks and never sends", () => {
+      const { tree, props } = view(draft)
+      expect(has(tree, "Send challenge")).toBe(false)
+      press(tree, "Check status")
+      expect(props.onCheck).toHaveBeenCalledTimes(1)
+      expect(props.onSend).not.toHaveBeenCalled()
+    })
+
+    it("keeps the draft on screen but read-only, tick included", () => {
+      const { tree } = view({ ...draft, needsTick: true, ticked: true })
+      const area = elements(tree).find((e) => e.props["aria-label"] === "Justification")!
+      expect(area.props.value).toBe(draft.reason)
+      expect(area.props.readOnly).toBe(true)
+      expect(area.props.autoFocus).toBe(false)
+      const box = elements(tree).find((e) => e.type === "input" && e.props.type === "checkbox")!
+      expect(box.props.disabled).toBe(true)
+      expect(box.props.checked).toBe(true)
+    })
+
+    it("Cancel becomes Close, and Escape or the scrim still dismiss it so it can be reopened", () => {
+      const { tree, props } = view(draft)
+      expect(has(tree, "Cancel")).toBe(false)
+      press(tree, "Close")
+      expect(props.onCancel).toHaveBeenCalledTimes(1)
+      ;(sheet(tree).props.onOpenChange as (next: boolean) => void)(false)
+      expect(props.onCancel).toHaveBeenCalledTimes(2)
+    })
+
+    it("the message is a polite status in the amber container, not a red alert, and the char counter goes", () => {
+      const { tree } = view(draft)
+      expect(elements(tree).filter((e) => e.props.role === "alert")).toHaveLength(0)
+      const status = elements(tree).filter((e) => e.props.role === "status")
+      expect(status).toHaveLength(1)
+      expect(textOf(status[0])).toBe(note)
+      expect(String(status[0].props.className)).toContain("bg-tertiary-container")
+      expect(String(status[0].props.className)).not.toContain("text-error")
+      expect(elements(tree).some((e) => e.props.id === "c1")).toBe(false)
+    })
+
+    it("while checking: says Checking, is busy, cannot be closed or dismissed", () => {
+      const { tree, props } = view({ ...draft, pending: true })
+      const check = control(tree, "Checking…")
+      expect(check.props.loading).toBe(true)
+      expect(control(tree, "Close").props.disabled).toBe(true)
+      ;(sheet(tree).props.onOpenChange as (next: boolean) => void)(false)
+      expect(props.onCancel).not.toHaveBeenCalled()
+    })
   })
 
   it("a failure is one alert inside the sheet, with the message; no error, no alert", () => {
@@ -546,6 +601,7 @@ describe("WinRowsView", () => {
     onSure: vi.fn(),
     onCancel: vi.fn(),
     onSend: vi.fn(),
+    onCheck: vi.fn(),
     onSelfReviewClose: vi.fn(),
     onReturnFocus: vi.fn(),
     ...over,
@@ -636,6 +692,22 @@ describe("WinRowsView", () => {
       pending: true,
       error: "Try again",
     })
+  })
+
+  it("an unresolved answer reopens its sheet with the kept draft, the status check, and routes the check with the row id", () => {
+    const held = { rowId: idOf("8"), reason: "I showed the unit", ticked: true, message: "kept" }
+    const p = props({ flow: { ...INITIAL_FLOW, sheetId: idOf("8"), error: "kept", unresolved: { [idOf("8")]: held } } })
+    const sheet = ofType(WinRowsView(p), ChallengeSheet)[0]
+    expect(sheet.props).toMatchObject({ unresolved: true, draft: { reason: "I showed the unit", ticked: true } })
+    ;(sheet.props.onCheck as () => void)()
+    expect(p.onCheck).toHaveBeenCalledWith(idOf("8"))
+    expect(p.onSend).not.toHaveBeenCalled()
+  })
+
+  it("a fresh sheet has no draft and is not unresolved; another answer's unresolved send does not leak into it", () => {
+    const other = { rowId: idOf("7"), reason: "x", ticked: false, message: "kept" }
+    const p = props({ flow: { ...INITIAL_FLOW, sheetId: idOf("8"), unresolved: { [idOf("7")]: other } } })
+    expect(ofType(WinRowsView(p), ChallengeSheet)[0].props).toMatchObject({ unresolved: false, draft: null })
   })
 
   it("the sheet routes send with the row id, cancel and the focus return to the owner", () => {

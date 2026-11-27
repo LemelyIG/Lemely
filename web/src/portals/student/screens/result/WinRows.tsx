@@ -13,10 +13,12 @@ import { SelfReviewSheet } from "./SelfReviewSheet"
 import { WinRow } from "./WinRow"
 import {
   INITIAL_FLOW,
+  checkChallenge,
   flowHandlers,
   flowReducer,
   focusTarget,
   pruneEvent,
+  releaseSettled,
   sheetPending,
   submitChallenge,
   type FlowHandlers,
@@ -40,13 +42,14 @@ export interface WinRowsViewProps extends FlowHandlers {
    by id, so a row the server has since changed or removed cannot leave a stale dialog behind. */
 export function WinRowsView({
   result, rows, shown, hasMore, flow, pending,
-  onExpand, onToggle, onChallenge, onPractise, onSelfReview, onKeep, onSure, onCancel, onSend, onSelfReviewClose, onReturnFocus,
+  onExpand, onToggle, onChallenge, onPractise, onSelfReview, onKeep, onSure, onCancel, onSend, onCheck, onSelfReviewClose, onReturnFocus,
 }: WinRowsViewProps) {
   const byId = (id: string | null) => (id === null ? null : (rows.find((row) => row.id === id) ?? null))
   const confirmRow = byId(flow.confirmId)
   const sheetRow = byId(flow.sheetId)
   const sheetAction = sheetRow && sheetRow.action.kind === "challenge" ? sheetRow.action : null
   const selfReviewRow = byId(flow.selfReviewId)
+  const held = sheetRow ? (flow.unresolved[sheetRow.id] ?? null) : null
   return (
     <section aria-labelledby="s1-win">
       <h2 id="s1-win" tabIndex={-1} className="s1-sec text-on-surface">
@@ -90,8 +93,11 @@ export function WinRowsView({
           needsTick={sheetAction.needsTick}
           pending={pending}
           error={flow.error}
+          unresolved={held !== null}
+          draft={held ? { reason: held.reason, ticked: held.ticked } : null}
           onCancel={onCancel}
           onSend={(reason, ticked) => onSend(sheetRow.id, reason, ticked)}
+          onCheck={() => onCheck(sheetRow.id)}
           onReturnFocus={onReturnFocus}
         />
       ) : null}
@@ -130,12 +136,14 @@ export function WinRows({
   const [flow, dispatch] = useReducer(flowReducer, INITIAL_FLOW)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const guard = useRef(false)
+  const held = useRef<Set<string>>(new Set())
   // The close-autofocus handler is captured by a sheet that is gone by the time it runs: read the latest.
   const focusDest = useRef(flow.focus)
   focusDest.current = flow.focus
   const { shown, hasMore } = visibleRows(rows, expanded)
 
   useEffect(() => {
+    releaseSettled(held.current, rows)
     dispatch(pruneEvent(rows))
   }, [rows])
 
@@ -148,6 +156,7 @@ export function WinRows({
     reconcile: () => fetchFreshResult(queryClient, result.attemptId),
     toast: (title) => void toast({ title }),
     guard,
+    held,
   }
 
   function returnFocus() {
@@ -165,6 +174,8 @@ export function WinRows({
     trigger,
     navigate,
     send: (rowId, reason, ticked) => void submitChallenge(deps, rowId, reason, ticked),
+    check: (held) => void checkChallenge(deps, held),
+    unresolved: flow.unresolved,
   })
 
   return (
