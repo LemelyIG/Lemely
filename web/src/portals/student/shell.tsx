@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V3 */
 import { Link, matchPath, useLocation } from "react-router-dom"
 import { Camera, CalendarDots, House, Notepad, UserCircle, type Icon } from "@phosphor-icons/react"
+import { QueuedUploadsBanner } from "@/components/scan/QueuedUploadsBanner"
 import type { AccountLink } from "@/components/shell/AccountPanel"
 import { ShellIcon, type ShellIconName } from "@/components/shell/icons"
 import type { NotificationsPanelProps } from "@/components/shell/NotificationsPanel"
@@ -155,6 +156,8 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
     qualificationLevelLabel(reference?.qualificationLevels, studentProfile.data?.profile.qualificationLevel),
     subjects.length,
   )
+  // The scan screen shows its own saved uploads; the queued strip is for every other page.
+  const onScanScreen = matchPath({ path: "/student/correct", end: false }, pagePath) !== null
   const scan = (className?: string) => (
     <Link to="/student/correct" viewTransition className={cn(SHELL_BUTTON_OUTLINE, className)} {...prefetchCorrectPaper}>
       <ShellIcon name="cam" />
@@ -168,6 +171,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
       drawerTitle="Lemely"
       pending={pending}
       overlay={overlay}
+      banner={onScanScreen ? null : <QueuedUploadsBanner />}
       sidebar={{
         navLabel: "Main",
         homeTo: "/student",

@@ -1,0 +1,10 @@
+/** Shared class recipes for the scan flow (plan Token map; mock `.btn`, `.ib`, `.d30`). */
+export const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-button px-[18px] py-[11px] text-sm font-bold transition-[transform,background-color] duration-150 ease-out motion-safe:active:scale-[.97] disabled:pointer-events-none disabled:opacity-50"
+export const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-hover`
+export const btnTonal = `${btn} bg-primary-container text-primary`
+export const btnOutline = `${btn} bg-surface-container-lowest text-on-surface ring-[1.5px] ring-inset ring-outline`
+export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-primary text-[15px]`
+export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-[15px] font-bold text-inverse-primary"
+export const iconDark = "grid size-11 place-items-center rounded-button bg-inverse-surface/60 text-white"
+export const iconLight = "grid size-11 place-items-center rounded-button bg-primary-container text-primary"
+export const display30 = "font-display text-[30px] font-extrabold leading-[1.12] tracking-[-.03em] text-balance"
