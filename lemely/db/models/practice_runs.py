@@ -82,5 +82,17 @@ class PracticeQuestionState(TimestampMixin, Base):
     )
     checked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
+    def is_stale(self, now: datetime) -> bool:
+        """Whether a running check's lease has expired."""
+        return self.check_status == PracticeCheckStatus.checking and (
+            self.check_started_at is None or now - self.check_started_at > CHECK_STALE_AFTER
+        )
+
+    def retire_check(self) -> None:
+        """Release an expired lease so its worker cannot write back."""
+        self.check_status = PracticeCheckStatus.failed
+        self.check_error = "check_failed"
+        self.check_started_at = None
+
 
 __all__ = ["CHECK_STALE_AFTER", "PracticeCheckStatus", "PracticeQuestionState"]

@@ -14,7 +14,6 @@ trip never sits inside the request. An MCQ check is deterministic and runs inlin
 from __future__ import annotations
 
 import threading
-import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, NoReturn
@@ -24,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.practice_run_repo import (
+    CheckJob,
     PracticeCheckRow,
     PracticeRunError,
     PracticeRunLimitError,
@@ -69,15 +69,17 @@ router = APIRouter(
     prefix="/api/student/practice", dependencies=[Depends(require_role(Role.student))]
 )
 
-CheckLauncher = Callable[[PracticeRunService, uuid.UUID], None]
+CheckLauncher = Callable[[PracticeRunService, CheckJob], None]
 
 
-def _launch_in_thread(service: PracticeRunService, state_id: uuid.UUID) -> None:
+def _launch_in_thread(service: PracticeRunService, job: CheckJob) -> None:
+    state_id = job.state_id
+
     def run() -> None:
         # Scope bus events to this check so they reach no other stream (DS10).
         token = current_run_id.set(f"practice_check:{state_id}")
         try:
-            service.perform_check(state_id)
+            service.perform_check(job)
         except Exception:
             log.exception("practice_check_unexpected_error", state_id=str(state_id))
         finally:
@@ -213,7 +215,7 @@ def practice_run(
 ) -> PracticeRunDTO:
     """The run payload. Opening it lazily creates the submission, like the quiz take route."""
     try:
-        service.run(auth.user_id, assignment_id)  # ownership and kind first, never data
+        service.require_owned(auth.user_id, assignment_id)
         taking.get_take(auth.user_id, assignment_id)
         row = service.run(auth.user_id, assignment_id)
     except (PracticeRunError, QuizTakingError) as exc:
@@ -256,9 +258,9 @@ def check_question(
             job = service.begin_check(auth.user_id, assignment_id, question_ref)
             if job.start:
                 if job.is_mcq:
-                    service.perform_check(job.state_id)
+                    service.perform_check(job)
                 else:
-                    launcher(service, job.state_id)
+                    launcher(service, job)
         row = service.get_check(auth.user_id, assignment_id, question_ref)
     except (PracticeRunError, QuizTakingError) as exc:
         _raise_for(exc)

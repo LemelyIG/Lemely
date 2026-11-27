@@ -164,6 +164,7 @@ class CheckJob:
     state_id: uuid.UUID
     start: bool
     is_mcq: bool
+    started_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +224,11 @@ class PracticeRunService:
         self._now = now
 
     # -- Reads -------------------------------------------------------------
+
+    def require_owned(self, student_id: uuid.UUID | str, assignment_id: uuid.UUID | str) -> None:
+        """Validate ownership and kind before opening a quiz-taking submission."""
+        with self._sessionmaker() as session:
+            _load_owned(session, _as_uuid(student_id), _as_uuid(assignment_id))
 
     def run(self, student_id: uuid.UUID | str, assignment_id: uuid.UUID | str) -> PracticeRunRow:
         """The whole run payload. Never carries an answer key for an unchecked question."""
@@ -421,8 +427,8 @@ class PracticeRunService:
                 .with_for_update()
             ).first()
             is_mcq = qq.question_type == "mcq"
-            if state is not None and state.check_status in _LOCKED and not _is_stale(state, now):
-                return CheckJob(state_id=state.id, start=False, is_mcq=is_mcq)
+            if state is not None and state.check_status in _LOCKED and not state.is_stale(now):
+                return CheckJob(state_id=state.id, start=False, is_mcq=is_mcq, started_at=now)
             if not is_mcq and state is not None and state.check_attempts >= CHECK_ATTEMPT_LIMIT:
                 raise PracticeRunLimitError("check_limit_reached")
             if state is None:
@@ -444,18 +450,21 @@ class PracticeRunService:
                 session.flush()
             except IntegrityError as exc:
                 raise PracticeRunValidationError("retry") from exc
-            return CheckJob(state_id=state.id, start=True, is_mcq=is_mcq)
+            return CheckJob(state_id=state.id, start=True, is_mcq=is_mcq, started_at=now)
 
-    def perform_check(self, state_id: uuid.UUID) -> None:
+    def perform_check(self, job: CheckJob) -> None:
         """Mark one locked answer and store the outcome. Never raises for a marker failure.
 
         Short read session, then the model call outside any session, then a
         short write. A row that is no longer ``checking`` when the result
         lands is left alone.
         """
+        if not job.start:
+            return
+        state_id, started_at = job.state_id, job.started_at
         with self._sessionmaker() as session:
             state = session.get(PracticeQuestionState, state_id)
-            if state is None or state.check_status != PracticeCheckStatus.checking:
+            if state is None or not _owns_check(state, started_at) or state.is_stale(self._now()):
                 return
             qq = session.get(QuizQuestion, state.quiz_question_id)
             submission = session.get(QuizSubmission, state.submission_id)
@@ -481,10 +490,10 @@ class PracticeRunService:
                 ],
             )
             cost_key = f"practice_check:{submission.id}:{qq.question_ref}"
-            # Attempt token: a restart rewrites check_started_at, so a late
-            # result from a superseded worker no longer matches and is dropped.
-            started_at = state.check_started_at
 
+        costs: dict[str, float] = {}
+        corrected = None
+        error = None
         try:
             with self._cost_scope(cost_key) as costs:
                 correction = correct_paper(
@@ -495,30 +504,30 @@ class PracticeRunService:
                     expects_pages=False,
                 )
             corrected = correction.questions[0]
-            cost = float(sum(costs.values()))
         except Exception as exc:
-            log.warning("practice_check_failed", state_id=str(state_id), error=str(exc))
-            with self._sessionmaker() as session, session.begin():
-                row = session.get(PracticeQuestionState, state_id, with_for_update=True)
-                if row is not None and _owns_check(row, started_at):
-                    row.check_status = PracticeCheckStatus.failed
-                    row.check_error = str(exc)
-            return
+            error = str(exc)
+            log.warning("practice_check_failed", state_id=str(state_id), error=error)
 
+        cost = float(sum(costs.values()))
         log.info(
             "practice_check_cost",
             state_id=str(state_id),
             question_ref=question_ref,
             cost_usd=round(cost, 6),
+            failed=error is not None,
         )
         with self._sessionmaker() as session, session.begin():
             row = session.get(PracticeQuestionState, state_id, with_for_update=True)
             if row is None or not _owns_check(row, started_at):
                 return
+            row.cost_usd += cost
+            if corrected is None:
+                row.check_status = PracticeCheckStatus.failed
+                row.check_error = error
+                return
             row.check_status = PracticeCheckStatus.checked
             row.awarded_marks = corrected.awarded_marks
             row.corrected = corrected.model_dump(mode="json")
-            row.cost_usd = cost
             row.checked_at = self._now()
             row.check_error = None
 
@@ -664,16 +673,8 @@ def _owns_check(row: PracticeQuestionState, started_at: datetime | None) -> bool
     return row.check_status == PracticeCheckStatus.checking and row.check_started_at == started_at
 
 
-def _is_stale(state: PracticeQuestionState, now: datetime) -> bool:
-    return (
-        state.check_status == PracticeCheckStatus.checking
-        and state.check_started_at is not None
-        and now - state.check_started_at > CHECK_STALE_AFTER
-    )
-
-
 def _effective_status(state: PracticeQuestionState, now: datetime) -> PracticeCheckStatus | None:
-    if _is_stale(state, now):
+    if state.is_stale(now):
         return PracticeCheckStatus.failed
     return state.check_status
 

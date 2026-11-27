@@ -100,7 +100,7 @@ def test_marked_summary_reports_marks_back_mastery_next_topic_and_xp(
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
     service = PracticeRunService(pg_sessionmaker, gemini_client=None)
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     submitted = taking.submit(seeded.student_id, seeded.assignment_id)
     QuizMarkingService(
         pg_sessionmaker,

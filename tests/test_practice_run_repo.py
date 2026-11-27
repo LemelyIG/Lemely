@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -84,7 +85,7 @@ def test_an_mcq_check_is_marked_deterministically_and_counts_for_the_combo(
     )
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
     assert job.start and job.is_mcq
-    service.perform_check(job.state_id)
+    service.perform_check(job)
 
     check = service.get_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
     assert check is not None
@@ -123,7 +124,7 @@ def test_a_typed_check_stores_the_marker_result_and_its_points(
     pending = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
     assert pending is not None and pending.status == "checking" and pending.points == ()
 
-    service.perform_check(job.state_id)
+    service.perform_check(job)
 
     assert len(calls) == 1
     assert calls[0]["expects_pages"] is False
@@ -155,7 +156,7 @@ def test_a_marker_failure_marks_the_check_failed_and_it_can_be_restarted(
         seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.22"
     )
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     failed = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
     assert failed is not None and failed.status == "failed" and failed.failed
 
@@ -172,7 +173,7 @@ def test_a_second_begin_while_checked_does_not_restart(
         seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="B"
     )
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     repeat = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
     assert not repeat.start
 
@@ -212,7 +213,7 @@ def test_resume_moves_past_checked_questions(pg_sessionmaker: sessionmaker[Sessi
         seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A"
     )
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     run = service.run(seeded.student_id, seeded.assignment_id)
     mcq_index = next(i for i, q in enumerate(run.questions) if q.question_ref == seeded.mcq_ref)
     expected = 1 if mcq_index == 0 else 0
@@ -236,8 +237,9 @@ def test_a_stale_checking_row_reads_as_failed(pg_sessionmaker: sessionmaker[Sess
     assert check is not None and check.status == "failed"
 
 
+@pytest.mark.parametrize("marker_fails", [False, True])
 def test_a_late_result_from_a_superseded_check_is_discarded(
-    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, marker_fails: bool
 ) -> None:
     seeded = seed_practice_set(pg_sessionmaker)
     service = _service(pg_sessionmaker)
@@ -259,12 +261,14 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
         )
         again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
         assert again.start and again.state_id == job.state_id
+        if marker_fails:
+            raise RuntimeError("superseded error")
         return fake_correction(seeded.typed_ref, 3, 3)
 
     monkeypatch.setattr(
         practice_run_repo, "correct_paper", _restart_while_the_old_worker_is_marking
     )
-    service.perform_check(job.state_id)
+    service.perform_check(job)
 
     with pg_sessionmaker() as session:
         row = session.get(PracticeQuestionState, job.state_id)
@@ -272,6 +276,56 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
         assert row.check_status == PracticeCheckStatus.checking
         assert row.awarded_marks is None and row.corrected is None
         assert row.checked_answer_text == "new answer"
+
+
+def test_a_delayed_worker_does_not_mark_its_replacement(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    service = _service(pg_sessionmaker)
+    taking = _taking(pg_sessionmaker)
+    args = (seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    taking.save_answer(*args, answer_text="old")
+    job = service.begin_check(*args)
+    with pg_sessionmaker.begin() as session:
+        row = session.get(PracticeQuestionState, job.state_id)
+        assert row is not None and row.check_started_at is not None
+        row.check_started_at -= practice_run_repo.CHECK_STALE_AFTER * 2
+    taking.save_answer(*args, answer_text="new")
+    assert service.begin_check(*args).start
+    marked: list[str] = []
+
+    def mark(**kwargs: Any) -> Any:
+        marked.append(kwargs["extracted_answers"].answers[0].answer)
+        return fake_correction(seeded.typed_ref, 3, 3)
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", mark)
+    service.perform_check(job)
+    assert marked == []
+
+
+def test_a_billed_marker_failure_records_the_cost(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+
+    @contextmanager
+    def cost_scope(_key: str) -> Any:
+        yield {"marker": 0.02}
+
+    def fail(**_kwargs: Any) -> Any:
+        raise RuntimeError("provider response could not be parsed")
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", fail)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, cost_scope=cost_scope)
+    args = (seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    _taking(pg_sessionmaker).save_answer(*args, answer_text="9")
+    job = service.begin_check(*args)
+    service.perform_check(job)
+    with pg_sessionmaker() as session:
+        state = session.get(PracticeQuestionState, job.state_id)
+        assert state is not None and state.check_status == PracticeCheckStatus.failed
+        assert state.cost_usd == pytest.approx(0.02)
 
 
 def test_the_fourth_typed_check_makes_no_model_call_and_hits_the_limit(
@@ -293,7 +347,7 @@ def test_the_fourth_typed_check_makes_no_model_call_and_hits_the_limit(
     for _ in range(CHECK_ATTEMPT_LIMIT):
         job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
         assert job.start
-        service.perform_check(job.state_id)
+        service.perform_check(job)
     assert len(calls) == 3
 
     with pytest.raises(PracticeRunLimitError, match="check_limit_reached"):

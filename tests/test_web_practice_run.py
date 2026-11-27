@@ -51,7 +51,7 @@ def _wire(client: TestClient, sm: sessionmaker[Session], user_id: uuid.UUID) -> 
     overrides[get_practice_run_service] = lambda: service
     overrides[get_quiz_taking_service] = lambda: QuizTakingService(sm, ClassService(sm))
     overrides[get_xp_service] = lambda: XpService(sm)
-    overrides[get_check_launcher] = lambda: lambda svc, state_id: svc.perform_check(state_id)
+    overrides[get_check_launcher] = lambda: lambda svc, job: svc.perform_check(job)
     overrides[get_auth_context] = lambda: AuthContext(user_id=str(user_id), role=Role.student.value)
     return service
 

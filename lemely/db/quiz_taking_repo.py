@@ -53,13 +53,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizStatus, QuizSubmissionStatus
 from lemely.db.models.orgs import SchoolClass
 from lemely.db.models.practice_runs import (
-    CHECK_STALE_AFTER,
     PracticeCheckStatus,
     PracticeQuestionState,
 )
@@ -519,30 +518,25 @@ class QuizTakingService:
                 raise QuizTakingValidationError(
                     f"Submission is {submission.status.value}; answers can no longer be saved"
                 )
-            else:
-                # L3 practice run: once a question is being checked or has been
-                # checked, its answer is what was marked and must not change.
-                # A failed (or stale) check unlocks it. Teacher quizzes and placement never
-                # write practice states, so this never fires for them.
-                locked = session.scalars(
-                    select(PracticeQuestionState.id).where(
+            elif quiz.kind == QuizKind.practice:
+                check = session.scalars(
+                    select(PracticeQuestionState)
+                    .where(
                         PracticeQuestionState.submission_id == submission.id,
                         PracticeQuestionState.quiz_question_id == qq.id,
-                        or_(
-                            PracticeQuestionState.check_status == PracticeCheckStatus.checked,
-                            and_(
-                                PracticeQuestionState.check_status == PracticeCheckStatus.checking,
-                                # A stale `checking` row reads as failed (it can be
-                                # restarted), so it must not lock the answer.
-                                PracticeQuestionState.check_started_at > now - CHECK_STALE_AFTER,
-                            ),
-                        ),
                     )
+                    .with_for_update()
                 ).first()
-                if locked is not None:
-                    raise QuizTakingValidationError(
-                        f"Question {question_ref!r} has been checked; its answer is locked"
-                    )
+                if check is not None:
+                    if check.is_stale(now):
+                        check.retire_check()
+                    elif check.check_status in (
+                        PracticeCheckStatus.checked,
+                        PracticeCheckStatus.checking,
+                    ):
+                        raise QuizTakingValidationError(
+                            f"Question {question_ref!r} has been checked; its answer is locked"
+                        )
 
             answer = session.scalars(
                 select(QuizAnswer)
@@ -616,6 +610,21 @@ class QuizTakingService:
                 raise QuizTakingValidationError(
                     f"Assignment {assignment_uuid} is closed; it can no longer be submitted"
                 )
+            if quiz.kind == QuizKind.practice:
+                checks = session.scalars(
+                    select(PracticeQuestionState)
+                    .where(
+                        PracticeQuestionState.submission_id == submission.id,
+                        PracticeQuestionState.check_status == PracticeCheckStatus.checking,
+                    )
+                    .with_for_update()
+                )
+                for check in checks:
+                    if not check.is_stale(now):
+                        raise QuizTakingValidationError(
+                            "An answer is still being checked. Wait for it to finish and try again."
+                        )
+                    check.retire_check()
             submission.status = QuizSubmissionStatus.submitted
             submission.submitted_at = now
             session.flush()

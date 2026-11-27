@@ -87,7 +87,7 @@ from lemely.core.schemas import (
     ExtractedAnswers,
 )
 from lemely.db.attempt_repo import fill_correction_topics
-from lemely.db.models.enums import QuizQuestionStatus, QuizSubmissionStatus
+from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizSubmissionStatus
 from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.io.correction_ai import correct_paper
@@ -245,14 +245,16 @@ class QuizMarkingService:
             # teacher quizzes and placement tests. Only a genuinely checked
             # row whose checked text equals the submitted answer is reusable;
             # a stale 'checking' or failed row falls through to marking.
-            practice_states = {
-                s.quiz_question_id: s
-                for s in session.scalars(
-                    select(PracticeQuestionState).where(
-                        PracticeQuestionState.submission_id == submission.id
-                    )
-                ).all()
-            }
+            practice_states = {}
+            if quiz.kind == QuizKind.practice:
+                practice_states = {
+                    s.quiz_question_id: s
+                    for s in session.scalars(
+                        select(PracticeQuestionState).where(
+                            PracticeQuestionState.submission_id == submission.id
+                        )
+                    ).all()
+                }
             reused = {
                 q.question_ref: dict(practice_states[q.id].corrected or {})
                 for q in questions
@@ -262,6 +264,12 @@ class QuizMarkingService:
                 and (practice_states[q.id].checked_answer_text or "")
                 == (
                     answers_by_question[q.id].answer_text or ""
+                    if q.id in answers_by_question
+                    else ""
+                )
+                and (practice_states[q.id].checked_working_text or "")
+                == (
+                    answers_by_question[q.id].working_text or ""
                     if q.id in answers_by_question
                     else ""
                 )

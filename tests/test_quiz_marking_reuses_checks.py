@@ -13,7 +13,11 @@ from lemely.db.class_repo import ClassService
 from lemely.db.models.attempts import Attempt, QuestionResult
 from lemely.db.models.enums import QuizSubmissionStatus
 from lemely.db.models.ops import ReviewQueueItem
-from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
+from lemely.db.models.practice_runs import (
+    CHECK_STALE_AFTER,
+    PracticeCheckStatus,
+    PracticeQuestionState,
+)
 from lemely.db.models.quizzes import QuizAnswer
 from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.quiz_marking_repo import STUDENT_FLAG_REVIEW_REASON, QuizMarkingService
@@ -44,11 +48,11 @@ def _check_both(
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9")
     # The MCQ check runs the real deterministic path; un-patch for it.
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     monkeypatch.undo()
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
 
 
 def _submit_and_mark(sm: sessionmaker[Session], seeded: SeededSet) -> Any:
@@ -85,7 +89,7 @@ def test_only_unchecked_questions_reach_the_marker(
     service = PracticeRunService(pg_sessionmaker, gemini_client=None)
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9")
 
     seen: list[list[str]] = []
@@ -132,8 +136,9 @@ def test_a_flagged_question_goes_to_review(
     assert queued == [rows[seeded.typed_ref].id]
 
 
+@pytest.mark.parametrize("field", ["answer_text", "working_text"])
 def test_an_answer_edited_after_its_check_is_marked_again(
-    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, field: str
 ) -> None:
     seeded = seed_practice_set(pg_sessionmaker)
     _check_both(pg_sessionmaker, seeded, monkeypatch)
@@ -141,7 +146,7 @@ def test_an_answer_edited_after_its_check_is_marked_again(
     with pg_sessionmaker() as session, session.begin():
         for row in session.scalars(select(QuizAnswer)).all():
             if row.answer_text == "9":
-                row.answer_text = "10"
+                setattr(row, field, "10")
 
     seen: list[list[str]] = []
 
@@ -163,7 +168,7 @@ def test_a_flagged_blank_question_is_queued(
     service = PracticeRunService(pg_sessionmaker, gemini_client=None)
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
     job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job.state_id)
+    service.perform_check(job)
     service.set_flag(seeded.student_id, seeded.assignment_id, seeded.typed_ref, True)
 
     def _blank(**_kw: Any) -> Any:
@@ -224,6 +229,8 @@ def test_a_failed_or_stale_check_is_marked_fresh(
         for state in session.scalars(select(PracticeQuestionState)).all():
             if state.corrected is not None and state.checked_answer_text == "9":
                 state.check_status = status
+                assert state.check_started_at is not None
+                state.check_started_at -= CHECK_STALE_AFTER * 2
     seen = _spy_marker(seeded, monkeypatch)
     result = _submit_and_mark(pg_sessionmaker, seeded)
 
