@@ -399,6 +399,37 @@ describe("submitChallenge: the mutation", () => {
   })
 })
 
+describe("submitChallenge: a throw after the send went is not a failed send", () => {
+  it("a refresh that throws after a sent challenge never asks the paper and never shows unconfirmed", async () => {
+    // The paper would read as nothing there yet: had the throw been taken for the send failing, this shows "unconfirmed".
+    const invalidate = vi.fn(() => {
+      throw new Error("cache blew up")
+    })
+    const { d, spies } = deps({ invalidate })
+    await expect(submitChallenge(d, "qr-8", "reason", false)).rejects.toThrow("cache blew up")
+    expect(spies.send).toHaveBeenCalledTimes(1)
+    expect(spies.reconcile).not.toHaveBeenCalled()
+    expect(spies.dispatch.mock.calls.map((c) => c[0].type)).toEqual(["sending", "sent"])
+    expect(d.held.current.has("qr-8")).toBe(false)
+    expect(d.guard.current).toBe(false)
+  })
+
+  it("a toast that throws after a sent challenge is not retried as a second sent toast", async () => {
+    // The paper shows the challenge: had the throw been taken for the send failing, the read says sent again.
+    const toast = vi.fn(() => {
+      throw new Error("toaster gone")
+    })
+    const reconcile = vi.fn().mockResolvedValue(serverSays({ state: "open" } as ResultQuestion["challenge"]))
+    const { d, spies } = deps({ toast, reconcile })
+    await expect(submitChallenge(d, "qr-8", "reason", false)).rejects.toThrow("toaster gone")
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(reconcile).not.toHaveBeenCalled()
+    expect(spies.dispatch.mock.calls.map((c) => c[0].type)).toEqual(["sending", "sent"])
+    expect(d.held.current.has("qr-8")).toBe(false)
+    expect(d.guard.current).toBe(false)
+  })
+})
+
 describe("isAmbiguousFailure: when a failed send may still have been committed", () => {
   it("no response, a timeout and any 5xx might have landed", () => {
     for (const status of [0, 408, 500, 502, 503, 504]) expect(isAmbiguousFailure(new ApiError(status, "x")), String(status)).toBe(true)

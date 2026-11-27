@@ -244,25 +244,31 @@ export async function submitChallenge(deps: SubmitDeps, rowId: string, reason: s
   // Anything not known to have resolved keeps the answer held: a stuck status check beats a second POST.
   let resolved = false
   try {
-    await deps.send({ attemptId: deps.attemptId, questionResultId: rowId, reason, comparedWithScheme: ticked })
+    // Only the POST is inside this try: what the catch decides is about the send, never about what follows it.
+    try {
+      await deps.send({ attemptId: deps.attemptId, questionResultId: rowId, reason, comparedWithScheme: ticked })
+    } catch (err) {
+      const failure = challengeFailure(err)
+      if (failure.kind === "refused") {
+        resolved = true
+        deps.dispatch({ type: "refused", rowId })
+        deps.invalidate()
+        deps.toast(failure.message)
+      } else if (isAmbiguousFailure(err)) {
+        resolved = await reconcileSend(deps, { rowId, reason, ticked, message: failure.message })
+      } else {
+        // A client error is the server saying no: nothing was written, so the student may send again.
+        resolved = true
+        deps.dispatch({ type: "failed", message: failure.message })
+      }
+      return
+    }
+    // It went. A throw from here on is a fault of ours, not a failed send: it propagates, and is never read
+    // as "unconfirmed" or answered with a second sent toast.
     resolved = true
     deps.dispatch({ type: "sent", rowId })
     deps.invalidate()
     deps.toast(sentTitle(deps.reviewerName))
-  } catch (err) {
-    const failure = challengeFailure(err)
-    if (failure.kind === "refused") {
-      resolved = true
-      deps.dispatch({ type: "refused", rowId })
-      deps.invalidate()
-      deps.toast(failure.message)
-    } else if (isAmbiguousFailure(err)) {
-      resolved = await reconcileSend(deps, { rowId, reason, ticked, message: failure.message })
-    } else {
-      // A client error is the server saying no: nothing was written, so the student may send again.
-      resolved = true
-      deps.dispatch({ type: "failed", message: failure.message })
-    }
   } finally {
     if (resolved) deps.held.current.delete(rowId)
     deps.guard.current = false
