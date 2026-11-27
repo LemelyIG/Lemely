@@ -38,6 +38,52 @@ describe("QueuedUploadsBannerView", () => {
   })
 })
 
+describe("QueuedUploadsBannerView, papers that could not send", () => {
+  const view = (props: { count?: number; failedCount?: number; hideWaiting?: boolean }) =>
+    renderToStaticMarkup(
+      createElement(QueuedUploadsBannerView, { count: 0, onRetry: () => {}, onRetryFailed: () => {}, onRemoveFailed: () => {}, ...props }),
+    )
+
+  it("names one failed paper as an alert with Try again and Remove", () => {
+    const html = view({ failedCount: 1 })
+    expect(html).toContain('role="alert"')
+    expect(html).toContain("1 paper couldn&#x27;t send")
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Try again<\/button>/)
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Remove<\/button>/)
+    expect(html).not.toContain("waiting to send")
+  })
+
+  it("plurals the count and never shouts", () => {
+    const html = view({ failedCount: 2 })
+    expect(html).toContain("2 papers couldn&#x27;t send")
+    expect(html).not.toContain("!")
+  })
+
+  it("shows the failed strip and the waiting strip side by side when there are both", () => {
+    const html = view({ count: 2, failedCount: 1 })
+    expect(html).toContain("1 paper couldn&#x27;t send")
+    expect(html).toContain("2 papers waiting to send")
+  })
+
+  it("keeps every button a 44px target", () => {
+    const classes = [...view({ count: 1, failedCount: 1 }).matchAll(/<button[^>]*class="([^"]*)"/g)].map((m) => m[1])
+    expect(classes).toHaveLength(3)
+    for (const c of classes) expect(c).toContain("min-h-11")
+  })
+
+  it("hides only the waiting strip on the scan screen: a failed paper is shown on every page", () => {
+    expect(view({ count: 3, hideWaiting: true })).toBe("")
+    const html = view({ count: 3, failedCount: 1, hideWaiting: true })
+    expect(html).toContain("1 paper couldn&#x27;t send")
+    expect(html).not.toContain("waiting to send")
+  })
+})
+
+/*
+ * Source pins, the suite's convention for a render tree this node environment cannot mount (see
+ * `vitest.config.ts`). What they guard: the banner is one element that is always in the shell, so
+ * the queue hook mounts once per session and going Home, Scan, Home never drains again.
+ */
 describe("student shell mounts the queued banner", () => {
   const source = stripComments(
     fs.readFileSync(path.join(import.meta.dirname, "..", "..", "..", "src/portals/student/shell.tsx"), "utf8"),
@@ -45,11 +91,12 @@ describe("student shell mounts the queued banner", () => {
 
   it("passes QueuedUploadsBanner through the shell's banner slot, once", () => {
     expect(source.match(/<QueuedUploadsBanner\b/g)).toHaveLength(1)
-    expect(source).toMatch(/banner=\{[^}]*<QueuedUploadsBanner/s)
+    expect(source).toMatch(/banner=\{<QueuedUploadsBanner\b/)
   })
 
-  it("leaves it off the scan screen, which shows its own saved uploads", () => {
-    expect(source).toMatch(/banner=\{\s*onScanScreen\s*\?\s*null\s*:\s*<QueuedUploadsBanner/)
+  it("never mounts it conditionally: the scan screen is a prop, not an unmount", () => {
+    expect(source).toMatch(/banner=\{<QueuedUploadsBanner hideWaiting=\{onScanScreen\} \/>\}/)
+    expect(source).not.toMatch(/[?:&|]\s*<QueuedUploadsBanner/)
   })
 })
 

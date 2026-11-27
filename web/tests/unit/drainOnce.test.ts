@@ -1,17 +1,42 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/lib/hooks/useStudentApi", () => ({ runCorrection: vi.fn(), uploadScan: vi.fn() }))
-vi.mock("@/lib/offline/uploadQueue", () => ({ drainUploadQueue: vi.fn(), listQueuedUploads: vi.fn() }))
+vi.mock("@/lib/offline/uploadQueue", () => ({
+  drainUploadQueue: vi.fn(),
+  listQueuedUploads: vi.fn(),
+  rearmFailedUploads: vi.fn(),
+  removeFailedUploads: vi.fn(),
+}))
 
-import { drainUploadQueue } from "@/lib/offline/uploadQueue"
-import { drainOnce } from "@/lib/offline/useUploadQueue"
+import { QueuedUploadsBannerView } from "@/components/scan/QueuedUploadsBanner"
+import { drainUploadQueue, listQueuedUploads, type QueuedUpload } from "@/lib/offline/uploadQueue"
+import { drainOnce, getUploadQueueSnapshot, refreshUploadQueue } from "@/lib/offline/useUploadQueue"
 
 const drainMock = vi.mocked(drainUploadQueue)
+const listMock = vi.mocked(listQueuedUploads)
 const done = { drained: [], failed: [] }
 
-describe("drainOnce guard", () => {
-  beforeEach(() => drainMock.mockReset())
+const queued = (overrides: Partial<QueuedUpload> = {}): QueuedUpload => ({
+  id: "q1",
+  idempotencyKey: "k1",
+  scan: new Blob(["x"]),
+  scanName: "scan.pdf",
+  markScheme: null,
+  createdAt: Date.now(),
+  attempts: 0,
+  status: "queued",
+  ...overrides,
+})
 
+beforeEach(() => {
+  drainMock.mockReset()
+  listMock.mockReset()
+  listMock.mockResolvedValue([])
+})
+
+describe("drainOnce guard", () => {
   it("shares one drain between overlapping callers", async () => {
     let finish!: () => void
     drainMock.mockReturnValue(new Promise((res) => { finish = () => res(done) }))
@@ -35,5 +60,85 @@ describe("drainOnce guard", () => {
     drainMock.mockResolvedValue(done)
     await drainOnce()
     expect(drainMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("the queue list every hook instance shares", () => {
+  it("splits what is still waiting from what has failed", async () => {
+    listMock.mockResolvedValue([
+      queued({ id: "late", createdAt: Date.now() - 1000 }),
+      queued({ id: "capped", attempts: 5, createdAt: Date.now() - 2000, title: "Maths", pages: 3 }),
+    ])
+    await refreshUploadQueue()
+    expect(getUploadQueueSnapshot()).toEqual([
+      { id: "capped", title: "Maths", pages: 3, createdAt: expect.any(Number), failed: true },
+      { id: "late", title: "scan.pdf", pages: null, createdAt: expect.any(Number), failed: false },
+    ])
+  })
+
+  it("keeps the last list, as a new array, when the store cannot be read", async () => {
+    listMock.mockResolvedValue([queued()])
+    await refreshUploadQueue()
+    const before = getUploadQueueSnapshot()
+    listMock.mockRejectedValue(new Error("idb down"))
+    await expect(refreshUploadQueue()).resolves.toBeUndefined()
+    expect(getUploadQueueSnapshot()).toEqual(before)
+    expect(getUploadQueueSnapshot()).not.toBe(before)
+  })
+})
+
+/*
+ * The banner's "Sending…" is `tappedAt === entries`: the list the student tapped on is still the
+ * current one. No renderer here can click a button (node environment, no DOM), so these drive the
+ * same expression against the real shared list and the real drain guard.
+ */
+describe("Sending… on the banner button", () => {
+  const button = (tappedAt: unknown) =>
+    renderToStaticMarkup(
+      createElement(QueuedUploadsBannerView, {
+        count: 1,
+        onRetry: () => {},
+        sending: tappedAt === getUploadQueueSnapshot(),
+      }),
+    ).match(/<button[^>]*>([^<]*)<\/button>/)?.[1]
+
+  beforeEach(async () => {
+    listMock.mockResolvedValue([queued()])
+    await refreshUploadQueue()
+  })
+
+  it("shows from the tap until the drain settles, then returns to Try now", async () => {
+    let finish!: () => void
+    drainMock.mockReturnValue(new Promise((res) => { finish = () => res({ drained: [], failed: ["q1"] }) }))
+    const tappedAt = getUploadQueueSnapshot()
+    const settled = drainOnce()
+    expect(button(tappedAt)).toBe("Sending…")
+    finish()
+    await settled
+    expect(button(tappedAt)).toBe("Try now")
+  })
+
+  it("returns to Try now when the drain rejects", async () => {
+    let fail!: (error: Error) => void
+    drainMock.mockReturnValue(new Promise((_, rej) => { fail = rej }))
+    const tappedAt = getUploadQueueSnapshot()
+    const settled = drainOnce()
+    expect(button(tappedAt)).toBe("Sending…")
+    fail(new Error("idb down"))
+    await settled
+    expect(button(tappedAt)).toBe("Try now")
+  })
+
+  it("returns to Try now for a tap that joined a drain already running", async () => {
+    let finish!: () => void
+    drainMock.mockReturnValue(new Promise((res) => { finish = () => res(done) }))
+    const running = drainOnce()
+    const tappedAt = getUploadQueueSnapshot()
+    const joined = drainOnce()
+    expect(drainMock).toHaveBeenCalledTimes(1)
+    expect(button(tappedAt)).toBe("Sending…")
+    finish()
+    await Promise.all([running, joined])
+    expect(button(tappedAt)).toBe("Try now")
   })
 })

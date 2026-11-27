@@ -156,7 +156,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
     qualificationLevelLabel(reference?.qualificationLevels, studentProfile.data?.profile.qualificationLevel),
     subjects.length,
   )
-  // The scan screen shows its own saved uploads; the queued strip is for every other page.
+  // The scan screen shows its own saved uploads, so the waiting strip is hidden there. The banner itself stays mounted: unmounting it would drain the queue again on every return.
   const onScanScreen = matchPath({ path: "/student/correct", end: false }, pagePath) !== null
   const scan = (className?: string) => (
     <Link to="/student/correct" viewTransition className={cn(SHELL_BUTTON_OUTLINE, className)} {...prefetchCorrectPaper}>
@@ -171,7 +171,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
       drawerTitle="Lemely"
       pending={pending}
       overlay={overlay}
-      banner={onScanScreen ? null : <QueuedUploadsBanner />}
+      banner={<QueuedUploadsBanner hideWaiting={onScanScreen} />}
       sidebar={{
         navLabel: "Main",
         homeTo: "/student",

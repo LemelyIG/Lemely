@@ -39,24 +39,48 @@ export function shouldQueueUpload(error: unknown): boolean {
   )
 }
 
-/** After 24h or 5 attempts, an entry is abandoned rather than retried
- * forever — a scan from three days ago is not one the student still wants
- * silently uploaded and marked without them there to see it. */
+/**
+ * Whether a failed drain attempt says something about the paper itself.
+ *
+ * Only a real answer from the server does. No response at all (status `0`, or
+ * a bare `fetch` rejection with no status) is the connection, and a 401 is the
+ * sender not being signed in: the service worker's own drain has no token and
+ * gets one every time (`sw.ts`). Neither may use up one of the paper's
+ * attempts. Duck-typed for the same reason as `shouldQueueUpload` above.
+ */
+export function countsAsAttempt(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("status" in error)) return false
+  const status = (error as { status: unknown }).status
+  return typeof status === "number" && status > 0 && status !== 401
+}
+
+/** After 24h or 5 counted attempts an entry stops being retried on its own:
+ * a scan from three days ago is not one the student still wants silently
+ * uploaded and marked without them there to see it. It is never deleted for
+ * that. It stays, shown as failed, until the student sends it again or
+ * removes it. */
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000
 const MAX_ATTEMPTS = 5
 
-export type QueueAction = "upload" | "correct" | "drop"
+/** True once an entry has stopped retrying on its own. The 24h runs from the
+ * student's last "Try again" when there was one, so a retried old paper gets
+ * its attempt instead of failing again on age. */
+export function isFailedUpload(entry: QueuedUpload, now: number): boolean {
+  return entry.attempts >= MAX_ATTEMPTS || now - (entry.retriedAt ?? entry.createdAt) > MAX_QUEUE_AGE_MS
+}
+
+export type QueueAction = "upload" | "correct" | "failed"
 
 /**
- * What should happen next to a queued entry.
+ * What should happen next to a queued entry. There is no action that deletes
+ * one: only a finished drain or the student's own Remove does that.
  *
- * Age and attempt-count are checked before status: an entry that has already
- * uploaded but is too old or has failed `correct` too many times must still
- * be dropped, not corrected forever.
+ * Failure is checked before status: an entry that has already uploaded but is
+ * too old or has failed `correct` too many times must still stop, not be
+ * corrected forever.
  */
 export function nextQueueAction(entry: QueuedUpload, now: number): QueueAction {
-  if (now - entry.createdAt > MAX_QUEUE_AGE_MS) return "drop"
-  if (entry.attempts >= MAX_ATTEMPTS) return "drop"
+  if (isFailedUpload(entry, now)) return "failed"
   if (entry.status === "uploaded" && entry.paperId) return "correct"
   return "upload"
 }

@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest"
-import { queueBannerText, savedAgo } from "@/lib/scan/queueCopy"
+import { queueBannerText, queueFailedText, removeFailedCopy, savedAgo } from "@/lib/scan/queueCopy"
 
 describe("queueCopy", () => {
   it("banner text", () => {
     expect(queueBannerText(0)).toBeNull()
     expect(queueBannerText(1)).toBe("1 paper waiting to send")
     expect(queueBannerText(3)).toBe("3 papers waiting to send")
+  })
+  it("failed text", () => {
+    expect(queueFailedText(0)).toBeNull()
+    expect(queueFailedText(1)).toBe("1 paper couldn't send")
+    expect(queueFailedText(3)).toBe("3 papers couldn't send")
+  })
+  it("remove confirm names what is lost, in the singular and the plural", () => {
+    expect(removeFailedCopy(1)).toEqual({
+      title: "Remove this paper?",
+      description: "It was never sent, so it is only saved on this device.",
+      cancelLabel: "Keep it",
+    })
+    expect(removeFailedCopy(2)).toEqual({
+      title: "Remove these 2 papers?",
+      description: "They were never sent, so they are only saved on this device.",
+      cancelLabel: "Keep them",
+    })
   })
   it("saved ago", () => {
     const now = 10 * 60_000

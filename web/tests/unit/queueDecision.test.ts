@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api"
-import { nextQueueAction, shouldQueueUpload } from "@/lib/offline/queueDecision"
+import { countsAsAttempt, isFailedUpload, nextQueueAction, shouldQueueUpload } from "@/lib/offline/queueDecision"
 import type { QueuedUpload } from "@/lib/offline/uploadQueue"
 
 /**
@@ -56,25 +56,72 @@ describe("nextQueueAction", () => {
     expect(nextQueueAction(entry({ status: "uploaded", paperId: "p1" }), 1000)).toBe("correct")
   })
 
-  it("drops an entry older than 24h", () => {
-    expect(nextQueueAction(entry({ createdAt: 0 }), DAY_MS + 1)).toBe("drop")
+  it("stops retrying an entry older than 24h, and never drops it", () => {
+    expect(nextQueueAction(entry({ createdAt: 0 }), DAY_MS + 1)).toBe("failed")
   })
 
   it("keeps an entry exactly at the 24h boundary", () => {
     expect(nextQueueAction(entry({ createdAt: 0 }), DAY_MS)).toBe("upload")
   })
 
-  it("drops an entry that has hit 5 attempts", () => {
-    expect(nextQueueAction(entry({ attempts: 5 }), 1000)).toBe("drop")
+  it("stops retrying an entry that has hit 5 attempts, and never drops it", () => {
+    expect(nextQueueAction(entry({ attempts: 5 }), 1000)).toBe("failed")
   })
 
   it("keeps an entry at 4 attempts", () => {
     expect(nextQueueAction(entry({ attempts: 4 }), 1000)).toBe("upload")
   })
 
-  it("age drop takes priority over an uploaded-but-stale entry", () => {
+  it("age takes priority over an uploaded-but-stale entry", () => {
     expect(
       nextQueueAction({ ...entry({ status: "uploaded", paperId: "p1" }), createdAt: 0 }, DAY_MS + 1),
-    ).toBe("drop")
+    ).toBe("failed")
+  })
+
+  it("has no action that deletes an entry", () => {
+    const actions = [entry(), entry({ attempts: 99 }), entry({ status: "uploaded", paperId: "p1" })].flatMap((e) => [
+      nextQueueAction(e, 1000),
+      nextQueueAction(e, 30 * DAY_MS),
+    ])
+    expect(new Set(actions)).toEqual(new Set(["upload", "correct", "failed"]))
+  })
+
+  it("measures age from the student's own Try again, so a retried old paper is attempted", () => {
+    const retried = entry({ createdAt: 0, retriedAt: 3 * DAY_MS })
+    expect(nextQueueAction(retried, 3 * DAY_MS + 1000)).toBe("upload")
+    expect(nextQueueAction(retried, 4 * DAY_MS + 1)).toBe("failed")
+  })
+})
+
+describe("isFailedUpload", () => {
+  it("is false for a paper still waiting its turn", () => {
+    expect(isFailedUpload(entry({ attempts: 4 }), 1000)).toBe(false)
+  })
+
+  it("is true at the attempt cap or past the age limit", () => {
+    expect(isFailedUpload(entry({ attempts: 5 }), 1000)).toBe(true)
+    expect(isFailedUpload(entry({ createdAt: 0 }), DAY_MS + 1)).toBe(true)
+  })
+})
+
+const withStatus = (status: number) => Object.assign(new Error(`status ${status}`), { status })
+
+describe("countsAsAttempt", () => {
+  it("does not count a failure that never got a response", () => {
+    expect(countsAsAttempt(new ApiError(0, "Failed to fetch"))).toBe(false)
+    expect(countsAsAttempt(new TypeError("Failed to fetch"))).toBe(false)
+    expect(countsAsAttempt(new Error("boom"))).toBe(false)
+    expect(countsAsAttempt(undefined)).toBe(false)
+  })
+
+  it("does not count a 401: the sender was not signed in, the paper is fine", () => {
+    expect(countsAsAttempt(new ApiError(401, "Not authenticated"))).toBe(false)
+    expect(countsAsAttempt(withStatus(401))).toBe(false)
+  })
+
+  it("counts a real 4xx or 5xx answer from the server", () => {
+    expect(countsAsAttempt(new ApiError(422, "Unreadable scan"))).toBe(true)
+    expect(countsAsAttempt(new ApiError(500, "Internal Server Error"))).toBe(true)
+    expect(countsAsAttempt(withStatus(503))).toBe(true)
   })
 })

@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useSyncExternalStore } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { runCorrection, uploadScan } from "@/lib/hooks/useStudentApi"
-import { drainUploadQueue, listQueuedUploads, type QueuedUpload } from "@/lib/offline/uploadQueue"
+import { isFailedUpload } from "@/lib/offline/queueDecision"
+import {
+  drainUploadQueue,
+  listQueuedUploads,
+  rearmFailedUploads,
+  removeFailedUploads,
+  type QueuedUpload,
+} from "@/lib/offline/uploadQueue"
 
 /*
  * Task 10 (B6b) — the page half of draining the offline upload queue.
@@ -27,7 +34,13 @@ import { drainUploadQueue, listQueuedUploads, type QueuedUpload } from "@/lib/of
  *
  * The drain guard is module-level since L6: the shell banner and the
  * Offline · saved screen both mount this hook, and a per-instance guard
- * would let both drain at once.
+ * would let both drain at once. The queued list is module-level for the same
+ * reason: every instance reads one list, re-read whenever a drain finishes.
+ *
+ * A drain costs a paper nothing while offline (`drainUploadQueue` does not
+ * try, and a dropped connection is never counted as an attempt), so an extra
+ * mount is harmless. The shell still keeps its banner mounted for the whole
+ * session, so it drains once and not on every return from the scan screen.
  */
 
 const SW_DRAIN_MESSAGE = "UPLOAD_QUEUE_DRAINED"
@@ -66,73 +79,109 @@ async function correctQueuedPaper(paperId: string): Promise<void> {
   }
 }
 
-let drainInFlight: Promise<void> | null = null
-const listeners = new Set<() => void>()
-
-/** One drain per tab, shared by every hook instance. Exported for tests. */
-export function drainOnce(): Promise<void> {
-  if (drainInFlight) return drainInFlight
-  // A failed attempt leaves its entries queued (`drainUploadQueue` bumps
-  // `attempts` itself); nothing here needs its own error surface.
-  drainInFlight = drainUploadQueue({ upload: uploadQueuedEntry, correct: correctQueuedPaper })
-    .then(() => undefined)
-    .catch(() => undefined)
-    .finally(() => {
-      drainInFlight = null
-      listeners.forEach((notify) => notify())
-    })
-  return drainInFlight
-}
-
 export interface QueuedSummary {
   id: string
   title: string
   pages: number | null
   createdAt: number
+  /** True once the paper has stopped retrying on its own: it waits for the
+   * student to send it again or remove it. */
+  failed: boolean
 }
 
-export interface UseUploadQueueResult {
-  /** How many uploads are currently queued. */
-  count: number
-  /** The queued uploads, oldest first, for the Offline · saved cards. */
-  entries: QueuedSummary[]
-  /** Manually nudge a drain, for a reader who does not want to wait for the
-   * next automatic trigger. */
-  retry: () => void
+let drainInFlight: Promise<void> | null = null
+let snapshot: QueuedSummary[] = []
+const subscribers = new Set<() => void>()
+const drainedListeners = new Set<() => void>()
+
+/** The queued uploads as last read, oldest first. A new array on every read,
+ * which is what the banner's "Sending…" watches for. Exported for tests. */
+export const getUploadQueueSnapshot = (): QueuedSummary[] => snapshot
+
+function subscribe(notify: () => void): () => void {
+  subscribers.add(notify)
+  return () => {
+    subscribers.delete(notify)
+    // Nobody is looking (signed out, or between portals): do not keep one student's list for the next mount.
+    if (subscribers.size === 0) snapshot = []
+  }
 }
 
-export function useUploadQueue(): UseUploadQueueResult {
-  const [entries, setEntries] = useState<QueuedSummary[]>([])
-  const queryClient = useQueryClient()
-
-  const refresh = useCallback(async () => {
-    const queued = await listQueuedUploads()
-    setEntries(
-      queued
+/** Re-read the queue for every hook instance. Exported for tests. */
+export async function refreshUploadQueue(): Promise<void> {
+  const now = Date.now()
+  const queued = await listQueuedUploads().catch(() => null)
+  // A read that failed keeps the last list but still hands out a new array, so nothing waits on it forever.
+  snapshot = queued
+    ? queued
         .sort((a, b) => a.createdAt - b.createdAt)
         .map((e) => ({
           id: e.id,
           title: e.title ?? e.scanName,
           pages: e.pages ?? null,
           createdAt: e.createdAt,
-        })),
-    )
-  }, [])
+          failed: isFailedUpload(e, now),
+        }))
+    : [...snapshot]
+  subscribers.forEach((notify) => notify())
+}
+
+/** One drain per tab, shared by every hook instance. Resolves once the list
+ * has been re-read. Exported for tests. */
+export function drainOnce(): Promise<void> {
+  if (drainInFlight) return drainInFlight
+  // A failed attempt leaves its entries queued (`drainUploadQueue` counts the
+  // attempt itself when it should); nothing here needs its own error surface.
+  drainInFlight = drainUploadQueue({ upload: uploadQueuedEntry, correct: correctQueuedPaper })
+    .then(() => undefined)
+    .catch(() => undefined)
+    .then(() => {
+      drainInFlight = null
+      drainedListeners.forEach((notify) => notify())
+      return refreshUploadQueue()
+    })
+  return drainInFlight
+}
+
+export interface UseUploadQueueResult {
+  /** How many uploads are waiting to send. Failed ones are not in this number. */
+  count: number
+  /** How many uploads have stopped retrying and need the student. */
+  failedCount: number
+  /** Every queued upload, oldest first, for the Offline · saved cards. */
+  entries: QueuedSummary[]
+  /** Manually nudge a drain, for a reader who does not want to wait for the
+   * next automatic trigger. */
+  retry: () => void
+  /** Put every failed upload back in line and try now. */
+  retryFailed: () => void
+  /** Delete every failed upload. The caller confirms first. */
+  removeFailed: () => void
+}
+
+export function useUploadQueue(): UseUploadQueueResult {
+  const entries = useSyncExternalStore(subscribe, getUploadQueueSnapshot, getUploadQueueSnapshot)
+  const queryClient = useQueryClient()
 
   const drain = useCallback(() => {
     void drainOnce()
   }, [])
+  const retryFailed = useCallback(() => {
+    void rearmFailedUploads(Date.now()).then(drainOnce, drainOnce)
+  }, [])
+  const removeFailed = useCallback(() => {
+    void removeFailedUploads(Date.now()).then(refreshUploadQueue, refreshUploadQueue)
+  }, [])
 
   useEffect(() => {
     const onDrained = () => {
-      void refresh()
       // A drained entry may have just started a marking run this tab was
       // not already watching — the same "recovered run" path a reload
       // triggers (`useActiveUpload`/`useUploadRun` in `useStudentApi.ts`).
       void queryClient.invalidateQueries({ queryKey: ["student", "upload", "active"] })
     }
-    listeners.add(onDrained)
-    void refresh()
+    drainedListeners.add(onDrained)
+    void refreshUploadQueue()
     drain()
 
     window.addEventListener("online", drain)
@@ -143,11 +192,12 @@ export function useUploadQueue(): UseUploadQueueResult {
     navigator.serviceWorker?.addEventListener("message", onMessage)
 
     return () => {
-      listeners.delete(onDrained)
+      drainedListeners.delete(onDrained)
       window.removeEventListener("online", drain)
       navigator.serviceWorker?.removeEventListener("message", onMessage)
     }
-  }, [drain, refresh, queryClient])
+  }, [drain, queryClient])
 
-  return { count: entries.length, entries, retry: drain }
+  const failedCount = entries.filter((entry) => entry.failed).length
+  return { count: entries.length - failedCount, failedCount, entries, retry: drain, retryFailed, removeFailed }
 }

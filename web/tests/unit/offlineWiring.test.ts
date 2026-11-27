@@ -40,6 +40,13 @@ describe("sw.ts — Background Sync drain", () => {
   it("imports drainUploadQueue from the shared offline queue module", () => {
     expect(source).toMatch(/import\s*\{[^}]*\bdrainUploadQueue\b[^}]*\}\s*from\s*"@\/lib\/offline\/uploadQueue"/)
   })
+
+  // The worker has no token, so its own attempts answer 401. `countsAsAttempt` can only tell that
+  // from a real refusal if both failures carry the response status.
+  it("throws upload and correct failures with the response status attached", () => {
+    expect(source.match(/throw Object\.assign\(new Error\([^)]*\), \{ status: res\.status \}\)/g)).toHaveLength(2)
+    expect(source).not.toMatch(/if \(!res\.ok\) throw new Error\(`offline queue/)
+  })
 })
 
 describe("CorrectPaper.tsx — offline enqueue and queued banner", () => {

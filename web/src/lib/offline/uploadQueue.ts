@@ -1,5 +1,5 @@
 import { del, get, keys, set } from "idb-keyval"
-import { nextQueueAction } from "@/lib/offline/queueDecision"
+import { countsAsAttempt, isFailedUpload, nextQueueAction } from "@/lib/offline/queueDecision"
 
 /*
  * Task 10 (B6b) — the offline upload queue's own storage and drain logic.
@@ -38,7 +38,11 @@ export interface QueuedUpload {
   pages?: number
   /** Card title, e.g. "Mathematics · 0580/42", or the file name. */
   title?: string
+  /** Failed attempts the server itself answered. A dropped connection or a
+   * 401 is not counted, see `countsAsAttempt`. */
   attempts: number
+  /** When the student last tapped "Try again" on this entry after it failed. */
+  retriedAt?: number
   status: "queued" | "uploaded"
   paperId?: string
 }
@@ -103,8 +107,7 @@ export async function markUploaded(
   await store.set(keyFor(id), { ...existing, status: "uploaded", paperId })
 }
 
-/** Drop one entry — a successful drain, or one `nextQueueAction` has given
- * up on. */
+/** Drop one entry: a successful drain, or the student's own Remove. */
 export async function removeQueued(
   id: string,
   store: UploadQueueAdapter = defaultStore,
@@ -123,6 +126,22 @@ export async function clearUploadQueue(store: UploadQueueAdapter = defaultStore)
   )
 }
 
+/** Put every failed entry back in line, for the student's "Try again": the
+ * attempt count starts over and the 24h window restarts from `now`. */
+export async function rearmFailedUploads(now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const failed = (await listQueuedUploads(store)).filter((entry) => isFailedUpload(entry, now))
+  await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
+}
+
+/** Delete every failed entry, for the student's confirmed "Remove". */
+export async function removeFailedUploads(now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const failed = (await listQueuedUploads(store)).filter((entry) => isFailedUpload(entry, now))
+  await Promise.all(failed.map((entry) => removeQueued(entry.id, store)))
+}
+
+/** `navigator.onLine` exists on a page and in a worker; anywhere it does not, assume a connection. */
+const browserOnline = (): boolean => typeof navigator === "undefined" || navigator.onLine !== false
+
 /** The network calls `drainUploadQueue` needs, injected so the exact same
  * drain logic runs with a real, authenticated page session or inside a
  * worker that has none. */
@@ -130,35 +149,38 @@ export interface DrainUploadQueueDeps {
   upload: (entry: QueuedUpload) => Promise<{ paperId: string }>
   correct: (paperId: string) => Promise<void>
   store?: UploadQueueAdapter
+  /** Whether there is a connection to try on. Defaults to `navigator.onLine`. */
+  online?: () => boolean
 }
 
 /**
  * Advance every queued entry by one step: upload it, or — if it already
  * uploaded on a previous, interrupted drain — just kick off
- * `/student/correct` for it. `nextQueueAction` decides which, and also
- * drops anything too old or too often retried before either network call is
+ * `/student/correct` for it. `nextQueueAction` decides which, and skips
+ * anything too old or too often failed before either network call is
  * attempted at all.
  *
- * An entry that fails stays queued with `attempts` bumped, for the next
- * drain (this same call, run again later, on a page or in the worker) to
- * retry — never removed on failure, only on success or on
- * `nextQueueAction`'s own give-up.
+ * Nothing is tried while offline. An entry that fails stays queued for the
+ * next drain (this same call, run again later, on a page or in the worker),
+ * and `attempts` goes up only when the server itself turned the paper down
+ * (`countsAsAttempt`) and the connection was still there. An entry is removed
+ * on success and never otherwise: one that has failed for good stays in the
+ * store for the student to send again or remove.
  */
 export async function drainUploadQueue(
   deps: DrainUploadQueueDeps,
 ): Promise<{ drained: string[]; failed: string[] }> {
   const store = deps.store ?? defaultStore
-  const now = Date.now()
-  const entries = await listQueuedUploads(store)
+  const online = deps.online ?? browserOnline
   const drained: string[] = []
   const failed: string[] = []
+  if (!online()) return { drained, failed }
+  const now = Date.now()
+  const entries = await listQueuedUploads(store)
 
   for (const entry of entries) {
     const action = nextQueueAction(entry, now)
-    if (action === "drop") {
-      await removeQueued(entry.id, store)
-      continue
-    }
+    if (action === "failed") continue
     try {
       let paperId = entry.paperId
       if (action === "upload") {
@@ -172,9 +194,12 @@ export async function drainUploadQueue(
       await deps.correct(paperId as string)
       await removeQueued(entry.id, store)
       drained.push(entry.id)
-    } catch {
-      const current = await store.get<QueuedUpload>(keyFor(entry.id))
-      if (current) await store.set(keyFor(entry.id), { ...current, attempts: current.attempts + 1 })
+    } catch (error) {
+      // A connection that dropped mid-attempt can surface as anything, so it is asked again here.
+      if (online() && countsAsAttempt(error)) {
+        const current = await store.get<QueuedUpload>(keyFor(entry.id))
+        if (current) await store.set(keyFor(entry.id), { ...current, attempts: current.attempts + 1 })
+      }
       failed.push(entry.id)
     }
   }

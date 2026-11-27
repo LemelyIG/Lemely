@@ -176,9 +176,11 @@ if (precacheEnabled) {
  * — the session token lives there, and the worker is never given one). This
  * fetch is genuinely unauthenticated and will 401 against a route gated by
  * `require_role`, which is the honest, expected outcome: `drainUploadQueue`
- * catches that, bumps the entry's `attempts`, and leaves it queued rather
- * than losing it — see `drainUploadQueueFromWorker` below for what actually
- * finishes the drain.
+ * catches that and leaves the entry queued exactly as it was. The thrown
+ * error carries the response `status` so `countsAsAttempt` can tell that 401
+ * (no token here, nothing wrong with the paper) from a real refusal, and it
+ * never uses up one of the paper's attempts. See `drainUploadQueueFromWorker`
+ * below for what actually finishes the drain.
  */
 async function workerUploadEntry(entry: QueuedUpload): Promise<{ paperId: string }> {
   const form = new FormData()
@@ -189,7 +191,7 @@ async function workerUploadEntry(entry: QueuedUpload): Promise<{ paperId: string
     headers: { "Idempotency-Key": entry.idempotencyKey },
     body: form,
   })
-  if (!res.ok) throw new Error(`offline queue: upload failed with status ${res.status}`)
+  if (!res.ok) throw Object.assign(new Error(`offline queue: upload failed with status ${res.status}`), { status: res.status })
   return (await res.json()) as { paperId: string }
 }
 
@@ -201,7 +203,7 @@ async function workerCorrectPaper(paperId: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ paperId }),
   })
-  if (!res.ok) throw new Error(`offline queue: correct failed with status ${res.status}`)
+  if (!res.ok) throw Object.assign(new Error(`offline queue: correct failed with status ${res.status}`), { status: res.status })
 }
 
 /**
