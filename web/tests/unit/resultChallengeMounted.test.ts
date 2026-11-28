@@ -60,9 +60,9 @@ const { winRows } = await import("@/portals/student/screens/result/resultModel")
 const { WinRows } = await import("@/portals/student/screens/result/WinRows")
 
 const REASON = "My working shows the gradient is two, which the scheme accepts."
-/* The sentence a negative read shows. Written out, not imported, so the test states what the student reads. */
+/* The sentence a failed send shows. Written out, not imported, so the test states what the student reads. */
 const NOT_SEEN_YET =
-  "Nothing has shown up yet, but it may still be on its way. Your reason is kept here. Check again in a moment."
+  "Your challenge didn’t go through. Your reason is kept here. Try again when you’re ready."
 
 function paper(over: Partial<ResultQuestion> = {}): PaperResult {
   const question: ResultQuestion = {
@@ -205,13 +205,15 @@ describe("challenge flow, mounted: the per-answer hold inside submitChallenge", 
 
     expect(net.send).toHaveBeenCalledTimes(1)
     expect(net.toast).not.toHaveBeenCalled()
-    // Once it renders, the only action is the status check, and pressing it asks the paper, never posts.
+    // Once it renders, the only action is Try again: it asks the paper first, and posts once more only
+    // because the paper still shows nothing.
     await act(async () => {
-      press(button(root, "Check status"))
+      press(button(root, "Try again"))
       await settle()
     })
     expect(net.reconcile).toHaveBeenCalledTimes(2)
-    expect(net.send).toHaveBeenCalledTimes(1)
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([["Challenge sent. Ms. Hanna will take a look."]])
   })
 })
 
@@ -235,7 +237,7 @@ describe("challenge flow, mounted: a timeout or 5xx then a negative read is inco
     expect(findAll(open, (n) => n.getAttribute("role") === "alert").map((n) => n.textContent)).toEqual([])
     expect(findAll(open, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([NOT_SEEN_YET])
     expect(find(open, byText("button", "Send challenge"))).toBeNull()
-    expect(button(open, "Check status")).toBeTruthy()
+    expect(button(open, "Try again")).toBeTruthy()
     const field = textarea(open)
     expect(field?.hasAttribute("readOnly")).toBe(true)
     expect(shownText(field)).toBe(REASON)
@@ -249,7 +251,7 @@ describe("challenge flow, mounted: a timeout or 5xx then a negative read is inco
     const again = shell(root, "sheet")
     if (!again) throw new Error("the sheet did not reopen")
     expect(find(again, byText("button", "Send challenge"))).toBeNull()
-    expect(button(again, "Check status")).toBeTruthy()
+    expect(button(again, "Try again")).toBeTruthy()
     expect(shownText(textarea(again))).toBe(REASON)
     expect(net.send).toHaveBeenCalledTimes(1)
   })
@@ -314,16 +316,16 @@ describe("challenge flow, mounted: an unresolved answer resolves", () => {
       press(button(root, "Send challenge"))
       await settle()
     })
-    expect(button(root, "Check status")).toBeTruthy()
+    expect(button(root, "Try again")).toBeTruthy()
   }
 
-  it("Check status that finds the challenge says sent once, closes the sheet and never posts", async () => {
+  it("Try again that finds the first send landed says sent once, closes the sheet and never posts again", async () => {
     const root = await mountFlow()
     await leaveUnresolved(root)
     net.reconcile.mockResolvedValueOnce(paper({ challenge: { state: "open" } as ResultQuestion["challenge"], canChallenge: false }))
 
     await act(async () => {
-      press(button(root, "Check status"))
+      press(button(root, "Try again"))
       await settle()
     })
 
@@ -354,5 +356,211 @@ describe("challenge flow, mounted: an unresolved answer resolves", () => {
     })
     expect(net.send).toHaveBeenCalledTimes(2)
     expect(net.toast.mock.calls).toEqual([["Challenge sent. Ms. Hanna will take a look."]])
+  })
+})
+
+describe("challenge flow, mounted: after a server error the student can send again without reloading", () => {
+  const SENT = "Challenge sent. Ms. Hanna will take a look."
+  const landed = () => paper({ challenge: { state: "open" } as ResultQuestion["challenge"], canChallenge: false })
+  const refusal = (code: string, message: string) => {
+    const err = new ApiError(409, "conflict")
+    err.detail = { code, message }
+    return err
+  }
+
+  /** A failed send and a read that shows nothing: the sheet is up in its failed state, the draft kept. */
+  async function failSend(root: FakeNode, error: InstanceType<typeof ApiError>) {
+    await openSheetWithReason(root)
+    net.send.mockRejectedValueOnce(error)
+    net.reconcile.mockResolvedValueOnce(paper())
+    await act(async () => {
+      press(button(root, "Send challenge"))
+      await settle()
+    })
+    const open = shell(root, "sheet")
+    if (!open) throw new Error("the sheet closed on a failed send")
+    expect(findAll(open, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([NOT_SEEN_YET])
+    expect(shownText(textarea(open))).toBe(REASON)
+    expect(find(open, byText("button", "Send challenge"))).toBeNull()
+    expect(button(open, "Try again").hasAttribute("disabled")).toBe(false)
+    expect(net.send).toHaveBeenCalledTimes(1)
+  }
+
+  it.each([
+    ["a 500", () => new ApiError(500, "Internal server error")],
+    ["a dropped connection", () => new ApiError(0, "Failed to fetch")],
+  ])("%s, then Try again: the paper is read first, the kept draft is posted once more, and it is sent", async (_name, error) => {
+    const root = await mountFlow()
+    await failSend(root, error())
+    const order: string[] = []
+    net.reconcile.mockImplementationOnce(async () => {
+      order.push("read")
+      return paper()
+    })
+    net.send.mockImplementationOnce(async () => {
+      order.push("post")
+      return landed()
+    })
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    expect(order).toEqual(["read", "post"])
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.send.mock.calls[1][0]).toEqual({ attemptId: "a1", questionResultId: "qr-1", reason: REASON, comparedWithScheme: false })
+    expect(net.send.mock.calls[1][0]).toEqual(net.send.mock.calls[0][0])
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+    expect(shell(root, "sheet")).toBeNull()
+  })
+
+  it("a 500 whose send did land: Try again finds it on the paper, says sent, and never posts a second time", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(500, "Internal server error"))
+    net.reconcile.mockResolvedValueOnce(landed())
+    net.send.mockResolvedValue(landed())
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    expect(net.reconcile).toHaveBeenCalledTimes(2)
+    expect(net.send).toHaveBeenCalledTimes(1)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+    expect(shell(root, "sheet")).toBeNull()
+  })
+
+  it("a resend told 'already sent' counts as sent: the sent toast, not the refusal, and the sheet closes", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(503, "Service unavailable"))
+    net.reconcile.mockResolvedValueOnce(paper())
+    net.send.mockRejectedValueOnce(refusal("already_sent", "You have already challenged this answer."))
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+    expect(shell(root, "sheet")).toBeNull()
+    expect(findAll(root, (n) => n.getAttribute("role") === "alert")).toEqual([])
+  })
+
+  it("rapid presses on Try again make one read and one post, and the button is off while it is in flight", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(500, "Internal server error"))
+    let finishRead: (value: PaperResult) => void = () => {}
+    let finishPost: (value: PaperResult) => void = () => {}
+    net.reconcile.mockImplementationOnce(() => new Promise<PaperResult>((resolve) => { finishRead = resolve }))
+    net.send.mockImplementationOnce(() => new Promise<PaperResult>((resolve) => { finishPost = resolve }))
+
+    const again = button(root, "Try again")
+    await act(async () => {
+      // Three presses before React has re-rendered: the handlers are the same ones, the button still enabled.
+      press(again)
+      press(again)
+      press(again)
+      await settle()
+    })
+    expect(net.reconcile).toHaveBeenCalledTimes(2)
+    // Rendered, the action is busy and inert, and the sheet cannot be closed under it.
+    const busy = button(root, "Trying again…")
+    expect(busy.hasAttribute("disabled")).toBe(true)
+    expect(button(root, "Close").hasAttribute("disabled")).toBe(true)
+    await act(async () => {
+      press(busy)
+      finishRead(paper())
+      await settle()
+      press(busy)
+      press(again)
+      await settle()
+    })
+    expect(net.send).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      finishPost(landed())
+      await settle()
+    })
+
+    expect(net.reconcile).toHaveBeenCalledTimes(2)
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+    expect(shell(root, "sheet")).toBeNull()
+  })
+
+  it("a resend that fails again keeps the draft and Try again; each further press reads and posts once", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(500, "Internal server error"))
+    net.reconcile.mockResolvedValue(paper())
+    net.send.mockRejectedValueOnce(new ApiError(502, "Bad gateway"))
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+    const open = shell(root, "sheet")
+    if (!open) throw new Error("the sheet closed on a failed resend")
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.reconcile).toHaveBeenCalledTimes(2)
+    expect(shownText(textarea(open))).toBe(REASON)
+    expect(findAll(open, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([NOT_SEEN_YET])
+    expect(net.toast).not.toHaveBeenCalled()
+
+    net.send.mockResolvedValueOnce(landed())
+    await act(async () => {
+      press(button(open, "Try again"))
+      await settle()
+    })
+    expect(net.send).toHaveBeenCalledTimes(3)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+  })
+
+  it("Try again that cannot read the paper posts nothing and keeps the draft", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(0, "Failed to fetch"))
+    net.reconcile.mockRejectedValueOnce(new ApiError(0, "Failed to fetch"))
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    expect(net.send).toHaveBeenCalledTimes(1)
+    expect(shownText(textarea(root))).toBe(REASON)
+    expect(findAll(root, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([
+      "We can’t tell yet whether your challenge went through. Your reason is kept here. Try again in a moment.",
+    ])
+    expect(button(root, "Try again").hasAttribute("disabled")).toBe(false)
+  })
+
+  it("a resend the server rejects as invalid goes back to an editable draft with the server's sentence and Send", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(500, "Internal server error"))
+    const invalid = new ApiError(422, "unprocessable")
+    invalid.detail = "Say a little more about why."
+    net.reconcile.mockResolvedValueOnce(paper())
+    net.send.mockRejectedValueOnce(invalid)
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    const open = shell(root, "sheet")
+    if (!open) throw new Error("the sheet closed on an invalid resend")
+    expect(findAll(open, (n) => n.getAttribute("role") === "alert").map((n) => n.textContent)).toEqual(["Say a little more about why."])
+    expect(find(open, byText("button", "Try again"))).toBeNull()
+    const field = textarea(open)
+    expect(field?.hasAttribute("readOnly")).toBe(false)
+    expect(shownText(field)).toBe(REASON)
+    net.send.mockResolvedValueOnce(landed())
+    await act(async () => {
+      press(button(open, "Send challenge"))
+      await settle()
+    })
+    expect(net.send).toHaveBeenCalledTimes(3)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
   })
 })

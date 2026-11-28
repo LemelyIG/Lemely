@@ -335,7 +335,7 @@ describe("ChallengeSheetView", () => {
     onTick: vi.fn(),
     onCancel: vi.fn(),
     onSend: vi.fn(),
-    onCheck: vi.fn(),
+    onRetry: vi.fn(),
     onReturnFocus: vi.fn(),
   })
   const view = (over: Partial<ReturnType<typeof base>> = {}) => {
@@ -415,14 +415,14 @@ describe("ChallengeSheetView", () => {
   })
 
   describe("while the send's outcome is unresolved", () => {
-    const note = "Nothing has shown up yet, but it may still be on its way. Your reason is kept here. Check again in a moment."
+    const note = "Your challenge didn’t go through. Your reason is kept here. Try again when you’re ready."
     const draft = { reason: "I showed the unit and the working", unresolved: true, error: note, minChars: 20 }
 
-    it("offers Check status and no Send; pressing it checks and never sends", () => {
+    it("offers Try again and no Send; pressing it asks for a retry and is not the Send handler", () => {
       const { tree, props } = view(draft)
       expect(has(tree, "Send challenge")).toBe(false)
-      press(tree, "Check status")
-      expect(props.onCheck).toHaveBeenCalledTimes(1)
+      press(tree, "Try again")
+      expect(props.onRetry).toHaveBeenCalledTimes(1)
       expect(props.onSend).not.toHaveBeenCalled()
     })
 
@@ -457,9 +457,9 @@ describe("ChallengeSheetView", () => {
       expect(elements(tree).some((e) => e.props.id === "c1")).toBe(false)
     })
 
-    it("while checking: says Checking, is busy, cannot be closed or dismissed", () => {
+    it("while trying again: says so, is busy, cannot be closed or dismissed", () => {
       const { tree, props } = view({ ...draft, pending: true })
-      const check = control(tree, "Checking…")
+      const check = control(tree, "Trying again…")
       expect(check.props.loading).toBe(true)
       expect(control(tree, "Close").props.disabled).toBe(true)
       ;(sheet(tree).props.onOpenChange as (next: boolean) => void)(false)
@@ -603,7 +603,7 @@ describe("WinRowsView", () => {
     onSure: vi.fn(),
     onCancel: vi.fn(),
     onSend: vi.fn(),
-    onCheck: vi.fn(),
+    onRetry: vi.fn(),
     onSelfReviewClose: vi.fn(),
     onReturnFocus: vi.fn(),
     ...over,
@@ -701,8 +701,8 @@ describe("WinRowsView", () => {
     const p = props({ flow: { ...INITIAL_FLOW, sheetId: idOf("8"), error: "kept", unresolved: { [idOf("8")]: held } } })
     const sheet = ofType(WinRowsView(p), ChallengeSheet)[0]
     expect(sheet.props).toMatchObject({ unresolved: true, draft: { reason: "I showed the unit", ticked: true } })
-    ;(sheet.props.onCheck as () => void)()
-    expect(p.onCheck).toHaveBeenCalledWith(idOf("8"))
+    ;(sheet.props.onRetry as () => void)()
+    expect(p.onRetry).toHaveBeenCalledWith(idOf("8"))
     expect(p.onSend).not.toHaveBeenCalled()
   })
 

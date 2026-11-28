@@ -14,7 +14,7 @@ export interface ChallengeSheetViewProps {
   needsTick: boolean
   pending: boolean
   error: string | null
-  /** The send may still land: the draft is read-only and the one action is asking the paper. */
+  /** The send failed or may still land: the draft is read-only and the one action is Try again. */
   unresolved: boolean
   reason: string
   ticked: boolean
@@ -23,14 +23,14 @@ export interface ChallengeSheetViewProps {
   onTick: (value: boolean) => void
   onCancel: () => void
   onSend: (reason: string, ticked: boolean) => void
-  onCheck: () => void
+  onRetry: () => void
   onReturnFocus: () => void
 }
 
 /*
  * Mock #sheet. When a send's outcome is not known (`unresolved`) the draft is kept but read-only, the
  * message is a note rather than a red error (nothing is known to have failed), Send is replaced by
- * "Check status", and Cancel becomes Close: it can be dismissed and reopened, and it can never send twice.
+ * "Try again" (it reads the paper before it posts, once per press), and Cancel becomes Close: it can be dismissed and reopened.
  * While a send is in flight the sheet cannot be dismissed (Escape, scrim and Cancel are all
  * inert), so a second send and a hidden failure are both impossible. The counter is described-by, not a
  * live region: it changes on every key, and a live region would announce each one. The API refuses a reason
@@ -38,7 +38,7 @@ export interface ChallengeSheetViewProps {
  */
 export function ChallengeSheetView({
   open, title, subtitle, minChars, needsTick, pending, error, unresolved, reason, ticked, countId,
-  onReason, onTick, onCancel, onSend, onCheck, onReturnFocus,
+  onReason, onTick, onCancel, onSend, onRetry, onReturnFocus,
 }: ChallengeSheetViewProps) {
   const length = reasonLength(reason)
   const over = length > REASON_MAX_CHARS
@@ -102,8 +102,8 @@ export function ChallengeSheetView({
             {unresolved ? "Close" : "Cancel"}
           </Button>
           {unresolved ? (
-            <Button variant="primary" className="flex-[2]" autoFocus loading={pending} onClick={onCheck}>
-              {pending ? "Checking…" : "Check status"}
+            <Button variant="primary" className="flex-[2]" autoFocus loading={pending} onClick={onRetry}>
+              {pending ? "Trying again…" : "Try again"}
             </Button>
           ) : (
             <Button

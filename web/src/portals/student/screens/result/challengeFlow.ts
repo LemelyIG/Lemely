@@ -19,7 +19,7 @@ export interface FocusDest {
 
 /**
  * A send that may still commit and could not be found. The draft rides along so a dismissed sheet can
- * reopen with it, and the only action offered for the answer is asking the paper, never sending again.
+ * reopen with it. The only action offered is Try again, which asks the paper first and posts at most once.
  */
 export interface Unresolved {
   rowId: string
@@ -37,7 +37,7 @@ export interface FlowState {
   focus: FocusDest | null
   /** A send failed in a way that may have committed, and the paper is being asked what it holds. */
   checking: boolean
-  /** Sends that may still land, by answer. Outlives the sheet; ends only when the paper shows the challenge. */
+  /** Sends that may still land, by answer. Outlives the sheet; ends when the answer resolves one way or the other. */
   unresolved: Record<string, Unresolved>
 }
 
@@ -62,7 +62,7 @@ export type FlowEvent =
   | { type: "checking" }
   | { type: "sent"; rowId: string }
   | { type: "refused"; rowId: string }
-  | { type: "failed"; message: string }
+  | { type: "failed"; message: string; rowId?: string }
   | ({ type: "unconfirmed" } & Unresolved)
   | { type: "selfReview"; rowId: string }
   | { type: "selfReviewClosed" }
@@ -104,8 +104,12 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
         focus: { rowId: event.rowId, prefer: "row" },
       }
     }
-    case "failed":
-      return { ...state, error: event.message, checking: false }
+    case "failed": {
+      // A definite no on a held answer settles it: the draft is editable again.
+      if (event.rowId === undefined || !(event.rowId in state.unresolved)) return { ...state, error: event.message, checking: false }
+      const { [event.rowId]: _settled, ...unresolved } = state.unresolved
+      return { ...state, error: event.message, checking: false, unresolved }
+    }
     case "unconfirmed": {
       const { type: _type, ...held } = event
       return { ...state, error: event.message, checking: false, unresolved: { ...state.unresolved, [event.rowId]: held } }
@@ -173,11 +177,11 @@ export function challengeFailure(err: unknown): ChallengeFailure {
 
 /** Said when a send failed in a way that may have committed and the paper could not be asked either. */
 export const UNCONFIRMED_SEND =
-  "We can’t tell yet whether your challenge went through. Your reason is kept here. Check again in a moment."
+  "We can’t tell yet whether your challenge went through. Your reason is kept here. Try again in a moment."
 
-/** Said when the paper was asked and shows nothing yet: the send can still land, so this is not a no. */
+/** Said when the paper was asked and shows nothing: the reason is kept and Try again is offered. */
 export const NOT_SEEN_YET =
-  "Nothing has shown up yet, but it may still be on its way. Your reason is kept here. Check again in a moment."
+  "Your challenge didn’t go through. Your reason is kept here. Try again when you’re ready."
 
 /**
  * A failure that may have committed anyway: no response, a timeout, any 5xx, or something that is not an
@@ -233,7 +237,8 @@ export interface SubmitDeps {
 
 /**
  * Sends one challenge. One at a time: a press while one is in flight does nothing, and an answer whose
- * earlier send is still unresolved is never posted again, whatever the screen offered. Exactly one thing
+ * earlier send is still unresolved is never posted from here again, whatever the screen offered (only
+ * `retryChallenge` may, after reading the paper). Exactly one thing
  * tells the student what happened: the sent toast, the refusal toast, or the message inside the sheet.
  */
 export async function submitChallenge(deps: SubmitDeps, rowId: string, reason: string, ticked: boolean): Promise<void> {
@@ -282,10 +287,9 @@ export function releaseSettled(held: Set<string>, rows: WinRow[]): void {
 }
 
 /*
- * The request may have committed before the connection or the server gave up, and a single negative read
- * does not prove it never will: it can still commit after the read. So nothing here ever re-enables a send.
- * Landed: it was sent, say so. Anything else: the answer becomes unresolved, with the draft kept and a
- * status check as its only action. The one-at-a-time guard is held throughout.
+ * The request may have committed before the connection or the server gave up. Landed: it was sent, say so.
+ * Anything else: the answer becomes unresolved, with the draft kept and Try again as its only action, which
+ * reads the paper before it ever posts. The one-at-a-time guard is held throughout.
  */
 /** True only when the paper shows the challenge: everything else leaves the answer unresolved. */
 async function reconcileSend(deps: SubmitDeps, held: Unresolved): Promise<boolean> {
@@ -306,12 +310,56 @@ async function reconcileSend(deps: SubmitDeps, held: Unresolved): Promise<boolea
   return false
 }
 
-/** Asks the paper again about an unresolved send. Never posts: it has no send to call. */
-export async function checkChallenge(deps: SubmitDeps, held: Unresolved): Promise<void> {
+/**
+ * Try again on an unresolved send. The whole operation holds the guard. It reads the paper first: if the
+ * challenge is there it was sent and nothing is posted. Otherwise it posts exactly once, with no second
+ * read, so an answer can be sent at most once per press. An ambiguous failure stays held; a definite one
+ * settles the answer and frees the draft for editing.
+ */
+export async function retryChallenge(deps: SubmitDeps, held: Unresolved): Promise<void> {
   if (deps.guard.current) return
   deps.guard.current = true
   try {
-    if (await reconcileSend(deps, held)) deps.held.current.delete(held.rowId)
+    deps.dispatch({ type: "checking" })
+    let fresh: PaperResult
+    try {
+      fresh = await deps.reconcile()
+    } catch {
+      deps.dispatch({ type: "unconfirmed", ...held, message: UNCONFIRMED_SEND })
+      return
+    }
+    if (challengeLanded(fresh, held.rowId)) {
+      deps.dispatch({ type: "sent", rowId: held.rowId })
+      deps.toast(sentTitle(deps.reviewerName))
+      deps.held.current.delete(held.rowId)
+      return
+    }
+    // Only the POST is inside this try: a throw after the answer went is ours and propagates.
+    try {
+      await deps.send({ attemptId: deps.attemptId, questionResultId: held.rowId, reason: held.reason, comparedWithScheme: held.ticked })
+    } catch (err) {
+      const refusal = challengeRefusal(err)
+      if (refusal?.code === "already_sent") {
+        // The duplicate backstop: the server already holds it, so this counts as sent (handled below).
+      } else if (refusal) {
+        deps.dispatch({ type: "refused", rowId: held.rowId })
+        deps.invalidate()
+        deps.toast(refusal.message)
+        deps.held.current.delete(held.rowId)
+        return
+      } else if (isAmbiguousFailure(err)) {
+        deps.dispatch({ type: "unconfirmed", ...held, message: NOT_SEEN_YET })
+        return
+      } else {
+        deps.dispatch({ type: "failed", message: challengeFailure(err).message, rowId: held.rowId })
+        deps.held.current.delete(held.rowId)
+        return
+      }
+    }
+    deps.dispatch({ type: "sent", rowId: held.rowId })
+    deps.invalidate()
+    deps.toast(sentTitle(deps.reviewerName))
+    deps.held.current.delete(held.rowId)
   } finally {
     deps.guard.current = false
   }
@@ -326,7 +374,7 @@ export interface FlowHandlers {
   onSure: () => void
   onCancel: () => void
   onSend: (rowId: string, reason: string, ticked: boolean) => void
-  onCheck: (rowId: string) => void
+  onRetry: (rowId: string) => void
   onSelfReviewClose: () => void
 }
 
@@ -340,7 +388,7 @@ export function flowHandlers(deps: {
   trigger: { current: HTMLButtonElement | null }
   navigate: (href: string) => void
   send: (rowId: string, reason: string, ticked: boolean) => void
-  check: (held: Unresolved) => void
+  retry: (held: Unresolved) => void
   unresolved: Record<string, Unresolved>
 }): FlowHandlers {
   const { rows, dispatch, trigger, unresolved } = deps
@@ -360,14 +408,14 @@ export function flowHandlers(deps: {
     onKeep: () => dispatch({ type: "keep" }),
     onSure: () => dispatch({ type: "sure" }),
     onCancel: () => dispatch({ type: "cancel" }),
-    // An unresolved answer is never posted again, whatever the sheet shows: only the status check runs.
+    // An unresolved answer is never posted from the send handler, whatever the sheet shows: only Try again may.
     onSend: (rowId, reason, ticked) => {
       if (unresolved[rowId]) return
       deps.send(rowId, reason, ticked)
     },
-    onCheck: (rowId) => {
+    onRetry: (rowId) => {
       const held = unresolved[rowId]
-      if (held) deps.check(held)
+      if (held) deps.retry(held)
     },
     onSelfReviewClose: () => dispatch({ type: "selfReviewClosed" }),
   }

@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { HairRows } from "@/components/redesign"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toast"
+import { reportClientError } from "@/lib/clientErrors"
 import { fetchFreshResult, paperResultKey, useSendChallenge } from "@/lib/hooks/usePaperResultApi"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { ChallengeConfirm } from "./ChallengeConfirm"
@@ -13,12 +14,12 @@ import { SelfReviewSheet } from "./SelfReviewSheet"
 import { WinRow } from "./WinRow"
 import {
   INITIAL_FLOW,
-  checkChallenge,
   flowHandlers,
   flowReducer,
   focusTarget,
   pruneEvent,
   releaseSettled,
+  retryChallenge,
   sheetPending,
   submitChallenge,
   type FlowHandlers,
@@ -42,7 +43,7 @@ export interface WinRowsViewProps extends FlowHandlers {
    by id, so a row the server has since changed or removed cannot leave a stale dialog behind. */
 export function WinRowsView({
   result, rows, shown, hasMore, flow, pending,
-  onExpand, onToggle, onChallenge, onPractise, onSelfReview, onKeep, onSure, onCancel, onSend, onCheck, onSelfReviewClose, onReturnFocus,
+  onExpand, onToggle, onChallenge, onPractise, onSelfReview, onKeep, onSure, onCancel, onSend, onRetry, onSelfReviewClose, onReturnFocus,
 }: WinRowsViewProps) {
   const byId = (id: string | null) => (id === null ? null : (rows.find((row) => row.id === id) ?? null))
   const confirmRow = byId(flow.confirmId)
@@ -97,7 +98,7 @@ export function WinRowsView({
           draft={held ? { reason: held.reason, ticked: held.ticked } : null}
           onCancel={onCancel}
           onSend={(reason, ticked) => onSend(sheetRow.id, reason, ticked)}
-          onCheck={() => onCheck(sheetRow.id)}
+          onRetry={() => onRetry(sheetRow.id)}
           onReturnFocus={onReturnFocus}
         />
       ) : null}
@@ -168,13 +169,19 @@ export function WinRows({
     target?.focus()
   }
 
+  // A throw after the send went is ours, not a failed send: report it and refresh so the screen tells the truth.
+  function onFault(error: unknown) {
+    reportClientError({ error, kind: "rejection" })
+    deps.invalidate()
+  }
+
   const handlers = flowHandlers({
     rows,
     dispatch,
     trigger,
     navigate,
-    send: (rowId, reason, ticked) => void submitChallenge(deps, rowId, reason, ticked),
-    check: (held) => void checkChallenge(deps, held),
+    send: (rowId, reason, ticked) => void submitChallenge(deps, rowId, reason, ticked).catch(onFault),
+    retry: (held) => void retryChallenge(deps, held).catch(onFault),
     unresolved: flow.unresolved,
   })
 
