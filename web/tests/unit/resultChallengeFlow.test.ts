@@ -239,15 +239,13 @@ describe("challengeFailure: what each failed send says and does", () => {
 
   it("no response says to check the connection and does not claim anything was sent", () => {
     const f = challengeFailure(new ApiError(0, "TypeError: Failed to fetch"))
-    expect(f.kind).toBe("failed")
-    expect(f.message).toMatch(/connection/i)
-    expect(f.message).not.toMatch(/was sent|has been sent/i)
+    expect(f).toMatchObject({ kind: "failed", message: expect.stringMatching(/connection/i) })
+    expect(f).not.toMatchObject({ message: expect.stringMatching(/was sent|has been sent/i) })
   })
 
   it("anything else is a failure that says trying again is safe or says nothing wrong about the student", () => {
     const f = challengeFailure(new Error("boom"))
-    expect(f.kind).toBe("failed")
-    expect(f.message).not.toContain("boom")
+    expect(f).toEqual({ kind: "failed", message: "Something went wrong on our side. Trying again is safe." })
   })
 })
 
@@ -800,12 +798,15 @@ describe("retryChallenge: asks the paper first, then sends again only if the cha
     expect(d.held.current.has("qr-8")).toBe(false)
   })
 
-  it("the first send told 'already sent' is still a refusal: only a resend reads it as its own", async () => {
+  it("the first send told 'already sent' also confirms the challenge", async () => {
     const send = vi.fn().mockRejectedValue(refusal("already_sent", "You have already challenged this answer."))
     const { d, spies } = deps({ send })
     await submitChallenge(d, "qr-8", "reason", false)
-    expect(types(spies)).toEqual(["sending", "refused"])
-    expect(spies.toast.mock.calls).toEqual([["You have already challenged this answer."]])
+    expect(types(spies)).toEqual(["sending", "sent"])
+    expect(spies.invalidate).toHaveBeenCalledTimes(1)
+    expect(spies.reconcile).not.toHaveBeenCalled()
+    expect(spies.toast.mock.calls).toEqual([["Challenge sent. Ms. Hanna will take a look."]])
+    expect(d.held.current.has("qr-8")).toBe(false)
   })
 
   it("any other refusal on the resend closes the sheet and says the server's sentence", async () => {
@@ -819,7 +820,7 @@ describe("retryChallenge: asks the paper first, then sends again only if the cha
     expect(d.held.current.has("qr-8")).toBe(false)
   })
 
-  it.each([0, 500, 503])("a resend that fails with %s stays unresolved with the draft, and is not read again or posted again", async (status) => {
+  it.each([0, 408, 500, 503])("a resend that fails with %s stays unresolved with the draft, and is not read again or posted again", async (status) => {
     const send = vi.fn().mockRejectedValue(new ApiError(status, "x"))
     const { d, spies } = deps({ send })
     d.held.current.add("qr-8")
@@ -832,15 +833,21 @@ describe("retryChallenge: asks the paper first, then sends again only if the cha
     expect(d.guard.current).toBe(false)
   })
 
-  it("a cooldown (429) on the resend is a definite no with the same sentence a first send gets", async () => {
+  it("a cooldown (429) on the resend keeps the hold with the same sentence a first send gets", async () => {
     const first = deps({ send: vi.fn().mockRejectedValue(new ApiError(429, "slow down")) })
     await submitChallenge(first.d, "qr-8", "reason", false)
     const sentence = first.spies.dispatch.mock.calls.at(-1)?.[0].message as string
-    const { d, spies } = deps({ send: vi.fn().mockRejectedValue(new ApiError(429, "slow down")) })
+    const send = vi.fn().mockRejectedValue(new ApiError(429, "slow down"))
+    const { d, spies } = deps({ send })
     d.held.current.add("qr-8")
     await retryChallenge(d, u)
-    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "failed", message: sentence, rowId: "qr-8" })
+    expect(sentence).toBe("Something went wrong on our side. Trying again is safe.")
+    expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "unconfirmed", ...u, message: sentence })
     expect(spies.toast).not.toHaveBeenCalled()
+    expect(d.held.current.has("qr-8")).toBe(true)
+    expect(d.guard.current).toBe(false)
+    await submitChallenge(d, u.rowId, u.reason, u.ticked)
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it("is one at a time: a press while a check or send is in flight does nothing", async () => {

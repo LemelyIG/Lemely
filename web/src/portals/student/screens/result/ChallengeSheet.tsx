@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
+import { CHALLENGE_RETRY_LABEL, CHALLENGE_RETRY_PENDING_LABEL } from "./challengeFlow"
 import { REASON_MAX_CHARS, canSend, reasonCounter, reasonLength } from "./resultModel"
 
 export interface ChallengeSheetViewProps {
@@ -103,7 +104,7 @@ export function ChallengeSheetView({
           </Button>
           {unresolved ? (
             <Button variant="primary" className="flex-[2]" autoFocus loading={pending} onClick={onRetry}>
-              {pending ? "Trying again…" : "Try again"}
+              {pending ? CHALLENGE_RETRY_PENDING_LABEL : CHALLENGE_RETRY_LABEL}
             </Button>
           ) : (
             <Button

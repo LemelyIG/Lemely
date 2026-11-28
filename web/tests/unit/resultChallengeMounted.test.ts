@@ -20,6 +20,12 @@ const dom = installFakeDom()
 Object.assign(dom.document, { oninput: null })
 
 const net = vi.hoisted(() => ({ send: vi.fn(), reconcile: vi.fn(), toast: vi.fn() }))
+const reportClientError = vi.hoisted(() => vi.fn())
+
+vi.mock("@/lib/clientErrors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/clientErrors")>()),
+  reportClientError,
+}))
 
 vi.mock("@/lib/hooks/usePaperResultApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/usePaperResultApi")>()),
@@ -60,9 +66,9 @@ const { winRows } = await import("@/portals/student/screens/result/resultModel")
 const { WinRows } = await import("@/portals/student/screens/result/WinRows")
 
 const REASON = "My working shows the gradient is two, which the scheme accepts."
-/* The sentence a failed send shows. Written out, not imported, so the test states what the student reads. */
+/* Written out, not imported, so the test states what the student reads. */
 const NOT_SEEN_YET =
-  "Your challenge didn’t go through. Your reason is kept here. Try again when you’re ready."
+  "We haven’t seen your challenge yet. Your reason is kept here. Try again when you’re ready."
 
 function paper(over: Partial<ResultQuestion> = {}): PaperResult {
   const question: ResultQuestion = {
@@ -109,6 +115,8 @@ afterEach(async () => {
   net.send.mockReset()
   net.reconcile.mockReset()
   net.toast.mockReset()
+  reportClientError.mockReset()
+  vi.restoreAllMocks()
 })
 
 const client = new QueryClient()
@@ -181,6 +189,38 @@ async function openSheetWithReason(root: FakeNode) {
   // A row that needs the scheme tick stays off until it is ticked; the tick's own test covers that.
   expect(button(root, "Send challenge").hasAttribute("disabled")).toBe(Boolean(tick(root)))
 }
+
+describe("challenge flow, mounted: unexpected faults after a confirmed send", () => {
+  it.each(["Send challenge", "Try again"])("reports and refreshes when %s rejects after confirmation", async (label) => {
+    const root = await mountFlow()
+    await openSheetWithReason(root)
+    if (label === "Try again") {
+      net.send.mockRejectedValueOnce(new ApiError(503, "Service unavailable"))
+      net.reconcile.mockResolvedValue(paper())
+      await act(async () => {
+        press(button(root, "Send challenge"))
+        await settle()
+      })
+    }
+    const invalidate = vi.spyOn(client, "invalidateQueries")
+    const error = new Error("toaster gone")
+    net.send.mockResolvedValueOnce(paper())
+    net.toast.mockImplementationOnce(() => { throw error })
+
+    await act(async () => {
+      press(button(root, label))
+      await settle()
+    })
+
+    expect(reportClientError.mock.calls).toEqual([[{ error, kind: "rejection" }]])
+    expect(invalidate.mock.calls).toEqual([
+      [{ queryKey: ["attempts", "a1", "result"] }],
+      [{ queryKey: ["attempts", "a1", "result"] }],
+    ])
+    expect(net.toast).toHaveBeenCalledTimes(1)
+    expect(shell(root, "sheet")).toBeNull()
+  })
+})
 
 describe("challenge flow, mounted: the per-answer hold inside submitChallenge", () => {
   it("a second Send after a timed-out send has settled, but before React re-renders, posts nothing", async () => {
@@ -533,6 +573,33 @@ describe("challenge flow, mounted: after a server error the student can send aga
       "We can’t tell yet whether your challenge went through. Your reason is kept here. Try again in a moment.",
     ])
     expect(button(root, "Try again").hasAttribute("disabled")).toBe(false)
+  })
+
+  it("a cooldown keeps the draft read-only and the next retry can find the original send", async () => {
+    const root = await mountFlow()
+    await failSend(root, new ApiError(500, "Internal server error"))
+    net.reconcile.mockResolvedValueOnce(paper()).mockResolvedValueOnce(landed())
+    net.send.mockRejectedValueOnce(new ApiError(429, "slow down"))
+
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+
+    expect(shownText(textarea(root))).toBe(REASON)
+    expect(textarea(root)?.hasAttribute("readOnly")).toBe(true)
+    expect(find(root, byText("button", "Send challenge"))).toBeNull()
+    expect(findAll(root, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([
+      "Something went wrong on our side. Trying again is safe.",
+    ])
+    await act(async () => {
+      press(button(root, "Try again"))
+      await settle()
+    })
+    expect(net.reconcile).toHaveBeenCalledTimes(3)
+    expect(net.send).toHaveBeenCalledTimes(2)
+    expect(net.toast.mock.calls).toEqual([[SENT]])
+    expect(shell(root, "sheet")).toBeNull()
   })
 
   it("a resend the server rejects as invalid goes back to an editable draft with the server's sentence and Send", async () => {

@@ -157,17 +157,19 @@ export function pruneEvent(rows: WinRow[]): Extract<FlowEvent, { type: "prune" }
 }
 
 export type ChallengeFailure =
+  | { kind: "confirmed" }
   | { kind: "refused"; message: string }
   | { kind: "invalid"; message: string }
   | { kind: "failed"; message: string }
 
 /**
- * A refusal (409) is the server saying the paper moved on under the student: say its sentence once and
- * refresh. A 422 sentence is about this reason, so it stays in the sheet. Anything else is a failure
- * that names the problem (no connection, our side) and never claims the challenge went.
+ * An already_sent 409 confirms the challenge exists. Other refusals (409) mean the paper moved on:
+ * say the server's sentence once and refresh. A 422 sentence is about this reason, so it stays in the sheet.
+ * Other errors use the usual student save copy.
  */
 export function challengeFailure(err: unknown): ChallengeFailure {
   const refusal = challengeRefusal(err)
+  if (refusal?.code === "already_sent") return { kind: "confirmed" }
   if (refusal) return { kind: "refused", message: refusal.message }
   if (err instanceof ApiError && err.status === 422 && typeof err.detail === "string" && err.detail.trim()) {
     return { kind: "invalid", message: err.detail }
@@ -175,13 +177,16 @@ export function challengeFailure(err: unknown): ChallengeFailure {
   return { kind: "failed", message: studentSaveFailureMessage(err) }
 }
 
+export const CHALLENGE_RETRY_LABEL = "Try again"
+export const CHALLENGE_RETRY_PENDING_LABEL = "Trying again…"
+
 /** Said when a send failed in a way that may have committed and the paper could not be asked either. */
 export const UNCONFIRMED_SEND =
-  "We can’t tell yet whether your challenge went through. Your reason is kept here. Try again in a moment."
+  `We can’t tell yet whether your challenge went through. Your reason is kept here. ${CHALLENGE_RETRY_LABEL} in a moment.`
 
-/** Said when the paper was asked and shows nothing: the reason is kept and Try again is offered. */
+/** Said when the paper last showed no challenge, but a send may still land. */
 export const NOT_SEEN_YET =
-  "Your challenge didn’t go through. Your reason is kept here. Try again when you’re ready."
+  `We haven’t seen your challenge yet. Your reason is kept here. ${CHALLENGE_RETRY_LABEL} when you’re ready.`
 
 /**
  * A failure that may have committed anyway: no response, a timeout, any 5xx, or something that is not an
@@ -254,19 +259,21 @@ export async function submitChallenge(deps: SubmitDeps, rowId: string, reason: s
       await deps.send({ attemptId: deps.attemptId, questionResultId: rowId, reason, comparedWithScheme: ticked })
     } catch (err) {
       const failure = challengeFailure(err)
-      if (failure.kind === "refused") {
-        resolved = true
-        deps.dispatch({ type: "refused", rowId })
-        deps.invalidate()
-        deps.toast(failure.message)
-      } else if (isAmbiguousFailure(err)) {
-        resolved = await reconcileSend(deps, { rowId, reason, ticked, message: failure.message })
-      } else {
-        // A client error is the server saying no: nothing was written, so the student may send again.
-        resolved = true
-        deps.dispatch({ type: "failed", message: failure.message })
+      if (failure.kind !== "confirmed") {
+        if (failure.kind === "refused") {
+          resolved = true
+          deps.dispatch({ type: "refused", rowId })
+          deps.invalidate()
+          deps.toast(failure.message)
+        } else if (isAmbiguousFailure(err)) {
+          resolved = await reconcileSend(deps, { rowId, reason, ticked, message: failure.message })
+        } else {
+          // A client error is the server saying no: nothing was written, so the student may send again.
+          resolved = true
+          deps.dispatch({ type: "failed", message: failure.message })
+        }
+        return
       }
-      return
     }
     // It went. A throw from here on is a fault of ours, not a failed send: it propagates, and is never read
     // as "unconfirmed" or answered with a second sent toast.
@@ -313,8 +320,8 @@ async function reconcileSend(deps: SubmitDeps, held: Unresolved): Promise<boolea
 /**
  * Try again on an unresolved send. The whole operation holds the guard. It reads the paper first: if the
  * challenge is there it was sent and nothing is posted. Otherwise it posts exactly once, with no second
- * read, so an answer can be sent at most once per press. An ambiguous failure stays held; a definite one
- * settles the answer and frees the draft for editing.
+ * read, so an answer can be sent at most once per press. Ambiguous failures and cooldowns keep the hold;
+ * other definite failures settle it.
  */
 export async function retryChallenge(deps: SubmitDeps, held: Unresolved): Promise<void> {
   if (deps.guard.current) return
@@ -338,21 +345,22 @@ export async function retryChallenge(deps: SubmitDeps, held: Unresolved): Promis
     try {
       await deps.send({ attemptId: deps.attemptId, questionResultId: held.rowId, reason: held.reason, comparedWithScheme: held.ticked })
     } catch (err) {
-      const refusal = challengeRefusal(err)
-      if (refusal?.code === "already_sent") {
-        // The duplicate backstop: the server already holds it, so this counts as sent (handled below).
-      } else if (refusal) {
-        deps.dispatch({ type: "refused", rowId: held.rowId })
-        deps.invalidate()
-        deps.toast(refusal.message)
-        deps.held.current.delete(held.rowId)
-        return
-      } else if (isAmbiguousFailure(err)) {
-        deps.dispatch({ type: "unconfirmed", ...held, message: NOT_SEEN_YET })
-        return
-      } else {
-        deps.dispatch({ type: "failed", message: challengeFailure(err).message, rowId: held.rowId })
-        deps.held.current.delete(held.rowId)
+      const failure = challengeFailure(err)
+      if (failure.kind !== "confirmed") {
+        if (failure.kind === "refused") {
+          deps.dispatch({ type: "refused", rowId: held.rowId })
+          deps.invalidate()
+          deps.toast(failure.message)
+          deps.held.current.delete(held.rowId)
+        } else if (err instanceof ApiError && err.status === 429) {
+          // The retry was throttled, but the original send may still land.
+          deps.dispatch({ type: "unconfirmed", ...held, message: failure.message })
+        } else if (isAmbiguousFailure(err)) {
+          deps.dispatch({ type: "unconfirmed", ...held, message: NOT_SEEN_YET })
+        } else {
+          deps.dispatch({ type: "failed", message: failure.message, rowId: held.rowId })
+          deps.held.current.delete(held.rowId)
+        }
         return
       }
     }
