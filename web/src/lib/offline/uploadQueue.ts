@@ -1,4 +1,4 @@
-import { del, get, keys, set } from "idb-keyval"
+import { createStore, del, get, keys, promisifyRequest, set, type UseStore } from "idb-keyval"
 import { countsAsAttempt, isExpiredOwnerless, isFailedUpload, nextQueueAction } from "@/lib/offline/queueDecision"
 
 /*
@@ -27,10 +27,8 @@ import { countsAsAttempt, isExpiredOwnerless, isFailedUpload, nextQueueAction } 
  * whose paper it is, and a drain sends it only while that student is the one
  * signed in. */
 export interface QueuedUpload {
-  /** The student who queued this paper. Missing only on a paper saved before
-   * owners were recorded, and `migrateOwnerlessUploads` binds those once at
-   * boot. One still ownerless after that is never shown, sent, retried or
-   * removed by anyone, and is deleted once it is 24h old. */
+  /** The student who queued this paper. Papers saved before owners were
+   * recorded stay hidden and cannot be claimed or sent. They expire after 24h. */
   ownerId?: string
   id: string
   idempotencyKey: string
@@ -139,61 +137,26 @@ export async function rearmFailedUploads(ownerId: string, now: number, store: Up
   await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
 }
 
-export interface OwnerMigrationDeps {
-  /** The student in the stored session right now, if there is one. */
-  userId: string | undefined
-  now: number
-  /** Whether the one-time binding already ran on this device. */
-  migrated: () => boolean
-  markMigrated: () => void
-  store?: UploadQueueAdapter
-}
-
-/**
- * Settle papers saved before owners were recorded. Run once per page load,
- * before the app renders and so before anything can end an expired session.
- *
- * The first run on a device binds every ownerless paper to the stored session's
- * student: the queue used to be cleared on every session end, so such a paper
- * was queued under the session still stored at that moment. With no stored
- * session it cannot be attributed, so it is left ownerless, and ownerless
- * papers are never shown, sent, retried or removed. The flag is set only after
- * the binding finished, so a failed run is tried again next boot. Later runs
- * bind nothing (an old tab can still write an ownerless paper) and only delete
- * ownerless papers older than 24h.
- */
-export async function migrateOwnerlessUploads(deps: OwnerMigrationDeps): Promise<void> {
-  const store = deps.store ?? defaultStore
-  if (!deps.migrated()) {
-    if (deps.userId) {
-      const userId = deps.userId
-      const ownerless = (await listQueuedUploads(store)).filter((entry) => entry.ownerId === undefined)
-      await Promise.all(
-        ownerless.map(async (entry) => {
-          const current = await store.get<QueuedUpload>(keyFor(entry.id))
-          if (current && current.ownerId === undefined) await store.set(keyFor(entry.id), { ...current, ownerId: userId })
-        }),
-      )
+/** Ownership cannot be inferred from the current session. Only expire scans
+ * with no owner, testing and deleting in the same IndexedDB transaction. */
+export async function expireOwnerlessUploads(
+  now: number,
+  // Open the same object store used by idb-keyval's default operations above.
+  withStore: UseStore = createStore("keyval-store", "keyval"),
+): Promise<void> {
+  await withStore("readwrite", (store) => {
+    const keys = store.getAllKeys()
+    keys.onsuccess = () => {
+      for (const key of keys.result) {
+        if (typeof key !== "string" || !key.startsWith(QUEUE_PREFIX)) continue
+        const request = store.get(key)
+        request.onsuccess = () => {
+          const entry = request.result as QueuedUpload | undefined
+          if (entry && isExpiredOwnerless(entry, now)) store.delete(key)
+        }
+      }
     }
-    deps.markMigrated()
-  }
-  const expired = (await listQueuedUploads(store)).filter((entry) => isExpiredOwnerless(entry, deps.now))
-  await Promise.all(expired.map((entry) => removeQueued(entry.id, store)))
-}
-
-/** Resolves once `work` settles either way, or after `ms`, whichever is first.
- * Never rejects. The render waits on the migration through this, so a store
- * that never answers cannot leave the app blank. The migration reads the
- * stored student before it starts, so finishing after the render binds the
- * same student. */
-export function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    const finish = (): void => {
-      clearTimeout(timer)
-      resolve()
-    }
-    work.then(finish, finish)
+    return promisifyRequest(store.transaction)
   })
 }
 

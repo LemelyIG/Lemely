@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import type { UseStore } from "idb-keyval"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   clearUploadQueue,
   drainUploadQueue,
   enqueueUpload,
+  expireOwnerlessUploads,
   listQueuedUploads,
   markUploaded,
-  migrateOwnerlessUploads,
   rearmFailedUploads,
   removeFailedUploads,
   removeQueued,
-  settleWithin,
   type QueuedUpload,
   type UploadQueueAdapter,
 } from "@/lib/offline/uploadQueue"
@@ -380,15 +380,11 @@ describe("failed uploads: the student's own Try again and Remove", () => {
 
 describe("papers saved before owners were recorded", () => {
   let store: UploadQueueAdapter
-  const flag = { set: false }
-  const migrate = (userId: string | undefined, now = Date.now()) =>
-    migrateOwnerlessUploads({ userId, now, store, migrated: () => flag.set, markMigrated: () => { flag.set = true } })
   const legacy = (id: string, createdAt = Date.now()) =>
     store.set(`lemely-upload:${id}`, { ...baseEntry(id), ownerId: undefined, createdAt, attempts: 0, status: "queued" })
 
   beforeEach(async () => {
     store = memoryStore()
-    flag.set = false
     await legacy("legacy")
   })
 
@@ -411,60 +407,47 @@ describe("papers saved before owners were recorded", () => {
     expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["legacy"])
   })
 
-  it("first boot binds it to the stored session's student, who then sends it and nobody else can", async () => {
-    await migrate("a")
-    expect((await listQueuedUploads(store))[0]).toMatchObject({ id: "legacy", ownerId: "a" })
-    expect(flag.set).toBe(true)
-    expect(await drainAs("b")).toEqual([])
-    expect(await drainAs("a")).toEqual(["legacy"])
-  })
-
-  it("first boot with no stored session binds nothing, and it stays unsendable for every later student", async () => {
-    await migrate(undefined)
-    expect(flag.set).toBe(true)
-    expect((await listQueuedUploads(store))[0].ownerId).toBeUndefined()
-    await migrate("b")
-    expect((await listQueuedUploads(store))[0].ownerId).toBeUndefined()
-    expect(await drainAs("b")).toEqual([])
-  })
-
-  it("runs once: an ownerless paper written after the flag is set is never bound", async () => {
-    await migrate("a")
-    await legacy("late")
-    await migrate("a")
-    const late = (await listQueuedUploads(store)).find((e) => e.id === "late")
-    expect(late?.ownerId).toBeUndefined()
-    expect(await drainAs("a")).toEqual(["legacy"])
-  })
-
-  it("is idempotent: a second run changes nothing", async () => {
-    await migrate("a")
-    const before = await listQueuedUploads(store)
-    await migrate("a")
-    expect(await listQueuedUploads(store)).toEqual(before)
-  })
-
-  it("never rebinds a paper that already has an owner", async () => {
-    await enqueueUpload({ ...baseEntry("theirs"), ownerId: "b" }, store)
-    await migrate("a")
-    expect((await listQueuedUploads(store)).find((e) => e.id === "theirs")?.ownerId).toBe("b")
-  })
-
-  it("leaves the flag unset when the store cannot be read, so the next boot tries again", async () => {
-    const broken = { ...store, keys: async () => { throw new Error("idb down") } }
-    await expect(migrateOwnerlessUploads({ userId: "a", now: Date.now(), store: broken, migrated: () => false, markMigrated: () => { flag.set = true } })).rejects.toThrow()
-    expect(flag.set).toBe(false)
-  })
-
-  it("expires an ownerless paper after 24h, and only ownerless ones", async () => {
+  it("deletes only expired ownerless scans in a single read-write transaction", async () => {
     const day = 24 * 60 * 60 * 1000
     const now = Date.now()
-    await legacy("old", now - day - 1)
-    await legacy("fresh", now - day + 60_000)
+    await legacy("expired", now - day - 1)
+    await legacy("at-limit", now - day)
     await enqueueUpload({ ...baseEntry("owned-old"), ownerId: "b", createdAt: now - 10 * day }, store)
-    flag.set = true
-    await migrate("a", now)
-    expect((await listQueuedUploads(store)).map((e) => e.id).sort()).toEqual(["fresh", "legacy", "owned-old"])
+    await store.set("other-cache", { createdAt: now - 10 * day })
+    const get = vi.fn((key: string) => request(store.get(key)))
+    const transaction: { oncomplete?: () => void } = {}
+    // Complete the synthetic transaction only after all queued requests run.
+    const pending: Array<Promise<unknown>> = []
+    function request<T>(work: Promise<T>) {
+      const result: { result?: T; onsuccess?: () => void } = {}
+      pending.push(work.then((value) => {
+        result.result = value
+        result.onsuccess?.()
+      }))
+      return result
+    }
+    const useStore = vi.fn(async (mode: IDBTransactionMode, run: (objectStore: IDBObjectStore) => unknown) => {
+      expect(mode).toBe("readwrite")
+      const done = run({
+        transaction,
+        getAllKeys: () => request(store.keys()),
+        get,
+        delete: (key: string) => request(store.del(key)),
+      } as unknown as IDBObjectStore)
+      for (const work of pending) await work
+      transaction.oncomplete?.()
+      return await done
+    })
+    const before = (await listQueuedUploads(store)).filter(({ id }) => id !== "expired")
+
+    await expireOwnerlessUploads(now, useStore as UseStore)
+
+    expect(useStore).toHaveBeenCalledTimes(1)
+    expect(get).not.toHaveBeenCalledWith("other-cache")
+    expect(await store.get("other-cache")).toEqual({ createdAt: now - 10 * day })
+    expect(await listQueuedUploads(store)).toEqual(before)
+    expect(await drainAs("a")).toEqual([])
+    expect(await drainAs("b")).toEqual([])
   })
 
   it("Try again and Remove cannot reach it", async () => {
@@ -482,42 +465,10 @@ describe("papers saved before owners were recorded", () => {
     expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["legacy"])
   })
 
-  it("boots through the migration before the app renders, once, and never blocks the render on its failure or a hang", () => {
+  it("renders directly, without reading session ownership or waiting on legacy storage", () => {
     const main = readFileSync(resolve(__dirname, "../../src/main.tsx"), "utf8")
-    expect(main).toMatch(
-      /settleWithin\(\s*migrateOwnerlessUploads\([\s\S]*?getSession\(\)\?\.userId[\s\S]*?\),\s*OWNER_MIGRATION_DEADLINE_MS,?\s*\)\.then\(mountApp\)/,
-    )
-    expect(main.match(/mountApp/g)).toHaveLength(2)
-    expect(main.match(/createRoot\(/g)).toHaveLength(1)
-  })
-})
-
-describe("settleWithin (the render's wait on the migration)", () => {
-  it("resolves as soon as the work does", async () => {
-    let done = false
-    await settleWithin(Promise.resolve("value"), 60_000).then(() => {
-      done = true
-    })
-    expect(done).toBe(true)
-  })
-
-  it("resolves, and does not reject, when the work fails", async () => {
-    await expect(settleWithin(Promise.reject(new Error("no store")), 60_000)).resolves.toBeUndefined()
-  })
-
-  it("resolves at the deadline when the work never settles, so a hung store cannot keep the app blank", async () => {
-    vi.useFakeTimers()
-    try {
-      let done = false
-      void settleWithin(new Promise(() => {}), 3000).then(() => {
-        done = true
-      })
-      await vi.advanceTimersByTimeAsync(2999)
-      expect(done).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(done).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(main).toMatch(/^createRoot\(.*\)\.render\(/m)
+    expect(main).not.toContain("getSession")
+    expect(main).toMatch(/^void expireOwnerlessUploads\(Date\.now\(\)\)\.catch\(/m)
   })
 })
