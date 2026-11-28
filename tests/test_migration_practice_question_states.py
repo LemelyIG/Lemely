@@ -1,4 +1,4 @@
-"""Migration 0055_practice_question_states: per-question practice-run state (L3).
+"""Migration 0062_practice_question_states: per-question practice-run state (L3).
 
 Additive: one table and one enum type. The downgrade removes exactly those two.
 """
@@ -25,8 +25,8 @@ if TYPE_CHECKING:
 import_all_models()
 
 # Re-point these two at merge time if another lane's 0055 lands first.
-REVISION = "0055_practice_question_states"
-DOWN_REVISION = "0054_waitlist_email_confirmation"
+REVISION = "0062_practice_question_states"
+DOWN_REVISION = "0060_merge_heads"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -44,7 +44,7 @@ def _types(session: Session) -> set[str]:
     return set(session.execute(sa.text("SELECT typname FROM pg_type")).scalars())
 
 
-def test_revision_chains_from_0054_and_is_the_head() -> None:
+def test_revision_chains_from_0060_and_is_the_head() -> None:
     script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
     revision = script_dir.get_revision(REVISION)
     assert revision is not None
