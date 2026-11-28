@@ -75,10 +75,15 @@ describe("the queue list every hook instance shares", () => {
     try { expect(getUploadQueueSnapshot()).toEqual([]) } finally { auth.owner = "a" }
   })
 
-  it("shows a paper saved before owners were recorded as failed, so it waits for Try again or Remove", async () => {
-    listMock.mockResolvedValue([queued({ id: "legacy", ownerId: undefined })])
+  it("never shows or counts a paper with no recorded owner, to any student", async () => {
+    listMock.mockResolvedValue([queued({ id: "legacy", ownerId: undefined, attempts: 5 })])
     await refreshUploadQueue()
-    expect(getUploadQueueSnapshot()).toMatchObject([{ id: "legacy", failed: true }])
+    expect(getUploadQueueSnapshot()).toEqual([])
+    auth.owner = "b"
+    try {
+      await refreshUploadQueue()
+      expect(getUploadQueueSnapshot()).toEqual([])
+    } finally { auth.owner = "a" }
   })
 
   it("splits what is still waiting from what has failed", async () => {

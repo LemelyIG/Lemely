@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, uploadWithProgress, type UploadProgress } from "@/lib/api"
-import { setSession } from "@/lib/auth/storage"
+import { clearSession, setSession } from "@/lib/auth/storage"
 import { uploadScan } from "@/lib/hooks/useStudentApi"
 
 /*
@@ -613,5 +613,159 @@ describe("uploadScan (useStudentApi)", () => {
     await promise
 
     expect(events).toEqual([{ loaded: 5, total: 10 }])
+  })
+})
+
+/*
+ * I1 (task 14 re-review 2): a queued paper is sent on its owner's token and on
+ * no one else's. `ownedToken` (`lib/api.ts`) checks the owner and the exact
+ * token at the moment of sending, first try and replay alike, because the
+ * session lives in `localStorage` and another tab can change it at any time.
+ *
+ * Every "the session changed" test below changes it the way another tab would:
+ * after the caller has asked for the upload and before the request is sent.
+ * `uploadWithProgress` reads its token synchronously inside the call, so a
+ * `setSession` made straight after the call lands in exactly that gap.
+ */
+
+/** A token no other token in the suite equals, so "the same student with a
+ * different token" can be written down. */
+function tokenFor(label: string): string {
+  return encode({ exp: Math.floor(Date.now() / 1000) + 3600, sub: label })
+}
+
+/** What a call ended in, without hanging the test when nothing settles it: a
+ * request that was wrongly sent never gets an answer from the fake. */
+async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
+  return Promise.race([
+    promise.then(() => "resolved", (err: unknown) => err),
+    new Promise((resolve) => setTimeout(() => resolve("still pending"), 50)),
+  ])
+}
+
+function refreshAnswer(userId: string, accessToken: string): Response {
+  return jsonResponse(200, { accessToken, refreshToken: `refresh-${userId}`, userId, role: "student" })
+}
+
+const scanFile = (): File => new File(["scan-bytes"], "scan.jpg", { type: "image/jpeg" })
+
+describe("an upload bound to the student who owns it", () => {
+  it("sends on the owner's own token", async () => {
+    const token = tokenFor("a-1")
+    session({ userId: "a", accessToken: token })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    const xhr = await waitForXhr(1)
+    expect(xhr.headers.Authorization).toBe(`Bearer ${token}`)
+    xhr.respond(200, "OK", "{}")
+    await promise
+  })
+
+  it("sends nothing when a different student's session is the one signed in", async () => {
+    session({ userId: "a", accessToken: tokenFor("a-1") })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    session({ userId: "b", accessToken: tokenFor("b-1") })
+    const outcome = await outcomeOf(promise)
+    expect(outcome).toBeInstanceOf(ApiError)
+    expect(outcome).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(0)
+  })
+
+  it("sends nothing when nobody is signed in any more", async () => {
+    session({ userId: "a", accessToken: tokenFor("a-1") })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    clearSession()
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(0)
+  })
+
+  it("sends nothing when the same student's token has been replaced since it was read", async () => {
+    session({ userId: "a", accessToken: tokenFor("a-1") })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    session({ userId: "a", accessToken: tokenFor("a-2") })
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(0)
+  })
+
+  it("does not take an identical token string for the same student", async () => {
+    const token = tokenFor("shared")
+    session({ userId: "a", accessToken: token })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    session({ userId: "b", accessToken: token })
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(0)
+  })
+
+  it("still sends on whatever token is signed in when no owner is named", async () => {
+    const token = tokenFor("b-1")
+    session({ userId: "b", accessToken: token })
+    const promise = uploadWithProgress("/student/uploads", new FormData())
+    const xhr = await waitForXhr(1)
+    expect(xhr.headers.Authorization).toBe(`Bearer ${token}`)
+    xhr.respond(200, "OK", "{}")
+    await promise
+  })
+})
+
+describe("an owned upload's replay", () => {
+  it("does not redeem another student's refresh token for the owner's paper", async () => {
+    session({ userId: "a", accessToken: tokenFor("a-1"), refreshToken: "refresh-a" })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    const first = await waitForXhr(1)
+    // The account changes while the first request is in flight.
+    session({ userId: "b", accessToken: tokenFor("b-1"), refreshToken: "refresh-b" })
+    fetchMock.mockResolvedValue(refreshAnswer("b", tokenFor("b-2")))
+    first.respond(401, "Unauthorized", "{}")
+
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(FakeXHR.instances).toHaveLength(1)
+  })
+
+  it("never replays on a token that the refresh handed to someone else", async () => {
+    const theirs = tokenFor("b-2")
+    session({ userId: "a", accessToken: tokenFor("a-1"), refreshToken: "refresh-a" })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    const first = await waitForXhr(1)
+    fetchMock.mockResolvedValue(refreshAnswer("b", theirs))
+    first.respond(401, "Unauthorized", "{}")
+
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(1)
+    expect(FakeXHR.instances.map((x) => x.headers.Authorization)).not.toContain(`Bearer ${theirs}`)
+  })
+
+  it("replays on the owner's renewed token", async () => {
+    const renewed = tokenFor("a-2")
+    session({ userId: "a", accessToken: tokenFor("a-1"), refreshToken: "refresh-a" })
+    const promise = uploadWithProgress("/student/uploads", new FormData(), { ownerId: "a" })
+    const first = await waitForXhr(1)
+    fetchMock.mockResolvedValue(refreshAnswer("a", renewed))
+    first.respond(401, "Unauthorized", "{}")
+
+    const second = await waitForXhr(2)
+    expect(second.headers.Authorization).toBe(`Bearer ${renewed}`)
+    second.respond(200, "OK", JSON.stringify({ paperId: "p1" }))
+    await expect(promise).resolves.toEqual({ paperId: "p1" })
+  })
+})
+
+describe("uploadScan hands the owner to the upload", () => {
+  it("sends a queued paper on its owner's token with its idempotency key", async () => {
+    const token = tokenFor("a-1")
+    session({ userId: "a", accessToken: token })
+    const promise = uploadScan(scanFile(), undefined, { ownerId: "a", idempotencyKey: "key-1" })
+    const xhr = await waitForXhr(1)
+    expect(xhr.headers.Authorization).toBe(`Bearer ${token}`)
+    expect(xhr.headers["Idempotency-Key"]).toBe("key-1")
+    xhr.respond(200, "OK", JSON.stringify({ paperId: "p1" }))
+    await promise
+  })
+
+  it("sends nothing for a paper whose owner is no longer the one signed in", async () => {
+    session({ userId: "a", accessToken: tokenFor("a-1") })
+    const promise = uploadScan(scanFile(), undefined, { ownerId: "a", idempotencyKey: "key-1" })
+    session({ userId: "b", accessToken: tokenFor("b-1") })
+    expect(await outcomeOf(promise)).toMatchObject({ status: 401 })
+    expect(FakeXHR.instances).toHaveLength(0)
   })
 })

@@ -6,7 +6,8 @@ import { queryClient } from "./lib/queryClient"
 import { persister } from "./lib/offline/queryPersister"
 import { shouldPersistQuery } from "./lib/offline/persistAllowlist"
 import { AuthProvider } from "./lib/auth/AuthContext"
-import { endSession } from "./lib/auth/storage"
+import { endSession, getSession } from "./lib/auth/storage"
+import { migrateOwnerlessUploads, settleWithin } from "./lib/offline/uploadQueue"
 import { setAccessRestrictedHandler } from "@/lib/access-api"
 import { router } from "./App"
 import { registerPushClientBridge } from "./lib/push/pushClientBridge"
@@ -139,7 +140,7 @@ installStaleChunkReload({
   reload: () => window.location.reload(),
 })
 
-createRoot(document.getElementById("root")!).render(
+const mountApp = () => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {/*
      * Task 10 (B6b): `PersistQueryClientProvider` wraps the same
@@ -202,3 +203,23 @@ createRoot(document.getElementById("root")!).render(
     </PersistQueryClientProvider>
   </StrictMode>,
 )
+
+/*
+ * Papers queued before owners were recorded are bound to the stored session's
+ * student once, here, before the app renders: nothing has yet had the chance to
+ * end an expired session. A failed or hung migration must not keep the app from
+ * rendering: a failed one is tried again on the next load and meanwhile such
+ * papers stay hidden; a slow one finishes after the render, still binding the
+ * student read here. See `migrateOwnerlessUploads`.
+ */
+const OWNER_MIGRATION_FLAG = "lemely-upload-owner-migrated"
+const OWNER_MIGRATION_DEADLINE_MS = 3000
+void settleWithin(
+  migrateOwnerlessUploads({
+    userId: getSession()?.userId,
+    now: Date.now(),
+    migrated: () => window.localStorage.getItem(OWNER_MIGRATION_FLAG) === "1",
+    markMigrated: () => window.localStorage.setItem(OWNER_MIGRATION_FLAG, "1"),
+  }),
+  OWNER_MIGRATION_DEADLINE_MS,
+).then(mountApp)

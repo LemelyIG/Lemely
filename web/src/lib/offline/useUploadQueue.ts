@@ -122,14 +122,14 @@ export async function refreshUploadQueue(): Promise<void> {
   snapshotOwner = owner
   snapshot = queued
     ? queued
-        .filter((e) => owner !== undefined && (e.ownerId === owner || e.ownerId === undefined))
+        .filter((e) => owner !== undefined && e.ownerId === owner)
         .sort((a, b) => a.createdAt - b.createdAt)
         .map((e) => ({
           id: e.id,
           title: e.title ?? e.scanName,
           pages: e.pages ?? null,
           createdAt: e.createdAt,
-          failed: e.ownerId === undefined || isFailedUpload(e, now),
+          failed: isFailedUpload(e, now),
         }))
     : [...previous]
   subscribers.forEach((notify) => notify())

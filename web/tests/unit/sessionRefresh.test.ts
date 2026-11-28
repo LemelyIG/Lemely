@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ApiError, request, streamActivity } from "@/lib/api"
-import { getSession, setSession, takeSessionExpired } from "@/lib/auth/storage"
+import { clearSession, getSession, setSession, takeSessionExpired } from "@/lib/auth/storage"
+import { runCorrection } from "@/lib/hooks/useStudentApi"
 
 /*
  * H1/H2 (security review) — a refused refresh must end the session the same
@@ -318,5 +319,126 @@ describe("the sign-in endpoints themselves", () => {
     expect(refreshCallCount()).toBe(0)
     expect(getSession()).not.toBeNull()
     expect(takeSessionExpired()).toBe(false)
+  })
+})
+
+/*
+ * I1 (task 14 re-review 2): a queued paper's marking is sent on its owner's
+ * token and on no one else's. As in `uploadWithProgress.test.ts`, "the session
+ * changed" means what another tab does: it lands after the caller asked and
+ * before the request is sent. `streamActivity` is a generator, so its body
+ * starts on the first `next()`, which reads the token synchronously; a
+ * `setSession` straight after that call is in the gap.
+ */
+
+function tokenFor(label: string): string {
+  return encode({ exp: Math.floor(Date.now() / 1000) + 3600, sub: label })
+}
+
+const sseResponse = (): Response =>
+  new Response('data: {"type":"log","message":"started"}\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } })
+
+function sentAuthorizations(): unknown[] {
+  return fetchMock.mock.calls.map((call) => (call[1] as { headers?: Record<string, string> } | undefined)?.headers?.Authorization)
+}
+
+function signIn(userId: string, accessToken: string): void {
+  setSession({ accessToken, refreshToken: `refresh-${userId}`, userId, role: "student" })
+}
+
+describe("a stream bound to the student who owns it", () => {
+  beforeEach(() => {
+    fetchMock.mockImplementation(() => Promise.resolve(sseResponse()))
+  })
+
+  it("sends on the owner's own token", async () => {
+    const token = tokenFor("a-1")
+    signIn("a", token)
+    const frame = await streamActivity("/student/correct", {}, "a").next()
+    expect(frame.value).toMatchObject({ type: "log" })
+    expect(sentAuthorizations()).toEqual([`Bearer ${token}`])
+  })
+
+  it("sends nothing when a different student's session is the one signed in", async () => {
+    signIn("a", tokenFor("a-1"))
+    const next = streamActivity("/student/correct", {}, "a").next()
+    signIn("b", tokenFor("b-1"))
+    await expect(next).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when nobody is signed in any more", async () => {
+    signIn("a", tokenFor("a-1"))
+    const next = streamActivity("/student/correct", {}, "a").next()
+    clearSession()
+    await expect(next).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("sends nothing when the same student's token has been replaced since it was read", async () => {
+    signIn("a", tokenFor("a-1"))
+    const next = streamActivity("/student/correct", {}, "a").next()
+    signIn("a", tokenFor("a-2"))
+    await expect(next).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("does not take an identical token string for the same student", async () => {
+    const token = tokenFor("shared")
+    signIn("a", token)
+    const next = streamActivity("/student/correct", {}, "a").next()
+    signIn("b", token)
+    await expect(next).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("never replays on a token that the refresh handed to someone else", async () => {
+    const theirs = tokenFor("b-2")
+    signIn("a", tokenFor("a-1"))
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(expiredTokenResponse())
+      .mockResolvedValueOnce(json(200, { accessToken: theirs, refreshToken: "refresh-b", userId: "b", role: "student" }))
+      .mockImplementation(() => Promise.resolve(sseResponse()))
+    await expect(streamActivity("/student/correct", {}, "a").next()).rejects.toMatchObject({ status: 401 })
+    expect(calledPaths()).toEqual(["/api/student/correct", "/api/auth/refresh"])
+    expect(sentAuthorizations()).not.toContain(`Bearer ${theirs}`)
+  })
+
+  it("replays on the owner's renewed token", async () => {
+    const renewed = tokenFor("a-2")
+    signIn("a", tokenFor("a-1"))
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(expiredTokenResponse())
+      .mockResolvedValueOnce(json(200, { accessToken: renewed, refreshToken: "refresh-a", userId: "a", role: "student" }))
+      .mockImplementation(() => Promise.resolve(sseResponse()))
+    const frame = await streamActivity("/student/correct", {}, "a").next()
+    expect(frame.value).toMatchObject({ type: "log" })
+    expect(sentAuthorizations().at(-1)).toBe(`Bearer ${renewed}`)
+  })
+})
+
+describe("runCorrection hands the owner to the stream", () => {
+  beforeEach(() => {
+    fetchMock.mockImplementation(() => Promise.resolve(sseResponse()))
+  })
+
+  it("marks a paper on its owner's token", async () => {
+    const token = tokenFor("a-1")
+    signIn("a", token)
+    await runCorrection("paper-1", "a").next()
+    expect(calledPaths()).toEqual(["/api/student/correct"])
+    expect(sentAuthorizations()).toEqual([`Bearer ${token}`])
+    const init = fetchMock.mock.calls[0]?.[1] as { body: string } | undefined
+    expect(JSON.parse(String(init?.body))).toEqual({ paperId: "paper-1" })
+  })
+
+  it("sends nothing for a paper whose owner is no longer the one signed in", async () => {
+    signIn("a", tokenFor("a-1"))
+    const next = runCorrection("paper-1", "a").next()
+    signIn("b", tokenFor("b-1"))
+    await expect(next).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

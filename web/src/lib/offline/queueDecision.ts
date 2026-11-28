@@ -69,6 +69,13 @@ export function isFailedUpload(entry: QueuedUpload, now: number): boolean {
   return entry.attempts >= MAX_ATTEMPTS || now - (entry.retriedAt ?? entry.createdAt) > MAX_QUEUE_AGE_MS
 }
 
+/** True for a paper with no recorded owner that is more than 24h old. Only an
+ * ownerless paper ever expires: it belongs to nobody who can be shown it, so it
+ * is the one kind that is deleted for age. An owned paper never is. */
+export function isExpiredOwnerless(entry: QueuedUpload, now: number): boolean {
+  return entry.ownerId === undefined && now - entry.createdAt > MAX_QUEUE_AGE_MS
+}
+
 export type QueueAction = "upload" | "correct" | "failed"
 
 /**
