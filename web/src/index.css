@@ -1086,6 +1086,18 @@ body {
 .bg-inverse-surface * {
   --focus-ring: var(--md-inverse-primary);
 }
+/* A full-bleed photo stage (scan Fix crop) is dark in every theme: it re-pins the inverse
+   pair to their light-theme values so `bg-inverse-surface` / `bg-inverse-primary` do not turn
+   pale under the dark theme. `--md-stage-on-tide` is the text on the Tide fill. */
+.photo-stage {
+  --md-stage-surface: oklch(0.16 0.014 245);
+  --md-stage-tide: #7fb8e0;
+  --md-stage-on-tide: #042f4f;
+  --md-inverse-surface: var(--md-stage-surface);
+  --color-inverse-surface: var(--md-stage-surface);
+  --md-inverse-primary: var(--md-stage-tide);
+  --color-inverse-primary: var(--md-stage-tide);
+}
 /* Same on a `primary` fill (the review tile in light mode is Abyss): the
    default ring is the fill colour. `inverse-primary` is the opposite end of the
    brand pair in both schemes (Tide on Abyss, Abyss on Tide). */
