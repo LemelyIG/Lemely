@@ -3,13 +3,14 @@ import type * as Scanner from "@/lib/scanner"
 import type { Quad } from "@/lib/scanner"
 import { canFinishCapture, captureHint, countLabel, type CaptureAction, type CaptureState } from "@/lib/scan/captureModel"
 import { assessPage } from "@/lib/scan/pageQuality"
+import { torchAfterProbe, watchTrackEnded } from "@/lib/scan/cameraStream"
 import { cameraErrorKind, type CameraErrorKind } from "@/lib/scan/entryMode"
 import { useWakeLock } from "@/lib/wakeLock"
 import { randomUuid } from "@/lib/uuid"
 import { CameraStateScreen } from "./CameraStateScreen"
 import { PageStack } from "./PageStack"
 import { Icon } from "./scanIcons"
-import { iconDark, STACK_IN_KEYFRAMES } from "./styles"
+import { iconDark, SAFE_BOTTOM_BAR, SAFE_TOP_BAR, STACK_IN_KEYFRAMES } from "./styles"
 
 type Phase = "tap" | "starting" | "live" | { error: CameraErrorKind }
 
@@ -45,6 +46,9 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const analysisRef = useRef({ width: 0, height: 0, luma: null as Float32Array | null })
   const deltasRef = useRef<number[]>([])
   const armedRef = useRef(true)
+  const stopWatchRef = useRef<(() => void) | null>(null)
+  const capturingRef = useRef(false)
+  const dismissTimerRef = useRef(0)
   const [phase, setPhase] = useState<Phase>(autoStart ? "starting" : "tap")
   const [retry, bumpRetry] = useReducer((n: number) => n + 1, 0)
   const [auto, setAuto] = useState(true)
@@ -68,7 +72,10 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       .then((stream) => {
         if (cancelled) return stream.getTracks().forEach((t) => t.stop())
         streamRef.current = stream
-        if (videoRef.current) videoRef.current.srcObject = stream
+        stopWatchRef.current = watchTrackEnded(stream, () => {
+          streamRef.current = null
+          setPhase({ error: "interrupted" })
+        })
         setPhase("live")
       })
       .catch((err: unknown) => {
@@ -79,7 +86,14 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     }
   }, [phase, retry])
 
-  useEffect(() => () => streamRef.current?.getTracks().forEach((t) => t.stop()), [])
+  useEffect(
+    () => () => {
+      stopWatchRef.current?.()
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      window.clearTimeout(dismissTimerRef.current)
+    },
+    [],
+  )
 
   // The <video> only exists once live, so attach the stream then.
   useEffect(() => {
@@ -94,12 +108,16 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
   const takePage = (): void => {
     const video = videoRef.current
-    if (!video?.videoWidth) return
+    if (!video?.videoWidth || capturingRef.current) return
+    capturingRef.current = true
     const canvas = document.createElement("canvas")
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     const ctx = canvas.getContext("2d")
-    if (!ctx) return
+    if (!ctx) {
+      capturingRef.current = false
+      return
+    }
     ctx.drawImage(video, 0, 0)
     const scanner = scannerRef.current
     const a = analysisRef.current
@@ -114,7 +132,10 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       frameHeight: a.height,
     })
     canvas.toBlob((rawBlob) => {
-      if (!rawBlob) return
+      if (!rawBlob) {
+        capturingRef.current = false
+        return
+      }
       const originalUrl = URL.createObjectURL(rawBlob)
       if (scanner && quad) {
         try {
@@ -124,7 +145,11 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         }
       }
       canvas.toBlob((blob) => {
-        if (!blob) return
+        capturingRef.current = false
+        if (!blob) {
+          URL.revokeObjectURL(originalUrl)
+          return
+        }
         dispatch({
           type: "captured",
           page: {
@@ -140,7 +165,8 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
           },
         })
         setJustCaptured(true)
-        window.setTimeout(() => setJustCaptured(false), 900)
+        window.clearTimeout(dismissTimerRef.current)
+        dismissTimerRef.current = window.setTimeout(() => setJustCaptured(false), 900)
       }, "image/jpeg", 0.92)
     }, "image/jpeg", 0.92)
   }
@@ -160,7 +186,8 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       if (cancelled) return
       scannerRef.current = scanner
       const track = streamRef.current?.getVideoTracks()[0]
-      setTorch({ available: Boolean(track && scanner.torchSupported(track)), on: false })
+      const available = Boolean(track && scanner.torchSupported(track))
+      setTorch((t) => torchAfterProbe(t, available))
       const ctx = canvas.getContext("2d", { willReadFrequently: true })
       if (!ctx) return
       let frame = 0
@@ -228,7 +255,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         />
       </svg>
 
-      <div className="absolute inset-x-0 top-0 z-[3] flex items-center gap-2.5 px-4 py-3.5">
+      <div className={`absolute inset-x-0 top-0 z-[3] flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Close" onClick={onClose}><Icon.Close /></button>
         <span className="flex-1" />
         <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-[13px] font-bold">
@@ -256,7 +283,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
           <Icon.Phone />Turn your phone upright
         </div>
       ) : hint ? (
-        <div role="status" className={`absolute left-1/2 top-[74px] z-[3] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-[15px] font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
+        <div role="status" className={`absolute left-1/2 top-[calc(74px+env(safe-area-inset-top))] z-[3] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-[15px] font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
           {hint.tone === "busy" ? <span className="size-3.5 rounded-full border-2 border-white/35 border-t-white motion-safe:animate-spin motion-safe:[animation-duration:.8s]" /> : null}
           {hint.text}
         </div>
@@ -264,10 +291,10 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
       {!landscape ? (
         <>
-          <div className="absolute inset-x-0 bottom-[128px] z-[3] text-center font-mono text-[13px] font-semibold text-white/80" aria-live="polite">
+          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-[3] text-center font-mono text-[13px] font-semibold text-white/80" aria-live="polite">
             {countLabel(capture.pages.length)}
           </div>
-          <div className="absolute inset-x-0 bottom-0 z-[3] grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pb-[30px] pt-4">
+          <div className={`absolute inset-x-0 bottom-0 z-[3] grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pt-4 ${SAFE_BOTTOM_BAR}`}>
             <PageStack count={capture.pages.length} error={retaking} flash={capture.flash} onOpen={onDone} />
             <button type="button" aria-label="Take photo" onClick={takePage} className="grid size-[76px] place-items-center rounded-full border-4 border-white after:size-[60px] after:rounded-full after:bg-white after:content-[''] motion-safe:active:scale-[.97]" />
             <button type="button" onClick={onDone} disabled={blocked} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-[15px] font-bold text-primary disabled:opacity-50">

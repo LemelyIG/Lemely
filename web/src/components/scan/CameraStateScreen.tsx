@@ -1,6 +1,6 @@
 import { CAMERA_ERROR_COPY, type CameraErrorKind } from "@/lib/scan/entryMode"
 import { Icon } from "./scanIcons"
-import { btnTide, display30, iconDark, linkTide } from "./styles"
+import { btnTide, display30, iconDark, linkTide, SAFE_CLOSE_TOP } from "./styles"
 
 export type CameraScreenKind = "tap" | "starting" | CameraErrorKind
 
@@ -24,12 +24,12 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
   return (
     <div className={`${frame} grid content-center justify-items-center gap-3.5 bg-inverse-surface text-center text-white`} role={error ? "alert" : undefined}>
       {onClose && !embedded ? (
-        <button type="button" aria-label="Close" onClick={onClose} className={`${iconDark} absolute left-4 top-3.5`}>
+        <button type="button" aria-label="Close" onClick={onClose} className={`${iconDark} absolute left-4 ${SAFE_CLOSE_TOP}`}>
           <Icon.Close />
         </button>
       ) : null}
       <span className={error ? "text-error" : "text-inverse-primary"}>{error ? <Icon.CameraOff /> : <Icon.Camera size={34} />}</span>
-      <h2 className={`${display30} max-w-[12em]`} aria-live="polite">{copy.title}</h2>
+      <h2 className={`${display30} max-w-[12em]`}>{copy.title}</h2>
       {copy.body && !embedded ? <p className="max-w-[30ch] text-pretty text-white/80">{copy.body}</p> : null}
       {kind !== "starting" ? (
         <div className="mt-2.5 grid w-full max-w-[22rem] gap-1.5">

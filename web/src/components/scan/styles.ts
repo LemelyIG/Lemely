@@ -10,3 +10,8 @@ export const iconLight = "grid size-11 place-items-center rounded-button bg-prim
 export const display30 = "font-display text-[30px] font-extrabold leading-[1.12] tracking-[-.03em] text-balance"
 
 export const STACK_IN_KEYFRAMES = "@keyframes stack-in{from{transform:translateY(-40px)}to{transform:none}}@keyframes quad-flash{0%,100%{fill-opacity:.1}40%{fill-opacity:.38}}"
+
+/** Safe-area padding for the full-bleed camera overlay (viewport-fit=cover). */
+export const SAFE_TOP_BAR = "pt-[max(14px,env(safe-area-inset-top))] pb-3.5"
+export const SAFE_BOTTOM_BAR = "pb-[calc(30px+env(safe-area-inset-bottom))]"
+export const SAFE_CLOSE_TOP = "top-[max(14px,env(safe-area-inset-top))]"
