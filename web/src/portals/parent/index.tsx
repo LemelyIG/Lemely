@@ -17,6 +17,9 @@ const ChildOverview = lazy(() =>
 const SubjectDetail = lazy(() =>
   import("./screens/SubjectDetail").then((m) => ({ default: m.SubjectDetail })),
 )
+const ParentPaperResult = lazy(() =>
+  import("./screens/ParentPaperResult").then((m) => ({ default: m.ParentPaperResult })),
+)
 const Weaknesses = lazy(() => import("./screens/Weaknesses").then((m) => ({ default: m.Weaknesses })))
 
 /** Old links to /weaknesses land on the Topics tab. */
@@ -70,6 +73,12 @@ export const parentRoute: RouteObject = {
       path: "children/:childId/subjects/:code",
       element: <SubjectDetail />,
       handle: { title: "Subject progress", skeleton: "page-header" },
+    },
+    // L11 · one marked paper, read-only. The id is the record's place in this child's history.
+    {
+      path: "children/:childId/papers/:paperId",
+      element: <ParentPaperResult />,
+      handle: { title: "Paper result", skeleton: "page-header" },
     },
     {
       path: "children/:childId/weaknesses",

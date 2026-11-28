@@ -44,7 +44,7 @@ describe("PaperResult.tsx — the history branch renders real rows", () => {
   const source = readSource("src/portals/student/screens/PaperResult.tsx")
 
   it("renders HistoryQuestions rather than a hardcoded empty list", () => {
-    expect(source).toContain("<HistoryQuestions")
+    expect(source).toContain("<HistoryResult")
     expect(source).not.toContain("questions={[]}")
   })
 
@@ -76,12 +76,15 @@ describe("PaperResult.tsx — the history branch renders real rows", () => {
     // renders on the persisted /student/result/:paperId route for any
     // question. Anchor on HistoryQuestions' own body instead of the whole
     // file, per the R-3 lesson.
-    const fnStart = source.indexOf("function HistoryQuestions(")
+    // L11: both branches now share `ResultBody`, which hands the result's own attempt id to
+    // `QuestionList`; `HistoryResult` must render that body from the fetched result.
+    const fnStart = source.indexOf("export function ResultBody(")
     expect(fnStart).toBeGreaterThan(-1)
-    const nextFn = source.indexOf("\nexport function PaperResult", fnStart)
+    const nextFn = source.indexOf("\nfunction HistoryResult", fnStart)
     expect(nextFn).toBeGreaterThan(fnStart)
-    const body = source.slice(fnStart, nextFn)
-    expect(body).toContain("attemptId={result.attemptId}")
+    expect(source.slice(fnStart, nextFn)).toContain("attemptId={result.attemptId}")
+    const hist = source.slice(nextFn, source.indexOf("\nexport function PaperResult", nextFn))
+    expect(hist).toContain("result={result}")
   })
 
   it("wires the panel's attemptId into the live branch's own QuestionList (final review part23, mutation M1)", () => {
@@ -99,7 +102,8 @@ describe("PaperResult.tsx — the history branch renders real rows", () => {
     const liveEnd = source.indexOf("if (query.isError", liveStart)
     expect(liveEnd).toBeGreaterThan(liveStart)
     const body = source.slice(liveStart, liveEnd)
-    expect(body).toContain("attemptId={live.attemptId}")
+    // L11: the live branch passes the live result to `ResultBody`, whose QuestionList reads its attemptId.
+    expect(body).toContain("result={live}")
   })
 })
 

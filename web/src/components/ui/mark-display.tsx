@@ -69,10 +69,12 @@ export function MarkDisplay({
         aria-label={`${awarded} out of ${available} marks, ${pct} percent`}
         {...props}
       >
-        <span className="text-data-lg text-on-surface">
-          {reveal ? <CountUp value={awarded} from={0} /> : awarded}
+        <span dir="ltr" className="inline-flex items-baseline gap-2.5">
+          <span className="text-data-lg text-on-surface">
+            {reveal ? <CountUp value={awarded} from={0} /> : awarded}
+          </span>
+          <span className="text-data-md text-on-surface-variant">/ {available}</span>
         </span>
-        <span className="text-data-md text-on-surface-variant">/ {available}</span>
         {showPercent && (
           // `ms-1`, not `ml-1`: the percentage trails the mark and must stay
           // trailing under `dir="rtl"` (P3.4).

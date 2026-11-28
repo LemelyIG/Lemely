@@ -230,6 +230,8 @@ a.rd-hairrow:hover .rd-at > b, button.rd-hairrow:hover .rd-at > b, button.rd-ran
 .rd-at > b { font: 700 15px/1.3 var(--font-sans); overflow-wrap: anywhere; }
 .rd-at > span { font: 400 13px/1.35 var(--font-sans); color: var(--md-on-surface-variant); }
 .rd-chev { flex: none; color: var(--md-on-surface-variant); }
+/* A row's "goes somewhere" chevron points along the reading direction, so it mirrors under RTL. */
+[dir="rtl"] .rd-hairrow .rd-chev { transform: scaleX(-1); }
 .rd-rank { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 60px; align-items: center; gap: 8px; min-height: 60px; padding: 10px 0; }
 /* Selected must follow and outrank the base padding and the (0,2,1) hover fill. */
 .rd-hairrow.rd-selected, .rd-rank.rd-selected,

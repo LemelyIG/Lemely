@@ -220,10 +220,12 @@ describe("the count-up reveal stays on the live marking path", () => {
   it("reveals the live result and not the one opened from history", () => {
     const src = read("src/portals/student/screens/PaperResult.tsx")
     // The live path: `location.state` set by `CorrectPaper` right after marking.
-    expect(src).toMatch(/<ResultHeader\s+res=\{live\}\s+reveal\s*\/>/)
-    // The history path: fetched by paper id, and must not animate.
-    expect(src).toMatch(/<ResultHeader\s+res=\{data\}[^/]*\/>/)
-    expect(src).not.toMatch(/<ResultHeader\s+res=\{data\}[^/]*\breveal\b/)
+    // (L11: the header now renders inside `ResultBody`; the call site still decides `reveal`.)
+    expect(src).toMatch(/<ResultBody\s+result=\{live\}[^>]*\breveal\b/)
+    // The history path: fetched by paper id (`HistoryResult`), and must not animate.
+    const hist = src.slice(src.indexOf("function HistoryResult("), src.indexOf("\nexport function PaperResult"))
+    expect(hist).toContain("<ResultBody")
+    expect(hist).not.toMatch(/\breveal\b/)
   })
 
   it("counts up only the hero mark, never an inline one", () => {

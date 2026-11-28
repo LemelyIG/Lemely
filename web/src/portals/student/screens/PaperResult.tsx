@@ -11,12 +11,12 @@ import { PaperIdentity } from "@/components/ui/paper-identity"
 import { MarkDisplay } from "@/components/ui/mark-display"
 import { GradeBadge } from "@/components/ui/grade-badge"
 import { BoundaryBar, type GradeBoundary } from "@/components/ui/boundary-bar"
-import { ConfidenceIndicatorSummary } from "@/components/ui/confidence-indicator"
+import { ConfidenceIndicatorSummary, type ConfidenceVoice } from "@/components/ui/confidence-indicator"
 import { QuestionRow } from "@/components/ui/question-row"
 import { EmptyState, ErrorState } from "@/components/ui/state-views"
 import { ListSkeleton, PanelSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
-import { Tabs, TabsList } from "@/components/ui/tabs"
+import { Tabs, TabsList, TabsPanel } from "@/components/ui/tabs"
 import { useToast } from "@/components/ui/toast"
 import { SelfReviewPanel } from "@/portals/student/components/SelfReviewPanel"
 import { ApiError } from "@/lib/api"
@@ -30,6 +30,7 @@ import { useDeletePaper } from "@/lib/hooks/usePaperDeletionApi"
 import { useResult } from "@/lib/hooks/useStudentApi"
 import type { IntegrityRow, QuestionResult, Result } from "@/lib/studentTypes"
 import { PageHeading } from "@/components/ui/page-heading"
+import { rowAffordances } from "./resultAffordances"
 
 /*
  * Paper Result (isResult) - the flagship screen. Renders one result, from
@@ -92,6 +93,12 @@ const NO_BOUNDARIES: GradeBoundary[] = []
 const NO_QUESTION_DETAIL = {
   heading: "No per-question detail for this paper",
   body: "Per-question detail is only available right after correcting a paper.",
+}
+
+/** The same honest absence, told to a parent: "right after correcting" is the student's own action. */
+const NO_QUESTION_DETAIL_READ_ONLY = {
+  heading: "No question-by-question detail",
+  body: "Question detail isn’t kept for this paper. The mark and grade above are what was recorded.",
 }
 
 /**
@@ -262,13 +269,41 @@ function DeletePaperControl({
   )
 }
 
+/** Its own component so the toast hook mounts only where Share does (never in the read-only parent view). */
+function ShareResultButton({ res, paperId }: { res: Result; paperId: string }) {
+  const { toast } = useToast()
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      data-print="hide"
+      onClick={() =>
+        void shareResult(
+          {
+            url: `${location.origin}/student/result/${paperId}`,
+            title: `${res.code} ${res.paper} result`,
+            text: `${res.awarded}/${res.max}, ${res.grade}`,
+          },
+          { toast: (msg) => toast({ title: msg }) },
+        )
+      }
+    >
+      <ShareNetwork size={16} weight="bold" />
+      Share
+    </Button>
+  )
+}
+
 function ResultHeader({
   res,
   reveal = false,
   paperId,
+  readOnly = false,
 }: {
   res: Result
   reveal?: boolean
+  /** No share, no delete, and the headline steps down to an h2: a read-only reader's page carries its own h1. */
+  readOnly?: boolean
   /**
    * `paperId` is passed only from the history-sourced branch below — the
    * live branch (fresh off `/student/correct`) never carries one, and that
@@ -277,7 +312,6 @@ function ResultHeader({
    */
   paperId?: string
 }) {
-  const { toast } = useToast()
   return (
     <Card className="overflow-hidden">
       <div className="grid grid-result-cols max-tablet:grid-cols-1">
@@ -288,37 +322,28 @@ function ResultHeader({
               {res.markerLabel ? <Chip tone="neutral">{res.markerLabel}</Chip> : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {paperId ? (
+              {paperId && !readOnly ? (
                 // C4 (Task 11): an interactive action, not paper content — a
                 // printed sheet has no click target for it.
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-print="hide"
-                  onClick={() =>
-                    void shareResult(
-                      {
-                        url: `${location.origin}/student/result/${paperId}`,
-                        title: `${res.code} ${res.paper} result`,
-                        text: `${res.awarded}/${res.max}, ${res.grade}`,
-                      },
-                      { toast: (msg) => toast({ title: msg }) },
-                    )
-                  }
-                >
-                  <ShareNetwork size={16} weight="bold" />
-                  Share
-                </Button>
+                <ShareResultButton res={res} paperId={paperId} />
               ) : null}
               {/* No file-store record can be addressed by this route (the
                   DTO's `attemptId` is null there), so the control simply does
                   not render for one — never a disabled version of itself. */}
-              {res.attemptId ? (
+              {res.attemptId && !readOnly ? (
                 <DeletePaperControl attemptId={res.attemptId} subjectCode={res.code.split("/")[0]} />
               ) : null}
             </div>
           </div>
-          {res.headline ? (
+          {readOnly ? (
+            res.headline ? (
+              <h2 className="mt-2.5 text-display-md text-on-surface"><bdi>{res.headline}</bdi></h2>
+            ) : (
+              <h2 className="sr-only">
+                Paper result: {res.code} {res.paper}
+              </h2>
+            )
+          ) : res.headline ? (
             <PageHeading repeatsTitle={false} className="mt-2.5 text-display-md text-on-surface">{res.headline}</PageHeading>
           ) : (
             <h1 className="sr-only">
@@ -373,10 +398,12 @@ function ResultHeader({
             and its sidebar, and under `dir="rtl"` the sidebar moves to the
             other edge with it (P3.4). */}
         <div className="flex flex-col gap-4 border-s border-outline-variant bg-surface-container-low px-6 py-6">
-          <h2 className="text-label text-on-surface">Integrity and provenance</h2>
+          <h2 className="text-label text-on-surface">
+            {readOnly ? "About this result" : "Integrity and provenance"}
+          </h2>
           {res.integrity.length === 0 ? (
             <p className="text-body-sm text-on-surface-variant">
-              No integrity checks recorded for this paper.
+              {readOnly ? "No grading details were recorded for this paper." : "No integrity checks recorded for this paper."}
             </p>
           ) : (
             res.integrity.map((i) => (
@@ -455,6 +482,8 @@ function QuestionList({
   filter,
   onFilterChange,
   attemptId,
+  readOnly = false,
+  voice,
 }: {
   questions: QuestionResult[]
   /** The paper's subject code (`res.code.split("/")[0]`), used to build
@@ -476,6 +505,9 @@ function QuestionList({
    * history record from before either existed simply renders no panel.
    */
   attemptId?: string | null
+  /** No practice link, no share item, no self-review panel (`rowAffordances`). */
+  readOnly?: boolean
+  voice?: ConfidenceVoice
 }) {
   if (questions.length === 0) {
     // Inside a Card, like the populated list it stands in for. Bare, it
@@ -483,7 +515,7 @@ function QuestionList({
     // empty — and this is the *history* view's normal state, not an edge case.
     return (
       <Card>
-        <EmptyState {...NO_QUESTION_DETAIL} marginalia="Not kept for this one" />
+        <EmptyState {...(readOnly ? NO_QUESTION_DETAIL_READ_ONLY : NO_QUESTION_DETAIL)} marginalia="Not kept for this one" />
       </Card>
     )
   }
@@ -512,63 +544,65 @@ function QuestionList({
             { value: "flagged", label: `Flagged (${flaggedCount})` },
           ]}
         />
+        <TabsPanel value={filter} className="motion-safe:animate-none">
+          {visible.length === 0 && filter !== "all" ? (
+            <EmptyState
+              heading={FILTER_EMPTY_COPY[filter].heading}
+              body={FILTER_EMPTY_COPY[filter].body}
+              marginalia={FILTER_EMPTY_COPY[filter].marginalia}
+            />
+          ) : (
+            visible.map((q) => {
+              const offers = rowAffordances({ readOnly, question: q, attemptId, subjectCode, onShare })
+              return (
+              <QuestionRow
+                key={q.questionId}
+                number={q.questionId}
+                awarded={q.awardedMarks}
+                available={q.maxMarks}
+                state={markState(q)}
+                confidence={confidenceTierFor(q)}
+                topic={q.topic}
+                practiceHref={offers.practiceHref}
+                onShare={offers.onShare}
+                register={markState(q) === "wrong" ? "red-pen" : "plain"}
+                voice={voice}
+              >
+                <div className="flex flex-col gap-2.5">
+                  <Chip tone="neutral" className="w-fit">
+                    {markerSourceLabel(q.markerSource)}
+                  </Chip>
+                  {q.feedback ? (
+                    <div className="rounded-md bg-surface-container-low px-3.5 py-3 text-pretty text-body-md text-on-surface-variant">
+                      {q.feedback}
+                    </div>
+                  ) : null}
+                  {/* US-039 MUST-FIX 2 (independent review, blocking 674f309d): a set
+                      `reviewReason` alone used to mean "needs review" for every
+                      case except `_build_blank_corrected`'s unflagged blank,
+                      which sets a `reviewReason` message purely so the review
+                      queue/DB can distinguish it from every other blank-shaped
+                      state, while deliberately leaving `needsTeacherReview`
+                      false. Gated the same way as `markingConfidence.ts` and
+                      `questionFilter.ts` so this warn-coloured, student-facing
+                      line doesn't render for a question the backend explicitly
+                      decided needs no review. `undefined` (every other
+                      `reviewReason`) preserves today's behaviour. */}
+                  {q.reviewReason && q.needsTeacherReview !== false ? (
+                    <div className="text-body-md leading-snug text-on-tertiary-container">
+                      Needs review: {q.reviewReason}
+                    </div>
+                  ) : null}
+                  {offers.selfReview && attemptId && q.questionResultId ? (
+                    <SelfReviewPanel attemptId={attemptId} questionResultId={q.questionResultId} />
+                  ) : null}
+                </div>
+              </QuestionRow>
+              )
+            })
+          )}
+        </TabsPanel>
       </Tabs>
-      {visible.length === 0 && filter !== "all" ? (
-        <EmptyState
-          heading={FILTER_EMPTY_COPY[filter].heading}
-          body={FILTER_EMPTY_COPY[filter].body}
-          marginalia={FILTER_EMPTY_COPY[filter].marginalia}
-        />
-      ) : (
-        visible.map((q) => (
-          <QuestionRow
-            key={q.questionId}
-            number={q.questionId}
-            awarded={q.awardedMarks}
-            available={q.maxMarks}
-            state={markState(q)}
-            confidence={confidenceTierFor(q)}
-            topic={q.topic}
-            practiceHref={
-              q.topic
-                ? `/student/practice/${subjectCode}?topic=${encodeURIComponent(q.topic)}`
-                : undefined
-            }
-            onShare={onShare}
-            register={markState(q) === "wrong" ? "red-pen" : "plain"}
-          >
-            <div className="flex flex-col gap-2.5">
-              <Chip tone="neutral" className="w-fit">
-                {markerSourceLabel(q.markerSource)}
-              </Chip>
-              {q.feedback ? (
-                <div className="rounded-md bg-surface-container-low px-3.5 py-3 text-pretty text-body-md text-on-surface-variant">
-                  {q.feedback}
-                </div>
-              ) : null}
-              {/* US-039 MUST-FIX 2 (independent review, blocking 674f309d): a set
-                  `reviewReason` alone used to mean "needs review" for every
-                  case except `_build_blank_corrected`'s unflagged blank,
-                  which sets a `reviewReason` message purely so the review
-                  queue/DB can distinguish it from every other blank-shaped
-                  state, while deliberately leaving `needsTeacherReview`
-                  false. Gated the same way as `markingConfidence.ts` and
-                  `questionFilter.ts` so this warn-coloured, student-facing
-                  line doesn't render for a question the backend explicitly
-                  decided needs no review. `undefined` (every other
-                  `reviewReason`) preserves today's behaviour. */}
-              {q.reviewReason && q.needsTeacherReview !== false ? (
-                <div className="text-body-md leading-snug text-on-tertiary-container">
-                  Needs review: {q.reviewReason}
-                </div>
-              ) : null}
-              {attemptId && q.questionResultId ? (
-                <SelfReviewPanel attemptId={attemptId} questionResultId={q.questionResultId} />
-              ) : null}
-            </div>
-          </QuestionRow>
-        ))
-      )}
     </Card>
   )
 }
@@ -581,89 +615,15 @@ function filterFromParams(searchParams: URLSearchParams): QuestionFilter {
 }
 
 /**
- * The history-sourced question list. A separate component so the hook is
- * called unconditionally inside `QueryState`'s render prop. `result.attemptId`
- * is `null` for a file-store record, which leaves the query disabled and the
- * list empty — the same honest state this screen always had for those. A
- * fetched 404 reads the same way (see the comment on that branch below); any
- * other failure renders its own `ErrorState` rather than the honest-empty
- * list, so a broken request is never mistaken for a paper with no detail.
+ * C3a (Task 6): the All/Lost/Flagged filter lives in `?q=`, not local
+ * component state, so it survives a round trip through a practice-topic
+ * link and back (the router restores search params on a POP navigation;
+ * local state does not). `replace: true` keeps a tab switch from stacking
+ * a browser-history entry per tap — the URL still carries the current
+ * filter whenever the reader lands here from elsewhere. Shared with the
+ * parent's read-only paper screen (L11), where a filter is a view, not a write.
  */
-function HistoryQuestions({
-  result,
-  filter,
-  onFilterChange,
-  onShare,
-}: {
-  result: Result
-  filter: QuestionFilter
-  onFilterChange: (filter: QuestionFilter) => void
-  onShare?: () => void
-}) {
-  const questions = useAttemptQuestions(result.attemptId)
-  if (result.attemptId && questions.isPending) {
-    return <ListSkeleton rows={5} />
-  }
-  /*
-   * A 404 here is an expected answer, not a failure: the new server-side
-   * gate (`routers/student.py`) withholds a paper whose stored mark points
-   * predate the group columns, deliberately, rather than serving detail it
-   * cannot stand behind. That is the same "there is no per-question detail
-   * for this paper" state `QuestionList`'s own empty branch already renders
-   * for a file-store record with no `attemptId` at all — so a gated 404
-   * falls through to `rows = []` below rather than into the error branch.
-   * Anything else (a 500, a dropped connection) is a real failure the
-   * honest-empty state must not be confused with, so it gets its own
-   * `ErrorState` instead of silently reading as "this paper has none."
-   */
-  if (questions.isError && !(questions.error instanceof ApiError && questions.error.status === 404)) {
-    return (
-      <ErrorState
-        compact
-        heading="We couldn't load your questions"
-        body={studentLoadFailureMessage(questions.error)}
-        action={{ label: "Try again", onClick: () => void questions.refetch() }}
-      />
-    )
-  }
-  const rows = questions.data ?? []
-  const summary = confidenceSummaryOf(rows)
-  return (
-    <>
-      {rows.length > 0 ? (
-        <ConfidenceIndicatorSummary
-          confident={summary.confident}
-          uncertain={summary.uncertain}
-          needsReview={summary.needsReview}
-        />
-      ) : null}
-      <QuestionList
-        questions={rows}
-        subjectCode={result.code.split("/")[0]}
-        onShare={onShare}
-        filter={filter}
-        onFilterChange={onFilterChange}
-        attemptId={result.attemptId}
-      />
-    </>
-  )
-}
-
-export function PaperResult() {
-  const { paperId } = useParams<{ paperId: string }>()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const { toast } = useToast()
-  const live = isLiveResult(location.state) ? location.state : null
-
-  const query = useResult(live ? "" : (paperId ?? ""))
-
-  // C3a (Task 6): the All/Lost/Flagged filter lives in `?q=`, not local
-  // component state, so it survives a round trip through a practice-topic
-  // link and back (the router restores search params on a POP navigation;
-  // local state does not). `replace: true` keeps a tab switch from stacking
-  // a browser-history entry per tap — the URL still carries the current
-  // filter whenever the reader lands here from elsewhere.
+export function useQuestionFilterParam(): [QuestionFilter, (next: QuestionFilter) => void] {
   const [searchParams, setSearchParams] = useSearchParams()
   const filter = filterFromParams(searchParams)
   function setFilter(next: QuestionFilter) {
@@ -677,6 +637,164 @@ export function PaperResult() {
       { replace: true },
     )
   }
+  return [filter, setFilter]
+}
+
+export interface ResultBodyProps {
+  result: Result
+  /**
+   * The paper's questions, or `undefined` while they are still on their way or
+   * failed to load, in which case `questionsFallback` stands in for the list
+   * (the header renders either way). An empty array is the honest "no detail
+   * kept for this paper" state.
+   */
+  questions: QuestionResult[] | undefined
+  /**
+   * L11: a parent reading their child's paper. Renders none of the student's
+   * own actions: no share, no delete, no self-review panel, no practice link,
+   * no share item on a row. The mutating hooks live in those controls, which
+   * are simply not mounted.
+   */
+  readOnly?: boolean
+  /** Who the confidence copy addresses ("your teacher" or "their teacher"). */
+  voice?: ConfidenceVoice
+  questionsFallback?: ReactNode
+  /** History-sourced only: addresses the Share button's permalink. */
+  paperId?: string
+  /** Live only: the header's mark reveal. */
+  reveal?: boolean
+  filter?: QuestionFilter
+  onFilterChange?: (filter: QuestionFilter) => void
+  onShare?: () => void
+  /** Live only: the summary counts blanks separately (history never has). */
+  countNotMarked?: boolean
+}
+
+/** The paper result's presentational body: the header card, the confidence summary and the question list. */
+export function ResultBody({
+  result,
+  questions,
+  readOnly = false,
+  voice = "student",
+  questionsFallback,
+  paperId,
+  reveal = false,
+  filter,
+  onFilterChange,
+  onShare,
+  countNotMarked = false,
+}: ResultBodyProps) {
+  // A caller without a URL-held filter still gets working tabs.
+  const [localFilter, setLocalFilter] = useState<QuestionFilter>("all")
+  const rows = questions ?? []
+  const summary = confidenceSummaryOf(rows)
+  return (
+    <>
+      <ResultHeader res={result} reveal={reveal} paperId={readOnly ? undefined : paperId} readOnly={readOnly} />
+      {questions === undefined ? (
+        questionsFallback
+      ) : (
+        <>
+          {rows.length > 0 ? (
+            <ConfidenceIndicatorSummary
+              confident={summary.confident}
+              uncertain={summary.uncertain}
+              needsReview={summary.needsReview}
+              notMarked={countNotMarked ? summary.notMarked : undefined}
+              voice={voice}
+            />
+          ) : null}
+          <QuestionList
+            questions={rows}
+            subjectCode={result.code.split("/")[0]}
+            onShare={readOnly ? undefined : onShare}
+            filter={filter ?? localFilter}
+            onFilterChange={onFilterChange ?? setLocalFilter}
+            attemptId={result.attemptId}
+            readOnly={readOnly}
+            voice={voice}
+          />
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * The history-sourced result. A separate component so the questions hook is
+ * called unconditionally inside `QueryState`'s render prop. `result.attemptId`
+ * is `null` for a file-store record, which leaves the query disabled and the
+ * list empty — the same honest state this screen always had for those. A
+ * fetched 404 reads the same way (see the comment on that branch below); any
+ * other failure renders its own `ErrorState` rather than the honest-empty
+ * list, so a broken request is never mistaken for a paper with no detail.
+ */
+function HistoryResult({
+  result,
+  paperId,
+  filter,
+  onFilterChange,
+  onShare,
+}: {
+  result: Result
+  paperId?: string
+  filter: QuestionFilter
+  onFilterChange: (filter: QuestionFilter) => void
+  onShare?: () => void
+}) {
+  const questions = useAttemptQuestions(result.attemptId)
+  let fallback: ReactNode = null
+  let rows: QuestionResult[] | undefined
+  if (result.attemptId && questions.isPending) {
+    fallback = <ListSkeleton rows={5} />
+  } else if (questions.isError && !(questions.error instanceof ApiError && questions.error.status === 404)) {
+    /*
+     * A 404 here is an expected answer, not a failure: the new server-side
+     * gate (`routers/student.py`) withholds a paper whose stored mark points
+     * predate the group columns, deliberately, rather than serving detail it
+     * cannot stand behind. That is the same "there is no per-question detail
+     * for this paper" state `QuestionList`'s own empty branch already renders
+     * for a file-store record with no `attemptId` at all — so a gated 404
+     * falls through to `rows = []` below rather than into the error branch.
+     * Anything else (a 500, a dropped connection) is a real failure the
+     * honest-empty state must not be confused with, so it gets its own
+     * `ErrorState` instead of silently reading as "this paper has none."
+     */
+    fallback = (
+      <ErrorState
+        compact
+        heading="We couldn't load your questions"
+        body={studentLoadFailureMessage(questions.error)}
+        action={{ label: "Try again", onClick: () => void questions.refetch() }}
+      />
+    )
+  } else {
+    rows = questions.data ?? []
+  }
+  return (
+    <ResultBody
+      result={result}
+      paperId={paperId}
+      questions={rows}
+      questionsFallback={fallback}
+      filter={filter}
+      onFilterChange={onFilterChange}
+      onShare={onShare}
+    />
+  )
+}
+
+export function PaperResult() {
+  const { paperId } = useParams<{ paperId: string }>()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { toast } = useToast()
+  const live = isLiveResult(location.state) ? location.state : null
+
+  const query = useResult(live ? "" : (paperId ?? ""))
+
+  // C3a (Task 6): the filter lives in `?q=`; see `useQuestionFilterParam`.
+  const [filter, setFilter] = useQuestionFilterParam()
 
   // Task 6 (B4b): the same share action `ResultHeader`'s own Share button
   // builds, reused for every question row's long-press "Share" item. A
@@ -698,25 +816,16 @@ export function PaperResult() {
   }
 
   if (live) {
-    const summary = confidenceSummaryOf(live.questions)
     return (
       <ResultScreen entrance>
-        <ResultHeader res={live} reveal />
-        {live.questions.length > 0 ? (
-          <ConfidenceIndicatorSummary
-            confident={summary.confident}
-            uncertain={summary.uncertain}
-            needsReview={summary.needsReview}
-            notMarked={summary.notMarked}
-          />
-        ) : null}
-        <QuestionList
+        <ResultBody
+          result={live}
           questions={live.questions}
-          subjectCode={live.code.split("/")[0]}
+          reveal
+          countNotMarked
           onShare={shareHandler(live)}
           filter={filter}
           onFilterChange={setFilter}
-          attemptId={live.attemptId}
         />
       </ResultScreen>
     )
@@ -791,7 +900,6 @@ export function PaperResult() {
       >
         {(data) => (
           <>
-            <ResultHeader res={data} paperId={paperId} />
             {/*
              * `data.theory` is never the source for this list: it's the
              * wrong shape (`TheoryQuestionDTO`'s pre-bucketed
@@ -807,8 +915,9 @@ export function PaperResult() {
              * detail for this paper" empty state — the true state of that
              * one record, not a stand-in for data that could exist.
              */}
-            <HistoryQuestions
+            <HistoryResult
               result={data}
+              paperId={paperId}
               filter={filter}
               onFilterChange={setFilter}
               onShare={paperId ? shareHandler(data, paperId) : undefined}

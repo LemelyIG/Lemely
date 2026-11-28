@@ -220,6 +220,8 @@ export interface PaperSeries {
 
 export interface SubjectPaper {
   paperId: string
+  /** Addresses `GET /parent/children/{childId}/papers/{resultId}` (the read-only paper screen). */
+  resultId: string
   marks: string
   grade: string
   recordedAt: string

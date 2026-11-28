@@ -19,4 +19,9 @@ export function parentTopicsPath(childId: string, subjectCode?: string): string 
   return subjectCode ? `${base}?subject=${encodeURIComponent(subjectCode)}` : base
 }
 
+/** One marked paper, addressed by its result id (the record's place in the child's history). */
+export function parentPaperPath(childId: string, resultId: string): string {
+  return `${childBase(childId)}/papers/${encodeURIComponent(resultId)}`
+}
+
 export const PARENT_EMAILS_PATH = "/parent/emails"

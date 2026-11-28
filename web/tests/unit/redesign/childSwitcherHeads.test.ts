@@ -127,6 +127,7 @@ describe("every child route is accounted for in the route table", () => {
     "children/:childId/tutoring": "portals/parent/screens/tutoring/ChildTutoring.tsx",
     "children/:childId/sessions/:bookingId": "portals/parent/screens/tutoring/ParentSessionDetail.tsx",
     "children/:childId/tutor-access": "portals/parent/screens/tutoring/ChildTutorAccess.tsx",
+    "children/:childId/papers/:paperId": "portals/parent/screens/ParentPaperResult.tsx",
   }
   const childRoutes = (parentRoute.children ?? []).map((r) => r.path ?? "").filter((p) => p.startsWith("children/:childId"))
   it("the table lists exactly the mounted child routes", () => {

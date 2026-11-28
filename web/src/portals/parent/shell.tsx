@@ -14,6 +14,9 @@ import { useFocusHeadingAfterSwitch } from "@/lib/focusHeading"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useCachedChildSubject, useChildren } from "@/lib/hooks/useParentApi"
+import { useCachedParentPaper } from "@/lib/hooks/useParentPaperApi"
+import { useCachedReference } from "@/lib/hooks/useReferenceApi"
+import { subjectNameFor } from "@/lib/reference"
 import { PARENT_INBOX_EMPTY, STAFF_INBOX_ERROR, staffDestinationFor, unreadBadgeLabel } from "@/lib/staffInbox"
 import { type ParentTabId, parentPageTitle, parentShellTrail, parentTabs, resolveChildId, topicsActive, validChildParam } from "./shellModel"
 
@@ -51,7 +54,7 @@ const PARENT_ACCOUNT_LINKS: readonly AccountLink[] = [
 export function ParentShell() {
   const location = useLocation()
   useFocusHeadingAfterSwitch()
-  const { childId: paramChild, code } = useParams<{ childId?: string; code?: string }>()
+  const { childId: paramChild, code, paperId } = useParams<{ childId?: string; code?: string; paperId?: string }>()
   const { data } = useChildren()
   const profile = useProfile()
   const unread = unreadBadgeLabel(useNotificationCounts().data)
@@ -66,10 +69,14 @@ export function ParentShell() {
   }, [knownChild])
   const childId = resolveChildId(knownChild, childIds, lastChild)
   const subject = useCachedChildSubject(paramChild ?? "", code ?? "")
-  const subjectLabel = subject?.subjectName ?? code ?? null
+  // A paper page knows its subject once the paper is in cache (the screen fetched it); never a request from here.
+  const paper = useCachedParentPaper(paramChild ?? "", paperId ?? "")
+  const reference = useCachedReference()
+  const paperSubjectCode = paper ? paper.code.split("/")[0] : null
+  const subjectLabel = paperSubjectCode ? subjectNameFor(reference, paperSubjectCode) : (subject?.subjectName ?? code ?? null)
   const path = location.pathname
   const tabs = parentTabs(childId)
-  const trail = parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel })
+  const trail = parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel, paperSubjectCode })
   const titleLevel = titleLevelFor(trail, isTabRoot(path, tabs.map((t) => t.to)))
 
   const tabItems: NavShellItem[] = tabs.map((tab) => {

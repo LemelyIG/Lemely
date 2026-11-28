@@ -75,7 +75,7 @@ describe("PaperResult.tsx — the delete control", () => {
   })
 
   it("renders only when the DTO carries a real attempt id, never a disabled stand-in", () => {
-    expect(source).toContain("res.attemptId ? (")
+    expect(source).toContain("res.attemptId && !readOnly ? (")
     expect(source).toContain("<DeletePaperControl")
   })
 

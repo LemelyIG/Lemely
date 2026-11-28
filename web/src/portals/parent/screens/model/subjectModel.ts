@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api"
 import { parentLoadFailureMessage } from "@/lib/parentOutcome"
 import type { PaperSeries, SubjectDetail } from "@/lib/parentTypes"
 import type { RankRowProps } from "@/components/redesign"
+import { parentPaperPath } from "./parentPaths"
 import { monthLabel, rankRows, type RankRowModel } from "./topicCopy"
 
 export const PAPERS_FOLDED = 3
@@ -153,6 +154,8 @@ export interface PaperRowModel {
   grade: string
   title: string
   sub: string
+  /** The paper's own read-only result screen. */
+  href: string
 }
 
 export function paperRows(
@@ -164,6 +167,7 @@ export function paperRows(
     grade: p.grade,
     title: p.paperId,
     sub: `${p.marks} · ${monthLabel(p.recordedAt)}`,
+    href: parentPaperPath(d.childId, p.resultId),
   }))
   const folded = !expanded && all.length > PAPERS_FOLDED
   return {

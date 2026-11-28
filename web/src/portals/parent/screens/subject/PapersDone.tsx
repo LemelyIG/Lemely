@@ -5,7 +5,7 @@ import type { SubjectDetail } from "@/lib/parentTypes"
 import { paperRows } from "../model/subjectModel"
 import { gradeTextClass } from "./gradeTone"
 
-/** Paper rows are not links: parents have no paper result screen, so no chevron. */
+/** Each row opens that paper's read-only result; `HairRow` draws the chevron for a row that goes somewhere. */
 export function PapersDone({ detail }: { detail: SubjectDetail }) {
   const [expanded, setExpanded] = useState(false)
   const { rows, moreLabel } = paperRows(detail, expanded)
@@ -19,6 +19,7 @@ export function PapersDone({ detail }: { detail: SubjectDetail }) {
             leading={<b className={`block w-9 text-center font-display text-3xl leading-none font-extrabold ${gradeTextClass(row.grade)}`}>{row.grade}</b>}
             title={row.title}
             sub={<span className="font-mono">{row.sub}</span>}
+            to={row.href}
           />
         ))}
       </HairRows>
