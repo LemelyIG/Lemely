@@ -103,7 +103,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
             center={view.confidenceScore == null ? (
               <span className="block h-[3px] w-[18px] rounded-full bg-current opacity-80" />
             ) : (
-              <span dir="ltr" className="rq-ring-num font-mono text-[28px] font-semibold tabular-nums slashed-zero tracking-[-0.03em]">
+              <span dir="ltr" className="rq-ring-num font-mono text-ring-num font-semibold tabular-nums slashed-zero tracking-[-0.03em]">
                 {ringText(view.confidenceScore)}<small className="rq-ring-pct font-sans text-sm font-bold opacity-70">%</small>
               </span>
             )}
