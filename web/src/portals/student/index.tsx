@@ -76,7 +76,6 @@ const PlacementTest = lazy(() =>
 const PlacementResult = lazy(() =>
   import("./screens/placement/PlacementResult").then((m) => ({ default: m.PlacementResult })),
 )
-const SubjectEntry = lazy(() => import("./screens/SubjectEntry").then((m) => ({ default: m.SubjectEntry })))
 const PracticeHub = lazy(() =>
   import("./screens/practice/PracticeHub").then((m) => ({ default: m.PracticeHub })),
 )
