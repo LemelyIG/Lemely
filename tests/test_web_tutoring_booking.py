@@ -437,7 +437,9 @@ def test_sp6_parent_request_201_for_a_linked_child(
     )
 
 
-def test_sp6_every_code_in_spec_b2(sm: sessionmaker[Session], client: TestClient) -> None:
+def test_sp6_every_code_in_spec_b2(
+    sm: sessionmaker[Session], client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Each refusal of SPEC §b.2's SP6 row, produced through the route, with its status."""
     expected = spec_codes("SP6")
     assert len(expected) == 12  # non-vacuity: the codes the SP6 row names
@@ -486,7 +488,14 @@ def test_sp6_every_code_in_spec_b2(sm: sessionmaker[Session], client: TestClient
 
     stranger = add_parent(sm)
     act_as(client, stranger, Role.parent)
-    produced["not_linked"] = client.post(BOOKINGS, json=booking_body(w, studentId=str(w.student)))
+    # The route's own check answers a stranger's child with the uniform 404 before the service
+    # runs, so the service's ``not_linked`` is reached only when the link ends in between; the
+    # route check is stubbed out to stand for that race.
+    with monkeypatch.context() as race:
+        race.setattr(tutoring_booking, "require_linked_child", lambda *args, **kwargs: None)
+        produced["not_linked"] = client.post(
+            BOOKINGS, json=booking_body(w, studentId=str(w.student))
+        )
     parent = add_parent(sm, w.student)
     act_as(client, parent, Role.parent)
     produced["note_not_allowed_for_parent"] = client.post(

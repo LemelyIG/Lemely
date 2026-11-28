@@ -148,10 +148,11 @@ def test_o6_sp6_subject_is_the_student_or_a_linked_child(
 
     stranger = add_parent(sm)
     act_as(client, stranger, Role.parent)
-    # An unknown child is the route's own link check (the parent routes' "Child not found."),
-    # answered before the service, whose own lookup would say "Student not found.".
+    # A child who is not linked and one no user has are the route's own link check (the parent
+    # routes' "Child not found."), answered before the service, whose own lookup would say
+    # "Student not found.".
     cases: list[tuple[dict[str, object], int, str, str | None]] = [
-        ({"studentId": str(w.student)}, 403, "not_linked", None),
+        ({"studentId": str(w.student)}, 404, "not_found", "Child not found."),
         ({"studentId": str(uuid.uuid4())}, 404, "not_found", "Child not found."),
         ({"studentId": "not-a-uuid"}, 404, "not_found", "Child not found."),
         ({}, 422, "student_required", None),
@@ -207,8 +208,8 @@ def test_o7_parent_routes_check_the_link_then_the_childs_booking(
     assert via_child.status_code == unknown_booking.status_code == 404
     assert via_child.content == unknown_booking.content
     via_sibling = client.get(parent_path(sibling, siblings))
-    assert via_sibling.status_code == 403
-    assert detail_code(via_sibling) == "not_linked"
+    assert via_sibling.status_code == 404
+    assert detail_code(via_sibling) == "not_found"
     assert client.get(parent_path(uuid.uuid4(), childs)).status_code == 404
     listed = client.get(parent_path(w.student), params={"when": "upcoming"}).json()
     assert [item["bookingId"] for item in listed["items"]] == [str(childs)]

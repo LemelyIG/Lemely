@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from lemely.db.parent_weekly_email_repo import DEFAULT_WEEKLY_ENABLED
 from lemely.io.det.profiles import get_profile
+from lemely.web.routers.parent import NOT_FOUND_DETAIL
 from lemely.web.schemas_me import WeeklySummaryDTO
 
 if TYPE_CHECKING:
@@ -83,7 +84,7 @@ def validate_weekly_updates(
     profiles: StudentProfileService,
     history: HistoryStoreProtocol,
 ) -> list[tuple[uuid.UUID, str, bool]]:
-    """Check every update (422/403) without writing; return the rows to store."""
+    """Check every update (422/404) without writing; return the rows to store."""
     checked: list[tuple[uuid.UUID, str, bool]] = []
     subjects_by_child: dict[uuid.UUID, set[str]] = {}
     for update in updates:
@@ -92,9 +93,7 @@ def validate_weekly_updates(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         if child is None:
-            raise HTTPException(
-                status_code=403, detail=f"Child {update.childId} is not linked to this parent"
-            )
+            raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL)
         if child.child_id not in subjects_by_child:
             subjects_by_child[child.child_id] = set(
                 child_subject_codes(

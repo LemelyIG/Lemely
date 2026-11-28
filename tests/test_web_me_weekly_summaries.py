@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lemely.db.class_repo import ClassService
+from lemely.db.invite_repo import InviteService
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.parent_repo import ParentLinkService
@@ -37,6 +38,7 @@ from tests.test_web_parent import (  # noqa: F401
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from httpx import Response
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.io.history_store import HistoryStore
@@ -127,21 +129,44 @@ def test_put_without_the_field_does_not_touch_weekly_flags(
     assert flags["0580"] is False
 
 
-def test_unlinked_child_is_403_and_nothing_is_stored(
+@pytest.mark.parametrize("case", ["unlinked", "revoked", "pending", "foreign", "nonexistent"])
+def test_every_unlinked_child_is_one_identical_404_and_nothing_is_stored(
     me_client: TestClient,
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     history_store: HistoryStore,  # noqa: F811
+    case: str,
 ) -> None:
     parent, _ = _family(pg_sessionmaker, history_store)
-    stranger = _seed_user(pg_sessionmaker, Role.student)
+    child = uuid.uuid4()
+    if case != "nonexistent":
+        child = _seed_user(pg_sessionmaker, Role.student)
+        history_store.append(str(child), _paper(student_id=child, subject_code="0580"))
+    if case == "foreign":
+        _link(pg_sessionmaker, parent_id=_seed_user(pg_sessionmaker, Role.parent), child_id=child)
+    elif case == "revoked":
+        _link(pg_sessionmaker, parent_id=parent, child_id=child)
+        assert ParentLinkService(pg_sessionmaker).unlink(child, parent)
+    elif case == "pending":
+        InviteService(
+            pg_sessionmaker, ClassService(pg_sessionmaker), ParentLinkService(pg_sessionmaker)
+        ).mint_parent_invite(child, reusable=False)
     _auth_as(me_client, parent, Role.parent)
-    res = me_client.put(
-        PATH,
-        json={
-            "weeklySummaries": [{"childId": str(stranger), "subjectCode": "0580", "enabled": False}]
-        },
-    )
-    assert res.status_code == 403
+
+    def put(child_id: uuid.UUID) -> Response:
+        return me_client.put(
+            PATH,
+            json={
+                "weeklySummaries": [
+                    {"childId": str(child_id), "subjectCode": "0580", "enabled": False}
+                ]
+            },
+        )
+
+    res, missing = put(child), put(uuid.uuid4())
+
+    assert res.status_code == missing.status_code == 404
+    assert res.json() == {"detail": "Not found"}
+    assert res.content == missing.content
     assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
 
 
@@ -225,7 +250,7 @@ def test_a_mixed_batch_with_one_unlinked_child_stores_nothing(
             ]
         },
     )
-    assert res.status_code == 403
+    assert res.status_code == 404
     assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
 
 
