@@ -1,6 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 — one column in the order a person decides (what, how, how long, when), the summary and the counting notice right above the button, every refusal said where it happened. */
 import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
-import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ErrorState } from "@/components/ui/state-views"
@@ -14,6 +13,7 @@ import { useOnlineStatus } from "@/lib/online"
 import { describeQueryFailure } from "@/lib/queryFailure"
 import {
   bookingRefusalOf,
+  childRefusalMessage,
   isTutorHidden,
   noteFieldTargets,
   refusalIsCurrent,
@@ -178,6 +178,8 @@ export function BookingForm({
   const [note, setNote] = useState("")
   const [otherNote, setOtherNote] = useState("")
   const [missing, setMissing] = useState<Missing>({})
+  // The child a request went out for, kept by name: a "not linked" answer reloads them off the picker.
+  const [sentFor, setSentFor] = useState<{ id: string; name: string } | undefined>(undefined)
   // The window starts at the tutor's today, fixed for the life of the form so the key does not move at midnight.
   const [today] = useState(() => todayInZone(tutor.zone, new Date()))
 
@@ -191,7 +193,6 @@ export function BookingForm({
     days: slotWindow(showLater),
     durationMinutes: duration,
   })
-  const queryClient = useQueryClient()
   const create = useCreateBooking()
   const raised = create.isError ? bookingRefusalOf(create.error) : null
   const refusal = raised && refusalIsCurrent(raised, safetyNoticeOpen) ? raised : null
@@ -243,6 +244,7 @@ export function BookingForm({
       durationMinutes: duration,
     }
     if (audience === "parent" && student) body.studentId = student.id
+    setSentFor(audience === "parent" ? student : undefined)
     if (mode === "other" && otherNote.trim() !== "") body.otherModeNote = otherNote.trim()
     if (audience === "student" && note.trim() !== "") body.firstNote = note.trim()
     create.mutate(body, {
@@ -255,9 +257,6 @@ export function BookingForm({
         }
         if (reason?.action === "choose_another_time") setSlot(null)
         if (reason?.action === "show_safety_notice") onSafetyNoticeRequired?.()
-        if (reason?.code === "child_not_found") {
-          void queryClient.invalidateQueries({ queryKey: ["parent", "children"] })
-        }
       },
     })
   }
@@ -265,9 +264,16 @@ export function BookingForm({
   const noteTargets = noteFieldTargets({ audience, firstNote: note, mode, otherNote })
   const noteError = refusal?.field === "note" ? refusal.message : undefined
   const slotRefusal = refusal?.field === "slot" ? refusal : null
-  const generalRefusal = refusal && refusal.field !== "note" && refusal.field !== "slot" ? refusal : null
+  // A refusal about the child is said on the "Booking for" picker when the form has one.
+  const sentStudentId = create.variables?.studentId ?? undefined
+  // The name only while it belongs to the request that was answered.
+  const sent = sentFor?.id === sentStudentId ? sentFor : sentStudentId === undefined ? undefined : { id: sentStudentId }
+  const childRefusal = childPicker ? childRefusalMessage(refusal, sent, student) : undefined
+  const onPicker = childPicker !== undefined && refusal?.field === "child"
+  const generalRefusal =
+    refusal && refusal.field !== "note" && refusal.field !== "slot" && !onPicker ? refusal : null
 
-  const childError = childErrorFor(missing.child, student)
+  const childError = childRefusal ?? childErrorFor(missing.child, student)
 
   return (
     <form onSubmit={submit} noValidate className={cn("flex flex-col gap-6", className)}>

@@ -176,6 +176,35 @@ export function bookingRefusalOf(error: unknown): BookingRefusal | null {
   return refusal
 }
 
+/** The key of the parent's list of linked children (`useChildren`). */
+export const LINKED_CHILDREN_KEY = ["parent", "children"] as const
+
+/**
+ * The cached lists a failed booking proves stale. `child_not_found` means the
+ * child the parent picked is not linked now, so the "Booking for" list is wrong.
+ */
+export function staleKeysAfterBookingFailure(error: unknown): readonly (readonly string[])[] {
+  return bookingRefusalOf(error)?.code === "child_not_found" ? [LINKED_CHILDREN_KEY] : []
+}
+
+/**
+ * The refusal sentence that belongs on the "Booking for" picker. It is about the
+ * child the request was sent for, so it stays while that child is chosen or no
+ * child is, and goes once the parent picks someone else. The reload that follows
+ * a "not linked" refusal takes that child off the picker, so the sentence names
+ * them when their name is known: "This child" beside "Choose a child" names no one.
+ */
+export function childRefusalMessage(
+  refusal: BookingRefusal | null,
+  sentFor: { id: string; name?: string } | undefined,
+  student: { id: string } | undefined,
+): string | undefined {
+  if (refusal?.field !== "child") return undefined
+  if (student !== undefined && student.id !== sentFor?.id) return undefined
+  const notLinked = refusal.code === "child_not_found" || refusal.code === "not_linked"
+  return notLinked && sentFor?.name ? `${sentFor.name} isn't linked to your account.` : refusal.message
+}
+
 /**
  * Whether a refusal should still be on the screen. "Read the safety notice
  * before you continue" only says why the notice sheet opened; once the student

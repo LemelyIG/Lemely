@@ -12,7 +12,8 @@ vi.mock("@/lib/hooks/useNotificationPrefsApi", () => ({
 }))
 vi.mock("@/lib/hooks/useMeApi", () => ({ useProfile: () => ({ data: { email: "parent@example.com" } }) }))
 
-import { Emails } from "@/portals/parent/screens/Emails"
+import { Emails, EmailsView } from "@/portals/parent/screens/Emails"
+import { weeklyChildUnlinkedNotice } from "@/portals/parent/screens/model/emailsModel"
 
 const base = {
   gradeReady: true,
@@ -73,5 +74,42 @@ describe("Emails screen states", () => {
   it("empty: a first-run line when there are no subjects", () => {
     state.q = { status: "success", refetch: () => {}, data: { ...base, weeklySummaries: [] } as NotificationPreferences }
     expect(render()).toContain("Weekly summaries start once your child has a subject on Lemely")
+  })
+})
+
+describe("Emails screen: a child who is not linked any more", () => {
+  const draw = (weeklySummaries: NotificationPreferences["weeklySummaries"], notice: string | null) =>
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(EmailsView, {
+          prefs: { status: "success", refetch: () => {}, data: { ...base, weeklySummaries } } as never,
+          email: "parent@example.com",
+          notice,
+          pending: new Map(),
+          errors: new Map(),
+          onSave: () => {},
+        }),
+      ),
+    )
+  const maya = { childId: "c2", childName: "Maya", subjectCode: "0580", subjectName: "Maths", enabled: true }
+
+  it("keeps the sentence on the page after the reload has dropped the child's rows", () => {
+    const out = draw([maya], weeklyChildUnlinkedNotice("Omar"))
+    expect(out).not.toContain("Weekly summary · Omar")
+    expect(out).toContain("Weekly summary · Maya")
+    expect(out).toContain("Omar isn&#x27;t linked to your account")
+    expect(out).toMatch(/role="status"[^>]*>.*Omar isn&#x27;t linked/s)
+  })
+
+  it("keeps it when that was the only child, beside the first-run line", () => {
+    const out = draw([], weeklyChildUnlinkedNotice("Omar"))
+    expect(out).toContain("Omar isn&#x27;t linked to your account")
+    expect(out).toContain("Weekly summaries start once your child has a subject on Lemely")
+  })
+
+  it("draws no notice when there is nothing to say", () => {
+    expect(draw([maya], null)).not.toContain('role="status"')
   })
 })

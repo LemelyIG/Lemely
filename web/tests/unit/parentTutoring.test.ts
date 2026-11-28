@@ -270,6 +270,7 @@ function reset() {
   mocks.notesCalls.length = 0
   mocks.cancel = { mutateAsync: vi.fn(async () => undefined), isPending: false, error: null, reset: () => undefined }
   mocks.complete = { mutateAsync: vi.fn(async () => undefined), isPending: false, error: null, reset: () => undefined }
+  mocks.create = { mutate: () => undefined, isPending: false, isError: false, error: null }
   for (const list of Object.values(mocks.seen)) list.length = 0
 }
 beforeEach(reset)
@@ -636,6 +637,38 @@ describe("P-07 · a hidden tutor is one generic answer", () => {
     expect(words(html)).toContain(TUTOR_UNAVAILABLE_MESSAGE)
     expect(words(html)).not.toMatch(/block/i)
     expect(html.match(/<h1[ >]/g) ?? []).toHaveLength(1)
+  })
+})
+
+describe("P-07 · the chosen child is not linked when the request lands", () => {
+  const draw = () => renderAt("/parent/tutors/t1/book", "/parent/tutors/:tutorId/book", h(ParentBookSession))
+  const refused = () => ({
+    mutate: () => undefined,
+    isPending: false,
+    isError: true,
+    error: new ApiError(404, "not found", { code: "child_not_found", message: "Child not found." }),
+    variables: { studentId: "c1" },
+  })
+
+  it("keeps the form and says so on the 'Booking for' picker, once the reload has dropped the child", () => {
+    mocks.create = refused() as never
+    // The reload: Maya (c1) is gone. Two remain, so a fresh draw chooses no one, as the kept
+    // "c1" state does in the browser once the list no longer has it.
+    mocks.children = ok({ children: [OMAR, child("c3", "Lina R.")] })
+    const html = draw()
+    const text = words(html)
+    expect(mocks.seen.form, "the form must stay: the tutor is fine").toHaveLength(1)
+    expect(text).not.toContain(TUTOR_UNAVAILABLE_MESSAGE)
+    expect(text).toContain("This child isn't linked to your account.")
+    // Once, on the picker (aria-invalid), not a second time above the button.
+    expect(text.split("This child isn't linked to your account.")).toHaveLength(2)
+    expect(html).toContain('aria-invalid="true"')
+    expect(html).not.toContain('value="c1"')
+  })
+
+  it("is a hidden tutor only when the 404 is not about the child", () => {
+    mocks.create = { ...refused(), error: new ApiError(404, "not found", { code: "not_found" }) } as never
+    expect(words(draw())).toContain(TUTOR_UNAVAILABLE_MESSAGE)
   })
 })
 

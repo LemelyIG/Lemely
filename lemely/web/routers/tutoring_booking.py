@@ -83,12 +83,11 @@ if TYPE_CHECKING:
 DEFAULT_SLOT_DAYS: Final = 14
 #: SPEC §0 "Paging": ``limit`` defaults to 20.
 DEFAULT_PAGE_SIZE: Final = 20
-#: The service refusals that mean "a tutor this caller may not see" (SPEC §i.7).
 #: The code of the one 404 for a parent's child who is not linked now. It differs from the
 #: hidden-tutor ``not_found`` so a screen can tell the two apart; it is the same for every
 #: unlinked state, and the caller already knows which id it sent.
 CHILD_NOT_FOUND_CODE: Final = "child_not_found"
-
+#: The service refusals that mean "a tutor this caller may not see" (SPEC §i.7).
 _HIDDEN_TUTOR_CODES: Final = frozenset({"tutor_not_listed", "blocked"})
 #: SP5's latest ``from``: a later one ends no window by today + 28 days, and its window end
 #: (``from + days``) would pass ``date.max``.

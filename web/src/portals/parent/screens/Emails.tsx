@@ -4,25 +4,34 @@
  * and subject, and the in-app alert a parent actually receives. The weekly
  * switch lives only here, never on the dashboard. Each switch saves on press
  * with one key (N6); a failure names its row (N5) and the switch reverts,
- * because the PUT is atomic and the cache keeps the old value.
+ * because the PUT is atomic and the cache keeps the old value. One failure is
+ * said on the page instead: a weekly save for a child who is not linked. Its
+ * rows are stale and the reload drops them, so a sentence on the row would go
+ * with it.
  */
 import { useRef, useState } from "react"
-import { ApiError } from "@/lib/api"
-import { ChatTeardrop, EnvelopeSimple } from "@phosphor-icons/react"
+import { ChatTeardrop, EnvelopeSimple, Info } from "@phosphor-icons/react"
 import { GhostRows } from "@/components/redesign"
 import { QueryState } from "@/components/ui/query-state"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/hooks/useNotificationPrefsApi"
-import { weeklySummaryUpdate, type NotificationPreferencesUpdate } from "@/lib/notificationPrefs"
-import { settingsLoadFailureMessage, settingsSaveFailureMessage } from "@/lib/settingsOutcome"
+import {
+  weeklySummaryUpdate,
+  type NotificationPreferences,
+  type NotificationPreferencesUpdate,
+} from "@/lib/notificationPrefs"
+import { settingsLoadFailureMessage } from "@/lib/settingsOutcome"
 import { EmailRow } from "./emails/EmailRow"
-import { emailsView, rowChecked } from "./model/emailsModel"
+import { emailsView, rowChecked, saveFailure } from "./model/emailsModel"
 import { runGuardedSave } from "./model/pendingSaves"
 import { ParentPageHead } from "./shared/ParentPageHead"
 import { SubjectDot } from "./shared/SubjectDot"
 import { subjectTone } from "./model/topicCopy"
 
 const H2 = "m-0 mb-1 text-lg font-extrabold tracking-[-0.01em] text-on-surface"
+
+/** `weeklyChildName` is the child a weekly switch belongs to; null for a switch that names no child. */
+type Save = (key: string, next: boolean, body: NotificationPreferencesUpdate, weeklyChildName: string | null) => void
 
 export function Emails() {
   const prefs = useNotificationPreferences()
@@ -31,8 +40,9 @@ export function Emails() {
   const inflight = useRef(new Set<string>())
   const [pending, setPending] = useState<Map<string, boolean>>(new Map())
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
+  const [notice, setNotice] = useState<string | null>(null)
 
-  const save = (key: string, next: boolean, body: NotificationPreferencesUpdate) =>
+  const save: Save = (key, next, body, weeklyChildName) =>
     void runGuardedSave(inflight.current, key, () => update.mutateAsync(body), {
       onStart: () => {
         setPending((m) => new Map(m).set(key, next))
@@ -43,9 +53,16 @@ export function Emails() {
         })
       },
       onError: (error) => {
-        setErrors((m) => new Map(m).set(key, settingsSaveFailureMessage(error)))
-        // A 404 means a child on screen is no longer linked: drop the stale rows.
-        if (error instanceof ApiError && error.status === 404) void prefs.refetch()
+        const failure = saveFailure(error, weeklyChildName)
+        if (failure.row !== null) {
+          const message = failure.row
+          setErrors((m) => new Map(m).set(key, message))
+        }
+        if (failure.notice !== null) {
+          // The child's rows are stale: say why on the page, then reload them away.
+          setNotice(failure.notice)
+          void prefs.refetch()
+        }
       },
       onSettled: () =>
         setPending((m) => {
@@ -56,15 +73,43 @@ export function Emails() {
     })
 
   return (
+    <EmailsView prefs={prefs} email={profile?.email} notice={notice} pending={pending} errors={errors} onSave={save} />
+  )
+}
+
+/** The screen without its state, so the notice can be drawn beside any set of rows. */
+export function EmailsView({
+  prefs,
+  email,
+  notice,
+  pending,
+  errors,
+  onSave,
+}: {
+  prefs: ReturnType<typeof useNotificationPreferences>
+  email: string | undefined
+  /** A sentence that must outlive a reload of the rows below it. */
+  notice: string | null
+  pending: ReadonlyMap<string, boolean>
+  errors: ReadonlyMap<string, string>
+  onSave: Save
+}) {
+  return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-6">
-      <ParentPageHead title="Emails" sub={profile?.email} repeatsTitle />
+      <ParentPageHead title="Emails" sub={email} repeatsTitle />
+      {notice ? (
+        <p role="status" className="m-0 flex items-start gap-2.5 rounded-md bg-surface-container-low p-4 text-dense-lg leading-[1.4] font-medium text-on-surface">
+          <Info size={18} weight="fill" aria-hidden="true" className="mt-px shrink-0 text-on-surface-variant" />
+          <span>{notice}</span>
+        </p>
+      ) : null}
       {prefs.status === "error" ? <h2 className="sr-only">We couldn’t load your email settings</h2> : null}
       <QueryState
         query={prefs}
         skeleton={<div aria-busy="true" aria-label="Loading email settings"><GhostRows rows={4} withLeading /></div>}
         error={{ heading: "We couldn’t load your email settings", body: settingsLoadFailureMessage }}
       >
-        {(data) => {
+        {(data: NotificationPreferences) => {
           const view = emailsView(data)
           return <>
       {view.weekly?.length === 0 ? (
@@ -89,7 +134,9 @@ export function Emails() {
                 checked={rowChecked(row, pending)}
                 busy={pending.has(row.key)}
                 error={errors.get(row.key) ?? null}
-                onChange={(next) => save(row.key, next, weeklySummaryUpdate(row.childId, row.subjectCode, next))}
+                onChange={(next) =>
+                  onSave(row.key, next, weeklySummaryUpdate(row.childId, row.subjectCode, next), group.childName)
+                }
               />
             ))}
           </ul>
@@ -109,7 +156,7 @@ export function Emails() {
                 checked={rowChecked(row, pending)}
                 busy={pending.has(row.key)}
                 error={errors.get(row.key) ?? null}
-                onChange={(next) => save(row.key, next, { [row.key]: next })}
+                onChange={(next) => onSave(row.key, next, { [row.key]: next }, null)}
               />
             ))}
           </ul>

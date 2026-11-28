@@ -232,7 +232,8 @@ function BookingFor({ tutor, linked }: { tutor: TutorProfile; linked: readonly C
           error={error}
           onChange={(event) => setChosenId(event.target.value)}
         >
-          {linked.length === 1 ? null : <option value="">Choose a child</option>}
+          {/* A chosen child that the reload dropped leaves no match: show the placeholder, not the first child. */}
+          {linked.length === 1 && chosen ? null : <option value="">Choose a child</option>}
           {linked.map((c) => (
             <option key={c.childId} value={c.childId}>
               {c.displayName}

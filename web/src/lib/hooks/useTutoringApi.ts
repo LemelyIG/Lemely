@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import { ApiError, request } from "@/lib/api"
 import { isAccessEnded } from "@/lib/tutoring/apiErrors"
+import { staleKeysAfterBookingFailure } from "@/lib/tutoring/bookingErrors"
 import {
   studentIdOfDetailKey,
   tutoringKeys,
@@ -324,6 +325,7 @@ export function useCreateBooking(): UseMutationResult<Booking, Error, BookingCre
         tutoringKeys.tutorSlotsScope(booking.tutor.tutorId),
       ])
     },
+    onError: (error) => invalidateAll(queryClient, staleKeysAfterBookingFailure(error)),
   })
 }
 

@@ -657,13 +657,13 @@ Time-of-day buckets (tutor-zone wall clock, `core.tutor_directory.TIME_OF_DAY_MI
 #### Parent — `PARENT` (new routes; existing `/api/parent/*` routes unchanged)
 | # | Method · Path | Request | Response | Codes |
 |---|---|---|---|---|
-| PA1 | `GET /api/parent/children/{child_id}/bookings` **C NS** | `when=upcoming\|past` | `BookingsPageDTO` | 200; 403 not linked; 404 unknown child |
-| PA2 | `GET /api/parent/children/{child_id}/bookings/{booking_id}` **NS** | — | `BookingDTO` | 200, 403, 404 |
-| PA3 | `GET /api/parent/children/{child_id}/bookings/{booking_id}/notes` **C NS** | — | `NotesPageDTO` (`canPost` always false) | 200, 403, 404 |
-| PA4 | `POST /api/parent/children/{child_id}/bookings/{booking_id}/cancel` **NS** | `BookingReasonDTO` | `BookingDTO` | 200, 403 `not_requester`, 404, 409 `illegal_transition`, `cancel_window_closed` (inside 24 h, row 18), 429 |
-| PA5 | `POST /api/parent/children/{child_id}/bookings/{booking_id}/complete` **NS** | — | `BookingDTO` | 200, 403 `not_requester`, 404, 409 `outcome_claim_not_open` (SC-17) |
-| PA6 | `GET /api/parent/children/{child_id}/tutor-grants` **NS** | — | `GrantsDTO` (the child's grants, read-only; `alsoTeachesClasses` always empty) | 200, 403, 404 (row 16 i) |
-| PA7 | `GET /api/parent/children/{child_id}/tutor-access-log` **C NS** | `tutorId?` | `AccessLogPageDTO` (the child's log) | 200, 403, 404 (row 16 i) |
+| PA1 | `GET /api/parent/children/{child_id}/bookings` **C NS** | `when=upcoming\|past` | `BookingsPageDTO` | 200; 404 `child_not_found` (any child not linked now: unlinked, revoked, pending, another family's, no such user) |
+| PA2 | `GET /api/parent/children/{child_id}/bookings/{booking_id}` **NS** | — | `BookingDTO` | 200; 404 `child_not_found` (child not linked) or the booking 404 |
+| PA3 | `GET /api/parent/children/{child_id}/bookings/{booking_id}/notes` **C NS** | — | `NotesPageDTO` (`canPost` always false) | 200; 404 `child_not_found` (child not linked) or the booking 404 |
+| PA4 | `POST /api/parent/children/{child_id}/bookings/{booking_id}/cancel` **NS** | `BookingReasonDTO` | `BookingDTO` | 200, 403 `not_requester`, 404 (`child_not_found` for a child not linked, else the booking 404), 409 `illegal_transition`, `cancel_window_closed` (inside 24 h, row 18), 429 |
+| PA5 | `POST /api/parent/children/{child_id}/bookings/{booking_id}/complete` **NS** | — | `BookingDTO` | 200, 403 `not_requester`, 404 (`child_not_found` for a child not linked, else the booking 404), 409 `outcome_claim_not_open` (SC-17) |
+| PA6 | `GET /api/parent/children/{child_id}/tutor-grants` **NS** | — | `GrantsDTO` (the child's grants, read-only; `alsoTeachesClasses` always empty) | 200; 404 `not_found` for any child not linked (row 16 i) |
+| PA7 | `GET /api/parent/children/{child_id}/tutor-access-log` **C NS** | `tutorId?` | `AccessLogPageDTO` (the child's log) | 200; 404 `not_found` for any child not linked (row 16 i) |
 
 Parents browse and request through SP1–SP6 (with `studentId`). A parent's reads on PA6/PA7 write no `tutor_access_audit` row (that log records tutor reads only).
 
@@ -1035,7 +1035,7 @@ Every rule has a passing test and at least one failing case (the check must be s
 | O4 | Tutor booking/note/reply routes require `booking.tutor_profile_id` / `review.tutor_profile_id` = caller's profile | repository `WHERE` | 404 |
 | O5 | Student routes require `booking.student_id` / `review.student_id` / `grant.student_id` = `auth.user_id` | repository `WHERE` | 404 |
 | O6 | SP6: a student's `studentId` absent or equal to `auth.user_id`; a parent's `studentId` required and linked at request time (link row locked `FOR SHARE`, §a.4b) | service | 403 `not_self`; 404 `child_not_found` for any child not linked; 403 `not_linked` only if the link ends mid-request |
-| O7 | Parent routes (PA1–PA7): `child_id` linked to the caller, checked on every call through `ParentLinkService.get_child` (never a direct join, F32), then `booking.student_id = child_id` | service | 403 not linked; 404 booking |
+| O7 | Parent routes (PA1–PA7): `child_id` linked to the caller, checked on every call through `ParentLinkService.get_child` (never a direct join, F32), then `booking.student_id = child_id` | service | 404 `child_not_found` (PA1–PA5) / `not_found` (PA6, PA7) for any child not linked; 404 booking |
 | O8 | Parent cancel (PA4) and complete (PA5) only if `booking.requested_by_user_id = auth.user_id AND requested_by_party = 'parent'` | service | 403 `not_requester` |
 | O9 | Notes: post only as the booking's student or tutor while `can_post_note` holds; parents read only | service + `ck_tutor_booking_notes_author_party` | 404 / 409 `notes_closed` |
 | O10 | Reviews: only that booking's student, only when `completed` and `now >= ends_at + 7 d`, account ≥ 14 days; one per booking (DB); parents cannot review (guard) | service + `uq_tutor_reviews_booking_id` | 404 / 409 |
