@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 — one column in the order a person decides (what, how, how long, when), the summary and the counting notice right above the button, every refusal said where it happened. */
 import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ErrorState } from "@/components/ui/state-views"
@@ -190,6 +191,7 @@ export function BookingForm({
     days: slotWindow(showLater),
     durationMinutes: duration,
   })
+  const queryClient = useQueryClient()
   const create = useCreateBooking()
   const raised = create.isError ? bookingRefusalOf(create.error) : null
   const refusal = raised && refusalIsCurrent(raised, safetyNoticeOpen) ? raised : null
@@ -253,6 +255,9 @@ export function BookingForm({
         }
         if (reason?.action === "choose_another_time") setSlot(null)
         if (reason?.action === "show_safety_notice") onSafetyNoticeRequired?.()
+        if (reason?.code === "child_not_found") {
+          void queryClient.invalidateQueries({ queryKey: ["parent", "children"] })
+        }
       },
     })
   }

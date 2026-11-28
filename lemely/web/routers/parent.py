@@ -74,6 +74,7 @@ from lemely.web.deps import (
     get_student_profile_service,
     require_role,
 )
+from lemely.web.errors import NOT_FOUND_DETAIL
 from lemely.web.result_dto import build_result_dto
 from lemely.web.routers.student_self_review import _question_dto, _raise_for
 from lemely.web.schemas import QuestionResultDTO
@@ -106,8 +107,6 @@ if TYPE_CHECKING:
     from lemely.core.at_risk import AtRiskFlag
     from lemely.core.history import HistoryStoreProtocol, PaperRecord
     from lemely.core.schemas import WeakArea
-
-NOT_FOUND_DETAIL = "Not found"
 
 router = APIRouter(
     prefix="/api/parent",

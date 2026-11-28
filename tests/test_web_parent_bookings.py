@@ -192,7 +192,7 @@ def test_pa_routes_answer_every_unlinked_child_with_one_identical_404(
         refused = client.request(method, path(child), params=params)
         unknown = client.request(method, path(uuid.uuid4()), params=params)
         assert refused.status_code == unknown.status_code == 404, (method, refused.text)
-        assert detail_code(refused) == "not_found"
+        assert detail_code(refused) == "child_not_found"
         assert refused.content == unknown.content
         assert dict(refused.headers) == dict(unknown.headers)
         assert refused.headers["cache-control"] == NO_STORE
@@ -418,7 +418,7 @@ def test_authz_parent_actions_refused_after_unlink(
     for method, path, params in calls:
         response = client.request(method, path, params=params)
         assert response.status_code == 404, (method, path, response.text)
-        assert detail_code(response) == "not_found"
+        assert detail_code(response) == "child_not_found"
         assert response.headers["cache-control"] == NO_STORE
     assert stored(sm, upcoming).state is BookingState.requested
     assert stored(sm, ended).state is BookingState.accepted

@@ -185,10 +185,10 @@ class ParentLinkService:
 
         **The authz seam.** Returns ``None`` when no link row exists for this
         exact pair — callers use this to distinguish "linked" from "not
-        linked"; this method never raises for the not-linked case. Whether
-        that becomes a 403 (child exists but isn't linked to this parent) or
-        a 404 (no such child at all) is a router-layer decision, not this
-        service's — see ``lemely.web.routers.parent``.
+        linked"; this method never raises for the not-linked case. Routers
+        answer ``None`` with one 404 for every not-linked id (unlinked, revoked,
+        pending, another family's, or no such user), so the response never says
+        whether the id exists — see ``lemely.web.routers.parent``.
         """
         parent_uuid = _as_uuid(parent_id)
         child_uuid = _as_uuid(child_id)

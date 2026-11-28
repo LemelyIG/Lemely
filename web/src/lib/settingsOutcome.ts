@@ -77,6 +77,9 @@ export const SETTINGS_SERVICE_FAILURE =
 export const SETTINGS_REJECTED =
   "We couldn't save that change. It looks like a fault at our end rather than anything you did."
 
+/** A weekly summary save named a child who is no longer linked: retrying cannot succeed. */
+export const SETTINGS_CHILD_UNLINKED = "This child is no longer linked to your account."
+
 /** The session ended underneath the screen. */
 export const SETTINGS_SIGNED_OUT =
   "You've been signed out. Sign in again to change your settings."
@@ -108,6 +111,7 @@ export function settingsSaveFailureMessage(err: unknown): string {
   if (err.status === 0) return SETTINGS_NETWORK_FAILURE
   if (err.status === 401 || err.status === 403) return SETTINGS_SIGNED_OUT
   if (err.status === 422) return SETTINGS_REJECTED
+  if (err.status === 404) return SETTINGS_CHILD_UNLINKED
   return SETTINGS_SERVICE_FAILURE
 }
 

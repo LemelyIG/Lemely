@@ -7,6 +7,7 @@
  * because the PUT is atomic and the cache keeps the old value.
  */
 import { useRef, useState } from "react"
+import { ApiError } from "@/lib/api"
 import { ChatTeardrop, EnvelopeSimple } from "@phosphor-icons/react"
 import { GhostRows } from "@/components/redesign"
 import { QueryState } from "@/components/ui/query-state"
@@ -41,7 +42,11 @@ export function Emails() {
           return copy
         })
       },
-      onError: (error) => setErrors((m) => new Map(m).set(key, settingsSaveFailureMessage(error))),
+      onError: (error) => {
+        setErrors((m) => new Map(m).set(key, settingsSaveFailureMessage(error)))
+        // A 404 means a child on screen is no longer linked: drop the stale rows.
+        if (error instanceof ApiError && error.status === 404) void prefs.refetch()
+      },
       onSettled: () =>
         setPending((m) => {
           const copy = new Map(m)

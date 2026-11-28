@@ -9,8 +9,8 @@ Both routes are behind a verified email (SC-15) and built with
   view also hides a tutor in an active block with them; parents hold no blocks (O11).
 * **SP6** asks for a session: a student for themselves (``studentId`` absent or their own id, else
   403 ``not_self``), or a parent for a child linked to them now (the
-  one 404 ``not_found`` for any child not linked, O6). The service re-checks the link under its
-  lock, with every other guard, inside
+  one 404 ``child_not_found`` for any child not linked, O6). The service re-checks the link
+  under its lock, with every other guard, inside
   the write transaction (SPEC §a.4b). A parent never sends a first note (422
   ``note_not_allowed_for_parent``); the student's first note is written in the request's own
   transaction, never through ``post_note``.
@@ -84,6 +84,11 @@ DEFAULT_SLOT_DAYS: Final = 14
 #: SPEC §0 "Paging": ``limit`` defaults to 20.
 DEFAULT_PAGE_SIZE: Final = 20
 #: The service refusals that mean "a tutor this caller may not see" (SPEC §i.7).
+#: The code of the one 404 for a parent's child who is not linked now. It differs from the
+#: hidden-tutor ``not_found`` so a screen can tell the two apart; it is the same for every
+#: unlinked state, and the caller already knows which id it sent.
+CHILD_NOT_FOUND_CODE: Final = "child_not_found"
+
 _HIDDEN_TUTOR_CODES: Final = frozenset({"tutor_not_listed", "blocked"})
 #: SP5's latest ``from``: a later one ends no window by today + 28 days, and its window end
 #: (``from + days``) would pass ``date.max``.
@@ -202,11 +207,11 @@ def require_linked_child(
 
     Through ``ParentLinkService.get_child`` (the single ``parent_child_links`` query, F32).
     Any child not actively linked (unlinked, revoked, pending, another family's, no such user)
-    is the one 404 ``not_found``, so the answer never says whether the id exists.
+    is the one 404 ``child_not_found``, so the answer never says whether the id exists.
     """
     if links.get_child(parent_id, child_id) is not None:
         return
-    raise tutoring_error(404, "not_found", "Child not found.")
+    raise tutoring_error(404, CHILD_NOT_FOUND_CODE, "Child not found.")
 
 
 # ---------------------------------------------------------------------------
@@ -267,7 +272,7 @@ def _requester(
         except ValueError as exc:
             if auth.role == Role.student.value:
                 raise booking_error(BookingRefused("not_self", 403)) from exc
-            raise tutoring_error(404, "not_found", "Child not found.") from exc
+            raise tutoring_error(404, CHILD_NOT_FOUND_CODE, "Child not found.") from exc
     if auth.role == Role.student.value:
         return Actor(user_id=caller, party="student"), named
     if named is not None:
@@ -319,6 +324,7 @@ def create_booking(
 
 
 __all__ = [
+    "CHILD_NOT_FOUND_CODE",
     "DEFAULT_PAGE_SIZE",
     "DEFAULT_SLOT_DAYS",
     "apply_transition",

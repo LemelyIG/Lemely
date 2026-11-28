@@ -442,7 +442,7 @@ def test_sp6_every_code_in_spec_b2(
 ) -> None:
     """Each refusal of SPEC §b.2's SP6 row, produced through the route, with its status."""
     expected = spec_codes("SP6")
-    assert len(expected) == 12  # non-vacuity: the codes the SP6 row names
+    assert len(expected) == 13  # non-vacuity: the codes the SP6 row names
     produced: dict[str, httpx.Response] = {}
 
     w = make_world(sm)
@@ -488,6 +488,9 @@ def test_sp6_every_code_in_spec_b2(
 
     stranger = add_parent(sm)
     act_as(client, stranger, Role.parent)
+    produced["child_not_found"] = client.post(
+        BOOKINGS, json=booking_body(w, studentId=str(w.student))
+    )
     # The route's own check answers a stranger's child with the uniform 404 before the service
     # runs, so the service's ``not_linked`` is reached only when the link ends in between; the
     # route check is stubbed out to stand for that race.

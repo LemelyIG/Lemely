@@ -89,6 +89,8 @@ export const BOOKING_REFUSALS = {
     field: null,
     message: "Verify your email to book a session.",
   },
+  // 404 for a child who is not linked now; the tutor is fine
+  child_not_found: { action: "none", field: "child" },
   // 404, and the codes a tutor's own routes send for the same hidden tutor
   not_found: { action: "tutor_unavailable", field: null, message: TUTOR_UNAVAILABLE_MESSAGE },
   tutor_not_listed: { action: "tutor_unavailable", field: null, message: TUTOR_UNAVAILABLE_MESSAGE },
@@ -147,16 +149,23 @@ export function bookingRefusalFor(code: TutoringErrorCode, status?: number): Boo
   return refusal
 }
 
-/** A 404 from a tutor page or SP5 and SP6: the same answer whatever hid the tutor. */
+/**
+ * A 404 from a tutor page or SP5 and SP6: the same answer whatever hid the tutor.
+ * SP6's `child_not_found` is also a 404, but the tutor is fine: it is the parent's
+ * child who is no longer linked.
+ */
 export function isTutorHidden(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404
+  return (
+    error instanceof ApiError && error.status === 404 && tutoringErrorOf(error)?.code !== "child_not_found"
+  )
 }
 
 /**
  * The refusal behind a failed booking or tutor-page call, or null when the
  * failure is not one the API made on purpose (a network failure, a 5xx, a code
  * nobody defined): the screen then shows its generic failure copy. A 404 is
- * always the hidden-tutor answer, with or without a recognised body.
+ * the hidden-tutor answer, with or without a recognised body, except
+ * `child_not_found`.
  */
 export function bookingRefusalOf(error: unknown): BookingRefusal | null {
   if (isTutorHidden(error)) return bookingRefusalFor("not_found", 404)

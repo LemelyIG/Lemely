@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from lemely.db.parent_weekly_email_repo import DEFAULT_WEEKLY_ENABLED
 from lemely.io.det.profiles import get_profile
-from lemely.web.routers.parent import NOT_FOUND_DETAIL
+from lemely.web.errors import NOT_FOUND_DETAIL
 from lemely.web.schemas_me import WeeklySummaryDTO
 
 if TYPE_CHECKING:

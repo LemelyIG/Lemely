@@ -222,6 +222,15 @@ describe("a tutor who is hidden from the student", () => {
     expect(isTutorHidden(apiError(500, null))).toBe(false)
     expect(isTutorHidden(new Error("boom"))).toBe(false)
   })
+
+  it("does not call a child who is no longer linked a hidden tutor", () => {
+    expect(isTutorHidden(apiError(404, "child_not_found"))).toBe(false)
+    const refusal = bookingRefusalOf(apiError(404, "child_not_found"))
+    expect(refusal?.code).toBe("child_not_found")
+    expect(refusal?.field).toBe("child")
+    expect(refusal?.message).toBe("This child is no longer linked to your account.")
+    expect(refusal?.message).not.toBe(TUTOR_UNAVAILABLE_MESSAGE)
+  })
 })
 
 describe("reading a failed call", () => {

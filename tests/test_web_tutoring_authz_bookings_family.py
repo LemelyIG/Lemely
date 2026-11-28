@@ -26,7 +26,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from lemely.db.class_repo import ClassService
+from lemely.db.invite_repo import InviteService
 from lemely.db.models.enums import BookingState, Role
+from lemely.db.parent_repo import ParentLinkService
 from lemely.web.routers import parent_bookings, student_bookings, tutoring_booking
 from lemely.web.tutoring_http import TutoringRoute
 from tests.test_booking_repo import (
@@ -39,6 +42,7 @@ from tests.test_booking_repo import (
     set_listing,
     slot,
     stored,
+    unlink,
 )
 from tests.test_tutor_grant_repo import inbox_rows
 from tests.test_web_tutoring_booking import (
@@ -152,9 +156,9 @@ def test_o6_sp6_subject_is_the_student_or_a_linked_child(
     # routes' "Child not found."), answered before the service, whose own lookup would say
     # "Student not found.".
     cases: list[tuple[dict[str, object], int, str, str | None]] = [
-        ({"studentId": str(w.student)}, 404, "not_found", "Child not found."),
-        ({"studentId": str(uuid.uuid4())}, 404, "not_found", "Child not found."),
-        ({"studentId": "not-a-uuid"}, 404, "not_found", "Child not found."),
+        ({"studentId": str(w.student)}, 404, "child_not_found", "Child not found."),
+        ({"studentId": str(uuid.uuid4())}, 404, "child_not_found", "Child not found."),
+        ({"studentId": "not-a-uuid"}, 404, "child_not_found", "Child not found."),
         ({}, 422, "student_required", None),
     ]
     for fields, status, code, message in cases:
@@ -185,6 +189,37 @@ def test_o6_sp6_subject_is_the_student_or_a_linked_child(
     assert linked.json()["student"]["studentId"] == str(w.student)
 
 
+@pytest.mark.parametrize("case", ["unlinked", "revoked", "pending", "foreign", "nonexistent"])
+def test_o6_sp6_every_unlinked_child_is_one_identical_404(
+    sm: sessionmaker[Session], client: TestClient, case: str
+) -> None:
+    """Unlinked, revoked, pending, foreign and nonexistent: same status, body and headers."""
+    w = make_world(sm)
+    caller = add_parent(sm)
+    child = w.student
+    if case == "foreign":
+        add_parent(sm, w.student)  # the child's own parent, not the caller
+    elif case == "revoked":
+        caller = add_parent(sm, w.student)
+        unlink(sm, caller, w.student)
+    elif case == "pending":
+        InviteService(sm, ClassService(sm), ParentLinkService(sm)).mint_parent_invite(
+            w.student, reusable=False
+        )
+    elif case == "nonexistent":
+        child = uuid.uuid4()
+    act_as(client, caller, Role.parent)
+
+    refused = client.post(BOOKINGS, json=booking_body(w, studentId=str(child)))
+    unknown = client.post(BOOKINGS, json=booking_body(w, studentId=str(uuid.uuid4())))
+
+    assert refused.status_code == unknown.status_code == 404
+    assert detail_code(refused) == "child_not_found"
+    assert refused.content == unknown.content
+    assert dict(refused.headers) == dict(unknown.headers)
+    assert booking_count(sm) == 0
+
+
 # ---------------------------------------------------------------------------
 # O7, O8
 # ---------------------------------------------------------------------------
@@ -209,7 +244,7 @@ def test_o7_parent_routes_check_the_link_then_the_childs_booking(
     assert via_child.content == unknown_booking.content
     via_sibling = client.get(parent_path(sibling, siblings))
     assert via_sibling.status_code == 404
-    assert detail_code(via_sibling) == "not_found"
+    assert detail_code(via_sibling) == "child_not_found"
     assert client.get(parent_path(uuid.uuid4(), childs)).status_code == 404
     listed = client.get(parent_path(w.student), params={"when": "upcoming"}).json()
     assert [item["bookingId"] for item in listed["items"]] == [str(childs)]

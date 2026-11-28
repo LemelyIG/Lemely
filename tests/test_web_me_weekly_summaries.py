@@ -167,6 +167,7 @@ def test_every_unlinked_child_is_one_identical_404_and_nothing_is_stored(
     assert res.status_code == missing.status_code == 404
     assert res.json() == {"detail": "Not found"}
     assert res.content == missing.content
+    assert dict(res.headers) == dict(missing.headers)
     assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
 
 

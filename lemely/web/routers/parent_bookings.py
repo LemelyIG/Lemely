@@ -5,7 +5,7 @@
 
 * **The link, on every call (O7).** Each route first resolves ``child_id`` from the path through
   :func:`child_viewer`, which asks ``ParentLinkService.get_child`` whether the child is linked
-  to the caller *now*: the one 404 ``not_found`` for any child not linked (unlinked, revoked,
+  to the caller *now*: the one 404 ``child_not_found`` for any child not linked (unlinked, revoked,
   pending, another family's, no such user). Nothing is cached, so a parent the
   child unlinked loses every route on the next call. Only then is the booking read, and only
   if it is that child's (``booking.student_id = child_id``, else the one booking 404).
