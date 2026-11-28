@@ -28,6 +28,9 @@ describe("torchAfterProbe (I1)", () => {
   it("keeps the torch on when the probe re-runs after an Auto toggle or rotation", () => {
     expect(torchAfterProbe({ available: true, on: true }, true)).toEqual({ available: true, on: true })
   })
+  it("resets to off on a new stream (N1: the LED is off after the track ended and Try again)", () => {
+    expect(torchAfterProbe({ available: true, on: true }, true, true)).toEqual({ available: true, on: false })
+  })
   it("starts off on a fresh stream and drops to off when unsupported", () => {
     expect(torchAfterProbe({ available: false, on: false }, true)).toEqual({ available: true, on: false })
     expect(torchAfterProbe({ available: true, on: true }, false)).toEqual({ available: false, on: false })

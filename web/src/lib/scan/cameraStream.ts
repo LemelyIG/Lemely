@@ -3,9 +3,10 @@ export interface TorchState {
   on: boolean
 }
 
-/** Re-probing torch support must not reset the lit state: the LED stays on in hardware. */
-export function torchAfterProbe(prev: TorchState, available: boolean): TorchState {
-  return { available, on: available ? prev.on : false }
+/** Re-probing the same stream must not reset the lit state (the LED stays on in hardware),
+ * but a new stream always starts with the torch off. */
+export function torchAfterProbe(prev: TorchState, available: boolean, freshStream = false): TorchState {
+  return { available, on: available && !freshStream ? prev.on : false }
 }
 
 /** Stop the stream and call `onEnded` once if a track ends on its own (permission revoked,

@@ -48,6 +48,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const armedRef = useRef(true)
   const stopWatchRef = useRef<(() => void) | null>(null)
   const capturingRef = useRef(false)
+  const probedStreamRef = useRef<MediaStream | null>(null)
   const dismissTimerRef = useRef(0)
   const [phase, setPhase] = useState<Phase>(autoStart ? "starting" : "tap")
   const [retry, bumpRetry] = useReducer((n: number) => n + 1, 0)
@@ -187,7 +188,9 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       scannerRef.current = scanner
       const track = streamRef.current?.getVideoTracks()[0]
       const available = Boolean(track && scanner.torchSupported(track))
-      setTorch((t) => torchAfterProbe(t, available))
+      const fresh = probedStreamRef.current !== streamRef.current
+      probedStreamRef.current = streamRef.current
+      setTorch((t) => torchAfterProbe(t, available, fresh))
       const ctx = canvas.getContext("2d", { willReadFrequently: true })
       if (!ctx) return
       let frame = 0
