@@ -50,10 +50,13 @@ describe("student tab bar (mock h6.js TAB6, Plan in the Subjects slot by user ru
     expect(read("portals/student/shell.tsx")).toMatch(/label: "More"/)
   })
 
-  it("mounts /student/practice as L4's hub and /student/plan as the interim entry", () => {
+  it("mounts /student/practice as L4's hub and /student/plan as the study plan screen", () => {
     const index = read("portals/student/index.tsx")
     expect(index).toMatch(/path: "practice",\s*element: <PracticeHub \/>/)
-    expect(index).toMatch(/path: "plan",\s*element: <SubjectEntry section="plan" \/>/)
+    // L9 replaced the interim plan entry: all four plan urls render the one StudyPlanScreen.
+    for (const path of ["plan", "plan/session/:sessionId", "plan/:subjectCode", "plan/:subjectCode/session/:sessionId"])
+      expect(index, path).toMatch(new RegExp(`path: "${path}",\\s*element: <StudyPlanScreen />`))
+    expect(index).not.toMatch(/<SubjectEntry section="plan"/)
     // Past papers is its own screen; the builder deep link is the same hub with the sheet open.
     expect(index).toMatch(/path: "practice\/papers",\s*element: <PastPapers \/>/)
     expect(index).toMatch(/path: "practice\/:subjectCode",\s*element: <PracticeHub \/>/)
