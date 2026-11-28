@@ -1,4 +1,4 @@
-import { createElement } from "react"
+import { createElement, useState } from "react"
 import { MemoryRouter } from "react-router-dom"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PaperAnswer } from "@/portals/teacher/papers/paperAnswerView"
@@ -66,6 +66,35 @@ describe("a paper answer with a scan", () => {
     expect(requested()).toEqual(["/teacher/review/review-1/crop", "/teacher/review/review-1/page"])
     expect(img(view.container, PAGE_ALT)?.getAttribute("src")).toBe("blob:test/teacher/review/review-1/page")
     expect(img(view.container, CROP_ALT)).toBeNull()
+    await view.unmount()
+  })
+
+  it("returns to the new answer crop after stepping from a whole page, preserving navigation focus", async () => {
+    function Host() {
+      const [index, setIndex] = useState(0)
+      const current = index === 0 ? answer : { ...answer, key: "q2", title: "Student · Q2", reviewItemId: "review-2" }
+      return createElement(PaperAnswerPanel, {
+        answer: current, phone: false, pos: index + 1, total: 3,
+        onPrev: () => setIndex(0), onNext: () => setIndex(1),
+      })
+    }
+    const view = await mount(dom, createElement(MemoryRouter, null, createElement(Host)))
+    await settle()
+    await click(find(view.container, byText("button", "Whole page")) as FakeNode)
+    await settle()
+    const next = find(view.container, (n) => n.getAttribute("aria-label") === "Next answer") as FakeNode
+    next.focus()
+    await click(next)
+    await settle()
+    expect(dom.document.activeElement).toBe(next)
+    expect(img(view.container, CROP_ALT)?.getAttribute("src")).toBe("blob:test/teacher/review/review-2/crop")
+    expect(find(view.container, byText("button", "Answer"))?.getAttribute("aria-selected")).toBe("true")
+    expect(view.container.textContent).not.toContain("Couldn't show the page.")
+    expect(requested()).not.toContain("/teacher/review/review-2/page")
+    await click(find(view.container, byText("button", "Whole page")) as FakeNode)
+    await settle()
+    expect(requested()).toContain("/teacher/review/review-2/page")
+    expect(img(view.container, PAGE_ALT)?.getAttribute("src")).toBe("blob:test/teacher/review/review-2/page")
     await view.unmount()
   })
 

@@ -57,6 +57,11 @@ const FRAME = "m-0 grid gap-1.5 rounded-2xl bg-surface-container-lowest p-3.5 sh
 
 export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, hideResolutionStatus = false, hideSelfReview = false }: AnswerPanelProps) {
   const [mode, setMode] = useState<"crop" | "page">("crop")
+  const [seenAnswer, setSeenAnswer] = useState(view.key)
+  if (seenAnswer !== view.key) {
+    setSeenAnswer(view.key)
+    setMode("crop")
+  }
   const [dismissNote, setDismissNote] = useState("")
   const uid = useId()
   const tabRefs = useRef<Record<"crop" | "page", HTMLButtonElement | null>>({ crop: null, page: null })
