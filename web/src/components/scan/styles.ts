@@ -8,3 +8,5 @@ export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-[1
 export const iconDark = "grid size-11 place-items-center rounded-button bg-inverse-surface/60 text-white"
 export const iconLight = "grid size-11 place-items-center rounded-button bg-primary-container text-primary"
 export const display30 = "font-display text-[30px] font-extrabold leading-[1.12] tracking-[-.03em] text-balance"
+
+export const STACK_IN_KEYFRAMES = "@keyframes stack-in{from{transform:translateY(-40px)}to{transform:none}}@keyframes quad-flash{0%,100%{fill-opacity:.1}40%{fill-opacity:.38}}"
