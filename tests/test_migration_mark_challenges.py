@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0055_mark_challenges"
-DOWN_REVISION = "0054_waitlist_email_confirmation"
+DOWN_REVISION = "0060_merge_heads"
 TABLE = "mark_challenges"
 
 
@@ -75,7 +75,7 @@ def _insert_challenge(
     )
 
 
-def test_revision_chains_from_0054() -> None:
+def test_revision_chains_from_0060() -> None:
     script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
     revision = script_dir.get_revision(REVISION)
     assert revision is not None
