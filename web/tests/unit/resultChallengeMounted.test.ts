@@ -590,7 +590,7 @@ describe("challenge flow, mounted: after a server error the student can send aga
     expect(textarea(root)?.hasAttribute("readOnly")).toBe(true)
     expect(find(root, byText("button", "Send challenge"))).toBeNull()
     expect(findAll(root, (n) => n.getAttribute("role") === "status").map((n) => n.textContent)).toEqual([
-      "Something went wrong on our side. Trying again is safe.",
+      "Slow down for a moment. Wait a little, then try again.",
     ])
     await act(async () => {
       press(button(root, "Try again"))

@@ -100,7 +100,7 @@
 .s1-why::placeholder { color: var(--color-on-surface-variant); }
 /* A draft whose send may still land is kept, not edited: it reads as held text, not as a field to type in. */
 .s1-why:read-only { background: var(--color-surface-container); box-shadow: none; color: var(--color-on-surface-variant); }
-.s1-count { font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; }
+.s1-count { font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; margin-top: -4px; text-align: end; }
 .s1-count[data-over="true"] { color: var(--color-error); }
 
 /* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */

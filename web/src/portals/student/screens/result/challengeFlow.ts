@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/api"
 import { challengeRefusal } from "@/lib/paperResultApi"
 import type { ChallengeInput, PaperResult } from "@/lib/paperResultTypes"
+import { QUERY_RATE_LIMITED } from "@/lib/queryFailure"
 import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 import type { WinRow } from "./resultModel"
 
@@ -174,6 +175,8 @@ export function challengeFailure(err: unknown): ChallengeFailure {
   if (err instanceof ApiError && err.status === 422 && typeof err.detail === "string" && err.detail.trim()) {
     return { kind: "invalid", message: err.detail }
   }
+  // Throttled: nothing was written, and sending again at once would be refused too.
+  if (err instanceof ApiError && err.status === 429) return { kind: "failed", message: QUERY_RATE_LIMITED }
   return { kind: "failed", message: studentSaveFailureMessage(err) }
 }
 

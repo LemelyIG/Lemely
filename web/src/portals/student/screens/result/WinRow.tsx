@@ -44,7 +44,7 @@ export function WinRow({
         onClick={onToggle}
       >
         <span className="s1-win">
-          <b>{`+${row.lost}`}</b>
+          <b dir="ltr">{`+${row.lost}`}</b>
           <small>to win</small>
         </span>
         <span className="grid min-w-0 gap-px">

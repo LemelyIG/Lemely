@@ -77,6 +77,12 @@ export function ChallengeSheetView({
           placeholder="Tell your marker why this answer deserves more. Be specific."
           className="s1-why"
         />
+        {/* The count belongs to the field it measures, so it sits under it; bdi keeps "12/20" in order under RTL. */}
+        {unresolved ? null : (
+          <span id={countId} className="s1-count" data-over={over || undefined}>
+            <bdi>{reasonCounter(length, minChars)}</bdi>
+          </span>
+        )}
         {needsTick ? (
           <Checkbox
             label="I have compared my answer with the mark scheme."
@@ -118,11 +124,7 @@ export function ChallengeSheetView({
             </Button>
           )}
         </div>
-        {unresolved ? null : (
-          <span id={countId} className="s1-count" data-over={over || undefined}>
-            {reasonCounter(length, minChars)}
-          </span>
-        )}
+
       </SheetContent>
     </Sheet>
   )

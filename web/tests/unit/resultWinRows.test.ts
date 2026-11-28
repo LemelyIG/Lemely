@@ -146,7 +146,7 @@ describe("WinRow", () => {
   it("the head shows the marks to win in mono, the title, why, and is a disclosure for the row", () => {
     const { tree } = view(row({ lostMarks: 3 }), false)
     const out = html(tree)
-    expect(out).toContain("<b>+3</b>")
+    expect(out).toContain("<b dir=\"ltr\">+3</b>")
     expect(out).toContain("to win")
     expect(out).toContain("Q8 · Algebra · units")
     expect(out).toContain("Sign error in the constant")

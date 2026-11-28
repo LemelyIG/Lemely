@@ -243,6 +243,11 @@ describe("challengeFailure: what each failed send says and does", () => {
     expect(f).not.toMatchObject({ message: expect.stringMatching(/was sent|has been sent/i) })
   })
 
+  it("a 429 asks the student to wait, not that trying again now is safe", () => {
+    const f = challengeFailure(new ApiError(429, "Too many requests"))
+    expect(f).toEqual({ kind: "failed", message: "Slow down for a moment. Wait a little, then try again." })
+  })
+
   it("anything else is a failure that says trying again is safe or says nothing wrong about the student", () => {
     const f = challengeFailure(new Error("boom"))
     expect(f).toEqual({ kind: "failed", message: "Something went wrong on our side. Trying again is safe." })
@@ -841,7 +846,7 @@ describe("retryChallenge: asks the paper first, then sends again only if the cha
     const { d, spies } = deps({ send })
     d.held.current.add("qr-8")
     await retryChallenge(d, u)
-    expect(sentence).toBe("Something went wrong on our side. Trying again is safe.")
+    expect(sentence).toBe("Slow down for a moment. Wait a little, then try again.")
     expect(spies.dispatch).toHaveBeenLastCalledWith({ type: "unconfirmed", ...u, message: sentence })
     expect(spies.toast).not.toHaveBeenCalled()
     expect(d.held.current.has("qr-8")).toBe(true)
