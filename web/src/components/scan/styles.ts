@@ -3,11 +3,11 @@ export const btn = "inline-flex min-h-11 items-center justify-center gap-2 round
 export const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-hover`
 export const btnTonal = `${btn} bg-primary-container text-primary`
 export const btnOutline = `${btn} bg-surface-container-lowest text-on-surface ring-[1.5px] ring-inset ring-outline`
-export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-primary text-[15px]`
-export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-[15px] font-bold text-inverse-primary"
+export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-(--md-stage-on-tide) text-md`
+export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-md font-bold text-inverse-primary"
 export const iconDark = "grid size-11 place-items-center rounded-button bg-inverse-surface/60 text-white"
 export const iconLight = "grid size-11 place-items-center rounded-button bg-primary-container text-primary"
-export const display30 = "font-display text-[30px] font-extrabold leading-[1.12] tracking-[-.03em] text-balance"
+export const display30 = "font-display text-3xl font-extrabold leading-[1.12] tracking-[-.03em] text-balance"
 
 export const STACK_IN_KEYFRAMES = "@keyframes stack-in{from{transform:translateY(-40px)}to{transform:none}}@keyframes quad-flash{0%,100%{fill-opacity:.1}40%{fill-opacity:.38}}"
 

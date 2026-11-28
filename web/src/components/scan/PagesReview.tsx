@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { canSendPages, countLabel, firstProblem, pageLabel, type CaptureState } from "@/lib/scan/captureModel"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -19,7 +19,11 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
   const [pdfError, setPdfError] = useState<string | null>(null)
   const n = capture.pages.length
 
+  const assembling = useRef(false)
+
   async function downloadPdf() {
+    if (assembling.current) return
+    assembling.current = true
     setPdfError(null)
     try {
       const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
@@ -28,6 +32,8 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
       downloadUrl(URL.createObjectURL(file), "scan.pdf")
     } catch {
       setPdfError("Could not assemble the scanned pages into a PDF. Try retaking the last page.")
+    } finally {
+      assembling.current = false
     }
   }
 
@@ -48,16 +54,16 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
                 type="button"
                 onClick={() => onEdit(page.id)}
                 aria-label={`Fix crop, page ${i + 1}`}
-                className={`relative h-[118px] w-full overflow-hidden rounded-[10px] bg-surface-container-lowest ${page.issue ? "ring-2 ring-inset ring-error" : "ring-1 ring-inset ring-outline"}`}
+                className={`relative h-[118px] w-full overflow-hidden rounded-row bg-surface-container-lowest ${page.issue ? "ring-2 ring-inset ring-error" : "ring-1 ring-inset ring-outline"}`}
               >
                 <img src={page.url} alt="" className="h-full w-full object-cover object-top" />
-                <span className="absolute bottom-1.5 end-1.5 grid size-[26px] place-items-center rounded-lg bg-inverse-surface/75 text-white"><Icon.Pencil /></span>
+                <span className="photo-stage absolute bottom-1.5 end-1.5 grid size-[26px] place-items-center rounded-lg bg-inverse-surface/75 text-white"><Icon.Pencil /></span>
               </button>
               <b className={`font-mono text-xs font-semibold ${page.issue ? "text-error" : "text-on-surface-variant"}`}>{pageLabel(i, page)}</b>
             </li>
           ))}
           <li className="grid">
-            <button type="button" onClick={onAddPage} className="grid h-[118px] w-full place-content-center justify-items-center gap-1 rounded-[10px] text-[13px] font-bold text-primary outline-2 -outline-offset-2 outline-dashed outline-outline">
+            <button type="button" onClick={onAddPage} className="grid h-[118px] w-full place-content-center justify-items-center gap-1 rounded-row text-dense font-bold text-primary outline-2 -outline-offset-2 outline-dashed outline-outline">
               <Icon.Plus />Add page
             </button>
           </li>

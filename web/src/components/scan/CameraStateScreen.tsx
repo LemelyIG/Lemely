@@ -19,10 +19,10 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
         ? { title: "Starting camera…", body: "" }
         : CAMERA_ERROR_COPY[kind]
   const frame = embedded
-    ? "relative rounded-[28px] px-6 py-9"
+    ? "relative rounded-sheet px-6 py-9"
     : "absolute inset-0 p-8"
   return (
-    <div className={`${frame} grid content-center justify-items-center gap-3.5 bg-inverse-surface text-center text-white`} role={error ? "alert" : undefined}>
+    <div className={`photo-stage ${frame} grid content-center justify-items-center gap-3.5 bg-inverse-surface text-center text-white`} role={error ? "alert" : undefined}>
       {onClose && !embedded ? (
         <button type="button" aria-label="Close" onClick={onClose} className={`${iconDark} absolute left-4 ${SAFE_CLOSE_TOP}`}>
           <Icon.Close />

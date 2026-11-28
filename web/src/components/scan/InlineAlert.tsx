@@ -14,7 +14,7 @@ export function InlineAlert({ children, sub, action, tone = "error" }: {
     <div role={tone === "error" ? "alert" : "status"} className={`flex items-center gap-3 rounded-inner px-3.5 py-3 ${bg}`}>
       <p className={`flex-1 text-sm font-semibold leading-[1.35] ${fg}`}>
         {children}
-        {sub ? <span className="mt-0.5 block text-[13px] font-medium leading-[1.4] opacity-85">{sub}</span> : null}
+        {sub ? <span className="mt-0.5 block text-dense font-medium leading-[1.4] opacity-85">{sub}</span> : null}
       </p>
       {action ? (
         <button type="button" onClick={action.onClick} className="min-h-11 flex-none rounded-button bg-surface-container-lowest px-3.5 text-sm font-bold text-primary transition-transform duration-150 ease-out motion-safe:active:scale-[.97]">

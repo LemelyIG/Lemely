@@ -5,7 +5,7 @@ import { InlineAlert } from "./InlineAlert"
 import { Icon } from "./scanIcons"
 
 const OPTION = "grid min-h-16 w-full grid-cols-[44px_1fr] items-center gap-3 rounded-2xl px-2 py-2.5 text-start text-on-surface transition-colors hover:bg-surface-container-low active:bg-surface-container"
-const HINT = "text-[13.5px] text-on-surface-variant"
+const HINT = "text-dense-lg text-on-surface-variant"
 
 /** "Add from your phone": photos, one PDF, or a mark scheme. The parent owns the mixed-files refusal. */
 export function UploadSheet({ open, onOpenChange, role, onPhotos, onPdf, onScheme, schemeName, error }: {
@@ -23,8 +23,8 @@ export function UploadSheet({ open, onOpenChange, role, onPhotos, onPdf, onSchem
   const scheme = useRef<HTMLInputElement>(null)
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto rounded-t-[28px] sm:max-w-[520px] px-3 pb-[calc(28px+env(safe-area-inset-bottom))] pt-2.5">
-        <SheetTitle className="px-2 pb-1.5 text-[21px] font-extrabold">Add from your phone</SheetTitle>
+      <SheetContent side="bottom" className="mx-auto rounded-t-sheet sm:max-w-[520px] px-3 pb-[calc(28px+env(safe-area-inset-bottom))] pt-2.5">
+        <SheetTitle className="px-2 pb-1.5 text-xl font-extrabold">Add from your phone</SheetTitle>
         <SheetDescription className="sr-only">Choose photos, a PDF file or your own mark scheme.</SheetDescription>
         <button type="button" className={OPTION} onClick={() => photos.current?.click()}>
           <span className="grid size-11 place-items-center rounded-button bg-primary-container text-primary"><Icon.Photos /></span>

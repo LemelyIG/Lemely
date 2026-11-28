@@ -21,7 +21,7 @@ export function AppBar({ title, sub, onBack, backLabel = "Back", onDownload, clo
         </button>
       ) : null}
       <div className="min-w-0 flex-1">
-        <PageHeading repeatsTitle={false} className="text-[21px] font-extrabold leading-[1.2]">{title}</PageHeading>
+        <PageHeading repeatsTitle={false} className="text-xl font-extrabold leading-[1.2]">{title}</PageHeading>
         {sub ? <span className="font-mono text-xs font-semibold text-on-surface-variant">{sub}</span> : null}
       </div>
       {onDownload ? (

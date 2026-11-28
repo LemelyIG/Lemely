@@ -242,7 +242,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const retaking = hint?.tone === "error"
 
   return (
-    <div className="fixed inset-0 z-40 overflow-hidden bg-inverse-surface text-white">
+    <div className="photo-stage fixed inset-0 z-40 overflow-hidden bg-inverse-surface text-white">
       <style>{STACK_IN_KEYFRAMES}</style>
       <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
       <svg className="pointer-events-none absolute inset-0 z-[2] h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -261,14 +261,14 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       <div className={`absolute inset-x-0 top-0 z-[3] flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Close" onClick={onClose}><Icon.Close /></button>
         <span className="flex-1" />
-        <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-[13px] font-bold">
+        <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-dense font-bold">
           <span className={`size-2 rounded-full ${auto ? "bg-inverse-primary" : "bg-white/40"}`} />Auto
         </button>
         <button type="button" className={iconDark} aria-label="Upload a file" onClick={onOpenUploadSheet}><Icon.File /></button>
         {torch.available ? (
           <button
             type="button"
-            className={`${iconDark} ${torch.on ? "bg-inverse-primary text-primary" : ""}`}
+            className={`${iconDark} ${torch.on ? "bg-inverse-primary text-(--md-stage-on-tide)" : ""}`}
             aria-label="Torch"
             aria-pressed={torch.on}
             onClick={async () => {
@@ -282,11 +282,11 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       </div>
 
       {landscape ? (
-        <div role="status" className="absolute left-1/2 top-1/2 z-[3] flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-pill bg-inverse-surface/[.78] px-5 py-3 text-[17px] font-semibold">
+        <div role="status" className="absolute left-1/2 top-1/2 z-[3] flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-pill bg-inverse-surface/[.78] px-5 py-3 text-lg font-semibold">
           <Icon.Phone />Turn your phone upright
         </div>
       ) : hint ? (
-        <div role="status" className={`absolute left-1/2 top-[calc(74px+env(safe-area-inset-top))] z-[3] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-[15px] font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
+        <div role="status" className={`absolute left-1/2 top-[calc(74px+env(safe-area-inset-top))] z-[3] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-md font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
           {hint.tone === "busy" ? <span className="size-3.5 rounded-full border-2 border-white/35 border-t-white motion-safe:animate-spin motion-safe:[animation-duration:.8s]" /> : null}
           {hint.text}
         </div>
@@ -294,13 +294,13 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
       {!landscape ? (
         <>
-          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-[3] text-center font-mono text-[13px] font-semibold text-white/80" aria-live="polite">
+          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-[3] text-center font-mono text-dense font-semibold text-white/80" aria-live="polite">
             {countLabel(capture.pages.length)}
           </div>
           <div className={`absolute inset-x-0 bottom-0 z-[3] grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pt-4 ${SAFE_BOTTOM_BAR}`}>
             <PageStack count={capture.pages.length} error={retaking} flash={capture.flash} onOpen={onDone} />
             <button type="button" aria-label="Take photo" onClick={takePage} className="grid size-[76px] place-items-center rounded-full border-4 border-white after:size-[60px] after:rounded-full after:bg-white after:content-[''] motion-safe:active:scale-[.97]" />
-            <button type="button" onClick={onDone} disabled={blocked} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-[15px] font-bold text-primary disabled:opacity-50">
+            <button type="button" onClick={onDone} disabled={blocked} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-md font-bold text-(--md-stage-on-tide) disabled:opacity-50">
               Done<Icon.Arrow />
             </button>
           </div>

@@ -67,8 +67,8 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
     <div className="photo-stage fixed inset-0 z-40 bg-inverse-surface text-white">
       <div className={`absolute inset-x-0 top-0 z-10 flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Back" onClick={onBack}><Icon.Back className="rtl:-scale-x-100" /></button>
-        <h1 className="flex-1 text-[17px] font-bold">Page {pageNo}</h1>
-        <span className="font-mono text-[12.5px] font-semibold text-white/70">drag the corners</span>
+        <h1 className="flex-1 text-lg font-bold">Page {pageNo}</h1>
+        <span className="font-mono text-dense-sm font-semibold text-white/70">drag the corners</span>
       </div>
       <div ref={stageRef} className="absolute inset-x-0 bottom-[170px] top-[78px]">
         <img
@@ -77,6 +77,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
           className="absolute max-w-none"
           style={{ left: box.x, top: box.y, width: box.w, height: box.h, transform: `rotate(${rotation}deg)` }}
         />
+        <p id="crop-corner-hint" className="sr-only">Focus a corner, then use the arrow keys to move it.</p>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${size.w} ${size.h}`}
@@ -91,11 +92,16 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
             <g
               key={CORNER_LABELS[i]}
               tabIndex={0}
-              role="slider"
-              aria-label={CORNER_LABELS[i]}
-              aria-valuetext={`${Math.round(x)}, ${Math.round(y)}`}
-              className="cursor-grab outline-none [&:focus-visible>circle:last-child]:stroke-[5]"
-              onPointerDown={(e) => { setDrag(i); (e.target as Element).setPointerCapture(e.pointerId) }}
+              role="button"
+              aria-roledescription="crop corner"
+              aria-label={`${CORNER_LABELS[i]}, at ${Math.round(x)}, ${Math.round(y)}`}
+              aria-describedby="crop-corner-hint"
+              className="group cursor-grab outline-none"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return
+                setDrag(i)
+                ;(e.target as Element).setPointerCapture(e.pointerId)
+              }}
               onKeyDown={(e) => {
                 const next = nudgeFraction(fractions, i, e.key, rotation, rect)
                 if (next) { setFractions(next); e.preventDefault() }
@@ -104,6 +110,8 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
               {/* A 44px grab area around the 28px handle. */}
               <circle cx={x} cy={y} r={22} className="fill-transparent" />
               <circle cx={x} cy={y} r={14} className="fill-inverse-primary stroke-white" strokeWidth={3} />
+              {/* Focus cue: a white ring outside the handle, clear of the photo behind it. */}
+              <circle cx={x} cy={y} r={19} className="fill-none stroke-white opacity-0 group-focus-visible:opacity-100" strokeWidth={3} />
             </g>
           ))}
         </svg>
@@ -114,7 +122,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
           <button type="button" className={TOOL} onClick={() => setRotation(nextRotation)}><Icon.Rotate />Rotate</button>
           <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button>
           <button type="button" className={TOOL} onClick={onDelete}><Icon.Trash />Delete</button>
-          <button type="button" disabled={saving} onClick={() => void save()} className="flex h-[52px] min-w-[52px] items-center justify-center rounded-2xl bg-inverse-primary px-5 text-[15px] font-bold text-(--md-stage-on-tide) transition-transform duration-150 ease-out disabled:opacity-50 motion-safe:active:scale-[.97]">Save</button>
+          <button type="button" disabled={saving} onClick={() => void save()} className="flex h-[52px] min-w-[52px] items-center justify-center rounded-2xl bg-inverse-primary px-5 text-md font-bold text-(--md-stage-on-tide) transition-transform duration-150 ease-out disabled:opacity-50 motion-safe:active:scale-[.97]">Save</button>
         </div>
       </div>
     </div>
