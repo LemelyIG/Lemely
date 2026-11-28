@@ -1,0 +1,144 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { ChangePaperForm } from "@/components/scan/ChangePaperSheet"
+import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
+import { ThemedSelect } from "@/components/scan/ThemedSelect"
+import { SharedFile } from "@/components/scan/SharedFile"
+import type { DetectResult } from "@/lib/markingTypes"
+
+const noop = (): void => undefined
+
+const PAPER: DetectResult = {
+  schemeSource: "official",
+  paper: { subjectCode: "0580", subjectName: "Mathematics", paperNumber: 4, variant: 2, sessionMonth: "May/June", sessionYear: 2024, code: "0580/42" },
+}
+
+function check(over: Partial<Parameters<typeof CheckPaper>[0]> = {}): string {
+  return renderToStaticMarkup(
+    createElement(CheckPaper, {
+      detect: PAPER, detecting: false, detectFailed: false, pageCount: 16, thumbs: [], emailVerified: true, starting: false,
+      onConfirm: noop, onChange: noop, onUploadScheme: noop, onBack: noop, onDownload: noop, ...over,
+    }),
+  )
+}
+
+describe("shortSession", () => {
+  it("maps the long month names to the short form", () => {
+    expect(shortSession("May/June")).toBe("May/Jun")
+    expect(shortSession("Oct/Nov")).toBe("Oct/Nov")
+    expect(shortSession("Feb/Mar")).toBe("Feb/Mar")
+    expect(shortSession("Specimen")).toBe("Specimen")
+  })
+})
+
+describe("CheckPaper", () => {
+  it("shows the paper found and both choices", () => {
+    const html = check()
+    expect(html).toContain("Check your paper")
+    expect(html).toContain("0580/42")
+    expect(html).toContain("May/Jun 2024")
+    expect(html).toContain("Yes, mark it")
+    expect(html).toContain("No, change it")
+    expect(html).toContain("16 pages")
+  })
+
+  it("shows a busy card while detecting and blocks confirming", () => {
+    const html = check({ detect: null, detecting: true })
+    expect(html).toContain("Finding your paper")
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Yes, mark it|<button[^>]*disabled[^>]*>Pick the paper/)
+  })
+
+  it("offers to upload a scheme when there is none, and hides download", () => {
+    const html = check({ detect: { ...PAPER, schemeSource: "none" } })
+    expect(html).toContain("We don’t have the mark scheme")
+    expect(html).toContain("Upload mark scheme")
+    expect(html).toContain("No, change paper")
+    expect(html).not.toContain("Download scan as PDF")
+    expect(html).not.toContain("Yes, mark it")
+  })
+
+  it("asks to pick the paper when detection failed", () => {
+    const html = check({ detect: null, detectFailed: true })
+    expect(html).toContain("Pick the paper")
+    expect(html).toContain("couldn’t read which paper")
+  })
+
+  it("holds marking until the email is verified", () => {
+    const html = check({ emailVerified: false })
+    expect(html).toContain("Verify your email to start marking.")
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Yes, mark it/)
+  })
+
+  it("uses no raw pixel type or radius", () => {
+    expect(check()).not.toMatch(/text-\[\d+px\]|rounded-\[\d+px\]/)
+  })
+})
+
+describe("ChangePaperForm", () => {
+  const subjects = [
+    { code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] },
+    { code: "0625", name: "Physics", papers: [{ number: 1 }] },
+  ]
+  const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
+    renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
+
+  it("lists subjects and the first subject's papers", () => {
+    const html = form()
+    expect(html).toContain("Mathematics · 0580")
+    expect(html).toContain("Paper 2")
+    expect(html).not.toContain("Paper 1")
+    expect(html).toContain("Use this paper")
+  })
+
+  it("shows the error and disables while pending", () => {
+    const html = form({ error: "That paper isn’t on our list.", pending: true })
+    expect(html).toContain("isn’t on our list")
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Use this paper/)
+  })
+
+  it("tells the student when there are no subjects to pick from", () => {
+    expect(form({ subjects: [] })).toContain("We couldn’t load the subject list")
+  })
+})
+
+describe("SharedFile", () => {
+  const html = renderToStaticMarkup(
+    createElement(SharedFile, { file: new File([new Uint8Array(2048)], "paper-4.pdf", { type: "application/pdf" }), onCheck: noop, onCancel: noop }),
+  )
+  it("names the file with its size and offers the two exits", () => {
+    expect(html).toContain("Mark this paper?")
+    expect(html).toContain("paper-4.pdf")
+    expect(html).toContain("2 KB")
+    expect(html).toContain("Check pages")
+    expect(html).toContain("Cancel")
+  })
+})
+
+describe("ChangePaperForm controls", () => {
+  const subjects = [{ code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] }]
+  it("renders no native select", () => {
+    const html = renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null }))
+    expect(html).not.toContain("<select")
+    expect(html).toContain('aria-haspopup="listbox"')
+  })
+})
+
+describe("ThemedSelect", () => {
+  const opts = [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }]
+  const sel = (defaultOpen: boolean): string =>
+    renderToStaticMarkup(createElement(ThemedSelect, { label: "Letter", value: "b", options: opts, onChange: noop, defaultOpen }))
+  it("is a closed button until opened", () => {
+    const html = sel(false)
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('role="listbox"')
+  })
+  it("opens a listbox with the selected option marked and an active descendant", () => {
+    const html = sel(true)
+    expect(html).toContain('role="listbox"')
+    expect(html).toContain('aria-activedescendant')
+    expect(html).toMatch(/aria-selected="true"[^>]*>(?:<span[^>]*>)?Beta/)
+    expect(html).not.toMatch(/\[\d+px\]/)
+  })
+})

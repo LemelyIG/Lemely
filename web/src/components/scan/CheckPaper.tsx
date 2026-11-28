@@ -1,0 +1,89 @@
+import type { DetectResult } from "@/lib/markingTypes"
+import { AppBar } from "./AppBar"
+import { InlineAlert } from "./InlineAlert"
+import { btnPrimary, btnTonal } from "./styles"
+
+const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
+
+/** The mock writes the May/June session as "May/Jun"; the others already fit. */
+export function shortSession(month: string): string {
+  return SHORT_SESSION[month] ?? month
+}
+
+/** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
+export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs, emailVerified, starting, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+  detect: DetectResult | null
+  detecting: boolean
+  detectFailed: boolean
+  pageCount: number | null
+  thumbs: string[]
+  emailVerified: boolean
+  starting: boolean
+  onConfirm: () => void
+  onChange: () => void
+  onUploadScheme: () => void
+  onBack: () => void
+  onDownload: () => void
+}) {
+  const paper = detect?.paper ?? null
+  const noScheme = detect?.schemeSource === "none"
+  const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
+  const sub = pageCount ? `${pageCount} pages` : undefined
+  return (
+    <div className="flex min-h-dvh flex-col bg-surface tablet:mx-auto tablet:min-h-0 tablet:w-140 tablet:py-9">
+      <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
+      <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
+        {detecting ? (
+          <div className="grid gap-1.5 rounded-sheet bg-primary p-5 text-on-primary" aria-busy="true">
+            <span className="text-lg font-bold">Finding your paper…</span>
+            <span className="h-11 w-40 rounded-xl bg-on-primary/15 motion-safe:animate-pulse" />
+          </div>
+        ) : paper ? (
+          <div className="grid gap-1.5 rounded-sheet bg-primary p-5 text-on-primary">
+            <span className="text-lg font-bold">{paper.subjectName ?? paper.subjectCode}</span>
+            <span dir="ltr" className="font-display text-4xl font-extrabold leading-none tracking-tighter">{paper.code}</span>
+            <span className="font-mono text-dense font-semibold text-inverse-primary">
+              Paper {paper.paperNumber} · {shortSession(paper.sessionMonth)} {paper.sessionYear ?? ""} · Variant {paper.variant}
+            </span>
+          </div>
+        ) : null}
+
+        {noScheme ? (
+          <>
+            <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
+            <div className="mt-auto grid gap-2">
+              <button type="button" className={btnPrimary} onClick={onUploadScheme}>Upload mark scheme</button>
+              <button type="button" className={btnTonal} onClick={onChange}>No, change paper</button>
+            </div>
+          </>
+        ) : (
+          <>
+            {thumbs.length > 0 ? (
+              <div className="flex h-52 shrink-0 items-center justify-center" aria-hidden>
+                {thumbs.slice(0, 3).map((src, i) => (
+                  <img key={src} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-6 -rotate-4" : i === 1 ? "z-10 -me-6" : "rotate-3"}`} />
+                ))}
+              </div>
+            ) : null}
+            {!detecting ? (
+              <p className="text-lg font-semibold leading-snug">
+                {paper
+                  ? "Is this the paper you sat? We mark it against this mark scheme."
+                  : detectFailed || detect?.schemeSource === "unknown"
+                    ? "We couldn’t read which paper this is. Pick it so we mark against the right scheme."
+                    : "Is this the paper you sat?"}
+              </p>
+            ) : null}
+            {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
+            <div className="mt-auto grid gap-2">
+              <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={detecting || starting || !emailVerified}>
+                {canConfirm ? "Yes, mark it" : "Pick the paper"}
+              </button>
+              {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
