@@ -14,6 +14,8 @@ vi.mock("react-router-dom", async (original) => ({
   useNavigate: () => vi.fn(),
   useSearchParams: () => [h.params, vi.fn()],
 }))
+// These tests call components as plain functions outside React, so the phone hook (useSyncExternalStore) is stubbed.
+vi.mock("@/portals/teacher/papers/useIsPhone", () => ({ useIsPhone: () => false }))
 vi.mock("@/lib/hooks/useClassExams", () => ({
   useClassExam: () => ({ status: "success", data: exam, isFetching: false }),
   useExamQuestionAnswers: () => ({ status: "success", data: h.answerData, isFetching: false }),

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ClassExam, ExamAnswer, ExamQuestionAnswers } from "@/lib/classExamTypes"
 import { ExamHeatmap } from "@/portals/teacher/papers/ExamHeatmap"
 import { QuestionAnswers } from "@/portals/teacher/papers/QuestionAnswers"
+import { PaperAnswerPanel } from "@/portals/teacher/papers/PaperAnswerPanel"
 import { AnswerPreview } from "@/portals/teacher/papers/components/AnswerPreview"
 import { Heatmap } from "@/portals/teacher/papers/components/Heatmap"
 import { openerKey, restoreOpenerFocus } from "@/portals/teacher/papers/components/answersFocus"
@@ -32,6 +33,15 @@ vi.mock("@/portals/teacher/papers/components/AnswerPreview", async (importOrigin
     },
   }
 })
+type PanelProps = Parameters<typeof PaperAnswerPanel>[0]
+const panel = vi.hoisted(() => ({ calls: [] as PanelProps[], phone: false }))
+vi.mock("@/portals/teacher/papers/PaperAnswerPanel", () => ({
+  PaperAnswerPanel: (props: PanelProps) => {
+    panel.calls.push(props)
+    return null
+  },
+}))
+vi.mock("@/portals/teacher/papers/useIsPhone", () => ({ useIsPhone: () => panel.phone }))
 const state = vi.hoisted(() => ({ answers: {} as unknown }))
 vi.mock("@/lib/hooks/useClassExams", () => ({ useExamQuestionAnswers: () => state.answers }))
 const nav = vi.hoisted(() => ({ navigate: vi.fn() }))
@@ -133,6 +143,8 @@ const inRouter = (node: ReactElement) => createElement(MemoryRouter, null, node)
 
 beforeEach(() => {
   preview.calls.length = 0
+  panel.calls.length = 0
+  panel.phone = false
   nav.navigate.mockClear()
   state.answers = success(answers())
 })
@@ -557,36 +569,50 @@ describe("QuestionAnswers", () => {
   })
   it("opens the answer panel for the chosen attempt, with Previous and Next walking the list", () => {
     render(props({ attemptId: "a1" }))
-    expect(preview.calls).toHaveLength(1)
-    const p = preview.calls[0]
-    expect(p.answer.attemptId).toBe("a1")
-    expect(p.topic).toBe("Topic 2")
-    expect(p.code).toBe("0580/42")
+    expect(panel.calls).toHaveLength(1)
+    const p = panel.calls[0]
+    expect(p.answer.title).toBe("Student Number1 · Q2")
+    expect(p.answer.topic).toBe("Topic 2")
+    expect(p.answer.subtitle).toContain("Topic 2")
+    expect(p.answer.subtitle).toContain("0580/42")
+    expect([p.pos, p.total]).toEqual([3, 5])
     const onSelectAnswer = vi.fn()
-    preview.calls.length = 0
+    panel.calls.length = 0
     render(props({ attemptId: "a1", onSelectAnswer }))
-    preview.calls[0].onPrev?.() // lowest first: a3, a5, a1, a4, a2
+    panel.calls[0].onPrev() // lowest first: a3, a5, a1, a4, a2
     expect(onSelectAnswer).toHaveBeenLastCalledWith("a5")
-    preview.calls[0].onNext?.()
+    panel.calls[0].onNext()
     expect(onSelectAnswer).toHaveBeenLastCalledWith("a4")
   })
-  it("has no Previous before the first answer and no Next after the last", () => {
-    render(props({ attemptId: "a3" }))
-    expect(preview.calls[0].onPrev).toBeUndefined()
-    expect(preview.calls[0].onNext).toBeDefined()
-    preview.calls.length = 0
-    render(props({ attemptId: "a2" }))
-    expect(preview.calls[0].onNext).toBeUndefined()
-  })
-  it("closes the open answer from the panel and from the phone's Answers button", () => {
+  it("does nothing on Previous before the first answer or Next after the last", () => {
     const onSelectAnswer = vi.fn()
-    const html = render(props({ attemptId: "a1", onSelectAnswer }))
-    expect(html).toContain("Answers")
-    preview.calls[0].onClose?.()
+    render(props({ attemptId: "a3", onSelectAnswer }))
+    expect(panel.calls[0].pos).toBe(1)
+    panel.calls[0].onPrev()
+    expect(onSelectAnswer).not.toHaveBeenCalled()
+    panel.calls[0].onNext()
+    expect(onSelectAnswer).toHaveBeenCalledExactlyOnceWith("a5")
+    panel.calls.length = 0
+    onSelectAnswer.mockClear()
+    render(props({ attemptId: "a2", onSelectAnswer }))
+    expect(panel.calls[0].pos).toBe(panel.calls[0].total)
+    panel.calls[0].onNext()
+    expect(onSelectAnswer).not.toHaveBeenCalled()
+  })
+  it("closes the open answer from the phone's Back button, and passes the phone flag to the panel", () => {
+    const onSelectAnswer = vi.fn()
+    render(props({ attemptId: "a1", onSelectAnswer }))
+    expect(panel.calls[0].phone).toBe(false)
+    panel.calls[0].onBack?.()
     expect(onSelectAnswer).toHaveBeenCalledExactlyOnceWith("")
+    panel.calls.length = 0
+    panel.phone = true
+    render(props({ attemptId: "a1", onSelectAnswer }))
+    expect(panel.calls[0].phone).toBe(true)
   })
   it("shows the list alone when the open answer is not in it", () => {
     render(props({ attemptId: "nobody" }))
+    expect(panel.calls).toHaveLength(0)
     expect(preview.calls).toHaveLength(0)
   })
   it("says so when a question has no answers", () => {
