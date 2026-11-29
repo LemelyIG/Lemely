@@ -365,6 +365,17 @@ describe("rules that bind this screen", () => {
     expect(CSS).not.toMatch(/:root/)
     expect(CSS).not.toMatch(/gold/i)
   })
+  it("paints the scrollbar gutter the overlay's colour for every phase, so no light strip shows beside it", () => {
+    expect(CSS).toMatch(/html:has\(\.s1-ov\)\s*\{\s*background:\s*var\(--color-primary-container\)/)
+    expect(CSS).toMatch(/html:has\(\.s1-ov\[data-phase="hold"\]\)\s*\{\s*background:\s*var\(--color-inverse-surface\)/)
+    expect(CSS).toMatch(/html\[data-theme="dark"\]:has\(\.s1-ov\[data-phase="hold"\]\)\s*\{\s*background:\s*var\(--color-surface\)/)
+    expect(CSS).toMatch(/html:has\(\.s1-ov\[data-tier="d"\]/)
+    expect(CSS).toMatch(/html:has\(\.s1-ov\[data-phase="out"\]\)/)
+  })
+  it("never draws overlay text in an inverse-on-surface colour, which turns dark on the dark night", () => {
+    const source = readFileSync(join(DIR, "RevealOverlay.tsx"), "utf8")
+    expect(source).not.toMatch(/inverse-on-surface/)
+  })
   it("honours reduced motion for the skeleton pulse and the rise", () => {
     const block = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"))
     expect(block).toMatch(/\.s1-skel\s*\{\s*animation:\s*none/)

@@ -147,7 +147,7 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
               <small>/{result.maxMarks}</small>
             </div>
             <div className="s1-gq">
-              <span className="text-label-sm uppercase text-inverse-on-surface/70">Grade</span>
+              <span className="text-label-sm uppercase text-white/70">Grade</span>
               <b style={{ opacity: opacity.grade }}>?</b>
             </div>
           </div>
