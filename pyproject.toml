@@ -369,6 +369,7 @@ module = [
   "lemely.web.schemas_school",
   "lemely.web.schemas_admin",
   "lemely.web.schemas_classes",
+  "lemely.web.schemas_class_exams",
   "lemely.web.schemas_review",
   "lemely.web.schemas_quiz",
   "lemely.web.schemas_placement",

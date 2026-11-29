@@ -183,7 +183,6 @@ const SCANNED_FILES_CURATED = [
   "src/portals/teacher/screens/QuizBuilder.tsx",
   "src/portals/teacher/screens/QuizResults.tsx",
   "src/components/ui/confirm-modal.tsx",
-  "src/portals/teacher/screens/Grading.tsx",
   "src/portals/teacher/screens/review/ReviewQueue.tsx",
   "src/portals/teacher/screens/review/AnswerPanel.tsx",
   "src/portals/teacher/screens/review/QueueColumn.tsx",
@@ -193,6 +192,13 @@ const SCANNED_FILES_CURATED = [
   "src/portals/teacher/screens/ClassDetail.tsx",
   "src/portals/teacher/screens/ClassRoster.tsx",
   "src/portals/teacher/screens/StudentDetail.tsx",
+  "src/portals/teacher/screens/student/StudentDetailView.tsx",
+  "src/portals/teacher/screens/student/StudentHeader.tsx",
+  "src/portals/teacher/screens/student/RiskBanner.tsx",
+  "src/portals/teacher/screens/student/TrendCard.tsx",
+  "src/portals/teacher/screens/student/WeakTopics.tsx",
+  "src/portals/teacher/screens/student/PaperRows.tsx",
+  "src/portals/teacher/screens/student/StudentFirstRun.tsx",
   "src/portals/teacher/screens/Announcements.tsx",
   // Phase 4, surface 6 — the parent portal.
   "src/lib/parentOutcome.ts",
@@ -227,9 +233,21 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
   relativeTo(process.cwd(), f),
 )
 
+/*
+ * L8 review finding I2: the teacher Papers screens (and the mark-papers console that lives beside them) are
+ * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
+ * let `sticky left-0` ship in the heatmap.
+ */
+const PAPERS_DIR = join(process.cwd(), "src/portals/teacher/papers")
+const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".ts")].map((f) =>
+  relativeTo(process.cwd(), f),
+)
+
 const FLASHCARD_FILES = globSync("src/portals/student/screens/flashcards/**/*.{ts,tsx,css}").sort()
 
-const SCANNED_FILES = [...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES])]
+const SCANNED_FILES = [
+  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES]),
+]
 
 const CSS_PATH = "src/index.css"
 

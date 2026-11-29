@@ -29,6 +29,12 @@ describe("cn", () => {
     expect(cn("text-t1", "text-display-md").split(" ").sort()).toEqual(["text-display-md", "text-t1"])
   })
 
+  it("keeps the hero numeral sizes together with a colour class, and collapses them to the later one", () => {
+    expect(cn("text-numeral-lg", "text-primary").split(" ").sort()).toEqual(["text-numeral-lg", "text-primary"])
+    expect(cn("text-primary", "text-numeral-xl").split(" ").sort()).toEqual(["text-numeral-xl", "text-primary"])
+    expect(cn("text-numeral-lg", "text-numeral-xl")).toBe("text-numeral-xl")
+  })
+
   it("still collapses two custom type classes to the later one", () => {
     expect(cn("text-dense", "text-display-md")).toBe("text-display-md")
   })

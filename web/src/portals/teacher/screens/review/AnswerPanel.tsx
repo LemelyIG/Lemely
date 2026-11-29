@@ -41,6 +41,14 @@ export interface AnswerPanelProps {
   /** Null is read-only: a closed item, or L8. */
   marking: AnswerMarking | null
   showShortcuts?: boolean
+  /** Hide review resolution when the caller has no review history. */
+  hideResolutionStatus?: boolean
+  /** Drop the "Student said" section when the caller has no self-review data to show. Default shows it. */
+  hideSelfReview?: boolean
+  /** Go back to the Answer tab when the answer changes underneath the panel (a list stepped with Previous / Next).
+   * The review queue leaves it off. On the phone its Whole page tab carries over to the next item; on desktop the
+   * queue keys the panel per item, so the tab resets by remount anyway. */
+  resetViewOnAnswerChange?: boolean
   /** The desktop queue's polite region, which is mounted before this panel is. Given it, the panel reports
    * a scan failure there instead of rendering a region of its own that would arrive already holding the text. */
   onScanNotice?: (text: string) => void
@@ -54,8 +62,13 @@ const NAV_BTN = `grid size-11 place-items-center rounded-chip bg-primary-contain
 const LABEL = "font-mono text-xs font-semibold uppercase tracking-[0.08em] text-on-surface-variant"
 const FRAME = "m-0 grid gap-1.5 rounded-2xl bg-surface-container-lowest p-3.5 shadow-[inset_0_0_0_1px_var(--color-outline)]"
 
-export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, onScanNotice }: AnswerPanelProps) {
+export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, onScanNotice, hideResolutionStatus = false, hideSelfReview = false, resetViewOnAnswerChange = false }: AnswerPanelProps) {
   const [mode, setMode] = useState<"crop" | "page">("crop")
+  const [seenAnswer, setSeenAnswer] = useState(view.key)
+  if (seenAnswer !== view.key) {
+    setSeenAnswer(view.key)
+    if (resetViewOnAnswerChange) setMode("crop")
+  }
   const [dismissNote, setDismissNote] = useState("")
   const uid = useId()
   const tabRefs = useRef<Record<"crop" | "page", HTMLButtonElement | null>>({ crop: null, page: null })
@@ -174,6 +187,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
       )}
       </div>
 
+      {hideSelfReview ? null : (
       <section className="grid gap-0.5 rounded-button bg-surface-container-low px-3.5 py-2.5">
         <span className={LABEL}>Student said</span>
         {view.selfReview.length === 0 ? (
@@ -187,6 +201,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
           ))
         )}
       </section>
+      )}
 
       {view.status === "open" && marking && !view.integrity ? (
         <MarkControls points={view.points} state={marking.state} max={view.maximumMarks} lemely={view.lemelyMarks} disabled={!view.canAdjust} disabledReason={view.cannotAdjustReason} clampNote={view.clampNote} matchedPointIds={view.matchedPointIds} onChange={marking.onChange} />
@@ -210,7 +225,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
         </details>
       ) : null}
 
-      {view.status !== "open" ? (
+      {view.status !== "open" && !hideResolutionStatus ? (
         <section role="status" className="grid gap-1.5 rounded-button bg-surface-container px-3.5 py-2.5 text-sm">
           <b>{view.status === "dismissed" ? "Dismissed" : "Resolved"}</b>
           {view.correction ? <span>Changed to <span className="font-mono">{view.correction.marks}/{view.maximumMarks ?? "–"}</span>{view.correction.note ? ` · “${view.correction.note}”` : ""}{view.correction.at ? ` · ${relativeTime(view.correction.at)}` : ""}</span> : null}

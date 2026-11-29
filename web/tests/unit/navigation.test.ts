@@ -1,9 +1,27 @@
-import { matchRoutes } from "react-router-dom"
+import { matchPath, matchRoutes } from "react-router-dom"
 import { describe, expect, it } from "vitest"
 
+import { titleLevelFor } from "@/components/shell/largeTitle"
 import { navGroups, crumbs, currentSubjectCode, resolveCrumb, resolveCrumbTrail } from "@/portals/student/data"
 import { isStudentSubjectRoot } from "@/portals/student/shellNav"
-import { navItems, resolveTrail, classesItemActive } from "@/portals/teacher/data"
+import { ExamScreen } from "@/portals/teacher/papers/ExamScreen"
+import { ClassExams } from "@/portals/teacher/papers/ClassExams"
+import { MarkPapersConsole } from "@/portals/teacher/papers/MarkPapersConsole"
+import { PapersHome } from "@/portals/teacher/papers/PapersHome"
+import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
+import {
+  navItems,
+  resolveTrail,
+  classesItemActive,
+  hasSingleClass,
+  isClassesSection,
+  isPapersLanding,
+  isPapersRoot,
+  isPapersSection,
+  teacherBackFallback,
+  teacherTabActive,
+  teacherTitleLevel,
+} from "@/portals/teacher/data"
 import { studentRoute, STUDENT_BOTTOM_TABS } from "@/portals/student"
 import { teacherRoute, TEACHER_BOTTOM_TABS } from "@/portals/teacher"
 import { platformAdminRoute, schoolAdminRoute } from "@/portals/admin"
@@ -290,9 +308,9 @@ describe("teacher nav — D1.2", () => {
     expect(navItems.map((item) => item.to)).toContain("/teacher/review")
   })
 
-  it("places Review directly after Grading, the order the work happens in", () => {
+  it("places Review directly after Papers, the order the work happens in", () => {
     const paths = navItems.map((item) => item.to)
-    expect(paths.indexOf("/teacher/review")).toBe(paths.indexOf("/teacher/grading") + 1)
+    expect(paths.indexOf("/teacher/review")).toBe(paths.indexOf("/teacher/papers") + 1)
   })
 
   it("points every nav entry at a route the router mounts", () => {
@@ -397,7 +415,7 @@ describe("classesItemActive — the Classes row's fallback highlight", () => {
   })
 
   it("is not active for an unrelated teacher route", () => {
-    expect(classesItemActive("/teacher/grading", visibleIds)).toBe(false)
+    expect(classesItemActive("/teacher/papers", visibleIds)).toBe(false)
     expect(classesItemActive("/teacher", visibleIds)).toBe(false)
   })
 
@@ -407,6 +425,117 @@ describe("classesItemActive — the Classes row's fallback highlight", () => {
 
   it("tolerates a trailing slash", () => {
     expect(classesItemActive("/teacher/classes/c9/", visibleIds)).toBe(true)
+  })
+})
+
+/*
+ * Owner decision 2026-11-24: a teacher with one class is sent straight from /teacher/papers to that class's
+ * papers, and the marking console lives at /teacher/grading. Both are the Papers tab's own pages, so Papers lights
+ * there and they read as a tab root (large title, no back arrow). `/teacher/classes/:id/papers` sits under the
+ * Classes prefix, so Classes has to be held off it. The exam below the listing is a drill-in: lit, but not a root.
+ */
+describe("Papers tab lighting and root level", () => {
+  /** What the tab bar lights: the router's own match (as NavShellLink computes it) ORed with the forced state. */
+  const litTabs = (pathname: string) =>
+    TEACHER_BOTTOM_TABS.filter(
+      (tab) =>
+        !!matchPath({ path: tab.to, end: tab.end ?? false }, pathname) || !!teacherTabActive(tab.id, pathname),
+    ).map((tab) => tab.id)
+
+  it.each([
+    ["/teacher", ["overview"]],
+    ["/teacher/papers", ["papers"]],
+    ["/teacher/classes/c1/papers", ["papers"]],
+    ["/teacher/classes/c1/papers/0625-11-mj-2024", ["papers"]],
+    ["/teacher/grading", ["papers"]],
+    ["/teacher/review", ["review"]],
+    ["/teacher/classes", ["classes"]],
+    ["/teacher/classes/c1", ["classes"]],
+    ["/teacher/classes/c1/analytics", ["classes"]],
+    ["/teacher/students/s9", []],
+  ])("lights exactly %j on %s", (pathname, lit) => {
+    expect(litTabs(pathname)).toEqual(lit)
+  })
+
+  it("keeps Classes off every Papers page", () => {
+    for (const path of ["/teacher/classes/c1/papers", "/teacher/classes/c1/papers/k1", "/teacher/grading"]) {
+      expect(litTabs(path), path).not.toContain("classes")
+      expect(isClassesSection(path), path).toBe(false)
+    }
+  })
+
+  it("knows the Papers section, with or without a trailing slash", () => {
+    for (const path of [
+      "/teacher/papers",
+      "/teacher/grading",
+      "/teacher/grading/",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/",
+      "/teacher/classes/c1/papers/k1",
+    ]) {
+      expect(isPapersSection(path), path).toBe(true)
+    }
+    for (const path of ["/teacher", "/teacher/classes", "/teacher/classes/c1", "/teacher/classes/c1/analytics", "/teacher/review"]) {
+      expect(isPapersSection(path), path).toBe(false)
+    }
+  })
+
+  // Owner decision 2026-11-24, as the lead read it: the root treatment is the one-class shortcut's alone. A
+  // teacher with several classes reaches the same URLs from the Papers class picker, so they keep a back arrow.
+  const level = (pagePath: string, singleClass: boolean) =>
+    teacherTitleLevel(
+      pagePath,
+      TEACHER_BOTTOM_TABS.map((tab) => tab.to),
+      singleClass,
+    )
+
+  it("is a root on the one-class landing and the console, a detail on an exam", () => {
+    expect(level("/teacher/classes/c1/papers", true)).toBe("root")
+    expect(level("/teacher/classes/c1/papers/", true)).toBe("root")
+    expect(level("/teacher/grading", true)).toBe("root")
+    expect(level("/teacher/papers", true)).toBe("root")
+    expect(level("/teacher/classes/c1/papers/k1", true)).toBe("detail")
+    expect(level("/teacher/classes/c1", true)).toBe("detail")
+    expect(level("/teacher/classes/c1/analytics", true)).toBe("detail")
+  })
+
+  it("is a detail on class papers and the console for a teacher with several classes, and still a root on /teacher/papers", () => {
+    expect(level("/teacher/classes/c1/papers", false)).toBe("detail")
+    expect(level("/teacher/classes/c1/papers/", false)).toBe("detail")
+    expect(level("/teacher/grading", false)).toBe("detail")
+    expect(level("/teacher/classes/c1/papers/k1", false)).toBe("detail")
+    expect(level("/teacher/papers", false)).toBe("root")
+  })
+
+  it("reads one class only from a loaded list of exactly one", () => {
+    expect(hasSingleClass([{ id: "c1" }])).toBe(true)
+    expect(hasSingleClass([{ id: "c1" }, { id: "c2" }])).toBe(false)
+    expect(hasSingleClass([])).toBe(false)
+    // Loading or failed: a drill-in, so the teacher is never left without a way back.
+    expect(hasSingleClass(undefined)).toBe(false)
+  })
+
+  it("names the roots, and only the landing is where a Papers tap counts as already home", () => {
+    expect(isPapersRoot("/teacher/classes/c1/papers", true)).toBe(true)
+    expect(isPapersRoot("/teacher/grading", true)).toBe(true)
+    expect(isPapersRoot("/teacher/classes/c1/papers/k1", true)).toBe(false)
+    expect(isPapersRoot("/teacher/classes/c1/papers", false)).toBe(false)
+    expect(isPapersRoot("/teacher/grading", false)).toBe(false)
+    // A tap on the lit Papers tab from the console must leave it, not scroll it, so the console is no tap root.
+    expect(isPapersLanding("/teacher/classes/c1/papers", true)).toBe(true)
+    expect(isPapersLanding("/teacher/grading", true)).toBe(false)
+    expect(isPapersLanding("/teacher/classes/c1/papers/k1", true)).toBe(false)
+    // With several classes a Papers re-tap on a class's papers pops to /teacher/papers instead of scrolling.
+    expect(isPapersLanding("/teacher/classes/c1/papers", false)).toBe(false)
+  })
+
+  it("falls back to Papers, not Overview, when a Papers page has no history to go back to", () => {
+    for (const path of ["/teacher/classes/c1/papers", "/teacher/classes/c1/papers/k1", "/teacher/grading"]) {
+      expect(teacherBackFallback(path), path).toBe("/teacher/papers")
+    }
+    for (const path of ["/teacher/classes/c1", "/teacher/classes/c1/analytics", "/teacher/students/s9"]) {
+      expect(teacherBackFallback(path), path).toBe("/teacher")
+    }
   })
 })
 
@@ -427,6 +556,11 @@ describe("resolveTrail — D1.5's back affordance", () => {
     ["/teacher/review/abc-123", ["Overview", "Review", "This item"]],
     ["/teacher/classes/c1", ["Overview", "Classes", "This class"]],
     ["/teacher/classes/c1/analytics", ["Overview", "Classes", "This class", "Analytics"]],
+    ["/teacher/classes/c1/papers", ["Overview", "Classes", "This class", "Papers"]],
+    ["/teacher/classes/c1/papers/k1", ["Overview", "Classes", "This class", "Papers", "This exam"]],
+    // The marking console is not a nav item, so it must not fall through to the bare root: its header and
+    // breadcrumb name the Papers section it is reached from.
+    ["/teacher/grading", ["Overview", "Papers", "Mark papers"]],
     ["/teacher/students/s9", ["Overview", "This student"]],
     ["/teacher/quizzes/q1", ["Overview", "AI quizzes", "This quiz"]],
     [
@@ -443,11 +577,13 @@ describe("resolveTrail — D1.5's back affordance", () => {
    * is noise, and a name would make navigation chrome depend on a request.
    */
   it("never leaks a route id into a crumb label", () => {
-    const ids = ["abc-123", "c1", "s9", "q1", "a1"]
+    const ids = ["abc-123", "c1", "s9", "q1", "a1", "k1"]
     const paths = [
       "/teacher/review/abc-123",
       "/teacher/classes/c1",
       "/teacher/classes/c1/analytics",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/k1",
       "/teacher/students/s9",
       "/teacher/quizzes/q1",
       "/teacher/quizzes/q1/assignments/a1/results",
@@ -469,11 +605,14 @@ describe("resolveTrail — D1.5's back affordance", () => {
    */
   it("gives every crumb but the last a destination that the router mounts", () => {
     const paths = [
+      "/teacher/papers",
       "/teacher/grading",
       "/teacher/review",
       "/teacher/review/abc-123",
       "/teacher/classes/c1",
       "/teacher/classes/c1/analytics",
+      "/teacher/classes/c1/papers",
+      "/teacher/classes/c1/papers/k1",
       "/teacher/students/s9",
       "/teacher/quizzes/q1",
       "/teacher/quizzes/q1/assignments/a1/results",
@@ -497,12 +636,83 @@ describe("resolveTrail — D1.5's back affordance", () => {
   })
 
   /*
+   * The exam screen has no header back link below md, so the app bar's back (the trail's second-to-last
+   * crumb) is a phone teacher's only way out. It must lead to the class's papers, not to Overview, and
+   * the screen must not be read as a root screen (which would show the root Create button).
+   */
+  it("gives an exam its own trail: Papers links back to the class's papers, and it is not a root screen", () => {
+    const trail = resolveTrail("/teacher/classes/c1/papers/k1")
+    expect(trail.map((crumb) => crumb.to)).toEqual([
+      "/teacher",
+      "/teacher/classes",
+      "/teacher/classes/c1",
+      "/teacher/classes/c1/papers",
+      undefined,
+    ])
+    expect(titleLevelFor(trail, false)).toBe("detail")
+    expect(resolveTrail("/teacher/classes/c1/papers/k1/")).toEqual(trail)
+  })
+
+  /*
    * An unknown path is a route this function has not been taught. It must
    * degrade to a single root crumb, which the layout renders as no trail at
    * all — no claim about where you are beats a confident wrong one.
    */
   it("degrades to no trail on a path it does not recognise", () => {
     expect(resolveTrail("/teacher/some/future/screen")).toHaveLength(1)
+  })
+})
+
+/*
+ * Which screen a papers URL mounts. `classes/:classId/papers/:examKey` is a top-level teacher child so the
+ * exam is its own screen; if it moved below the `classes/:classId` layout (or lost its place ahead of it) the
+ * class header and tabs would wrap the exam. Read from the route table with the router's own matcher, and the
+ * screen is identified by the component the lazy route resolves to, so swapping the two elements goes red.
+ */
+describe("teacher route table: class papers", () => {
+  type Lazy = { _payload: { _result: () => Promise<{ default: unknown }> } }
+  const mounted = async (pathname: string) => {
+    const matches = matchRoutes([teacherRoute], pathname)
+    expect(matches, `${pathname} matches no teacher route`).not.toBeNull()
+    const route = matches!.at(-1)!.route
+    const element = route.element as unknown as { type: Lazy }
+    return {
+      chain: matches!.map((m) => m.route.path),
+      screen: (await element.type._payload._result()).default,
+    }
+  }
+
+  it("mounts the exam screen for a class's exam, outside the class layout", async () => {
+    const { chain, screen } = await mounted("/teacher/classes/c1/papers/k1")
+    expect(screen).toBe(ExamScreen)
+    expect(chain).toEqual(["teacher", "classes/:classId/papers/:examKey"])
+  })
+
+  it("mounts the class's exam tiles, inside the class layout", async () => {
+    const { chain, screen } = await mounted("/teacher/classes/c1/papers")
+    expect(screen).toBe(ClassExams)
+    expect(screen).not.toBe(ClassPapers)
+    expect(chain).toEqual(["teacher", "classes/:classId", "papers"])
+  })
+
+  it("mounts the papers home, with the class tiles, at /teacher/papers", async () => {
+    const { chain, screen } = await mounted("/teacher/papers")
+    expect(screen).toBe(PapersHome)
+    expect(chain).toEqual(["teacher", "papers"])
+  })
+
+  it("keeps the marking console at /teacher/grading, as MarkPapersConsole", async () => {
+    const { chain, screen } = await mounted("/teacher/grading")
+    expect(screen).toBe(MarkPapersConsole)
+    expect(chain).toEqual(["teacher", "grading"])
+  })
+
+  it("titles the three papers routes", () => {
+    const title = (pathname: string) =>
+      (matchRoutes([teacherRoute], pathname)!.at(-1)!.route.handle as { title: string }).title
+    expect(title("/teacher/papers")).toBe("Papers")
+    expect(title("/teacher/grading")).toBe("Mark papers")
+    expect(title("/teacher/classes/c1/papers")).toBe("Class papers")
   })
 })
 
