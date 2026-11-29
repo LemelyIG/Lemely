@@ -196,6 +196,11 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads no data: `useRenameDeck` is a mutation and the current title arrives as a prop from DeckOptionsButton or DeckMenu, which load the deck behind <QueryState>",
   },
   {
+    path: "src/portals/student/screens/Subject.tsx",
+    reason:
+      "loads data, but `<QueryState>` cannot draw it: it renders the error panel for any `status: \"error\"`, so a failed refetch over a subject already on screen would swap a readable body for an error, and it has no way to turn the endpoint's 404 into the first-run screen. The container owns both states through `subjectModel.selectScreenState` (with `hasData`) and `refreshFailed`, proved against a real QueryObserver in `subjectContainer.test.ts`",
+  },
+  {
     path: "src/portals/teacher/screens/ClassRoster.tsx",
     reason:
       "loads no data: renders the class detail from `useClassDetailContext()`, which its parent layout fetches and gates; imports only the enrol/remove mutations",

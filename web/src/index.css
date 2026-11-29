@@ -395,6 +395,9 @@
   --text-dense: 13px;
   --text-dense-lg: 13.5px;
   --text-md: 15px;
+  /* The confidence ring's numeral (review queue): mono digits at the T1 floor, where no
+     composite display rung fits because each of those sets its own family. */
+  --text-ring-num: 28px;
   --leading-display: 1.1;
 
   /* Ambient status pulse. Deliberately NOT part of the --dur-* family: those
