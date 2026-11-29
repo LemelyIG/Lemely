@@ -86,6 +86,7 @@ EXPECTED_TABLES = {
     "auth_tokens",
     "invites",
     "teacher_papers",
+    "teacher_upload_batches",
     "otp_challenges",
     "auth_cooldowns",
     "syllabus_papers",

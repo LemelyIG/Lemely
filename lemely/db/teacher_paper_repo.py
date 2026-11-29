@@ -142,6 +142,9 @@ class TeacherPaperRow:
     result_class_id: uuid.UUID | None = None
     result_exam_key: str | None = None
     result_attempt_id: uuid.UUID | None = None
+    batch_id: uuid.UUID | None = None
+    link_state: str | None = None
+    link_candidates: list[object] | None = None
 
 
 def _review_items_for(paper_id: uuid.UUID, report: AccuracyReport) -> Iterator[ReviewQueueItem]:
@@ -555,6 +558,9 @@ class TeacherPaperRepository:
             result_class_id=row.result_class_id,
             result_exam_key=row.result_exam_key,
             result_attempt_id=row.result_attempt_id,
+            batch_id=row.batch_id,
+            link_state=row.link_state,
+            link_candidates=row.link_candidates,
         )
 
 

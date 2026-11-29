@@ -30,6 +30,21 @@ class TeacherPaper(TimestampMixin, Base):
             "(result_class_id IS NULL) = (result_exam_key IS NULL)",
             name="result_class_pair",
         ),
+        sa.Index("ix_teacher_papers_batch_id", "batch_id"),
+        sa.CheckConstraint(
+            "link_state IN ('auto','confirmed','declined','weak','no_match','no_name',"
+            "'no_roster','read_failed')",
+            name="link_state",
+        ),
+        sa.Index(
+            "uq_teacher_papers_batch_student",
+            "batch_id",
+            "student_id",
+            unique=True,
+            postgresql_where=sa.text(
+                "batch_id IS NOT NULL AND student_id IS NOT NULL AND deleted_at IS NULL"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -78,6 +93,17 @@ class TeacherPaper(TimestampMixin, Base):
     single-student upload links to ``(student_id, result_attempt_id)``, that student's paper.
     The two shapes exclude each other (the repo clears one when it sets the other).
     """
+
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("teacher_upload_batches.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    link_state: Mapped[str | None] = mapped_column(sa.String(16), nullable=True)
+    link_candidates: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    """Cover linking (redesign L6). ``batch_id`` NULL is a row from before the feature: never
+    linked, never released. ``link_state`` NULL means not read yet. ``link_candidates`` holds
+    student ids and scores only; the scanned name is never stored."""
 
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When a teacher deleted this row; NULL means live (design 2026-09-22 §3, R I4).
