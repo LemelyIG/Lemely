@@ -40,7 +40,7 @@ export function usePracticeHubData(): {
   const codes = subjects.map((s) => s.code)
   const topicQueries = usePracticeTopicsMany(codes)
   const runs = usePracticeRuns()
-  const due = useDueSession()
+  const due = useDueSession({})
   const decks = useFlashcardDecks()
   const placement = usePlacementAvailabilities(codes)
   const now = useMemo(() => new Date(), [])
