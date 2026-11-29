@@ -264,6 +264,16 @@ export function pagesLabel(count: number): string {
   return `${count} ${count === 1 ? "page" : "pages"}`
 }
 
+/** "6 pages" until the paper's own page count is known and the scan is short of it, then "6 of 16". */
+export function pagesCountLabel(have: number, expected: number | null): string {
+  return expected !== null && have < expected ? `${have} of ${expected}` : pagesLabel(have)
+}
+
+/** How many pages the scan lacks against the detected paper; zero when the paper's count is unknown. */
+export function missingPageCount(have: number, expected: number | null): number {
+  return expected === null ? 0 : Math.max(0, expected - have)
+}
+
 /** The Check screen's primary button: its words, and whether it can be pressed yet. */
 export function confirmControl(input: {
   canConfirm: boolean

@@ -17,6 +17,8 @@ export interface PaperFound {
   sessionYear: number | null
   /** "0580/42" */
   code: string
+  /** How many pages this paper has, when known. The scan's own count is compared against it. */
+  expectedPages?: number | null
 }
 
 export type SchemeSource = "own" | "official" | "none" | "unknown"

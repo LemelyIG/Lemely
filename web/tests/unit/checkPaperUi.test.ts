@@ -105,6 +105,24 @@ describe("CheckPaper", () => {
     expect(html).not.toContain("We couldn’t check your paper just now.")
   })
 
+  it("counts pages as 6 of 16 once the detected paper says how many it has, and shows the missing ones", () => {
+    const short: DetectResult = { ...PAPER, paper: { ...PAPER.paper!, expectedPages: 16 } }
+    const html = check({ detect: short, pageCount: 6, thumbs: ["blob:a", "blob:b"] })
+    expect(html).toContain("6 of 16")
+    expect(html).toContain("10 pages are missing from this scan.")
+    expect(html).toContain("Go back and add them so every question gets marked.")
+    expect(html.match(/border-dashed/g)).toHaveLength(10)
+    expect(html).not.toContain("-rotate-4")
+  })
+
+  it("says only 6 pages before detection, and nothing is missing when the scan is complete", () => {
+    expect(check({ detect: null, detecting: true, pageCount: 6 })).toContain("6 pages")
+    const full: DetectResult = { ...PAPER, paper: { ...PAPER.paper!, expectedPages: 16 } }
+    const html = check({ detect: full, pageCount: 16 })
+    expect(html).toContain("16 pages")
+    expect(html).not.toContain("missing from this scan")
+  })
+
   it("holds marking until the email is verified", () => {
     const html = check({ emailVerified: false })
     expect(html).toContain("Verify your email to start marking.")

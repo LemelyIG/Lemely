@@ -1,8 +1,9 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { confirmControl, pagesLabel } from "@/lib/marking/viewModel"
+import { confirmControl, missingPageCount, pagesCountLabel } from "@/lib/marking/viewModel"
 import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
+import { PageTiles } from "./MarkingBoard"
 import { btnPrimary, btnTonal } from "./styles"
 
 /*
@@ -45,7 +46,9 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
   const requestFailed = !paper && detectFailed
   const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending })
-  const sub = pageCount ? pagesLabel(pageCount) : undefined
+  const expected = paper?.expectedPages ?? null
+  const sub = pageCount ? pagesCountLabel(pageCount, expected) : undefined
+  const missing = pageCount ? missingPageCount(pageCount, expected) : 0
   return (
     <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
       <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
@@ -75,12 +78,18 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
           </>
         ) : (
           <>
-            {thumbs.length > 0 ? (
+            {thumbs.length > 0 && missing === 0 ? (
               <div className="flex h-52 shrink-0 items-center justify-center" aria-hidden>
                 {thumbs.slice(0, 3).map((src, i) => (
                   <img key={`${i}-${src}`} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-3 -rotate-4 rtl:rotate-4" : i === 1 ? "z-10 -me-3" : "rotate-3 rtl:-rotate-3"}`} />
                 ))}
               </div>
+            ) : null}
+            {missing > 0 ? (
+              <>
+                <InlineAlert tone="info" sub="Go back and add them so every question gets marked.">{`${missing} ${missing === 1 ? "page is" : "pages are"} missing from this scan.`}</InlineAlert>
+                <PageTiles thumbs={Array.from({ length: pageCount ?? 0 }, (_, i) => thumbs[i] ?? null)} total={expected ?? undefined} />
+              </>
             ) : null}
             {!detecting ? (
               requestFailed ? (
