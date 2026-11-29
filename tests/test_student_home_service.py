@@ -118,6 +118,18 @@ def test_floor_ignores_quiz_records() -> None:
     assert build_floor(records, _boundaries) == []
 
 
+def test_floor_grade_comes_from_the_unrounded_percent_not_the_displayed_one() -> None:
+    """13/40 is 32.5%: shown as 33 (half up), but below a boundary of 33 it is not that grade."""
+
+    def boundaries(_metadata: ExamMetadata) -> dict[str, float]:
+        return {"E": 33.0}
+
+    (subject,) = build_floor([_paper(awarded=13, maximum=40, grade="U")], boundaries)
+    assert subject.grade == "U"
+    assert subject.nextGrade == "E"
+    assert subject.pointsToNext == 1
+
+
 def test_win_back_ranks_topics_from_each_subjects_latest_paper() -> None:
     records = [
         _paper(code="0580", at=NOW - timedelta(days=30), weak=[_weak("Old topic", 20, 30, "1")]),

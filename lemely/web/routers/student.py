@@ -51,7 +51,7 @@ from lemely.core.history import (
 )
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.object_keys import sibling_scheme_key
-from lemely.core.rounding import round_half_up
+from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -293,9 +293,11 @@ def _subjects(
     for code, records in sorted(by_code.items()):
         awarded = sum(r.awarded_marks for r in records)
         maximum = sum(r.maximum_marks for r in records)
-        pct = round_half_up((awarded / maximum) * 100.0) if maximum else 0
+        exact = exact_percent(awarded, maximum)
+        pct = percent_of(awarded, maximum)
         boundaries, _ = boundary_store.resolve(records[-1].metadata)
-        delta = round_half_up(records[-1].percentage - records[0].percentage)
+        # The difference of the two shown percents, so "+N" matches the rows under it.
+        delta = round_half_up(records[-1].percentage) - round_half_up(records[0].percentage)
         enrolment = enrolments.get(code)
         rows.append(
             SubjectRowDTO(
@@ -310,7 +312,7 @@ def _subjects(
                 pct=pct,
                 papers=len(records),
                 trend=f"{'+' if delta >= 0 else ''}{delta}",
-                grade=_grade_for(float(pct), boundaries),
+                grade=_grade_for(exact, boundaries),
                 barColor=_bar_color(pct),
                 trendUp=delta >= 0,
             )
@@ -418,9 +420,10 @@ def student_subject(
     boundary_store = GradeBoundaryStore()
     awarded = sum(r.awarded_marks for r in records)
     maximum = sum(r.maximum_marks for r in records)
-    pct = round_half_up((awarded / maximum) * 100.0) if maximum else 0
+    exact = exact_percent(awarded, maximum)
+    pct = percent_of(awarded, maximum)
     boundaries, _ = boundary_store.resolve(records[-1].metadata)
-    delta = round_half_up(records[-1].percentage - records[0].percentage)
+    delta = round_half_up(records[-1].percentage) - round_half_up(records[0].percentage)
 
     # One breakdown per distinct paper number. Each attempt keeps its FULL-history
     # index (the result route's address); each paper resolves its own boundary
@@ -532,7 +535,7 @@ def student_subject(
             else None
         ),
         intro=f"{len(records)} papers corrected.",
-        forecast=_grade_for(float(pct), boundaries),
+        forecast=_grade_for(exact, boundaries),
         weightedMean=str(pct),
         weightedMeanDelta=f"{'+' if delta >= 0 else ''}{delta} since first paper",
     )
@@ -603,7 +606,7 @@ def _result_header_fields(
         "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
         "session": metadata.session_month + (f" {year}" if year else ""),
         "boundaryYear": str(year) if year else "",
-        "railLeft": round_half_up((awarded / maximum) * 100) if maximum else 0,
+        "railLeft": percent_of(awarded, maximum),
         "railFoot": rail_foot,
     }
 

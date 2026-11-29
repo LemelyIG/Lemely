@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from lemely.core.history import is_grade_bearing
-from lemely.core.rounding import round_half_up
+from lemely.core.rounding import exact_percent
 from lemely.db.models.enums import QuizSubmissionStatus, XpSource
 from lemely.io.det.profiles import get_profile
 from lemely.web.routers.student import _grade_for
@@ -101,10 +101,8 @@ def next_boundary(pct: float, boundaries: dict[str, float]) -> tuple[str | None,
     return grade, math.ceil(threshold - pct)
 
 
-def _weighted_pct(records: Sequence[PaperRecord]) -> int:
-    awarded = sum(r.awarded_marks for r in records)
-    maximum = sum(r.maximum_marks for r in records)
-    return round_half_up(awarded / maximum * 100.0) if maximum else 0
+def _marks(records: Sequence[PaperRecord]) -> tuple[int, int]:
+    return sum(r.awarded_marks for r in records), sum(r.maximum_marks for r in records)
 
 
 def build_floor(
@@ -117,16 +115,16 @@ def build_floor(
     floor: list[FloorSubjectDTO] = []
     for code, papers in sorted(by_code.items()):
         boundaries = boundaries_for(papers[-1].metadata)
-        pct = _weighted_pct(papers)
+        exact = exact_percent(*_marks(papers))
         previous = (
-            _grade_for(float(_weighted_pct(papers[:-1])), boundaries) if len(papers) > 1 else None
+            _grade_for(exact_percent(*_marks(papers[:-1])), boundaries) if len(papers) > 1 else None
         )
-        next_grade, points = next_boundary(pct, boundaries)
+        next_grade, points = next_boundary(exact, boundaries)
         floor.append(
             FloorSubjectDTO(
                 code=code,
                 name=subject_name(code),
-                grade=_grade_for(float(pct), boundaries),
+                grade=_grade_for(exact, boundaries),
                 previousGrade=previous,
                 nextGrade=next_grade,
                 pointsToNext=points,

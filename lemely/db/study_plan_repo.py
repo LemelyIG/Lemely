@@ -70,6 +70,7 @@ from typing import TYPE_CHECKING, Literal
 
 from sqlalchemy import func, select
 
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import WeakArea
 from lemely.core.study_plan import (
     ConfidenceRating,
@@ -430,7 +431,7 @@ class StudyPlanService:
                     reasons=reasons,
                     paper_count=paper_count,
                     weak_topics=[
-                        WeakTopicView(topic=w.topic, accuracy_pct=round(w.accuracy * 100))
+                        WeakTopicView(topic=w.topic, accuracy_pct=round_half_up(w.accuracy * 100))
                         for w in weakest
                     ],
                 )

@@ -23,6 +23,8 @@ describe("ResultError", () => {
     expect(find(root, byText("h2", "Couldn’t load the result."))).not.toBeNull()
     expect(find(root, byText("button", "Back to progress"))).not.toBeNull()
     expect(find(root, byText("p", "This result isn’t linked to your account."))).not.toBeNull()
+    // Retrying a refusal cannot succeed.
+    expect(find(root, byText("button", "Try again"))).toBeNull()
   })
 
   it("keeps the student wording for a student", async () => {
@@ -31,5 +33,11 @@ describe("ResultError", () => {
     expect(find(root, byText("h2", "Couldn’t load your result."))).not.toBeNull()
     expect(find(root, byText("button", "Back to overview"))).not.toBeNull()
     expect(find(root, byText("p", "That isn't yours to open."))).not.toBeNull()
+    expect(find(root, byText("button", "Try again"))).toBeNull()
+  })
+
+  it("offers Try again on a failure that can pass", async () => {
+    view = await mount(dom, h(ResultError, { error: new ApiError(500, "boom"), onRetry() {}, onBack() {} }))
+    expect(find(dom.document.body, byText("button", "Try again"))).not.toBeNull()
   })
 })

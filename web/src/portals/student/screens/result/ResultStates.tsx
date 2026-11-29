@@ -31,14 +31,18 @@ export function ResultSkeleton({ parent = false }: { parent?: boolean } = {}) {
 
 /* Names the problem (the shared student wording, never a raw error) and offers both the retry and the way out. */
 export function ResultError({ error, onRetry, onBack, parent = false }: { error: unknown; onRetry: () => void; onBack: () => void; parent?: boolean }) {
+  // A refusal (403) will not pass on a retry: offer only the way out.
+  const refused = error instanceof ApiError && error.status === 403
   return (
     <div role="alert" className="s1-err">
       <h2 className="text-on-surface">{parent ? "Couldn’t load the result." : "Couldn’t load your result."}</h2>
-      <p className="text-body-md text-on-surface-variant">{parent && error instanceof ApiError && error.status === 403 ? PARENT_NOT_THEIRS : studentLoadFailureMessage(error)}</p>
+      <p className="text-body-md text-on-surface-variant">{parent && refused ? PARENT_NOT_THEIRS : studentLoadFailureMessage(error)}</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={onRetry}>
-          Try again
-        </Button>
+        {refused ? null : (
+          <Button variant="primary" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
         <Button variant="ghost" onClick={onBack}>
           {parent ? "Back to progress" : "Back to overview"}
         </Button>

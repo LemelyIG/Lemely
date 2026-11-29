@@ -111,6 +111,7 @@
 
 /* result.css: reveal part. Night/Tide come from tokens: inverse in light, plain in dark. */
 .s1-ov { --s1-night: var(--color-inverse-surface); --s1-tide: var(--color-inverse-primary); position: fixed; inset: 0; z-index: 60; overflow: hidden; }
+.s1-ov:focus { outline: none; }
 [data-theme="dark"] .s1-ov { --s1-night: var(--color-surface); --s1-tide: var(--color-primary); }
 .s1-ovbg { position: absolute; inset: 0; background: var(--color-primary-container); transition: background 0.5s var(--ease-out), opacity 0.5s var(--ease-out); }
 .s1-ov[data-phase="hold"] .s1-ovbg { background: var(--s1-night); }

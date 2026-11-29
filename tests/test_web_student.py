@@ -213,8 +213,8 @@ def test_overview_subjects_are_aggregated_from_history(client: TestClient) -> No
     # so the highest awardable grade on this paper is C.
     assert physics["grade"] == "C"
     assert physics["barColor"] == "ok"
-    # trend = round_half_up(95.0 - 82.5) = 13 (half up, as the JS screens round) → improving
-    assert physics["trend"] == "+13"
+    # trend = 95 - 83: the difference of the two shown percents (82.5 rounds half up) → improving
+    assert physics["trend"] == "+12"
     assert physics["trendUp"] is True
 
     chem = by_code["0620"]

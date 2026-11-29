@@ -187,6 +187,7 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
 
 
 def _percent(value: float) -> int:
+    """Whole percent of the stored 2 dp attempt percentage, half up (as every student screen)."""
     return round_half_up(value)
 
 

@@ -12,3 +12,16 @@ def round_half_up(value: float) -> int:
     and the same percent rounded in the browser would disagree on every ``.5``.
     """
     return math.floor(value + 0.5)
+
+
+def exact_percent(awarded: int, maximum: int) -> float:
+    """``awarded / maximum`` as a percent to 2 dp, the precision the stored attempt percentage has.
+
+    Grades are read from this, never from the displayed whole number: 13/40 is 32.5, not 33.
+    """
+    return round(awarded / maximum * 100.0, 2) if maximum else 0.0
+
+
+def percent_of(awarded: int, maximum: int) -> int:
+    """The whole percent a screen shows for ``awarded`` of ``maximum`` (half up, from 2 dp)."""
+    return round_half_up(exact_percent(awarded, maximum))
