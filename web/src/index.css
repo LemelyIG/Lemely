@@ -1040,6 +1040,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* The portal shell paints `surface-container` on its own root, but the gutter reserved above is outside it and shows
+   the canvas (body's `surface`), a lighter strip down the right edge beside the page. Match the canvas to the shell. */
+html:where(:has([data-portal-shell])) {
+  background: var(--md-surface-container);
+}
+
 body {
   margin: 0;
   background: var(--md-surface);
@@ -1050,6 +1056,16 @@ body {
 
 ::selection {
   background: var(--md-primary-container);
+}
+
+/* The page scrollbar: the track is the canvas colour, so no grey or pale strip shows beside the page; the thumb is a
+   quiet mix of a text token. Both flip with the theme tokens, so no dark-only rule is needed. The shell paints
+   `surface-container` (rule above), so its track follows. */
+html {
+  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface);
+}
+html:where(:has([data-portal-shell])) {
+  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
 }
 
 /* Focus is never removed, on any element, for any reason (DESIGN.md §3.9).
