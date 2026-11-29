@@ -60,7 +60,7 @@ describe("PaperAnswerPanel", () => {
 })
 
 describe("L5 AnswerPanel hideSelfReview", () => {
-  const images: AnswerImages = { cropUrl: null, onCropError() {}, pageUrl: null, onPageError() {}, pageRequested: false, requestPage() {} }
+  const images: AnswerImages = { cropUrl: null, onCropError() {}, pageUrl: null, onPageError() {}, pageRequested: false, cropFailed: false, pageFailed: false, requestPage() {} }
   const panel = (view: ReturnType<typeof toAnswerView>, hideSelfReview?: boolean) => renderToStaticMarkup(
     createElement(MemoryRouter, null, createElement(AnswerPanel, { view, images, marking: null, hideSelfReview })),
   )
