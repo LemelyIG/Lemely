@@ -531,6 +531,7 @@ WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # lemely-worker service (tasks.serve_worker_routes), behind Cloud Run IAM (OIDC) and the
     # X-Cron-Secret header. Not user routes.
     ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/quiz-marking"): PUBLIC,
 }
 
 

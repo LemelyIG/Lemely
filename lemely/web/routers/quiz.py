@@ -21,7 +21,6 @@ quizzes").
 
 from __future__ import annotations
 
-import threading
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
@@ -30,7 +29,6 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lemely.db.class_repo import ClassNotFoundError, ClassOwnershipError
 from lemely.db.models.enums import QuestionSource, QuizStatus, Role, XpSource
-from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.quiz_repo import (
     PoolCountResult,
     QuestionGenerationResult,
@@ -57,16 +55,16 @@ from lemely.db.quiz_taking_repo import (
     SubmitResultRow,
 )
 from lemely.db.xp_repo import XpService
-from lemely.runtime.events import current_run_id
 from lemely.web.deps import (
     AuthContext,
-    get_quiz_marking_service,
     get_quiz_results_service,
     get_quiz_service,
     get_quiz_taking_service,
+    get_task_enqueuer,
     get_xp_service,
     require_role,
 )
+from lemely.web.routers.internal_tasks import QUIZ_MARKING_TASK_PATH
 from lemely.web.schemas_analytics import TopicWeaknessDTO
 from lemely.web.schemas_quiz import (
     CreateQuizAssignmentRequestDTO,
@@ -95,6 +93,7 @@ from lemely.web.schemas_quiz import (
     SubmitQuizResponseDTO,
     UpdateQuizDraftRequestDTO,
 )
+from lemely.web.tasks import TaskEnqueueError, TaskEnqueuer, TaskSpec
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
@@ -458,52 +457,21 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
     )
 
 
-def _trigger_marking_in_background(
-    marking_service: QuizMarkingService, submission_id: uuid.UUID
-) -> None:
-    """Kick off ``QuizMarkingService.mark_submission`` on a background thread.
+def _enqueue_quiz_marking(enqueuer: TaskEnqueuer, submission_id: uuid.UUID) -> None:
+    """Hand marking to the task backend; a failure is logged and never fails the submit.
 
-    Mirrors the ``def run(): ...`` + daemon-thread shape
-    ``lemely.web.sse.bus_event_stream``/``lemely.web.routers.student.student_correct``
-    use for the self-mark pipeline (``docs/quiz-model.md`` §4.2: "a synchronous
-    mark would put a multi-question Gemini round trip inside an HTTP
-    request"). Unlike that SSE case, the submit response is a plain JSON body
-    that must not block on marking at all, so this thread is fire-and-forget
-    — the caller (:func:`submit_student_quiz`) returns immediately after
-    starting it.
-
-    ``mark_submission`` already catches and records its own marking failures
-    (``quiz_submissions.marking_error``, see ``lemely.db.quiz_marking_repo``'s
-    module docstring); the ``except`` clauses here are a last-resort net for
-    state races (``QuizMarkingError``) or a genuine bug, so a daemon thread
-    never fails silently with only a bare stderr traceback.
+    The submit response must not wait on marking (``docs/quiz-model.md`` §4.2: a synchronous
+    mark would put a multi-question Gemini round trip inside an HTTP request).
     """
-
-    def run() -> None:
-        # DS10: scope this thread's bus events to the submission being marked.
-        # `mark_submission` reaches `correct_paper`, which publishes
-        # MARKING_PROGRESS/WARNING/ERROR. Without a run id those events carry
-        # `run_id=None`, and `EventBus.publish` passes an unscoped event
-        # through to *every* subscribed queue — so one student's per-question
-        # marks would arrive on any other student's open `/student/correct`
-        # stream and in any teacher's live grading tracker. Nothing consumes
-        # this scope today (no stream subscribes to a submission id); it
-        # exists so these events reach nobody else's queue.
-        token = current_run_id.set(f"quiz:{submission_id}")
-        try:
-            marking_service.mark_submission(submission_id)
-        except QuizMarkingError as exc:
-            log.warning(
-                "quiz_marking_trigger_rejected",
-                submission_id=str(submission_id),
-                error=str(exc),
-            )
-        except Exception:
-            log.exception("quiz_marking_trigger_unexpected_error", submission_id=str(submission_id))
-        finally:
-            current_run_id.reset(token)
-
-    threading.Thread(target=run, daemon=True).start()
+    spec = TaskSpec(
+        name=f"quiz-mark-{submission_id}",
+        path=QUIZ_MARKING_TASK_PATH,
+        payload={"submissionId": str(submission_id)},
+    )
+    try:
+        enqueuer.enqueue(spec)
+    except TaskEnqueueError:
+        log.exception("quiz_marking_enqueue_failed", submission_id=str(submission_id))
 
 
 # ---------------------------------------------------------------------------
@@ -877,16 +845,16 @@ def submit_student_quiz(
     assignment_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[QuizTakingService, Depends(get_quiz_taking_service)],
-    marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
     xp_service: Annotated[XpService, Depends(get_xp_service)],
 ) -> SubmitQuizResponseDTO:
-    """Submit: ``status=submitted``, then trigger marking in the background.
+    """Submit: ``status=submitted``, then enqueue marking as a task.
 
     The response returns as soon as the submission is recorded —
     ``submissionStatus`` is always ``"submitted"`` here, never ``"marked"``.
-    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs on a
-    background thread so a multi-question Gemini round trip never sits inside
-    this request (``docs/quiz-model.md`` §4.2); the student sees "being
+    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs as a
+    task (a Cloud Tasks worker call, or a thread in local dev) so a multi-question Gemini
+    round trip never sits inside this request (``docs/quiz-model.md`` §4.2); the student sees "being
     marked" until a later read observes ``marked``.
 
     P5.2 chunk B, D5.1: ``quiz_completed`` XP is awarded here, at *submit*
@@ -910,7 +878,7 @@ def submit_student_quiz(
         subject_code=result.subject_code,
         seam="quiz_completed",
     )
-    _trigger_marking_in_background(marking_service, result.submission_id)
+    _enqueue_quiz_marking(enqueuer, result.submission_id)
     return _submit_to_dto(result)
 
 

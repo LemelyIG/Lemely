@@ -9,14 +9,25 @@ retry, which is only safe for a delivery that never reached the claim.
 
 from __future__ import annotations
 
-from typing import Annotated
+import uuid
+from typing import TYPE_CHECKING, Annotated, Final
 
-from fastapi import APIRouter, Depends, Header, Request
+import structlog
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
+from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
+from lemely.runtime.events import current_run_id
 from lemely.web.cron_auth import require_cron_secret
-from lemely.web.deps import get_settings
-from lemely.web.tasks import TASK_RETRY_HEADER
+from lemely.web.deps import get_quiz_marking_service, get_settings
+from lemely.web.tasks import TASK_RETRY_HEADER, register_inline_handler
+
+if TYPE_CHECKING:
+    from lemely.web.tasks import Payload
+
+log = structlog.get_logger(__name__)
+
+QUIZ_MARKING_TASK_PATH: Final = "/api/internal/tasks/quiz-marking"
 
 # Cloud Tasks retries a handful of times; a longer number is junk, and int() on thousands of
 # digits raises.
@@ -50,3 +61,53 @@ router = APIRouter(
 def ping() -> dict[str, str]:
     """Health route for deploy smoke checks."""
     return {"outcome": "ok"}
+
+
+def run_quiz_marking(submission_id: str, marking_service: QuizMarkingService) -> str:
+    """Claim a quiz submission, then mark it: ``"ran"``, or ``"skipped"`` when already claimed."""
+    # DS10: scope this run's bus events to the submission, so marking's per-question progress
+    # events reach no other student's open stream or teacher's live tracker.
+    token = current_run_id.set(f"quiz:{submission_id}")
+    try:
+        if not marking_service.claim_marking(submission_id):
+            log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
+            return "skipped"
+        marking_service.mark_submission(submission_id)
+        return "ran"
+    finally:
+        current_run_id.reset(token)
+
+
+def _run_quiz_marking_outcome(submission_id: str, marking_service: QuizMarkingService) -> str:
+    """:func:`run_quiz_marking`, with a failure turned into ``"failed"`` (the answer stays 200).
+
+    ``mark_submission`` records its own marking failures on the row; these clauses are the net
+    for state races (``QuizMarkingError``) and genuine bugs.
+    """
+    try:
+        return run_quiz_marking(submission_id, marking_service)
+    except QuizMarkingError as exc:
+        log.warning("quiz_marking_trigger_rejected", submission_id=submission_id, error=str(exc))
+    except Exception:
+        log.exception("quiz_marking_trigger_unexpected_error", submission_id=submission_id)
+    return "failed"
+
+
+@router.post("/quiz-marking")
+def quiz_marking(
+    body: dict[str, str],
+    marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
+) -> dict[str, str]:
+    """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver)."""
+    try:
+        submission_id = str(uuid.UUID(body["submissionId"]))
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="submissionId must be a uuid") from exc
+    return {"outcome": _run_quiz_marking_outcome(submission_id, marking_service)}
+
+
+def _run_inline(payload: Payload) -> None:
+    _run_quiz_marking_outcome(str(payload["submissionId"]), get_quiz_marking_service())
+
+
+register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)
