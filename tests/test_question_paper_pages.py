@@ -46,3 +46,9 @@ def test_data_file_is_plausible_and_unique() -> None:
     ]
     assert len(keys) == len(set(keys))
     assert all(4 <= r["total_pages"] <= 40 for r in rows)
+
+
+def test_committed_json_files_are_valid_json() -> None:
+    root = _DATA.parent.parent.parent
+    manifest = json.loads((root / "corpus" / "question-papers" / "manifest.json").read_text())
+    assert len(manifest["papers"]) >= 2 * len(json.loads(_DATA.read_text())["papers"]) - 1
