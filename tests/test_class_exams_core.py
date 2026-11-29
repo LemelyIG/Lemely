@@ -191,3 +191,21 @@ def test_csv_rows_guard_formula_injection_and_mark_blanks() -> None:
     ]
     assert rows[1] == ["'=HYPERLINK(1)", "2", "", "40", "80", "50", "C", "yes"]
     assert rows[2][-1] == "no"
+
+
+def test_percent_halves_round_up_everywhere_like_the_web() -> None:
+    """29/40 is 72.5 and 12.5 is a half: every whole percent rounds up, never to even."""
+    q = (_cell("1", 29, 40),)
+    papers = [
+        _paper("Layla", 72.5, "B", attempt="a", cells=q, previous=60),
+        _paper("Omar", 62.5, "C", attempt="b", cells=(_cell("1", 1, 8),)),
+    ]
+    summary = summarise_exam(identity_of(papers[0].record), papers)
+    assert summary.highest == 73
+    assert summary.lowest == 63
+    assert summary.average == 68
+    assert summary.questions[0].average_percent == 63
+    layla = next(s for s in summary.students if s.display_name == "Layla")
+    assert layla.delta == 13
+    rows = csv_rows(summary)
+    assert {r[0]: r[-3] for r in rows[1:]} == {"Layla": "73", "Omar": "63"}

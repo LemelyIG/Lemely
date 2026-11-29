@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from lemely.core.history import GRADE_ORDER, PaperRecord, is_grade_bearing
+from lemely.core.rounding import round_half_up
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -125,7 +126,7 @@ class ExamPaper:
         """Whole-percent change since this student's previous paper in the subject."""
         if self.previous_percentage is None:
             return None
-        return round(self.record.percentage - self.previous_percentage)
+        return round_half_up(self.record.percentage - self.previous_percentage)
 
 
 @dataclass(frozen=True)
@@ -214,7 +215,7 @@ def _question_stats(shared: Sequence[ExamPaper]) -> tuple[QuestionStat, ...]:
             question_id=qid,
             topic=topics[qid],
             maximum=maximum[qid],
-            average_percent=round(awarded.get(qid, 0) / possible[qid] * 100)
+            average_percent=round_half_up(awarded.get(qid, 0) / possible[qid] * 100)
             if possible[qid]
             else 0,
             blank_count=blanks.get(qid, 0),
@@ -242,9 +243,9 @@ def summarise_exam(identity: ExamIdentity, papers: Sequence[ExamPaper]) -> ExamS
         identity=identity,
         paper_count=len(shared),
         unshared_count=len(hidden),
-        average=round(sum(pcts) / len(pcts)) if pcts else None,
-        highest=round(max(pcts)) if pcts else None,
-        lowest=round(min(pcts)) if pcts else None,
+        average=round_half_up(sum(pcts) / len(pcts)) if pcts else None,
+        highest=round_half_up(max(pcts)) if pcts else None,
+        lowest=round_half_up(min(pcts)) if pcts else None,
         grade_counts=tuple(counts.items()),
         questions=_question_stats(shared),
         students=tuple(ordered),
@@ -286,7 +287,7 @@ def csv_rows(summary: ExamSummary) -> list[list[str]]:
                 *marks,
                 str(paper.record.awarded_marks),
                 str(paper.record.maximum_marks),
-                str(round(paper.record.percentage)),
+                str(round_half_up(paper.record.percentage)),
                 paper.record.grade,
                 "no" if paper.unshared else "yes",
             ]
