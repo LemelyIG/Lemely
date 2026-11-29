@@ -107,10 +107,11 @@
 .s1-row-head:focus-visible,
 .s1-why:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .s1-sec:focus { outline: none; }
+.s1-title:focus { outline: none; }
 
 /* result.css: reveal part. Night/Tide come from tokens: inverse in light, plain in dark. */
 .s1-ov { --s1-night: var(--color-inverse-surface); --s1-tide: var(--color-inverse-primary); position: fixed; inset: 0; z-index: 60; overflow: hidden; }
-:root[data-theme="dark"] .s1-ov { --s1-night: var(--color-surface); --s1-tide: var(--color-primary); }
+[data-theme="dark"] .s1-ov { --s1-night: var(--color-surface); --s1-tide: var(--color-primary); }
 .s1-ovbg { position: absolute; inset: 0; background: var(--color-primary-container); transition: background 0.5s var(--ease-out), opacity 0.5s var(--ease-out); }
 .s1-ov[data-phase="hold"] .s1-ovbg { background: var(--s1-night); }
 .s1-ov[data-tier="d"]:not([data-phase="hold"]) .s1-ovbg { background: var(--color-surface-container); }

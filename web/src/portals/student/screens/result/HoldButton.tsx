@@ -5,16 +5,19 @@ import { holdProgress } from "./revealChoreography"
 
 /**
  * Press and hold for 900ms. Releasing early resets to 0. Enter or Space reveals at
- * once (the mock's keyboard path), so the reveal never needs a pointer.
+ * once (the mock's keyboard path), and so does a click with no pointer behind it
+ * (`detail === 0`: a screen reader or switch "activate"), so the reveal never needs
+ * a held pointer. A second pointer-down while the hold runs is ignored.
  * Progress is reported every frame and written to `--hp` for the conic ring.
  */
 export function HoldButton({
-  onProgress, onComplete, heartbeat, buttonRef, active = true,
-}: { onProgress: (p: number) => void; onComplete: () => void; heartbeat: string; buttonRef?: RefObject<HTMLButtonElement | null>; active?: boolean }) {
+  onProgress, onComplete, heartbeat, buttonRef, active = true, describedBy,
+}: { onProgress: (p: number) => void; onComplete: () => void; heartbeat: string; buttonRef?: RefObject<HTMLButtonElement | null>; active?: boolean; describedBy?: string }) {
   const own = useRef<HTMLButtonElement>(null)
   const ref = buttonRef ?? own
   const raf = useRef(0)
   const done = useRef(false)
+  const running = useRef(false)
 
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
 
@@ -24,8 +27,9 @@ export function HoldButton({
   }
 
   function start(e: React.PointerEvent) {
-    if (done.current) return
+    if (done.current || running.current) return
     e.preventDefault()
+    running.current = true
     ref.current?.setPointerCapture?.(e.pointerId)
     const t0 = performance.now()
     const step = () => {
@@ -43,8 +47,16 @@ export function HoldButton({
 
   function stop() {
     if (done.current) return
+    running.current = false
     cancelAnimationFrame(raf.current)
     set(0)
+  }
+
+  function revealNow() {
+    done.current = true
+    cancelAnimationFrame(raf.current)
+    set(1)
+    onComplete()
   }
 
   return (
@@ -55,6 +67,7 @@ export function HoldButton({
       className="s1-hold"
       data-print="hide"
       aria-label="Hold to reveal your grade"
+      aria-describedby={describedBy}
       style={{ ["--hb" as string]: heartbeat }}
       onPointerDown={start}
       onPointerUp={stop}
@@ -63,10 +76,11 @@ export function HoldButton({
       onKeyDown={(e) => {
         if ((e.key === "Enter" || e.key === " ") && !e.repeat && !done.current) {
           e.preventDefault()
-          done.current = true
-          set(1)
-          onComplete()
+          revealNow()
         }
+      }}
+      onClick={(e) => {
+        if (e.detail === 0 && !done.current) revealNow()
       }}
     >
       <span>Hold</span>

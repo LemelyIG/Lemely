@@ -1,11 +1,14 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 // web/src/portals/student/screens/result/RevealFlight.tsx
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { Binny, type BinnyMood } from "@/components/redesign"
 import type { GradeTier } from "./resultModel"
 import {
   BINNY_BOX, HOP_EASING, TIMINGS, clampHop, flightUsable, freeZone, hopKeyframes, hopPlan, restPoint, type Point,
 } from "./revealChoreography"
+
+/** Where the stack is assumed to end when it cannot be measured (the phone mock). */
+export const FALLBACK_STACK_BOTTOM = 440
 
 /** Reads env(safe-area-inset-bottom) through a hidden probe: there is no shared custom property for it. */
 function safeAreaBottom(): number {
@@ -24,14 +27,16 @@ function safeAreaBottom(): number {
 /**
  * Binny's celebration hops, inside the free zone below "See my result". Never
  * crosses the result stack. `phase` "out" fades him where he stands, then calls
- * `onGone`. Reduced motion: he is placed at the rest point and fades instantly.
+ * `onGone`. The stack is measured here, in this effect: a parent's layout effect runs after its child's, so a
+ * measurement taken there arrives one render too late. Reduced motion: he is placed at the rest point and fades instantly.
  */
 export function RevealFlight({
-  tier, mood, stackBottom, active, leaving, reduced, onSettled, onGone,
+  tier, mood, stackRef, active, leaving, reduced, onSettled, onGone,
 }: {
   tier: GradeTier
   mood: BinnyMood
-  stackBottom: number
+  /** The last control of the result stack ("See my result"): its bottom edge is where the free zone starts. */
+  stackRef: RefObject<HTMLElement | null>
   active: boolean
   leaving: boolean
   reduced: boolean
@@ -50,6 +55,7 @@ export function RevealFlight({
     const stage = el.parentElement?.getBoundingClientRect()
     const width = (stage?.width ?? 390) - BINNY_BOX.width
     const safeBottom = safeAreaBottom()
+    const stackBottom = stackRef.current?.getBoundingClientRect?.().bottom ?? FALLBACK_STACK_BOTTOM
     const zone = freeZone({ stackBottom, viewportHeight: window.innerHeight, safeBottom })
     if (!flightUsable(zone)) {
       setUsable(false)

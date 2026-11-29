@@ -221,7 +221,7 @@ describe("the count-up reveal stays on the live marking path", () => {
     // The S1 reveal lives in result/RevealOverlay.tsx (a hold, then a count-up of its own, not
     // <CountUp from=...>); its proof is `shouldReveal`: straight off marking, or the first open on this device.
     const root = read("src/portals/student/screens/PaperResult.tsx")
-    expect(root).toContain("shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId) })")
+    expect(root).toContain("shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId), canRemember: canRememberReveal() })")
     const body = read("src/portals/student/screens/result/PaperResultBody.tsx")
     expect(body).toMatch(/revealing && isStudent \? <RevealOverlay/)
   })

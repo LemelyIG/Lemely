@@ -169,8 +169,13 @@ export function hopKeyframes(from: Point, to: Point, height: number): Keyframe[]
   ]
 }
 
-export function shouldReveal(input: { justMarked: boolean; seen: boolean }): boolean {
-  return input.justMarked || !input.seen
+/**
+ * The reveal plays for a mark this device has not revealed yet. `justMarked` is only the fallback when the
+ * device cannot remember (storage blocked): otherwise it would replay on every reload of a live page,
+ * since `location.state` survives a reload.
+ */
+export function shouldReveal(input: { justMarked: boolean; seen: boolean; canRemember: boolean }): boolean {
+  return input.canRemember ? !input.seen : input.justMarked
 }
 
 export const REVEALED_KEY = "lemely.result.revealed"
@@ -197,6 +202,17 @@ function readIds(store: RevealStore): string[] {
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : []
   } catch {
     return []
+  }
+}
+
+/** False when storage is blocked, so a "seen" answer cannot be trusted either way. */
+export function canRememberReveal(store: RevealStore | null = defaultStore()): boolean {
+  if (!store) return false
+  try {
+    store.getItem(REVEALED_KEY)
+    return true
+  } catch {
+    return false
   }
 }
 

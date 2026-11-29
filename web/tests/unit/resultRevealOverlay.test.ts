@@ -11,7 +11,11 @@ import { FakeEvent, byText, find, findAll, installFakeDom, mount, type FakeNode,
 const dom = installFakeDom()
 Object.assign(dom.document, { oninput: null })
 
-vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 0))
+const raf = vi.hoisted(() => ({ calls: 0 }))
+vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+  raf.calls += 1
+  return setTimeout(cb, 0)
+})
 vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id))
 
 const scroll = vi.hoisted(() => ({ lock: vi.fn(), release: vi.fn() }))
@@ -23,6 +27,7 @@ vi.mock("@/lib/celebration", async (importOriginal) => ({
 }))
 
 const { act, createElement: h } = await import("react")
+const { freeZone, restPoint } = await import("@/portals/student/screens/result/revealChoreography")
 const { RevealOverlay } = await import("@/portals/student/screens/result/RevealOverlay")
 
 const result = {
@@ -94,13 +99,14 @@ describe("RevealOverlay", () => {
     expect(dom.document.activeElement === button).toBe(true)
   })
 
-  it("holds with no Binny and no result on screen", async () => {
+  it("holds with no Binny, and the result hidden from assistive technology", async () => {
     setViewport(844)
     view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
     const root = dom.document.body
     expect(holdButton(root)).not.toBeNull()
     expect(flyer(root) !== null).toBe(false)
     expect(find(root, (n) => n.getAttribute("data-phase") === "hold")).not.toBeNull()
+    expect(find(root, (n) => n.getAttribute("class") === "s1-res")?.getAttribute("aria-hidden")).toBe("true")
   })
 
   it("reveals from the keyboard, then docks through See my result", async () => {
@@ -117,7 +123,7 @@ describe("RevealOverlay", () => {
     expect(onDocked).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps the score and the grade LTR so RTL cannot reorder them", async () => {
+  it("keeps the suspense score, the result score and the paper line LTR so RTL cannot reorder them", async () => {
     setViewport(844)
     const root = await reveal()
     const ltr = findAll(root, (n) => n.getAttribute("dir") === "ltr").map((n) => n.getAttribute("class"))
@@ -136,5 +142,125 @@ describe("RevealOverlay", () => {
       await new Promise((r) => setTimeout(r, 30))
     })
     expect(onDocked).toHaveBeenCalledTimes(1)
+  })
+
+  it("reveals on a click with no pointer behind it (a screen reader's activate)", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    await act(async () => {
+      const ev = new FakeEvent("click")
+      Object.assign(ev, { detail: 0 })
+      holdButton(root)!.dispatchEvent(ev)
+    })
+    expect(find(root, (n) => n.getAttribute("data-phase") === "ready")).not.toBeNull()
+  })
+
+  it("does not reveal on a real click, which is a hold that was too short", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    await act(async () => {
+      const ev = new FakeEvent("click")
+      Object.assign(ev, { detail: 1 })
+      holdButton(root)!.dispatchEvent(ev)
+    })
+    expect(find(root, (n) => n.getAttribute("data-phase") === "hold")).not.toBeNull()
+  })
+
+  it("reveals on Escape, then Escape takes the student to the page", async () => {
+    setViewport(844)
+    const onDocked = vi.fn()
+    view = await mount(dom, h(RevealOverlay, { result, onDocked }))
+    const root = dom.document.body
+    const dialog = find(root, (n) => n.getAttribute("role") === "dialog")!
+    const escape = () => {
+      const ev = new FakeEvent("keydown")
+      Object.assign(ev, { key: "Escape" })
+      return ev
+    }
+    await act(async () => dialog.dispatchEvent(escape()))
+    expect(find(root, (n) => n.getAttribute("data-phase") === "ready")).not.toBeNull()
+    await act(async () => {
+      dialog.dispatchEvent(escape())
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(onDocked).toHaveBeenCalledTimes(1)
+  })
+
+  it("announces the final score once, and only after the count has finished", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    const status = () => find(root, (n) => n.getAttribute("role") === "status")!
+    expect(status().textContent).toBe("")
+    expect(find(root, (n) => n.getAttribute("class") === "s1-res-score")?.getAttribute("aria-hidden")).toBe("true")
+    await act(async () => {
+      const ev = new FakeEvent("keydown")
+      Object.assign(ev, { key: "Enter", repeat: false })
+      holdButton(root)!.dispatchEvent(ev)
+    })
+    expect(status().textContent).toBe("32 out of 40, grade A")
+    expect(find(root, (n) => n.getAttribute("class") === "s1-res")?.getAttribute("aria-hidden")).toBeNull()
+  })
+
+  it("ignores a second pointer-down while the hold is running", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const btn = holdButton(dom.document.body)!
+    const down = () => {
+      const ev = new FakeEvent("pointerdown")
+      Object.assign(ev, { pointerId: 1 })
+      btn.dispatchEvent(ev)
+    }
+    let afterFirst = 0
+    let afterSecond = 0
+    await act(async () => {
+      const before = raf.calls
+      down()
+      afterFirst = raf.calls - before
+      down()
+      afterSecond = raf.calls - before
+    })
+    expect(afterFirst).toBe(1)
+    expect(afterSecond).toBe(1)
+  })
+
+  it("never fires onDocked after it has unmounted", async () => {
+    setViewport(844)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      const onDocked = vi.fn()
+      const root = await reveal(onDocked)
+      await act(async () => {
+        find(root, byText("button", "See my result"))!.dispatchEvent(new FakeEvent("click"))
+      })
+      // The dock timer is now pending; leaving the page must cancel it.
+      await view!.unmount()
+      view = null
+      vi.advanceTimersByTime(1000)
+      expect(onDocked).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("places Binny below the stack as it is when the result shows, not as it was one render before", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    // The stack ends at 640; the unmeasured fallback (440) would rest Binny 20px higher.
+    Object.assign(find(root, byText("button", "See my result"))!, { getBoundingClientRect: () => ({ bottom: 640 }) })
+    await act(async () => {
+      const ev = new FakeEvent("keydown")
+      Object.assign(ev, { key: "Enter", repeat: false })
+      holdButton(root)!.dispatchEvent(ev)
+    })
+    const fly = flyer(root)!
+    expect(fly).not.toBeNull()
+    const y = Number(/translate\([^,]+px,\s*(-?[\d.]+)px\)/.exec(String(fly.style?.transform ?? ""))?.[1])
+    const rest = (stackBottom: number) => restPoint(freeZone({ stackBottom, viewportHeight: 844, safeBottom: 0 }), 0).y
+    expect(rest(640)).not.toBe(rest(440))
+    expect(y).toBe(rest(640))
   })
 })

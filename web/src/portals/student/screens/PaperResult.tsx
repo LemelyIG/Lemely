@@ -11,7 +11,7 @@ import type { QuestionResult, Result } from "@/lib/studentTypes"
 import { PaperResultBody } from "./result/PaperResultBody"
 import { ResultError, ResultNotFound, ResultSkeleton } from "./result/ResultStates"
 import { headerOnlyResult } from "./result/resultModel"
-import { hasRevealed, markRevealed, shouldReveal } from "./result/revealChoreography"
+import { canRememberReveal, hasRevealed, markRevealed, shouldReveal } from "./result/revealChoreography"
 
 /*
  * S1 paper result (lane L7). Two sources, as before:
@@ -30,7 +30,13 @@ function isLiveResult(state: unknown): state is LiveResult {
 
 const is404 = (err: unknown) => err instanceof ApiError && err.status === 404
 
+/* Keyed by paper: opening another paper never inherits the last one's reveal or docked state. */
 export function PaperResult() {
+  const { paperId } = useParams<{ paperId: string }>()
+  return <PaperResultScreen key={paperId} />
+}
+
+function PaperResultScreen() {
   const { paperId } = useParams<{ paperId: string }>()
   const location = useLocation()
   const navigate = useNavigate()
@@ -47,7 +53,7 @@ export function PaperResult() {
 
   useEffect(() => {
     if (revealing !== null || !query.data || !attemptId) return
-    setRevealing(shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId) }))
+    setRevealing(shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId), canRemember: canRememberReveal() }))
   }, [query.data, attemptId, live, revealing])
 
   const back = () => navigate("/student")
@@ -78,6 +84,7 @@ export function PaperResult() {
     const res = headerOnlyResult(header)
     return (
       <PaperResultBody
+        key={res.attemptId}
         result={res}
         shareHandler={shareHandler(res)}
         revealing={false}
@@ -93,6 +100,7 @@ export function PaperResult() {
 
   return (
     <PaperResultBody
+      key={query.data.attemptId}
       result={query.data}
       shareHandler={shareHandler(query.data)}
       deleteAttemptId={attemptId}
@@ -105,13 +113,14 @@ export function PaperResult() {
       }}
       expanded={expanded}
       onExpand={() =>
+        // Keep the live state: a replace that drops it turns a just-marked page into a history page.
         setSearchParams(
           (prev) => {
             const next = new URLSearchParams(prev)
             next.set("q", "all")
             return next
           },
-          { replace: true },
+          { replace: true, state: location.state },
         )
       }
     />

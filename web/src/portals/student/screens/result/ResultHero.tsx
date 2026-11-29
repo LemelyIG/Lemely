@@ -21,7 +21,7 @@ export function ResultHero({
   const delta = deltaLabel(result.deltaVsLast)
   const dark = variant === "dark"
   return (
-    <section className="s1-hero" data-variant={variant} aria-label="Your mark">
+    <section className="s1-hero" data-variant={variant} aria-label={result.viewer === "student" ? "Your mark" : "Mark"}>
       <div>
         <p className="s1-score">
           <span aria-hidden>

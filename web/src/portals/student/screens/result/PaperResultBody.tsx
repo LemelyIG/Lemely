@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
+import { useEffect, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { FirstPaperNote } from "./FirstPaperNote"
@@ -11,7 +12,7 @@ import { RevealOverlay } from "./RevealOverlay"
 import { WinRows } from "./WinRows"
 import { DeletePaperControl } from "./DeletePaperButton"
 import {
-  binnyMoodFor, firstPaperChip, fullMarksChip, nextStep, paperMeta, resultLayout, subjectTitle, winRows,
+  binnyMoodFor, firstPaperLabel, fullMarksChip, nextStep, paperMeta, resultLayout, subjectTitle, winRows,
 } from "./resultModel"
 import "./result.css"
 
@@ -41,6 +42,12 @@ export function PaperResultBody({
   const step = nextStep(result, rows)
   const isStudent = result.viewer === "student"
   const shown = !revealing
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  // The overlay has just closed: put focus on the page's own heading, not back on whatever opened it.
+  useEffect(() => {
+    if (docked) headingRef.current?.focus()
+  }, [docked])
 
   const left = (
     <div className="grid content-start gap-4 shell-lg:sticky shell-lg:top-4">
@@ -52,7 +59,7 @@ export function PaperResultBody({
           variant="light"
           chip={
             layout === "first_paper"
-              ? { label: firstPaperChip, tone: "info" }
+              ? { label: firstPaperLabel(result), tone: "info" }
               : layout === "full_marks"
                 ? { label: fullMarksChip, tone: "ok" }
                 : undefined
@@ -99,7 +106,7 @@ export function PaperResultBody({
           }
         >
           <div className={right ? "shell-lg:col-span-2" : undefined}>
-            <ResultTitleRow title={subjectTitle(result)} meta={paperMeta(result)} onShare={shareHandler} />
+            <ResultTitleRow headingRef={headingRef} title={subjectTitle(result)} meta={paperMeta(result)} onShare={shareHandler} />
           </div>
           {left}
           {right}

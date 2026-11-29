@@ -13,6 +13,7 @@ import {
   markRevealed,
   restPoint,
   scrambleIntervalMs,
+  canRememberReveal,
   shouldReveal,
   shouldScramble,
   shouldShake,
@@ -186,10 +187,20 @@ describe("flight", () => {
 })
 
 describe("when the reveal plays", () => {
-  it("plays straight off marking or on the first open", () => {
-    expect(shouldReveal({ justMarked: true, seen: true })).toBe(true)
-    expect(shouldReveal({ justMarked: false, seen: false })).toBe(true)
-    expect(shouldReveal({ justMarked: false, seen: true })).toBe(false)
+  it("plays for a mark this device has not revealed, however the page was reached", () => {
+    expect(shouldReveal({ justMarked: false, seen: false, canRemember: true })).toBe(true)
+    expect(shouldReveal({ justMarked: true, seen: false, canRemember: true })).toBe(true)
+    expect(shouldReveal({ justMarked: false, seen: true, canRemember: true })).toBe(false)
+    // A reload of a live page keeps its state: seen wins, so it does not replay.
+    expect(shouldReveal({ justMarked: true, seen: true, canRemember: true })).toBe(false)
+  })
+
+  it("falls back to justMarked only when the device cannot remember", () => {
+    expect(shouldReveal({ justMarked: true, seen: true, canRemember: false })).toBe(true)
+    expect(shouldReveal({ justMarked: false, seen: true, canRemember: false })).toBe(false)
+    expect(canRememberReveal(null)).toBe(false)
+    expect(canRememberReveal({ getItem: () => { throw new Error("blocked") }, setItem() {} })).toBe(false)
+    expect(canRememberReveal(memoryStore())).toBe(true)
   })
 
   it("remembers revealed attempts, capped and fault tolerant", () => {

@@ -11,6 +11,7 @@ import {
   gradeAriaLabel,
   gradeColour,
   gradeTier,
+  firstPaperLabel,
   headerOnlyResult,
   heroLine,
   lostTotal,
@@ -342,5 +343,24 @@ describe("headerOnlyResult", () => {
     expect(out).toMatchObject({ subjectCode: "0580", awardedMarks: 3, maxMarks: 5, percentage: 60, grade: "C", questions: [], viewer: "student" })
     expect(resultLayout(out)).toBe("no_detail")
     expect(paperMeta(out)).toBe("May/June 2024")
+  })
+})
+
+describe("a parent reads the page in the third person", () => {
+  const parent = (over: Partial<PaperResult> = {}) => r({ viewer: "parent", ...over })
+  const second = /\b(you|your|yours|yourself)\b/i
+
+  it("has no you or your in the grade line, the first-paper chip or the title fallback", () => {
+    const lines = [
+      ...["A*", "A", "B", "C", "U", "D", "", null].map((grade) => heroLine(parent({ grade }))),
+      firstPaperLabel(parent()),
+      subjectTitle(parent({ subjectName: null, subjectCode: null })),
+    ]
+    for (const line of lines) expect(line).not.toMatch(second)
+  })
+
+  it("keeps the student's own wording for the student", () => {
+    expect(heroLine(r({ grade: "A*" }))).toContain("Your examiner")
+    expect(firstPaperLabel(r())).toBe("Your first paper")
   })
 })

@@ -13,6 +13,9 @@ import type { Result } from "@/lib/studentTypes"
 export const SHOWN_ROWS = 6
 export const BOUNDARY_ESTIMATED_LINE = "Grade estimated from past boundaries."
 export const firstPaperChip = "Your first paper"
+/** A parent reads the same page in the third person: no "you" or "your" on it. */
+export const parentFirstPaperChip = "First paper"
+export const firstPaperLabel = (r: PaperResult): string => (r.viewer === "student" ? firstPaperChip : parentFirstPaperChip)
 export const fullMarksChip = "Full marks"
 
 export type GradeTier = "a" | "b" | "c" | "d"
@@ -90,7 +93,7 @@ export function heroLine(r: PaperResult): string {
   const gap = n !== null && n > 0 && r.nextGrade ? n : null
   switch (r.grade) {
     case "A*":
-      return "An A*. Your examiner would be proud. Probably."
+      return r.viewer === "student" ? "An A*. Your examiner would be proud. Probably." : "An A*."
     case "A":
       return gap !== null ? `An A. ${gap} ${marks(gap)} from an ${r.nextGrade}.` : "An A"
     case "B":
@@ -98,7 +101,9 @@ export function heroLine(r: PaperResult): string {
     case "C":
       return "A C, and a clear route up."
     case "U":
-      return "Not this time. Every lost mark shows you what to practise."
+      return r.viewer === "student"
+        ? "Not this time. Every lost mark shows you what to practise."
+        : "Not this time. Every lost mark shows what to practise."
     case null:
     case "":
       return "Here is where the marks are."
@@ -114,7 +119,7 @@ export function deltaLabel(delta: number | null): string | null {
 }
 
 export function subjectTitle(r: PaperResult): string {
-  return r.subjectName ?? r.subjectCode ?? "Your paper"
+  return r.subjectName ?? r.subjectCode ?? (r.viewer === "student" ? "Your paper" : "This paper")
 }
 
 export function paperMeta(r: PaperResult): string {

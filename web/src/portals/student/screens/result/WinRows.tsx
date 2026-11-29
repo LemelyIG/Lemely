@@ -54,7 +54,7 @@ export function WinRowsView({
   return (
     <section aria-labelledby="s1-win">
       <h2 id="s1-win" tabIndex={-1} className="s1-sec text-on-surface">
-        Marks you can win
+        {result.viewer === "student" ? "Marks you can win" : "Where the marks were lost"}
       </h2>
       <p className="mt-0.5 text-body-md text-on-surface-variant">
         <span className="font-mono">{lostTotal(result)}</span> marks to win back. Biggest answers first.

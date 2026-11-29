@@ -13,9 +13,19 @@ describe("S1 result wiring (lane L7)", () => {
   const body = read(`${DIR}/PaperResultBody.tsx`)
 
   it("gates the reveal on proof the mark is unseen", () => {
-    expect(root).toContain("shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId) })")
+    expect(root).toContain("shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId), canRemember: canRememberReveal() })")
     expect(root).toContain("markRevealed(attemptId)")
     expect(body).toMatch(/\{revealing && isStudent \? <RevealOverlay/)
+  })
+
+  it("puts focus on the page heading once the overlay has closed", () => {
+    expect(body).toContain("if (docked) headingRef.current?.focus()")
+    expect(read(`${DIR}/ResultTitleRow.tsx`)).toContain("tabIndex={-1}")
+  })
+
+  it("keys the page by attempt, and the root by paper, so one paper's state never meets another's", () => {
+    expect(root).toContain("<PaperResultScreen key={paperId} />")
+    expect(root).toContain("key={query.data.attemptId}")
   })
 
   it("never shows confetti", () => {

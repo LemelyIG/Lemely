@@ -7,7 +7,7 @@ import { prefersReducedMotion } from "@/lib/celebration"
 import { lockScroll } from "@/lib/scrollLock"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { HoldButton } from "./HoldButton"
-import { RevealFlight } from "./RevealFlight"
+import { FALLBACK_STACK_BOTTOM, RevealFlight } from "./RevealFlight"
 import { binnyMoodFor, gradeColour, gradeTier, heroLine, paperMeta, subjectTitle } from "./resultModel"
 import {
   COUNT_MS, TIMINGS, countValue, heartbeatSeconds, holdHint, scrambleIntervalMs, shouldShake, suspenseOpacity,
@@ -23,10 +23,11 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
   const [digits, setDigits] = useState(["?", "?"])
   const [score, setScore] = useState(0)
   const [flash, setFlash] = useState(false)
-  const [stackBottom, setStackBottom] = useState(440)
+  const [stackBottom, setStackBottom] = useState(FALLBACK_STACK_BOTTOM)
   const goRef = useRef<HTMLButtonElement>(null)
   const holdBtn = useRef<HTMLButtonElement>(null)
   const lastScramble = useRef(0)
+  const dockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tier = gradeTier(result.grade)
 
   // Lock page scroll under the overlay; focus the hold button for keyboard users.
@@ -39,6 +40,13 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [])
+
+  useEffect(() => () => clearTimeout(dockTimer.current), [])
+
+  function reveal() {
+    setFlash(!reduced)
+    setPhase("celebrate")
+  }
 
   // Digit scramble follows tension.
   useEffect(() => {
@@ -91,6 +99,12 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
       aria-modal="true"
       aria-label={`Your ${subjectTitle(result)} result`}
       onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          if (phase === "hold") reveal()
+          else if (phase === "ready") setPhase("out")
+          return
+        }
         if (event.key !== "Tab") return
         event.preventDefault()
         if (phase === "hold") holdBtn.current?.focus()
@@ -121,11 +135,10 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
               active={phase === "hold"}
               heartbeat={heartbeatSeconds(p)}
               onProgress={setP}
-              onComplete={() => {
-                setFlash(!reduced)
-                setPhase("celebrate")
-              }}
+              describedBy="s1-hold-keys"
+              onComplete={reveal}
             />
+            <span id="s1-hold-keys" className="sr-only">Press Enter, Space or Escape to reveal at once.</span>
             <p className="s1-hint" aria-live="polite">{holdHint(p)}</p>
           </div>
         </div>
@@ -135,8 +148,12 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
         <div className="s1-pulse" />
         <div className="s1-pulse" />
       </div>
-      <div className="s1-res">
-        <p className="s1-res-score" dir="ltr" aria-live="polite">
+      <div className="s1-res" aria-hidden={phase === "hold" ? true : undefined}>
+        {/* Announced once, when the count has finished: the ticking number below is not read out. */}
+        <p className="sr-only" role="status">
+          {phase === "ready" ? `${result.awardedMarks} out of ${result.maxMarks}${result.grade ? `, grade ${result.grade}` : ""}` : ""}
+        </p>
+        <p className="s1-res-score" dir="ltr" aria-hidden>
           {score}
           <small>/{result.maxMarks}</small>
         </p>
@@ -151,7 +168,7 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
       <RevealFlight
         tier={tier}
         mood={binnyMoodFor(result.grade)}
-        stackBottom={stackBottom}
+        stackRef={goRef}
         active={phase !== "hold"}
         leaving={phase === "out"}
         reduced={reduced}
@@ -160,7 +177,8 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
           requestAnimationFrame(() => goRef.current?.focus())
         }}
         onGone={() => {
-          setTimeout(onDocked, reduced ? 0 : TIMINGS.overlayOut)
+          clearTimeout(dockTimer.current)
+          dockTimer.current = setTimeout(onDocked, reduced ? 0 : TIMINGS.overlayOut)
         }}
       />
     </div>
