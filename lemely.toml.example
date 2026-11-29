@@ -473,6 +473,13 @@ allowed_email_domains = []
 # turnstile_secret_key = "..."
 # turnstile_site_key = "0x4AAAA..."
 
+[tasks]
+# Background work as Cloud Tasks requests on the lemely-worker service. "inline"
+# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.
+# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it
+# in this file.
+# backend = "inline"
+
 [edge]
 # Shared secret the Cloudflare Worker sends as X-Lemely-Edge-Secret. Where a route
 # uses the edge guard (the waitlist routes), a request without it is refused and
