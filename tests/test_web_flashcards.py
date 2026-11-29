@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.core.flashcards import GeneratedFlashcard, GeneratedFlashcardDeck
 from lemely.db.base import Base
-from lemely.db.flashcard_repo import FlashcardService
+from lemely.db.flashcard_repo import MAX_OPEN_GENERATIONS, FlashcardService
 from lemely.db.models import User
 from lemely.db.models.academic import Subject
 from lemely.db.models.attempts import Attempt, WeaknessRecord
@@ -436,6 +436,35 @@ def test_a_short_generation_reports_the_true_count_never_the_requested_one(
         "generatedCount": 1,
         "error": None,
     }
+
+
+def test_a_student_cannot_queue_more_than_the_open_deck_cap(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    other = _seed_user(pg_sessionmaker)
+    service = FlashcardService(
+        pg_sessionmaker, _mock_generator([], topic="x"), now=lambda: _FIXED_NOW
+    )
+    _use_service(client, service)
+    body = {"subjectCode": "0625", "origin": "topic", "topic": "4.3 Circuits", "count": 5}
+
+    _auth_as(client, student)
+    for _ in range(MAX_OPEN_GENERATIONS):
+        assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
+    refused = client.post("/api/student/flashcards/decks/generate", json=body)
+    assert refused.status_code == 429
+    assert refused.json()["detail"] == {"reason": "too_many_open_decks"}
+
+    # The cap is per student: another student is unaffected.
+    _auth_as(client, other)
+    assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
+
+    # A finished deck frees a slot.
+    assert service.run_generation() is True
+    _auth_as(client, student)
+    assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
 
 
 def test_generating_a_manual_deck_is_refused(
@@ -1038,3 +1067,14 @@ def test_the_generation_worker_endpoint_is_secret_gated(
     assert ok.status_code == 200
     assert ok.json() == {"claimed": 1}
     assert service.generation_status(student, deck.id).status.value == "ready"
+
+
+def test_an_empty_worker_secret_never_authenticates(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    service = FlashcardService(pg_sessionmaker, _mock_generator([], topic="x"))
+    _use_service(client, service)
+    _worker_secret(client, "")
+    path = "/api/internal/flashcards/generate"
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"x-cron-secret": ""}).status_code == 403

@@ -64,6 +64,12 @@ def render_example_toml() -> str:
     s = Settings()
     lines: list[str] = [_HEADER.rstrip(), ""]
 
+    lines.append("# Shared secret for POST /api/internal/flashcards/generate, the scheduled")
+    lines.append("# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint")
+    lines.append("# answers 404 and AI decks time out. NEVER put it in this file: deployed it is")
+    lines.append("# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.")
+    lines.append('# flashcard_worker_secret = "..."')
+    lines.append("")
     lines.append("[gradio]")
     lines.append(f'host = "{s.gradio.host}"')
     lines.append(f"port = {s.gradio.port}")
