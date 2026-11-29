@@ -8,7 +8,6 @@ import { ClassExams } from "@/portals/teacher/papers/ClassExams"
 import { MarkPapersConsole } from "@/portals/teacher/papers/MarkPapersConsole"
 import { PapersHome } from "@/portals/teacher/papers/PapersHome"
 import { ClassPapers } from "@/portals/teacher/screens/ClassPapers"
-import { Grading } from "@/portals/teacher/screens/Grading"
 import {
   navItems,
   resolveTrail,
@@ -690,7 +689,6 @@ describe("teacher route table: class papers", () => {
   it("keeps the marking console at /teacher/grading, as MarkPapersConsole", async () => {
     const { chain, screen } = await mounted("/teacher/grading")
     expect(screen).toBe(MarkPapersConsole)
-    expect(screen).not.toBe(Grading)
     expect(chain).toEqual(["teacher", "grading"])
   })
 

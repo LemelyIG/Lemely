@@ -74,7 +74,7 @@ export function Heatmap({
         <caption className="sr-only">Marks per student per question. Colour shows marks kept; the cell title gives the exact mark. Use arrow keys to move between answers.</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 top-0 z-nav min-w-[180px] bg-surface-container-lowest px-4 pt-3 pb-2 text-start text-on-surface-variant">
+            <th scope="col" className="sticky start-0 top-0 z-nav min-w-[180px] bg-surface-container-lowest px-4 pt-3 pb-2 text-start text-on-surface-variant">
               Student
             </th>
             {exam.questions.map((q, col) => (
@@ -105,7 +105,7 @@ export function Heatmap({
                 </button>
               </th>
             ))}
-            <th scope="col" className="sticky right-0 top-0 z-nav bg-surface-container-lowest px-2.5 text-on-surface-variant">
+            <th scope="col" className="sticky end-0 top-0 z-nav bg-surface-container-lowest px-2.5 text-on-surface-variant">
               <span className="sr-only">Total out of {exam.students[0]?.maximumMarks ?? ""}</span><span aria-hidden>/{exam.students[0]?.maximumMarks ?? ""}</span>
             </th>
           </tr>
@@ -118,7 +118,7 @@ export function Heatmap({
               <tr key={s.attemptId}>
                 <th
                   scope="row"
-                  className={cn("sticky left-0 z-base min-w-[180px] bg-surface-container-lowest px-4 text-start font-sans text-sm font-semibold whitespace-nowrap", s.unshared && MUTED, gap)}
+                  className={cn("sticky start-0 z-base min-w-[180px] bg-surface-container-lowest px-4 text-start font-sans text-sm font-semibold whitespace-nowrap", s.unshared && MUTED, gap)}
                 >
                   <span className="flex max-w-[168px] items-center gap-2">
                     <span className="truncate">{s.displayName}</span>
@@ -155,7 +155,7 @@ export function Heatmap({
                     </td>
                   )
                 })}
-                <td className={cn("sticky right-0 bg-surface-container-lowest px-2.5", gap)}>
+                <td className={cn("sticky end-0 bg-surface-container-lowest px-2.5", gap)}>
                   <span className="flex h-[38px] items-center gap-2.5 whitespace-nowrap">
                     <span className={cn("min-w-[22px] text-end text-dense font-bold", s.unshared && MUTED)}>{s.awardedMarks}</span>
                     <GradeChip grade={s.grade} />

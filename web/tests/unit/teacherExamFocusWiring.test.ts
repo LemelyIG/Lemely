@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const h = vi.hoisted(() => ({ refs: [] as { current: any }[], cursor: 0, effects: [] as (() => void)[], params: new URLSearchParams(), answerData: {} as any }))
+const h = vi.hoisted(() => ({ refs: [] as { current: any }[], cursor: 0, effects: [] as (() => void)[], params: new URLSearchParams(), answerData: {} as any, phone: false }))
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useRef: (initial: unknown) => h.refs[h.cursor++] ?? (h.refs[h.cursor - 1] = { current: initial }),
@@ -15,7 +15,7 @@ vi.mock("react-router-dom", async (original) => ({
   useSearchParams: () => [h.params, vi.fn()],
 }))
 // These tests call components as plain functions outside React, so the phone hook (useSyncExternalStore) is stubbed.
-vi.mock("@/portals/teacher/papers/useIsPhone", () => ({ useIsPhone: () => false }))
+vi.mock("@/portals/teacher/papers/useIsPhone", () => ({ useIsPhone: () => h.phone }))
 vi.mock("@/lib/hooks/useClassExams", () => ({
   useClassExam: () => ({ status: "success", data: exam, isFetching: false }),
   useExamQuestionAnswers: () => ({ status: "success", data: h.answerData, isFetching: false }),
@@ -42,7 +42,7 @@ const newRender = () => { h.cursor = 0; h.effects = [] }
 const queryChild = (node: any, data: any) => element(node, (x) => typeof x.props?.children === "function").props.children(data)
 
 beforeEach(() => {
-  h.refs = []; newRender(); h.params = new URLSearchParams(); h.answerData = { questionId: "1", answers: [answer], maximumMarks: 2, averagePercent: 50 }
+  h.refs = []; newRender(); h.params = new URLSearchParams(); h.phone = false; h.answerData = { questionId: "1", answers: [answer], maximumMarks: 2, averagePercent: 50 }
   doc.activeElement = body
   vi.stubGlobal("document", doc)
 })
@@ -95,6 +95,19 @@ describe("focus handoff wiring", () => {
     render(null)
     h.effects[0]()
     expect(row.focus).toHaveBeenCalledOnce()
+  })
+  it("on a phone, hands the phone flag to the panel and still moves focus into it when it opens", () => {
+    h.phone = true
+    newRender()
+    const outer = QuestionAnswers({ exam, questionId: "1", attemptId: "a", onSelectAnswer: vi.fn(), onClose: vi.fn() })
+    const inner = queryChild(outer, h.answerData)
+    const rendered = (inner.type as any)(inner.props)
+    const panel = element(rendered, (x) => typeof x.type === "function" && x.type.name === "PaperAnswerPanel")
+    expect(panel.props.phone).toBe(true)
+    const heading = { focus: vi.fn() }
+    h.refs[1].current = heading
+    h.effects[0]()
+    expect(heading.focus).toHaveBeenCalledOnce()
   })
   describe("answer panel focus guard", () => {
     const render = (attemptId: string | null) => {

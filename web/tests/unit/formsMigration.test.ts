@@ -56,13 +56,6 @@ function findRawFields(): RawField[] {
  */
 const ALLOWLIST: { file: string; type: string; count: number; reason: string }[] = [
   {
-    file: "src/portals/teacher/screens/Grading.tsx",
-    type: "file",
-    count: 2,
-    reason:
-      "Scan and mark-scheme upload inputs — native file input keeps the OS picker; each already carries its own visible <label>.",
-  },
-  {
     file: "src/portals/teacher/papers/MarkPapersConsole.tsx",
     type: "file",
     count: 2,

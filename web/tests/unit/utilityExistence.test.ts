@@ -143,7 +143,6 @@ const SCANNED_FILES_CURATED = [
   "src/portals/teacher/screens/QuizBuilder.tsx",
   "src/portals/teacher/screens/QuizResults.tsx",
   "src/components/ui/confirm-modal.tsx",
-  "src/portals/teacher/screens/Grading.tsx",
   "src/portals/teacher/screens/review/ReviewQueue.tsx",
   "src/portals/teacher/screens/review/AnswerPanel.tsx",
   "src/portals/teacher/screens/review/QueueColumn.tsx",
@@ -194,7 +193,16 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
   relativeTo(process.cwd(), f),
 )
 
-const SCANNED_FILES = [...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES])]
+/*
+ * L8 review finding I2: the teacher Papers screens (and the mark-papers console that lives beside them) are
+ * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
+ * let `sticky left-0` ship in the heatmap.
+ */
+const PAPERS_FILES = sourceFiles(join(process.cwd(), "src/portals/teacher/papers")).map((f) =>
+  relativeTo(process.cwd(), f),
+)
+
+const SCANNED_FILES = [...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...PAPERS_FILES])]
 
 const CSS_PATH = "src/index.css"
 
