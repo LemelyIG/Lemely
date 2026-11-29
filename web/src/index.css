@@ -1462,7 +1462,10 @@ body {
 }
 
 .lm-screen {
-  animation: lm-in var(--dur-base) var(--ease-out-soft) both;
+  /* `backwards`, not `both`: a fill that keeps the transform keyframe in effect after the
+     entrance makes `.lm-screen` the containing block of every `position: fixed` descendant
+     (the scanner camera collapsed to 0 height). The end state is the computed style anyway. */
+  animation: lm-in var(--dur-base) var(--ease-out-soft) backwards;
 }
 /* Packet B2b: while a View Transition is in flight, `::view-transition-new
    (root)` below is already carrying the incoming screen's entrance — the

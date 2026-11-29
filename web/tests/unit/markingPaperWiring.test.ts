@@ -7,10 +7,11 @@ const board = read("portals/student/screens/MarkingPaper.tsx")
 const correct = read("portals/student/screens/CorrectPaper.tsx")
 
 describe("MarkingPaper run controls", () => {
-  it("restarts the follower only once the run is admitted (see admittedRun.test.ts)", () => {
+  it("starts a run through driveRun, which owns the retry race (see runDriver.test.ts)", () => {
     const start = board.slice(board.indexOf("async function startRun"))
     expect(start.slice(0, start.indexOf("try {"))).not.toContain("live.retry()")
-    expect(start).toContain("whenAdmitted(runCorrection(paperId), live.retry)")
+    expect(start).toContain("driveRun({")
+    expect(start).toContain("restartFollower: live.retry")
   })
 
   it("sends Add page, Upload mark scheme, Change paper and Scan a new paper to a fresh flow", () => {
@@ -32,6 +33,12 @@ describe("CorrectPaper reload guard and offline save", () => {
   it("guards the in-flight send and survives a failed queue write", () => {
     expect(correct).toMatch(/flow\.step === "sending"/)
     expect(correct.slice(correct.indexOf("await enqueueUpload") - 40, correct.indexOf("await enqueueUpload") + 400)).toContain("catch")
+  })
+  it("does not detect for an unverified email, which the server refuses", () => {
+    expect(correct).toContain("if (emailVerified) detectPaper.mutate(paperId")
+  })
+  it("holds Yes, mark it while the mark scheme upload is in flight (see confirmControl.test.ts)", () => {
+    expect(correct).toContain("schemePending={attachScheme.isPending}")
   })
   it("attaches a scheme picked on Check to the existing upload instead of re-sending the scan (I5)", () => {
     expect(correct).toContain("attachScheme.mutate({ paperId: flow.paperId, file: f }")

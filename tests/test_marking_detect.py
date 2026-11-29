@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from structlog.testing import capture_logs
 
 from lemely.core.object_keys import sibling_scheme_key
@@ -21,6 +22,7 @@ from lemely.db.models.enums import UploadStatus
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.io import gemini
 from lemely.io.gemini import GeminiClient
+from lemely.io.storage import StorageObjectNotFoundError
 from lemely.runtime.config import Settings, load_settings
 from lemely.web import create_app
 from lemely.web.deps import (
@@ -990,3 +992,138 @@ def test_a_mark_scheme_is_refused_for_a_foreign_or_marked_paper(
     assert (
         _client(sm, other, settings, storage, found=False).put(url, files=files).status_code == 404
     )
+
+
+# --- the mark-scheme attach endpoint: gates, content check, size bound, replacement ---
+
+_SCHEME_PDF = b"%PDF-1.4 scheme"
+
+
+def _scheme_put(
+    api: TestClient, pid: uuid.UUID, data: bytes, content_type: str = "application/pdf"
+):
+    return api.put(
+        f"/api/student/uploads/{pid}/mark-scheme",
+        files={"mark_scheme": ("ms.pdf", data, content_type)},
+    )
+
+
+def _scheme_key(sm: sessionmaker[Session], pid: uuid.UUID) -> str:
+    with sm() as session:
+        return sibling_scheme_key(session.get(Upload, pid).storage_path)  # type: ignore[union-attr]
+
+
+def test_a_mark_scheme_needs_a_verified_email(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    api = _client(sm, student, settings, storage, found=False, verified=False)
+    resp = _scheme_put(api, pid, _SCHEME_PDF)
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == {"code": "email_unverified"}
+    with pytest.raises(StorageObjectNotFoundError):
+        storage.download(settings.storage.bucket, _scheme_key(sm, pid))
+
+
+@pytest.mark.parametrize(
+    ("data", "declared"),
+    [
+        (b"<html><script>alert(1)</script></html>", "application/pdf"),
+        (b"\x89PNG\r\n\x1a\n" + b"0" * 32, "application/pdf"),
+        (b"MZ\x90\x00 not a pdf", "application/pdf"),
+        (b"", "application/pdf"),
+    ],
+)
+def test_a_mark_scheme_must_be_a_pdf_by_its_bytes_not_its_declared_type(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    data: bytes,
+    declared: str,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    resp = _scheme_put(_client(sm, student, settings, storage, found=False), pid, data, declared)
+    assert resp.status_code == 415
+    with pytest.raises(StorageObjectNotFoundError):
+        storage.download(settings.storage.bucket, _scheme_key(sm, pid))
+
+
+def test_a_mark_scheme_over_the_cap_is_refused_and_never_read_whole(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    monkeypatch.setattr(marking, "MAX_UPLOAD_BYTES", 32)
+    reads: list[int | None] = []
+    real_read = StarletteUploadFile.read
+
+    async def spy(self: object, size: int = -1) -> bytes:
+        reads.append(size)
+        return await real_read(self, size)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(StarletteUploadFile, "read", spy)
+    api = _client(sm, student, settings, storage, found=False)
+    assert _scheme_put(api, pid, b"%PDF-" + b"0" * 64).status_code == 413
+    assert reads, "the body was never read through the bounded reader"
+    assert all(size is not None and 0 < size <= 33 for size in reads)
+    with pytest.raises(StorageObjectNotFoundError):
+        storage.download(settings.storage.bucket, _scheme_key(sm, pid))
+    assert _scheme_put(api, pid, b"%PDF-" + b"0" * 27).status_code == 200  # exactly the cap
+
+
+def test_a_mark_scheme_is_refused_while_the_paper_is_being_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.processing)
+    resp = _scheme_put(_client(sm, student, settings, storage, found=False), pid, _SCHEME_PDF)
+    assert resp.status_code == 409
+    with pytest.raises(StorageObjectNotFoundError):
+        storage.download(settings.storage.bucket, _scheme_key(sm, pid))
+
+
+def test_a_mark_scheme_sent_again_replaces_the_first(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Storage is create-only, so a repeat send must clear the key first or it is a 500."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    api = _client(sm, student, settings, storage, found=False)
+    assert _scheme_put(api, pid, b"%PDF-1.4 first").status_code == 200
+    assert _scheme_put(api, pid, b"%PDF-1.4 second").status_code == 200
+    assert storage.download(settings.storage.bucket, _scheme_key(sm, pid)) == b"%PDF-1.4 second"
+
+
+def test_a_run_that_starts_while_the_scheme_is_stored_wins_the_409(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """The status is read before the write; a claim that lands in between must be reported."""
+    sm, settings = pg_sessionmaker, _settings(tmp_path, key=False)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+
+    class _ClaimDuringWrite(FakeStorageBackend):
+        def upload(
+            self, bucket: str, object_path: str, data: bytes, content_type: str | None
+        ) -> None:
+            super().upload(bucket, object_path, data, content_type)
+            with sm.begin() as session:
+                session.execute(
+                    sa.update(Upload).where(Upload.id == pid).values(status=UploadStatus.processing)
+                )
+
+    storage = _ClaimDuringWrite()
+    resp = _scheme_put(_client(sm, student, settings, storage, found=False), pid, _SCHEME_PDF)
+    assert resp.status_code == 409

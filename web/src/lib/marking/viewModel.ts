@@ -263,3 +263,16 @@ export function shouldFollowActiveRun(
 export function pagesLabel(count: number): string {
   return `${count} ${count === 1 ? "page" : "pages"}`
 }
+
+/** The Check screen's primary button: its words, and whether it can be pressed yet. */
+export function confirmControl(input: {
+  canConfirm: boolean
+  detecting: boolean
+  starting: boolean
+  emailVerified: boolean
+  /** A mark scheme is still on its way: a run started now would be paid for without it. */
+  schemePending: boolean
+}): { label: string; disabled: boolean } {
+  const label = input.schemePending ? "Adding your mark scheme…" : input.canConfirm ? "Yes, mark it" : "Choose paper"
+  return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified }
+}

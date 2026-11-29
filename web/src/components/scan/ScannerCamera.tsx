@@ -10,6 +10,7 @@ import { useWakeLock } from "@/lib/wakeLock"
 import { randomUuid } from "@/lib/uuid"
 import { CameraStateScreen } from "./CameraStateScreen"
 import { PageStack } from "./PageStack"
+import { OverlayPortal } from "./OverlayPortal"
 import { Icon } from "./scanIcons"
 import { iconDark, SAFE_BOTTOM_BAR, SAFE_TOP_BAR, STACK_IN_KEYFRAMES } from "./styles"
 
@@ -227,14 +228,16 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   if (phase === "tap" || phase === "starting" || typeof phase === "object") {
     const kind = typeof phase === "object" ? phase.error : phase
     return (
-      <div className="fixed inset-0 z-scrim">
-        <CameraStateScreen
-          kind={kind}
-          onPrimary={() => { setPhase("starting"); bumpRetry() }}
-          onUpload={onOpenUploadSheet}
-          onClose={onClose}
-        />
-      </div>
+      <OverlayPortal>
+        <div className="fixed inset-0 z-scrim">
+          <CameraStateScreen
+            kind={kind}
+            onPrimary={() => { setPhase("starting"); bumpRetry() }}
+            onUpload={onOpenUploadSheet}
+            onClose={onClose}
+          />
+        </div>
+      </OverlayPortal>
     )
   }
 
@@ -243,6 +246,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const retaking = hint?.tone === "error"
 
   return (
+    <OverlayPortal>
     <div className="photo-stage fixed inset-0 z-scrim overflow-hidden bg-inverse-surface text-inverse-on-surface">
       <style>{STACK_IN_KEYFRAMES}</style>
       <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
@@ -310,6 +314,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         </>
       ) : null}
     </div>
+    </OverlayPortal>
   )
 }
 

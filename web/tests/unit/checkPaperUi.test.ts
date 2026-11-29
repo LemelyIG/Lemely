@@ -17,7 +17,7 @@ const PAPER: DetectResult = {
 function check(over: Partial<Parameters<typeof CheckPaper>[0]> = {}): string {
   return renderToStaticMarkup(
     createElement(CheckPaper, {
-      detect: PAPER, detecting: false, detectFailed: false, pageCount: 16, thumbs: [], emailVerified: true, starting: false,
+      detect: PAPER, detecting: false, detectFailed: false, pageCount: 16, thumbs: [], emailVerified: true, starting: false, schemePending: false,
       onConfirm: noop, onChange: noop, onUploadScheme: noop, onBack: noop, onDownload: noop, ...over,
     }),
   )
@@ -29,6 +29,29 @@ describe("shortSession", () => {
     expect(shortSession("Oct/Nov")).toBe("Oct/Nov")
     expect(shortSession("Feb/Mar")).toBe("Feb/Mar")
     expect(shortSession("Specimen")).toBe("Specimen")
+  })
+})
+
+describe("CheckPaper while a mark scheme uploads", () => {
+  const primary = (html: string): string => html.match(/<button[^>]*btn[^>]*>[^<]*Yes, mark it<\/button>|<button[^>]*>[^<]*Adding your mark scheme…<\/button>/)?.[0] ?? ""
+
+  it("holds the primary button, with themed pending copy, so a paid run cannot start without the scheme", () => {
+    const html = check({ schemePending: true })
+    expect(html).toContain("Adding your mark scheme…")
+    expect(html).not.toContain("Yes, mark it")
+    expect(primary(html)).toContain("disabled")
+  })
+
+  it("is live again once the upload has settled", () => {
+    const html = check({ schemePending: false })
+    expect(html).toContain("Yes, mark it")
+    expect(primary(html)).not.toContain("disabled")
+  })
+
+  it("holds Upload mark scheme too, so it cannot be sent twice", () => {
+    const html = check({ detect: { schemeSource: "none", paper: PAPER.paper }, schemePending: true })
+    expect(html).toContain("Adding your mark scheme…")
+    expect(html).not.toContain(">Upload mark scheme<")
   })
 })
 

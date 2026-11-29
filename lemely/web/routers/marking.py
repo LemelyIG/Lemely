@@ -31,6 +31,7 @@ from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
 from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.rasterise import looks_like_pdf
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.storage import (
@@ -84,6 +85,9 @@ from lemely.web.upload_utils import (
 )
 
 log = structlog.get_logger(__name__)
+
+#: The one sentence a refused mark scheme gets: the file is not a PDF.
+SCHEME_NOT_PDF_MESSAGE = "A mark scheme must be a PDF."
 
 router = APIRouter(prefix="/api")
 
@@ -429,6 +433,9 @@ async def attach_mark_scheme(
     paper_id: str,
     mark_scheme: Annotated[UploadFile, File()],
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Storing a file the next marking run pays to read: the same soft gate as `/student/correct`,
+    # declared after the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
     settings: Annotated[Settings, Depends(get_settings)],
     upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
@@ -442,21 +449,39 @@ async def attach_mark_scheme(
     paper the student had already changed, so the scheme is attached to the existing upload
     instead. Same refusals as the paper check: 409 while marking and once marked. No model
     call is made here.
+
+    The file is checked before it is kept: the body is read through a bound one byte past
+    the cap (413, never buffered whole) and must begin ``%PDF-`` whatever type the client
+    declared (415); it is stored as ``application/pdf``, a type the server chose. Storage is
+    create-only and the key is fixed, so a second send clears the first before it writes.
+    The status is read again once the file is stored: a run that claimed the paper in
+    between is a 409, so the student is told rather than left with a scheme that may not
+    have been read.
     """
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
         raise _not_found(paper_id)
     _refuse_while_marking(detail)
-    data = await mark_scheme.read()
-    check_upload_cap(data, content_type=mark_scheme.content_type)
+    data = await mark_scheme.read(MAX_UPLOAD_BYTES + 1)
+    check_upload_cap(data, max_bytes=MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type)
+    if not looks_like_pdf(data):
+        log.warning(
+            "upload_refused",
+            refusal="scheme_not_pdf",
+            byte_size=len(data),
+            content_type=mark_scheme.content_type,
+        )
+        raise HTTPException(status_code=415, detail=SCHEME_NOT_PDF_MESSAGE)
+    key = sibling_scheme_key(detail.storage_path)
+    await anyio.to_thread.run_sync(storage.delete, settings.storage.bucket, key)
     await anyio.to_thread.run_sync(
-        storage.upload,
-        settings.storage.bucket,
-        sibling_scheme_key(detail.storage_path),
-        data,
-        mark_scheme.content_type,
+        storage.upload, settings.storage.bucket, key, data, "application/pdf"
     )
-    metadata = detail.metadata
+    current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    if current is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(current)
+    metadata = current.metadata
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue) if metadata else None,
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),

@@ -6,6 +6,7 @@ import { CORNER_LABELS, nextRotation, toPageCrop, type Corners } from "@/lib/sca
 import { containedRect, cornersToStage, imageBox, initialFractions, moveFraction, nudgeFraction, type Fractions } from "@/lib/scan/cropStage"
 import type { Quad } from "@/lib/scanner"
 import { InlineAlert } from "./InlineAlert"
+import { OverlayPortal } from "./OverlayPortal"
 import { Icon } from "./scanIcons"
 import { iconDark, SAFE_BOTTOM_BAR, SAFE_TOP_BAR } from "./styles"
 
@@ -20,6 +21,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   onDelete: () => void
   onBack: () => void
 }) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [size, setSize] = useState({ w: 390, h: 520 })
@@ -28,6 +30,9 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   const [drag, setDrag] = useState(-1)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+
+  // Escape is handled on the overlay, so focus has to start inside it.
+  useEffect(() => { rootRef.current?.focus() }, [])
 
   useEffect(() => {
     const el = stageRef.current
@@ -65,7 +70,8 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   }
 
   return (
-    <div className="photo-stage fixed inset-0 z-scrim bg-inverse-surface text-inverse-on-surface" onKeyDown={(e) => { if (e.key === "Escape") onBack() }}>
+    <OverlayPortal>
+    <div ref={rootRef} tabIndex={-1} className="photo-stage fixed inset-0 z-scrim bg-inverse-surface text-inverse-on-surface outline-none" onKeyDown={(e) => { if (e.key === "Escape") onBack() }}>
       <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Back" onClick={onBack}><Icon.Back className="rtl:-scale-x-100" /></button>
         <h1 className="flex-1 text-lg font-bold">Page {pageNo}</h1>
@@ -128,6 +134,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
         </div>
       </div>
     </div>
+    </OverlayPortal>
   )
 }
 

@@ -142,7 +142,8 @@ export function CorrectPaper() {
       setLocal(null)
       send({ type: "sent", paperId })
       setDetect(null)
-      detectPaper.mutate(paperId, { onSuccess: setDetect })
+      // Detection needs a verified email (403 otherwise), so an unverified student is not sent to a failure.
+      if (emailVerified) detectPaper.mutate(paperId, { onSuccess: setDetect })
     } catch (err) {
       if (ownerId && shouldQueueUpload(err)) {
         const savedAt = Date.now()
@@ -307,6 +308,7 @@ export function CorrectPaper() {
           thumbs={capture.pages.map((p) => p.url)}
           emailVerified={emailVerified}
           starting={false}
+          schemePending={attachScheme.isPending}
           onConfirm={() => navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: capture.pages.length || null } })}
           onChange={() => setChangeOpen(true)}
           onUploadScheme={() => schemeInput.current?.click()}

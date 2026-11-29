@@ -1,9 +1,18 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { pagesLabel } from "@/lib/marking/viewModel"
+import { confirmControl, pagesLabel } from "@/lib/marking/viewModel"
 import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { btnPrimary, btnTonal } from "./styles"
+
+/*
+ * Height of the page on a phone: the viewport less the fixed tab bar, and less the shell's own top
+ * bar and `<main>` padding (44px + 4px on the web, up to 64px on Android; 72px covers both). The
+ * shell's clearance for the tab bar (`max-sidebar:pb-bottom-nav`, a variant on a plain-CSS class)
+ * never applies (`<main>` keeps its 36px), so a full-viewport page ran its buttons under the bar.
+ */
+const PAGE_HEIGHT =
+  "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-72px)] tablet:min-h-0"
 
 const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
 
@@ -13,7 +22,7 @@ export function shortSession(month: string): string {
 }
 
 /** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
-export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs, emailVerified, starting, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs, emailVerified, starting, schemePending, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
   detect: DetectResult | null
   detecting: boolean
   detectFailed: boolean
@@ -21,6 +30,8 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
   thumbs: string[]
   emailVerified: boolean
   starting: boolean
+  /** A mark scheme is uploading; marking waits for it. */
+  schemePending: boolean
   onConfirm: () => void
   onChange: () => void
   onUploadScheme: () => void
@@ -30,9 +41,10 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
   const paper = detect?.paper ?? null
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
+  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending })
   const sub = pageCount ? pagesLabel(pageCount) : undefined
   return (
-    <div className="flex min-h-dvh flex-col bg-surface tablet:mx-auto tablet:min-h-0 tablet:w-140 tablet:py-9">
+    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
       <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
       <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
         {detecting ? (
@@ -54,7 +66,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
           <>
             <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
             <div className="relative mt-auto grid gap-2 bg-surface">
-              <button type="button" className={btnPrimary} onClick={onUploadScheme}>Upload mark scheme</button>
+              <button type="button" className={btnPrimary} onClick={onUploadScheme} disabled={schemePending} aria-busy={schemePending || undefined}>{schemePending ? "Adding your mark scheme…" : "Upload mark scheme"}</button>
               <button type="button" className={btnTonal} onClick={onChange}>No, change paper</button>
             </div>
           </>
@@ -77,8 +89,8 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
             <div className="relative mt-auto grid gap-2 bg-surface">
-              <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={detecting || starting || !emailVerified}>
-                {canConfirm ? "Yes, mark it" : "Choose paper"}
+              <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
+                {confirm.label}
               </button>
               {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
             </div>

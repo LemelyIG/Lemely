@@ -7,7 +7,7 @@ import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { runCorrection } from "@/lib/hooks/useStudentApi"
-import { whenAdmitted } from "@/lib/marking/admittedRun"
+import { driveRun } from "@/lib/marking/runDriver"
 import { useMarkingProgress } from "@/lib/hooks/useMarkingApi"
 import { fetchMarkingPdf } from "@/lib/markingApi"
 import { pagesLabel, selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
@@ -61,23 +61,20 @@ export function MarkingPaper() {
     setRunError(null)
     setStages(STAGES)
     try {
-      // The follower restarts only once the server admitted the run: before that, the
-      // newest snapshot is the previous run's "failed", which would end the follow.
-      for await (const frame of whenAdmitted(runCorrection(paperId), live.retry)) {
-        if (frame.type === "warning" || frame.type === "error") {
-          const message = frame.message ?? "The marking pipeline stopped and didn't report a reason."
-          setStages((s) => failActiveStage(s, message))
-          setRunError(message)
-          live.retry()
-          return
-        }
-        const id = stageOf(frame)
-        const complete = frame.type === "marking_progress" && frame.phase === "complete"
-        setStages((s) => (id ? advanceStage(s, STAGE_ORDER, id, frame.message, complete, frameProgress(frame)) : annotateActiveStage(s, frame.message ?? frame.type)))
-        if (complete) {
-          navigate(`/student/result/${paperId}`, { state: assembleResult(frame), replace: true })
-          return
-        }
+      const outcome = await driveRun({
+        frames: runCorrection(paperId),
+        restartFollower: live.retry,
+        onFrame: (frame) => {
+          const id = stageOf(frame)
+          const complete = frame.type === "marking_progress" && frame.phase === "complete"
+          setStages((s) => (id ? advanceStage(s, STAGE_ORDER, id, frame.message, complete, frameProgress(frame)) : annotateActiveStage(s, frame.message ?? frame.type)))
+        },
+      })
+      if (outcome.kind === "failed") {
+        setStages((s) => failActiveStage(s, outcome.message))
+        setRunError(outcome.message)
+      } else if (outcome.kind === "complete") {
+        navigate(`/student/result/${paperId}`, { state: assembleResult(outcome.frame), replace: true })
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return // K31

@@ -1,7 +1,7 @@
 /*
  * Task 8 (B5b) · scanner: the lazy entry point.
  *
- * `CameraCapture.tsx` imports this module with `await import("@/lib/scanner")`
+ * `ScannerCamera.tsx` imports this module with `await import("@/lib/scanner")`
  * once the camera stream starts, not at module load — the hand-rolled Sobel +
  * quad + homography pipeline here is ~3-4KB gzipped in its own chunk, and
  * every reader who lands on `CorrectPaper` but never opens the camera (the
@@ -12,7 +12,7 @@
  * the pure pipeline (`luma.ts`, `edges.ts`, `quad.ts`, `homography.ts`,
  * `stability.ts`) — the pure functions are what the unit tests exercise
  * directly (no DOM/canvas needed, per D3.20); these two exist only to save
- * `CameraCapture.tsx` from re-deriving the same five-step pipeline at every
+ * `ScannerCamera.tsx` from re-deriving the same five-step pipeline at every
  * call site.
  */
 
