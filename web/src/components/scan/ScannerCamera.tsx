@@ -243,7 +243,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const retaking = hint?.tone === "error"
 
   return (
-    <div className="photo-stage fixed inset-0 z-scrim overflow-hidden bg-inverse-surface text-on-primary">
+    <div className="photo-stage fixed inset-0 z-scrim overflow-hidden bg-inverse-surface text-inverse-on-surface">
       <style>{STACK_IN_KEYFRAMES}</style>
       <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
       <svg className="pointer-events-none absolute inset-0 z-base h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -282,12 +282,14 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         ) : null}
       </div>
 
+      {/* Mounted before it has text, so a screen reader announces each change. */}
+      <p className="sr-only" role="status" aria-live="polite">{landscape ? "Turn your phone upright" : hint?.text ?? ""}</p>
       {landscape ? (
-        <div role="status" className="absolute inset-0 z-sticky m-auto flex h-fit w-fit items-center gap-2 whitespace-nowrap rounded-pill bg-inverse-surface/[.78] px-5 py-3 text-lg font-semibold">
+        <div aria-hidden className="absolute inset-0 z-sticky m-auto flex h-fit w-fit items-center gap-2 whitespace-nowrap rounded-pill bg-inverse-surface/[.78] px-5 py-3 text-lg font-semibold">
           <Icon.Phone />Turn your phone upright
         </div>
       ) : hint ? (
-        <div role="status" className={`absolute inset-x-0 top-[calc(74px+env(safe-area-inset-top))] z-sticky mx-auto flex w-fit items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-md font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
+        <div aria-hidden className={`absolute inset-x-0 top-[calc(74px+env(safe-area-inset-top))] z-sticky mx-auto flex w-fit items-center gap-2 whitespace-nowrap rounded-pill px-4 py-[9px] text-md font-semibold ${hint.tone === "error" ? "bg-error" : "bg-inverse-surface/[.78]"}`}>
           {hint.tone === "busy" ? <span className="size-3.5 rounded-full border-2 border-white/35 border-t-white motion-safe:animate-spin motion-safe:[animation-duration:.8s]" /> : null}
           {hint.text}
         </div>
@@ -295,7 +297,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
       {!landscape ? (
         <>
-          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-sticky text-center font-mono text-dense font-semibold text-on-primary/80" aria-live="polite">
+          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-sticky text-center font-mono text-dense font-semibold text-inverse-on-surface/80" aria-live="polite">
             {countLabel(capture.pages.length)}
           </div>
           <div className={`absolute inset-x-0 bottom-0 z-sticky grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pt-4 ${SAFE_BOTTOM_BAR}`}>

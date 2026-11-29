@@ -9,7 +9,7 @@ export const Icon = {
   Close: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.8} strokeLinecap="round" {...base} {...p}><path d="M5 5l10 10M15 5 5 15" /></svg>),
   File: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.7} strokeLinejoin="round" {...base} {...p}><path d="M5 2.5h6.5l3.5 3.5v11.5H5z" /><path d="M11.5 2.5V6H15" /></svg>),
   Torch: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.7} strokeLinejoin="round" {...base} {...p}><path d="M11 2 5 11h4l-1 7 6-9h-4l1-7Z" /></svg>),
-  Arrow: (p: P) => (<svg width={18} height={18} viewBox="0 0 18 18" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M4 9h10M10 5l4 4-4 4" /></svg>),
+  Arrow: (p: P) => (<svg width={18} height={18} viewBox="0 0 18 18" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100" {...base} {...p}><path d="M4 9h10M10 5l4 4-4 4" /></svg>),
   Back: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M12.5 4 6.5 10l6 6" /></svg>),
   Download: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 15h12" /></svg>),
   Pencil: (p: P) => (<svg width={14} height={14} viewBox="0 0 16 16" strokeWidth={1.7} strokeLinejoin="round" {...base} {...p}><path d="M3 13l1-3.5 7-7 2.5 2.5-7 7z" /></svg>),

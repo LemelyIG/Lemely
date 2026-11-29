@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { ReactNode } from "react"
 import { Binny } from "@/components/redesign"
-import { binnyFor, footerFor, stoppedCopy, titleFor, type MarkingView } from "@/lib/marking/viewModel"
+import { binnyFor, footerFor, pagesLabel, stoppedCopy, titleFor, type MarkingView } from "@/lib/marking/viewModel"
 import { savedAgo } from "@/lib/scan/queueCopy"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -28,6 +28,8 @@ export interface MarkingStatesProps {
   onUploadScheme?: () => void
   onChangePaper?: () => void
   onRetryStatus?: () => void
+  /** Leave a stopped or lost run for a fresh scan. */
+  onScanNew?: () => void
 }
 
 /** Text left, Binny right in its own column, so it never sits over the words. */
@@ -93,7 +95,7 @@ export function MarkingStates(props: MarkingStatesProps) {
             <div className="min-w-0">
               <b className="block truncate text-md font-bold">{view.title}</b>
               <span className="font-mono text-xs font-semibold text-on-surface-variant">
-                {view.pages ? `${view.pages} pages · ` : ""}{savedAgo(view.savedAt, Date.now())}
+                {view.pages ? `${pagesLabel(view.pages)} · ` : ""}{savedAgo(view.savedAt, Date.now())}
               </span>
             </div>
             <span className="rounded-chip bg-primary-container px-2.5 py-0.5 text-dense-sm font-semibold text-primary">Waiting</span>
@@ -143,13 +145,14 @@ export function MarkingStates(props: MarkingStatesProps) {
       const copy = stoppedCopy(view.sent)
       body = (
         <>
-          <Status title="Marking stopped" body="Something went wrong on our side before marking finished. Nothing you did." error />
+          <Status title="Marking stopped" body="Something went wrong on our side before marking finished." error />
           {view.message ? <p className="text-sm text-on-surface-variant">{view.message}</p> : null}
           {view.tiles.length > 0 ? <TileBoard tiles={view.tiles} /> : null}
           <div className="mt-auto grid gap-2">
             <button type="button" className={btnPrimary} onClick={props.onRetry} disabled={props.retryPending}>{copy.action}</button>
             <p className="text-center text-sm text-on-surface-variant">{copy.note}</p>
             {props.onCheckPages ? <button type="button" className={btnTonal} onClick={props.onCheckPages}>Check pages</button> : null}
+            {props.onScanNew ? <button type="button" className={btnTonal} onClick={props.onScanNew}>Scan a new paper</button> : null}
           </div>
         </>
       )

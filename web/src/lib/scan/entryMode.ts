@@ -1,5 +1,5 @@
 /* Where the flow opens, and what a camera failure is called (mock "Camera blocked": same
- * layout, other titles). Replaces lib/scanSource.ts and CameraCapture's describeCameraError. */
+ * layout, other titles). Names the camera failure copy for the scan screens. */
 
 type MatchMedia = (query: string) => MediaQueryList
 

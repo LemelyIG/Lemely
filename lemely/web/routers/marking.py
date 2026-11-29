@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from lemely.core.object_keys import sibling_scheme_key
@@ -79,6 +79,7 @@ from lemely.web.sse import SSE_HEADERS
 from lemely.web.upload_utils import (
     MAX_UPLOAD_BYTES,
     SANDBOX_FAILED_DETAIL,
+    check_upload_cap,
     sandbox_failure_to_http,
 )
 
@@ -419,6 +420,45 @@ def choose_paper(
     upload_repo.set_metadata(detail.id, metadata)
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue),
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+@router.put("/student/uploads/{paper_id}/mark-scheme", response_model=DetectResultDTO)
+async def attach_mark_scheme(
+    paper_id: str,
+    mark_scheme: Annotated[UploadFile, File()],
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> DetectResultDTO:
+    """Store the student's own mark scheme beside a scan already uploaded.
+
+    The paper check offers "Upload mark scheme" after the scan is sent. Re-sending the whole
+    scan to carry the scheme made a second upload (and a second detection) and dropped a
+    paper the student had already changed, so the scheme is attached to the existing upload
+    instead. Same refusals as the paper check: 409 while marking and once marked. No model
+    call is made here.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
+    if detail is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(detail)
+    data = await mark_scheme.read()
+    check_upload_cap(data, content_type=mark_scheme.content_type)
+    await anyio.to_thread.run_sync(
+        storage.upload,
+        settings.storage.bucket,
+        sibling_scheme_key(detail.storage_path),
+        data,
+        mark_scheme.content_type,
+    )
+    metadata = detail.metadata
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue) if metadata else None,
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
     )
 

@@ -7,13 +7,14 @@ const board = read("portals/student/screens/MarkingPaper.tsx")
 const correct = read("portals/student/screens/CorrectPaper.tsx")
 
 describe("MarkingPaper run controls", () => {
-  it("clears a stale failed progress before it starts again", () => {
+  it("restarts the follower only once the run is admitted (see admittedRun.test.ts)", () => {
     const start = board.slice(board.indexOf("async function startRun"))
-    expect(start.slice(0, start.indexOf("try {"))).toContain("live.retry()")
+    expect(start.slice(0, start.indexOf("try {"))).not.toContain("live.retry()")
+    expect(start).toContain("whenAdmitted(runCorrection(paperId), live.retry)")
   })
 
-  it("sends Add page, Upload mark scheme and Change paper to a fresh flow", () => {
-    expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(3)
+  it("sends Add page, Upload mark scheme, Change paper and Scan a new paper to a fresh flow", () => {
+    expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(4)
   })
 })
 
@@ -32,9 +33,10 @@ describe("CorrectPaper reload guard and offline save", () => {
     expect(correct).toMatch(/flow\.step === "sending"/)
     expect(correct.slice(correct.indexOf("await enqueueUpload") - 40, correct.indexOf("await enqueueUpload") + 400)).toContain("catch")
   })
-  it("passes the picked scheme straight to sendPaper and never queues a re-send", () => {
-    expect(correct).toContain("sendPaper({ scheme: f })")
-    expect(correct).toMatch(/!resend && ownerId && shouldQueueUpload/)
+  it("attaches a scheme picked on Check to the existing upload instead of re-sending the scan (I5)", () => {
+    expect(correct).toContain("attachScheme.mutate({ paperId: flow.paperId, file: f }")
+    expect(correct).not.toContain("sendPaper({")
+    expect(correct).not.toContain("resend")
   })
 })
 

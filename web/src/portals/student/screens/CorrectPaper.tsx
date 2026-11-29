@@ -19,11 +19,11 @@ import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { useActiveUpload } from "@/lib/hooks/useStudentApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
-import { useChoosePaper, useDetectPaper } from "@/lib/hooks/useMarkingApi"
+import { useAttachMarkScheme, useChoosePaper, useDetectPaper } from "@/lib/hooks/useMarkingApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { getSession } from "@/lib/auth/storage"
 import { fetchMarkingPdf, uploadStudentScan } from "@/lib/markingApi"
-import { selectMarkingView, type LocalSend } from "@/lib/marking/viewModel"
+import { pagesLabel, selectMarkingView, shouldFollowActiveRun, type LocalSend } from "@/lib/marking/viewModel"
 import type { DetectResult, PaperChoice } from "@/lib/markingTypes"
 import { enqueueUpload } from "@/lib/offline/uploadQueue"
 import { shouldQueueUpload } from "@/lib/offline/queueDecision"
@@ -65,16 +65,17 @@ export function CorrectPaper() {
   const schemeInput = useRef<HTMLInputElement>(null)
   const detectPaper = useDetectPaper()
   const choosePaper = useChoosePaper()
+  const attachScheme = useAttachMarkScheme()
   const active = useActiveUpload()
   const queue = useUploadQueue()
   const profile = useProfile()
   const emailVerified = profile.data?.emailVerified !== false
   const dragging = useFileDragOver(flow.entry === "upload")
 
-  // K34: a run already going → follow it on the board, never re-POST.
+  // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
   useEffect(() => {
     const run = active.data
-    if (!fresh && run && (run.status === "processing" || run.status === "failed")) {
+    if (shouldFollowActiveRun(run, fresh) && run) {
       navigate(`/student/correct/${run.paperId}`, { replace: true, state: { cameBack: true } })
     }
   }, [active.data, navigate, fresh])
@@ -115,11 +116,8 @@ export function CorrectPaper() {
     return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
   }
 
-  async function sendPaper(opts?: { scheme: File | null }): Promise<void> {
-    // A scheme picked on Check is passed in: state set in the same tick is not read yet.
-    const markScheme = opts ? opts.scheme : scheme
-    // From Check this replaces the paper already sent, so it must never be queued as a second one.
-    const resend = Boolean(flow.paperId)
+  async function sendPaper(): Promise<void> {
+    const markScheme = scheme
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
     setLocal({ phase: "sending", loaded: 0, total: undefined, pages })
@@ -146,7 +144,7 @@ export function CorrectPaper() {
       setDetect(null)
       detectPaper.mutate(paperId, { onSuccess: setDetect })
     } catch (err) {
-      if (!resend && ownerId && shouldQueueUpload(err)) {
+      if (ownerId && shouldQueueUpload(err)) {
         const savedAt = Date.now()
         try {
           await enqueueUpload({ ownerId, id: randomUuid(), idempotencyKey, scan, scanName: scan.name, markScheme, createdAt: savedAt, pages: pages ?? undefined, title: scan.name })
@@ -290,7 +288,7 @@ export function CorrectPaper() {
         <MarkingStates
           view={selectMarkingView({ local: flow.step === "send_failed" ? { phase: "send_failed", message: flow.error ?? "" } : local, progress: undefined, progressError: false, cameBack: false })}
           role="student"
-          sub={flow.file ? flow.file.name : `${capture.pages.length} pages`}
+          sub={flow.file ? flow.file.name : pagesLabel(capture.pages.length)}
           liveText={flow.step === "sending" ? "Sending your paper" : ""}
           onBack={flow.step === "sending" ? undefined : flow.step === "saved_offline" ? () => navigate("/student") : () => send({ type: "back" })}
           onRetry={() => void sendPaper()}
@@ -336,9 +334,14 @@ export function CorrectPaper() {
           e.target.value = ""
           if (!f) return
           setScheme(f)
-          // A scheme picked after upload re-sends the paper with it (the server stores
-          // schemes beside the scan at upload time only).
-          if (flow.step === "check") void sendPaper({ scheme: f })
+          // A scheme picked on Check goes to the upload already there: no second upload,
+          // no second detection, and a paper the student changed stays changed.
+          if (flow.step === "check" && flow.paperId) {
+            attachScheme.mutate({ paperId: flow.paperId, file: f }, {
+              onSuccess: (r) => setDetect(r),
+              onError: () => toast({ title: "Couldn’t add the mark scheme", description: "Check your connection and try again.", variant: "error" }),
+            })
+          }
         }}
       />
     </div>

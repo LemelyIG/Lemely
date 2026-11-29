@@ -256,6 +256,7 @@ export async function followProgress(deps: FollowDeps, signal: AbortSignal): Pro
   }
 
   let failures = 0
+  let idleReconnects = 0 // consecutive `reconnect` ends that carried no new progress
   let pollDelay = pollBase
   try {
     for (;;) {
@@ -270,12 +271,19 @@ export async function followProgress(deps: FollowDeps, signal: AbortSignal): Pro
 
       if (failures < maxFailures) {
         const { end, progressed } = await attempt()
-        if (progressed) failures = 0
+        if (progressed) {
+          failures = 0
+          idleReconnects = 0
+        }
         if (end === "terminal") return "terminal"
         if (end === "aborted") return "aborted"
         if (end === "failed") {
           failures += 1
           if (failures < maxFailures) await nap(retryBase * 2 ** (failures - 1))
+        } else if (end === "reconnect" && !progressed) {
+          // A server that keeps saying "reconnect" without news would be hit in a tight loop.
+          idleReconnects += 1
+          await nap(Math.min(retryBase * 2 ** (idleReconnects - 1), pollMax))
         }
         continue
       }

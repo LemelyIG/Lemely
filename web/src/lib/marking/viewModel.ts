@@ -248,3 +248,18 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
       return row({ text: "Next in line", tone: "muted" }, null)
   }
 }
+
+/** Whether opening the scan screen should hand over to a run already on the server.
+ * A lost run (`stale`) has nothing behind it: sending the student to its board would
+ * trap them on a dead run, so the scan screen stays. */
+export function shouldFollowActiveRun(
+  run: { status: string; stale: boolean } | null | undefined,
+  fresh: boolean,
+): boolean {
+  return !fresh && Boolean(run) && !run?.stale && (run?.status === "processing" || run?.status === "failed")
+}
+
+/** "1 page", "12 pages". */
+export function pagesLabel(count: number): string {
+  return `${count} ${count === 1 ? "page" : "pages"}`
+}

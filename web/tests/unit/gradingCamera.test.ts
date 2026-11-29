@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest"
  * pointer phone). Desktop never gets a camera. This used to pin "Use camera" on Grading; it now
  * pins that the camera is gone from Grading and gated on the phone entry mode in MarkPapers.
  *
- * Source-level checks, the same reason `cameraAutoStart.test.ts` gives: no jsdom here.
+ * Source-level checks, no jsdom here.
  */
 
 const SRC = join(import.meta.dirname, "..", "..", "src")

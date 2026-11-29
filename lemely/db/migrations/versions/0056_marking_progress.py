@@ -1,7 +1,7 @@
 """Marking progress, detected paper and saved crops.
 
 Revision ID: 0056_marking_progress
-Revises: 0054_waitlist_email_confirmation
+Revises: 0060_merge_heads
 
 The progress row belongs to either an upload or a teacher paper. Attempts and
 claimed deliveries identify Cloud Tasks work; the JSON columns retain progress

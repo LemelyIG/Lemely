@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { pagesLabel } from "@/lib/marking/viewModel"
 import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -29,7 +30,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
   const paper = detect?.paper ?? null
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
-  const sub = pageCount ? `${pageCount} pages` : undefined
+  const sub = pageCount ? pagesLabel(pageCount) : undefined
   return (
     <div className="flex min-h-dvh flex-col bg-surface tablet:mx-auto tablet:min-h-0 tablet:w-140 tablet:py-9">
       <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />

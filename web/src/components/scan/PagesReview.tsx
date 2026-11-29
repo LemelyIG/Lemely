@@ -58,7 +58,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
                 className={`relative h-[118px] w-full overflow-hidden rounded-row bg-surface-container-lowest ${page.issue ? "ring-2 ring-inset ring-error" : "ring-1 ring-inset ring-outline"}`}
               >
                 <img src={page.url} alt="" className="h-full w-full object-cover object-top" />
-                <span className="photo-stage absolute bottom-1.5 end-1.5 grid size-[26px] place-items-center rounded-lg bg-inverse-surface/75 text-on-primary"><Icon.Pencil /></span>
+                <span className="photo-stage absolute bottom-1.5 end-1.5 grid size-[26px] place-items-center rounded-lg bg-inverse-surface/75 text-inverse-on-surface"><Icon.Pencil /></span>
               </button>
               <b className={`font-mono text-xs font-semibold ${page.issue ? "text-error" : "text-on-surface-variant"}`}>{pageLabel(i, page)}</b>
             </li>

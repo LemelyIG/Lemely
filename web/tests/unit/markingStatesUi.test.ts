@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { MarkingStates, type MarkingStatesProps } from "@/components/scan/MarkingStates"
 import { GhostTiles, TileBoard } from "@/components/scan/MarkingBoard"
-import type { BoardTile, MarkingView } from "@/lib/marking/viewModel"
+import { shouldFollowActiveRun, type BoardTile, type MarkingView } from "@/lib/marking/viewModel"
 
 const noop = (): void => undefined
 const tiles: BoardTile[] = [
@@ -81,7 +81,7 @@ describe("MarkingStates", () => {
   it("stopped is blameless, retries, and says what retry does", () => {
     const html = screen({ kind: "stopped", sent: true, tiles: [], message: null }, { onCheckPages: noop })
     expect(html).toContain("Marking stopped")
-    expect(html).toContain("Nothing you did.")
+    expect(html).not.toContain("Nothing you did")
     expect(html).toContain("Start marking again")
     expect(html).toContain("re-marks the same file")
     expect(html).toContain("Check pages")
@@ -113,5 +113,21 @@ describe("MarkingStates", () => {
   })
   it("uses tokens, not raw type or radius", () => {
     expect(screen({ kind: "marking", done: 1, total: 6, eta: null, tiles, alert: null })).not.toMatch(/text-\[\d+(\.\d+)?px\]|rounded-\[\d+px\]/)
+  })
+})
+
+describe("a stopped or lost run is not a trap (I3)", () => {
+  it("offers a fresh scan on the stopped board, only when the screen can act on it", () => {
+    const view: MarkingView = { kind: "stopped", sent: true, tiles: [], message: null }
+    expect(screen(view, { onScanNew: noop })).toContain("Scan a new paper")
+    expect(screen(view)).not.toContain("Scan a new paper")
+  })
+
+  it("does not hand the scan screen over to a lost run", () => {
+    expect(shouldFollowActiveRun({ status: "processing", stale: false }, false)).toBe(true)
+    expect(shouldFollowActiveRun({ status: "failed", stale: false }, false)).toBe(true)
+    expect(shouldFollowActiveRun({ status: "processing", stale: true }, false)).toBe(false)
+    expect(shouldFollowActiveRun({ status: "processing", stale: false }, true)).toBe(false)
+    expect(shouldFollowActiveRun(null, false)).toBe(false)
   })
 })

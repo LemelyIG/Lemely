@@ -13,6 +13,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from structlog.testing import capture_logs
 
+from lemely.core.object_keys import sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Upload
@@ -943,3 +944,49 @@ def test_set_metadata_if_unset_skips_a_soft_deleted_upload(
             execution_options={"include_deleted": True},
         ).scalar_one()
     assert stored is None
+
+
+def test_a_mark_scheme_attaches_to_the_existing_upload(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No second upload, no model call, and the student's changed paper stands."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=False)
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
+    chosen = StudentUploadRepository(sm).get_metadata(pid)
+    resp = api.put(
+        f"/api/student/uploads/{pid}/mark-scheme",
+        files={"mark_scheme": ("ms.pdf", b"%PDF-1.4 scheme", "application/pdf")},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["schemeSource"] == "own"
+    assert StudentUploadRepository(sm).get_metadata(pid) == chosen
+    with sm() as session:
+        assert session.scalar(sa.select(sa.func.count()).select_from(Upload)) == 1
+        path = session.get(Upload, pid).storage_path  # type: ignore[union-attr]
+    stored = storage.download(settings.storage.bucket, sibling_scheme_key(path))
+    assert stored == b"%PDF-1.4 scheme"
+    assert calls == []
+
+
+def test_a_mark_scheme_is_refused_for_a_foreign_or_marked_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=False)
+    owner, other = seed_user(sm), seed_user(sm)
+    marked = seed_upload(sm, owner, status=UploadStatus.complete)
+    files = {"mark_scheme": ("ms.pdf", b"%PDF-1.4 scheme", "application/pdf")}
+    url = f"/api/student/uploads/{marked}/mark-scheme"
+    assert (
+        _client(sm, owner, settings, storage, found=False).put(url, files=files).status_code == 409
+    )
+    assert (
+        _client(sm, other, settings, storage, found=False).put(url, files=files).status_code == 404
+    )

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import {
+  attachMarkScheme,
   choosePaper,
   detectPaper,
   getMarkingProgress,
@@ -66,6 +67,12 @@ export function useMarkingProgress(paperId: string | undefined): LiveMarkingProg
 
 export function useDetectPaper() {
   return useMutation<DetectResult, Error, string>({ mutationFn: (paperId) => detectPaper(paperId) })
+}
+
+export function useAttachMarkScheme() {
+  return useMutation<DetectResult, Error, { paperId: string; file: File }>({
+    mutationFn: ({ paperId, file }) => attachMarkScheme(paperId, file),
+  })
 }
 
 export function useChoosePaper() {

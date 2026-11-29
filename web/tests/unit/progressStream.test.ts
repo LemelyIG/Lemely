@@ -75,6 +75,27 @@ describe("followProgress", () => {
     expect(opened).toBe(4)
   })
 
+  it("backs off when the server keeps saying reconnect without news", async () => {
+    let opened = 0
+    const naps: number[] = []
+    const out = await followProgress(
+      {
+        stream: () => {
+          opened += 1
+          return opened < 5 ? frames([{ type: "reconnect" }]) : frames([progressFrame(p("complete", 3))])
+        },
+        poll: vi.fn(),
+        sleep: (ms) => { naps.push(ms); return Promise.resolve() },
+        streamRetryMs: 100,
+        onProgress: vi.fn(),
+        onError: vi.fn(),
+      },
+      new AbortController().signal,
+    )
+    expect(out).toBe("terminal")
+    expect(naps).toEqual([100, 200, 400, 800])
+  })
+
   it("falls back to polling after two stream failures", async () => {
     const poll = vi.fn().mockResolvedValueOnce(p("processing", 2)).mockResolvedValueOnce(p("complete", 3))
     const out = await followProgress(

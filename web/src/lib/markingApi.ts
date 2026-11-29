@@ -33,6 +33,13 @@ export function choosePaper(paperId: string, choice: PaperChoice): Promise<Detec
   })
 }
 
+/** Attach the student's own mark scheme to a scan already sent: no second upload. */
+export function attachMarkScheme(paperId: string, file: File): Promise<DetectResult> {
+  const form = new FormData()
+  form.append("mark_scheme", file)
+  return request<DetectResult>(`/student/uploads/${enc(paperId)}/mark-scheme`, { method: "PUT", body: form })
+}
+
 /** An object URL for the server's PDF of the scan. The caller revokes it. */
 export function fetchMarkingPdf(paperId: string): Promise<string> {
   return fetchBlobUrl(`/marking/${enc(paperId)}/pdf`)

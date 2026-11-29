@@ -7,9 +7,10 @@ import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { runCorrection } from "@/lib/hooks/useStudentApi"
+import { whenAdmitted } from "@/lib/marking/admittedRun"
 import { useMarkingProgress } from "@/lib/hooks/useMarkingApi"
 import { fetchMarkingPdf } from "@/lib/markingApi"
-import { selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
+import { pagesLabel, selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
 import { advanceStage, annotateActiveStage, failActiveStage, frameProgress } from "@/lib/pipelineStages"
 import type { QuestionResult, Result, StudentCorrectFrame } from "@/lib/studentTypes"
 
@@ -58,10 +59,11 @@ export function MarkingPaper() {
   async function startRun(): Promise<void> {
     setRunning(true)
     setRunError(null)
-    live.retry() // drop a stale "failed" so the board follows the new run
     setStages(STAGES)
     try {
-      for await (const frame of runCorrection(paperId)) {
+      // The follower restarts only once the server admitted the run: before that, the
+      // newest snapshot is the previous run's "failed", which would end the follow.
+      for await (const frame of whenAdmitted(runCorrection(paperId), live.retry)) {
         if (frame.type === "warning" || frame.type === "error") {
           const message = frame.message ?? "The marking pipeline stopped and didn't report a reason."
           setStages((s) => failActiveStage(s, message))
@@ -111,7 +113,7 @@ export function MarkingPaper() {
     <MarkingStates
       view={shownView}
       role="student"
-      sub={subtitleFor(live.progress, state.pages ? `${state.pages} pages` : "Your paper")}
+      sub={subtitleFor(live.progress, state.pages ? pagesLabel(state.pages) : "Your paper")}
       liveText={liveText}
       onBack={() => navigate("/student")}
       onDownload={async () => {
@@ -127,6 +129,7 @@ export function MarkingPaper() {
       onUploadScheme={() => navigate("/student/correct", { state: { fresh: true } })}
       onChangePaper={() => navigate("/student/correct", { state: { fresh: true } })}
       onRetryStatus={live.retry}
+      onScanNew={() => navigate("/student/correct", { state: { fresh: true } })}
     />
   )
 }
