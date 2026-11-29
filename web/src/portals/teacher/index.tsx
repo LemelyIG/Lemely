@@ -56,6 +56,7 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
 const Grading = lazy(() => import("./screens/Grading").then((m) => ({ default: m.Grading })))
+const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
 const RecentlyDeleted = lazy(() =>
   import("./screens/RecentlyDeleted").then((m) => ({ default: m.RecentlyDeleted })),
 )
@@ -345,7 +346,7 @@ function useTeacherSidebar(): ShellSidebarContent {
       },
     ],
     footerAction: (
-      <Link to="/teacher/grading" className={SHELL_BUTTON_PRIMARY}>
+      <Link to="/teacher/upload" className={SHELL_BUTTON_PRIMARY}>
         <ShellIcon name="up" />
         Upload papers
       </Link>
@@ -380,7 +381,7 @@ function TeacherTopBarActions(create: CreateControl) {
           )}
         />
       </span>
-      <Link to="/teacher/grading" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
+      <Link to="/teacher/upload" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
         <ShellIcon name="up" />
         Upload papers
       </Link>
@@ -513,6 +514,11 @@ export const teacherRoute: RouteObject = {
       path: "grading",
       element: <Grading />,
       handle: { title: "Grading console", skeleton: "page-header" },
+    },
+    {
+      path: "upload",
+      element: <MarkPapers />,
+      handle: { title: "Mark papers", skeleton: "list" },
     },
     {
       path: "deleted",

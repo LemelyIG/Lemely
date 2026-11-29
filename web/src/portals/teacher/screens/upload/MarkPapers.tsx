@@ -1,0 +1,171 @@
+import { useEffect, useReducer, useRef, useState } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
+import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
+import { DropZone } from "@/components/scan/DropZone"
+import { FixCrop } from "@/components/scan/FixCrop"
+import { PagesReview } from "@/components/scan/PagesReview"
+import { ReceivedFiles, type ReceivedFile } from "@/components/scan/ReceivedFiles"
+import { RecentUploads, type RecentRow } from "@/components/scan/RecentUploads"
+import { ScannerCamera } from "@/components/scan/ScannerCamera"
+import { PageHeading } from "@/components/ui/page-heading"
+import { useToast } from "@/components/ui/toast"
+import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
+import { useRegradePaper } from "@/lib/hooks/useTeacherApi"
+import { markingKeys, useRecentUploads } from "@/lib/hooks/useMarkingApi"
+import { uploadTeacherScan } from "@/lib/markingApi"
+import { recentRowFromUpload } from "@/lib/marking/viewModel"
+import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { entryMode } from "@/lib/scan/entryMode"
+import { readSharedScan } from "@/lib/sharedScan"
+import { SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
+import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
+import { randomUuid } from "@/lib/uuid"
+import { useQueryClient } from "@tanstack/react-query"
+
+const ACCEPTED = new Set(SCAN_ACCEPT.split(","))
+const MAX_BYTES = 25 * 1024 * 1024
+
+function skipReason(file: File): string | null {
+  if (!ACCEPTED.has(file.type)) return "not a PDF or image"
+  if (file.size > MAX_BYTES) return "over 25 MB"
+  return null
+}
+
+export function MarkPapers() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const { toast } = useToast()
+  const mode = entryMode(window.matchMedia?.bind(window))
+  const [received, setReceived] = useState<ReceivedFile[]>([])
+  const [failedRows, setFailedRows] = useState<{ row: RecentRow; file: File }[]>([])
+  const [scheme, setScheme] = useState<File | null>(null)
+  const [phoneStep, setPhoneStep] = useState<"start" | "camera" | "pages" | "crop">("start")
+  const [cropId, setCropId] = useState<string | null>(null)
+  const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  const schemeInput = useRef<HTMLInputElement>(null)
+  const recent = useRecentUploads()
+  const regrade = useRegradePaper()
+  const dragging = useFileDragOver(mode === "upload")
+
+  async function sendOne(file: File, key: string, crops = [] as ReturnType<typeof pageCrops>) {
+    setReceived((r) => r.map((f) => (f.key === key ? { ...f, state: "sending" } : f)))
+    try {
+      await uploadTeacherScan(file, { markScheme: scheme, crops })
+      setReceived((r) => r.map((f) => (f.key === key ? { ...f, state: "sent" } : f)))
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+    } catch (err) {
+      setReceived((r) => r.map((f) => (f.key === key ? { ...f, state: "failed" } : f)))
+      setFailedRows((rows) => [
+        ...rows,
+        {
+          file,
+          row: {
+            key: `failed-${key}`, title: file.name, sub: "1 paper · just now", paperId: null,
+            status: { text: (err as { status?: number }).status === 0 ? "Couldn’t send · no connection" : teacherMutationFailureMessage(err), tone: "bad" },
+            action: { kind: "retry", label: "Retry", tone: "tonal" },
+          },
+        },
+      ])
+    }
+  }
+
+  async function onFiles(files: File[]) {
+    const entries = files.map((file) => ({ file, key: randomUuid(), skipped: skipReason(file) }))
+    setReceived(entries.map(({ file, key, skipped }) => ({ key, name: file.name, size: file.size, skipped, state: "sending" })))
+    for (const e of entries) if (!e.skipped) await sendOne(e.file, e.key)
+  }
+
+  // K40: files handed over from the teacher home, all of them now (multi-file).
+  const handedOver = useRef(false)
+  useEffect(() => {
+    if (handedOver.current) return
+    handedOver.current = true
+    const files = (location.state as { files?: File[] } | null)?.files
+    if (files?.length) {
+      navigate(".", { replace: true, state: null })
+      void onFiles(files)
+    }
+    readSharedScan().then((file) => { if (file) void onFiles([file]) }).catch(() => undefined) // K41
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    setHasUnsubmittedScan(capture.pages.length > 0)
+    return () => setHasUnsubmittedScan(false)
+  }, [capture.pages.length])
+
+  function onAction(row: RecentRow) {
+    switch (row.action?.kind) {
+      case "open": return navigate("/teacher/review")
+      case "regrade": return row.paperId && regrade.mutate(row.paperId, { onError: (e) => toast({ title: "Couldn’t start marking again", description: teacherMutationFailureMessage(e), variant: "error" }) })
+      case "add_scheme": return navigate("/teacher/schemes")
+      case "retry": {
+        const failed = failedRows.find((f) => f.row.key === row.key)
+        if (!failed) return
+        setFailedRows((rows) => rows.filter((f) => f.row.key !== row.key))
+        const key = randomUuid()
+        setReceived((r) => [...r, { key, name: failed.file.name, size: failed.file.size, skipped: null, state: "sending" }])
+        return void sendOne(failed.file, key)
+      }
+      case "names": return navigate("/teacher/upload")
+    }
+  }
+
+  async function sendCapture() {
+    const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
+    const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+    const file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    const key = randomUuid()
+    setReceived([{ key, name: file.name, size: file.size, skipped: null, state: "sending" }])
+    await sendOne(file, key, pageCrops(capture))
+    dispatch({ type: "reset" })
+    setPhoneStep("start")
+  }
+
+  // K44: teacher phone capture; desktop never gets a camera.
+  if (mode === "camera" && phoneStep === "camera") {
+    return <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => setPhoneStep("start")} />
+  }
+  if (mode === "camera" && phoneStep === "pages") {
+    return <PagesReview capture={capture} onBack={() => setPhoneStep("camera")} onEdit={(id) => { setCropId(id); setPhoneStep("crop") }} onAddPage={() => setPhoneStep("camera")} onNext={() => void sendCapture()} nextLabel="Send for marking" />
+  }
+  const cropPage = capture.pages.find((p) => p.id === cropId)
+  if (mode === "camera" && phoneStep === "crop" && cropPage) {
+    return (
+      <FixCrop
+        page={cropPage}
+        pageNo={capture.pages.indexOf(cropPage) + 1}
+        onBack={() => setPhoneStep("pages")}
+        onSave={(crop, url) => { dispatch({ type: "crop_saved", id: cropPage.id, crop, url }); setPhoneStep("pages") }}
+        onRetake={() => { dispatch({ type: "retake", id: cropPage.id }); setPhoneStep("camera") }}
+        onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
+      />
+    )
+  }
+
+  const rows = (recent.data?.uploads ?? []).map((u) => recentRowFromUpload(u))
+  return (
+    <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
+      <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
+      {mode === "camera" ? (
+        <button type="button" className="min-h-11 rounded-sheet bg-inverse-surface p-8 text-center text-lg font-bold text-white" onClick={() => setPhoneStep("camera")}>Scan a paper</button>
+      ) : null}
+      {received.length === 0 ? (
+        <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
+      ) : (
+        <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." />
+      )}
+      <RecentUploads
+        rows={rows}
+        extraRows={failedRows.map((f) => f.row)}
+        loading={recent.isPending}
+        error={recent.isError}
+        onRetry={() => void recent.refetch()}
+        onAction={onAction}
+      />
+      <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
+      <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
+    </div>
+  )
+}

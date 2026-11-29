@@ -1,0 +1,72 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { ReceivedFiles, type ReceivedFile } from "@/components/scan/ReceivedFiles"
+import { RecentUploads } from "@/components/scan/RecentUploads"
+import type { RecentRow } from "@/lib/marking/viewModel"
+
+const noop = (): void => undefined
+const files: ReceivedFile[] = [
+  { key: "a", name: "class-set.pdf", size: 2_000_000, skipped: null, state: "sent" },
+  { key: "b", name: "notes.docx", size: 100, skipped: "not a PDF or image", state: "sending" },
+  { key: "c", name: "big.pdf", size: 3_000_000, skipped: null, state: "failed" },
+  { key: "d", name: "next.pdf", size: 1_000_000, skipped: null, state: "sending" },
+]
+const rows: RecentRow[] = [
+  { key: "1", title: "Maths · 0580/42", sub: "1 paper · 2 min ago", paperId: "p1", status: { text: "Marking · 3 of 12", tone: "muted", bar: 0.25 }, action: null },
+  { key: "2", title: "Physics", sub: "1 paper", paperId: "p2", status: { text: "No mark scheme", tone: "chip" }, action: { kind: "add_scheme", label: "Add mark scheme", tone: "outline" } },
+  { key: "3", title: "Chem", sub: "1 paper", paperId: "p3", status: { text: "Marked", tone: "ok" }, action: { kind: "open", label: "Open", tone: "tonal" } },
+]
+const list = (over: Partial<Parameters<typeof RecentUploads>[0]> = {}): string =>
+  renderToStaticMarkup(createElement(RecentUploads, { rows, loading: false, error: false, onRetry: noop, onAction: noop, ...over }))
+
+describe("ReceivedFiles", () => {
+  const html = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "Marking runs on the server." }))
+  it("counts only files that were not skipped, singular and plural", () => {
+    expect(html).toContain("3 files received")
+    expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: files.slice(0, 1), note: "" }))).toContain("1 file received")
+  })
+  it("says what happened to every file in words", () => {
+    expect(html).toContain("skipped · not a PDF or image")
+    expect(html).toContain("couldn’t send")
+    expect(html).toContain("sending ·")
+    expect(html).toContain("1 paper ·")
+  })
+  it("announces politely and shows the note", () => {
+    expect(html).toContain('role="status"')
+    expect(html).toContain("Marking runs on the server.")
+  })
+})
+
+describe("RecentUploads", () => {
+  it("lists rows with status text and action buttons", () => {
+    const html = list()
+    expect(html).toContain("Maths · 0580/42")
+    expect(html).toContain("Marking · 3 of 12")
+    expect(html).toContain("No mark scheme")
+    expect(html).toContain("Add mark scheme")
+    expect(html).toContain(">Open<")
+  })
+  it("renders extra rows first", () => {
+    const extra: RecentRow = { key: "x", title: "Failed one", sub: "1 paper · just now", paperId: null, status: { text: "Couldn’t send · no connection", tone: "bad" }, action: { kind: "retry", label: "Retry", tone: "tonal" } }
+    const html = list({ extraRows: [extra] })
+    expect(html.indexOf("Failed one")).toBeLessThan(html.indexOf("Maths"))
+  })
+  it("loading shows busy skeleton rows, not the empty or error copy", () => {
+    const html = list({ rows: [], loading: true })
+    expect(html).toContain('aria-busy="true"')
+    expect(html).not.toContain("Papers you upload show here")
+  })
+  it("empty is encouraging", () => {
+    expect(list({ rows: [] })).toContain("Papers you upload show here while they’re marked.")
+  })
+  it("error shows an alert with Try again and no empty copy", () => {
+    const html = list({ rows: [], error: true })
+    expect(html).toContain('role="alert"')
+    expect(html).toContain("Try again")
+    expect(html).not.toContain("Papers you upload show here")
+  })
+  it("uses tokens, not raw type or radius", () => {
+    expect(list()).not.toMatch(/text-\[\d+(\.\d+)?px\]|rounded-\[\d+px\]/)
+  })
+})

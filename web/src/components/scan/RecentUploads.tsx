@@ -1,0 +1,58 @@
+import type { RecentRow } from "@/lib/marking/viewModel"
+import { InlineAlert } from "./InlineAlert"
+import { btnOutline, btnTonal } from "./styles"
+
+export type { RecentRow }
+
+const TONE = { ok: "text-success-text", bad: "text-error", muted: "text-on-surface-variant", chip: "" } as const
+
+/** Recent uploads (mock `.rec`). L12 passes class-set rows as `extraRows`, which render first. */
+export function RecentUploads({ rows, extraRows = [], loading, error, onRetry, onAction }: {
+  rows: RecentRow[]
+  extraRows?: RecentRow[]
+  loading: boolean
+  error: boolean
+  onRetry: () => void
+  onAction: (row: RecentRow) => void
+}) {
+  const all = [...extraRows, ...rows]
+  return (
+    <section className="grid gap-1.5">
+      <h2 className="mb-1.5 text-display-sm">Recent uploads</h2>
+      {error ? <InlineAlert action={{ label: "Try again", onClick: onRetry }}>Couldn’t check on papers already being marked.</InlineAlert> : null}
+      {loading ? (
+        <div className="grid gap-2" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="h-14 rounded-row bg-surface-container motion-safe:animate-pulse" />)}</div>
+      ) : all.length === 0 && !error ? (
+        <p className="text-on-surface-variant">Papers you upload show here while they’re marked.</p>
+      ) : (
+        <ul className="grid">
+          {all.map((row) => (
+            <li key={row.key} className="grid grid-cols-1 items-center gap-2 border-b border-outline-variant px-1 py-3.5 tablet:grid-cols-[1fr_200px_160px] tablet:gap-4">
+              <div className="min-w-0">
+                <b className="block truncate text-md font-bold">{row.title}</b>
+                <div className="font-mono text-dense-sm font-semibold text-on-surface-variant">{row.sub}</div>
+              </div>
+              <div>
+                {row.status.tone === "chip" ? (
+                  <span className="inline-flex rounded-chip bg-error-container px-2.5 py-0.5 text-dense-sm font-semibold text-on-error-container">{row.status.text}</span>
+                ) : (
+                  <div className="grid gap-1.5">
+                    {row.status.bar !== undefined ? (
+                      <div className="h-1.5 overflow-hidden rounded-bar bg-surface-container-high"><b className="block h-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${row.status.bar * 100}%` }} /></div>
+                    ) : null}
+                    <span className={`font-mono text-dense-sm font-semibold ${TONE[row.status.tone]}`}>{row.status.text}</span>
+                  </div>
+                )}
+              </div>
+              {row.action ? (
+                <button type="button" className={`${row.action.tone === "outline" ? btnOutline : btnTonal} justify-self-start tablet:justify-self-end`} onClick={() => onAction(row)}>
+                  {row.action.label}
+                </button>
+              ) : <span />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
