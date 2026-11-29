@@ -194,6 +194,9 @@ export function resolveCrumb(pathname: string): string {
   // which an opaque paper id is not.
   if (/^\/student\/result\/[^/]+$/.test(pathname)) return "Home / This result"
 
+  // The marking board for one paper. Without this arm it fell through to the bare "Home" default.
+  if (/^\/student\/correct\/[^/]+$/.test(pathname)) return "Marking / Your paper"
+
   const practiceGeneratorMatch = pathname.match(/^\/student\/practice\/([^/]+)$/)
   if (practiceGeneratorMatch) return `Home / Practice / ${practiceGeneratorMatch[1]}`
 

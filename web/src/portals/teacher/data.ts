@@ -139,6 +139,9 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
   const flat = find(path)
   if (flat) return [root, { label: flat }]
 
+  // The upload screen is reached from the header button, not a nav row, so `find` misses it.
+  if (path === "/teacher/upload") return [root, { label: "Mark papers" }]
+
   const reviewItem = path.match(/^\/teacher\/review\/[^/]+$/)
   if (reviewItem) {
     return [root, { label: "Review", to: "/teacher/review" }, { label: "This item" }]
