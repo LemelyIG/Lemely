@@ -98,7 +98,8 @@ def next_boundary(pct: float, boundaries: dict[str, float]) -> tuple[str | None,
     if not above:
         return None, None
     threshold, grade = above[0]
-    return grade, math.ceil(threshold - pct)
+    # Both are 2 dp: the difference carries float noise (21.67 - 6.67 = 15.0000...2); trim it.
+    return grade, math.ceil(round(threshold - pct, 2))
 
 
 def _marks(records: Sequence[PaperRecord]) -> tuple[int, int]:

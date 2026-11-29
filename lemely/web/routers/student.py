@@ -22,6 +22,7 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
+import math
 import re
 import tempfile
 import uuid
@@ -507,7 +508,7 @@ def student_subject(
                 marks=f"{record.awarded_marks}/{record.maximum_marks}",
                 pct=f"{round_half_up(record.percentage)}%",
                 grade=record.grade,
-                gradeColor=_bar_color(record.percentage),
+                gradeColor=_bar_color(round_half_up(record.percentage)),
                 tab=f"p{record.metadata.paper_number}",
                 awarded=record.awarded_marks,
                 maximum=record.maximum_marks,
@@ -598,7 +599,7 @@ def _result_header_fields(
     """
     boundaries, _ = GradeBoundaryStore().resolve(metadata)
     a_pct = boundaries.get("A")
-    a_marks = round((a_pct / 100.0) * maximum) if a_pct is not None else None
+    a_marks = math.ceil(a_pct / 100.0 * maximum) if a_pct is not None else None
     rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
     year = metadata.session_year
     return {
