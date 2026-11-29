@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { CaretLeft } from "@phosphor-icons/react"
@@ -96,7 +97,7 @@ export function StudentPaper() {
                   </button>
                 ))}
                 {order === "lost" && full > 0 ? (
-                  <div className="px-2.5 py-2 text-sm font-semibold text-on-surface-variant">+ {full} questions with full marks</div>
+                  <div className="px-2.5 py-2 text-sm font-semibold text-on-surface-variant">+ {full} {full === 1 ? "question" : "questions"} with full marks</div>
                 ) : null}
               </div>
               {current ? (

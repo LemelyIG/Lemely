@@ -73,6 +73,12 @@ describe("Papers home", () => {
     expect(html).toContain('data-redirect="/teacher/classes/c1/papers"')
     expectNoNotice(html)
   })
+  it("says 1 student, not 1 students", () => {
+    state.classes = success({ classes: [{ id: "c1", label: "10B", subjectName: "Mathematics", subjectCode: "0580", studentCount: 1, average: 63.4 }, { id: "c2", label: "11A", subjectName: null, subjectCode: null, studentCount: 3, average: null }] })
+    const html = render(createElement(PapersHome))
+    expect(html).toContain("1 student")
+    expect(html).not.toContain("1 students")
+  })
   it("shows real class fields and links when several classes exist", () => {
     state.classes = success({ classes: [{ id: "c1", label: "10B", subjectName: "Mathematics", subjectCode: "0580", studentCount: 28, average: 63.4 }, { id: "c2", label: "11A", subjectName: null, subjectCode: null, studentCount: 3, average: null }] })
     const html = render(createElement(PapersHome))

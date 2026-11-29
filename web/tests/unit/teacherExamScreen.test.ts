@@ -512,6 +512,15 @@ describe("view, question and answer in the URL (Task 11)", () => {
     renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ExamHeader, { exam: e as ClassExam, ...extra })))
   const switchProps = { view: "summary" as const, onView: vi.fn() }
 
+  it("ExamHeader says 1 paper, not 1 papers", () => {
+    const html = header(exam({ paperCount: 1 }))
+    expect(html).toContain("1 paper")
+    expect(html).not.toContain("1 papers")
+    expect(header(exam({ paperCount: 2 }))).toContain("2 papers")
+  })
+  it("ExamHeader's phone Download marks button has a visible keyboard outline", () => {
+    expect(header(exam())).toMatch(/aria-label="Download marks"[^>]*focus-visible:outline-2/)
+  })
   it("ExamHeader draws the Summary and Heatmap switch once it is given one", () => {
     const html = header(exam(), { viewSwitch: switchProps })
     expect(html).toContain('aria-label="Exam view"')

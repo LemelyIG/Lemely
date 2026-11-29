@@ -42,7 +42,7 @@ export function ExamHeader({
       setBusy(false)
     }
   }
-  const sub = [exam.code, exam.session, `${exam.paperCount} papers`, exam.unsharedCount ? `${exam.unsharedCount} unshared` : null]
+  const sub = [exam.code, exam.session, `${exam.paperCount} ${exam.paperCount === 1 ? "paper" : "papers"}`, exam.unsharedCount ? `${exam.unsharedCount} unshared` : null]
     .filter(Boolean)
     .join(" · ")
   return (
@@ -103,7 +103,7 @@ export function ExamHeader({
         aria-label="Download marks"
         disabled={busy}
         onClick={() => void download()}
-        className="grid size-11 place-items-center rounded-button bg-primary-container text-primary disabled:opacity-45 md:hidden"
+        className="grid size-11 place-items-center rounded-button bg-primary-container text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-45 md:hidden"
       >
         <DownloadSimple aria-hidden />
       </button>

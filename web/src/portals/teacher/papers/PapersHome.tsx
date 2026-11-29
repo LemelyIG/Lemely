@@ -46,7 +46,7 @@ export function PapersHome() {
                 >
                   <b className="truncate text-xl font-extrabold tracking-[-0.01em]">{c.label}</b>
                   <span className="font-mono text-xs font-semibold text-on-surface-variant">
-                    {c.subjectName ?? c.subjectCode ?? "No subject"} · {c.studentCount} students
+                    {c.subjectName ?? c.subjectCode ?? "No subject"} · {c.studentCount} {c.studentCount === 1 ? "student" : "students"}
                   </span>
                   <span className="flex flex-wrap items-baseline gap-x-2.5">
                     <span className="font-display text-numeral-lg leading-none font-extrabold tracking-[-0.02em] tabular-nums text-primary">

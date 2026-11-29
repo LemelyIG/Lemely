@@ -580,7 +580,8 @@ export function invalidateAfterResolve(
 ): void {
   queryClient.invalidateQueries({ queryKey: ["teacher", "review"] })
   queryClient.invalidateQueries({ queryKey: ["teacher", "student", row.studentId] })
-  queryClient.invalidateQueries({ queryKey: ["teacher", "class", row.classId] })
+  // The whole class prefix: a student in two of the teacher's classes changes both classes' exam data.
+  queryClient.invalidateQueries({ queryKey: ["teacher", "class"] })
   queryClient.invalidateQueries({ queryKey: ["teacher", "classes"] })
   queryClient.invalidateQueries({ queryKey: ["teacher", "at-risk"] })
   queryClient.invalidateQueries({ queryKey: ["teacher", "overview"] })

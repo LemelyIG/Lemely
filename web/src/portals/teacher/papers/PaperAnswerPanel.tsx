@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 /* The single seam onto L5's review-queue answer panel, read-only. */
 import { useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
