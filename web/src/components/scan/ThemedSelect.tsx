@@ -132,7 +132,14 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
               key={o.value}
               id={`${uid}-o${i}`}
               role="option"
+              tabIndex={-1}
               aria-selected={o.value === value}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault()
+                  pick(i)
+                }
+              }}
               onPointerEnter={() => setActive(i)}
               onClick={() => pick(i)}
               className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-row ps-3 pe-3 text-md ${i === active ? "bg-primary-container text-primary" : "text-on-surface"} ${o.value === value ? "font-bold" : "font-medium"}`}

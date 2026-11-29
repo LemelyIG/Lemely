@@ -23,7 +23,7 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
     ? "relative rounded-sheet px-6 py-9"
     : "absolute inset-0 p-8"
   return (
-    <div className={`photo-stage ${frame} grid content-center justify-items-center gap-3.5 bg-inverse-surface text-center text-white`} role={error ? "alert" : undefined}>
+    <div className={`photo-stage ${frame} grid content-center justify-items-center gap-3.5 bg-inverse-surface text-center text-on-primary`} role={error ? "alert" : undefined}>
       {onClose && !embedded ? (
         <button type="button" aria-label="Close" onClick={onClose} className={`${iconDark} absolute left-4 ${SAFE_CLOSE_TOP}`}>
           <Icon.Close />
@@ -31,7 +31,7 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
       ) : null}
       <span className={error ? "text-error" : "text-inverse-primary"}>{error ? <Icon.CameraOff /> : <Icon.Camera size={34} />}</span>
       <h2 className={`${display30} max-w-[12em]`}>{copy.title}</h2>
-      {copy.body && !embedded ? <p className="max-w-[30ch] text-pretty text-white/80">{copy.body}</p> : null}
+      {copy.body && !embedded ? <p className="max-w-[30ch] text-pretty text-on-primary/80">{copy.body}</p> : null}
       {kind !== "starting" ? (
         <div className="mt-2.5 grid w-full max-w-[22rem] gap-1.5">
           <button type="button" className={btnTide} onClick={onPrimary}>

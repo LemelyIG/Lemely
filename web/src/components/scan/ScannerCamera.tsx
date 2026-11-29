@@ -243,7 +243,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const retaking = hint?.tone === "error"
 
   return (
-    <div className="photo-stage fixed inset-0 z-scrim overflow-hidden bg-inverse-surface text-white">
+    <div className="photo-stage fixed inset-0 z-scrim overflow-hidden bg-inverse-surface text-on-primary">
       <style>{STACK_IN_KEYFRAMES}</style>
       <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
       <svg className="pointer-events-none absolute inset-0 z-base h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -295,12 +295,12 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
       {!landscape ? (
         <>
-          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-sticky text-center font-mono text-dense font-semibold text-white/80" aria-live="polite">
+          <div className="absolute inset-x-0 bottom-[calc(128px+env(safe-area-inset-bottom))] z-sticky text-center font-mono text-dense font-semibold text-on-primary/80" aria-live="polite">
             {countLabel(capture.pages.length)}
           </div>
           <div className={`absolute inset-x-0 bottom-0 z-sticky grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pt-4 ${SAFE_BOTTOM_BAR}`}>
             <PageStack count={capture.pages.length} error={retaking} flash={capture.flash} onOpen={onDone} />
-            <button type="button" aria-label="Take photo" onClick={takePage} className="grid size-[76px] place-items-center rounded-full border-4 border-white after:size-[60px] after:rounded-full after:bg-white after:content-[''] motion-safe:active:scale-[.97]" />
+            <button type="button" aria-label="Take photo" onClick={takePage} className="grid size-[76px] place-items-center rounded-full border-4 border-white after:size-[60px] after:rounded-full after:bg-white after:content-[''] transition-transform motion-safe:active:scale-[.97]" />
             <button type="button" onClick={onDone} disabled={blocked} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-md font-bold text-(--md-stage-on-tide) disabled:opacity-50">
               Done<Icon.Arrow />
             </button>

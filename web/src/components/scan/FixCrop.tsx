@@ -9,7 +9,7 @@ import { InlineAlert } from "./InlineAlert"
 import { Icon } from "./scanIcons"
 import { iconDark, SAFE_BOTTOM_BAR, SAFE_TOP_BAR } from "./styles"
 
-const TOOL = "grid min-h-[52px] min-w-11 content-center justify-items-center gap-1 rounded-button text-xs font-semibold text-white transition-colors hover:bg-white/10 active:bg-white/15"
+const TOOL = "grid min-h-[52px] min-w-11 content-center justify-items-center gap-1 rounded-button text-xs font-semibold text-on-primary transition-colors hover:bg-white/10 active:bg-white/15"
 
 /** "Fix crop": drag or arrow-key the four corners over the original photo, turn it, save, retake or delete. */
 export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
@@ -65,11 +65,11 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   }
 
   return (
-    <div className="photo-stage fixed inset-0 z-scrim bg-inverse-surface text-white">
+    <div className="photo-stage fixed inset-0 z-scrim bg-inverse-surface text-on-primary">
       <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Back" onClick={onBack}><Icon.Back className="rtl:-scale-x-100" /></button>
         <h1 className="flex-1 text-lg font-bold">Page {pageNo}</h1>
-        <span className="font-mono text-dense-sm font-semibold text-white/70">drag the corners</span>
+        <span className="font-mono text-dense-sm font-semibold text-on-primary/70">drag the corners</span>
       </div>
       <div ref={stageRef} className="absolute inset-x-0 bottom-[170px] top-[78px]">
         <img
@@ -97,7 +97,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
               aria-roledescription="crop corner"
               aria-label={`${CORNER_LABELS[i]}, at ${Math.round(x)}, ${Math.round(y)}`}
               aria-describedby="crop-corner-hint"
-              className="group cursor-grab outline-none"
+              className="group cursor-grab"
               onPointerDown={(e) => {
                 if (e.button !== 0) return
                 setDrag(i)
