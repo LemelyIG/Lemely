@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef } from "react"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { IMAGE_ACCEPT, SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"

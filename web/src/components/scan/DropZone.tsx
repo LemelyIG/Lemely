@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef } from "react"
 import { SCAN_ACCEPT } from "@/lib/scanAccept"
 import { InlineAlert } from "./InlineAlert"

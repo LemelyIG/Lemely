@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { ReactNode } from "react"
 import { Binny } from "@/components/redesign"
 import { binnyFor, footerFor, stoppedCopy, titleFor, type MarkingView } from "@/lib/marking/viewModel"

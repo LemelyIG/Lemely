@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useState } from "react"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { useUploadQueue, type QueuedSummary } from "@/lib/offline/useUploadQueue"

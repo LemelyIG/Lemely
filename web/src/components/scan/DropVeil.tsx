@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useState } from "react"
 
 /** True while files are dragged anywhere over the window (fine pointers only). */

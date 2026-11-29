@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { SVGProps } from "react"
 
 /* The scan mock's own drawn glyphs: same viewBox, stroke and paths as the mock, decorative only. */

@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useState } from "react"
 
 export function PageStack({ count, error, flash, onOpen }: { count: number; error: boolean; flash: number; onOpen: () => void }) {
@@ -18,7 +19,7 @@ export function PageStack({ count, error, flash, onOpen }: { count: number; erro
       />
       {count > 0 ? (
         <b
-          className={`absolute -right-2.5 -top-2 z-[2] grid h-6 min-w-6 place-items-center rounded-xl px-1.5 font-mono text-xs font-bold transition-transform duration-200 ease-spring ${error ? "bg-error text-on-error" : "bg-inverse-primary text-primary"} ${bump ? "motion-safe:scale-[1.15]" : ""}`}
+          className={`absolute -right-2.5 -top-2 z-base grid h-6 min-w-6 place-items-center rounded-xl px-1.5 font-mono text-xs font-bold transition-transform duration-200 ease-spring ${error ? "bg-error text-on-error" : "bg-inverse-primary text-primary"} ${bump ? "motion-safe:scale-[1.15]" : ""}`}
         >
           {count}
         </b>

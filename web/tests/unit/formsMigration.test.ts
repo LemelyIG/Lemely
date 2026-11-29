@@ -104,6 +104,18 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
     reason:
       "Setup upload input — hidden and triggered by the header and step \"Upload papers\" Buttons, same shape as the avatar picker.",
   },
+  {
+    file: "src/portals/student/screens/CorrectPaper.tsx",
+    type: "file",
+    count: 1,
+    reason: "Paper picker for the desktop drop zone and the phone upload sheet, triggered by Buttons, same shape as the avatar picker.",
+  },
+  {
+    file: "src/portals/teacher/screens/upload/MarkPapers.tsx",
+    type: "file",
+    count: 1,
+    reason: "Mark scheme picker, triggered by the drop zone's Button; the papers input lives in DropZone.",
+  },
 ]
 
 describe("hand-rolled form fields under src/portals", () => {

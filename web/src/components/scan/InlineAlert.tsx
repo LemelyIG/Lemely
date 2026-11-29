@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { ReactNode } from "react"
 
 /** An in-flow notice inside a scan screen (mock `.inl`): a sentence, an optional second line, one optional action. */

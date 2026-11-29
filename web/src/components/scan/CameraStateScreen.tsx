@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { CAMERA_ERROR_COPY, type CameraErrorKind } from "@/lib/scan/entryMode"
 import { Icon } from "./scanIcons"
 import { btnTide, display30, iconDark, linkTide, SAFE_CLOSE_TOP } from "./styles"

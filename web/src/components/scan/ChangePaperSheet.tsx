@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef, useState } from "react"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"

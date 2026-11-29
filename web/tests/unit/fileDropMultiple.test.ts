@@ -25,8 +25,8 @@ describe("Task 8 (B5b) · multi-file picker source wiring", () => {
     expect(source).toContain("assemblePagesToPdf")
   })
 
-  it("CameraCapture.tsx no longer defines its own assemblePagesToPdf and lazy-loads the scanner", () => {
-    const source = readSource("components/CameraCapture.tsx")
+  it("ScannerCamera.tsx does not define its own assemblePagesToPdf and lazy-loads the scanner", () => {
+    const source = readSource("components/scan/ScannerCamera.tsx")
     expect(source).not.toContain("async function assemblePagesToPdf")
     expect(source).toContain('import("@/lib/scanner")')
     expect(source).toContain("torchSupported")

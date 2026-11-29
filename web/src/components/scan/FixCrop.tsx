@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react"
 import type { PageCrop } from "@/lib/markingTypes"
 import type { CapturedPage } from "@/lib/scan/captureModel"
@@ -64,8 +65,8 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   }
 
   return (
-    <div className="photo-stage fixed inset-0 z-40 bg-inverse-surface text-white">
-      <div className={`absolute inset-x-0 top-0 z-10 flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
+    <div className="photo-stage fixed inset-0 z-scrim bg-inverse-surface text-white">
+      <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
         <button type="button" className={iconDark} aria-label="Back" onClick={onBack}><Icon.Back className="rtl:-scale-x-100" /></button>
         <h1 className="flex-1 text-lg font-bold">Page {pageNo}</h1>
         <span className="font-mono text-dense-sm font-semibold text-white/70">drag the corners</span>

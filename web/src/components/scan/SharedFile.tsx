@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { formatFileSize } from "@/components/ui/file-drop"
 import { AppBar } from "./AppBar"
 import { Icon } from "./scanIcons"

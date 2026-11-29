@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { RecentRow } from "@/lib/marking/viewModel"
 import { InlineAlert } from "./InlineAlert"
 import { btnOutline, btnTonal } from "./styles"

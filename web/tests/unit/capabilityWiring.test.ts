@@ -45,15 +45,15 @@ describe("confirm-modal.tsx — haptic tap on confirm", () => {
   })
 })
 
-describe("CameraCapture.tsx — wake lock and landscape hint", () => {
-  const source = readSource("src/components/CameraCapture.tsx")
+describe("ScannerCamera.tsx — wake lock and landscape hint", () => {
+  const source = readSource("src/components/scan/ScannerCamera.tsx")
 
   it("imports useWakeLock", () => {
     expect(source).toContain("useWakeLock")
   })
 
-  it("carries a landscape hint using Tailwind's built-in landscape: variant", () => {
-    expect(source).toContain("landscape:")
+  it("carries a landscape hint driven by the orientation media query", () => {
+    expect(source).toContain("orientation: landscape")
   })
 })
 

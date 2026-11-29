@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useReducer, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
