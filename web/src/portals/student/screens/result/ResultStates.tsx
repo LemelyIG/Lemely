@@ -1,7 +1,10 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/state-views"
+import { ApiError } from "@/lib/api"
 import { studentLoadFailureMessage } from "@/lib/studentOutcome"
+
+const PARENT_NOT_THEIRS = "This result isn’t linked to your account."
 
 /* Mock #skel: hero 250/32, card 210/24, heading 28 x 60%, two rows 76/20. Desktop adds the right
    column, where the rows will sit. Sizes and radii live in result.css. */
@@ -31,13 +34,13 @@ export function ResultError({ error, onRetry, onBack, parent = false }: { error:
   return (
     <div role="alert" className="s1-err">
       <h2 className="text-on-surface">{parent ? "Couldn’t load the result." : "Couldn’t load your result."}</h2>
-      <p className="text-body-md text-on-surface-variant">{studentLoadFailureMessage(error)}</p>
+      <p className="text-body-md text-on-surface-variant">{parent && error instanceof ApiError && error.status === 403 ? PARENT_NOT_THEIRS : studentLoadFailureMessage(error)}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={onRetry}>
           Try again
         </Button>
         <Button variant="ghost" onClick={onBack}>
-          Back to overview
+          {parent ? "Back to progress" : "Back to overview"}
         </Button>
       </div>
     </div>

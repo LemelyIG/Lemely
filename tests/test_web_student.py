@@ -213,8 +213,8 @@ def test_overview_subjects_are_aggregated_from_history(client: TestClient) -> No
     # so the highest awardable grade on this paper is C.
     assert physics["grade"] == "C"
     assert physics["barColor"] == "ok"
-    # trend = round(95.0 - 82.5) = round(12.5) = 12 (banker's rounding) → improving
-    assert physics["trend"] == "+12"
+    # trend = round_half_up(95.0 - 82.5) = 13 (half up, as the JS screens round) → improving
+    assert physics["trend"] == "+13"
     assert physics["trendUp"] is True
 
     chem = by_code["0620"]
@@ -464,7 +464,10 @@ def test_subject_breakdown_and_history(client: TestClient, profile_service: Magi
     breakdown = body["papersBreakdown"]
     assert len(breakdown) == 1  # both papers share paper_number 1
     bars = breakdown[0]["bars"]
-    assert [b["value"] for b in bars] == [82, 95]  # rounded percentages, in order
+    assert [b["value"] for b in bars] == [
+        83,
+        95,
+    ]  # 82.5 rounds half up (as the JS screens do), in order
     assert bars[-1]["highlight"] is True
 
     topics = {t["name"] for t in body["topicMap"]}

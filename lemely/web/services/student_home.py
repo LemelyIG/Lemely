@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from lemely.core.history import is_grade_bearing
+from lemely.core.rounding import round_half_up
 from lemely.db.models.enums import QuizSubmissionStatus, XpSource
 from lemely.io.det.profiles import get_profile
 from lemely.web.routers.student import _grade_for
@@ -103,7 +104,7 @@ def next_boundary(pct: float, boundaries: dict[str, float]) -> tuple[str | None,
 def _weighted_pct(records: Sequence[PaperRecord]) -> int:
     awarded = sum(r.awarded_marks for r in records)
     maximum = sum(r.maximum_marks for r in records)
-    return round(awarded / maximum * 100.0) if maximum else 0
+    return round_half_up(awarded / maximum * 100.0) if maximum else 0
 
 
 def build_floor(

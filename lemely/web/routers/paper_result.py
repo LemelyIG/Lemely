@@ -18,6 +18,7 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lemely.core.history import GRADE_ORDER
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import SESSION_MONTH_LABELS, BoundarySource, Role, SessionMonth
 from lemely.db.paper_result_repo import (
@@ -186,8 +187,7 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
 
 
 def _percent(value: float) -> int:
-    """Whole percent, half rounded up (``round`` is banker's, 62.5 -> 62)."""
-    return math.floor(value + 0.5)
+    return round_half_up(value)
 
 
 @router.get("/{attempt_id}/result", response_model=PaperResultDTO)

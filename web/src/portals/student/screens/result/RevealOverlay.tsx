@@ -33,34 +33,33 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
   const dockTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const tier = gradeTier(result.grade)
 
-  // Lock page scroll under the overlay; focus the hold button for keyboard users.
+  // Lock page scroll under the overlay, make the page behind unreachable (Tab, screen readers), and focus the hold
+  // button. One effect so the cleanup removes `inert` first and only then returns focus to the control it came from.
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const unlock = lockScroll()
-    holdBtn.current?.focus()
-    return () => {
-      unlock()
-      if (previousFocus?.isConnected) previousFocus.focus()
-    }
-  }, [])
-
-  useEffect(() => () => clearTimeout(dockTimer.current), [])
-
-  // The page behind is not reachable while the overlay is up (not by Tab, not by a screen reader); put back what we changed.
-  useEffect(() => {
     const changed: HTMLElement[] = []
     for (const node of Array.from(document.body.childNodes)) {
       if (!(node instanceof HTMLElement) || node === overlayRef.current || node.getAttribute("inert") !== null) continue
       node.setAttribute("inert", "")
       changed.push(node)
     }
-    return () => changed.forEach((node) => node.removeAttribute("inert"))
+    holdBtn.current?.focus()
+    return () => {
+      unlock()
+      changed.forEach((node) => node.removeAttribute("inert"))
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
   }, [])
+
+  useEffect(() => () => clearTimeout(dockTimer.current), [])
 
   // Hold, Enter, Space, Escape and a screen reader's activate all end here; only the first one counts.
   function reveal() {
     if (revealed.current) return
     revealed.current = true
+    // The hold layer is about to go inert, which would drop focus to the body and lose Escape: move it first.
+    overlayRef.current?.focus()
     setFlash(!reduced)
     setPhase((cur) => (cur === "hold" ? "celebrate" : cur))
   }
@@ -123,6 +122,7 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
           if (phase === "hold") reveal()
           else if (phase === "celebrate") {
             setSkipFlight(true)
+            setScore(result.awardedMarks)
             setPhase("ready")
           } else if (phase === "ready") setPhase("out")
           return

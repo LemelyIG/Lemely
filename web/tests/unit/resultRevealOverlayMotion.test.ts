@@ -62,5 +62,13 @@ describe("RevealOverlay with full motion", () => {
       find(root, (n) => n.getAttribute("role") === "dialog")!.dispatchEvent(key("Escape"))
     })
     expect(phase(root, "ready")).toBe(true)
+    // The count loop is cancelled by the phase change: the number on screen must still be the final one.
+    expect(find(root, (n) => n.getAttribute("class") === "s1-res-score")!.textContent).toBe("32/40")
+  })
+
+  it("keeps focus inside the dialog when the hold layer goes inert, so Escape still reaches it", async () => {
+    const root = await startReveal()
+    const dialog = find(root, (n) => n.getAttribute("role") === "dialog")!
+    expect(dom.document.activeElement === dialog).toBe(true)
   })
 })

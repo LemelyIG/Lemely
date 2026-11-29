@@ -51,6 +51,7 @@ from lemely.core.history import (
 )
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.object_keys import sibling_scheme_key
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -207,7 +208,7 @@ def _weak_threads(weaknesses: WeaknessReport, *, limit: int | None = None) -> li
         areas = areas[:limit]
     threads: list[WeakThreadDTO] = []
     for area in areas:
-        pct = round(area.accuracy * 100.0)
+        pct = round_half_up(area.accuracy * 100.0)
         threads.append(
             WeakThreadDTO(topic=area.topic, acc=f"{pct}%", width=pct, color=_bar_color(pct))
         )
@@ -292,9 +293,9 @@ def _subjects(
     for code, records in sorted(by_code.items()):
         awarded = sum(r.awarded_marks for r in records)
         maximum = sum(r.maximum_marks for r in records)
-        pct = round((awarded / maximum) * 100.0) if maximum else 0
+        pct = round_half_up((awarded / maximum) * 100.0) if maximum else 0
         boundaries, _ = boundary_store.resolve(records[-1].metadata)
-        delta = round(records[-1].percentage - records[0].percentage)
+        delta = round_half_up(records[-1].percentage - records[0].percentage)
         enrolment = enrolments.get(code)
         rows.append(
             SubjectRowDTO(
@@ -417,9 +418,9 @@ def student_subject(
     boundary_store = GradeBoundaryStore()
     awarded = sum(r.awarded_marks for r in records)
     maximum = sum(r.maximum_marks for r in records)
-    pct = round((awarded / maximum) * 100.0) if maximum else 0
+    pct = round_half_up((awarded / maximum) * 100.0) if maximum else 0
     boundaries, _ = boundary_store.resolve(records[-1].metadata)
-    delta = round(records[-1].percentage - records[0].percentage)
+    delta = round_half_up(records[-1].percentage - records[0].percentage)
 
     # One breakdown per distinct paper number. Each attempt keeps its FULL-history
     # index (the result route's address); each paper resolves its own boundary
@@ -433,13 +434,13 @@ def student_subject(
         attempts = [record for _, record in indexed_attempts]
         bars = [
             PaperBarDTO(
-                value=round(a.percentage),
+                value=round_half_up(a.percentage),
                 label=f"p{i + 1}",
                 highlight=i == len(attempts) - 1,
             )
             for i, a in enumerate(attempts)
         ]
-        mean_pct = round(sum(a.percentage for a in attempts) / len(attempts))
+        mean_pct = round_half_up(sum(a.percentage for a in attempts) / len(attempts))
         latest = attempts[-1]
         paper_boundaries, paper_source = boundary_store.resolve(latest.metadata)
         goal = goal_line(paper_boundaries, paper_source, latest.metadata, latest.maximum_marks)
@@ -464,10 +465,10 @@ def student_subject(
     topic_map = [
         TopicTileDTO(
             name=area.topic,
-            acc=f"{round(area.accuracy * 100.0)}%",
+            acc=f"{round_half_up(area.accuracy * 100.0)}%",
             color=_bar_color(area.accuracy * 100.0),
             weak=area.accuracy < 0.70,
-            accuracy=round(area.accuracy * 100.0),
+            accuracy=round_half_up(area.accuracy * 100.0),
             marksToWin=to_win.get(area.topic, 0),
         )
         for area in sorted(weaknesses.weak_areas, key=lambda a: a.accuracy)
@@ -501,7 +502,7 @@ def student_subject(
                 paper=_paper_label(record),
                 note="",
                 marks=f"{record.awarded_marks}/{record.maximum_marks}",
-                pct=f"{round(record.percentage)}%",
+                pct=f"{round_half_up(record.percentage)}%",
                 grade=record.grade,
                 gradeColor=_bar_color(record.percentage),
                 tab=f"p{record.metadata.paper_number}",
@@ -602,7 +603,7 @@ def _result_header_fields(
         "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
         "session": metadata.session_month + (f" {year}" if year else ""),
         "boundaryYear": str(year) if year else "",
-        "railLeft": round((awarded / maximum) * 100) if maximum else 0,
+        "railLeft": round_half_up((awarded / maximum) * 100) if maximum else 0,
         "railFoot": rail_foot,
     }
 
@@ -654,7 +655,7 @@ def student_result(
         summary="",
         awarded=record.awarded_marks,
         max=max_marks,
-        pct=round(record.percentage),
+        pct=round_half_up(record.percentage),
         grade=record.grade,
         boundaryYear=header["boundaryYear"],
         railLeft=header["railLeft"],
@@ -1292,7 +1293,7 @@ def student_correct(
                     boundary_year=header["boundaryYear"],
                     rail_left=header["railLeft"],
                     rail_foot=header["railFoot"],
-                    pct=round(report.grade_prediction.percentage),
+                    pct=round_half_up(report.grade_prediction.percentage),
                 )
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and
