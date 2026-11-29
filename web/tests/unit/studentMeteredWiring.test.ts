@@ -9,7 +9,7 @@ const read = (p: string) => stripComments(readFileSync(join(ROOT, p), "utf8"))
 const SCREENS = [
   { file: "src/portals/student/screens/CorrectPaper.tsx", action: "mark_paper" },
   { file: "src/portals/student/components/SelfReviewPanel.tsx", action: "self_review" },
-  { file: "src/portals/student/screens/studyplan/StudyPlanWeek.tsx", action: "study_plan" },
+  { file: "src/portals/student/screens/studyplan/StudyPlanScreen.tsx", action: "study_plan" },
 ] as const
 
 describe.each(SCREENS)("$file", ({ file, action }) => {
@@ -46,22 +46,33 @@ describe("start controls are disabled while blocked", () => {
     expect(source).toContain("disabled={!complete || submitting || blocked}")
   })
 
-  it("StudyPlanWeek refuses to start while blocked and hides the generic error for a 402", () => {
-    const source = read("src/portals/student/screens/studyplan/StudyPlanWeek.tsx")
-    expect(source).toContain("if (planGate.block) return")
+  const screen = () => read("src/portals/student/screens/studyplan/StudyPlanScreen.tsx")
+  const states = () => read("src/portals/student/screens/studyplan/PlanStates.tsx")
+
+  it("StudyPlanScreen refuses every rebuild path while blocked and hides the generic error for a 402", () => {
+    const source = screen()
+    // runRebuild covers the first-run, per-subject and confirmed rebuilds; planNextWeek and askRebuild are their own entries.
+    expect(source).toMatch(/const runRebuild = [\s\S]*?if \(planGate\.block\) return/)
+    expect(source).toMatch(/const planNextWeek = [\s\S]*?if \(planGate\.block\) return/)
+    expect(source).toMatch(/const askRebuild = [\s\S]*?if \(planGate\.block\) return/)
+    expect(source).toContain("void planGate.captureError(err)")
     expect(source).toContain("!parseUsageBlock(rebuild.error)")
   })
 
-  it("StudyPlanWeek omits the empty-state rebuild action while blocked and renders the estimate before it", () => {
-    const source = read("src/portals/student/screens/studyplan/StudyPlanWeek.tsx")
-    // notGenerated: the primary CTA is the rebuild; refused: the secondary action is.
-    expect(source).toMatch(/action=\{\s*planGate\.block\s*\?\s*undefined\s*:\s*\{\s*label: rebuild\.isPending \? "Building…"/)
-    expect(source).toMatch(/secondaryAction=\{\s*planGate\.block\s*\?\s*undefined\s*:\s*\{\s*label: rebuild\.isPending \? "Rebuilding…"/)
-    for (const marginalia of ["A blank week, for now", "Not enough to go on yet"]) {
-      const at = source.indexOf(`marginalia="${marginalia}"`)
-      expect(at).toBeGreaterThan(0)
-      const head = source.slice(0, at)
-      expect(head.lastIndexOf("{estimate}")).toBeGreaterThan(head.lastIndexOf("return ("))
+  it("StudyPlanScreen renders the estimate and tells every rebuild control it is blocked", () => {
+    const source = screen()
+    expect(source).toContain("{estimate}")
+    for (const control of ["<FirstRun", "<NothingScheduled", "<WeekDone", "<PlanList", "<BasedOn"]) {
+      const at = source.indexOf(control)
+      expect(at, control).toBeGreaterThan(0)
+      expect(source.slice(at, at + 700), control).toContain("blocked={blocked}")
+    }
+  })
+
+  it("the rebuild controls are aria-disabled with the reason, not removed", () => {
+    for (const source of [states(), read("src/portals/student/screens/studyplan/BasedOn.tsx")]) {
+      expect(source).toContain("aria-disabled={blocked || undefined}")
+      expect(source).toContain("aria-describedby={blocked ? GATE_REASON_ID : undefined}")
     }
   })
 })
