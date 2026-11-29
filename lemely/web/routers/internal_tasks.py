@@ -18,6 +18,10 @@ from lemely.web.cron_auth import require_cron_secret
 from lemely.web.deps import get_settings
 from lemely.web.tasks import TASK_RETRY_HEADER
 
+# Cloud Tasks retries a handful of times; a longer number is junk, and int() on thousands of
+# digits raises.
+_MAX_RETRY_DIGITS = 6
+
 
 def require_task_secret(
     settings: Annotated[Settings, Depends(get_settings)],
@@ -30,7 +34,9 @@ def require_task_secret(
 def delivery_count(request: Request) -> int:
     """How many times Cloud Tasks has retried this task; 0 when absent or not a plain number."""
     raw = request.headers.get(TASK_RETRY_HEADER, "0")
-    return int(raw) if raw.isascii() and raw.isdigit() else 0
+    if len(raw) > _MAX_RETRY_DIGITS or not (raw.isascii() and raw.isdigit()):
+        return 0
+    return int(raw)
 
 
 router = APIRouter(
