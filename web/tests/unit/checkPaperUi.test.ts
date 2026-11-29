@@ -1,9 +1,9 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ChangePaperForm } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperForm, keepSheetOnListboxEscape, validYear } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
-import { ThemedSelect } from "@/components/scan/ThemedSelect"
+import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
 import type { DetectResult } from "@/lib/markingTypes"
 
@@ -84,7 +84,7 @@ describe("ChangePaperForm", () => {
   const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
     renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
 
-  it("lists subjects and the first subject's papers", () => {
+  it("opens on the subject step with step progress and Continue", () => {
     const html = form()
     expect(html).toContain("Mathematics · 0580")
     expect(html).toContain("Step 1 of 4")
@@ -149,5 +149,63 @@ describe("ChangePaperForm retry", () => {
   it("offers Try again when the subject list is missing and a retry is wired", () => {
     expect(render(noop)).toContain("Try again")
     expect(render()).not.toContain("Try again")
+  })
+})
+
+describe("fix round", () => {
+  const subjects = [
+    { code: "0580", name: "Mathematics", papers: [{ number: 2 }, { number: 4 }] },
+    { code: "0625", name: "Physics", papers: [{ number: 1 }] },
+  ]
+  const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
+    renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
+
+  it("I1: Escape inside a listbox does not dismiss the sheet", () => {
+    let prevented = false
+    const inList = { target: { closest: (q: string) => (q === '[role="listbox"]' ? {} : null) }, preventDefault: () => { prevented = true } }
+    keepSheetOnListboxEscape(inList as unknown as Event)
+    expect(prevented).toBe(true)
+    prevented = false
+    const outside = { target: { closest: () => null }, preventDefault: () => { prevented = true } }
+    keepSheetOnListboxEscape(outside as unknown as Event)
+    expect(prevented).toBe(false)
+  })
+
+  it("I2: loading shows a busy skeleton, never the failure alert", () => {
+    const html = form({ subjects: [], loading: true })
+    expect(html).toContain('aria-busy="true"')
+    expect(html).not.toContain('role="alert"')
+  })
+
+  it("I2: trigger is never blank when the initial subject is not in the list", () => {
+    const html = form({ initial: { subjectCode: "", paperNumber: 1, variant: 1, sessionMonth: "May/June", sessionYear: 2024 } })
+    expect(html).toContain("Mathematics · 0580")
+  })
+
+  it("disables the select while pending", () => {
+    expect(form({ pending: true })).toMatch(/<button[^>]*aria-haspopup="listbox"[^>]*disabled|<button[^>]*disabled[^>]*aria-haspopup="listbox"/)
+  })
+
+  it("year must be 1900-2100", () => {
+    expect(validYear(1899)).toBe(false)
+    expect(validYear(1900)).toBe(true)
+    expect(validYear(2100)).toBe(true)
+    expect(validYear(2101)).toBe(false)
+    expect(validYear(null)).toBe(false)
+  })
+
+  it("typeahead finds the next option starting with the typed text", () => {
+    const o = [{ value: "a", label: "Alpha" }, { value: "b", label: "Beta" }, { value: "c", label: "Bravo" }]
+    expect(typeaheadIndex(o, "b", 0)).toBe(1)
+    expect(typeaheadIndex(o, "b", 1)).toBe(2)
+    expect(typeaheadIndex(o, "br", 0)).toBe(2)
+    expect(typeaheadIndex(o, "z", 0)).toBe(-1)
+  })
+
+  it("paper code uses the display token and the fan mirrors in RTL with unique keys", () => {
+    const html = check({ thumbs: ["x", "x", "x"] })
+    expect(html).toContain("text-display-lg")
+    expect(html).not.toContain("text-4xl")
+    expect(html).toContain("rtl:rotate-4")
   })
 })

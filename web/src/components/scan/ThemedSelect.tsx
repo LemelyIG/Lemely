@@ -3,6 +3,18 @@ import { CaretDown, Check } from "@phosphor-icons/react"
 
 export interface ThemedOption { value: string; label: string }
 
+/** Index of the next option whose label starts with `text`, searching after `from` first; -1 if none. */
+export function typeaheadIndex(options: ThemedOption[], text: string, from: number): number {
+  const t = text.toLowerCase()
+  const n = options.length
+  const step = text.length === 1 ? 1 : 0
+  for (let k = 0; k < n; k++) {
+    const i = (from + step + k) % n
+    if (options[i]?.label.toLowerCase().startsWith(t)) return i
+  }
+  return -1
+}
+
 /**
  * A themed single-select listbox for the scan sheets. Never a native `<select>`: the list opens
  * in flow under the trigger (no portal, so a bottom sheet cannot clip it), keys follow the ARIA
@@ -24,6 +36,10 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
   const [active, setActive] = useState(selected)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  // Safari/Firefox give a null relatedTarget when the trigger is clicked, so the list's blur closes
+  // it first and the click would reopen it. The press-time state decides what the click does.
+  const wasOpen = useRef<boolean | null>(null)
+  const typed = useRef({ text: "", at: 0 })
   const current = options.find((o) => o.value === value)
 
   useEffect(() => {
@@ -54,6 +70,14 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
   }
   function onListKey(e: KeyboardEvent) {
     const last = options.length - 1
+    if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now()
+      const text = now - typed.current.at > 700 ? e.key : typed.current.text + e.key
+      typed.current = { text, at: now }
+      const hit = typeaheadIndex(options, text, active)
+      if (hit >= 0) setActive(hit)
+      return
+    }
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); setActive((a) => Math.min(last, a + 1)); break
       case "ArrowUp": e.preventDefault(); setActive((a) => Math.max(0, a - 1)); break
@@ -77,7 +101,13 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={`${labelId} ${uid}-v`}
-        onClick={() => (open ? close(false) : show())}
+        onPointerDown={() => { wasOpen.current = open }}
+        onClick={() => {
+          const was = wasOpen.current ?? open
+          wasOpen.current = null
+          if (was) close(false)
+          else show()
+        }}
         onKeyDown={onTriggerKey}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest ps-3 pe-3 text-start text-md font-semibold text-on-surface transition-colors duration-150 hover:border-outline disabled:opacity-50"
       >

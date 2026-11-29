@@ -41,7 +41,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
         ) : paper ? (
           <div className="grid gap-1.5 rounded-sheet bg-primary p-5 text-on-primary">
             <span className="text-lg font-bold">{paper.subjectName ?? paper.subjectCode}</span>
-            <span dir="ltr" className="font-display text-4xl font-extrabold leading-none tracking-tighter">{paper.code}</span>
+            <span dir="ltr" className="text-display-lg">{paper.code}</span>
             <span className="font-mono text-dense font-semibold text-inverse-primary">
               Paper {paper.paperNumber} · {shortSession(paper.sessionMonth)} {paper.sessionYear ?? ""} · Variant {paper.variant}
             </span>
@@ -61,7 +61,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
             {thumbs.length > 0 ? (
               <div className="flex h-52 shrink-0 items-center justify-center" aria-hidden>
                 {thumbs.slice(0, 3).map((src, i) => (
-                  <img key={src} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-3 -rotate-4" : i === 1 ? "z-10 -me-3" : "rotate-3"}`} />
+                  <img key={`${i}-${src}`} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-3 -rotate-4 rtl:rotate-4" : i === 1 ? "z-10 -me-3" : "rotate-3 rtl:-rotate-3"}`} />
                 ))}
               </div>
             ) : null}
