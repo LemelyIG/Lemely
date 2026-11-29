@@ -45,6 +45,29 @@ export function e2eDatabaseUrl(statusDbUrl: string | undefined): string {
   return url.toString().replace(/^postgres(ql)?:/, "postgresql+psycopg:")
 }
 
+/**
+ * Throws unless the database the run will write to is exactly the throwaway e2e database.
+ * `globalSetup` calls it before any child process, so a config that stops exporting the
+ * URL cannot seed the shared local `postgres` database.
+ */
+export function assertThrowawayDatabase(env: NodeJS.ProcessEnv): void {
+  const raw = env.LEMELY_DATABASE__URL
+  let name: string | null = null
+  if (raw) {
+    try {
+      name = decodeURIComponent(new URL(raw.replace(/^postgres(ql)?(\+\w+)?:/, "http:")).pathname.slice(1))
+    } catch {
+      name = null
+    }
+  }
+  if (name !== E2E_DATABASE_NAME) {
+    throw new Error(
+      `Refusing to run e2e setup: LEMELY_DATABASE__URL must name the throwaway database ` +
+        `"${E2E_DATABASE_NAME}", got ${name === null ? "no usable database" : `"${name}"`}.`,
+    )
+  }
+}
+
 /** Delete, in place, every libpq variable that could override the URL's explicit host. */
 export function scrubLibpqOverrides(env: NodeJS.ProcessEnv): void {
   for (const name of LIBPQ_OVERRIDE_VARS) {

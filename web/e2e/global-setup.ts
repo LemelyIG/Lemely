@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { assertThrowawayDatabase } from "./e2e-env"
 import { reportDir } from "./report-dir"
 import { seedFilePath } from "./seed"
 
@@ -66,6 +67,7 @@ const repoRoot = path.resolve(__dirname, "..", "..")
  * the real ones come from a network scrape.
  */
 export default function globalSetup(): void {
+  assertThrowawayDatabase(process.env)
   const outDir = reportDir()
   fs.mkdirSync(outDir, { recursive: true })
 

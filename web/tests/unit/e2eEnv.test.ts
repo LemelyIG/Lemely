@@ -4,6 +4,7 @@ import {
   E2E_DATABASE_NAME,
   LIBPQ_OVERRIDE_VARS,
   bypassProxyForLoopback,
+  assertThrowawayDatabase,
   e2eDatabaseUrl,
   scrubLibpqOverrides,
 } from "../../e2e/e2e-env.ts"
@@ -83,5 +84,21 @@ describe("bypassProxyForLoopback", () => {
     bypassProxyForLoopback(env)
     expect(env.NO_PROXY).toBe("internal.corp,localhost,.svc,127.0.0.1,::1")
     expect(env.no_proxy).toBe(env.NO_PROXY)
+  })
+})
+
+describe("assertThrowawayDatabase", () => {
+  it("accepts the e2e database", () => {
+    expect(() => assertThrowawayDatabase({ LEMELY_DATABASE__URL: e2eDatabaseUrl(undefined) })).not.toThrow()
+  })
+
+  it.each([
+    undefined,
+    "",
+    "postgresql+psycopg://postgres:pw@127.0.0.1:54322/postgres",
+    "postgresql+psycopg://postgres:pw@127.0.0.1:54322/lemely_e2e_other",
+    "not a url",
+  ])("refuses %s", (url) => {
+    expect(() => assertThrowawayDatabase({ LEMELY_DATABASE__URL: url })).toThrow(/Refusing/)
   })
 })
