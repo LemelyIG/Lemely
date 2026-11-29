@@ -40,66 +40,27 @@ describe("useSelfReviewApi.ts — useAttemptQuestions", () => {
   })
 })
 
-describe("PaperResult.tsx — the history branch renders real rows", () => {
-  const source = readSource("src/portals/student/screens/PaperResult.tsx")
+describe("S1 result — one wiring for live and history (lane L7)", () => {
+  const root = readSource("src/portals/student/screens/PaperResult.tsx")
 
-  it("renders HistoryQuestions rather than a hardcoded empty list", () => {
-    expect(source).toContain("<HistoryQuestions")
-    expect(source).not.toContain("questions={[]}")
+  it("mounts the self-review panel with the row's own attempt and question ids", () => {
+    const sheet = readSource("src/portals/student/screens/result/SelfReviewSheet.tsx")
+    expect(sheet).toContain("<SelfReviewPanel attemptId={attemptId} questionResultId={questionResultId} />")
   })
 
-  it("feeds the hook the result's own attempt id", () => {
-    expect(source).toContain("useAttemptQuestions(result.attemptId)")
+  it("offers self-review only on rows the server marks selfReviewable", () => {
+    const row = readSource("src/portals/student/screens/result/WinRow.tsx")
+    expect(row).toContain("row.selfReviewable ?")
   })
 
-  it("renders the rows the query returned, never data.theory", () => {
-    expect(source).toContain("questions={rows}")
-    expect(source).not.toContain("questions={data.theory}")
+  it("reads the page from the attempt id of the live or history header, one query for both", () => {
+    expect(root).toContain("header?.attemptId")
+    expect(root).toContain("usePaperResult(attemptId)")
   })
 
-  it("renders an error state on a non-404 failure, distinct from the honest-empty list", () => {
-    expect(source).toContain("questions.isError")
-    expect(source).toContain(
-      'questions.error instanceof ApiError && questions.error.status === 404',
-    )
-    expect(source).toContain("<ErrorState")
-  })
-
-  it("wires the panel's attemptId into the history branch's own QuestionList (final review C-2)", () => {
-    // A whole-file `toContain("attemptId={")` is satisfied by the live
-    // branch's own `attemptId={live.attemptId}` even when HistoryQuestions
-    // passes none at all — that is exactly how this shipped: Task 18 wired
-    // QuestionList's rows before Task 15 added the attemptId prop, and Task
-    // 15 then wired only the live branch. Proven by mutation: deleting
-    // `attemptId={result.attemptId}` from HistoryQuestions' own QuestionList
-    // call leaves every other gate in this file green, and the panel never
-    // renders on the persisted /student/result/:paperId route for any
-    // question. Anchor on HistoryQuestions' own body instead of the whole
-    // file, per the R-3 lesson.
-    const fnStart = source.indexOf("function HistoryQuestions(")
-    expect(fnStart).toBeGreaterThan(-1)
-    const nextFn = source.indexOf("\nexport function PaperResult", fnStart)
-    expect(nextFn).toBeGreaterThan(fnStart)
-    const body = source.slice(fnStart, nextFn)
-    expect(body).toContain("attemptId={result.attemptId}")
-  })
-
-  it("wires the panel's attemptId into the live branch's own QuestionList (final review part23, mutation M1)", () => {
-    // Proven by mutation: deleting `attemptId={live.attemptId}` from the
-    // live branch's own QuestionList call leaves every other gate in this
-    // suite green (3353/3353), because nothing else pins this one line —
-    // the panel simply never renders anywhere in the product, live or
-    // history, the moment a paper is freshly marked. Anchored on the `if
-    // (live) {` block's own body rather than the whole file, per the same
-    // R-3 lesson the HistoryQuestions gate above already applies: a
-    // whole-file `toContain("attemptId={live.attemptId}")` would pass
-    // today regardless of which branch actually wires it.
-    const liveStart = source.indexOf("if (live) {")
-    expect(liveStart).toBeGreaterThan(-1)
-    const liveEnd = source.indexOf("if (query.isError", liveStart)
-    expect(liveEnd).toBeGreaterThan(liveStart)
-    const body = source.slice(liveStart, liveEnd)
-    expect(body).toContain("attemptId={live.attemptId}")
+  it("renders an error state on a non-404 failure, distinct from the honest-empty no-detail page", () => {
+    expect(root).toContain("is404(query.error)")
+    expect(root).toContain("<ResultError")
   })
 })
 

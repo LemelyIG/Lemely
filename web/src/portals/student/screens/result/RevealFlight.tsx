@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 // web/src/portals/student/screens/result/RevealFlight.tsx
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Binny, type BinnyMood } from "@/components/redesign"

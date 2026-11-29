@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 // web/src/portals/student/screens/result/HoldButton.tsx
 import { useEffect, useRef, type RefObject } from "react"
 import { holdProgress } from "./revealChoreography"

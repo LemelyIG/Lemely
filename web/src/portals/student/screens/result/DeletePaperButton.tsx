@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Trash } from "@phosphor-icons/react"

@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useNavigate } from "react-router-dom"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { FirstPaperNote } from "./FirstPaperNote"

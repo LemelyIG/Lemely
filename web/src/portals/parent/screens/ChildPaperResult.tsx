@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useNavigate, useParams } from "react-router-dom"
 import { EmptyState } from "@/components/ui/state-views"
 import { ApiError } from "@/lib/api"

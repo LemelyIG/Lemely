@@ -126,6 +126,26 @@ const RTL_CLEAN_FILES_CURATED = [
   // Phase 4, surface 2 — the correct-a-paper flow.
   "src/portals/student/screens/CorrectPaper.tsx",
   "src/portals/student/screens/PaperResult.tsx",
+  // Lane L7: S1 result
+  "src/portals/student/screens/result/AnswerCrop.tsx",
+  "src/portals/student/screens/result/ChallengeConfirm.tsx",
+  "src/portals/student/screens/result/ChallengeSheet.tsx",
+  "src/portals/student/screens/result/DeletePaperButton.tsx",
+  "src/portals/student/screens/result/FirstPaperNote.tsx",
+  "src/portals/student/screens/result/FullMarksNote.tsx",
+  "src/portals/student/screens/result/HoldButton.tsx",
+  "src/portals/student/screens/result/NextStepCard.tsx",
+  "src/portals/student/screens/result/NoDetailNote.tsx",
+  "src/portals/student/screens/result/PaperResultBody.tsx",
+  "src/portals/student/screens/result/ResultHero.tsx",
+  "src/portals/student/screens/result/ResultStates.tsx",
+  "src/portals/student/screens/result/ResultTitleRow.tsx",
+  "src/portals/student/screens/result/RevealFlight.tsx",
+  "src/portals/student/screens/result/RevealOverlay.tsx",
+  "src/portals/student/screens/result/SelfReviewSheet.tsx",
+  "src/portals/student/screens/result/WinRow.tsx",
+  "src/portals/student/screens/result/WinRows.tsx",
+  "src/portals/parent/screens/ChildPaperResult.tsx",
   // Phase 4, surface 3 — the study surfaces (classified practice, flashcards,
   // study plans). `PracticePrint.tsx` carried the one real violation this
   // sweep found: a physical `pl-4` indenting the MCQ options on a worksheet.
