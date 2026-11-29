@@ -11,7 +11,7 @@ import { readSeed } from "./seed"
  * was unsure (D2); no judge and no Gemini key are involved.
  */
 
-const ROW_2 = /^2 (Correct|Partial credit|Incorrect)\./
+const ROW_2 = /^\+2 to win (2|Q2)/
 
 test("a student self-marks a low-confidence question and the verdict is revealed only after", async ({
   page,
@@ -29,9 +29,25 @@ test("a student self-marks a low-confidence question and the verdict is revealed
   // This student's only paper is history index 0.
   await page.goto("/student/result/0")
   await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0, { timeout: 15_000 })
+
+  // First view of this mark: the hold-to-reveal plays. Hold, release, and dock.
+  const hold = page.getByRole("button", { name: "Hold to reveal your grade" })
+  await expect(hold).toBeVisible({ timeout: 15_000 })
+  const box = await hold.boundingBox()
+  if (!box) throw new Error("hold button has no box")
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(1100)
+  await page.mouse.up()
+  const go = page.getByRole("button", { name: "See my result" })
+  await expect(go).toBeVisible({ timeout: 10_000 })
+  await go.click()
+  await expect(go).toHaveCount(0, { timeout: 5_000 })
   await expect(page.getByLabel("3 out of 5 marks, 60 percent")).toBeVisible()
 
+  // The row opens, then the self-mark entry point.
   await page.getByRole("button", { name: ROW_2 }).click()
+  await page.getByRole("button", { name: "Mark it yourself" }).click()
   const form = page.getByTestId("self-review-form")
   await expect(form).toBeVisible()
 
