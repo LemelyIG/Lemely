@@ -6,8 +6,12 @@ import { Icon } from "./scanIcons"
 import { btnPrimary } from "./styles"
 
 const COPY = {
-  teacher: { title: "Drop scanned papers here", body: "One student’s paper, or a whole class set in one PDF." },
-  student: { title: "Drop your paper here", body: "One paper, as a PDF or photos of every page." },
+  teacher: {
+    title: "Drop scanned papers here",
+    body: "One student’s paper, or a whole class set in one PDF.",
+    note: "For a class set, make sure each student’s name is on their cover page.",
+  },
+  student: { title: "Drop your paper here", body: "One paper, as a PDF or photos of every page.", note: null },
 }
 
 /** The desktop drop target (mock `.drop`). Desktop never gets a camera. */
@@ -24,6 +28,7 @@ export function DropZone({ role, onFiles, onPickScheme, schemeName, error }: {
       <span className="text-primary"><Icon.Upload /></span>
       <h2 className="text-display-md">{COPY[role].title}</h2>
       <p className="max-w-[52ch] text-on-surface-variant">{COPY[role].body}</p>
+      {COPY[role].note ? <p className="max-w-[52ch] text-sm text-on-surface-variant">{COPY[role].note}</p> : null}
       <button type="button" className={btnPrimary} onClick={() => input.current?.click()}>Choose files</button>
       <button type="button" className="min-h-11 text-md font-bold text-primary" onClick={onPickScheme}>
         {schemeName ? `Mark scheme: ${schemeName}` : "Add your own mark scheme (optional)"}

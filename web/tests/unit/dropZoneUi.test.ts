@@ -18,6 +18,10 @@ describe("DropZone", () => {
   it("speaks to a teacher about whole class sets", () => {
     expect(zone({ role: "teacher" })).toContain("Drop scanned papers here")
   })
+  it("tells a teacher to put each name on the cover page, and a student nothing of the sort", () => {
+    expect(zone({ role: "teacher" })).toContain("For a class set, make sure each student’s name is on their cover page.")
+    expect(zone()).not.toContain("cover page")
+  })
   it("shows the chosen mark scheme and an error", () => {
     const html = zone({ schemeName: "ms.pdf", error: "Pick one PDF or a set of photos, not both." })
     expect(html).toContain("Mark scheme: ms.pdf")
