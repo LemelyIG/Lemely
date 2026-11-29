@@ -13,7 +13,7 @@ export function QueueHeader({ left, done }: { left: number; done: number }) {
   }, [left])
   return (
     <div className="grid gap-3">
-      <div className="flex items-baseline gap-2.5">
+      <div dir="ltr" className="flex items-baseline gap-2.5">
         <span key={bumpKey} className="rq-bump inline-block font-display text-5xl font-extrabold leading-none tracking-[-0.04em] text-primary tabular-nums shell-lg:text-6xl" aria-hidden="true">
           {left}
         </span>

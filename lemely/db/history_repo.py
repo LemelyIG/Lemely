@@ -18,6 +18,7 @@ str → ``user_id`` UUID FK, month label ↔ enum, ISO string ↔ tz-aware datet
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -25,11 +26,24 @@ import structlog
 from sqlalchemy import select
 
 from lemely.core.history import PaperRecord, StudentHistory
-from lemely.core.schemas import ExamMetadata, WeakArea
-from lemely.db.models.attempts import Attempt, WeaknessRecord
-from lemely.db.models.enums import SESSION_MONTH_LABELS, AttemptOrigin, SessionMonth
+from lemely.core.schemas import (
+    ExamMetadata,
+    WeakArea,
+    confidence_tier_for,
+    student_safe_review_reason,
+)
+from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
+from lemely.db.models.enums import (
+    SESSION_MONTH_LABELS,
+    AttemptOrigin,
+    ReviewStatus,
+    SessionMonth,
+)
+from lemely.db.models.ops import ReviewQueueItem
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from sqlalchemy.orm import Session, sessionmaker
 
 log = structlog.get_logger(__name__)
@@ -39,6 +53,21 @@ log = structlog.get_logger(__name__)
 _MONTH_TO_ENUM: dict[str, SessionMonth] = {
     label: member for member, label in SESSION_MONTH_LABELS.items()
 }
+
+
+@dataclass(frozen=True)
+class AttemptReviewSummary:
+    """Per-attempt marking evidence for the paper-history list (S-09).
+
+    ``scored`` questions have a confidence tier on the result screen (all but "not
+    marked"); ``uncertain`` and ``needs_review`` of those carry that tier there;
+    ``corrected`` questions carry a teacher's mark.
+    """
+
+    scored: int
+    uncertain: int
+    needs_review: int
+    corrected: int
 
 
 class DbHistoryStore:
@@ -84,6 +113,90 @@ class DbHistoryStore:
             attempts = session.scalars(stmt).all()
             records = [attempt_to_record(student_id, a) for a in attempts]
         return StudentHistory(student_id=student_id, records=records)
+
+    def review_summaries(
+        self, student_id: str, attempt_ids: Sequence[str]
+    ) -> dict[str, AttemptReviewSummary]:
+        """How sure the marker was, and what a teacher re-marked, per attempt.
+
+        Reads ``question_results`` for the given attempts, but only those that
+        belong to ``student_id``: an id of someone else's attempt is simply
+        absent from the answer, so a caller can pass ids it did not verify
+        without ever reading another student's marking. An attempt with no
+        question rows (a quiz-shaped or imported record) is also absent: "no
+        evidence" is a different claim from "every question was confident".
+
+        Each question gets the tier the result screen would give it
+        (:func:`lemely.core.schemas.confidence_tier_for`), so this list never
+        disagrees with the page a row opens. That screen is sent the
+        student-safe reason, so the tier is classified on
+        :func:`lemely.core.schemas.student_safe_review_reason` too: a reason
+        made only of integrity findings is no reason, and the score decides.
+
+        A question is *pending a teacher* when it has an open review-queue row, read the way
+        ``SelfReviewRepository.list_attempt_questions`` reads it: a self-mark, a
+        teacher's accept or a dismissal closes the row and so settles the
+        question without writing a mark. ``scored`` counts every question that
+        has a tier but "not marked"; ``uncertain`` and ``needs_review`` are the
+        tiers of that name; ``corrected`` counts questions a teacher re-marked.
+        """
+        user_id = parse_user_id(student_id)
+        wanted: list[uuid.UUID] = []
+        for raw in attempt_ids:
+            try:
+                wanted.append(uuid.UUID(raw))
+            except ValueError:
+                continue
+        if not wanted:
+            return {}
+        stmt = (
+            select(
+                QuestionResult.id,
+                QuestionResult.attempt_id,
+                QuestionResult.marker_source,
+                QuestionResult.confidence_score,
+                QuestionResult.review_reason,
+                QuestionResult.needs_teacher_review,
+                QuestionResult.teacher_awarded_marks,
+            )
+            .join(Attempt, Attempt.id == QuestionResult.attempt_id)
+            .where(Attempt.user_id == user_id, QuestionResult.attempt_id.in_(wanted))
+        )
+        counts: dict[str, list[int]] = {}
+        with self._sm() as session:
+            rows = session.execute(stmt).all()
+            open_review_ids = set(
+                session.scalars(
+                    select(ReviewQueueItem.question_result_id).where(
+                        ReviewQueueItem.question_result_id.in_([r[0] for r in rows]),
+                        ReviewQueueItem.status == ReviewStatus.open,
+                    )
+                ).all()
+            )
+            for qr_id, attempt_id, source, score, reason, needs_review, teacher_marks in rows:
+                tally = counts.setdefault(str(attempt_id), [0, 0, 0, 0])
+                if teacher_marks is not None:
+                    tally[3] += 1
+                tier = confidence_tier_for(
+                    marker_source=source.value,
+                    confidence_score=score,
+                    review_reason=student_safe_review_reason(reason),
+                    needs_teacher_review=needs_review,
+                    pending_teacher=qr_id in open_review_ids,
+                )
+                if tier == "not-marked":
+                    continue
+                tally[0] += 1
+                if tier == "uncertain":
+                    tally[1] += 1
+                elif tier == "needs-review":
+                    tally[2] += 1
+        return {
+            attempt_id: AttemptReviewSummary(
+                scored=scored, uncertain=uncertain, needs_review=needs_review, corrected=corrected
+            )
+            for attempt_id, (scored, uncertain, needs_review, corrected) in counts.items()
+        }
 
     def list_students(self) -> list[str]:
         """Return the distinct ids of all users that have any attempt on record."""
@@ -244,6 +357,7 @@ def migrate_json_history(
 
 
 __all__ = [
+    "AttemptReviewSummary",
     "DbHistoryStore",
     "migrate_json_history",
     "month_to_enum",
