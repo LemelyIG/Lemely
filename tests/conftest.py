@@ -313,8 +313,8 @@ def _forbid_repo_ledger_writes() -> Iterator[None]:
     Two limits of this guard, stated here rather than left to be rediscovered:
 
     1. **It does not cross a thread boundary by itself.** Two ledger-writing
-       paths run off-thread — ``_trigger_marking_in_background``
-       (``lemely/web/routers/quiz.py``) and ``_grading_pool``
+       paths run off-thread — ``InlineEnqueuer``'s task thread
+       (``lemely/web/tasks.py``, which runs quiz marking in local dev) and ``_grading_pool``
        (``lemely/web/routers/teacher.py``), neither of which calls
        ``Future.result()``. An exception raised there surfaces only as
        ``PytestUnhandledThreadExceptionWarning``. That warning is promoted to

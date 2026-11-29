@@ -11,8 +11,10 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from structlog.testing import capture_logs
 
 from lemely.db.models.enums import QuizSubmissionStatus, Role
+from lemely.db.quiz_marking_repo import QuizMarkingError
 from lemely.db.quiz_taking_repo import SubmitResultRow
 from lemely.web import create_app
 from lemely.web.deps import (
@@ -105,13 +107,13 @@ def test_submit_enqueues_marking_once(
 
 def test_submit_survives_an_enqueue_failure(
     submit_client: Callable[[_RecordingEnqueuer], TestClient],
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     enqueuer = _RecordingEnqueuer(TaskEnqueueError("boom"))
-    resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+    with capture_logs() as logs:
+        resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
     assert resp.status_code == 200
     assert resp.json()["submissionStatus"] == "submitted"
-    assert "quiz_marking_enqueue_failed" in capsys.readouterr().out
+    assert any(e["event"] == "quiz_marking_enqueue_failed" for e in logs)
 
 
 def _worker(worker_app_factory: Callable[..., TestClient], marking: _FakeMarking) -> TestClient:
@@ -145,3 +147,33 @@ def test_handler_marks_once_and_maps_failure(worker_app_factory: Callable[..., T
     assert resp.status_code == 200
     assert resp.json() == {"outcome": "failed"}
     assert failing.marked == [str(SUBMISSION_ID)]
+
+
+def test_handler_maps_a_marking_rejection_to_failed(
+    worker_app_factory: Callable[..., TestClient],
+) -> None:
+    marking = _FakeMarking(claim=True, error=QuizMarkingError("bad state"))
+    resp = _worker(worker_app_factory, marking).post(
+        TASK_PATH, headers=SECRET, json={"submissionId": str(SUBMISSION_ID)}
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"outcome": "failed"}
+
+
+@pytest.mark.parametrize("body", [{}, {"submissionId": "not-a-uuid"}])
+def test_handler_rejects_a_bad_payload(
+    worker_app_factory: Callable[..., TestClient], body: dict[str, str]
+) -> None:
+    marking = _FakeMarking(claim=True)
+    resp = _worker(worker_app_factory, marking).post(TASK_PATH, headers=SECRET, json=body)
+    assert resp.status_code == 422
+    assert marking.marked == []
+
+
+def test_handler_requires_the_secret(worker_app_factory: Callable[..., TestClient]) -> None:
+    marking = _FakeMarking(claim=True)
+    resp = _worker(worker_app_factory, marking).post(
+        TASK_PATH, json={"submissionId": str(SUBMISSION_ID)}
+    )
+    assert resp.status_code == 403
+    assert marking.marked == []

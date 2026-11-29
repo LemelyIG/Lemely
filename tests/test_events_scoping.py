@@ -154,32 +154,35 @@ def test_child_threads_must_copy_context() -> None:
     assert seen == [None, "run-1"]
 
 
-def test_quiz_marking_thread_sets_its_run_id() -> None:
-    """`quiz.py`'s fire-and-forget marking thread must scope its bus events.
+def test_quiz_marking_sets_its_run_id() -> None:
+    """`run_quiz_marking` must scope its bus events to the submission, then reset the scope.
 
     Lives here rather than in `tests/test_web_quiz.py` deliberately: that
     module needs a reachable Postgres and skips without one, and a guard
     against a cross-tenant leak should not be skippable. Nothing here touches
-    the database — `_trigger_marking_in_background` only calls
-    `mark_submission`, so a duck-typed double is enough to observe the
-    context the thread runs under.
+    the database or an LLM — `run_quiz_marking` only calls `claim_marking` and
+    `mark_submission`, so a duck-typed double is enough to observe the context
+    marking runs under.
 
     Reverting the `current_run_id.set(...)` in that function fails this.
     """
-    from lemely.web.routers.quiz import _trigger_marking_in_background
+    from lemely.web.routers.internal_tasks import run_quiz_marking
 
-    submission_id = uuid.uuid4()
+    submission_id = str(uuid.uuid4())
     seen: list[str | None] = []
-    done = threading.Event()
 
     class _RecordingMarkingService:
-        def mark_submission(self, sid: uuid.UUID) -> None:
-            seen.append(current_run_id.get())
-            done.set()
+        def claim_marking(self, sid: str) -> bool:
+            return True
 
-    _trigger_marking_in_background(_RecordingMarkingService(), submission_id)  # type: ignore[arg-type]
-    assert done.wait(timeout=5.0), "the marking thread never ran"
+        def mark_submission(self, sid: str) -> None:
+            seen.append(current_run_id.get())
+
+    before = current_run_id.get()
+    outcome = run_quiz_marking(submission_id, _RecordingMarkingService())  # type: ignore[arg-type]
+    assert outcome == "ran"
     assert seen == [f"quiz:{submission_id}"], (
-        "the marking thread published under no run id, so `EventBus.publish`'s "
+        "marking published under no run id, so `EventBus.publish`'s "
         "unscoped pass-through would deliver its marking events to every open stream"
     )
+    assert current_run_id.get() == before, "the run id leaked past the marking run"

@@ -102,6 +102,7 @@ def quiz_marking(
     try:
         submission_id = str(uuid.UUID(body["submissionId"]))
     except (KeyError, ValueError) as exc:
+        log.warning("quiz_marking_bad_payload")
         raise HTTPException(status_code=422, detail="submissionId must be a uuid") from exc
     return {"outcome": _run_quiz_marking_outcome(submission_id, marking_service)}
 

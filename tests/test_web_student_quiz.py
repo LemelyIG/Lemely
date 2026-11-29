@@ -520,12 +520,10 @@ def test_submit_route_triggers_background_marking(
     taking_service: QuizTakingService,
     marking_service: _RecordingMarkingService,
 ) -> None:
-    """The response must not block on marking, but marking must still fire.
+    """Submit must enqueue marking (one task for this submission) and still return 200.
 
-    Waits on the fake service's ``threading.Event`` (set the moment its
-    ``mark_submission`` is called) rather than a sleep loop — deterministic
-    without coupling the test to how long the background thread takes to
-    schedule.
+    The fake enqueuer sets its ``threading.Event`` synchronously during the
+    request; the wait is only a guard against it never being called.
     """
     _use_taking_service(client, taking_service)
     _use_marking_service(client, marking_service)
