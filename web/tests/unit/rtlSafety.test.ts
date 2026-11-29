@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { BrandLockup } from "../../src/components/ui/brand-lockup"
 import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 
 /*
@@ -381,5 +384,37 @@ describe("the RTL file list stays honest", () => {
         `${file} is in the kit but not covered by the RTL check`,
       ).toContain(`src/components/ui/${file}`)
     }
+  })
+})
+
+/*
+ * The logo never reorders or mirrors under `dir="rtl"`. A flex row follows the
+ * inline direction, so the wordmark row (clip, "eme", clip, "y") rendered as
+ * y, clip, eme, clip in RTL. Every drawing of the wordmark must pin its own
+ * row to left-to-right; caller content under it keeps following the page.
+ */
+describe("the wordmark keeps its letter order in RTL", () => {
+  it("BrandLockup pins the wordmark row to dir=ltr and leaves children alone", () => {
+    const html = renderToStaticMarkup(
+      createElement(BrandLockup, null, createElement("small", null, "subtitle")),
+    )
+    expect(html).toMatch(/<span dir="ltr" class="inline-flex items-end">/)
+    // The row holds clip, eme, clip, y; the caller's subtitle sits outside it.
+    const row = html.slice(html.indexOf('<span dir="ltr"'), html.indexOf("<small"))
+    expect(row.match(/<svg/g)).toHaveLength(2)
+    expect(row).not.toContain("subtitle")
+    expect(html).not.toMatch(/<small[^>]*dir=/)
+  })
+
+  it("the static first-paint shell wordmark pins direction: ltr", () => {
+    const html = readFileSync(join(process.cwd(), "index.html"), "utf8")
+    expect(html).toMatch(/\.lm-shell-wordmark\s*\{[^}]*direction:\s*ltr/)
+  })
+
+  it("the marketing .clip-wordmark pins direction: ltr", () => {
+    const css = readFileSync(join(process.cwd(), "src/portals/marketing/brand.css"), "utf8")
+    expect(css).toMatch(/\.marketing-brand \.clip-wordmark\s*\{[^}]*direction:\s*ltr/)
+    // The header's brand nudge is a translateX: it must flip with --lm-dir or the logo drifts inward in RTL.
+    expect(css).toMatch(/\.brand-nav > a:first-child\s*\{[^}]*var\(--lm-dir/)
   })
 })
