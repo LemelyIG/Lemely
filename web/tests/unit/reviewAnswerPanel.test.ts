@@ -33,6 +33,12 @@ const render = (v: AnswerView, m: AnswerMarking | null, imgs: AnswerImages = ima
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AnswerPanel, { view: v, images: imgs, marking: m })))
 
 describe("AnswerPanel", () => {
+  it("keeps answer position in reading order in RTL", () => {
+    const v = view()
+    const nav = { pos: 1, total: 6, onPrev: vi.fn(), onNext: vi.fn() }
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(AnswerPanel, { view: v, images, marking: null, nav })))
+    expect(html).toMatch(/<span dir="ltr"[^>]*>1 of 6<\/span>/)
+  })
   it("renders the ticks, the stepper and the save action", () => {
     const v = view()
     const html = render(v, marking(v))

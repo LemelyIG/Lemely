@@ -118,7 +118,7 @@ export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts,
         {nav ? (
           <div className="ms-auto flex items-center gap-1.5">
             <button type="button" aria-label="Previous answer" disabled={nav.pos <= 1} onClick={nav.onPrev} className={NAV_BTN}>{ICON_BACK}</button>
-            <span className="min-w-16 text-center font-mono text-dense text-on-surface-variant tabular-nums">{nav.pos || "–"} of {nav.total}</span>
+            <span dir="ltr" className="min-w-16 text-center font-mono text-dense text-on-surface-variant tabular-nums">{nav.pos || "–"} of {nav.total}</span>
             <button type="button" aria-label="Next answer" disabled={nav.pos >= nav.total} onClick={nav.onNext} className={NAV_BTN}>{ICON_NEXT}</button>
           </div>
         ) : null}
