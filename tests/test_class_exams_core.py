@@ -199,13 +199,14 @@ def test_percent_halves_round_up_everywhere_like_the_web() -> None:
     papers = [
         _paper("Layla", 72.5, "B", attempt="a", cells=q, previous=60),
         _paper("Omar", 62.5, "C", attempt="b", cells=(_cell("1", 1, 8),)),
+        _paper("Noor", 64.5, "C", attempt="c"),
     ]
     summary = summarise_exam(identity_of(papers[0].record), papers)
     assert summary.highest == 73
     assert summary.lowest == 63
-    assert summary.average == 68
+    assert summary.average == 67  # mean 66.5: half up gives 67, banker's rounding would give 66
     assert summary.questions[0].average_percent == 63
     layla = next(s for s in summary.students if s.display_name == "Layla")
     assert layla.delta == 13
     rows = csv_rows(summary)
-    assert {r[0]: r[-3] for r in rows[1:]} == {"Layla": "73", "Omar": "63"}
+    assert {r[0]: r[-3] for r in rows[1:]} == {"Layla": "73", "Omar": "63", "Noor": "65"}

@@ -61,6 +61,7 @@ from lemely.core.history import (
     is_paper,
     latest_grade_bearing,
 )
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AccuracyReport,
@@ -2029,7 +2030,7 @@ def teacher_overview(
         ),
         StatCardDTO(
             key="Group mean",
-            value=str(round(average)) if average is not None else "—",
+            value=str(round_half_up(average)) if average is not None else "—",
             unit="%",
             footTone="ok",
         ),

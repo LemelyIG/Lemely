@@ -3988,6 +3988,27 @@ def test_overview_empty_for_teacher_with_no_classes(
     assert stats["At risk"] == "0"
 
 
+def test_overview_group_mean_rounds_half_up(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """A mean of exactly 74.5 shows as 75 (half up, like the web), never 74 (banker's)."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    ziad = _join_student(pg_sessionmaker, class_service, cls.join_code, "Ziad")
+    amelia = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    _seed_history_record(history_store, str(ziad), percentage=58.0, grade="D")
+    _seed_history_record(history_store, str(amelia), percentage=91.0, grade="A")
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    stats = {s["key"]: s["value"] for s in client.get("/api/teacher/overview").json()["stats"]}
+    assert stats["Group mean"] == "75"
+
+
 def test_overview_flags_at_risk(
     client: TestClient,
     pg_sessionmaker: sessionmaker[Session],
