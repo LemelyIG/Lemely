@@ -26,7 +26,6 @@ tested; only its HTTP rendering is flattened.
 from __future__ import annotations
 
 import asyncio
-import hmac
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
@@ -36,6 +35,7 @@ from lemely.db.flashcard_repo import (
     FlashcardGenerationUnavailableError,
     FlashcardNotFoundError,
     FlashcardOwnershipError,
+    FlashcardQueueFullError,
     FlashcardService,
     FlashcardUnavailableError,
 )
@@ -43,6 +43,7 @@ from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import Settings
+from lemely.web.cron_auth import require_cron_secret
 from lemely.web.deps import (
     AuthContext,
     get_flashcard_service,
@@ -85,23 +86,23 @@ router = APIRouter(
 worker_router = APIRouter()
 
 
-@worker_router.post("/api/internal/flashcards/generate", include_in_schema=False)
-async def process_generation_queue(
+def _require_worker_secret(
     settings: Annotated[Settings, Depends(get_settings)],
-    service: Annotated[FlashcardService, Depends(get_flashcard_service)],
     x_cron_secret: Annotated[str | None, Header()] = None,
+) -> None:
+    """Gate the worker route; declared before the service so a refused call builds no client."""
+    require_cron_secret(settings.flashcard_worker_secret, x_cron_secret)
+
+
+@worker_router.post(
+    "/api/internal/flashcards/generate",
+    include_in_schema=False,
+    dependencies=[Depends(_require_worker_secret)],
+)
+async def process_generation_queue(
+    service: Annotated[FlashcardService, Depends(get_flashcard_service)],
 ) -> dict[str, int]:
     """Run a bounded batch in a scheduler request, with CPU available until it finishes."""
-    secret = settings.flashcard_worker_secret
-    if secret is None:
-        raise HTTPException(status_code=404, detail="Not found")
-    expected = secret.get_secret_value()
-    if (
-        not expected
-        or x_cron_secret is None
-        or not hmac.compare_digest(x_cron_secret.encode(), expected.encode())
-    ):
-        raise HTTPException(status_code=403, detail="Forbidden")
     claimed = await asyncio.gather(*(asyncio.to_thread(service.run_generation) for _ in range(4)))
     return {"claimed": sum(claimed)}
 
@@ -117,6 +118,8 @@ def _raise_for(exc: FlashcardError) -> NoReturn:
         raise HTTPException(status_code=404, detail="No such deck or card") from exc
     if isinstance(exc, FlashcardUnavailableError):
         raise HTTPException(status_code=409, detail={"reason": str(exc.reason)}) from exc
+    if isinstance(exc, FlashcardQueueFullError):
+        raise HTTPException(status_code=429, detail={"reason": "too_many_open_decks"}) from exc
     if isinstance(exc, FlashcardGenerationUnavailableError):
         raise HTTPException(
             status_code=503, detail="Flashcard generation is not configured"

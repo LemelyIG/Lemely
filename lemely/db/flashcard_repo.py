@@ -65,6 +65,7 @@ from lemely.db.models.flashcards import (
     FlashcardReview,
     ReviewGrade,
 )
+from lemely.db.models.users import User
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -117,6 +118,10 @@ class FlashcardValidationError(FlashcardError):
     ignored or would let the caller pick a topic the weakness engine never
     actually flagged — both are the same laundering this module refuses).
     """
+
+
+class FlashcardQueueFullError(FlashcardError):
+    """The student already has the most decks being written that one student may queue (→ 429)."""
 
 
 class FlashcardGenerationUnavailableError(FlashcardError):
@@ -257,6 +262,9 @@ class _DeckCounts:
 
 #: A ``writing`` deck older than this is reported (and saved) as failed: its worker died.
 GENERATION_STALE_AFTER = timedelta(minutes=5)
+#: Most decks one student may have queued or being written at once, so one student cannot
+#: fill the oldest-first claim queue ahead of everyone else.
+MAX_OPEN_GENERATIONS = 3
 GENERATION_TIMEOUT_SECONDS = 90.0
 """End-to-end model budget, with time left for the worker request to commit the outcome."""
 
@@ -427,6 +435,7 @@ class FlashcardService:
             FlashcardGenerationUnavailableError: no generator was wired in (checked first).
             FlashcardValidationError: ``origin=manual`` or a topic mismatch.
             FlashcardUnavailableError: weakness origin with no recorded weaknesses.
+            FlashcardQueueFullError: the student already has MAX_OPEN_GENERATIONS open decks.
         """
         if self._generator is None:
             raise FlashcardGenerationUnavailableError(
@@ -439,6 +448,22 @@ class FlashcardService:
         if resolved_topic is None:
             raise FlashcardValidationError("could not resolve a topic to generate for")
         with self._sessionmaker() as session, session.begin():
+            # Serialise this student's starts on their user row so two parallel requests
+            # cannot both see room under the cap.
+            session.execute(
+                select(User.id).where(User.id == student_uuid).with_for_update()
+            ).first()
+            open_decks = session.scalar(
+                select(func.count())
+                .select_from(FlashcardDeck)
+                .where(
+                    FlashcardDeck.user_id == student_uuid,
+                    FlashcardDeck.generation_status == DeckGenerationStatus.writing.value,
+                    FlashcardDeck.generation_started_at > self._now() - GENERATION_STALE_AFTER,
+                )
+            )
+            if (open_decks or 0) >= MAX_OPEN_GENERATIONS:
+                raise FlashcardQueueFullError("too many decks are being written")
             deck = FlashcardDeck(
                 user_id=student_uuid,
                 subject_code=subject_code,

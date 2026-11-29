@@ -261,6 +261,7 @@ export function newDeckErrorMessage(err: { status?: number; detail?: unknown } |
     if (reason === "no_weaknesses") return "No weak topics yet. Mark a paper first."
     return "That deck can’t be made right now."
   }
+  if (err?.status === 429) return "You already have decks being written. Wait for one to finish."
   if (err?.status === 503) return "Card writing is off right now."
   if (err?.status === 422) return "Pick a topic from the list."
   return "Couldn’t make the deck. Try again."

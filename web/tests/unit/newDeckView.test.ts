@@ -120,6 +120,9 @@ describe("newDeckErrorMessage", () => {
     )
     expect(newDeckErrorMessage({ status: 503 })).toBe("Card writing is off right now.")
     expect(newDeckErrorMessage({ status: 422 })).toBe("Pick a topic from the list.")
+    expect(newDeckErrorMessage({ status: 429, detail: { reason: "too_many_open_decks" } })).toBe(
+      "You already have decks being written. Wait for one to finish.",
+    )
     expect(newDeckErrorMessage({ status: 500 })).toBe("Couldn’t make the deck. Try again.")
     expect(newDeckErrorMessage(null)).toBe("Couldn’t make the deck. Try again.")
   })
