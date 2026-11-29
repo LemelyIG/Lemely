@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
+import type { Result } from "@/lib/studentTypes"
 import {
   binnyMoodFor,
   canSend,
@@ -10,6 +11,7 @@ import {
   gradeAriaLabel,
   gradeColour,
   gradeTier,
+  headerOnlyResult,
   heroLine,
   lostTotal,
   nextStep,
@@ -326,5 +328,19 @@ describe("the reason's upper limit (the API refuses more than 1000 characters wi
     expect(reasonLength("😀".repeat(600))).toBe(600)
     expect("😀".repeat(600).length).toBe(1200)
     expect(canSend(reasonLength("😀".repeat(600)), 20, false, false)).toBe(true)
+  })
+})
+
+describe("headerOnlyResult", () => {
+  it("turns a file-store or live record into a no-detail result", () => {
+    const res = {
+      code: "0580", paper: "Paper 2 - Variant 1", session: "May/June 2024", markerLabel: "", headline: "",
+      summary: "", awarded: 3, max: 5, pct: 60, grade: "C", boundaryYear: "2024", railLeft: 60, railFoot: "",
+      railNote: "", theory: [], integrity: [], provenance: "", attemptId: null,
+    } satisfies Result
+    const out = headerOnlyResult(res)
+    expect(out).toMatchObject({ subjectCode: "0580", awardedMarks: 3, maxMarks: 5, percentage: 60, grade: "C", questions: [], viewer: "student" })
+    expect(resultLayout(out)).toBe("no_detail")
+    expect(paperMeta(out)).toBe("May/June 2024")
   })
 })

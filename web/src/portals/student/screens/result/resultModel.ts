@@ -1,6 +1,7 @@
 import type { BinnyMood } from "@/components/redesign"
 import { gradeColorVar } from "@/components/redesign/grades"
 import type { PaperResult, ResultQuestion } from "@/lib/paperResultTypes"
+import type { Result } from "@/lib/studentTypes"
 
 /*
  * The S1 view model (lane L7). Every decision the result screen makes lives
@@ -279,4 +280,31 @@ export function reasonCounter(length: number, min: number, max: number = REASON_
 
 export function canSend(length: number, min: number, needsTick: boolean, ticked: boolean, max: number = REASON_MAX_CHARS): boolean {
   return length >= min && length <= max && (!needsTick || ticked)
+}
+
+/** Keep-list K4/K5: the old header DTO (file-store record, or a gated 404) as a no-detail result. */
+export function headerOnlyResult(res: Result): PaperResult {
+  return {
+    attemptId: res.attemptId ?? "",
+    viewer: "student",
+    subjectCode: res.code || null,
+    subjectName: null,
+    paperNumber: null,
+    paperVariant: null,
+    sessionLabel: res.session || null,
+    awardedMarks: res.awarded,
+    maxMarks: res.max,
+    percentage: res.pct,
+    grade: res.grade || null,
+    boundaryEstimated: false,
+    nextGrade: null,
+    marksToNextGrade: null,
+    deltaVsLast: null,
+    isFirstPaper: false,
+    recordedAt: "",
+    questions: [],
+    challengeLimit: 3,
+    challengesUsed: 0,
+    reviewer: null,
+  }
 }
