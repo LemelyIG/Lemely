@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0056_marking_progress"
-DOWN_REVISION = "0054_waitlist_email_confirmation"
+DOWN_REVISION = "0060_merge_heads"
 TABLE = "marking_progress"
 #: Names the diff check looks for: the new table and the three new columns.
 TOUCHED = (TABLE, "page_crops", "metadata_json")

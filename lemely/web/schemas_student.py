@@ -120,8 +120,47 @@ class PaperBarDTO(ApiModel):
     highlight: bool
 
 
+class GoalLineDTO(ApiModel):
+    """The goal block on one paper's steps path (redesign L2).
+
+    ``grade`` is A* when the paper's boundary map carries one, else the paper's
+    top grade (a Core paper tops out at C). ``marks`` is that grade's boundary
+    in raw marks on the latest attempt's maximum, so it reads in the same unit
+    as every bar beside it. ``source`` is the :class:`GradeBoundaryStore` rung
+    that answered, and ``sourceLabel`` says it in words a student can check.
+    """
+
+    grade: str
+    marks: int
+    outOf: int
+    source: Literal["exact", "subject_default", "global_default"]
+    sourceLabel: str
+
+
+class PaperAttemptDTO(ApiModel):
+    """One grade-bearing attempt on a paper's steps path, oldest first.
+
+    ``id`` is the index into the student's FULL history, the same addressing
+    ``GET /api/student/result/{paper_id}`` uses (see ``PaperHistoryRowDTO``).
+    """
+
+    id: str
+    recordedAt: str
+    grade: str
+    awarded: int
+    maximum: int
+    label: str
+
+
 class PaperBreakdownDTO(ApiModel):
-    """Per-paper breakdown card (mirrors ``PaperBreakdown``)."""
+    """Per-paper breakdown (mirrors ``PaperBreakdown``).
+
+    ``title``/``sub``/``mean``/``position``/``positionOk``/``bars`` are the
+    pre-redesign card fields, unchanged. Redesign L2 adds the steps path:
+    ``attempts`` (grade-bearing, oldest first, in marks), ``outOf`` (the latest
+    attempt's maximum) and ``goal`` (the A* line from the boundary table).
+    ``boundary`` is now the goal in words, e.g. ``"A* line 68/80"``.
+    """
 
     title: str
     sub: str
@@ -130,6 +169,23 @@ class PaperBreakdownDTO(ApiModel):
     position: str
     positionOk: bool
     bars: list[PaperBarDTO]
+    paperNumber: int
+    outOf: int
+    goal: GoalLineDTO | None
+    attempts: list[PaperAttemptDTO]
+
+
+class ConfidenceSummaryDTO(ApiModel):
+    """How sure the marker was across one attempt's questions (S-09).
+
+    ``scored`` questions carry a confidence tier on the result screen; ``uncertain``
+    and ``needsReview`` of those carry that tier there. Same rules as the result
+    screen (``confidence_tier_for``), so the list cannot disagree with it.
+    """
+
+    scored: int
+    uncertain: int
+    needsReview: int
 
 
 class PaperHistoryRowDTO(ApiModel):
@@ -139,6 +195,15 @@ class PaperHistoryRowDTO(ApiModel):
     :class:`~lemely.core.history.StudentHistory.records` — the same addressing
     scheme ``GET /api/student/result/{paper_id}`` uses — so a row can be passed
     straight through as ``paper_id`` to look up its full result.
+
+    ``awarded``/``maximum``/``recordedAt``/``paperNumber``/``label`` (L2) are
+    the structured form of ``marks``/``paper``, so the client never parses a
+    display string.
+
+    ``variant``/``session`` (S-09) are the filter keys the All papers screen
+    needs. ``confidence`` is ``None`` when the store keeps no per-question
+    evidence for the attempt; ``teacherCorrected`` counts questions a teacher
+    re-marked (0 means none, or no evidence).
     """
 
     id: str
@@ -149,15 +214,31 @@ class PaperHistoryRowDTO(ApiModel):
     grade: str
     gradeColor: VizColor
     tab: str
+    awarded: int
+    maximum: int
+    recordedAt: str
+    paperNumber: int
+    label: str
+    variant: int
+    session: str
+    confidence: ConfidenceSummaryDTO | None = None
+    teacherCorrected: int = 0
 
 
 class TopicTileDTO(ApiModel):
-    """A tile in the topic map (mirrors ``TopicTile``)."""
+    """A tile in the topic map (mirrors ``TopicTile``).
+
+    ``accuracy`` is ``acc`` as an integer 0-100. ``marksToWin`` is the mean
+    marks lost per grade-bearing paper that tested the topic (0 when only a
+    quiz did) - see :func:`lemely.web.subject_paths.marks_to_win`.
+    """
 
     name: str
     acc: str
     color: VizColor
     weak: bool
+    accuracy: int
+    marksToWin: int
 
 
 class SubjectHeaderDTO(ApiModel):

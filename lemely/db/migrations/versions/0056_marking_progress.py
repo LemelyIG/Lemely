@@ -15,7 +15,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0056_marking_progress"
-down_revision: str | Sequence[str] | None = "0054_waitlist_email_confirmation"
+down_revision: str | Sequence[str] | None = "0060_merge_heads"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
