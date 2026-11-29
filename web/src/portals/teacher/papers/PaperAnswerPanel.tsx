@@ -38,6 +38,7 @@ export function PaperAnswerPanel({
     nav: { pos, total, onPrev, onNext },
     marking: null,
     hideResolutionStatus: true,
+    resetViewOnAnswerChange: true,
     /* The papers API carries no self-review, so say nothing about it rather
        than claim "No self-review yet." */
     hideSelfReview: true,

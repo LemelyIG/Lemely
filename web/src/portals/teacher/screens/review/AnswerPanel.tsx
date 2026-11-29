@@ -45,6 +45,9 @@ export interface AnswerPanelProps {
   hideResolutionStatus?: boolean
   /** Drop the "Student said" section when the caller has no self-review data to show. Default shows it. */
   hideSelfReview?: boolean
+  /** Go back to the Answer tab when the answer changes underneath the panel (a list stepped with Previous / Next).
+   * The review queue leaves it off: its Whole page tab deliberately carries over to the next item. */
+  resetViewOnAnswerChange?: boolean
   /** The desktop queue's polite region, which is mounted before this panel is. Given it, the panel reports
    * a scan failure there instead of rendering a region of its own that would arrive already holding the text. */
   onScanNotice?: (text: string) => void
@@ -58,12 +61,12 @@ const NAV_BTN = `grid size-11 place-items-center rounded-chip bg-primary-contain
 const LABEL = "font-mono text-xs font-semibold uppercase tracking-[0.08em] text-on-surface-variant"
 const FRAME = "m-0 grid gap-1.5 rounded-2xl bg-surface-container-lowest p-3.5 shadow-[inset_0_0_0_1px_var(--color-outline)]"
 
-export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, onScanNotice, hideResolutionStatus = false, hideSelfReview = false }: AnswerPanelProps) {
+export function AnswerPanel({ view, images, nav, onBack, marking, showShortcuts, onScanNotice, hideResolutionStatus = false, hideSelfReview = false, resetViewOnAnswerChange = false }: AnswerPanelProps) {
   const [mode, setMode] = useState<"crop" | "page">("crop")
   const [seenAnswer, setSeenAnswer] = useState(view.key)
   if (seenAnswer !== view.key) {
     setSeenAnswer(view.key)
-    setMode("crop")
+    if (resetViewOnAnswerChange) setMode("crop")
   }
   const [dismissNote, setDismissNote] = useState("")
   const uid = useId()
