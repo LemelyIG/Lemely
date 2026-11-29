@@ -49,11 +49,12 @@ describe("CorrectPaper.tsx — offline enqueue and queued banner", () => {
   it("records the owner on enqueue, read before the upload starts", () => {
     expect(source).toMatch(/enqueueUpload\(\{\s*ownerId,/)
     expect(source.indexOf("const ownerId = getSession()?.userId")).toBeGreaterThan(-1)
-    expect(source.indexOf("const ownerId = getSession()?.userId")).toBeLessThan(source.indexOf("await uploadScan("))
+    expect(source.indexOf("const ownerId = getSession()?.userId")).toBeLessThan(source.indexOf("await uploadStudentScan("))
   })
 
-  it("imports QueuedBanner", () => {
-    expect(source).toMatch(/QueuedBanner/)
+  it("leaves the queued banner to the app-wide shell, not the screen", () => {
+    expect(source).not.toMatch(/QueuedBanner|QueuedUploadsBanner/)
+    expect(read("src/portals/student/shell.tsx")).toMatch(/QueuedUploadsBanner/)
   })
 
   it("imports shouldQueueUpload", () => {

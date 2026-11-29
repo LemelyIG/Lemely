@@ -37,6 +37,9 @@ const PaperResult = lazy(() => import("./screens/PaperResult").then((m) => ({ de
 const loadCorrectPaper = () =>
   import("./screens/CorrectPaper").then((m) => ({ default: m.CorrectPaper }))
 const CorrectPaper = lazy(loadCorrectPaper)
+const loadMarkingPaper = () =>
+  import("./screens/MarkingPaper").then((m) => ({ default: m.MarkingPaper }))
+const MarkingPaper = lazy(loadMarkingPaper)
 // One shared fire-once gate across every call site below (Header CTA,
 // BottomNav's "Correct" tab) — see `prefetchOnIntent`'s own doc comment for
 // why this must be a single call, not one per site.
@@ -260,6 +263,11 @@ export const studentRoute: RouteObject = {
       path: "correct",
       element: <CorrectPaper />,
       handle: { title: "Mark a paper", skeleton: "page-header", immersive: true },
+    },
+    {
+      path: "correct/:paperId",
+      element: <MarkingPaper />,
+      handle: { title: "Marking", skeleton: "page-header", immersive: true },
     },
     // F1: the Plan tab's root. It redirects to the first subject's study plan; L9 swaps this element.
     {

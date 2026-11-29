@@ -31,6 +31,11 @@ const SCREEN = readFileSync(
   join(SRC, "portals", "student", "screens", "CorrectPaper.tsx"),
   "utf8",
 )
+// The board a recovered run lands on (redesign L6: marking has its own route).
+const BOARD = readFileSync(
+  join(SRC, "portals", "student", "screens", "MarkingPaper.tsx"),
+  "utf8",
+)
 
 function run(over: Partial<UploadRun> = {}): UploadRun {
   return {
@@ -194,14 +199,16 @@ describe("what the recovered screen must not do", () => {
    * a real pipeline against a real database.
    */
   it("never re-runs a paper it recovered", () => {
-    // `runCorrection` is the only call that starts marking, and the recovery
-    // path must not reach it. It appears exactly where the tab drives its own
-    // stream, and nowhere in the recovery effect.
-    const start = SCREEN.indexOf("useEffect(() => {")
-    const end = SCREEN.indexOf("}, [phase, strandedRun, navigate])", start)
+    // The recovery effect on the upload screen only navigates to the board.
+    const start = SCREEN.indexOf("// K34")
+    const end = SCREEN.indexOf("}, [active.data, navigate])", start)
     expect(start, "the recovery effect moved; move this pin with it").toBeGreaterThan(-1)
     expect(end, "the recovery effect's dependency list changed").toBeGreaterThan(start)
-    expect(SCREEN.slice(start, end)).not.toMatch(/runCorrection|uploadScan/)
+    expect(SCREEN.slice(start, end)).not.toMatch(/runCorrection|uploadStudentScan/)
+    // On the board, a run starts only for `state.start` (set by the paper check) or a tap on retry.
+    expect(BOARD.match(/void startRun\(\)/g)?.length).toBe(2)
+    expect(BOARD).toMatch(/if \(state\.start && !started\.current\)/)
+    expect(BOARD).toMatch(/onRetry=\{\(\) => void startRun\(\)\}/)
   })
 
   /*
@@ -210,21 +217,14 @@ describe("what the recovered screen must not do", () => {
    * recovery navigation carries no `state` and `PaperResult` renders it plainly.
    */
   it("sends a recovered result to the result screen without the reveal", () => {
-    expect(SCREEN).toMatch(/navigate\(`\/student\/result\/\$\{strandedRun\.paperId\}`\)/)
+    expect(BOARD).toMatch(/navigate\(`\/student\/result\/\$\{paperId\}`, \{ replace: true \}\)/)
   })
 
   /*
    * The stage list is a claim about which step the pipeline reached, and a
-   * recovered reader has no such information: the SSE frames go to a bus with
-   * no replay and the tab that was reading them is gone. Ticking stages off
-   * from a status word is the invented progress S-14 rules out by name.
+   * recovered reader has no such information. The board draws persisted progress only.
    */
   it("does not draw the stage panel for a run it did not stream", () => {
-    const recovered = SCREEN.slice(
-      SCREEN.indexOf("{strandedRun ? ("),
-      SCREEN.indexOf("<ProcessingState"),
-    )
-    expect(recovered.length).toBeGreaterThan(0)
-    expect(recovered).not.toMatch(/ProcessingState/)
+    expect(BOARD).not.toMatch(/ProcessingState/)
   })
 })

@@ -49,10 +49,8 @@ describe("camera-gesture gating wiring (source-level check)", () => {
     "utf8",
   )
 
-  it("CorrectPaper passes a real autoStart decision to CameraCapture, not a hardcoded true", () => {
-    expect(correctPaperSource).toMatch(
-      /<CameraCapture\b[\s\S]*?autoStart=\{shouldAutoStartCamera\(cameraSessionKey\)\}/,
-    )
+  it("CorrectPaper passes a real autoStart decision (the student's tap) to ScannerCamera, not a hardcoded true", () => {
+    expect(correctPaperSource).toMatch(/<ScannerCamera\b[\s\S]*?autoStart=\{cameraTapped\}/)
   })
 
   it("CameraCapture gates its getUserMedia effect on having started, not on phase alone", () => {
