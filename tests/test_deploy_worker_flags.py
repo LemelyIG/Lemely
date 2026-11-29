@@ -1,0 +1,105 @@
+"""The deploy job ships an IAM-only Cloud Run worker for Cloud Tasks and stays inert without it.
+
+Every new step is gated on ``vars.TASKS_BACKEND == 'cloud'``, so a deploy before the manual
+GCP setup behaves exactly as it did: backend ``inline``, no worker service, no queue.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+_DEPLOY = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "deploy.yml"
+_GATE = "vars.TASKS_BACKEND == 'cloud'"
+
+
+def _steps() -> list[dict[str, Any]]:
+    workflow = yaml.safe_load(_DEPLOY.read_text())
+    steps: list[dict[str, Any]] = workflow["jobs"]["deploy-backend"]["steps"]
+    return steps
+
+
+def _worker_step() -> dict[str, Any]:
+    matches = [s for s in _steps() if "lemely-worker-" in str(s.get("with", {}).get("service", ""))]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def _backend_step() -> dict[str, Any]:
+    return next(s for s in _steps() if s.get("id") == "deploy")
+
+
+def _env(step: dict[str, Any]) -> dict[str, str]:
+    lines = [ln for ln in step["with"]["env_vars"].splitlines() if ln.strip()]
+    return dict(ln.split("=", 1) for ln in lines)
+
+
+def test_worker_is_iam_only_single_request_and_scales_to_zero() -> None:
+    flags = _worker_step()["with"]["flags"]
+    for expected in (
+        "--no-allow-unauthenticated",
+        "--min-instances=0",
+        "--concurrency=1",
+        "--timeout=1800",
+        "--execution-environment=gen2",
+    ):
+        assert expected in flags.split()
+    assert "--allow-unauthenticated" not in flags.split()
+
+
+def test_no_step_disables_cpu_throttling() -> None:
+    for step in _steps():
+        assert "--no-cpu-throttling" not in str(step.get("with", {}).get("flags", ""))
+        assert "--no-cpu-throttling" not in str(step.get("run", ""))
+
+
+def test_worker_serves_task_routes_and_does_not_sweep() -> None:
+    env = _env(_worker_step())
+    assert env["LEMELY_TASKS__SERVE_WORKER_ROUTES"] == "true"
+    assert env["LEMELY_NOTIFICATIONS__SWEEPER_ENABLED"] == "false"
+    assert env["LEMELY_TASKS__SECRET"] == "${{ secrets.TASKS_SECRET }}"
+    assert _worker_step()["with"]["revision_traffic"] == "LATEST=100"
+    # A copy of the backend's list, plus the worker-only lines.
+    worker_only = {
+        "LEMELY_TASKS__SERVE_WORKER_ROUTES",
+        "LEMELY_TASKS__SECRET",
+        "LEMELY_NOTIFICATIONS__SWEEPER_ENABLED",
+    }
+    backend = _env(_backend_step())
+    assert {k: v for k, v in _env(_worker_step()).items() if k not in worker_only} == {
+        k: v for k, v in backend.items() if not k.startswith("LEMELY_TASKS__")
+    }
+
+
+def test_every_new_step_is_gated_on_the_tasks_backend() -> None:
+    steps = _steps()
+    new = [s for s in steps if "worker" in str(s.get("name", "")).lower() or s is _worker_step()]
+    assert len(new) >= 5  # reconcile queue, deploy, grant, read URL, smoke
+    for step in new:
+        assert _GATE in str(step.get("if")), step.get("name")
+
+
+def test_worker_deploys_before_the_backend_which_consumes_its_url() -> None:
+    steps = _steps()
+    assert steps.index(_worker_step()) < steps.index(_backend_step())
+    assert "steps.worker-url.outputs.url" in _env(_backend_step())["LEMELY_TASKS__WORKER_URL"]
+
+
+def test_backend_env_is_inline_unless_the_variable_says_cloud() -> None:
+    env = _env(_backend_step())
+    assert env["LEMELY_TASKS__BACKEND"] == f"${{{{ {_GATE} && 'cloud' || 'inline' }}}}"
+    assert _GATE in env["LEMELY_TASKS__MARKING_VIA_TASKS"]
+    assert _GATE in env["LEMELY_TASKS__SECRET"]
+    assert _GATE in env["LEMELY_TASKS__WORKER_URL"]
+    assert env["LEMELY_TASKS__QUEUE"].startswith("lemely-")
+
+
+def test_smoke_step_masks_and_never_traces_the_secret() -> None:
+    smoke = next(s for s in _steps() if s.get("name") == "Smoke the Cloud Tasks worker")
+    run = smoke["run"]
+    assert "::add-mask::$TASKS_SECRET" in run
+    assert "set -x" not in run.replace("set +x", "")
+    assert smoke["env"]["TASKS_SECRET"] == "${{ secrets.TASKS_SECRET }}"
+    assert "${{" not in run  # the secret reaches the shell only as an env var

@@ -997,6 +997,53 @@ To trigger the digest by hand once a deploy has created the job:
 If Cloudflare's bot protection challenges Cloud Scheduler's requests (403 HTML in the job log), add a
 WAF skip rule for `/api/internal/*`.
 
+### Cloud Tasks worker
+
+A second Cloud Run service, `lemely-worker-<environment>`, runs the same image with
+`LEMELY_TASKS__SERVE_WORKER_ROUTES=true`, which mounts `/api/internal/tasks/*`. Cloud Tasks calls it
+(queue `lemely-<environment>-worker`, reconciled from `.github/tasks-queues.json` by
+`scripts/tasks_queue_reconcile.py`) with an OIDC token plus the `X-Cron-Secret` header. The worker
+is IAM-only (`--no-allow-unauthenticated`), runs one request per instance (`--concurrency=1`,
+`--timeout=1800`, the Cloud Tasks maximum), scales to zero, and never sweeps notifications.
+
+Every step is gated on the repository variable `TASKS_BACKEND == 'cloud'`. Unset, the deploy is
+unchanged: no queue, no worker, `LEMELY_TASKS__BACKEND=inline`. The steps, in `deploy-backend`
+order: reconcile the queue, deploy the worker, grant `roles/run.invoker` on it to the backend
+runtime account and the deploy account, resolve the worker URL, smoke its `/ping` (identity token +
+secret, both masked), then deploy the backend with `LEMELY_TASKS__WORKER_URL`. `MARKING_VIA_TASKS`
+only takes effect when `TASKS_BACKEND` is `cloud`.
+
+One-time setup per environment (an owner account; the deploy account cannot grant project IAM):
+
+```bash
+PROJECT_ID=...            # the GCP project
+ENV=staging               # then production
+DEPLOYER=$(gh variable get GCP_SERVICE_ACCOUNT)   # deploy SA email
+RUNTIME=lemely-backend-$ENV@$PROJECT_ID.iam.gserviceaccount.com
+
+gcloud services enable cloudtasks.googleapis.com --project=$PROJECT_ID
+
+# Deploy SA may create and update queues (narrow custom role, like the Scheduler role above)
+gcloud iam roles create lemelyDeployTasksManager --project=$PROJECT_ID \
+  --title="Lemely deploy: manage Cloud Tasks queues" --stage=GA \
+  --permissions=cloudtasks.queues.create,cloudtasks.queues.update,cloudtasks.queues.get,cloudtasks.queues.list,cloudtasks.locations.get
+gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$DEPLOYER" \
+  --role="projects/$PROJECT_ID/roles/lemelyDeployTasksManager" --condition=None
+
+# Backend runtime SA may create tasks, and may mint the OIDC token as itself
+gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$RUNTIME" \
+  --role=roles/cloudtasks.enqueuer --condition=None
+gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_ID \
+  --member="serviceAccount:$RUNTIME" --role=roles/iam.serviceAccountUser
+```
+
+GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
+echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
+`MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue. The deploy account
+needs `roles/run.admin` (it has it), which covers the `run.invoker` bindings the workflow makes. With
+`TASKS_BACKEND=cloud` the backend refuses to start if the project, worker URL, invoker account or
+secret is missing.
+
 ### IndexNow after a production frontend change
 
 The `indexnow` job tells IndexNow (Bing, Yandex and others) which public URLs to recrawl.
