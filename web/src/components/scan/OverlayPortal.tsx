@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { ReactNode } from "react"
 import { createPortal } from "react-dom"
 
@@ -9,6 +10,7 @@ import { createPortal } from "react-dom"
  * one collapses with it (L6 re-review C1). Out here it depends on no ancestor's styling.
  */
 export function OverlayPortal({ children }: { children: ReactNode }) {
-  if (typeof document === "undefined") return null
+  // No document means a server render (tests): the portal cannot exist, so render in place.
+  if (typeof document === "undefined") return <>{children}</>
   return createPortal(children, document.body)
 }
