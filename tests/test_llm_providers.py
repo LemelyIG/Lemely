@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import tempfile
+import time
 import unittest
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from pydantic import BaseModel, SecretStr
 
+from lemely.io import gemini as gemini_module
 from lemely.io.gemini import GeminiClient
 from lemely.io.llm.claude_provider import ClaudeProvider, usage_as_gemini_response
 from lemely.io.llm.errors import TransientCallError
@@ -68,6 +70,66 @@ class GeminiProviderTests(unittest.TestCase):
         )
         with self.assertRaises(TransientCallError):
             GeminiProvider(client).complete(req, log=MagicMock())
+
+    def test_a_call_timeout_is_sent_as_the_request_http_timeout_in_ms(self) -> None:
+        genai = fake_genai_client()
+        genai.models.generate_content.return_value = mock_response('{"value": "ok"}')
+        client = _client(genai)
+        token = gemini_module._call_deadline.set(time.monotonic() + 7.5)
+        try:
+            req = client._build_request(
+                model="gemini-3.8-flash",
+                task_tag="flashcard_generation",
+                system_prompt="sys",
+                user_prompt="user",
+                response_schema=_Reply,
+            )
+        finally:
+            gemini_module._call_deadline.reset(token)
+        GeminiProvider(client).complete(req, log=MagicMock())
+        config = genai.models.generate_content.call_args.kwargs["config"]
+        # The request gets what is left of the call's deadline, and the SDK may not retry past it.
+        self.assertTrue(7000 < config.http_options.timeout <= 7500)
+        self.assertEqual(config.http_options.retry_options.attempts, 1)
+
+    def test_an_exhausted_call_deadline_stops_before_any_request(self) -> None:
+        genai = fake_genai_client()
+        client = _client(genai)
+        with patch.object(GeminiClient, "_generate_structured") as inner:
+            with self.assertRaises(TimeoutError):
+                client.generate_structured(
+                    system_prompt="s",
+                    user_prompt="u",
+                    response_schema=_Reply,
+                    prompt_version="t",
+                    timeout_seconds=0.0,
+                )
+            inner.assert_not_called()
+        genai.models.generate_content.assert_not_called()
+
+    def test_the_call_deadline_is_shared_by_every_request_of_one_call(self) -> None:
+        token = gemini_module._call_deadline.set(time.monotonic() - 1)
+        try:
+            with self.assertRaises(TimeoutError):
+                gemini_module._remaining_call_seconds()
+        finally:
+            gemini_module._call_deadline.reset(token)
+        self.assertIsNone(gemini_module._remaining_call_seconds())
+
+    def test_no_call_timeout_sends_no_http_options(self) -> None:
+        genai = fake_genai_client()
+        genai.models.generate_content.return_value = mock_response('{"value": "ok"}')
+        client = _client(genai)
+        req = client._build_request(
+            model="gemini-3.8-flash",
+            task_tag="extraction",
+            system_prompt="sys",
+            user_prompt="user",
+            response_schema=_Reply,
+        )
+        GeminiProvider(client).complete(req, log=MagicMock())
+        config = genai.models.generate_content.call_args.kwargs["config"]
+        self.assertIsNone(config.http_options)
 
     def test_code_execution_reply_is_the_executed_output(self) -> None:
         genai = fake_genai_client()
