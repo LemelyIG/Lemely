@@ -648,6 +648,7 @@ jobs:
             LEMELY_WAITLIST__TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}
             LEMELY_WAITLIST__TURNSTILE_SITE_KEY=${{ secrets.TURNSTILE_SITE_KEY }}
             LEMELY_WAITLIST__DIGEST_SECRET=${{ secrets.WAITLIST_DIGEST_SECRET }}
+            LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}
             LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
             LEMELY_TASKS__BACKEND=${{ vars.TASKS_BACKEND == 'cloud' && 'cloud' || 'inline' }}
             LEMELY_TASKS__SECRET=${{ vars.TASKS_BACKEND == 'cloud' && secrets.TASKS_SECRET || '' }}
@@ -835,6 +836,7 @@ jobs:
       - name: Reconcile Cloud Scheduler jobs
         env:
           WAITLIST_DIGEST_SECRET: ${{ secrets.WAITLIST_DIGEST_SECRET }}
+          FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
         run: |
           python3 scripts/scheduler_reconcile.py \
             --environment "${{ needs.resolve-env.outputs.environment }}" \

@@ -491,7 +491,7 @@ describe("subject.css layout pins", () => {
 })
 
 describe("WinList", () => {
-  const win = winRows("0580", MATHS_TOPICS, [{ id: "alg", subjectCode: "0580", topic: "C2 Algebra", title: "", description: null, origin: "topic", cardCount: 1, dueCount: 0, createdAt: "" }], "full")
+  const win = winRows("0580", MATHS_TOPICS, [{ id: "alg", subjectCode: "0580", topic: "C2 Algebra", title: "", description: null, origin: "topic", cardCount: 1, dueCount: 0, createdAt: "", newCount: 0, learningCount: 0, knownCount: 0, marksLost: null, generationStatus: "ready", requestedCount: null }], "full")
   it("lists each topic with its marks and a practice link, heading linked to practice", () => {
     const out = html(WinList, { win, allTo: "/student/practice/0580" })
     expect(out).toContain("More marks to win")
