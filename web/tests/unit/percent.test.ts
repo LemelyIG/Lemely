@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { exactPercent, percentOf } from "@/lib/percent"
 
-/* Mirrors lemely.core.rounding: raw marks to 2 dp first (the stored precision), then half up. */
+/* The whole-number percent matches lemely.core.rounding: raw marks to 2 dp first (the stored precision), then half up. */
 describe("percentOf", () => {
   it.each([
     [23, 40, 58],

@@ -25,3 +25,18 @@ def exact_percent(awarded: int, maximum: int) -> float:
 def percent_of(awarded: int, maximum: int) -> int:
     """The whole percent a screen shows for ``awarded`` of ``maximum`` (half up, from 2 dp)."""
     return round_half_up(exact_percent(awarded, maximum))
+
+
+def marks_for_percent(percent: float, maximum: int) -> int:
+    """The smallest whole mark whose :func:`exact_percent` reaches ``percent``.
+
+    Boundaries are stored as 2 dp percents (31/70 is 44.29), so a plain
+    ``ceil(percent * maximum / 100)`` can name a mark too high: start there, then step down while
+    the mark below still clears it.
+    """
+    marks = math.ceil(percent * maximum / 100.0)
+    while marks > 0 and exact_percent(marks - 1, maximum) >= percent:
+        marks -= 1
+    while marks < maximum and exact_percent(marks, maximum) < percent:
+        marks += 1
+    return marks

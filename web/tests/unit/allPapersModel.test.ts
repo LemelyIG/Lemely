@@ -244,6 +244,18 @@ describe("compare: two attempts, earlier first", () => {
   })
 })
 
+describe("percentages match the rest of the app", () => {
+  it("shows 23 of 40 as 58 percent in the rows and the comparison, like every other screen", () => {
+    const a = mk("1", "2024-05-01T10:00:00Z", 4, 1, "May 2024", 23, 40, "C")
+    const b = mk("2", "2024-06-01T10:00:00Z", 4, 1, "Jun 2024", 57, 200, "D")
+    expect(rowViews([a], NOW)[0]!.pct).toBe("58%")
+    const view = compareView([a, b], ["1", "2"], NOW)!
+    expect(view.earlier.pct).toBe("58%")
+    expect(view.later.pct).toBe("29%")
+    expect(view.change).toBe("Down 29 points")
+  })
+})
+
 describe("copy and links", () => {
   it("the heading names the subject and the paper count, and says nothing about a trend for one", () => {
     expect(papersHeading("Mathematics", 7)).toBe("Mathematics, 7 papers")
@@ -284,15 +296,5 @@ describe("a filter tray fades its edge only when more runs past it", () => {
   it("reads right-to-left scrolling, which counts negative", () => {
     expect(trayHasMore({ scrollWidth: 1182, clientWidth: 347, scrollLeft: -835 })).toBe(false)
     expect(trayHasMore({ scrollWidth: 1182, clientWidth: 347, scrollLeft: -400 })).toBe(true)
-  })
-
-  it("shows 23 of 40 as 58 percent in the rows and the comparison, like every other screen", () => {
-    const a = mk("1", "2024-05-01T10:00:00Z", 4, 1, "May 2024", 23, 40, "C")
-    const b = mk("2", "2024-06-01T10:00:00Z", 4, 1, "Jun 2024", 57, 200, "D")
-    expect(rowViews([a], NOW)[0]!.pct).toBe("58%")
-    const view = compareView([a, b], ["1", "2"], NOW)!
-    expect(view.earlier.pct).toBe("58%")
-    expect(view.later.pct).toBe("29%")
-    expect(view.change).toBe("Down 29 points")
   })
 })

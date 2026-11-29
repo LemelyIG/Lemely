@@ -22,7 +22,6 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
-import math
 import re
 import tempfile
 import uuid
@@ -52,7 +51,7 @@ from lemely.core.history import (
 )
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.object_keys import sibling_scheme_key
-from lemely.core.rounding import exact_percent, percent_of, round_half_up
+from lemely.core.rounding import exact_percent, marks_for_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -470,7 +469,7 @@ def student_subject(
         TopicTileDTO(
             name=area.topic,
             acc=f"{round_half_up(area.accuracy * 100.0)}%",
-            color=_bar_color(area.accuracy * 100.0),
+            color=_bar_color(round_half_up(area.accuracy * 100.0)),
             weak=area.accuracy < 0.70,
             accuracy=round_half_up(area.accuracy * 100.0),
             marksToWin=to_win.get(area.topic, 0),
@@ -599,7 +598,7 @@ def _result_header_fields(
     """
     boundaries, _ = GradeBoundaryStore().resolve(metadata)
     a_pct = boundaries.get("A")
-    a_marks = math.ceil(a_pct / 100.0 * maximum) if a_pct is not None else None
+    a_marks = marks_for_percent(a_pct, maximum) if a_pct is not None else None
     rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
     year = metadata.session_year
     return {

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lemely.core.rounding import exact_percent, percent_of, round_half_up
+from lemely.core.rounding import exact_percent, marks_for_percent, percent_of, round_half_up
 
 
 @pytest.mark.parametrize(
@@ -27,3 +27,17 @@ def test_percent_of_agrees_with_the_stored_two_decimal_percentage(
 def test_percent_of_handles_no_marks() -> None:
     assert exact_percent(0, 0) == 0.0
     assert percent_of(0, 0) == 0
+
+
+@pytest.mark.parametrize(
+    ("boundary", "maximum", "expected"),
+    [(56.0, 100, 56), (44.29, 70, 31), (6.67, 60, 4), (0.0, 40, 0), (100.0, 40, 40)],
+)
+def test_marks_for_percent_is_the_smallest_mark_that_clears_a_stored_boundary(
+    boundary: float, maximum: int, expected: int
+) -> None:
+    """56/100 (ceil said 57); 31/70 is 44.29 (ceil said 32); 4/60 is 6.67 (ceil said 5)."""
+    got = marks_for_percent(boundary, maximum)
+    assert got == expected
+    assert exact_percent(got, maximum) >= boundary
+    assert got == 0 or exact_percent(got - 1, maximum) < boundary
