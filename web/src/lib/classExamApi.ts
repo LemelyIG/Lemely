@@ -32,10 +32,10 @@ export const fetchExamQuestionAnswers = (classId: string, examKey: string, quest
 export const fetchStudentPaper = (studentId: string, attemptId: string) =>
   request<StudentPaper>(classExamPaths.studentPaper(studentId, attemptId))
 
-/** The saved file name: letters and digits of any script are kept (an Arabic class name stays readable), other punctuation becomes a dash. */
+/** The saved file name: letters, combining marks (Arabic harakat) and digits of any script are kept (an Arabic class name stays readable), other punctuation becomes a dash. */
 export function marksFileName(className: string, code: string, session: string): string {
   const raw = `${className} ${code} ${session}`
-  return `${raw.replace(/[^\p{L}\p{N} _-]/gu, "-").trim()}.csv`
+  return `${raw.replace(/[^\p{L}\p{M}\p{N} _-]/gu, "-").trim()}.csv`
 }
 
 /** Fetch the CSV with the session's auth, then save it through a temporary link. */

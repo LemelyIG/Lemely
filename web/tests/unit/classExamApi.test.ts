@@ -35,6 +35,11 @@ describe("marksFileName in other scripts", () => {
   it("keeps Arabic letters and digits, drops only punctuation that is unsafe in a file name", () => {
     expect(marksFileName("الصف 10ب", "0580/42", "May/Jun 2025")).toBe("الصف 10ب 0580-42 May-Jun 2025.csv")
   })
+
+  it("keeps combining marks, so Arabic harakat and Indic vowel signs are not turned into dashes", () => {
+    expect(marksFileName("الصَّفّ", "0580/42", "May/Jun 2025")).toBe("الصَّفّ 0580-42 May-Jun 2025.csv")
+    expect(marksFileName("कक्षा", "0580/42", "2025")).toBe("कक्षा 0580-42 2025.csv")
+  })
 })
 
 describe("downloadExamMarks", () => {

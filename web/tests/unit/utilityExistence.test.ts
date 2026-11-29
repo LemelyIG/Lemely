@@ -223,7 +223,8 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
  * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
  * let `sticky left-0` ship in the heatmap.
  */
-const PAPERS_FILES = sourceFiles(join(process.cwd(), "src/portals/teacher/papers")).map((f) =>
+const PAPERS_DIR = join(process.cwd(), "src/portals/teacher/papers")
+const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".ts")].map((f) =>
   relativeTo(process.cwd(), f),
 )
 

@@ -158,8 +158,9 @@ function Score({ row }: { row: StudentRowModel }) {
         <small className="font-semibold text-on-surface-variant">/{row.outOf}</small>
       </span>
       <GradeChip grade={row.grade} />
-      <span dir="ltr" className={cn("w-12 font-mono text-dense-sm font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
-        {row.delta?.text ?? ""}
+      <span className={cn("w-12 font-mono text-dense-sm font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
+        {/* The sign stays on the left of the number; the box keeps the page's start alignment. */}
+        <bdi dir="ltr">{row.delta?.text ?? ""}</bdi>
       </span>
     </span>
   )

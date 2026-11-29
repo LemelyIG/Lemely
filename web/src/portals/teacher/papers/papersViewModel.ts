@@ -159,6 +159,9 @@ export function initials(name: string): string {
     .join("")
 }
 
+/** "+ 1 question with full marks" / "+ 3 questions with full marks". */
+export const fullMarksNote = (count: number): string => `+ ${count} ${count === 1 ? "question" : "questions"} with full marks`
+
 export interface StudentRowModel {
   studentId: string
   attemptId: string

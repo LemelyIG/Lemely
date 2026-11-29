@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { GradeChip } from "./components/GradeChip"
 import { PaperAnswerPanel } from "./PaperAnswerPanel"
 import { paperAnswerSubtitle } from "./paperAnswerView"
+import { fullMarksNote } from "./papersViewModel"
 
 export function StudentPaper() {
   const { studentId, attemptId } = useParams<{ studentId: string; attemptId: string }>()
@@ -97,7 +98,7 @@ export function StudentPaper() {
                   </button>
                 ))}
                 {order === "lost" && full > 0 ? (
-                  <div className="px-2.5 py-2 text-sm font-semibold text-on-surface-variant">+ {full} {full === 1 ? "question" : "questions"} with full marks</div>
+                  <div className="px-2.5 py-2 text-sm font-semibold text-on-surface-variant">{fullMarksNote(full)}</div>
                 ) : null}
               </div>
               {current ? (

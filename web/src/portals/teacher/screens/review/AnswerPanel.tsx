@@ -46,7 +46,8 @@ export interface AnswerPanelProps {
   /** Drop the "Student said" section when the caller has no self-review data to show. Default shows it. */
   hideSelfReview?: boolean
   /** Go back to the Answer tab when the answer changes underneath the panel (a list stepped with Previous / Next).
-   * The review queue leaves it off: its Whole page tab deliberately carries over to the next item. */
+   * The review queue leaves it off. On the phone its Whole page tab carries over to the next item; on desktop the
+   * queue keys the panel per item, so the tab resets by remount anyway. */
   resetViewOnAnswerChange?: boolean
   /** The desktop queue's polite region, which is mounted before this panel is. Given it, the panel reports
    * a scan failure there instead of rendering a region of its own that would arrive already holding the text. */
