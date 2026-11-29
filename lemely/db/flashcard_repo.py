@@ -172,6 +172,8 @@ class DeckSummary:
     """Net marks the deck's topic cost the student. Only for ``origin=weakness``."""
     generation_status: DeckGenerationStatus
     requested_count: int | None
+    generation_attempt_id: uuid.UUID | None = None
+    """The writing attempt the deck is on; names its generation task."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,6 +280,8 @@ class GenerationState:
     requested_count: int | None
     generated_count: int
     error: str | None
+    generation_attempt_id: uuid.UUID | None = None
+    """The writing attempt the deck is on; names its generation task."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,8 +432,9 @@ class FlashcardService:
     ) -> DeckSummary:
         """Resolve the topic and save an empty ``writing`` deck. No model call happens here.
 
-        The deck row is also the durable queue item. A scheduled worker claims it after commit,
-        independently of the request or student session.
+        The deck row is also the durable queue item. The caller enqueues one task for it after
+        this commits (named by ``generation_attempt_id``); the worker claims it independently of
+        the request or student session.
 
         Raises:
             FlashcardGenerationUnavailableError: no generator was wired in (checked first).
@@ -484,9 +489,9 @@ class FlashcardService:
     def run_generation(self, deck_id: uuid.UUID | str | None = None) -> bool:
         """Claim one queued deck and run it without holding a database lock during the call.
 
-        The scheduler leaves ``deck_id`` unset; scripts can claim a specific deck. Return whether
-        work was claimed. A crashed worker's deadline leaves the deck eligible for manual retry,
-        not a second paid model call for the same attempt.
+        A task passes its ``deck_id``; scripts may leave it unset to claim any queued deck. Return
+        whether work was claimed. A crashed worker's deadline leaves the deck eligible for manual
+        retry, not a second paid model call for the same attempt.
         """
         with self._sessionmaker() as session, session.begin():
             moment = self._now()
@@ -661,6 +666,7 @@ class FlashcardService:
                 requested_count=deck.requested_count,
                 generated_count=int(generated or 0),
                 error=None,
+                generation_attempt_id=deck.generation_attempt_id,
             )
 
     def generate_deck(
@@ -1317,6 +1323,7 @@ class FlashcardService:
             marks_lost=marks_lost,
             generation_status=DeckGenerationStatus(deck.generation_status),
             requested_count=deck.requested_count,
+            generation_attempt_id=deck.generation_attempt_id,
         )
 
     def _to_card_view(self, card: Flashcard, moment: datetime | None = None) -> CardView:

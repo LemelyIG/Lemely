@@ -4,12 +4,6 @@
 # Nested keys use double-underscore in env vars (e.g. LEMELY_GRADIO__PORT=9000).
 # All sections use extra='forbid'; unknown keys raise a validation error at startup.
 
-# Shared secret for POST /api/internal/flashcards/generate, the scheduled
-# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint
-# answers 404 and AI decks time out. NEVER put it in this file: deployed it is
-# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.
-# flashcard_worker_secret = "..."
-
 [gradio]
 host = "127.0.0.1"
 port = 7860

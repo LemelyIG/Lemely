@@ -9,15 +9,6 @@
       "method": "POST",
       "path": "/api/internal/waitlist/digest",
       "secret": "WAITLIST_DIGEST_SECRET"
-    },
-    {
-      "id": "flashcard-generation",
-      "description": "Process queued flashcard generation attempts",
-      "schedule": "* * * * *",
-      "timeZone": "UTC",
-      "method": "POST",
-      "path": "/api/internal/flashcards/generate",
-      "secret": "FLASHCARD_WORKER_SECRET"
     }
   ]
 }

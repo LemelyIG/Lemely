@@ -15,11 +15,14 @@ from typing import TYPE_CHECKING, Annotated, Final
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
+from lemely.db.flashcard_repo import (
+    FlashcardService,  # noqa: TC001 - FastAPI resolves it at runtime
+)
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
 from lemely.web.cron_auth import require_cron_secret
-from lemely.web.deps import get_quiz_marking_service, get_settings
+from lemely.web.deps import get_flashcard_service, get_quiz_marking_service, get_settings
 from lemely.web.tasks import TASK_RETRY_HEADER, register_inline_handler
 
 if TYPE_CHECKING:
@@ -28,6 +31,7 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 QUIZ_MARKING_TASK_PATH: Final = "/api/internal/tasks/quiz-marking"
+FLASHCARD_GENERATION_TASK_PATH: Final = "/api/internal/tasks/flashcards/generate"
 
 # Cloud Tasks retries a handful of times; a longer number is junk, and int() on thousands of
 # digits raises.
@@ -112,3 +116,41 @@ def _run_inline(payload: Payload) -> None:
 
 
 register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)
+
+
+def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -> str:
+    """Run one deck's generation: ``"ran"``, ``"skipped"`` (nothing to claim) or ``"failed"``.
+
+    ``run_generation`` records its own model failures on the deck row. Its ``SKIP LOCKED`` claim
+    (only while ``generation_deadline_at IS NULL``) fences a second delivery, which finds nothing.
+    """
+    try:
+        if service.run_generation(deck_id):
+            return "ran"
+        log.info("flashcard_generation_skipped_not_claimable", deck_id=deck_id)
+        return "skipped"
+    except Exception:
+        log.exception("flashcard_generation_trigger_unexpected_error", deck_id=deck_id)
+        return "failed"
+
+
+@router.post("/flashcards/generate")
+def flashcards_generate(
+    body: dict[str, str],
+    service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+) -> dict[str, str]:
+    """Write one deck's cards; 200 whatever the outcome (a non-2xx would only re-deliver)."""
+    try:
+        deck_id = str(uuid.UUID(body["deckId"]))
+        uuid.UUID(body["attemptId"])
+    except (KeyError, ValueError) as exc:
+        log.warning("flashcard_generation_bad_payload")
+        raise HTTPException(status_code=422, detail="deckId and attemptId must be uuids") from exc
+    return {"outcome": _run_flashcard_generation_outcome(deck_id, service)}
+
+
+def _run_flashcards_inline(payload: Payload) -> None:
+    _run_flashcard_generation_outcome(str(payload["deckId"]), get_flashcard_service())
+
+
+register_inline_handler(FLASHCARD_GENERATION_TASK_PATH, _run_flashcards_inline)

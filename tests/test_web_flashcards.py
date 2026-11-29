@@ -15,14 +15,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
@@ -43,12 +41,14 @@ from lemely.web.deps import (
     AuthContext,
     get_auth_context,
     get_flashcard_service,
-    get_settings,
+    get_task_enqueuer,
     get_xp_service,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from lemely.web.tasks import TaskSpec
 
 # ---------------------------------------------------------------------------
 # Fixtures.
@@ -57,9 +57,16 @@ if TYPE_CHECKING:
 _FIXED_NOW = datetime(2026, 8, 8, 12, 0, 0, tzinfo=UTC)
 
 
+class _NoOpEnqueuer:
+    def enqueue(self, spec: TaskSpec) -> bool:
+        return True
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     app = create_app()
+    # Fake enqueuer: generation tasks are recorded, never run (no inline thread, no model call).
+    app.dependency_overrides[get_task_enqueuer] = lambda: _NoOpEnqueuer()
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -1035,50 +1042,3 @@ def test_the_same_key_from_another_student_is_not_a_replay(
         )
         assert response.status_code == 200
     assert _review_count(pg_sessionmaker) == 2
-
-
-# ---------------------------------------------------------------------------
-# The scheduled generation worker: durable, secret-gated, independent of the student session.
-# ---------------------------------------------------------------------------
-
-
-def _worker_secret(client: TestClient, secret: str | None) -> None:
-    client.app.dependency_overrides[get_settings] = lambda: SimpleNamespace(  # type: ignore[union-attr]
-        flashcard_worker_secret=None if secret is None else SecretStr(secret)
-    )
-
-
-def test_the_generation_worker_endpoint_is_secret_gated(
-    client: TestClient, pg_sessionmaker: sessionmaker[Session]
-) -> None:
-    student = _seed_user(pg_sessionmaker)
-    generator = _mock_generator([GeneratedFlashcard(front="Q", back="A")], topic="1 Motion")
-    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
-    _use_service(client, service)
-    deck = service.start_generation(
-        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
-    )
-    path = "/api/internal/flashcards/generate"
-
-    _worker_secret(client, None)
-    assert client.post(path, headers={"x-cron-secret": "s3cret"}).status_code == 404
-    _worker_secret(client, "s3cret")
-    assert client.post(path).status_code == 403
-    assert client.post(path, headers={"x-cron-secret": "wrong"}).status_code == 403
-    generator.generate.assert_not_called()
-
-    ok = client.post(path, headers={"x-cron-secret": "s3cret"})
-    assert ok.status_code == 200
-    assert ok.json() == {"claimed": 1}
-    assert service.generation_status(student, deck.id).status.value == "ready"
-
-
-def test_an_empty_worker_secret_never_authenticates(
-    client: TestClient, pg_sessionmaker: sessionmaker[Session]
-) -> None:
-    service = FlashcardService(pg_sessionmaker, _mock_generator([], topic="x"))
-    _use_service(client, service)
-    _worker_secret(client, "")
-    path = "/api/internal/flashcards/generate"
-    assert client.post(path).status_code == 403
-    assert client.post(path, headers={"x-cron-secret": ""}).status_code == 403
