@@ -44,15 +44,21 @@ def test_worker_is_iam_only_single_request_and_scales_to_zero() -> None:
         "--concurrency=1",
         "--timeout=1800",
         "--execution-environment=gen2",
+        "--max-instances=3",
+        "--memory=2Gi",
+        "--cpu=1",
     ):
         assert expected in flags.split()
     assert "--allow-unauthenticated" not in flags.split()
+    assert any(f.startswith("--service-account=lemely-backend-") for f in flags.split())
 
 
 def test_no_step_disables_cpu_throttling() -> None:
-    for step in _steps():
-        assert "--no-cpu-throttling" not in str(step.get("with", {}).get("flags", ""))
-        assert "--no-cpu-throttling" not in str(step.get("run", ""))
+    workflow = yaml.safe_load(_DEPLOY.read_text())
+    for job in workflow["jobs"].values():
+        for step in job.get("steps", []):
+            assert "--no-cpu-throttling" not in str(step.get("with", {}).get("flags", ""))
+            assert "--no-cpu-throttling" not in str(step.get("run", ""))
 
 
 def test_worker_serves_task_routes_and_does_not_sweep() -> None:
@@ -103,3 +109,41 @@ def test_smoke_step_masks_and_never_traces_the_secret() -> None:
     assert "set -x" not in run.replace("set +x", "")
     assert smoke["env"]["TASKS_SECRET"] == "${{ secrets.TASKS_SECRET }}"
     assert "${{" not in run  # the secret reaches the shell only as an env var
+
+
+def test_smoke_token_comes_from_the_auth_action_not_gcloud() -> None:
+    steps = _steps()
+    mint = next(s for s in steps if s.get("id") == "worker-token")
+    assert str(mint["uses"]).startswith("google-github-actions/auth@")
+    with_ = mint["with"]
+    assert with_["token_format"] == "id_token"
+    assert with_["id_token_audience"] == "${{ steps.worker-url.outputs.url }}"
+    assert with_["create_credentials_file"] is False
+    assert with_["export_environment_variables"] is False
+    assert _GATE in str(mint["if"])
+    smoke = next(s for s in steps if s.get("name") == "Smoke the Cloud Tasks worker")
+    assert smoke["env"]["ID_TOKEN"] == "${{ steps.worker-token.outputs.id_token }}"
+    assert "print-identity-token" not in smoke["run"]
+    assert steps.index(mint) < steps.index(smoke)
+
+
+def test_smoke_retries_auth_errors_for_a_bounded_window() -> None:
+    run = next(s for s in _steps() if s.get("name") == "Smoke the Cloud Tasks worker")["run"]
+    assert "401|403" in run
+    assert "for ATTEMPT in 1 2 3 4 5 6" in run
+
+
+def test_worker_revision_is_verified_against_this_commit() -> None:
+    steps = _steps()
+    check = next(
+        s for s in steps if s.get("name") == "Verify the worker serving revision runs this commit"
+    )
+    assert _GATE in str(check["if"])
+    assert "metadata.labels.commit-sha" in check["run"]
+    assert steps.index(_worker_step()) < steps.index(check) < steps.index(_backend_step())
+
+
+def test_rollout_failure_report_covers_the_worker() -> None:
+    why = next(s for s in _steps() if s.get("name") == "Why the rollout failed")
+    assert "lemely-worker-" in why["run"]
+    assert _GATE in why["run"]

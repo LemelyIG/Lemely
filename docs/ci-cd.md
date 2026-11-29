@@ -1006,7 +1006,7 @@ A second Cloud Run service, `lemely-worker-<environment>`, runs the same image w
 is IAM-only (`--no-allow-unauthenticated`), runs one request per instance (`--concurrency=1`,
 `--timeout=1800`, the Cloud Tasks maximum), scales to zero, and never sweeps notifications.
 
-Every step is gated on the repository variable `TASKS_BACKEND == 'cloud'`. Unset, the deploy is
+Every step is gated on the environment variable `TASKS_BACKEND == 'cloud'` (set per environment, not per repository). Unset, the deploy is
 unchanged: no queue, no worker, `LEMELY_TASKS__BACKEND=inline`. The steps, in `deploy-backend`
 order: reconcile the queue, deploy the worker, grant `roles/run.invoker` on it to the backend
 runtime account and the deploy account, resolve the worker URL, smoke its `/ping` (identity token +
@@ -1037,12 +1037,23 @@ gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_I
   --member="serviceAccount:$RUNTIME" --role=roles/iam.serviceAccountUser
 ```
 
+If Cloud Tasks answers its deliveries with 401, grant the Cloud Tasks service agent
+(`service-<project-number>@gcp-sa-cloudtasks.iam.gserviceaccount.com`)
+`roles/iam.serviceAccountTokenCreator` on `$RUNTIME`; projects created before the service-agent role
+covered OIDC need it. The deploy job also mints an identity token as the deploy account for the
+smoke step (`google-github-actions/auth`, `token_format: id_token`), which needs that account to
+hold `roles/iam.serviceAccountTokenCreator` on itself.
+
 GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
 echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
 `MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue. The deploy account
 needs `roles/run.admin` (it has it), which covers the `run.invoker` bindings the workflow makes. With
 `TASKS_BACKEND=cloud` the backend refuses to start if the project, worker URL, invoker account or
 secret is missing.
+
+Before going live: the worker uses the same database URL as the backend with up to 3 more
+instances, so check the pool size times (backend + worker max instances) against Supabase's
+connection limit.
 
 ### IndexNow after a production frontend change
 

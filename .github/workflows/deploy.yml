@@ -316,8 +316,8 @@ jobs:
       # smoke test present an identity token), never reached by the Cloudflare Worker.
       # --concurrency=1 because one marking run sits near the 2 GiB budget (see the
       # backend's memory comment below); two at once would be the OOM the cap prevents.
-      # --timeout=1800 matches the 30-minute Cloud Tasks dispatch deadline. No
-      # CPU is not pinned always-on: a request being handled already has full CPU. The env list is a
+      # --timeout=1800 matches the 30-minute Cloud Tasks dispatch deadline. CPU is
+      # not pinned always-on: a request being handled already has full CPU. The env list is a
       # copy of the backend's (Actions has no YAML anchors) plus the worker-only lines; it
       # sets no LEMELY_TASKS__BACKEND, so work on the worker runs in-process, never re-queued.
       - id: deploy-worker
@@ -364,6 +364,36 @@ jobs:
             LEMELY_TASKS__SECRET=${{ secrets.TASKS_SECRET }}
             LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false
 
+      # Mirrors "Verify the serving revision runs this commit" for the worker: the
+      # revision holding 100% of traffic must carry this run's commit-sha label.
+      - name: Verify the worker serving revision runs this commit
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        run: |
+          set -euo pipefail
+          SERVICE="lemely-worker-${{ needs.resolve-env.outputs.environment }}"
+          REGION="us-central1"
+          SERVING="$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json | jq -r '
+            .status.latestReadyRevisionName as $latest
+            | [.status.traffic[]?
+                | {rev: (.revisionName // (if .latestRevision then $latest else null end)),
+                   pct: (.percent // 0)}]
+            | map(select(.rev != null))
+            | group_by(.rev)
+            | map({rev: .[0].rev, pct: (map(.pct) | add)})
+            | map(select(.pct == 100))
+            | .[0].rev // empty')"
+          if [ -z "$SERVING" ]; then
+            echo "::error::No single revision of $SERVICE receives 100% of traffic."
+            exit 1
+          fi
+          SERVING_SHA="$(gcloud run revisions describe "$SERVING" --region="$REGION" \
+                           --format='value(metadata.labels.commit-sha)')"
+          echo "worker serving revision: $SERVING (commit-sha=${SERVING_SHA:-<none>}); this run: ${{ github.sha }}"
+          if [ "$SERVING_SHA" != "${{ github.sha }}" ]; then
+            echo "::error::$SERVICE is serving revision $SERVING, built from commit ${SERVING_SHA:-<unlabelled>}, not ${{ github.sha }}. Run: gcloud run services update-traffic $SERVICE --to-latest --region=$REGION"
+            exit 1
+          fi
+
       - name: Grant the invoker role on the worker
         if: ${{ vars.TASKS_BACKEND == 'cloud' }}
         run: |
@@ -396,22 +426,51 @@ jobs:
       # The deploy account calls the worker's ping route with an identity token and the
       # shared secret, proving IAM, the secret and the mounted routes in one request. The
       # secret is masked and tracing stays off, so it never reaches the log.
+      # Identity token for the worker, minted through the job's own WIF provider and
+      # service account. No credential file or environment export, so nothing else in the
+      # job changes identity; the action masks the token it returns.
+      - name: Mint an identity token for the worker
+        id: worker-token
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ steps.worker-url.outputs.url }}
+          id_token_include_email: true
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # The deploy account calls the worker's ping route with that token and the shared
+      # secret, proving IAM, the secret and the mounted routes in one request. The secret
+      # is masked and tracing stays off, so it never reaches the log. A 401/403 is retried
+      # for up to about 60 s because a new run.invoker binding takes a moment to propagate.
       - name: Smoke the Cloud Tasks worker
         if: ${{ vars.TASKS_BACKEND == 'cloud' }}
         env:
           TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
           WORKER_URL: ${{ steps.worker-url.outputs.url }}
+          ID_TOKEN: ${{ steps.worker-token.outputs.id_token }}
         run: |
           set -euo pipefail
           set +x
           echo "::add-mask::$TASKS_SECRET"
-          ID_TOKEN="$(gcloud auth print-identity-token --audiences="$WORKER_URL")"
           echo "::add-mask::$ID_TOKEN"
-          curl --fail --silent --show-error --retry 3 --retry-delay 5 -X POST \
-            -H "Authorization: Bearer $ID_TOKEN" \
-            -H "X-Cron-Secret: $TASKS_SECRET" \
-            "$WORKER_URL/api/internal/tasks/ping"
-          echo
+          for ATTEMPT in 1 2 3 4 5 6; do
+            CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST \
+              -H "Authorization: Bearer $ID_TOKEN" \
+              -H "X-Cron-Secret: $TASKS_SECRET" \
+              "$WORKER_URL/api/internal/tasks/ping" || true)"
+            case "$CODE" in
+              2*) echo "worker ping: $CODE"; exit 0 ;;
+              401|403|000|5*) echo "worker ping attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
+              *) echo "::error::worker ping answered HTTP $CODE"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::worker ping still failing after 60 s (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET, and the deployer's token-creator grant (docs/ci-cd.md)"
+          exit 1
 
       # max-instances=3 is a COST knob, not a correctness one. Every piece of
       # state that once required a single replica now lives in Postgres or
@@ -693,21 +752,28 @@ jobs:
       - name: Why the rollout failed
         if: failure()
         run: |
-          SERVICE="lemely-backend-${{ needs.resolve-env.outputs.environment }}"
-          REV="$(gcloud run revisions list --service="$SERVICE" --region=us-central1 \
-                   --sort-by=~metadata.creationTimestamp --limit=1 \
-                   --format='value(metadata.name)' 2>/dev/null || true)"
-          echo "== latest revision: ${REV:-<none created>} =="
-          if [ -n "$REV" ]; then
-            gcloud run revisions describe "$REV" --region=us-central1 \
-              --format='yaml(status.conditions)' || true
-            echo "== container stdout/stderr =="
-            gcloud logging read \
-              "resource.type=cloud_run_revision AND resource.labels.revision_name=\"$REV\"" \
-              --limit=200 --order=asc --freshness=30m \
-              --format='value(textPayload,jsonPayload.message)' \
-              || echo "(could not read logs — grant roles/logging.viewer to the deploy service account)"
+          ENV="${{ needs.resolve-env.outputs.environment }}"
+          SERVICES="lemely-backend-$ENV"
+          # With the Cloud Tasks worker enabled it deploys first, so a failure may be its.
+          if [ "${{ vars.TASKS_BACKEND == 'cloud' }}" = "true" ]; then
+            SERVICES="lemely-worker-$ENV $SERVICES"
           fi
+          for SERVICE in $SERVICES; do
+            REV="$(gcloud run revisions list --service="$SERVICE" --region=us-central1 \
+                     --sort-by=~metadata.creationTimestamp --limit=1 \
+                     --format='value(metadata.name)' 2>/dev/null || true)"
+            echo "== $SERVICE latest revision: ${REV:-<none created>} =="
+            if [ -n "$REV" ]; then
+              gcloud run revisions describe "$REV" --region=us-central1 \
+                --format='yaml(status.conditions)' || true
+              echo "== container stdout/stderr =="
+              gcloud logging read \
+                "resource.type=cloud_run_revision AND resource.labels.revision_name=\"$REV\"" \
+                --limit=200 --order=asc --freshness=30m \
+                --format='value(textPayload,jsonPayload.message)' \
+                || echo "(could not read logs — grant roles/logging.viewer to the deploy service account)"
+            fi
+          done
 
       - name: Verify health and the storage backend directly against Cloud Run
         run: |
