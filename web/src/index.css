@@ -1045,7 +1045,7 @@ html {
 
 /* The portal shell paints `surface-container` on its own root, but the gutter reserved above is outside it and shows
    the canvas (body's `surface`), a lighter strip down the right edge beside the page. Match the canvas to the shell. */
-html:where(:has([data-portal])) {
+html:where(:has([data-portal-shell])) {
   background: var(--md-surface-container);
 }
 
