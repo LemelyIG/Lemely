@@ -520,6 +520,13 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/xp"): STUDENT,
 }
 
+WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Cloud Tasks worker routes (lemely/web/routers/internal_tasks.py): mounted only on the
+    # lemely-worker service (tasks.serve_worker_routes), behind Cloud Run IAM (OIDC) and the
+    # X-Cron-Secret header. Not user routes.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+}
+
 
 def _flatten(router: object) -> list[APIRoute]:
     """Collect every ``APIRoute`` in the app.
@@ -627,6 +634,23 @@ def test_every_route_is_declared() -> None:
     declared = set(EXPECTED)
     assert actual - declared == set(), "route(s) added with no authz declaration"
     assert declared - actual == set(), "stale authz declaration(s) for deleted route(s)"
+
+
+def test_worker_app_routes_are_declared(worker_app_factory) -> None:
+    """The worker adds exactly ``WORKER_EXPECTED`` to the API's routes, with that guard."""
+    routes = _flatten(worker_app_factory(worker=True, secret="s").app.router)
+    actual = {
+        (method, route.path)
+        for route in routes
+        for method in route.methods
+        if method not in {"HEAD", "OPTIONS"}
+    }
+    assert actual == set(EXPECTED) | set(WORKER_EXPECTED)
+    for route in routes:
+        for method in route.methods:
+            key = (method, route.path)
+            if key in WORKER_EXPECTED:
+                assert WORKER_EXPECTED[key] == _wired_guard(route)
 
 
 # ── 2. The declared guard is the wired guard ──────────────────────────────────

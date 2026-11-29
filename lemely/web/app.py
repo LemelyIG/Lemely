@@ -40,6 +40,7 @@ from lemely.web.routers import (
     exam_calendar,
     flashcards,
     friends,
+    internal_tasks,
     invites,
     leaderboard,
     me,
@@ -151,9 +152,21 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "those calls will fail until it is configured",
             ", ".join(missing_claude),
         )
+    if (
+        os.environ.get("K_SERVICE")
+        and settings.tasks.backend == "inline"
+        and settings.tasks.marking_via_tasks
+    ):
+        raise RuntimeError(
+            "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
+            "refusing to start."
+        )
+    if settings.tasks.serve_worker_routes:
+        log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
-    if settings.notifications.sweeper_enabled:
+    # The worker never sweeps: the API service already does, and two would race.
+    if settings.notifications.sweeper_enabled and not settings.tasks.serve_worker_routes:
         task = asyncio.create_task(
             run_sweeper(
                 get_sweeper(),
@@ -254,6 +267,8 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    if get_settings().tasks.serve_worker_routes:
+        app.include_router(internal_tasks.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

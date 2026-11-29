@@ -41,6 +41,7 @@ from lemely.runtime.config import Settings
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
 
@@ -723,3 +724,28 @@ def migrated_sessionmaker_with_downgrade() -> Iterator[
         with admin.connect() as conn:
             conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.fixture
+def worker_app_factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
+    """Build the app as the API service (``worker=False``) or the worker (``worker=True``).
+
+    Mounting is decided inside ``create_app()``, so the env is set and the cached settings
+    cleared before each build.
+    """
+    from fastapi.testclient import TestClient
+
+    from lemely.web.app import create_app
+    from lemely.web.deps import get_settings
+
+    def build(*, worker: bool, secret: str | None) -> TestClient:
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_WORKER_ROUTES", "true" if worker else "false")
+        if secret is None:
+            monkeypatch.delenv("LEMELY_TASKS__SECRET", raising=False)
+        else:
+            monkeypatch.setenv("LEMELY_TASKS__SECRET", secret)
+        get_settings.cache_clear()
+        return TestClient(create_app())
+
+    yield build
+    get_settings.cache_clear()
