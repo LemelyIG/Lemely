@@ -65,12 +65,12 @@ describe("endSession", () => {
     expect(caches.removePersistedQueries).toHaveBeenCalledTimes(1)
   })
 
-  it("keeps queued scan bytes when a session ends", () => {
+  it("clears the offline upload queue's raw scan bytes (H2)", () => {
     const caches = fakeCaches()
 
     endSession(caches)
 
-    expect(caches.clearUploadQueue).not.toHaveBeenCalled()
+    expect(caches.clearUploadQueue).toHaveBeenCalledTimes(1)
   })
 
   it("does not wait on the async cache clears — fire-and-forget, like the pre-existing clearUploadQueue call", () => {

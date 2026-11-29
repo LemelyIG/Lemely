@@ -124,6 +124,14 @@ export async function clearUploadQueue(ownerId: string, store: UploadQueueAdapte
   await Promise.all(owned.map((entry) => removeQueued(entry.id, store)))
 }
 
+/** Delete every queued paper, whoever scanned it. A session ending on a device is the
+ * moment the raw scan bytes must not outlive the reader (H2); a sign-out the student
+ * confirmed has already offered them their unsent papers. */
+export async function clearAllUploads(store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const all = await listQueuedUploads(store)
+  await Promise.all(all.map((entry) => removeQueued(entry.id, store)))
+}
+
 /** True for an entry this student is shown as failed: their own, once it has
  * stopped retrying. Never another student's, and never one with no owner. */
 export function needsStudent(entry: QueuedUpload, ownerId: string, now: number): boolean {

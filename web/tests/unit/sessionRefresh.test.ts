@@ -18,7 +18,7 @@ vi.mock("@/lib/offline/queryPersister", () => ({
 }))
 const clearUploadQueueMock = vi.fn().mockResolvedValue(undefined)
 vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => clearUploadQueueMock(),
+  clearAllUploads: () => clearUploadQueueMock(),
 }))
 
 /*
@@ -228,7 +228,7 @@ describe("when the session cannot be saved", () => {
     // deliberate sign-out — the persisted query cache and the offline
     // upload queue must not survive for the next reader on this device.
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).not.toHaveBeenCalled()
+    expect(clearUploadQueueMock).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the session when the refresh could not be delivered at all", async () => {

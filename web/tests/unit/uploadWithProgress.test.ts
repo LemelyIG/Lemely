@@ -17,7 +17,7 @@ vi.mock("@/lib/offline/queryPersister", () => ({
 }))
 const clearUploadQueueMock = vi.fn().mockResolvedValue(undefined)
 vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => clearUploadQueueMock(),
+  clearAllUploads: () => clearUploadQueueMock(),
 }))
 
 /*
@@ -379,9 +379,9 @@ describe("401 replay", () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(1) // one refresh attempt, no retry loop
     expect(FakeXHR.instances).toHaveLength(1) // never replayed with no renewed token
-    // Forced session loss clears cached reads but keeps the paper for its owner.
+    // Forced session loss clears cached reads and the queued scan bytes (H1/H2).
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).not.toHaveBeenCalled()
+    expect(clearUploadQueueMock).toHaveBeenCalledTimes(1)
   })
 })
 

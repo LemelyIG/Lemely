@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import type { UseStore } from "idb-keyval"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
+  clearAllUploads,
   clearUploadQueue,
   drainUploadQueue,
   enqueueUpload,
@@ -470,5 +471,17 @@ describe("papers saved before owners were recorded", () => {
     expect(main).toMatch(/^createRoot\(.*\)\.render\(/m)
     expect(main).not.toContain("getSession")
     expect(main).toMatch(/^void expireOwnerlessUploads\(Date\.now\(\)\)\.catch\(/m)
+  })
+})
+
+describe("clearAllUploads", () => {
+  it("removes every queued paper, whoever scanned it, and leaves other keys alone", async () => {
+    const store = memoryStore()
+    await enqueueUpload({ ...baseEntry("1"), ownerId: "a" }, store)
+    await enqueueUpload({ ...baseEntry("2"), ownerId: "b" }, store)
+    await store.set("lemely-query-cache", { keep: true })
+    await clearAllUploads(store)
+    expect(await listQueuedUploads(store)).toEqual([])
+    expect(await store.get("lemely-query-cache")).toEqual({ keep: true })
   })
 })
