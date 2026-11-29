@@ -90,7 +90,7 @@ export interface StudentExamEntry {
 }
 
 /** Top-level cause when the calendar as a whole has nothing to show. */
-export type ExamCalendarAvailability = "available" | "no_enrolment" | "no_timetable"
+export type ExamCalendarAvailability = "available" | "no_enrolment" | "no_timetable" | "no_zone"
 
 export interface StudentExamCalendar {
   availability: ExamCalendarAvailability

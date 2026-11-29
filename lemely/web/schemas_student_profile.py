@@ -11,6 +11,7 @@ declared directly, matching this codebase's established convention).
 from __future__ import annotations
 
 from datetime import datetime  # noqa: TC003 - pydantic needs the real type at runtime
+from typing import Literal
 
 from lemely.web.schemas import ApiModel
 
@@ -53,6 +54,7 @@ class StudentProfileDTO(ApiModel):
     schoolName: str | None = None
     hasExternalLessons: bool | None = None
     weeklyStudyHours: int | None = None
+    examZone: Literal["1", "2", "3", "4", "5", "6", "uk"] | None = None
     onboardingCompletedAt: datetime | None = None
     leaderboardOptOut: bool = False
     """D5.1 §9: ``True`` hides this student from every board, including one
@@ -83,6 +85,7 @@ class StudentProfileUpdateDTO(ApiModel):
     schoolName: str | None = None
     hasExternalLessons: bool | None = None
     weeklyStudyHours: int | None = None
+    examZone: Literal["1", "2", "3", "4", "5", "6", "uk"] | None = None
     leaderboardOptOut: bool | None = None
     """Not nullable on the model (D5.1 §9), so unlike every other field on
     this DTO an explicit ``null`` here is rejected rather than clearing

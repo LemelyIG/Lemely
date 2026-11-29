@@ -54,6 +54,10 @@ class StudentProfile(TimestampMixin, Base):
             "weekly_study_hours IS NULL OR (weekly_study_hours >= 0 AND weekly_study_hours <= 80)",
             name="ck_student_profiles_weekly_study_hours_range",
         ),
+        sa.CheckConstraint(
+            "exam_zone IS NULL OR exam_zone IN ('1', '2', '3', '4', '5', '6', 'uk')",
+            name="ck_student_profiles_exam_zone",
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -73,6 +77,8 @@ class StudentProfile(TimestampMixin, Base):
     a default would silently assert "no external lessons" for a student who
     simply skipped the question (D4.5)."""
     weekly_study_hours: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    exam_zone: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    """Cambridge exam zone ('1'..'6' or 'uk'); ``NULL`` = not chosen."""
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )

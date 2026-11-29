@@ -135,8 +135,14 @@ export function usePatchStudentProfile(): UseMutationResult<
         method: "PATCH",
         body: JSON.stringify(body satisfies StudentProfileUpdate),
       }),
-    onSuccess: () => {
+    onSuccess: (profile, update) => {
+      queryClient.setQueryData<StudentProfileWithEnrolments>(STUDENT_PROFILE_KEY, (old) =>
+        old ? { ...old, profile } : old,
+      )
       invalidateAfterStudentProfileChange(queryClient)
+      if ("examZone" in update) {
+        queryClient.invalidateQueries({ queryKey: ["student", "exam-calendar"] })
+      }
     },
   })
 }

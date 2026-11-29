@@ -157,7 +157,12 @@ class ExamDate(TimestampMixin, Base):
             "session_month",
             "session_year",
             "paper_variant",
+            "zone",
             name="uq_exam_dates_variant",
+        ),
+        sa.CheckConstraint(
+            "zone IS NULL OR zone IN ('1', '2', '3', '4', '5', '6', 'uk')",
+            name="ck_exam_dates_zone",
         ),
         sa.CheckConstraint("paper_number > 0", name="ck_exam_dates_paper_number_positive"),
         sa.CheckConstraint("length(paper_variant) > 0", name="ck_exam_dates_variant_nonempty"),
@@ -199,6 +204,10 @@ class ExamDate(TimestampMixin, Base):
     The grain is the variant, not the number, because variants of one paper
     can sit on different days in different zones — storing at number grain
     would force the ingester to pick one real date and discard the others."""
+    zone: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    """Cambridge administrative zone ('1'..'6' or 'uk'). ``NULL`` only on legacy
+    rows ingested before zones were modelled: their zone is unknown and is never
+    guessed, so they are never served to a student."""
     exam_date: Mapped[date] = mapped_column(sa.Date, nullable=False)
     starts_at_local: Mapped[str | None] = mapped_column(sa.String, nullable=True)
     """Local start time as the timetable prints it, or ``None`` when it does

@@ -82,6 +82,7 @@ def get_exam_calendar(
     return StudentExamCalendarDTO(
         availability=calendar.availability,
         entries=[_entry_to_dto(entry) for entry in calendar.entries],
+        examZone=calendar.zone,  # type: ignore[arg-type]
     )
 
 

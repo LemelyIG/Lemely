@@ -612,6 +612,7 @@ def _profile_to_dto(row: StudentProfileRow) -> StudentProfileDTO:
         schoolName=row.school_name,
         hasExternalLessons=row.has_external_lessons,
         weeklyStudyHours=row.weekly_study_hours,
+        examZone=row.exam_zone,  # type: ignore[arg-type]
         onboardingCompletedAt=row.onboarding_completed_at,
         leaderboardOptOut=row.leaderboard_opt_out,
     )
@@ -711,6 +712,7 @@ def patch_student_profile(
                 payload.weeklyStudyHours if "weeklyStudyHours" in provided else UNSET
             ),
             leaderboard_opt_out=leaderboard_opt_out,
+            exam_zone=payload.examZone if "examZone" in provided else UNSET,
         )
     except StudentProfileValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -375,6 +375,16 @@ function ExamCalendarPanel() {
           )
         }
 
+        if (data.availability === "no_zone") {
+          return (
+            <EmptyState
+              heading="Choose your Cambridge administrative zone"
+              body="Confirm your administrative zone with your exam centre, then add it to your profile to see your exam dates."
+              action={{ label: "Choose your zone", onClick: () => navigate("/student/profile#exam-zone") }}
+            />
+          )
+        }
+
         if (data.availability === "no_timetable" || data.entries.length === 0) {
           return (
             <EmptyState

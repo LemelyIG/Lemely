@@ -87,6 +87,8 @@ export interface SubjectEnrolment {
   confidenceRatings: ConfidenceRating[]
 }
 
+export type ExamZone = "1" | "2" | "3" | "4" | "5" | "6" | "uk"
+
 /** The scalar onboarding fields (S-02) — mirrors `StudentProfileDTO`. */
 export interface StudentProfile {
   qualificationLevel: string | null
@@ -95,6 +97,7 @@ export interface StudentProfile {
   hasExternalLessons: boolean | null
   weeklyStudyHours: number | null
   onboardingCompletedAt: string | null
+  examZone: ExamZone | null
   /**
    * Whether this student is hidden from public leaderboards (P5.3 chunk A).
    *
@@ -116,6 +119,7 @@ export interface StudentProfileWithEnrolments {
  * omitted key must never be sent as `undefined`, since a defaulted/sent
  * sentinel is exactly what D4.5 forbids. */
 export interface StudentProfileUpdate {
+  examZone?: ExamZone | null
   qualificationLevel?: string | null
   gradeLevel?: string | null
   schoolName?: string | null

@@ -30,7 +30,11 @@ from lemely.db.base import Base
 from lemely.db.exam_calendar_repo import ExamCalendarService, TimetableEntry
 from lemely.db.models.academic import Subject
 from lemely.db.models.enums import Role, SessionMonth
-from lemely.db.models.profiles import StudentEnrolmentPaper, StudentSubjectEnrolment
+from lemely.db.models.profiles import (
+    StudentEnrolmentPaper,
+    StudentProfile,
+    StudentSubjectEnrolment,
+)
 from lemely.db.models.users import User
 from lemely.runtime.config import DatabaseSettings
 from lemely.web import create_app
@@ -122,8 +126,11 @@ def _declare(
     *,
     session_month: SessionMonth | None = SessionMonth.may_june,
     session_year: int | None = 2026,
+    zone: str | None = "3",
 ) -> None:
     with sm.begin() as session:
+        if zone is not None:
+            session.merge(StudentProfile(user_id=student_id, exam_zone=zone))
         if session.scalar(select(Subject).where(Subject.code == "0625")) is None:
             session.add(Subject(code="0625", name="Physics"))
         enrolment = StudentSubjectEnrolment(
@@ -181,7 +188,7 @@ def test_a_student_who_has_not_onboarded_gets_no_enrolment(
     resp = client.get("/api/student/exam-calendar")
 
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"availability": "no_enrolment", "entries": []}
+    assert resp.json() == {"availability": "no_enrolment", "entries": [], "examZone": None}
 
 
 def test_a_paper_with_no_declared_session_reports_no_session(
@@ -228,6 +235,7 @@ def test_an_ingested_date_reaches_the_wire_with_its_provenance(
             )
         ],
         source=_SOURCE,
+        zone="3",
     )
     _auth_as(client, student, Role.student)
 
@@ -267,6 +275,7 @@ def test_a_timetable_with_no_stated_time_reports_null_not_midnight(
             )
         ],
         source=_SOURCE,
+        zone="3",
     )
     _auth_as(client, student, Role.student)
 
@@ -327,7 +336,7 @@ _FORBIDDEN_SUBSTRINGS = ("mark", "percent", "grade", "accuracy", "score", "confi
 
 class TestNoMarkShapedFields:
     def test_field_sets_are_exactly_the_calendar_contract(self) -> None:
-        assert set(StudentExamCalendarDTO.model_fields) == {"availability", "entries"}
+        assert set(StudentExamCalendarDTO.model_fields) == {"availability", "entries", "examZone"}
         assert set(StudentExamEntryDTO.model_fields) == {
             "subjectCode",
             "sessionMonth",

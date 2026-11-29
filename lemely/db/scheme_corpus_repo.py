@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from lemely.core.loose_schemas import MarkScheme, MarkSchemeMetadata
 from lemely.db.models.academic import MarkScheme as MarkSchemeRecord
@@ -153,9 +154,6 @@ class SchemeCorpusRepository:
             if resolved is None:
                 return None
             paper_id, _created = resolved
-            existing = session.scalars(
-                select(MarkSchemeRecord).where(MarkSchemeRecord.paper_id == paper_id)
-            ).one_or_none()
             payload = scheme.model_dump(mode="json")
             # Deliberately the cover-page total, not a re-derived sum:
             # `Question.marks` is documented as 0 for a container question
@@ -165,20 +163,55 @@ class SchemeCorpusRepository:
             # `metadata.maximum_mark` is the one field in the payload that is
             # always the real paper total, regardless of question shape.
             maximum = scheme.metadata.maximum_mark
-            if existing is None:
-                existing = MarkSchemeRecord(
-                    paper_id=paper_id,
-                    maximum_mark=maximum,
-                    parsed_payload=payload,
-                    provenance=provenance,
-                )
-                session.add(existing)
-                session.flush()
-            else:
-                existing.maximum_mark = maximum
-                existing.parsed_payload = payload
-                existing.provenance = provenance
-            return existing.id
+            # Atomic upsert: a concurrent corpus insert cannot raise a unique
+            # violation here, and this (teacher) write always wins.
+            statement = insert(MarkSchemeRecord).values(
+                paper_id=paper_id,
+                maximum_mark=maximum,
+                parsed_payload=payload,
+                provenance=provenance,
+            )
+            statement = statement.on_conflict_do_update(
+                index_elements=[MarkSchemeRecord.paper_id],
+                set_={
+                    "maximum_mark": statement.excluded.maximum_mark,
+                    "parsed_payload": statement.excluded.parsed_payload,
+                    "provenance": statement.excluded.provenance,
+                },
+            ).returning(MarkSchemeRecord.id)
+            return session.execute(statement).scalar_one()
+
+    def store_corpus(self, scheme: MarkScheme, *, provenance: str) -> uuid.UUID | None:
+        """Store corpus data only if no non-corpus scheme owns the paper.
+
+        The conflict predicate runs under PostgreSQL's row lock, including when
+        a teacher upload races this insert. Existing source documents are kept.
+        """
+        if not provenance.startswith("corpus:"):
+            raise ValueError("corpus provenance must start with corpus:")
+        identity = _identity_from(scheme.metadata)
+        if identity is None:
+            return None
+        with self._sm.begin() as session:
+            resolved = resolve_paper(session, identity)
+            if resolved is None:
+                return None
+            statement = insert(MarkSchemeRecord).values(
+                paper_id=resolved[0],
+                maximum_mark=scheme.metadata.maximum_mark,
+                parsed_payload=scheme.model_dump(mode="json"),
+                provenance=provenance,
+            )
+            statement = statement.on_conflict_do_update(
+                index_elements=[MarkSchemeRecord.paper_id],
+                set_={
+                    "maximum_mark": statement.excluded.maximum_mark,
+                    "parsed_payload": statement.excluded.parsed_payload,
+                    "provenance": statement.excluded.provenance,
+                },
+                where=MarkSchemeRecord.provenance.startswith("corpus:"),
+            ).returning(MarkSchemeRecord.id)
+            return session.execute(statement).scalar_one_or_none()
 
     def get_source_document(self, scheme_id: uuid.UUID) -> str | None:
         """Return the currently-stored object key for ``scheme_id``'s PDF, or ``None``.

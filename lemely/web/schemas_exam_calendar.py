@@ -63,8 +63,9 @@ class StudentExamEntryDTO(ApiModel):
 class StudentExamCalendarDTO(ApiModel):
     """``GET /api/student/exam-calendar`` response."""
 
-    availability: Literal["available", "no_enrolment", "no_timetable"]
+    availability: Literal["available", "no_enrolment", "no_zone", "no_timetable"]
     entries: list[StudentExamEntryDTO]
+    examZone: Literal["1", "2", "3", "4", "5", "6", "uk"] | None = None
 
 
 __all__ = [

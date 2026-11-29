@@ -29,7 +29,11 @@ from lemely.db.exam_calendar_repo import (
 )
 from lemely.db.models.academic import ExamDate, Subject
 from lemely.db.models.enums import Role, SessionMonth
-from lemely.db.models.profiles import StudentEnrolmentPaper, StudentSubjectEnrolment
+from lemely.db.models.profiles import (
+    StudentEnrolmentPaper,
+    StudentProfile,
+    StudentSubjectEnrolment,
+)
 from lemely.db.models.users import User
 from lemely.runtime.config import DatabaseSettings
 
@@ -110,10 +114,13 @@ def _declare(
     session_month: SessionMonth | None = SessionMonth.may_june,
     session_year: int | None = 2026,
     paper_numbers: tuple[int, ...] = (2,),
+    zone: str | None = "3",
 ) -> None:
     """Give the student a subject enrolment and the papers they intend to sit."""
     _seed_subject(sm, subject_code)
     with sm.begin() as session:
+        if zone is not None:
+            session.merge(StudentProfile(user_id=student_id, exam_zone=zone))
         enrolment = StudentSubjectEnrolment(
             user_id=student_id,
             subject_code=subject_code,
@@ -178,7 +185,7 @@ def test_ingest_inserts_rows_and_stamps_the_source(
 ) -> None:
     _seed_subject(pg_sessionmaker)
 
-    result = service.ingest([_entry(), _entry(paper_variant="21")], source=_SOURCE)
+    result = service.ingest([_entry(), _entry(paper_variant="21")], source=_SOURCE, zone="3")
 
     assert (result.inserted, result.updated, result.unchanged) == (2, 0, 0)
     with pg_sessionmaker() as session:
@@ -196,9 +203,11 @@ def test_reingesting_a_corrected_timetable_updates_in_place(
     path is the normal one, not an edge case.
     """
     _seed_subject(pg_sessionmaker)
-    service.ingest([_entry()], source=_SOURCE)
+    service.ingest([_entry()], source=_SOURCE, zone="3")
 
-    result = service.ingest([_entry(exam_date=date(2026, 5, 19))], source="CAIE corrected")
+    result = service.ingest(
+        [_entry(exam_date=date(2026, 5, 19))], source="CAIE corrected", zone="3"
+    )
 
     assert (result.inserted, result.updated, result.unchanged) == (0, 1, 0)
     with pg_sessionmaker() as session:
@@ -211,9 +220,9 @@ def test_reingesting_an_identical_timetable_changes_nothing(
     pg_sessionmaker: sessionmaker[Session], service: ExamCalendarService
 ) -> None:
     _seed_subject(pg_sessionmaker)
-    service.ingest([_entry()], source=_SOURCE)
+    service.ingest([_entry()], source=_SOURCE, zone="3")
 
-    result = service.ingest([_entry()], source=_SOURCE)
+    result = service.ingest([_entry()], source=_SOURCE, zone="3")
 
     assert (result.inserted, result.updated, result.unchanged) == (0, 0, 1)
 
@@ -221,7 +230,7 @@ def test_reingesting_an_identical_timetable_changes_nothing(
 def test_ingest_without_a_source_is_refused(service: ExamCalendarService) -> None:
     """A row that cannot name its document is indistinguishable from invented."""
     with pytest.raises(ExamCalendarValidationError, match="source"):
-        service.ingest([_entry()], source="   ")
+        service.ingest([_entry()], source="   ", zone="3")
 
 
 def test_a_batch_that_contradicts_itself_is_rejected_whole(
@@ -234,6 +243,7 @@ def test_a_batch_that_contradicts_itself_is_rejected_whole(
         service.ingest(
             [_entry(), _entry(exam_date=date(2026, 6, 1))],
             source=_SOURCE,
+            zone="3",
         )
 
     with pg_sessionmaker() as session:
@@ -244,7 +254,7 @@ def test_a_non_positive_paper_number_is_refused_with_the_offending_paper_named(
     service: ExamCalendarService,
 ) -> None:
     with pytest.raises(ExamCalendarValidationError, match="0625/22"):
-        service.ingest([_entry(paper_number=0)], source=_SOURCE)
+        service.ingest([_entry(paper_number=0)], source=_SOURCE, zone="3")
 
 
 def test_the_unique_constraint_is_real_not_just_a_service_convention(
@@ -263,6 +273,7 @@ def test_the_unique_constraint_is_real_not_just_a_service_convention(
                     paper_variant="22",
                     exam_date=date(2026, 5, 12),
                     source=_SOURCE,
+                    zone="3",
                 )
             )
         with pytest.raises(IntegrityError):
@@ -409,7 +420,7 @@ def test_a_declared_paper_with_an_ingested_date_is_dated(
 ) -> None:
     student = _seed_student(pg_sessionmaker)
     _declare(pg_sessionmaker, student)
-    service.ingest([_entry()], source=_SOURCE)
+    service.ingest([_entry()], source=_SOURCE, zone="3")
 
     calendar = service.calendar_for_student(student)
 
@@ -438,6 +449,7 @@ def test_every_variant_of_a_declared_paper_number_is_returned(
             _entry(paper_variant="21", exam_date=date(2026, 5, 14)),
         ],
         source=_SOURCE,
+        zone="3",
     )
 
     (entry,) = service.calendar_for_student(student).entries
@@ -451,7 +463,9 @@ def test_dates_from_another_session_do_not_leak_into_this_ones_calendar(
 ) -> None:
     student = _seed_student(pg_sessionmaker)
     _declare(pg_sessionmaker, student, session_month=SessionMonth.may_june, session_year=2026)
-    service.ingest([_entry(session_month=SessionMonth.oct_nov, session_year=2025)], source=_SOURCE)
+    service.ingest(
+        [_entry(session_month=SessionMonth.oct_nov, session_year=2025)], source=_SOURCE, zone="3"
+    )
 
     calendar = service.calendar_for_student(student)
 
@@ -470,7 +484,7 @@ def test_a_past_date_in_the_declared_session_is_still_reported(
     """
     student = _seed_student(pg_sessionmaker)
     _declare(pg_sessionmaker, student)
-    service.ingest([_entry(exam_date=date(2020, 5, 12))], source=_SOURCE)
+    service.ingest([_entry(exam_date=date(2020, 5, 12))], source=_SOURCE, zone="3")
 
     calendar = service.calendar_for_student(student)
 
@@ -493,7 +507,7 @@ def test_several_declared_papers_each_get_their_own_entry(
 ) -> None:
     student = _seed_student(pg_sessionmaker)
     _declare(pg_sessionmaker, student, paper_numbers=(2, 4))
-    service.ingest([_entry(paper_number=2, paper_variant="22")], source=_SOURCE)
+    service.ingest([_entry(paper_number=2, paper_variant="22")], source=_SOURCE, zone="3")
 
     calendar = service.calendar_for_student(student)
 
