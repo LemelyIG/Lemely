@@ -15,3 +15,15 @@ export const STACK_IN_KEYFRAMES = "@keyframes stack-in{from{transform:translateY
 export const SAFE_TOP_BAR = "pt-[max(14px,env(safe-area-inset-top))] pb-3.5"
 export const SAFE_BOTTOM_BAR = "pb-[calc(30px+env(safe-area-inset-bottom))]"
 export const SAFE_CLOSE_TOP = "top-[max(14px,env(safe-area-inset-top))]"
+
+/*
+ * Height of a full-page scan screen on a phone: the viewport less the fixed tab bar, and less the
+ * shell's own top bar and `<main>` padding (44px + 4px on the web, up to 64px on Android; 72px
+ * covers both). The shell's clearance for the tab bar (`max-sidebar:pb-bottom-nav`, a variant on a
+ * plain-CSS class) never applies (`<main>` keeps its 36px), so a full-viewport page ran its
+ * buttons under the bar.
+ */
+export const PHONE_PAGE_HEIGHT =
+  "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-72px)]"
+/** The same, centred in a column on a tablet or desktop (no minimum there). */
+export const PAGE_HEIGHT = `${PHONE_PAGE_HEIGHT} tablet:min-h-0`

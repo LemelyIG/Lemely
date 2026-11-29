@@ -4,16 +4,7 @@ import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { PageTiles } from "./MarkingBoard"
-import { btnPrimary, btnTonal } from "./styles"
-
-/*
- * Height of the page on a phone: the viewport less the fixed tab bar, and less the shell's own top
- * bar and `<main>` padding (44px + 4px on the web, up to 64px on Android; 72px covers both). The
- * shell's clearance for the tab bar (`max-sidebar:pb-bottom-nav`, a variant on a plain-CSS class)
- * never applies (`<main>` keeps its 36px), so a full-viewport page ran its buttons under the bar.
- */
-const PAGE_HEIGHT =
-  "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-72px)] tablet:min-h-0"
+import { PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
 
 const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
 

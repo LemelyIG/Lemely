@@ -5,7 +5,7 @@ import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { downloadUrl } from "./downloadBlob"
 import { Icon } from "./scanIcons"
-import { btnPrimary } from "./styles"
+import { PHONE_PAGE_HEIGHT, btnPrimary } from "./styles"
 
 /** "Your pages": the captured pages as a grid, the first problem with a one-tap fix, and the way on. */
 export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLabel = "Next: check paper" }: {
@@ -39,7 +39,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface">
+    <div className={`flex flex-col bg-surface ${PHONE_PAGE_HEIGHT}`}>
       <AppBar title="Your pages" sub={countLabel(n)} onBack={onBack} onDownload={n > 0 ? () => void downloadPdf() : undefined} />
       <div className="grid flex-1 content-start gap-4 overflow-auto px-4 pb-2 pt-1">
         {problem ? (

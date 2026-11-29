@@ -7,7 +7,7 @@ import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { GhostTiles, PageTiles, TileBoard } from "./MarkingBoard"
 import { Icon } from "./scanIcons"
-import { btnOutline, btnPrimary, btnTonal, display30 } from "./styles"
+import { PAGE_HEIGHT, btnOutline, btnPrimary, btnTonal, display30 } from "./styles"
 
 export interface MarkingStatesProps {
   view: MarkingView
@@ -182,7 +182,7 @@ export function MarkingStates(props: MarkingStatesProps) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface tablet:mx-auto tablet:min-h-0 tablet:w-140 tablet:py-9">
+    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
       <AppBar
         title={props.title ?? titleFor(view)}
         sub={props.sub}
