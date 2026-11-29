@@ -7,6 +7,7 @@ import {
   joinList,
   missingAlert,
   recentRowFromUpload,
+  resultsPath,
   selectMarkingView,
   stoppedCopy,
   subtitleFor,
@@ -165,5 +166,25 @@ describe("recentRowFromUpload", () => {
     expect(recentRowFromUpload(up({}), now).sub).not.toContain(" by ")
     expect(recentRowFromUpload(up({ uploaderName: "Ms Haddad" }), now).sub).toMatch(/ · by Ms Haddad$/)
     expect(recentRowFromUpload(up({ uploadedAt: "2026-11-15T11:00:00Z" }), now).sub).toBe("1 paper · uploaded 1 h ago")
+  })
+})
+
+describe("resultsPath", () => {
+  it("sends a class set to the class exam page", () => {
+    expect(resultsPath({ kind: "class_exam", classId: "c 1", examKey: "0580:2024:m", studentId: null, attemptId: null })).toBe("/teacher/classes/c%201/papers/0580%3A2024%3Am")
+  })
+  it("sends a single student upload to that student's paper", () => {
+    expect(resultsPath({ kind: "student_paper", classId: null, examKey: null, studentId: "s1", attemptId: "a1" })).toBe("/teacher/students/s1/papers/a1")
+  })
+  it("falls back to the review queue when there is no link", () => {
+    expect(resultsPath(null)).toBe("/teacher/review")
+    expect(resultsPath(undefined)).toBe("/teacher/review")
+    expect(resultsPath({ kind: "class_exam", classId: null, examKey: null, studentId: null, attemptId: null })).toBe("/teacher/review")
+  })
+  it("rides on the marked row", () => {
+    const results = { kind: "student_paper" as const, classId: null, examKey: null, studentId: "s1", attemptId: "a1" }
+    const row = recentRowFromUpload({ paperId: "p", title: "t", code: null, uploadedAt: "2026-11-15T11:58:00Z", papers: 1, kind: "marked", done: null, total: null, toReview: 0, namesNeedYou: null, results })
+    expect(row.openTo).toBe("/teacher/students/s1/papers/a1")
+    expect(recentRowFromUpload({ paperId: "p", title: "t", code: null, uploadedAt: "2026-11-15T11:58:00Z", papers: 1, kind: "marked", done: null, total: null, toReview: 0, namesNeedYou: null }).openTo).toBe("/teacher/review")
   })
 })

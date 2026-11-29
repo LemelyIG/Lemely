@@ -1,5 +1,5 @@
 import type { BinnyMood, BinnyMotion } from "@/components/redesign"
-import type { MarkingProgress, RecentUpload, TileQuestion } from "@/lib/markingTypes"
+import type { MarkingProgress, RecentUpload, TileQuestion, UploadResults } from "@/lib/markingTypes"
 import { formatMegabytes } from "@/lib/uploadProgress"
 
 /* Every decision the marking screens make lives here, so the screens stay thin.
@@ -214,6 +214,21 @@ export interface RecentRow {
   status: { text: string; tone: "muted" | "ok" | "bad" | "chip"; bar?: number }
   action: RecentRowAction | null
   paperId: string | null
+  /** Where "Open" goes. Absent means the review queue. */
+  openTo?: string
+}
+
+const REVIEW_QUEUE = "/teacher/review"
+
+/** The results page for a marked upload (L8's routes), or the review queue when it has no link. */
+export function resultsPath(results: UploadResults | null | undefined): string {
+  if (results?.kind === "class_exam" && results.classId && results.examKey) {
+    return `/teacher/classes/${encodeURIComponent(results.classId)}/papers/${encodeURIComponent(results.examKey)}`
+  }
+  if (results?.kind === "student_paper" && results.studentId && results.attemptId) {
+    return `/teacher/students/${encodeURIComponent(results.studentId)}/papers/${encodeURIComponent(results.attemptId)}`
+  }
+  return REVIEW_QUEUE
 }
 
 export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()): RecentRow {
@@ -221,6 +236,7 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
   const sub = `${upload.papers} ${upload.papers === 1 ? "paper" : "papers"} · uploaded ${relativeTime(upload.uploadedAt, now)}${upload.uploaderName ? ` · by ${upload.uploaderName}` : ""}`
   const row = (status: RecentRow["status"], action: RecentRowAction | null): RecentRow => ({
     key: upload.paperId, title, sub, status, action, paperId: upload.paperId,
+    ...(action?.kind === "open" ? { openTo: resultsPath(upload.results) } : {}),
   })
   if (upload.namesNeedYou && upload.namesNeedYou > 0) {
     return row({ text: `${upload.namesNeedYou} ${upload.namesNeedYou === 1 ? "name needs" : "names need"} you`, tone: "chip" }, { kind: "names", label: "Check names", tone: "tonal" })

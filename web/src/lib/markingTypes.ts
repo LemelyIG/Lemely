@@ -61,6 +61,15 @@ export interface PageCrop {
   rotation: 0 | 90 | 180 | 270
 }
 
+/** Where a marked upload's results live (L8's pages), set by the server for the uploader's own paper. */
+export interface UploadResults {
+  kind: "class_exam" | "student_paper"
+  classId: string | null
+  examKey: string | null
+  studentId: string | null
+  attemptId: string | null
+}
+
 export interface RecentUpload {
   paperId: string
   title: string
@@ -75,6 +84,8 @@ export interface RecentUpload {
   namesNeedYou: number | null
   /** Set by the server only on a colleague's paper, for a school admin. */
   uploaderName?: string | null
+  /** Null until the upload resolves to a class exam or a student's paper. */
+  results?: UploadResults | null
 }
 
 export interface RecentUploadList {

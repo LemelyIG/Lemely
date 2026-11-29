@@ -43,3 +43,10 @@ describe("instant first-page previews (teacher)", () => {
     expect(upload).toContain("thumbUrls.current.forEach")
   })
 })
+
+describe("teacher Open", () => {
+  it("goes to the row's results page and keeps the review queue as the fallback", () => {
+    const src = read("portals/teacher/screens/upload/MarkPapers.tsx")
+    expect(src).toMatch(/case "open": return navigate\(row\.openTo \?\? "\/teacher\/review"\)/)
+  })
+})

@@ -116,7 +116,7 @@ export function MarkPapers() {
 
   function onAction(row: RecentRow) {
     switch (row.action?.kind) {
-      case "open": return navigate("/teacher/review")
+      case "open": return navigate(row.openTo ?? "/teacher/review")
       case "regrade": return row.paperId && regrade.mutate(row.paperId, { onError: (e) => toast({ title: "Couldn’t start marking again", description: teacherMutationFailureMessage(e), variant: "error" }) })
       case "add_scheme": return navigate("/teacher/schemes")
       case "retry": {
