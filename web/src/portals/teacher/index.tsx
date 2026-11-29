@@ -35,7 +35,6 @@ import { ShellNavList } from "@/components/shell/ShellNavList"
 import { profileName } from "@/components/shell/ShellAvatar"
 import { SHELL_BUTTON_PRIMARY, SHELL_BUTTON_TONAL, SHELL_ICON_BUTTON } from "@/components/shell/shellStyles"
 import {
-  HELP_HREF,
   INBOX_TO,
   ANNOUNCEMENTS_TO,
   PROFILE_EDIT_TO,
@@ -43,6 +42,7 @@ import {
   roleLabel,
 } from "./components/topBarActions"
 import type { AccountLink } from "@/components/shell/AccountPanel"
+import { HelpFeedbackDialog } from "./components/HelpFeedbackDialog"
 import type { NotificationsPanelProps } from "@/components/shell/NotificationsPanel"
 import { underlyingPathname } from "@/lib/nav/backgroundLocation"
 import { TEACHER_SETTINGS_TABS } from "@/portals/settings/settingsTabs"
@@ -179,8 +179,8 @@ export const TEACHER_ACCOUNT_LINKS: readonly AccountLink[] = [
   {
     id: "help",
     label: "Help and feedback",
-    description: "Email the Lemely team",
-    href: HELP_HREF,
+    description: "Message the Lemely team",
+    dialog: HelpFeedbackDialog,
     icon: <Lifebuoy size={18} aria-hidden="true" />,
   },
 ]
