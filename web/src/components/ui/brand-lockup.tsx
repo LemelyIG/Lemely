@@ -72,7 +72,9 @@ export function BrandLockup({
       role={children ? "group" : "img"}
       aria-label={casing === "lower" ? "lemely" : "Lemely"}
     >
-      <span className="inline-flex items-end">
+      {/* The logo never reorders or mirrors: a flex row follows the inline
+          direction, so under `dir="rtl"` it would read y, clip, eme, clip. */}
+      <span dir="ltr" className="inline-flex items-end">
         {clip}
         <span aria-hidden="true" className="wordmark-letters text-on-surface">
           eme

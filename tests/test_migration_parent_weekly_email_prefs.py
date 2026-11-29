@@ -1,4 +1,4 @@
-"""Migration 0055_parent_weekly_email_prefs: per-child, per-subject weekly email flags."""
+"""Migration 0061_parent_weekly_email_prefs: per-child, per-subject weekly email flags."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0055_parent_weekly_email_prefs"
-DOWN_REVISION = "0054_waitlist_email_confirmation"
+REVISION = "0061_parent_weekly_email_prefs"
+DOWN_REVISION = "0060_merge_heads"
 TABLE = "parent_weekly_email_prefs"
 _EXISTS = sa.text("SELECT to_regclass(:t) IS NOT NULL")
 

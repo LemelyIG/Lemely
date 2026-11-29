@@ -29,6 +29,7 @@ export { STUDENT_BOTTOM_TABS } from "./shell"
  */
 const Overview = lazy(() => import("./screens/Overview").then((m) => ({ default: m.Overview })))
 const Subject = lazy(() => import("./screens/Subject").then((m) => ({ default: m.Subject })))
+const AllPapers = lazy(() => import("./screens/AllPapers").then((m) => ({ default: m.AllPapers })))
 const PaperResult = lazy(() => import("./screens/PaperResult").then((m) => ({ default: m.PaperResult })))
 // Task 11 (B6c): `loadCorrectPaper` is a named loader, not inlined into
 // `lazy(...)`, so `prefetchOnIntent` below can pass the exact same function
@@ -41,11 +42,8 @@ const CorrectPaper = lazy(loadCorrectPaper)
 // BottomNav's "Correct" tab) — see `prefetchOnIntent`'s own doc comment for
 // why this must be a single call, not one per site.
 const prefetchCorrectPaper = prefetchOnIntent(loadCorrectPaper)
-const StudyPlanSession = lazy(() =>
-  import("./screens/studyplan/StudyPlanSession").then((m) => ({ default: m.StudyPlanSession })),
-)
-const StudyPlanWeek = lazy(() =>
-  import("./screens/studyplan/StudyPlanWeek").then((m) => ({ default: m.StudyPlanWeek })),
+const StudyPlanScreen = lazy(() =>
+  import("./screens/studyplan/StudyPlanScreen").then((m) => ({ default: m.StudyPlanScreen })),
 )
 const Standings = lazy(() => import("./screens/Standings").then((m) => ({ default: m.Standings })))
 const StudentClasses = lazy(() =>
@@ -235,7 +233,7 @@ export const studentRoute: RouteObject = {
     {
       index: true,
       element: <Overview />,
-      handle: { title: "Dashboard", skeleton: "card-grid" },
+      handle: { title: "Home", skeleton: "card-grid" },
     },
     {
       path: "classes",
@@ -246,6 +244,11 @@ export const studentRoute: RouteObject = {
       path: "subject/:code",
       element: <Subject />,
       handle: { title: "Subject", skeleton: "page-header" },
+    },
+    {
+      path: "subject/:code/papers",
+      element: <AllPapers />,
+      handle: { title: "All papers", skeleton: "page-header" },
     },
     {
       path: "result/:paperId",
@@ -261,21 +264,27 @@ export const studentRoute: RouteObject = {
       element: <CorrectPaper />,
       handle: { title: "Mark a paper", skeleton: "page-header", immersive: true },
     },
-    // F1: the Plan tab's root. It redirects to the first subject's study plan; L9 swaps this element.
+    // L9: the Plan tab. One screen for all four urls: the filter is `:subjectCode`, an open session `:sessionId`.
+    // React Router ranks the static `plan/session/:sessionId` above `plan/:subjectCode`, and the segment counts differ, so none collide.
     {
       path: "plan",
-      element: <SubjectEntry section="plan" />,
-      handle: { title: "Study plan", skeleton: "page-header" },
+      element: <StudyPlanScreen />,
+      handle: { title: "This week", skeleton: "page-header" },
+    },
+    {
+      path: "plan/session/:sessionId",
+      element: <StudyPlanScreen />,
+      handle: { title: "This week", skeleton: "page-header" },
     },
     {
       path: "plan/:subjectCode",
-      element: <StudyPlanWeek />,
-      handle: { title: "Study plan", skeleton: "page-header" },
+      element: <StudyPlanScreen />,
+      handle: { title: "This week", skeleton: "page-header" },
     },
     {
       path: "plan/:subjectCode/session/:sessionId",
-      element: <StudyPlanSession />,
-      handle: { title: "Study session", skeleton: "page-header" },
+      element: <StudyPlanScreen />,
+      handle: { title: "This week", skeleton: "page-header" },
     },
     {
       path: "board",
@@ -308,7 +317,7 @@ export const studentRoute: RouteObject = {
     {
       path: "profile",
       element: <Profile />,
-      handle: { title: "Your profile", skeleton: "page-header" },
+      handle: { title: "Me", skeleton: "page-header" },
     },
     // The only place a parent_child_links row is created (D3.11).
     {
