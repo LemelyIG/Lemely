@@ -64,6 +64,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 import structlog
 from sqlalchemy import select
 
@@ -169,6 +170,26 @@ class QuizMarkingService:
         self._integrity_settings = integrity_settings
         self._marking_options = marking_options or MarkingOptions()
         self._now = now
+
+    def claim_marking(self, submission_id: uuid.UUID | str) -> bool:
+        """Claim the one marking run this submission gets; ``True`` for exactly one caller.
+
+        One conditional UPDATE, before any paid call. Cloud Tasks delivers at least once,
+        and a second delivery (or a second submit racing the first) finds the claim taken.
+        A run that dies after claiming leaves the submission ``submitted``, the same as a
+        dead thread does today; recovery is out of scope for this change.
+        """
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.id == _as_uuid(submission_id),
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                QuizSubmission.marking_claimed_at.is_(None),
+            )
+            .values(marking_claimed_at=sa.func.now())
+        )
+        with self._sessionmaker.begin() as session:
+            return int(getattr(session.execute(stmt), "rowcount", 0) or 0) == 1
 
     def mark_submission(self, submission_id: uuid.UUID | str) -> MarkSubmissionResult:
         """Mark one submitted quiz submission, persist it, and advance its status.
