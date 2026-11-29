@@ -8,13 +8,15 @@ export type { RecentRow }
 const TONE = { ok: "text-success-text", bad: "text-error", muted: "text-on-surface-variant", chip: "" } as const
 
 /** Recent uploads (mock `.rec`). L12 passes class-set rows as `extraRows`, which render first. */
-export function RecentUploads({ rows, extraRows = [], loading, error, onRetry, onAction }: {
+export function RecentUploads({ rows, extraRows = [], loading, error, onRetry, onAction, pendingPaperId = null }: {
   rows: RecentRow[]
   extraRows?: RecentRow[]
   loading: boolean
   error: boolean
   onRetry: () => void
   onAction: (row: RecentRow) => void
+  /** The paper whose action is in flight; its button waits. */
+  pendingPaperId?: string | null
 }) {
   const all = [...extraRows, ...rows]
   return (
@@ -46,7 +48,7 @@ export function RecentUploads({ rows, extraRows = [], loading, error, onRetry, o
                 )}
               </div>
               {row.action ? (
-                <button type="button" className={`${row.action.tone === "outline" ? btnOutline : btnTonal} justify-self-start tablet:justify-self-end`} onClick={() => onAction(row)}>
+                <button type="button" className={`${row.action.tone === "outline" ? btnOutline : btnTonal} justify-self-start tablet:justify-self-end`} aria-label={`${row.action.label}, ${row.title}`} disabled={pendingPaperId !== null && row.paperId === pendingPaperId} onClick={() => onAction(row)}>
                   {row.action.label}
                 </button>
               ) : <span />}

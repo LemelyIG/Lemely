@@ -29,8 +29,13 @@ test("teacher drops two files, one is skipped, the paper appears in recent uploa
     { name: "scan.pdf", mimeType: "application/pdf", buffer: readFileSync(SCAN_PATH) },
     { name: "seating-plan.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("x") },
   ])
-  await expect(page.getByText("1 file received")).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText("skipped · not a PDF or image")).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Recent uploads" })).toBeVisible()
-  await expect(page.getByText("scan.pdf", { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  // The PDF really went through: its row says "1 paper", not "couldn’t send", and the skipped file is named as skipped.
+  const received = page.getByRole("listitem").filter({ hasText: "scan.pdf" }).first()
+  await expect(received).toContainText("1 paper", { timeout: 30_000 })
+  await expect(page.getByRole("status").filter({ hasText: "1 file received" })).toBeVisible()
+  await expect(page.getByRole("listitem").filter({ hasText: "seating-plan.docx" })).toContainText("skipped · not a PDF or image")
+  // And it reaches the server's recent uploads, inside that section.
+  const recent = page.locator("section").filter({ has: page.getByRole("heading", { name: "Recent uploads" }) })
+  await expect(recent.getByRole("listitem")).not.toHaveCount(0, { timeout: 30_000 })
+  await expect(recent.getByText("couldn’t send", { exact: false })).toHaveCount(0)
 })

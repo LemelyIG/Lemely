@@ -13,12 +13,12 @@ function detail(f: ReceivedFile): string {
 
 /** What the teacher handed over and what happened to each file (mock `.recv`). */
 export function ReceivedFiles({ files, note }: { files: ReceivedFile[]; note: string }) {
-  const received = files.filter((f) => !f.skipped).length
+  const received = files.filter((f) => !f.skipped && f.state !== "failed").length
   return (
-    <div className="grid gap-3 rounded-card bg-surface-container-lowest px-5 py-5 ring-1 ring-inset ring-outline-variant" role="status">
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-pill bg-success text-on-primary"><Icon.Tick /></span>
-        <b className="text-display-md text-primary">{received} {received === 1 ? "file" : "files"} received</b>
+    <div className="grid gap-3 rounded-card bg-surface-container-lowest px-5 py-5 ring-1 ring-inset ring-outline-variant">
+      <div className="flex items-center gap-3" role="status">
+        {received > 0 ? <span className="grid size-10 place-items-center rounded-pill bg-success text-on-primary"><Icon.Tick /></span> : null}
+        <b className="text-display-md text-primary">{received > 0 ? `${received} ${received === 1 ? "file" : "files"} received` : "No files sent"}</b>
       </div>
       <ul className="rounded-button bg-surface-container-low">
         {files.map((f) => (

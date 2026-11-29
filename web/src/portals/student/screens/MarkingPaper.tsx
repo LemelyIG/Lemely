@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import type { ProcessingStage } from "@/components/ui/processing-state"
+import { useToast } from "@/components/ui/toast"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
@@ -39,6 +40,7 @@ function assembleResult(frame: StudentCorrectFrame): Result & { questions: Quest
 export function MarkingPaper() {
   const { paperId = "" } = useParams()
   const navigate = useNavigate()
+  const { toast } = useToast()
   const location = useLocation()
   const state = (location.state ?? {}) as { start?: boolean; cameBack?: boolean; pages?: number | null }
   const live = useMarkingProgress(paperId)
@@ -56,6 +58,7 @@ export function MarkingPaper() {
   async function startRun(): Promise<void> {
     setRunning(true)
     setRunError(null)
+    live.retry() // drop a stale "failed" so the board follows the new run
     setStages(STAGES)
     try {
       for await (const frame of runCorrection(paperId)) {
@@ -111,12 +114,18 @@ export function MarkingPaper() {
       sub={subtitleFor(live.progress, state.pages ? `${state.pages} pages` : "Your paper")}
       liveText={liveText}
       onBack={() => navigate("/student")}
-      onDownload={async () => downloadUrl(await fetchMarkingPdf(paperId), "scan.pdf")}
+      onDownload={async () => {
+        try {
+          downloadUrl(await fetchMarkingPdf(paperId), "scan.pdf")
+        } catch {
+          toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
+        }
+      }}
       onRetry={() => void startRun()}
       retryPending={running}
-      onAddPage={() => navigate("/student/correct")}
-      onUploadScheme={() => navigate("/student/correct")}
-      onChangePaper={() => navigate("/student/correct")}
+      onAddPage={() => navigate("/student/correct", { state: { fresh: true } })}
+      onUploadScheme={() => navigate("/student/correct", { state: { fresh: true } })}
+      onChangePaper={() => navigate("/student/correct", { state: { fresh: true } })}
       onRetryStatus={live.retry}
     />
   )

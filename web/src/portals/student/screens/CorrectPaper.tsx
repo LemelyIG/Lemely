@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
-import { useNavigate } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
 import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
@@ -14,6 +14,7 @@ import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
 import { UploadSheet } from "@/components/scan/UploadSheet"
 import { downloadUrl } from "@/components/scan/downloadBlob"
+import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { useActiveUpload } from "@/lib/hooks/useStudentApi"
@@ -28,6 +29,7 @@ import { enqueueUpload } from "@/lib/offline/uploadQueue"
 import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { splitPicked } from "@/lib/scan/acceptFiles"
 import { entryMode } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
@@ -35,6 +37,11 @@ import { readSharedScan } from "@/lib/sharedScan"
 import { randomUuid } from "@/lib/uuid"
 
 const MIXED = "Pick one PDF or a set of photos, not both."
+
+function skippedMessage(skipped: { name: string; reason: string }[]): string | null {
+  const first = skipped[0]
+  return first ? `${first.name} can’t be marked: ${first.reason}.` : null
+}
 
 /*
  * Get a paper in (redesign L6, mock upload-r1/final.html). Phone opens on the camera,
@@ -44,6 +51,8 @@ const MIXED = "Pick one PDF or a set of photos, not both."
  */
 export function CorrectPaper() {
   const navigate = useNavigate()
+  const { toast } = useToast()
+  const fresh = Boolean((useLocation().state as { fresh?: boolean } | null)?.fresh)
   const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(entryMode(window.matchMedia?.bind(window))))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const [cameraTapped, setCameraTapped] = useState(false)
@@ -65,10 +74,10 @@ export function CorrectPaper() {
   // K34: a run already going → follow it on the board, never re-POST.
   useEffect(() => {
     const run = active.data
-    if (run && (run.status === "processing" || run.status === "failed")) {
+    if (!fresh && run && (run.status === "processing" || run.status === "failed")) {
       navigate(`/student/correct/${run.paperId}`, { replace: true, state: { cameBack: true } })
     }
-  }, [active.data, navigate])
+  }, [active.data, navigate, fresh])
 
   // K20: a shared or launched file, read once (readSharedScan deletes what it reads).
   const sharedRead = useRef(false)
@@ -78,8 +87,17 @@ export function CorrectPaper() {
     readSharedScan().then((file) => { if (file) send({ type: "shared", file }) }).catch(() => undefined)
   }, [])
 
+  // The paper was saved on this phone. Once the queue has sent it, leave for the dashboard.
+  const sawQueued = useRef(false)
+  useEffect(() => {
+    if (flow.step !== "saved_offline") return
+    if (queue.entries.length > 0) sawQueued.current = true
+    else if (sawQueued.current) navigate("/student", { replace: true })
+  }, [flow.step, queue.entries.length, navigate])
+
   // K21: reload guard while something is captured or chosen and not yet sent.
-  const unsent = (capture.pages.length > 0 || Boolean(flow.file)) && !flow.paperId
+  // Saved on the phone counts as safe: the queue owns it now.
+  const unsent = ((capture.pages.length > 0 || Boolean(flow.file)) && !flow.paperId && flow.step !== "saved_offline") || flow.step === "sending"
   useEffect(() => {
     setHasUnsubmittedScan(unsent)
     return () => setHasUnsubmittedScan(false)
@@ -97,7 +115,11 @@ export function CorrectPaper() {
     return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
   }
 
-  async function sendPaper(): Promise<void> {
+  async function sendPaper(opts?: { scheme: File | null }): Promise<void> {
+    // A scheme picked on Check is passed in: state set in the same tick is not read yet.
+    const markScheme = opts ? opts.scheme : scheme
+    // From Check this replaces the paper already sent, so it must never be queued as a second one.
+    const resend = Boolean(flow.paperId)
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
     setLocal({ phase: "sending", loaded: 0, total: undefined, pages })
@@ -114,7 +136,7 @@ export function CorrectPaper() {
     const ownerId = getSession()?.userId
     try {
       const { paperId } = await uploadStudentScan(scan, {
-        markScheme: scheme,
+        markScheme,
         crops: pageCrops(capture),
         idempotencyKey,
         onProgress: (p) => setLocal({ phase: "sending", loaded: p.loaded, total: p.total, pages }),
@@ -124,9 +146,15 @@ export function CorrectPaper() {
       setDetect(null)
       detectPaper.mutate(paperId, { onSuccess: setDetect })
     } catch (err) {
-      if (ownerId && shouldQueueUpload(err)) {
+      if (!resend && ownerId && shouldQueueUpload(err)) {
         const savedAt = Date.now()
-        await enqueueUpload({ ownerId, id: randomUuid(), idempotencyKey, scan, scanName: scan.name, markScheme: scheme, createdAt: savedAt, pages: pages ?? undefined, title: scan.name })
+        try {
+          await enqueueUpload({ ownerId, id: randomUuid(), idempotencyKey, scan, scanName: scan.name, markScheme, createdAt: savedAt, pages: pages ?? undefined, title: scan.name })
+        } catch {
+          setLocal(null)
+          send({ type: "send_failed", message: "Couldn’t save your paper on this phone. Free some space and try again." })
+          return
+        }
         queue.retry()
         setLocal({ phase: "saved_offline", savedAt, pages, title: scan.name })
         send({ type: "queued_offline", savedAt })
@@ -137,9 +165,11 @@ export function CorrectPaper() {
     }
   }
 
-  async function onPhotos(files: File[]) {
+  async function onPhotos(picked: File[]) {
     setSheetError(null)
-    if (files.some((f) => f.type === "application/pdf")) return setSheetError(MIXED)
+    if (picked.some((f) => f.type === "application/pdf")) return setSheetError(MIXED)
+    const { usable: files, skipped } = splitPicked(picked)
+    if (files.length === 0) return setSheetError(skippedMessage(skipped))
     for (const file of files) {
       const url = URL.createObjectURL(file)
       const img = new Image()
@@ -151,10 +181,14 @@ export function CorrectPaper() {
     send({ type: "photos_chosen" })
   }
 
-  function onFiles(files: File[]) {
+  function onFiles(picked: File[]) {
     setSheetError(null)
+    const { usable: files, skipped } = splitPicked(picked)
+    if (files.length === 0) return setSheetError(skippedMessage(skipped))
     const pdfs = files.filter((f) => f.type === "application/pdf")
+    if (pdfs.length > 1) return setSheetError("One paper at a time: pick a single PDF.")
     if (pdfs.length > 0 && pdfs.length !== files.length) return setSheetError(MIXED)
+    if (pdfs.length > 0 && flow.step === "pages") return setSheetError("Add photos here, or go back to start from a PDF.")
     if (pdfs.length > 0) {
       setSheetOpen(false)
       send({ type: "pdf_chosen", file: pdfs[0] })
@@ -171,7 +205,11 @@ export function CorrectPaper() {
 
   async function downloadServerPdf() {
     if (!flow.paperId) return
-    downloadUrl(await fetchMarkingPdf(flow.paperId), "scan.pdf")
+    try {
+      downloadUrl(await fetchMarkingPdf(flow.paperId), "scan.pdf")
+    } catch {
+      toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
+    }
   }
 
   const editing = flow.step === "crop" ? capture.pages.find((p) => p.id === flow.pageId) : undefined
@@ -216,7 +254,6 @@ export function CorrectPaper() {
         <div className="grid gap-5 px-4 py-6 tablet:px-9 tablet:py-7">
           {statusAlert}
           <DropZone role="student" onFiles={onFiles} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={sheetError} />
-          <DropVeil show={dragging} onDropFiles={onFiles} />
         </div>
       )
       break
@@ -255,7 +292,7 @@ export function CorrectPaper() {
           role="student"
           sub={flow.file ? flow.file.name : `${capture.pages.length} pages`}
           liveText={flow.step === "sending" ? "Sending your paper" : ""}
-          onBack={() => send({ type: "back" })}
+          onBack={flow.step === "sending" ? undefined : flow.step === "saved_offline" ? () => navigate("/student") : () => send({ type: "back" })}
           onRetry={() => void sendPaper()}
           onCheckPages={capture.pages.length > 0 ? () => send({ type: "back" }) : undefined}
           onTryNow={queue.retry}
@@ -285,6 +322,7 @@ export function CorrectPaper() {
   return (
     <div className={dragging ? "relative" : undefined}>
       {screen}
+      {flow.step === "upload" || flow.step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
       {sheet}
       <ChangePaperSheetHost open={changeOpen} onOpenChange={setChangeOpen} paperId={flow.paperId} detect={detect} onResult={setDetect} choose={choosePaper} />
             <input
@@ -300,7 +338,7 @@ export function CorrectPaper() {
           setScheme(f)
           // A scheme picked after upload re-sends the paper with it (the server stores
           // schemes beside the scan at upload time only).
-          if (flow.step === "check") void sendPaper()
+          if (flow.step === "check") void sendPaper({ scheme: f })
         }}
       />
     </div>

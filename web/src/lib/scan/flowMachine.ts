@@ -69,7 +69,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
     case "add_page":
       return { ...state, step: "camera" }
     case "send":
-      return state.step === "pages" || state.step === "shared" || state.step === "send_failed"
+      return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
         ? { ...state, step: "sending", error: undefined }
         : state
     case "sent":
@@ -78,7 +78,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return state.step === "sending" ? { ...state, step: "saved_offline", savedAt: event.savedAt } : state
     case "send_failed":
       return state.step === "sending"
-        ? { ...state, step: "send_failed", error: event.message, returnTo: source(state) }
+        ? { ...state, step: "send_failed", error: event.message, returnTo: state.paperId ? "check" : source(state) }
         : state
     case "back":
       switch (state.step) {

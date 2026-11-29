@@ -17,7 +17,8 @@ export interface MarkingStatesProps {
   liveText: string
   /** Replaces the bar title (the desktop title is longer). */
   title?: string
-  onBack: () => void
+  /** Left out while an upload is in flight: there is nowhere safe to go back to. */
+  onBack?: () => void
   onDownload?: () => void
   onRetry: () => void
   retryPending?: boolean

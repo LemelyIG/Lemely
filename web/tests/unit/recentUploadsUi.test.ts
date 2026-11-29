@@ -23,7 +23,7 @@ const list = (over: Partial<Parameters<typeof RecentUploads>[0]> = {}): string =
 describe("ReceivedFiles", () => {
   const html = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "Marking runs on the server." }))
   it("counts only files that were not skipped, singular and plural", () => {
-    expect(html).toContain("3 files received")
+    expect(html).toContain("2 files received")
     expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: files.slice(0, 1), note: "" }))).toContain("1 file received")
   })
   it("says what happened to every file in words", () => {
@@ -32,8 +32,15 @@ describe("ReceivedFiles", () => {
     expect(html).toContain("sending ·")
     expect(html).toContain("1 paper ·")
   })
-  it("announces politely and shows the note", () => {
-    expect(html).toContain('role="status"')
+  it("never celebrates when nothing went through", () => {
+    const bad = renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[1], files[2]], note: "" }))
+    expect(bad).not.toContain("received")
+    expect(bad).toContain("No files sent")
+    expect(bad).not.toContain("bg-success")
+  })
+  it("announces only the summary, politely, and shows the note", () => {
+    expect(html.match(/role="status"/g)).toHaveLength(1)
+    expect(html).toMatch(/role="status"[^>]*>(?:(?!<ul).)*received/)
     expect(html).toContain("Marking runs on the server.")
   })
 })
@@ -65,6 +72,12 @@ describe("RecentUploads", () => {
     expect(html).toContain('role="alert"')
     expect(html).toContain("Try again")
     expect(html).not.toContain("Papers you upload show here")
+  })
+  it("names the paper in each action and disables the one being worked on", () => {
+    const html = list({ pendingPaperId: "p3" })
+    expect(html).toContain('aria-label="Open, Chem"')
+    expect(html).toMatch(/<button[^>]*aria-label="Open, Chem"[^>]*disabled/)
+    expect(html).not.toMatch(/<button[^>]*aria-label="Add mark scheme, Physics"[^>]*disabled/)
   })
   it("uses tokens, not raw type or radius", () => {
     expect(list()).not.toMatch(/text-\[\d+(\.\d+)?px\]|rounded-\[\d+px\]/)

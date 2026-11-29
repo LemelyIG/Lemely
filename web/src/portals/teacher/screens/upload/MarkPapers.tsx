@@ -16,21 +16,13 @@ import { markingKeys, useRecentUploads } from "@/lib/hooks/useMarkingApi"
 import { uploadTeacherScan } from "@/lib/markingApi"
 import { recentRowFromUpload } from "@/lib/marking/viewModel"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { skipReason } from "@/lib/scan/acceptFiles"
 import { entryMode } from "@/lib/scan/entryMode"
 import { readSharedScan } from "@/lib/sharedScan"
-import { SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
+import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { randomUuid } from "@/lib/uuid"
 import { useQueryClient } from "@tanstack/react-query"
-
-const ACCEPTED = new Set(SCAN_ACCEPT.split(","))
-const MAX_BYTES = 25 * 1024 * 1024
-
-function skipReason(file: File): string | null {
-  if (!ACCEPTED.has(file.type)) return "not a PDF or image"
-  if (file.size > MAX_BYTES) return "over 25 MB"
-  return null
-}
 
 export function MarkPapers() {
   const navigate = useNavigate()
@@ -73,7 +65,7 @@ export function MarkPapers() {
 
   async function onFiles(files: File[]) {
     const entries = files.map((file) => ({ file, key: randomUuid(), skipped: skipReason(file) }))
-    setReceived(entries.map(({ file, key, skipped }) => ({ key, name: file.name, size: file.size, skipped, state: "sending" })))
+    setReceived((r) => [...r, ...entries.map(({ file, key, skipped }): ReceivedFile => ({ key, name: file.name, size: file.size, skipped, state: skipped ? "failed" : "sending" }))])
     for (const e of entries) if (!e.skipped) await sendOne(e.file, e.key)
   }
 
@@ -91,10 +83,18 @@ export function MarkPapers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // K21: a reload would lose captured pages and any upload still in flight.
+  const uploading = received.some((f) => !f.skipped && f.state === "sending")
+  const unsent = capture.pages.length > 0 || uploading
   useEffect(() => {
-    setHasUnsubmittedScan(capture.pages.length > 0)
+    setHasUnsubmittedScan(unsent)
     return () => setHasUnsubmittedScan(false)
-  }, [capture.pages.length])
+  }, [unsent])
+
+  // Free the page previews when this screen goes away.
+  const pagesRef = useRef(capture.pages)
+  pagesRef.current = capture.pages
+  useEffect(() => () => pagesRef.current.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }), [])
 
   function onAction(row: RecentRow) {
     switch (row.action?.kind) {
@@ -114,12 +114,19 @@ export function MarkPapers() {
   }
 
   async function sendCapture() {
-    const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-    const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-    const file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    let file: File
+    try {
+      const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
+      const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+      file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    } catch {
+      toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
+      return
+    }
     const key = randomUuid()
-    setReceived([{ key, name: file.name, size: file.size, skipped: null, state: "sending" }])
+    setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
     await sendOne(file, key, pageCrops(capture))
+    capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
     dispatch({ type: "reset" })
     setPhoneStep("start")
   }
@@ -152,11 +159,8 @@ export function MarkPapers() {
       {mode === "camera" ? (
         <button type="button" className="min-h-11 rounded-sheet bg-inverse-surface p-8 text-center text-lg font-bold text-white" onClick={() => setPhoneStep("camera")}>Scan a paper</button>
       ) : null}
-      {received.length === 0 ? (
-        <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
-      ) : (
-        <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." />
-      )}
+      <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
+      {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." /> : null}
       <RecentUploads
         rows={rows}
         extraRows={failedRows.map((f) => f.row)}
@@ -164,6 +168,7 @@ export function MarkPapers() {
         error={recent.isError}
         onRetry={() => void recent.refetch()}
         onAction={onAction}
+        pendingPaperId={regrade.isPending ? regrade.variables ?? null : null}
       />
       <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
       <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />

@@ -11,16 +11,18 @@ export function useFileDragOver(enabled: boolean): boolean {
     const enter = (e: DragEvent) => { if (hasFiles(e)) { depth += 1; setOver(true) } }
     const leave = () => { depth = Math.max(0, depth - 1); if (depth === 0) setOver(false) }
     const end = () => { depth = 0; setOver(false) }
+    // A file dropped outside the veil (margins, sidebar) must not make the browser open it.
+    const drop = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); end() }
     const hover = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault() }
     window.addEventListener("dragenter", enter)
     window.addEventListener("dragleave", leave)
     window.addEventListener("dragover", hover)
-    window.addEventListener("drop", end)
+    window.addEventListener("drop", drop)
     return () => {
       window.removeEventListener("dragenter", enter)
       window.removeEventListener("dragleave", leave)
       window.removeEventListener("dragover", hover)
-      window.removeEventListener("drop", end)
+      window.removeEventListener("drop", drop)
     }
   }, [enabled])
   return over

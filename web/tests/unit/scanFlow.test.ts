@@ -54,6 +54,19 @@ describe("flowReducer", () => {
     expect(flowReducer(viaPdf, { type: "back" }).step).toBe("upload")
   })
 
+  it("check: re-sending with a scheme replaces the paper id, and a failure goes back to check", () => {
+    let s = flowReducer(flowReducer(initialFlow("camera"), { type: "capture_done" }), { type: "send" })
+    s = flowReducer(s, { type: "sent", paperId: "old" })
+    expect(s).toMatchObject({ step: "check", paperId: "old" })
+    s = flowReducer(s, { type: "send" })
+    expect(s.step).toBe("sending")
+    const ok = flowReducer(s, { type: "sent", paperId: "new" })
+    expect(ok).toMatchObject({ step: "check", paperId: "new" })
+    const failed = flowReducer(s, { type: "send_failed", message: "boom" })
+    expect(failed).toMatchObject({ step: "send_failed", error: "boom", paperId: "old" })
+    expect(flowReducer(failed, { type: "back" })).toMatchObject({ step: "check", paperId: "old" })
+  })
+
   it("ignores events that do not apply", () => {
     const s = initialFlow("upload")
     expect(flowReducer(s, { type: "sent", paperId: "x" })).toBe(s)

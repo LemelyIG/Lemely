@@ -2,6 +2,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, type APIRequestContext } from "@playwright/test"
 import { screensDir } from "./report-dir"
+import { confirmFixturePaper } from "./upload-helpers"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const BACKEND_URL = "http://127.0.0.1:8000"
@@ -31,15 +32,7 @@ test("student uploads a PDF on desktop, checks the paper and lands on the result
 
   await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 30_000 })
   await page.screenshot({ path: path.join(screensDir(), "l6-check-paper.png"), fullPage: true })
-  // The e2e server has no detection key: the screen asks for the paper, or confirms it.
-  const confirm = page.getByRole("button", { name: "Yes, mark it" })
-  if (await confirm.isVisible()) {
-    await confirm.click()
-  } else {
-    await page.getByRole("button", { name: "Choose paper" }).click()
-    await page.getByRole("button", { name: "Use this paper" }).click()
-    await page.getByRole("button", { name: "Yes, mark it" }).click()
-  }
+  await confirmFixturePaper(page)
 
   await expect(page).toHaveURL(/\/student\/result\//, { timeout: 60_000 })
   await expect(page.getByLabel("5 out of 8 marks, 63 percent")).toBeVisible()
