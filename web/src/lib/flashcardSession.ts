@@ -35,6 +35,10 @@ export interface FlashcardSessionState {
   bestCombo: number
 }
 
+export function hasUnsavedRatings(state: FlashcardSessionState): boolean {
+  return state.inFlight > 0 || state.failed.length > 0
+}
+
 export function startSession(): FlashcardSessionState {
   return { results: [], failed: [], inFlight: 0, combo: 0, bestCombo: 0 }
 }

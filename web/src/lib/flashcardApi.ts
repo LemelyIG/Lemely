@@ -77,6 +77,8 @@ export const flashcardApi = {
   renameDeck: (deckId: string, body: RenameDeckRequest) =>
     request<DeckSummaryDTO>(`/student/flashcards/decks/${deckId}`, json("PATCH", body)),
   deleteDeck: (deckId: string) => request<void>(`/student/flashcards/decks/${deckId}`, json("DELETE")),
+  discardFailedGeneration: (deckId: string) =>
+    request<{ discarded: boolean }>(`/student/flashcards/decks/${deckId}/generation`, json("DELETE")),
   generateDeck: (body: GenerateDeckRequest) =>
     request<GenerateDeckResponseDTO>("/student/flashcards/decks/generate", json("POST", body)),
   generationStatus: (deckId: string) =>

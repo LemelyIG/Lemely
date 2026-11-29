@@ -118,7 +118,8 @@ class GeminiProvider:
             # A real per-request HTTP timeout (milliseconds in the SDK), so a hung call
             # ends here instead of running on after the caller gave up.
             config_kwargs["http_options"] = types.HttpOptions(
-                timeout=max(1, round(req.timeout_seconds * 1000))
+                timeout=max(1, round(req.timeout_seconds * 1000)),
+                retry_options=types.HttpRetryOptions(attempts=1),
             )
         try:
             response = client._client.models.generate_content(

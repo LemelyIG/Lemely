@@ -183,8 +183,7 @@ describe("new deck outcome", () => {
   it("never closes silently on a failed deck", () => {
     expect(newDeckOutcome(response({ generationStatus: "failed", generatedCount: 0 }))).toEqual({
       variant: "error",
-      title: "Couldn’t write the cards",
-      description: "Nothing was saved.",
+      title: "Couldn’t generate any new cards.",
     })
   })
 
@@ -229,7 +228,7 @@ describe("failedDeckSeed", () => {
 })
 
 describe("failedDeckToDiscard", () => {
-  it("closing without retrying discards the failed deck, so Nothing was saved stays true", () => {
+  it("closing without retrying asks the server to discard the failed deck", () => {
     expect(failedDeckToDiscard({ failedDeckId: "d1", retryStarted: false, retrying: false })).toBe("d1")
   })
 

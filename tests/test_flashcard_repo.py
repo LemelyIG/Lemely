@@ -879,6 +879,41 @@ def test_a_stale_writing_deck_is_reported_failed(
     assert summary.generation_status == DeckGenerationStatus.failed
 
 
+@pytest.mark.parametrize("late_success", [True, False])
+def test_expired_generation_cannot_finish_a_new_attempt(
+    pg_sessionmaker: sessionmaker[Session], late_success: bool
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    clock = {"now": _FIXED_NOW}
+    generator = MagicMock()
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: clock["now"])
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+
+    def finish_after_retry(**_kwargs: object) -> GeneratedFlashcardDeck:
+        clock["now"] += timedelta(minutes=6)
+        assert service.generation_status(student, deck.id).error == "timeout"
+        service.retry_generation(student, deck.id)
+        if not late_success:
+            raise RuntimeError("first attempt failed late")
+        return GeneratedFlashcardDeck(
+            subject_code="0625",
+            topic="1 Motion",
+            cards=[GeneratedFlashcard(front="Stale", back="A")],
+        )
+
+    generator.generate.side_effect = finish_after_retry
+    service.run_generation(deck.id)
+
+    state = service.generation_status(student, deck.id)
+    assert (state.status, state.error, state.generated_count) == (
+        DeckGenerationStatus.writing,
+        None,
+        0,
+    )
+
+
 def test_retry_puts_a_failed_deck_back_to_writing_and_refuses_a_ready_one(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:
@@ -973,12 +1008,12 @@ def test_run_generation_survives_the_failure_marker_failing_too(
         student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
     )
 
-    def _boom(_deck_uuid: uuid.UUID, _error: str) -> None:
+    def _boom(*_args: object) -> None:
         raise OperationalError("UPDATE", {}, Exception("db gone"))
 
-    monkeypatch.setattr(service, "_mark_failed", _boom)
+    monkeypatch.setattr(service, "_finish_generation", _boom)
 
-    service.run_generation(deck.id)  # must not raise
+    assert service.run_generation(deck.id) is True  # must not raise
 
 
 def test_list_decks_and_rename_report_a_stale_writing_deck_as_failed(
@@ -1058,3 +1093,131 @@ def test_a_model_call_that_times_out_marks_the_deck_failed_timeout_and_leaves_no
         0,
     )
     assert service.deck_summary(student, deck.id).generation_status == DeckGenerationStatus.failed
+
+
+# ---------------------------------------------------------------------------
+# Final-review fixes: attempt identity, one claim per attempt, end-to-end deadline, safe discard
+# ---------------------------------------------------------------------------
+
+
+def test_one_queued_attempt_is_claimed_by_exactly_one_worker_call(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = _mock_generator(
+        [GeneratedFlashcard(front="Q", back="A")], subject_code="0625", topic="1 Motion"
+    )
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
+    service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    seen_while_running: list[bool] = []
+    real = generator.generate.side_effect
+
+    def second_worker_arrives(**kwargs: object) -> GeneratedFlashcardDeck:
+        seen_while_running.append(service.run_generation())  # a concurrent scheduler tick
+        return generator.generate.return_value if real is None else real(**kwargs)
+
+    generator.generate.side_effect = second_worker_arrives
+    assert service.run_generation() is True
+    assert seen_while_running == [False]
+    assert service.run_generation() is False
+    generator.generate.assert_called_once()
+
+
+def test_a_queue_item_that_went_stale_unclaimed_is_never_run(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    clock = {"now": _FIXED_NOW}
+    generator = _mock_generator([], subject_code="0625", topic="1 Motion")
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: clock["now"])
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    clock["now"] += timedelta(minutes=6)
+    assert service.run_generation() is False
+    generator.generate.assert_not_called()
+    assert service.generation_status(student, deck.id).error == "timeout"
+
+
+def test_the_model_gets_only_the_budget_that_is_left(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = _mock_generator(
+        [GeneratedFlashcard(front="Q", back="A")], subject_code="0625", topic="1 Motion"
+    )
+    service = FlashcardService(
+        pg_sessionmaker, generator, now=lambda: _FIXED_NOW, generation_timeout_seconds=40.0
+    )
+    service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    service.run_generation()
+    assert generator.generate.call_args.kwargs["timeout_seconds"] == pytest.approx(40.0)
+
+
+def test_a_claimed_attempt_is_reported_failed_once_its_deadline_passes(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    clock = {"now": _FIXED_NOW}
+    generator = MagicMock()
+    service = FlashcardService(
+        pg_sessionmaker, generator, now=lambda: clock["now"], generation_timeout_seconds=30.0
+    )
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+
+    def hang_past_deadline(**_kwargs: object) -> GeneratedFlashcardDeck:
+        clock["now"] += timedelta(seconds=31)
+        assert service.generation_status(student, deck.id).error == "timeout"
+        return GeneratedFlashcardDeck(
+            subject_code="0625",
+            topic="1 Motion",
+            cards=[GeneratedFlashcard(front="Late", back="A")],
+        )
+
+    generator.generate.side_effect = hang_past_deadline
+    service.run_generation()
+    state = service.generation_status(student, deck.id)
+    assert (state.status, state.error, state.generated_count) == (
+        DeckGenerationStatus.failed,
+        "timeout",
+        0,
+    )
+
+
+def test_discard_removes_only_a_still_failed_empty_deck(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = MagicMock()
+    generator.generate.side_effect = RuntimeError("down")
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
+
+    def failed_deck() -> uuid.UUID:
+        deck = service.start_generation(
+            student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+        )
+        service.run_generation()
+        assert service.generation_status(student, deck.id).status == DeckGenerationStatus.failed
+        return deck.id
+
+    empty = failed_deck()
+    assert service.discard_failed_generation(student, empty) is True
+    with pytest.raises(FlashcardNotFoundError):
+        service.deck_summary(student, str(empty))
+
+    with_card = failed_deck()
+    service.add_card(student, with_card, front="Mine", back="Kept")
+    assert service.discard_failed_generation(student, with_card) is False
+    assert [c.front for c in service.get_deck(student, with_card).cards] == ["Mine"]
+
+    writing = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    assert service.discard_failed_generation(student, writing.id) is False
+    assert service.generation_status(student, writing.id).status == DeckGenerationStatus.writing

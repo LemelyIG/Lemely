@@ -10,10 +10,12 @@ const state = vi.hoisted(() => ({
   generated: {} as object,
   toasts: [] as object[],
   sheet: null as unknown,
+  onOpenChange: undefined as ((open: boolean) => void) | undefined,
   // What the sheet told FcSheet about browser back: false keeps the sheet on Back.
   dismissible: null as boolean | null,
   creating: false,
   generating: false,
+  discard: (async () => ({ discarded: true })) as (id: string) => Promise<{ discarded: boolean }>,
   setters: [] as { initial: unknown; next: unknown }[],
 }))
 
@@ -44,7 +46,7 @@ vi.mock("@/lib/hooks/useFlashcardApi", () => {
     useWeakTopics: () => ({ data: state.weak }),
     useCreateDeck: () => ({ ...mutation(), isPending: state.creating }),
     useGenerateDeck: () => ({ ...mutation(), isPending: state.generating }),
-    useDeleteDeck: mutation,
+    useDiscardFailedGeneration: () => ({ ...mutation(), mutateAsync: state.discard }),
     useRetryGeneration: () => ({ mutate: () => {} }),
     useRetryingDeckIds: () => new Set<string>(),
   }
@@ -53,8 +55,9 @@ vi.mock("@/portals/student/screens/flashcards/parts/FcSheet", async () => {
   const { createElement: el } = await import("react")
   return {
     // `dismissible` defaults to true, as the real FcSheet's does.
-    FcSheet: ({ open, children, dismissible = true }: { open: boolean; children: never; dismissible?: boolean }) => {
+    FcSheet: ({ open, children, dismissible = true, onOpenChange }: { open: boolean; children: never; dismissible?: boolean; onOpenChange?: (open: boolean) => void }) => {
       state.sheet = children
+      state.onOpenChange = onOpenChange
       state.dismissible = dismissible
       return open ? el("div", null, children) : null
     },
@@ -68,8 +71,8 @@ vi.mock("@/components/redesign", async () => {
 import { NewDeckSheet, type NewDeckSeed } from "@/portals/student/screens/flashcards/NewDeckSheet"
 import { WritingState } from "@/portals/student/screens/flashcards/WritingState"
 
-const render = (seed: NewDeckSeed | null, onStarted: (deckId: string) => void = () => {}) =>
-  renderToStaticMarkup(createElement(NewDeckSheet, { seed, onClose: () => {}, onStarted }))
+const render = (seed: NewDeckSeed | null, onStarted: (deckId: string) => void = () => {}, extra: { onClose?: () => void; onDiscarded?: (id: string) => void } = {}) =>
+  renderToStaticMarkup(createElement(NewDeckSheet, { seed, onClose: extra.onClose ?? (() => {}), onStarted, onDiscarded: extra.onDiscarded }))
 
 type El = { type: unknown; props: Record<string, unknown> }
 /** Every element under the rendered sheet that matches, found without a DOM. */
@@ -97,6 +100,7 @@ beforeEach(() => {
   state.dismissible = null
   state.creating = false
   state.generating = false
+  state.discard = async () => ({ discarded: true })
   state.setters = []
 })
 
@@ -119,7 +123,7 @@ describe("new deck sheet", () => {
   it("offers topic mode when there are no weaknesses and hides the subject chooser for one subject", () => {
     const html = render(seed)
     expect(html).toContain("Needs a marked paper first")
-    expect(html).toContain('aria-checked="true"')
+    expect(html).toContain('checked=""')
     expect(html).toContain("<span>algebra</span>")
     expect(html).not.toContain('aria-label="Subject"')
   })
@@ -197,7 +201,7 @@ describe("new deck sheet", () => {
 
   it("reopens a failed deck with the failure text and Try again instead of the form", () => {
     const html = render({ ...seed, failedDeckId: "d1" })
-    expect(html).toContain("Nothing was saved")
+    expect(html).toContain("Couldn’t generate any new cards")
     expect(html).toContain('role="alert"')
     expect(html).toContain("Try again")
     expect(html).not.toContain('role="radiogroup"')
@@ -313,5 +317,56 @@ describe("writing state", () => {
   it("writes no number when the server gave no count", () => {
     const html = renderToStaticMarkup(createElement(WritingState, { deck: { ...deck, requestedCount: null }, variant: "page" }))
     expect(html).toContain("Writing your cards")
+  })
+})
+
+describe("kind of deck radios", () => {
+  it("are native radios in one named group, so the browser gives them a roving tab stop and arrow keys", () => {
+    const html = render(seed)
+    const radios = [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0])
+    expect(radios).toHaveLength(3)
+    const names = new Set(radios.map((r) => /name="([^"]+)"/.exec(r)?.[1]))
+    expect(names.size).toBe(1)
+    expect(names.has(undefined)).toBe(false)
+    // Exactly one is checked, and each is described by its own sub-line.
+    expect(radios.filter((r) => r.includes('checked=""'))).toHaveLength(1)
+    for (const r of radios) expect(r).toMatch(/aria-describedby="[^"]+"/)
+  })
+
+  it("no longer fakes a radio with a button that has neither a tab stop rule nor arrow keys", () => {
+    expect(render(seed)).not.toMatch(/<button[^>]*role="radio"/)
+  })
+})
+
+describe("closing a failed deck's sheet", () => {
+  const closeSheet = () => state.onOpenChange?.(false)
+
+  it("asks the server to discard only that deck, and tells the screen only if it really was", async () => {
+    const discarded = vi.fn()
+    const asked = vi.fn(async (_id: string) => ({ discarded: true }))
+    state.discard = asked
+    render({ ...seed, failedDeckId: "d1" }, () => {}, { onDiscarded: discarded })
+    closeSheet()
+    await Promise.resolve(); await Promise.resolve()
+    expect(asked).toHaveBeenCalledWith("d1")
+    expect(discarded).toHaveBeenCalledWith("d1")
+  })
+
+  it("keeps the screen's deck when the server kept it because the student added cards", async () => {
+    const discarded = vi.fn()
+    state.discard = async () => ({ discarded: false })
+    render({ ...seed, failedDeckId: "d1" }, () => {}, { onDiscarded: discarded })
+    closeSheet()
+    await Promise.resolve(); await Promise.resolve()
+    expect(discarded).not.toHaveBeenCalled()
+    expect(state.toasts).toEqual([])
+  })
+
+  it("says so when the cleanup request fails, instead of swallowing it", async () => {
+    state.discard = async () => { throw new Error("offline") }
+    render({ ...seed, failedDeckId: "d1" }, () => {}, { onDiscarded: vi.fn() })
+    closeSheet()
+    await Promise.resolve(); await Promise.resolve()
+    expect(state.toasts).toEqual([expect.objectContaining({ variant: "error", title: "Couldn’t remove the failed deck" })])
   })
 })

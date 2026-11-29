@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
@@ -33,10 +35,17 @@ from lemely.db.models import User
 from lemely.db.models.academic import Subject
 from lemely.db.models.attempts import Attempt, WeaknessRecord
 from lemely.db.models.enums import AttemptOrigin, Role
+from lemely.db.models.flashcards import DeckOrigin
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import DatabaseSettings
 from lemely.web import create_app
-from lemely.web.deps import AuthContext, get_auth_context, get_flashcard_service, get_xp_service
+from lemely.web.deps import (
+    AuthContext,
+    get_auth_context,
+    get_flashcard_service,
+    get_settings,
+    get_xp_service,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -385,10 +394,14 @@ def test_generated_cards_are_marked_ai_on_the_wire(
     )
     assert response.status_code == 201
     body = response.json()
-    # The work is done before the response: the body is the final state, not a snapshot.
-    assert body["deck"]["generationStatus"] == "ready"
-    assert (body["deck"]["cardCount"], body["generatedCount"]) == (2, 2)
-    deck_id = response.json()["deck"]["id"]
+    # The request only queues the work: the model has not been called yet.
+    assert body["deck"]["generationStatus"] == "writing"
+    assert body["generatedCount"] == 0
+    generator.generate.assert_not_called()
+    deck_id = body["deck"]["id"]
+    assert service.run_generation() is True
+    status = client.get(f"/api/student/flashcards/decks/{deck_id}/generation").json()
+    assert (status["status"], status["generatedCount"]) == ("ready", 2)
 
     cards = client.get(f"/api/student/flashcards/decks/{deck_id}").json()["cards"]
     # The honesty rule is worthless if the surface cannot tell AI from own work.
@@ -412,8 +425,8 @@ def test_a_short_generation_reports_the_true_count_never_the_requested_one(
         json={"subjectCode": "0625", "origin": "topic", "topic": "4.3 Circuits", "count": 10},
     ).json()
     assert started["requestedCount"] == 10
-    assert started["generatedCount"] == 1
-    assert started["deck"]["generationStatus"] == "ready"
+    assert started["deck"]["generationStatus"] == "writing"
+    assert service.run_generation() is True
 
     status = client.get(f"/api/student/flashcards/decks/{started['deck']['id']}/generation").json()
     assert status == {
@@ -474,6 +487,7 @@ def test_an_unbounded_count_never_reaches_the_billed_model(
         ).status_code
         == 201
     )
+    assert service.run_generation() is True
     generator.generate.assert_called_once()
 
 
@@ -529,6 +543,7 @@ def test_a_hand_written_card_is_manual_and_editing_never_relabels_it(
         "/api/student/flashcards/decks/generate",
         json={"subjectCode": "0625", "origin": "topic", "topic": "4.3 Circuits", "count": 1},
     ).json()["deck"]["id"]
+    service.run_generation()
     ai_card = client.get(f"/api/student/flashcards/decks/{deck_id}").json()["cards"][0]
     own = client.post(
         f"/api/student/flashcards/decks/{deck_id}/cards",
@@ -790,23 +805,51 @@ def test_a_failed_generation_can_be_retried(
         "/api/student/flashcards/decks/generate",
         json={"subjectCode": "0625", "origin": "topic", "topic": "1 Motion", "count": 3},
     )
-    # A failed run still answers with the final state, so the client does not flash "writing".
     assert first.status_code == 201
-    assert first.json()["deck"]["generationStatus"] == "failed"
-    assert first.json()["generatedCount"] == 0
+    assert first.json()["deck"]["generationStatus"] == "writing"
     deck_id = first.json()["deck"]["id"]
+    service.run_generation()
     failed = client.get(f"/api/student/flashcards/decks/{deck_id}/generation").json()
     assert (failed["status"], failed["error"]) == ("failed", "model_error")
 
     retried = client.post(f"/api/student/flashcards/decks/{deck_id}/generation/retry")
     assert retried.status_code == 200
-    assert (retried.json()["status"], retried.json()["generatedCount"]) == ("ready", 1)
+    assert retried.json()["status"] == "writing"
+    service.run_generation()
     after = client.get(f"/api/student/flashcards/decks/{deck_id}/generation").json()
     assert (after["status"], after["generatedCount"]) == ("ready", 1)
     # A ready deck cannot be retried.
     assert (
         client.post(f"/api/student/flashcards/decks/{deck_id}/generation/retry").status_code == 422
     )
+
+
+@pytest.mark.parametrize("has_manual_card", [False, True])
+def test_discard_failed_generation_preserves_student_cards(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], has_manual_card: bool
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = MagicMock()
+    generator.generate.side_effect = RuntimeError("down")
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
+    _use_service(client, service)
+    _auth_as(client, student)
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    service.run_generation(deck.id)
+    if has_manual_card:
+        service.add_card(student, deck.id, front="My question", back="My answer")
+
+    path = f"/api/student/flashcards/decks/{deck.id}"
+    response = client.delete(f"{path}/generation")
+    assert response.status_code == 200
+    assert response.json() == {"discarded": not has_manual_card}
+    remaining = client.get(path)
+    if has_manual_card:
+        assert [card["front"] for card in remaining.json()["cards"]] == ["My question"]
+    else:
+        assert remaining.status_code == 404
 
 
 def test_due_session_scoped_to_a_deck_with_intervals_and_forecast(
@@ -959,3 +1002,39 @@ def test_the_same_key_from_another_student_is_not_a_replay(
         )
         assert response.status_code == 200
     assert _review_count(pg_sessionmaker) == 2
+
+
+# ---------------------------------------------------------------------------
+# The scheduled generation worker: durable, secret-gated, independent of the student session.
+# ---------------------------------------------------------------------------
+
+
+def _worker_secret(client: TestClient, secret: str | None) -> None:
+    client.app.dependency_overrides[get_settings] = lambda: SimpleNamespace(  # type: ignore[union-attr]
+        flashcard_worker_secret=None if secret is None else SecretStr(secret)
+    )
+
+
+def test_the_generation_worker_endpoint_is_secret_gated(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = _mock_generator([GeneratedFlashcard(front="Q", back="A")], topic="1 Motion")
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
+    _use_service(client, service)
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    path = "/api/internal/flashcards/generate"
+
+    _worker_secret(client, None)
+    assert client.post(path, headers={"x-cron-secret": "s3cret"}).status_code == 404
+    _worker_secret(client, "s3cret")
+    assert client.post(path).status_code == 403
+    assert client.post(path, headers={"x-cron-secret": "wrong"}).status_code == 403
+    generator.generate.assert_not_called()
+
+    ok = client.post(path, headers={"x-cron-secret": "s3cret"})
+    assert ok.status_code == 200
+    assert ok.json() == {"claimed": 1}
+    assert service.generation_status(student, deck.id).status.value == "ready"

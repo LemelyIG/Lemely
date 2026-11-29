@@ -145,7 +145,10 @@ class FlashcardDeck(TimestampMixin, Base):
     generation_started_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
-    """When the current writing attempt began; a stale ``writing`` deck is reported failed."""
+    """When the current writing attempt was queued."""
+    generation_attempt_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    generation_deadline_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    """Set by the worker when it claims an attempt; NULL means it is still queued."""
     generation_error: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
     """A short machine code (``model_error``, ``no_cards``, ``timeout``, ``unavailable``)."""
 

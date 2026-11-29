@@ -6,7 +6,7 @@ export type NewDeckMode = "weakness" | "topic" | "manual"
 export const COUNT_MIN = 1
 export const COUNT_MAX = 50
 export const COUNT_DEFAULT = 12
-export const GENERATION_FAILED_TEXT = "Couldn’t write the cards. Nothing was saved."
+export const GENERATION_FAILED_TEXT = "Couldn’t generate any new cards."
 
 /**
  * FGX: the new-deck sheet reopened for a deck whose cards did not get written. It carries the deck's
@@ -25,8 +25,8 @@ export function failedDeckSeed(
 }
 
 /**
- * The failed deck to delete when its sheet closes: any close that is not a retry, so "Nothing was
- * saved" stays true. Null once a retry started or is running, or when the sheet is not for a failed deck.
+ * The failed deck to ask the server to discard on close. The server only discards still-failed,
+ * empty decks. Skip cleanup once a retry started or is running.
  */
 export function failedDeckToDiscard(c: { failedDeckId: string | undefined; retryStarted: boolean; retrying: boolean }): string | null {
   if (!c.failedDeckId || c.retryStarted || c.retrying) return null
@@ -228,7 +228,7 @@ export interface NewDeckOutcome {
 export function newDeckOutcome(res: GenerateDeckResponseDTO): NewDeckOutcome | null {
   const status = res.deck.generationStatus
   if (status === "writing") return null
-  if (status === "failed") return { variant: "error", title: "Couldn’t write the cards", description: "Nothing was saved." }
+  if (status === "failed") return { variant: "error", title: GENERATION_FAILED_TEXT }
   const { text, shortfall } = generationOutcome({
     deckId: res.deck.id,
     status,

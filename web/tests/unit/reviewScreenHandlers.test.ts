@@ -11,6 +11,12 @@ const h = vi.hoisted(() => ({
   ri: 0,
   effects: [] as (() => unknown)[],
   listeners: [] as ((e: unknown) => void)[],
+  unload: [] as ((e: unknown) => void)[],
+  dueArgs: [] as unknown[][],
+  blockerFn: null as null | (() => boolean),
+  blocker: { state: "unblocked" } as { state: string; proceed?: () => void; reset?: () => void },
+  home: { data: undefined as unknown, isFetching: false },
+  homeEnabled: [] as boolean[],
   grade: vi.fn(),
   due: { data: undefined as unknown, status: "success", error: null, refetch: vi.fn() },
   mutateAsync: vi.fn(),
@@ -26,6 +32,7 @@ vi.mock("react", async (importOriginal) => ({
     if (!(k in h.slots)) h.slots[k] = typeof init === "function" ? (init as () => unknown)() : init
     return [h.slots[k], (v: unknown) => { h.slots[k] = typeof v === "function" ? (v as (p: unknown) => unknown)(h.slots[k]) : v }]
   },
+  useId: () => "session-1",
   useRef: (init: unknown) => {
     const k = h.ri++
     return (h.refs[k] ??= { current: init })
@@ -33,17 +40,35 @@ vi.mock("react", async (importOriginal) => ({
   useEffect: (fn: () => unknown) => { h.effects.push(fn) },
   useLayoutEffect: (fn: () => unknown) => { h.effects.push(fn) },
 }))
-vi.mock("react-router-dom", () => ({ useNavigate: () => h.navigate, useSearchParams: () => [new URLSearchParams("deck=d1")] }))
+// `h.navigate` records route changes that actually happened. The router's blocker sits in front of
+// it: a blocked navigation parks in `h.blocker` until `proceed` or `reset`, like react-router's.
+function gate(to: string) {
+  if (h.blockerFn?.()) {
+    h.blocker = {
+      state: "blocked",
+      proceed: () => { h.blocker = { state: "unblocked" }; h.navigate(to) },
+      reset: () => { h.blocker = { state: "unblocked" } },
+    }
+  } else h.navigate(to)
+}
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => gate,
+  useBlocker: (fn: () => boolean) => { h.blockerFn = fn; return h.blocker },
+  useSearchParams: () => [new URLSearchParams("deck=d1")],
+}))
+vi.mock("@/lib/hooks/useStudentHomeApi", () => ({
+  useStudentHome: (enabled: boolean) => { h.homeEnabled.push(enabled); return h.home },
+}))
 vi.mock("@/lib/haptics", () => ({ haptic: h.haptic }))
 // The screen is rendered as a function with no DOM, so the dialog is a stub whose props the tests read.
 vi.mock("@/components/ui/confirm-modal", () => ({ ConfirmModal: () => null }))
 vi.mock("@/lib/hooks/useReferenceApi", () => ({ useSubjectName: () => "Maths" }))
 vi.mock("@/lib/hooks/useFlashcardApi", () => ({
-  useDueSession: () => h.due,
+  useDueSession: (...args: unknown[]) => { h.dueArgs.push(args); return h.due },
   useFlashcardDeck: () => ({ data: { title: "Vectors", origin: "manual", topic: null, marksLost: null, subjectCode: "0580" } }),
   useReviewCard: () => ({ mutateAsync: h.mutateAsync }),
 }))
-vi.stubGlobal("window", { addEventListener: (_t: string, f: (e: unknown) => void) => { h.listeners.push(f) }, removeEventListener: () => {}, matchMedia: () => ({ matches: false }), confirm: h.confirm })
+vi.stubGlobal("window", { addEventListener: (t: string, f: (e: unknown) => void) => { (t === "beforeunload" ? h.unload : h.listeners).push(f) }, removeEventListener: () => {}, matchMedia: () => ({ matches: false }), confirm: h.confirm })
 
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { Kbd } from "@/components/ui/kbd"
@@ -72,7 +97,12 @@ function render() {
   h.ri = 0
   h.effects = []
   h.listeners = []
-  const tree = ReviewScreen()
+  h.unload = []
+  h.dueArgs = []
+  h.homeEnabled = []
+  // ReviewScreen only picks the scope and keys ScopedReview, which owns every hook.
+  const scoped = ReviewScreen() as unknown as { type: (p: unknown) => unknown; props: unknown }
+  const tree = scoped.type(scoped.props)
   for (const e of h.effects) e()
   return tree
 }
@@ -110,6 +140,9 @@ beforeEach(() => {
   h.refs = []
   h.mutateAsync = vi.fn().mockResolvedValue({ grade: "good", xpAwarded: 2, card: { id: "a" } })
   h.navigate.mockClear()
+  h.blocker = { state: "unblocked" }
+  h.blockerFn = null
+  h.home = { data: undefined, isFetching: false }
   h.haptic.mockClear()
   h.confirm.mockReset()
   h.due = {
@@ -442,5 +475,92 @@ describe("review screen: accessibility", () => {
       expect(kbd).toHaveLength(1)
       expect(kbd[0].props["aria-hidden"]).toBe(true)
     }
+  })
+})
+
+describe("review screen: every way out of unsaved ratings", () => {
+  it("holds browser Back, a shell link or any other route change while a rating has failed", async () => {
+    h.mutateAsync.mockRejectedValueOnce(new Error("offline"))
+    start()
+    rateCurrentGood()
+    await settle()
+    render()
+    expect(h.blockerFn?.()).toBe(true)
+    gate("/student/home") // not the screen's own End button
+    expect(h.navigate).not.toHaveBeenCalled()
+    const modal = exitModal(render())
+    expect(modal.props.open).toBe(true)
+    // The router owns the held navigation, so the dialog must not push a history entry of its own.
+    expect(modal.props.historyEntry).toBe(false)
+    ;(modal.props.onConfirm as () => void)()
+    expect(h.navigate).toHaveBeenCalledWith("/student/home")
+  })
+
+  it("holds a route change while a rating is still in flight, and cancelling keeps the review", () => {
+    h.mutateAsync.mockReturnValue(new Promise(() => {}))
+    start()
+    rateCurrentGood()
+    gate("/student/home")
+    expect(h.navigate).not.toHaveBeenCalled()
+    ;(exitModal(render()).props.onCancel as () => void)()
+    expect(exitModal(render()).props.open).toBe(false)
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it("lets a route change through when nothing is unsaved", async () => {
+    start()
+    rateCurrentGood()
+    await settle()
+    render()
+    expect(h.blockerFn?.()).toBe(false)
+    gate("/student/home")
+    expect(h.navigate).toHaveBeenCalledWith("/student/home")
+  })
+
+  it("warns before the tab closes or reloads only while ratings are unsaved", async () => {
+    start()
+    expect(h.unload).toHaveLength(0)
+    h.mutateAsync.mockRejectedValueOnce(new Error("offline"))
+    rateCurrentGood()
+    await settle()
+    render()
+    expect(h.unload).toHaveLength(1)
+    const event = { preventDefault: vi.fn(), returnValue: undefined as unknown }
+    h.unload[0](event)
+    expect(event.preventDefault).toHaveBeenCalled()
+  })
+})
+
+describe("review screen: a fresh snapshot per visit", () => {
+  it("asks for a due session under an id unique to this visit, never a cached earlier one", () => {
+    start()
+    expect(h.dueArgs[0]).toEqual([{ deckId: "d1" }, "session-1"])
+  })
+})
+
+describe("review screen: Today ring on the done screen", () => {
+  const finish = () => {
+    start()
+    rateCurrentGood()
+    return findAll(rateCurrentGood(), (e) => e.type === ReviewDone)[0]
+  }
+  const home = { goals: { practice: true, flashcards: false, paperThisWeek: true }, winBack: [], floor: [], todaySessions: [] }
+
+  it("is wired to Home's goals once the refetch has landed", () => {
+    h.home = { data: home, isFetching: false }
+    expect(finish().props.today).toEqual([1, 0, 1])
+  })
+
+  it("is withheld while Home is still refetching, rather than showing stale goals", () => {
+    h.home = { data: home, isFetching: true }
+    expect(finish().props.today).toBeNull()
+  })
+
+  it("loads Home only once the review is finished", () => {
+    start()
+    expect(h.homeEnabled.at(-1)).toBe(false)
+    rateCurrentGood()
+    rateCurrentGood()
+    expect(h.homeEnabled.at(-1)).toBe(true)
   })
 })

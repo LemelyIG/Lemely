@@ -10,6 +10,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { flashcardApi, flashcardKeys, type DueScope } from "@/lib/flashcardApi"
+import { STUDENT_HOME_KEY } from "@/lib/hooks/useStudentHomeApi"
 import type {
   AddCardRequest,
   CardDTO,
@@ -58,9 +59,15 @@ export function useFlashcardDeck(deckId: string): UseQueryResult<DeckDetailDTO, 
   })
 }
 
-export function useDueSession(scope: DueScope): UseQueryResult<DueSessionDTO, Error> {
+/** A review's own cache entry: its snapshot must never come from an earlier visit's data. */
+export function dueSessionKey(scope: DueScope, sessionId?: string): readonly unknown[] {
+  const key = flashcardKeys.due(scope)
+  return sessionId ? [...key, sessionId] : key
+}
+
+export function useDueSession(scope: DueScope, sessionId?: string): UseQueryResult<DueSessionDTO, Error> {
   return useQuery({
-    queryKey: flashcardKeys.due(scope),
+    queryKey: dueSessionKey(scope, sessionId),
     queryFn: () => flashcardApi.dueSession(scope),
   })
 }
@@ -140,15 +147,39 @@ export function useDeleteDeck(): UseMutationResult<void, Error, string> {
   })
 }
 
-/**
- * Writes an AI deck. The call is synchronous server-side (201): the returned deck is already
- * `ready` or `failed` (with an error code from `useGenerationStatus`), never `writing`.
- */
+/** The server only discards a still-failed empty deck; otherwise the cached deck is refreshed, not dropped. */
+export function afterDiscardFailedGeneration(queryClient: QueryClient, deckId: string, discarded: boolean): void {
+  if (discarded) {
+    afterDeleteDeck(queryClient, deckId)
+    queryClient.removeQueries({ queryKey: flashcardKeys.generation(deckId) })
+    return
+  }
+  void queryClient.invalidateQueries({ queryKey: flashcardKeys.deck(deckId) })
+  void queryClient.invalidateQueries({ queryKey: flashcardKeys.generation(deckId) })
+  invalidateDeckLists(queryClient)
+}
+
+export function useDiscardFailedGeneration() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: flashcardApi.discardFailedGeneration,
+    onSuccess: ({ discarded }, deckId) => afterDiscardFailedGeneration(queryClient, deckId, discarded),
+  })
+}
+
+/** Queues an AI deck and returns the new `writing` deck. */
 export function useGenerateDeck(): UseMutationResult<GenerateDeckResponseDTO, Error, GenerateDeckRequest> {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body) => flashcardApi.generateDeck(body),
-    onSuccess: () => invalidateDeckLists(queryClient),
+    onSuccess: ({ deck, requestedCount, generatedCount }) => {
+      if (deck.generationStatus === "writing") {
+        queryClient.setQueryData<GenerationStatusDTO>(flashcardKeys.generation(deck.id), {
+          deckId: deck.id, status: "writing", requestedCount, generatedCount, error: null,
+        })
+      }
+      invalidateDeckLists(queryClient)
+    },
   })
 }
 
@@ -179,7 +210,7 @@ function liveRetryRequest(cache: MutationCache, deckId: string): Promise<Generat
 }
 
 /**
- * Retries a failed deck. Returns the final state (200), which seeds the generation query.
+ * Queues a retry for a failed deck and seeds the generation query with the writing state.
  * A second call for a deck that is already retrying (a stale closure, a second screen instance)
  * joins the live request instead of sending another. Only the call that started the request acts on
  * its outcome (seeding the cache and refreshing the lists on success, `onError` on failure), so a
@@ -303,6 +334,7 @@ export function reviewCardMutationOptions(queryClient: QueryClient) {
     onSuccess: () => {
       invalidateDeckLists(queryClient)
       void queryClient.invalidateQueries({ queryKey: ["flashcards", "deck"] })
+      void queryClient.invalidateQueries({ queryKey: STUDENT_HOME_KEY })
     },
   }
 }

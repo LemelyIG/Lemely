@@ -25,9 +25,11 @@ tested; only its HTTP rendering is flattened.
 
 from __future__ import annotations
 
+import asyncio
+import hmac
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
 from lemely.db.flashcard_repo import (
     FlashcardError,
@@ -40,7 +42,14 @@ from lemely.db.flashcard_repo import (
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
-from lemely.web.deps import AuthContext, get_flashcard_service, get_xp_service, require_role
+from lemely.runtime.config import Settings
+from lemely.web.deps import (
+    AuthContext,
+    get_flashcard_service,
+    get_settings,
+    get_xp_service,
+    require_role,
+)
 from lemely.web.schemas_flashcards import (
     AddCardRequestDTO,
     CardDTO,
@@ -73,6 +82,28 @@ if TYPE_CHECKING:
 router = APIRouter(
     prefix="/api/student/flashcards", dependencies=[Depends(require_role(Role.student))]
 )
+worker_router = APIRouter()
+
+
+@worker_router.post("/api/internal/flashcards/generate", include_in_schema=False)
+async def process_generation_queue(
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    x_cron_secret: Annotated[str | None, Header()] = None,
+) -> dict[str, int]:
+    """Run a bounded batch in a scheduler request, with CPU available until it finishes."""
+    secret = settings.flashcard_worker_secret
+    if secret is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    expected = secret.get_secret_value()
+    if (
+        not expected
+        or x_cron_secret is None
+        or not hmac.compare_digest(x_cron_secret.encode(), expected.encode())
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    claimed = await asyncio.gather(*(asyncio.to_thread(service.run_generation) for _ in range(4)))
+    return {"claimed": sum(claimed)}
 
 
 def _raise_for(exc: FlashcardError) -> NoReturn:
@@ -263,17 +294,7 @@ def generate_deck(
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
 ) -> GenerateDeckResponseDTO:
-    """Write an AI deck: save it as ``writing`` (409/422/503 refusals happen here), then write it.
-
-    The cards are written inside this request, after the deck is saved and before the response
-    is sent. Production is Cloud Run, which throttles CPU once a response is sent, so the work
-    is neither a ``BackgroundTasks`` job nor a thread. The model call is bounded below the Cloud
-    Run request timeout, so the deck always leaves ``writing``. The response is the final state
-    (``ready`` or ``failed``) with the real, never-padded ``generatedCount``, re-read after the
-    work, so the client never shows a stale ``writing``.
-
-    Declared before ``/decks/{deck_id}`` so the literal path wins the match.
-    """
+    """Create a writing deck and return after committing it to the generation queue."""
     try:
         deck = service.start_generation(
             auth.user_id,
@@ -285,14 +306,8 @@ def generate_deck(
         )
     except FlashcardError as exc:
         _raise_for(exc)
-    service.run_generation(deck.id)
-    try:
-        final = service.deck_summary(auth.user_id, str(deck.id))
-        state = service.generation_status(auth.user_id, str(deck.id))
-    except FlashcardError as exc:
-        _raise_for(exc)
     return GenerateDeckResponseDTO(
-        deck=_summary_to_dto(final), requestedCount=body.count, generatedCount=state.generated_count
+        deck=_summary_to_dto(deck), requestedCount=body.count, generatedCount=0
     )
 
 
@@ -353,23 +368,29 @@ def retry_generation(
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
 ) -> GenerationStatusDTO:
-    """Write a failed deck's cards again, inside this request. A deck that is not failed is 422.
-
-    Like ``POST /decks/generate``, the work runs (bounded) before the response, and the body is
-    the final status re-read after it.
-    """
+    """Queue another attempt for a failed deck."""
     try:
         state = service.retry_generation(auth.user_id, deck_id)
     except FlashcardError as exc:
         _raise_for(exc)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    service.run_generation(state.deck_id)
+    return _generation_to_dto(state)
+
+
+@router.delete("/decks/{deck_id}/generation")
+def discard_failed_generation(
+    deck_id: str,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+) -> dict[str, bool]:
+    """Discard a failed attempt only if the student has not saved any cards."""
     try:
-        final = service.generation_status(auth.user_id, str(state.deck_id))
+        return {"discarded": service.discard_failed_generation(auth.user_id, deck_id)}
     except FlashcardError as exc:
         _raise_for(exc)
-    return _generation_to_dto(final)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.delete("/decks/{deck_id}", status_code=204)

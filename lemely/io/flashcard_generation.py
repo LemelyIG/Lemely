@@ -74,8 +74,7 @@ class FlashcardGenerator:
             topic: The P4.2 ``"<code> <name>"`` syllabus topic to write cards
                 for — already resolved by the caller (never derived here).
             count: The upper bound on cards to generate.
-            timeout_seconds: A real HTTP timeout on the model request itself, so a hung
-                call ends rather than running on after the caller gave up.
+            timeout_seconds: Total budget for the model call, including retries and repairs.
 
         Returns:
             A :class:`~lemely.core.flashcards.GeneratedFlashcardDeck` with

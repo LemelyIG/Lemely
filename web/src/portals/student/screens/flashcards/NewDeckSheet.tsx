@@ -1,13 +1,13 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { ERROR_ALERT } from "./parts/errorAlert"
 import { PencilSimple, Sparkle, Target } from "@phosphor-icons/react"
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { usePracticeTopics } from "@/lib/hooks/usePracticeApi"
 import { useOverview } from "@/lib/hooks/useStudentApi"
-import { useCreateDeck, useDeleteDeck, useGenerateDeck, useRetryGeneration, useRetryingDeckIds, useWeakTopics } from "@/lib/hooks/useFlashcardApi"
+import { useCreateDeck, useDiscardFailedGeneration, useGenerateDeck, useRetryGeneration, useRetryingDeckIds, useWeakTopics } from "@/lib/hooks/useFlashcardApi"
 import { Input } from "@/components/ui/input"
 import { CountStepper } from "./parts/CountStepper"
 import { FIELD_CONTROL, FIELD_LABEL, FIELD_WRAPPER } from "./parts/fieldStyles"
@@ -86,7 +86,8 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
   const topics = usePracticeTopics(subjectCode)
   const create = useCreateDeck()
   const generate = useGenerateDeck()
-  const discard = useDeleteDeck()
+  const discard = useDiscardFailedGeneration()
+  const kindGroup = useId()
   const { toast } = useToast()
   const retry = useRetryGeneration(() => toast({ variant: "error", title: "Couldn’t retry that deck", description: "Try again in a moment." }))
   const retrying = useRetryingDeckIds()
@@ -120,7 +121,10 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
     })
     // The promise, not `mutate`'s callback: `onClose` unmounts this form, and a callback passed to
     // `mutate` does not fire once its component is gone. The screen behind it must hear the deck left.
-    if (discardId) void discard.mutateAsync(discardId).then(() => onDiscarded?.(discardId), () => {})
+    if (discardId) void discard.mutateAsync(discardId).then(
+      ({ discarded }) => { if (discarded) onDiscarded?.(discardId) },
+      () => toast({ variant: "error", title: "Couldn’t remove the failed deck", description: "Refresh your decks to check." }),
+    )
     onClose()
   }
 
@@ -158,12 +162,15 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
           {options.map((o) => {
             const Icon = ICONS[o.mode]
             const selected = o.mode === mode
-            return <button key={o.mode} type="button" role="radio" aria-checked={selected} disabled={o.disabled}
-              onClick={() => setSel((s) => selectKind(s, o.mode))}
-              className={`grid !min-h-[60px] grid-cols-[40px_minmax(0,1fr)] items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-on-surface disabled:opacity-60 ${FOCUS} ${selected ? "bg-primary-container shadow-[inset_0_0_0_2px_var(--color-primary)]" : "bg-surface-container-lowest shadow-[inset_0_0_0_1.5px_var(--color-outline-variant)]"}`}>
-              <span className={`grid size-10 place-items-center rounded-xl ${TONES[o.mode]}`}><Icon size={14} weight="bold" aria-hidden /></span>
-              <span className="grid leading-tight"><b className="text-[15px] font-bold">{o.title}</b><span className="text-[13px] text-on-surface-variant">{o.sub}</span></span>
-            </button>
+            return <label key={o.mode} className="relative">
+              <input type="radio" name={kindGroup} value={o.mode} checked={selected} disabled={o.disabled}
+                onChange={() => setSel((s) => selectKind(s, o.mode))}
+                aria-label={o.title} aria-describedby={`${kindGroup}-${o.mode}`} className="peer sr-only" />
+              <span className={`grid !min-h-[60px] cursor-pointer grid-cols-[40px_minmax(0,1fr)] items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-on-surface peer-disabled:cursor-not-allowed peer-disabled:opacity-60 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary ${selected ? "bg-primary-container shadow-[inset_0_0_0_2px_var(--color-primary)]" : "bg-surface-container-lowest shadow-[inset_0_0_0_1.5px_var(--color-outline-variant)]"}`}>
+                <span className={`grid size-10 place-items-center rounded-xl ${TONES[o.mode]}`}><Icon size={14} weight="bold" aria-hidden /></span>
+                <span className="grid leading-tight"><b className="text-[15px] font-bold">{o.title}</b><span id={`${kindGroup}-${o.mode}`} className="text-[13px] text-on-surface-variant">{o.sub}</span></span>
+              </span>
+            </label>
           })}
         </div>
         {mode === "manual" ? (

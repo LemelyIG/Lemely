@@ -1,17 +1,19 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 */
 import { ArrowLeft, ArrowRight, X } from "@phosphor-icons/react"
-import { useEffect, useRef, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { useEffect, useId, useRef, useState } from "react"
+import { useBlocker, useNavigate, useSearchParams } from "react-router-dom"
 import { ComboChip, SubjectDot } from "@/components/redesign"
 import { PageHeading } from "@/components/ui/page-heading"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { Kbd } from "@/components/ui/kbd"
 import { SkeletonBlock } from "@/components/ui/skeleton"
-import { applyGradeOutcome, beginRetry, newClientReviewId, registerGrade, startSession, type FlashcardSessionState, type FailedGrade } from "@/lib/flashcardSession"
+import { applyGradeOutcome, beginRetry, hasUnsavedRatings, newClientReviewId, registerGrade, startSession, type FlashcardSessionState, type FailedGrade } from "@/lib/flashcardSession"
 import { QueryState } from "@/components/ui/query-state"
 import { useSubjectName } from "@/lib/hooks/useReferenceApi"
 import { canGradeCard, isEditableTarget, isForeignControl } from "./reviewProgression"
-import type { CardDTO, ReviewGrade } from "@/lib/flashcardTypes"
+import type { DueSessionDTO, ReviewGrade } from "@/lib/flashcardTypes"
+import { useStudentHome } from "@/lib/hooks/useStudentHomeApi"
+import { todayVm } from "@/portals/student/home/model"
 import { haptic } from "@/lib/haptics"
 import { useDueSession, useFlashcardDeck, useReviewCard } from "@/lib/hooks/useFlashcardApi"
 import { ReviewCard } from "./ReviewCard"
@@ -29,25 +31,26 @@ const GRADE_TONE: Record<ReviewGrade, string> = {
 }
 
 export function ReviewScreen() {
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const deckId = params.get("deck")
   const subjectCode = params.get("subject")
-  const due = useDueSession(deckId ? { deckId } : subjectCode ? { subjectCode } : {})
+  const scopeKey = deckId ? `deck:${deckId}` : `subject:${subjectCode ?? ""}`
+  return <ScopedReview key={scopeKey} deckId={deckId} subjectCode={subjectCode} />
+}
+
+function ScopedReview({ deckId, subjectCode }: { deckId: string | null; subjectCode: string | null }) {
+  const navigate = useNavigate()
+  const sessionId = useId()
+  const due = useDueSession(deckId ? { deckId } : subjectCode ? { subjectCode } : {}, sessionId)
   const deck = useFlashcardDeck(deckId ?? "")
   const subjectName = useSubjectName(subjectCode ?? "")
   const reviewCard = useReviewCard()
   const backTo = deckId ? `/student/flashcards/deck/${deckId}` : "/student/flashcards"
 
   // R1: snapshot once; a background refetch never reshuffles the session.
-  const snapshotTaken = useRef(false)
-  const [cards, setCards] = useState<CardDTO[] | null>(null)
-  const [meta, setMeta] = useState({ totalDue: 0, nextDueAt: null as string | null, againDelay: 10 })
-  if (!snapshotTaken.current && due.data) {
-    snapshotTaken.current = true
-    setCards(due.data.cards)
-    setMeta({ totalDue: due.data.totalDue, nextDueAt: due.data.nextDueAt, againDelay: due.data.againDelayMinutes })
-  }
+  const [snapshot, setSnapshot] = useState<DueSessionDTO | null>(null)
+  if (!snapshot && due.data) setSnapshot(due.data)
+  const cards = snapshot?.cards ?? null
 
   const [index, setIndex] = useState(0)
   const [revealed, setRevealed] = useState(false)
@@ -58,23 +61,24 @@ export function ReviewScreen() {
     sessionRef.current = next
     setSession(next)
   }
-  // C-24: leaving with unsaved ratings asks in the product's own dialog, never window.confirm.
-  const [exitModalOpen, setExitModalOpen] = useState(false)
-  function leaveReview() {
-    // Read the ref, not state: a grade can settle between the last render and this press.
-    const latest = sessionRef.current
-    if (latest.failed.length > 0 || latest.inFlight > 0) {
-      setExitModalOpen(true)
-      return
+  // Read the ref so a rating submitted or settled just before navigation is accounted for.
+  const blocker = useBlocker(() => hasUnsavedRatings(sessionRef.current))
+  const exitModalOpen = blocker.state === "blocked"
+  const unsaved = hasUnsavedRatings(session)
+  useEffect(() => {
+    if (!unsaved) return
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (!hasUnsavedRatings(sessionRef.current)) return
+      event.preventDefault()
+      event.returnValue = ""
     }
-    navigate(backTo)
-  }
-  function confirmLeave() {
-    setExitModalOpen(false)
-    navigate(backTo)
-  }
+    window.addEventListener("beforeunload", warnBeforeUnload)
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload)
+  }, [unsaved])
+  function leaveReview() { navigate(backTo) }
   const current = cards?.[index] ?? null
   const finished = cards !== null && cards.length > 0 && index >= cards.length
+  const home = useStudentHome(finished)
 
   const graded = useRef(new Set<string>())
   const retrying = useRef(false)
@@ -147,8 +151,9 @@ export function ReviewScreen() {
         consequence="Some ratings may not be saved yet."
         confirmLabel="Leave review"
         cancelLabel="Keep reviewing"
-        onConfirm={confirmLeave}
-        onCancel={() => setExitModalOpen(false)}
+        historyEntry={false}
+        onConfirm={() => blocker.proceed?.()}
+        onCancel={() => blocker.reset?.()}
       />
     </>
   )
@@ -159,7 +164,7 @@ export function ReviewScreen() {
     </div>
   ) : null
 
-  if (!cards) {
+  if (!snapshot || !cards) {
     return withStatus(<QueryState query={due} srHeading="Review flashcards"
       skeleton={<div className="grid gap-4 p-5" role="status" aria-busy="true" aria-label="Loading your cards"><SkeletonBlock announce={false} className={`h-2 rounded ${SKELETON_FILL}`} /><SkeletonBlock announce={false} className={`h-[360px] rounded-[28px] ${SKELETON_FILL}`} /></div>}
       error={{ heading: "Couldn’t load your cards", secondaryAction: { label: "Back to decks", onClick: () => navigate(backTo) } }}>
@@ -171,7 +176,7 @@ export function ReviewScreen() {
     return withStatus(
       <div className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
         <PageHeading repeatsTitle={false} className="font-display text-[28px] font-extrabold text-primary">Nothing due</PageHeading>
-        <p className="text-[15px] text-on-surface-variant">{comingBackLine(due.data?.upcoming ?? [], meta.nextDueAt, new Date())}</p>
+        <p className="text-[15px] text-on-surface-variant">{comingBackLine(snapshot.upcoming, snapshot.nextDueAt, new Date())}</p>
         <button type="button" onClick={() => navigate(backTo)} className={`${PRIMARY_BTN} max-w-[300px]`}>Back to decks</button>
       </div>
     )
@@ -183,14 +188,16 @@ export function ReviewScreen() {
       ? { subjectCode: d.subjectCode, topicName: topicName(d.topic), marksLost: d.marksLost }
       : null
     const view = doneView({
-      session, totalCards: cards.length, stillDue: Math.max(meta.totalDue - cards.length, 0),
-      upcoming: due.data?.upcoming ?? [], now: new Date(), practice,
+      session, totalCards: cards.length, stillDue: Math.max(snapshot.totalDue - cards.length, 0),
+      upcoming: snapshot.upcoming, now: new Date(), practice,
     })
-    return withStatus(<ReviewDone view={view} onBack={leaveReview} today={null} banner={banner} />)
+    // Stale cached goals would show yesterday's ring; wait for the refetch this review triggered.
+    const today = home.data && !home.isFetching ? todayVm(home.data).parts : null
+    return withStatus(<ReviewDone view={view} onBack={leaveReview} today={today} banner={banner} />)
   }
 
   const progress = progressView(index, cards.length)
-  const buttons = current ? gradeButtons(current, meta.againDelay) : []
+  const buttons = current ? gradeButtons(current, snapshot.againDelayMinutes) : []
   const deckLabel = deckId ? deck.data?.title : subjectCode ? subjectName : null
   const labelSubject = deckId ? deck.data?.subjectCode : subjectCode
 
