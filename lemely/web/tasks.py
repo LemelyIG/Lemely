@@ -123,6 +123,15 @@ class _CredentialToken:
             return str(credentials.token)
 
 
+def missing_cloud_settings(settings: TasksSettings) -> list[str]:
+    """Names of the fields ``backend="cloud"`` needs that are not set (empty when complete)."""
+    return [
+        n
+        for n in ("project", "worker_url", "invoker_service_account", "secret")
+        if not getattr(settings, n)
+    ]
+
+
 class CloudTasksEnqueuer:
     """Creates HTTP tasks through the Cloud Tasks REST API as the runtime service account."""
 
@@ -133,11 +142,7 @@ class CloudTasksEnqueuer:
         token: Callable[[], str] | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        missing = [
-            n
-            for n in ("project", "worker_url", "invoker_service_account", "secret")
-            if not getattr(settings, n)
-        ]
+        missing = missing_cloud_settings(settings)
         if missing:
             raise ValueError(f"[tasks] backend=cloud needs: {', '.join(missing)}")
         self._s = settings

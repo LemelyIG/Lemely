@@ -109,3 +109,26 @@ def test_only_the_api_service_runs_the_sweeper(
     with worker_app_factory(worker=worker, secret="s"):
         pass
     assert bool(started) is sweeps
+
+
+def test_cloud_backend_with_missing_fields_refuses_to_start(
+    worker_app_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND", "cloud")
+    monkeypatch.setenv("LEMELY_TASKS__PROJECT", "proj")
+    monkeypatch.setenv("LEMELY_NOTIFICATIONS__SWEEPER_ENABLED", "false")
+    client = worker_app_factory(worker=False, secret="s")
+    with pytest.raises(RuntimeError, match=r"worker_url, invoker_service_account"), client:
+        pass
+
+
+def test_cloud_backend_with_complete_config_starts(
+    worker_app_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND", "cloud")
+    monkeypatch.setenv("LEMELY_TASKS__PROJECT", "proj")
+    monkeypatch.setenv("LEMELY_TASKS__WORKER_URL", "https://worker.run.app")
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", "sa@proj.iam.gserviceaccount.com")
+    monkeypatch.setenv("LEMELY_NOTIFICATIONS__SWEEPER_ENABLED", "false")
+    with worker_app_factory(worker=False, secret="s"):
+        pass

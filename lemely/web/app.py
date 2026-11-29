@@ -85,6 +85,7 @@ from lemely.web.routers import (
     xp,
 )
 from lemely.web.scheduled_notifications import run_sweeper
+from lemely.web.tasks import missing_cloud_settings
 from lemely.web.tutoring_email import MOCK_WARNING, email_delivery_mode
 
 if TYPE_CHECKING:
@@ -161,6 +162,13 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
             "refusing to start."
         )
+    if settings.tasks.backend == "cloud":
+        # Fail at boot, not on the first marking request, when the deploy is misconfigured.
+        missing_tasks = missing_cloud_settings(settings.tasks)
+        if missing_tasks:
+            raise RuntimeError(
+                f"[tasks] backend=cloud needs: {', '.join(missing_tasks)}: refusing to start."
+            )
     if settings.tasks.serve_worker_routes:
         log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
