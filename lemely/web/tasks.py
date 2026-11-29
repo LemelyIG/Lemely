@@ -1,0 +1,174 @@
+"""Create background jobs as Cloud Tasks HTTP tasks, or run them inline in dev.
+
+A job is named (``TaskSpec.name``), so creating it twice is a no-op: Cloud Tasks refuses a
+second task with a live or recently deleted name (up to 24 hours after deletion), and
+:class:`InlineEnqueuer` remembers names for the life of the process. A name is a
+duplicate-*enqueue* guard only. Delivery is at least once, so every handler still claims its
+job in the database before any paid call.
+
+Cloud Tasks calls the worker service's ``run.app`` URL directly. Cloudflare's request limit
+does not apply, and Cloud Run IAM checks the OIDC token before the container sees the request.
+The ``X-Cron-Secret`` header is the second check, made by the route itself.
+"""
+
+from __future__ import annotations
+
+import contextvars
+import re
+import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Final, Protocol
+
+import httpx
+import structlog
+
+from lemely.runtime.config import TasksSettings  # noqa: TC001 - used at runtime
+
+log = structlog.get_logger(__name__)
+
+TASK_RETRY_HEADER: Final = "X-CloudTasks-TaskRetryCount"
+SECRET_HEADER: Final = "X-Cron-Secret"  # noqa: S105 - a header name
+_NAME = re.compile(r"^[A-Za-z0-9_-]{1,500}$")
+_API: Final = "https://cloudtasks.googleapis.com/v2"
+
+Payload = Mapping[str, str | int]
+
+
+class TaskEnqueueError(RuntimeError):
+    """The task could not be created (not a duplicate). The message never holds the secret."""
+
+
+@dataclass(frozen=True, slots=True)
+class TaskSpec:
+    name: str
+    path: str
+    payload: Payload
+
+    def __post_init__(self) -> None:  # noqa: D105 - validation hook
+        if not _NAME.fullmatch(self.name):
+            raise ValueError(f"invalid task name: {self.name!r}")
+        if not self.path.startswith("/"):
+            raise ValueError(f"task path must be absolute: {self.path!r}")
+
+
+class TaskEnqueuer(Protocol):
+    def enqueue(self, spec: TaskSpec) -> bool: ...
+
+
+_inline_handlers: dict[str, Callable[[Payload], None]] = {}
+
+
+def register_inline_handler(path: str, handler: Callable[[Payload], None]) -> None:
+    """Map a task path to the function the inline backend runs for it."""
+    _inline_handlers[path] = handler
+
+
+class InlineEnqueuer:
+    """Local-dev and test backend: runs the handler on a daemon thread, once per name.
+
+    This is today's behaviour (a thread after the response). Deployed with
+    ``backend="inline"`` it inherits today's CPU throttling, which is why deploys set ``cloud``.
+    """
+
+    def __init__(self) -> None:
+        self._seen: set[str] = set()
+        self._lock = threading.Lock()
+
+    def enqueue(self, spec: TaskSpec) -> bool:
+        with self._lock:
+            if spec.name in self._seen:
+                return False
+            self._seen.add(spec.name)
+        handler = _inline_handlers.get(spec.path)
+        if handler is None:
+            raise TaskEnqueueError(f"no inline handler for {spec.path}")
+        ctx = contextvars.copy_context()
+
+        def run() -> None:
+            try:
+                ctx.run(handler, spec.payload)
+            except Exception:
+                log.exception("inline_task_failed", task=spec.name)
+
+        threading.Thread(target=run, name=f"task-{spec.name}", daemon=True).start()
+        return True
+
+
+def _default_token() -> str:
+    import google.auth
+    import google.auth.transport.requests
+
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    credentials.refresh(google.auth.transport.requests.Request())  # type: ignore[no-untyped-call]
+    return str(credentials.token)
+
+
+class CloudTasksEnqueuer:
+    """Creates HTTP tasks through the Cloud Tasks REST API as the runtime service account."""
+
+    def __init__(
+        self,
+        settings: TasksSettings,
+        *,
+        token: Callable[[], str] = _default_token,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        missing = [
+            n
+            for n in ("project", "worker_url", "invoker_service_account", "secret")
+            if not getattr(settings, n)
+        ]
+        if missing:
+            raise ValueError(f"[tasks] backend=cloud needs: {', '.join(missing)}")
+        self._s = settings
+        self._token = token
+        self._client = httpx.Client(transport=transport, timeout=10.0)
+
+    def _queue_path(self) -> str:
+        s = self._s
+        return f"projects/{s.project}/locations/{s.location}/queues/{s.queue}"
+
+    def enqueue(self, spec: TaskSpec) -> bool:
+        s = self._s
+        if s.secret is None or s.worker_url is None:  # unreachable: checked in __init__
+            raise TaskEnqueueError("tasks settings incomplete")
+        worker = s.worker_url.rstrip("/")
+        body = {
+            "task": {
+                "name": f"{self._queue_path()}/tasks/{spec.name}",
+                "dispatchDeadline": f"{s.dispatch_deadline_seconds}s",
+                "httpRequest": {
+                    "url": f"{worker}{spec.path}",
+                    "httpMethod": "POST",
+                    "headers": {
+                        "Content-Type": "application/json",
+                        SECRET_HEADER: s.secret.get_secret_value(),
+                    },
+                    "body": _b64_json(spec.payload),
+                    "oidcToken": {
+                        "serviceAccountEmail": s.invoker_service_account,
+                        "audience": worker,
+                    },
+                },
+            }
+        }
+        response = self._client.post(
+            f"{_API}/{self._queue_path()}/tasks",
+            json=body,
+            headers={"Authorization": f"Bearer {self._token()}"},
+        )
+        if response.status_code == 409:
+            log.info("task_already_exists", task=spec.name)
+            return False
+        if response.status_code >= 400:
+            raise TaskEnqueueError(f"Cloud Tasks refused {spec.name}: HTTP {response.status_code}")
+        log.info("task_created", task=spec.name, path=spec.path)
+        return True
+
+
+def _b64_json(payload: Payload) -> str:
+    import base64
+    import json
+
+    return base64.b64encode(json.dumps(dict(payload)).encode()).decode()

@@ -82,6 +82,7 @@ from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
 from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
+from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueuer
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
 
 if TYPE_CHECKING:
@@ -307,6 +308,15 @@ def get_auth_service() -> AuthService:
         email=get_email_provider(),
         tokens=get_auth_token_service(),
     )
+
+
+@lru_cache(maxsize=1)
+def get_task_enqueuer() -> TaskEnqueuer:
+    """The process-wide background-task enqueuer (FastAPI dependency; override it in tests)."""
+    settings = get_settings()
+    if settings.tasks.backend == "cloud":
+        return CloudTasksEnqueuer(settings.tasks)
+    return InlineEnqueuer()
 
 
 @lru_cache(maxsize=1)
