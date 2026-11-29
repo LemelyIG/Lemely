@@ -136,3 +136,11 @@ def test_partial_long_name_still_auto_links() -> None:
     out = decide("Mohamed Ali", roster)
     assert out.state == "auto"
     assert out.student_id == roster[0].student_id
+
+
+def test_names_over_the_token_limit_never_auto_link() -> None:
+    base = "a1 b2 c3 d4 e5 f6 g7 h8 "
+    read, other = base + "ninth", base + "tenth"
+    assert name_score(read, other) <= 0.89
+    out = decide(read, _roster(other))
+    assert out.state == "weak"

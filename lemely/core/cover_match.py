@@ -81,6 +81,7 @@ def _token_pair(t: str, u: str) -> float:
 def _score_tokens(a: tuple[str, ...], b: tuple[str, ...]) -> float:
     if not a or not b:
         return 0.0
+    capped = len(a) > MAX_TOKENS or len(b) > MAX_TOKENS
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
     shorter, longer = shorter[:MAX_TOKENS], longer[:MAX_TOKENS]
     pair = [[_token_pair(t, u) for u in longer] for t in shorter]
@@ -92,7 +93,7 @@ def _score_tokens(a: tuple[str, ...], b: tuple[str, ...]) -> float:
     token_score = (best_sum / len(shorter)) * (len(shorter) / len(longer)) ** 0.25
     joined = difflib.SequenceMatcher(None, "".join(sorted(a)), "".join(sorted(b))).ratio()
     score: float = max(token_score, joined)
-    if any(len(t) == 1 for t in a):
+    if capped or any(len(t) == 1 for t in a):
         score = min(score, INITIAL_CAP)
     return round(score, 4)
 
