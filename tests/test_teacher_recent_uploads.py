@@ -229,3 +229,114 @@ def test_complete_row_without_a_report_is_marked(
     seed_teacher_paper(sm, t, status=UploadStatus.complete)
     (row,) = _uploads(sm, t, Role.teacher)
     assert (row["kind"], row["toReview"], row["code"]) == ("marked", 0, None)
+
+
+# -- school-admin scope (user decision, redesign L6) ---------------------------------------------
+# A school admin sees colleagues' uploads in the same school and may start them again; a teacher
+# sees their own only; nobody crosses a school. Enforced in the query, never in the page.
+
+
+def _name(sm: sessionmaker[Session], user: uuid.UUID, display_name: str) -> None:
+    from lemely.db.models.users import User
+
+    with sm.begin() as s:
+        s.get(User, user).display_name = display_name  # type: ignore[union-attr]
+
+
+def _restart_client(sm: sessionmaker[Session], user: uuid.UUID, role: Role) -> TestClient:
+    from unittest.mock import MagicMock
+
+    from lemely.web.deps import (
+        get_gemini_client,
+        get_history_store,
+        get_scheme_corpus_repo,
+        get_settings,
+        get_storage_backend,
+    )
+
+    client = _client(sm, user, role)
+    for dep in (
+        get_settings,
+        get_storage_backend,
+        get_history_store,
+        get_gemini_client,
+        get_scheme_corpus_repo,
+    ):
+        client.app.dependency_overrides[dep] = lambda: MagicMock()  # type: ignore[attr-defined]
+    return client
+
+
+def test_admin_rows_name_the_uploader_and_own_rows_do_not(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    colleague = seed_user(sm, Role.teacher)
+    admin = seed_user(sm, Role.school_admin)
+    _school_with(sm, admin=admin, teachers=[colleague])
+    _name(sm, colleague, "Ms Haddad")
+    mine = seed_teacher_paper(sm, admin, original_filename="mine.pdf")
+    theirs = seed_teacher_paper(sm, colleague, original_filename="theirs.pdf")
+
+    rows = {r["paperId"]: r for r in _uploads(sm, admin, Role.school_admin)}
+    assert set(rows) == {str(mine), str(theirs)}
+    assert rows[str(theirs)]["uploaderName"] == "Ms Haddad"
+    assert rows[str(mine)]["uploaderName"] is None
+    # A teacher sees only their own, never a name attached.
+    own = _uploads(sm, colleague, Role.teacher)
+    assert [(r["paperId"], r["uploaderName"]) for r in own] == [(str(theirs), None)]
+
+
+def test_uploader_without_a_display_name_falls_back_to_their_email(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    colleague = seed_user(sm, Role.teacher)
+    admin = seed_user(sm, Role.school_admin)
+    _school_with(sm, admin=admin, teachers=[colleague])
+    seed_teacher_paper(sm, colleague)
+    [row] = _uploads(sm, admin, Role.school_admin)
+    assert row["uploaderName"] == f"{colleague}@example.com"
+
+
+def test_scope_never_crosses_a_school_or_lets_a_peer_teacher_in(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    t1, t2, t3 = (seed_user(sm, Role.teacher) for _ in range(3))
+    admin_a, admin_b = seed_user(sm, Role.school_admin), seed_user(sm, Role.school_admin)
+    _school_with(sm, admin=admin_a, teachers=[t1, t2])
+    _school_with(sm, admin=admin_b, teachers=[t3])
+    p1 = seed_teacher_paper(sm, t1)
+    p2 = seed_teacher_paper(sm, t2)
+    p3 = seed_teacher_paper(sm, t3)
+
+    assert {r["paperId"] for r in _uploads(sm, admin_a, Role.school_admin)} == {str(p1), str(p2)}
+    assert {r["paperId"] for r in _uploads(sm, admin_b, Role.school_admin)} == {str(p3)}
+    assert {r["paperId"] for r in _uploads(sm, t1, Role.teacher)} == {str(p1)}
+
+
+def test_start_again_is_allowed_for_the_same_school_admin_only(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    from unittest.mock import patch
+
+    sm = pg_sessionmaker
+    t1, t2, t3 = (seed_user(sm, Role.teacher) for _ in range(3))
+    admin_a, admin_b = seed_user(sm, Role.school_admin), seed_user(sm, Role.school_admin)
+    _school_with(sm, admin=admin_a, teachers=[t1, t2])
+    _school_with(sm, admin=admin_b, teachers=[t3])
+    paper = seed_teacher_paper(sm, t1, status=UploadStatus.failed, error="boom")
+
+    with patch("lemely.web.routers.teacher._start_run_if_claimed") as start:
+        same_school = _restart_client(sm, admin_a, Role.school_admin)
+        assert same_school.post(f"/api/papers/{paper}/regrade").status_code == 202
+        owner = _restart_client(sm, t1, Role.teacher)
+        assert owner.post(f"/api/papers/{paper}/regrade").status_code == 202
+        assert start.call_count == 2
+        start.reset_mock()
+        # Another school's admin and a peer teacher get the same answer as for an unknown paper.
+        other_school = _restart_client(sm, admin_b, Role.school_admin)
+        assert other_school.post(f"/api/papers/{paper}/regrade").status_code == 404
+        peer = _restart_client(sm, t2, Role.teacher)
+        assert peer.post(f"/api/papers/{paper}/regrade").status_code == 404
+        start.assert_not_called()

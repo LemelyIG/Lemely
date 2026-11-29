@@ -345,7 +345,9 @@ def pdf_filename(metadata: ExamMetadata | None) -> str:
     return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"
 
 
-def recent_upload_dto(row: TeacherPaperRow, open_review_items: int) -> RecentUploadDTO:
+def recent_upload_dto(
+    row: TeacherPaperRow, open_review_items: int, uploader_name: str | None = None
+) -> RecentUploadDTO:
     """One teacher upload as a recent-uploads row. ``namesNeedYou`` is L12's to fill.
 
     ``open_review_items`` is the paper's open review-queue count (see
@@ -387,4 +389,5 @@ def recent_upload_dto(row: TeacherPaperRow, open_review_items: int) -> RecentUpl
         total=total,
         toReview=to_review,
         namesNeedYou=None,
+        uploaderName=uploader_name,
     )

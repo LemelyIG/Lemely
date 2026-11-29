@@ -218,7 +218,7 @@ export interface RecentRow {
 
 export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()): RecentRow {
   const title = upload.code ? `${upload.title} · ${upload.code}` : upload.title
-  const sub = `${upload.papers} ${upload.papers === 1 ? "paper" : "papers"} · uploaded ${relativeTime(upload.uploadedAt, now)}`
+  const sub = `${upload.papers} ${upload.papers === 1 ? "paper" : "papers"} · uploaded ${relativeTime(upload.uploadedAt, now)}${upload.uploaderName ? ` · by ${upload.uploaderName}` : ""}`
   const row = (status: RecentRow["status"], action: RecentRowAction | null): RecentRow => ({
     key: upload.paperId, title, sub, status, action, paperId: upload.paperId,
   })

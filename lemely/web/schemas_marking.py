@@ -87,6 +87,7 @@ class RecentUploadDTO(BaseModel):
     total: int | None
     toReview: int | None
     namesNeedYou: int | None  # L12 fills this for class sets
+    uploaderName: str | None = None  # set only on a colleague's paper, for a school admin
 
 
 class RecentUploadsDTO(BaseModel):

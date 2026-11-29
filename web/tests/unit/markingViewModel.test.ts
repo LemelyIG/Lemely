@@ -162,6 +162,8 @@ describe("recentRowFromUpload", () => {
     expect(recentRowFromUpload(up({ kind: "queued" }), now).status.text).toBe("Next in line")
     expect(recentRowFromUpload(up({ namesNeedYou: 3 }), now)).toMatchObject({ status: { text: "3 names need you", tone: "chip" }, action: { kind: "names", label: "Check names" } })
     expect(recentRowFromUpload(up({ namesNeedYou: 1 }), now).status.text).toBe("1 name needs you")
+    expect(recentRowFromUpload(up({}), now).sub).not.toContain(" by ")
+    expect(recentRowFromUpload(up({ uploaderName: "Ms Haddad" }), now).sub).toMatch(/ · by Ms Haddad$/)
     expect(recentRowFromUpload(up({ uploadedAt: "2026-11-15T11:00:00Z" }), now).sub).toBe("1 paper · uploaded 1 h ago")
   })
 })

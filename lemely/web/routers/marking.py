@@ -480,4 +480,10 @@ def recent_uploads(
         if Role(auth.role) is Role.platform_admin
         else repo.open_review_counts([r.id for r in rows])
     )
-    return RecentUploadsDTO(uploads=[recent_upload_dto(r, open_items.get(r.id, 0)) for r in rows])
+    viewer = parse_user_id(auth.user_id)
+    names = repo.uploader_names({r.uploaded_by for r in rows if r.uploaded_by != viewer})
+    return RecentUploadsDTO(
+        uploads=[
+            recent_upload_dto(r, open_items.get(r.id, 0), names.get(r.uploaded_by)) for r in rows
+        ]
+    )

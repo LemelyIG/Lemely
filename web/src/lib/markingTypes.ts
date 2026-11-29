@@ -71,6 +71,8 @@ export interface RecentUpload {
   toReview: number | null
   /** L12 fills this for class sets. */
   namesNeedYou: number | null
+  /** Set by the server only on a colleague's paper, for a school admin. */
+  uploaderName?: string | null
 }
 
 export interface RecentUploadList {

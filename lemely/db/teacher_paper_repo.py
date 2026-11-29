@@ -70,6 +70,7 @@ from lemely.db.models.enums import (
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.orgs import SchoolMembership
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.users import User
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.session import INCLUDE_DELETED
 
@@ -281,6 +282,17 @@ class TeacherPaperRepository:
         )
         with self._sm() as session:
             return {pid: n for pid, n in session.execute(stmt) if pid is not None}
+
+    def uploader_names(self, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """Display name (else email) per user, for attributing a colleague's paper.
+
+        No visibility filter: pass the ``uploaded_by`` of rows a visibility-scoped read returned.
+        """
+        if not user_ids:
+            return {}
+        stmt = select(User.id, User.display_name, User.email).where(User.id.in_(user_ids))
+        with self._sm() as session:
+            return {uid: name or email for uid, name, email in session.execute(stmt)}
 
     # -- lifecycle ------------------------------------------------------------
 
