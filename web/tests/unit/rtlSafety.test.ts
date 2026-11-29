@@ -1,6 +1,9 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { BrandLockup } from "../../src/components/ui/brand-lockup"
 import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 
 /*
@@ -24,6 +27,24 @@ import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 const RTL_CLEAN_FILES_CURATED = [
   // Phase 4, surface 10 — 404 / misc, and the settings lane no surface owned.
   "src/portals/student/screens/Subject.tsx",
+  "src/portals/student/screens/subject/SubjectSteps.tsx",
+  "src/portals/student/screens/subject/PathSection.tsx",
+  "src/portals/student/screens/subject/TipSection.tsx",
+  "src/portals/student/screens/subject/WinList.tsx",
+  "src/portals/student/screens/subject/TopicsSection.tsx",
+  "src/portals/student/screens/subject/PapersList.tsx",
+  "src/portals/student/screens/subject/SubjectHeader.tsx",
+  "src/portals/student/screens/subject/SubjectBody.tsx",
+  "src/portals/student/screens/subject/SubjectFirstRun.tsx",
+  "src/portals/student/screens/subject/SubjectLoading.tsx",
+  "src/portals/student/screens/subject/SubjectError.tsx",
+  "src/portals/student/screens/subject/SubjectRefreshNotice.tsx",
+  "src/portals/student/screens/AllPapers.tsx",
+  "src/portals/student/screens/papers/AllPapersList.tsx",
+  "src/portals/student/screens/papers/ComparePanel.tsx",
+  "src/portals/student/screens/papers/PapersBody.tsx",
+  "src/portals/student/screens/papers/PapersControls.tsx",
+  "src/portals/student/screens/papers/PapersLoading.tsx",
   "src/portals/student/screens/Parents.tsx",
   "src/portals/student/screens/Notifications.tsx",
   "src/portals/student/screens/Announcements.tsx",
@@ -161,8 +182,17 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/portals/student/screens/practice/PracticePrint.tsx",
   "src/portals/student/screens/practice/PracticeResult.tsx",
   "src/portals/student/screens/practice/PracticeSet.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanSession.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanWeek.tsx",
+  "src/portals/student/screens/studyplan/PlanHeader.tsx",
+  "src/portals/student/screens/studyplan/PlanList.tsx",
+  "src/portals/student/screens/studyplan/PlanStates.tsx",
+  "src/portals/student/screens/studyplan/SessionDetail.tsx",
+  "src/portals/student/screens/studyplan/SessionRow.tsx",
+  "src/portals/student/screens/studyplan/StudyPlanScreen.tsx",
+  "src/portals/student/screens/studyplan/WeekStrip.tsx",
+  "src/portals/student/screens/studyplan/MissedGroup.tsx",
+  "src/portals/student/screens/studyplan/BasedOn.tsx",
+  "src/portals/student/screens/studyplan/icons.tsx",
+  "src/portals/student/screens/studyplan/planStyles.ts",
   // Phase 4, surface 4 — gamification (XP, streaks, leaderboards). The
   // confetti in `celebration.tsx` is the interesting case: `transform` has no
   // logical axis, so its inline travel is multiplied by `--lm-dir` in the
@@ -392,5 +422,37 @@ describe("the RTL file list stays honest", () => {
         `${file} is in the kit but not covered by the RTL check`,
       ).toContain(`src/components/ui/${file}`)
     }
+  })
+})
+
+/*
+ * The logo never reorders or mirrors under `dir="rtl"`. A flex row follows the
+ * inline direction, so the wordmark row (clip, "eme", clip, "y") rendered as
+ * y, clip, eme, clip in RTL. Every drawing of the wordmark must pin its own
+ * row to left-to-right; caller content under it keeps following the page.
+ */
+describe("the wordmark keeps its letter order in RTL", () => {
+  it("BrandLockup pins the wordmark row to dir=ltr and leaves children alone", () => {
+    const html = renderToStaticMarkup(
+      createElement(BrandLockup, null, createElement("small", null, "subtitle")),
+    )
+    expect(html).toMatch(/<span dir="ltr" class="inline-flex items-end">/)
+    // The row holds clip, eme, clip, y; the caller's subtitle sits outside it.
+    const row = html.slice(html.indexOf('<span dir="ltr"'), html.indexOf("<small"))
+    expect(row.match(/<svg/g)).toHaveLength(2)
+    expect(row).not.toContain("subtitle")
+    expect(html).not.toMatch(/<small[^>]*dir=/)
+  })
+
+  it("the static first-paint shell wordmark pins direction: ltr", () => {
+    const html = readFileSync(join(process.cwd(), "index.html"), "utf8")
+    expect(html).toMatch(/\.lm-shell-wordmark\s*\{[^}]*direction:\s*ltr/)
+  })
+
+  it("the marketing .clip-wordmark pins direction: ltr", () => {
+    const css = readFileSync(join(process.cwd(), "src/portals/marketing/brand.css"), "utf8")
+    expect(css).toMatch(/\.marketing-brand \.clip-wordmark\s*\{[^}]*direction:\s*ltr/)
+    // The header's brand nudge is a translateX: it must flip with --lm-dir or the logo drifts inward in RTL.
+    expect(css).toMatch(/\.brand-nav > a:first-child\s*\{[^}]*var\(--lm-dir/)
   })
 })
