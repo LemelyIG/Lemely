@@ -17,7 +17,7 @@ export function ChildPaperResult() {
     return query.error instanceof ApiError && query.error.status === 404 ? (
       <EmptyState
         heading="This paper isn't available"
-        body="It may have been deleted, or it belongs to a child you're not linked to."
+        body="This child isn't linked to your account."
         action={{ label: "Back to progress", onClick: back }}
       />
     ) : (

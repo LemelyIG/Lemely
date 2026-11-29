@@ -56,6 +56,8 @@ from lemely.web.schemas_paper_result import (
 router = APIRouter(prefix="/api/attempts")
 
 NOT_FOUND_DETAIL = "No such paper"
+CHILD_NOT_FOUND_CODE = "child_not_found"
+CHILD_NOT_FOUND_MESSAGE = "Child not found."
 CROP_ABSENT_DETAIL = "No scan crop for this answer"
 
 #: The copy a student reads for each refusal. Kept beside the codes so the two cannot drift.
@@ -75,8 +77,15 @@ _SHORT_MONTH: dict[SessionMonth, str] = {
 }
 
 
-def _raise_for(exc: PaperResultError) -> NoReturn:
+def _raise_for(exc: PaperResultError, role: str) -> NoReturn:
     if isinstance(exc, PaperResultNotFoundError):
+        if role == "parent":
+            # The parent contract (L11): one 404 for any child or paper not theirs, so the
+            # answer never says whether the id exists.
+            raise HTTPException(
+                status_code=404,
+                detail={"code": CHILD_NOT_FOUND_CODE, "message": CHILD_NOT_FOUND_MESSAGE},
+            ) from exc
         raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL) from exc
     if isinstance(exc, ChallengeRefusedError):
         raise HTTPException(
@@ -201,7 +210,7 @@ def get_paper_result(
     try:
         view = service.get_result(auth.user_id, auth.role, attempt_id)
     except PaperResultError as exc:
-        _raise_for(exc)
+        _raise_for(exc, auth.role)
     return _dto(view)
 
 
@@ -223,7 +232,7 @@ def get_answer_crop(
             auth.user_id, auth.role, attempt_id, question_result_id
         )
     except PaperResultError as exc:
-        _raise_for(exc)
+        _raise_for(exc, auth.role)
     png = render_scan_crop(
         storage,
         settings.storage.bucket,
@@ -259,7 +268,7 @@ def send_challenge(
             compared_with_scheme=payload.comparedWithScheme,
         )
     except (ChallengeRefusedError, ChallengeInvalidError, PaperResultError) as exc:
-        _raise_for(exc)
+        _raise_for(exc, auth.role)
     return _dto(view)
 
 

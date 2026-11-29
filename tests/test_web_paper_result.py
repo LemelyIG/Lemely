@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
 NOT_FOUND = {"detail": "No such paper"}
+CHILD_NOT_FOUND = {"detail": {"code": "child_not_found", "message": "Child not found."}}
 CROP_ABSENT = {"detail": "No scan crop for this answer"}
 
 
@@ -213,6 +214,11 @@ MATRIX = [
 ]
 
 
+def _not_found_for(caller: str) -> dict[str, object]:
+    """A parent reads the uniform child_not_found 404; every other caller, the paper one."""
+    return CHILD_NOT_FOUND if ROLES[caller] == Role.parent else NOT_FOUND
+
+
 @pytest.mark.usefixtures("in_process_sandbox")
 @pytest.mark.parametrize(("caller", "target", "status"), MATRIX)
 def test_crop_matrix(
@@ -226,7 +232,7 @@ def test_crop_matrix(
         assert resp.headers["content-type"] == "image/png"
         assert resp.headers["cache-control"] == "private, no-store"
     if status == 404:
-        assert resp.json() == NOT_FOUND
+        assert resp.json() == _not_found_for(caller)
 
 
 @pytest.mark.parametrize(("caller", "target", "status"), [m for m in MATRIX if m[1] != "mismatch"])
@@ -238,7 +244,7 @@ def test_result_matrix(
     resp = client.get(f"/api/attempts/{attempt}/result")
     assert resp.status_code == status
     if status == 404:
-        assert resp.json() == NOT_FOUND
+        assert resp.json() == _not_found_for(caller)
 
 
 def test_unauthenticated_is_401_on_both_reads(client: TestClient, world: World) -> None:
@@ -345,7 +351,7 @@ def test_soft_deleted_upload_denies_the_crop(
     _as(client, world.users[caller], ROLES[caller])
     resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/crop")
     assert resp.status_code == 404
-    assert resp.json() == NOT_FOUND
+    assert resp.json() == _not_found_for(caller)
 
 
 @pytest.mark.usefixtures("sandboxed")
