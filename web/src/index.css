@@ -1058,19 +1058,20 @@ body {
   background: var(--md-primary-container);
 }
 
-/* The page scrollbar: the track is the canvas colour, so no grey or pale strip shows beside the page; the thumb is a
-   quiet mix of a text token. Both flip with the theme tokens, so no dark-only rule is needed. The shell paints
-   `surface-container` (rule above), so its track follows. */
-html {
-  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface);
-}
-html:where(:has([data-portal-shell])) {
-  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
-}
-/* html's track colour inherits into every scroll region, where it would paint a page-coloured strip on a card or panel.
-   Regions below the page keep the same thumb on no track of their own, so their own background shows. */
-:where(body, body *) {
-  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) transparent;
+/* Firefox only (the one engine without `::-webkit-scrollbar`; it has no arrow buttons). Anywhere the webkit rules
+   below apply, `scrollbar-color` must stay unset: Chromium 121+ ignores `::-webkit-scrollbar` on any element whose
+   scrollbar-color is not `auto`, and falls back to a classic bar with arrow buttons. The page track is the canvas
+   colour (the shell paints `surface-container`, rule above); regions below the page get no track of their own. */
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface);
+  }
+  html:where(:has([data-portal-shell])) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
+  }
+  :where(body, body *) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) transparent;
+  }
 }
 
 /* Focus is never removed, on any element, for any reason (DESIGN.md §3.9).
@@ -2396,22 +2397,24 @@ html[data-direction="swipe"]::view-transition-new(root) {
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
 }
 
-/* The page's `scrollbar-color` (on html) inherits into every scroll region, and Chromium 121+ ignores the
-   `::-webkit-scrollbar` rules below for any element whose scrollbar-color is not `auto`, painting a classic bar with
-   arrows instead. `auto` here hands these regions back to those rules, so they look exactly as before. */
-.lm-scroll {
-  scrollbar-color: auto;
-}
-
-.lm-scroll::-webkit-scrollbar {
+/* Every scrollbar, the page's included: a slim 4px `outline` thumb on no track of its own, and no arrow buttons.
+   The track is transparent, so the page's track is whatever the canvas paints (the shell's `surface-container`). */
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-.lm-scroll::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--md-outline);
   border-radius: 6px;
   border: 3px solid transparent;
   background-clip: content-box;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* Loading-tier staging (§12, PR 2 part B). A zero-duration animation with a
