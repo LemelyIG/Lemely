@@ -25,7 +25,7 @@ export function AppBar({ title, sub, onBack, backLabel = "Back", onDownload, clo
         {sub ? <span className="font-mono text-xs font-semibold text-on-surface-variant">{sub}</span> : null}
       </div>
       {onDownload ? (
-        <button type="button" className={iconLight} aria-label="Download scan as PDF" onClick={onDownload}>
+        <button type="button" className={`${iconLight} ${trailing ? "tablet:hidden" : ""}`} aria-label="Download scan as PDF" onClick={onDownload}>
           <Icon.Download />
         </button>
       ) : null}
