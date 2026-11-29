@@ -2,7 +2,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { MarkingStates, type MarkingStatesProps } from "@/components/scan/MarkingStates"
-import { GhostTiles, TileBoard } from "@/components/scan/MarkingBoard"
+import { GhostTiles, PageTiles, TileBoard } from "@/components/scan/MarkingBoard"
 import { shouldFollowActiveRun, type BoardTile, type MarkingView } from "@/lib/marking/viewModel"
 
 const noop = (): void => undefined
@@ -46,7 +46,35 @@ describe("TileBoard", () => {
   })
 })
 
+describe("PageTiles", () => {
+  const html = renderToStaticMarkup(createElement(PageTiles, { thumbs: ["blob:p1", null, "blob:p3"] }))
+  it("numbers every page, picture or not", () => {
+    expect(html).toContain(">1<")
+    expect(html).toContain(">2<")
+    expect(html).toContain(">3<")
+  })
+  it("fills a tile with its thumbnail and leaves the rest as numbered placeholders", () => {
+    expect(html).toContain('src="blob:p1"')
+    expect(html).toContain('src="blob:p3"')
+    expect(html.match(/<img/g)).toHaveLength(2)
+  })
+  it("is decorative for assistive tech, and uses tokens", () => {
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).not.toMatch(/text-\[\d+(\.\d+)?px\]|rounded-\[\d+px\]/)
+  })
+})
+
 describe("MarkingStates", () => {
+  it("shows the student's own pages as numbered tiles while sending, ghost tiles when there are none", () => {
+    const view: MarkingView = { kind: "sending", big: "42", unit: "%", detail: "sending", fraction: 0.42 }
+    expect(screen(view, { pages: ["blob:p1", null] })).toContain('src="blob:p1"')
+    expect(screen(view, { pages: ["blob:p1", null] })).not.toContain("opacity-55")
+    expect(screen(view)).toContain("opacity-55")
+  })
+  it("keeps the page tiles on next in line and reading", () => {
+    expect(screen({ kind: "next_in_line" }, { pages: ["blob:p1"] })).toContain('src="blob:p1"')
+    expect(screen({ kind: "reading" }, { pages: ["blob:p1"] })).toContain('src="blob:p1"')
+  })
   it("sending: percent, progressbar, keep-open footer, Binny", () => {
     const html = screen({ kind: "sending", big: "42", unit: "%", detail: "sending 16 pages · 1.2 of 3.0 MB", fraction: 0.42 })
     expect(html).toContain("42")

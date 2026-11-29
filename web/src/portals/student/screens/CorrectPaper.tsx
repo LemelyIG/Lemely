@@ -19,6 +19,8 @@ import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { useActiveUpload } from "@/lib/hooks/useStudentApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
+import { usePdfThumbs } from "@/lib/scan/usePdfThumbs"
+import { revokeUnlessStashed, stashThumbs } from "@/lib/scan/thumbHandoff"
 import { useAttachMarkScheme, useChoosePaper, useDetectPaper } from "@/lib/hooks/useMarkingApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { getSession } from "@/lib/auth/storage"
@@ -71,6 +73,9 @@ export function CorrectPaper() {
   const profile = useProfile()
   const emailVerified = profile.data?.emailVerified !== false
   const dragging = useFileDragOver(flow.entry === "upload")
+  // The student's own pages, drawn here at pick time: photos are already local urls, a PDF is rendered in the browser.
+  const pdf = usePdfThumbs(flow.file ?? null)
+  const pageThumbs: (string | null)[] = flow.file ? pdf.thumbs : capture.pages.map((p) => p.url)
 
   // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
   useEffect(() => {
@@ -107,7 +112,7 @@ export function CorrectPaper() {
   // Revoke page URLs on leave (K13).
   const pagesRef = useRef(capture.pages)
   pagesRef.current = capture.pages
-  useEffect(() => () => pagesRef.current.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }), [])
+  useEffect(() => () => pagesRef.current.forEach((p) => { revokeUnlessStashed(p.url); revokeUnlessStashed(p.originalUrl) }), [])
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
@@ -293,6 +298,7 @@ export function CorrectPaper() {
           liveText={flow.step === "sending" ? "Sending your paper" : ""}
           onBack={flow.step === "sending" ? undefined : flow.step === "saved_offline" ? () => navigate("/student") : () => send({ type: "back" })}
           onRetry={() => void sendPaper()}
+          pages={pageThumbs}
           onCheckPages={capture.pages.length > 0 ? () => send({ type: "back" }) : undefined}
           onTryNow={queue.retry}
         />
@@ -305,12 +311,15 @@ export function CorrectPaper() {
           detecting={detectPaper.isPending}
           detectFailed={detectPaper.isError}
           onRetryDetect={() => { if (flow.paperId) detectPaper.mutate(flow.paperId, { onSuccess: setDetect }) }}
-          pageCount={flow.file ? null : capture.pages.length}
-          thumbs={capture.pages.map((p) => p.url)}
+          pageCount={flow.file ? pdf.total : capture.pages.length}
+          thumbs={pageThumbs.filter((u): u is string => u !== null)}
           emailVerified={emailVerified}
           starting={false}
           schemePending={attachScheme.isPending}
-          onConfirm={() => navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: capture.pages.length || null } })}
+          onConfirm={() => {
+            if (flow.paperId) stashThumbs(flow.paperId, pageThumbs)
+            navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: (flow.file ? pdf.total : capture.pages.length) || null } })
+          }}
           onChange={() => setChangeOpen(true)}
           onUploadScheme={() => schemeInput.current?.click()}
           onBack={() => send({ type: "back" })}

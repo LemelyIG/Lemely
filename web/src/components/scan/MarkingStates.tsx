@@ -5,7 +5,7 @@ import { binnyFor, footerFor, pagesLabel, stoppedCopy, titleFor, type MarkingVie
 import { savedAgo } from "@/lib/scan/queueCopy"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
-import { GhostTiles, TileBoard } from "./MarkingBoard"
+import { GhostTiles, PageTiles, TileBoard } from "./MarkingBoard"
 import { Icon } from "./scanIcons"
 import { btnOutline, btnPrimary, btnTonal, display30 } from "./styles"
 
@@ -13,6 +13,8 @@ export interface MarkingStatesProps {
   view: MarkingView
   role: "student" | "teacher"
   sub: string
+  /** The student's own page thumbnails, one entry per page (null until drawn); ghost tiles when empty. */
+  pages?: (string | null)[]
   /** Screen-reader text from the live POST stream's stages (pipelineStages). */
   liveText: string
   /** Replaces the bar title (the desktop title is longer). */
@@ -64,6 +66,7 @@ const STRIPES = "h-2 overflow-hidden rounded-bar bg-primary-container"
 
 export function MarkingStates(props: MarkingStatesProps) {
   const { view, role } = props
+  const placeholders = props.pages && props.pages.length > 0 ? <PageTiles thumbs={props.pages} /> : <GhostTiles />
   const footer = footerFor(view)
 
   let body: ReactNode
@@ -81,7 +84,7 @@ export function MarkingStates(props: MarkingStatesProps) {
           <div className="h-2 overflow-hidden rounded-bar bg-surface-container-high" role="progressbar" aria-label="Sending" aria-valuenow={view.fraction === null ? undefined : Math.round(view.fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
             <b className="block h-full rounded-bar bg-primary transition-[width] duration-500 ease-out" style={{ width: view.fraction === null ? "100%" : `${view.fraction * 100}%` }} />
           </div>
-          <GhostTiles />
+          {placeholders}
         </>
       )
       break
@@ -108,7 +111,7 @@ export function MarkingStates(props: MarkingStatesProps) {
       body = (
         <>
           <Hero view={view} role={role}><Status title="Next in line" body="Marking starts when the paper ahead finishes." /></Hero>
-          <GhostTiles />
+          {placeholders}
         </>
       )
       break
@@ -124,6 +127,7 @@ export function MarkingStates(props: MarkingStatesProps) {
           <div className={STRIPES}>
             <b className="block h-full w-full [background:repeating-linear-gradient(90deg,var(--color-primary)_0_18px,var(--color-inverse-primary)_18px_36px)]" />
           </div>
+          {props.pages && props.pages.length > 0 ? placeholders : null}
         </>
       )
       break

@@ -7,6 +7,7 @@ import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { runCorrection } from "@/lib/hooks/useStudentApi"
+import { useHandedThumbs } from "@/lib/scan/useHandedThumbs"
 import { driveRun } from "@/lib/marking/runDriver"
 import { useMarkingProgress } from "@/lib/hooks/useMarkingApi"
 import { fetchMarkingPdf } from "@/lib/markingApi"
@@ -44,6 +45,7 @@ export function MarkingPaper() {
   const { toast } = useToast()
   const location = useLocation()
   const state = (location.state ?? {}) as { start?: boolean; cameBack?: boolean; pages?: number | null }
+  const handed = useHandedThumbs(paperId)
   const live = useMarkingProgress(paperId)
   const [stages, setStages] = useState<ProcessingStage[]>(STAGES)
   const [runError, setRunError] = useState<string | null>(null)
@@ -110,6 +112,7 @@ export function MarkingPaper() {
     <MarkingStates
       view={shownView}
       role="student"
+      pages={handed}
       sub={subtitleFor(live.progress, state.pages ? pagesLabel(state.pages) : "Your paper")}
       liveText={liveText}
       onBack={() => navigate("/student")}

@@ -42,3 +42,20 @@ export function GhostTiles({ count = 12 }: { count?: number }) {
     </div>
   )
 }
+
+/**
+ * The student's own pages before marking starts: one numbered tile per page, filled with that page's
+ * thumbnail as soon as the browser has drawn it (`null` until then).
+ */
+export function PageTiles({ thumbs }: { thumbs: (string | null)[] }) {
+  return (
+    <div className="grid grid-cols-4 gap-2.5 tablet:grid-cols-7" aria-hidden>
+      {thumbs.map((src, i) => (
+        <span key={i} className="relative aspect-3/4 overflow-hidden rounded-inner bg-surface-container ring-1 ring-inset ring-outline-variant/60">
+          {src ? <img src={src} alt="" className="size-full object-cover object-top" /> : null}
+          <b className={`absolute bottom-1 start-1 grid min-w-5 place-items-center rounded-chip px-1 font-mono text-2xs font-semibold leading-5 ${src ? "bg-surface/85 text-on-surface" : "text-on-surface-variant"}`}>{i + 1}</b>
+        </span>
+      ))}
+    </div>
+  )
+}
