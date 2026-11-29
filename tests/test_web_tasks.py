@@ -3,14 +3,20 @@ from __future__ import annotations
 import base64
 import json
 import threading
+from typing import TYPE_CHECKING
 
+import google.auth
 import httpx
 import pytest
+from google.auth import exceptions as google_exceptions
 from pydantic import SecretStr
 
 from lemely.runtime.config import TasksSettings
 from lemely.web import tasks
 from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueueError, TaskSpec
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def _settings() -> TasksSettings:
@@ -107,3 +113,91 @@ def test_inline_runs_the_registered_handler_once_per_name() -> None:
     assert enq.enqueue(spec) is False
     assert done.wait(5)
     assert calls == [{"a": 1}]
+
+
+@pytest.fixture(autouse=True)
+def _restore_inline_handlers() -> Iterator[None]:
+    saved = dict(tasks._inline_handlers)
+    yield
+    tasks._inline_handlers.clear()
+    tasks._inline_handlers.update(saved)
+
+
+def test_network_error_becomes_enqueue_error_with_cause() -> None:
+    def boom(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down", request=request)
+
+    enq = CloudTasksEnqueuer(_settings(), token=lambda: "tok", transport=httpx.MockTransport(boom))
+    with pytest.raises(TaskEnqueueError) as exc:
+        enq.enqueue(TaskSpec(name="n", path="/p", payload={}))
+    assert isinstance(exc.value.__cause__, httpx.ConnectError)
+    assert "s3cret" not in str(exc.value)
+    assert "tok" not in str(exc.value)
+
+
+def test_token_failure_becomes_enqueue_error_with_cause() -> None:
+    def bad_token() -> str:
+        raise google_exceptions.DefaultCredentialsError("no creds")
+
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json={}))
+    enq = CloudTasksEnqueuer(_settings(), token=bad_token, transport=transport)
+    with pytest.raises(TaskEnqueueError) as exc:
+        enq.enqueue(TaskSpec(name="n", path="/p", payload={}))
+    assert isinstance(exc.value.__cause__, google_exceptions.DefaultCredentialsError)
+
+
+def test_only_already_exists_409_is_a_duplicate() -> None:
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(409, json={"error": {"status": "ABORTED"}})
+    )
+    enq = CloudTasksEnqueuer(_settings(), token=lambda: "tok", transport=transport)
+    with pytest.raises(TaskEnqueueError):
+        enq.enqueue(TaskSpec(name="n", path="/p", payload={}))
+
+
+def test_409_with_unparseable_body_is_an_error() -> None:
+    transport = httpx.MockTransport(lambda r: httpx.Response(409, text="<html>"))
+    enq = CloudTasksEnqueuer(_settings(), token=lambda: "tok", transport=transport)
+    with pytest.raises(TaskEnqueueError):
+        enq.enqueue(TaskSpec(name="n", path="/p", payload={}))
+
+
+def test_inline_missing_handler_does_not_burn_the_name() -> None:
+    enq = InlineEnqueuer()
+    spec = TaskSpec(name="late", path="/api/internal/tasks/late-only", payload={})
+    with pytest.raises(TaskEnqueueError):
+        enq.enqueue(spec)
+    done = threading.Event()
+    tasks.register_inline_handler(spec.path, lambda payload: done.set())
+    assert enq.enqueue(spec) is True
+    assert done.wait(5)
+
+
+def test_default_token_reuses_credentials_and_refreshes_only_when_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Creds:
+        valid = False
+        token = "t1"
+        refreshes = 0
+
+        def refresh(self, request: object) -> None:
+            self.refreshes += 1
+            self.valid = True
+
+    creds = Creds()
+    loads: list[int] = []
+
+    def fake_default(scopes: list[str]) -> tuple[Creds, str]:
+        loads.append(1)
+        return creds, "proj"
+
+    monkeypatch.setattr(google.auth, "default", fake_default)
+    provider = tasks._CredentialToken()
+    assert provider() == "t1"
+    assert provider() == "t1"
+    assert len(loads) == 1
+    assert creds.refreshes == 1
+    creds.valid = False
+    provider()
+    assert creds.refreshes == 2

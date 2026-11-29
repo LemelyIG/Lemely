@@ -18,12 +18,15 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
 import httpx
 import structlog
 
 from lemely.runtime.config import TasksSettings  # noqa: TC001 - used at runtime
+
+if TYPE_CHECKING:
+    from google.auth.credentials import Credentials
 
 log = structlog.get_logger(__name__)
 
@@ -77,12 +80,12 @@ class InlineEnqueuer:
 
     def enqueue(self, spec: TaskSpec) -> bool:
         with self._lock:
+            handler = _inline_handlers.get(spec.path)
+            if handler is None:
+                raise TaskEnqueueError(f"no inline handler for {spec.path}")
             if spec.name in self._seen:
                 return False
             self._seen.add(spec.name)
-        handler = _inline_handlers.get(spec.path)
-        if handler is None:
-            raise TaskEnqueueError(f"no inline handler for {spec.path}")
         ctx = contextvars.copy_context()
 
         def run() -> None:
@@ -95,13 +98,29 @@ class InlineEnqueuer:
         return True
 
 
-def _default_token() -> str:
-    import google.auth
-    import google.auth.transport.requests
+class _CredentialToken:
+    """Application-default credentials, loaded once and refreshed only when invalid."""
 
-    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-    credentials.refresh(google.auth.transport.requests.Request())  # type: ignore[no-untyped-call]
-    return str(credentials.token)
+    def __init__(self) -> None:
+        self._credentials: Credentials | None = None
+        self._lock = threading.Lock()
+
+    def __call__(self) -> str:
+        import google.auth
+        import google.auth.transport.requests
+
+        with self._lock:
+            credentials = self._credentials
+            if credentials is None:
+                credentials, _ = google.auth.default(
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"]
+                )
+                self._credentials = credentials
+            if not credentials.valid:
+                credentials.refresh(  # type: ignore[no-untyped-call]
+                    google.auth.transport.requests.Request()
+                )
+            return str(credentials.token)
 
 
 class CloudTasksEnqueuer:
@@ -111,7 +130,7 @@ class CloudTasksEnqueuer:
         self,
         settings: TasksSettings,
         *,
-        token: Callable[[], str] = _default_token,
+        token: Callable[[], str] | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         missing = [
@@ -122,8 +141,12 @@ class CloudTasksEnqueuer:
         if missing:
             raise ValueError(f"[tasks] backend=cloud needs: {', '.join(missing)}")
         self._s = settings
-        self._token = token
+        self._token = token if token is not None else _CredentialToken()
         self._client = httpx.Client(transport=transport, timeout=10.0)
+
+    def close(self) -> None:
+        """Release the pooled HTTP connections."""
+        self._client.close()
 
     def _queue_path(self) -> str:
         s = self._s
@@ -153,18 +176,34 @@ class CloudTasksEnqueuer:
                 },
             }
         }
-        response = self._client.post(
-            f"{_API}/{self._queue_path()}/tasks",
-            json=body,
-            headers={"Authorization": f"Bearer {self._token()}"},
-        )
-        if response.status_code == 409:
+        try:
+            bearer = self._token()
+            response = self._client.post(
+                f"{_API}/{self._queue_path()}/tasks",
+                json=body,
+                headers={"Authorization": f"Bearer {bearer}"},
+            )
+        except Exception as exc:
+            # Message names only the task and exception type: never headers, token or secret.
+            raise TaskEnqueueError(
+                f"Cloud Tasks call failed for {spec.name}: {type(exc).__name__}"
+            ) from exc
+        if response.status_code == 409 and _error_status(response) == "ALREADY_EXISTS":
             log.info("task_already_exists", task=spec.name)
             return False
         if response.status_code >= 400:
             raise TaskEnqueueError(f"Cloud Tasks refused {spec.name}: HTTP {response.status_code}")
         log.info("task_created", task=spec.name, path=spec.path)
         return True
+
+
+def _error_status(response: httpx.Response) -> str | None:
+    """The Google API error ``status`` string, or None when the body is not that shape."""
+    try:
+        status = response.json()["error"]["status"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return status if isinstance(status, str) else None
 
 
 def _b64_json(payload: Payload) -> str:
