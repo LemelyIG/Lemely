@@ -30,4 +30,11 @@ describe("scrollbar gutter canvas", () => {
     // The tokens flip with `:root[data-theme="dark"]`, so no theme-specific scrollbar rule is needed.
     expect(css).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*--md-surface:/)
   })
+
+  it("keeps scroll regions off the page track: no inherited track colour, and .lm-scroll hands its webkit styling back with scrollbar-color: auto", () => {
+    const css = read("index.css")
+    // Without these the page's scrollbar-color inherits into the rail and drops its webkit styling (arrows, wrong track).
+    expect(css).toMatch(/:where\(body, body \*\)\s*\{\s*scrollbar-color:\s*color-mix\([^;]*\)\s+transparent;/)
+    expect(css).toMatch(/\n\.lm-scroll\s*\{\s*scrollbar-color:\s*auto;/)
+  })
 })

@@ -1067,6 +1067,11 @@ html {
 html:where(:has([data-portal-shell])) {
   scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
 }
+/* html's track colour inherits into every scroll region, where it would paint a page-coloured strip on a card or panel.
+   Regions below the page keep the same thumb on no track of their own, so their own background shows. */
+:where(body, body *) {
+  scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) transparent;
+}
 
 /* Focus is never removed, on any element, for any reason (DESIGN.md §3.9).
    :focus-visible only, so a mouse click does not paint a ring. */
@@ -2389,6 +2394,13 @@ html[data-direction="swipe"]::view-transition-new(root) {
 }
 .pb-bottom-nav {
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+}
+
+/* The page's `scrollbar-color` (on html) inherits into every scroll region, and Chromium 121+ ignores the
+   `::-webkit-scrollbar` rules below for any element whose scrollbar-color is not `auto`, painting a classic bar with
+   arrows instead. `auto` here hands these regions back to those rules, so they look exactly as before. */
+.lm-scroll {
+  scrollbar-color: auto;
 }
 
 .lm-scroll::-webkit-scrollbar {
