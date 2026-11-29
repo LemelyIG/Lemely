@@ -22,7 +22,7 @@ export function shortSession(month: string): string {
 }
 
 /** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
-export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs, emailVerified, starting, schemePending, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
   detect: DetectResult | null
   detecting: boolean
   detectFailed: boolean
@@ -32,6 +32,8 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
   starting: boolean
   /** A mark scheme is uploading; marking waits for it. */
   schemePending: boolean
+  /** Run detection again after the request failed. */
+  onRetryDetect: () => void
   onConfirm: () => void
   onChange: () => void
   onUploadScheme: () => void
@@ -41,6 +43,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
   const paper = detect?.paper ?? null
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
+  const requestFailed = !paper && detectFailed
   const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending })
   const sub = pageCount ? pagesLabel(pageCount) : undefined
   return (
@@ -80,7 +83,12 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
               </div>
             ) : null}
             {!detecting ? (
-              !paper && (detectFailed || detect?.schemeSource === "unknown") ? (
+              requestFailed ? (
+                <div className="grid gap-2 rounded-inner bg-primary-container p-4 text-primary">
+                  <p className="text-lg font-bold">We couldn’t check your paper just now.</p>
+                  <p className="text-md">Check your connection and try again, or choose the paper yourself.</p>
+                </div>
+              ) : !paper && detect?.schemeSource === "unknown" ? (
                 <div className="grid gap-2 rounded-inner bg-primary-container p-4 text-primary">
                   <p className="text-lg font-bold">Let’s find your paper.</p>
                   <p className="text-md">We couldn’t identify it from these pages. You can choose it yourself.</p>
@@ -89,9 +97,16 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
             <div className="relative mt-auto grid gap-2 bg-surface">
-              <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
-                {confirm.label}
-              </button>
+              {requestFailed && !detecting ? (
+                <>
+                  <button type="button" className={btnPrimary} onClick={onRetryDetect} disabled={!emailVerified}>Try again</button>
+                  <button type="button" className={btnTonal} onClick={onChange} disabled={!emailVerified}>Choose paper</button>
+                </>
+              ) : (
+                <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
+                  {confirm.label}
+                </button>
+              )}
               {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
             </div>
           </>

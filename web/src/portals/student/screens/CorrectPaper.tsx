@@ -304,6 +304,7 @@ export function CorrectPaper() {
           detect={detect}
           detecting={detectPaper.isPending}
           detectFailed={detectPaper.isError}
+          onRetryDetect={() => { if (flow.paperId) detectPaper.mutate(flow.paperId, { onSuccess: setDetect }) }}
           pageCount={flow.file ? null : capture.pages.length}
           thumbs={capture.pages.map((p) => p.url)}
           emailVerified={emailVerified}

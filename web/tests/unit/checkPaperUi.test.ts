@@ -17,7 +17,7 @@ const PAPER: DetectResult = {
 function check(over: Partial<Parameters<typeof CheckPaper>[0]> = {}): string {
   return renderToStaticMarkup(
     createElement(CheckPaper, {
-      detect: PAPER, detecting: false, detectFailed: false, pageCount: 16, thumbs: [], emailVerified: true, starting: false, schemePending: false,
+      detect: PAPER, detecting: false, detectFailed: false, pageCount: 16, thumbs: [], emailVerified: true, starting: false, schemePending: false, onRetryDetect: noop,
       onConfirm: noop, onChange: noop, onUploadScheme: noop, onBack: noop, onDownload: noop, ...over,
     }),
   )
@@ -82,10 +82,27 @@ describe("CheckPaper", () => {
     expect(html).not.toContain("Yes, mark it")
   })
 
-  it("asks to pick the paper when detection failed", () => {
+  it("names a failed request as ours, offers Try again first, then Choose paper", () => {
     const html = check({ detect: null, detectFailed: true })
-    expect(html).toContain("Choose paper")
+    expect(html).toContain("We couldn’t check your paper just now.")
+    expect(html).not.toContain("couldn’t identify")
+    expect(html).not.toContain("Let’s find your paper.")
+    expect(html.indexOf("Try again")).toBeGreaterThan(-1)
+    expect(html.indexOf("Try again")).toBeLessThan(html.indexOf("Choose paper"))
+    expect(html).toMatch(/bg-primary[^>]*>Try again<\/button><button[^>]*bg-primary-container[^>]*>Choose paper/)
+  })
+
+  it("keeps the unreadable copy and one Choose paper button when the pages cannot be identified", () => {
+    const html = check({ detect: { schemeSource: "unknown", paper: null } })
     expect(html).toContain("Let’s find your paper.")
+    expect(html).toContain("We couldn’t identify it from these pages. You can choose it yourself.")
+    expect(html).toContain("Choose paper")
+    expect(html).not.toContain("Try again")
+  })
+
+  it("shows the busy card, not the failure, while a retry runs", () => {
+    const html = check({ detect: null, detectFailed: true, detecting: true })
+    expect(html).not.toContain("We couldn’t check your paper just now.")
   })
 
   it("holds marking until the email is verified", () => {
