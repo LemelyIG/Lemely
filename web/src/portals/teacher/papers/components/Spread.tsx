@@ -53,7 +53,7 @@ export function Spread({
               )}
               style={{ height: `${ghost ? (GHOST_HEIGHTS[i] ?? 20) : c.heightPct}%` }}
             />
-            <span className="mt-1 justify-self-center text-center font-display text-sm font-extrabold text-on-surface-variant">
+            <span dir="ltr" className="mt-1 justify-self-center text-center font-display text-sm font-extrabold text-on-surface-variant">
               {c.grade}
               {ghost || compact ? null : <small className="mt-px block font-mono text-xs font-semibold tabular-nums">{c.count}</small>}
             </span>

@@ -158,7 +158,7 @@ function Score({ row }: { row: StudentRowModel }) {
         <small className="font-semibold text-on-surface-variant">/{row.outOf}</small>
       </span>
       <GradeChip grade={row.grade} />
-      <span className={cn("w-12 font-mono text-dense-sm font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
+      <span dir="ltr" className={cn("w-12 font-mono text-dense-sm font-semibold tabular-nums max-md:hidden", row.delta ? DELTA_TONE[row.delta.tone] : null)}>
         {row.delta?.text ?? ""}
       </span>
     </span>

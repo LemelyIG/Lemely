@@ -7,6 +7,7 @@ export function GradeChip({ grade, size = "md" }: { grade: string; size?: "md" |
   return (
     <span
       role="img"
+      dir="ltr"
       aria-label={`Grade ${grade}`}
       className={cn(
         "inline-grid flex-none place-items-center font-display font-extrabold",
