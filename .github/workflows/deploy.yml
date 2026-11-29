@@ -423,9 +423,6 @@ jobs:
           echo "worker url: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
-      # The deploy account calls the worker's ping route with an identity token and the
-      # shared secret, proving IAM, the secret and the mounted routes in one request. The
-      # secret is masked and tracing stays off, so it never reaches the log.
       # Identity token for the worker, minted through the job's own WIF provider and
       # service account. No credential file or environment export, so nothing else in the
       # job changes identity; the action masks the token it returns.
@@ -469,7 +466,7 @@ jobs:
             esac
             sleep 10
           done
-          echo "::error::worker ping still failing after 60 s (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET, and the deployer's token-creator grant (docs/ci-cd.md)"
+          echo "::error::worker ping still failing after 60 s (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
           exit 1
 
       # max-instances=3 is a COST knob, not a correctness one. Every piece of

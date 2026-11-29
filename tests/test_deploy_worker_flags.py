@@ -127,10 +127,50 @@ def test_smoke_token_comes_from_the_auth_action_not_gcloud() -> None:
     assert steps.index(mint) < steps.index(smoke)
 
 
-def test_smoke_retries_auth_errors_for_a_bounded_window() -> None:
+def _smoke_run(*, curl_codes: list[str], tmp: Path) -> tuple[int, int]:
+    """Run the smoke step's shell against a fake curl/sleep; return (exit code, curl calls)."""
+    import os
+    import subprocess
+
     run = next(s for s in _steps() if s.get("name") == "Smoke the Cloud Tasks worker")["run"]
-    assert "401|403" in run
-    assert "for ATTEMPT in 1 2 3 4 5 6" in run
+    counter = tmp / "calls"
+    codes = tmp / "codes"
+    codes.write_text("\n".join(curl_codes) + "\n")
+    counter.write_text("0")
+    fake = tmp / "bin"
+    fake.mkdir()
+    (fake / "curl").write_text(
+        f"#!/bin/sh\nn=$(($(cat {counter}) + 1)); echo $n > {counter}\n"
+        f'c=$(sed -n "${{n}}p" {codes}); printf "%s" "${{c:-503}}"\n'
+    )
+    (fake / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    for f in fake.iterdir():
+        f.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "TASKS_SECRET": "s",
+        "ID_TOKEN": "t",
+        "WORKER_URL": "https://w.run.app",
+    }
+    proc = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True, check=False)  # noqa: S603, S607
+    return proc.returncode, int(counter.read_text())
+
+
+def test_smoke_retries_auth_errors_then_succeeds(tmp_path: Path) -> None:
+    code, calls = _smoke_run(curl_codes=["403", "403", "200"], tmp=tmp_path)
+    assert (code, calls) == (0, 3)
+
+
+def test_smoke_retry_window_is_bounded(tmp_path: Path) -> None:
+    code, calls = _smoke_run(curl_codes=["403"] * 50, tmp=tmp_path)
+    assert code != 0
+    assert 2 <= calls <= 10
+
+
+def test_smoke_fails_fast_on_a_non_auth_error(tmp_path: Path) -> None:
+    code, calls = _smoke_run(curl_codes=["404"], tmp=tmp_path)
+    assert (code, calls) == (1, 1)
 
 
 def test_worker_revision_is_verified_against_this_commit() -> None:

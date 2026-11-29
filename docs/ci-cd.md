@@ -1040,9 +1040,7 @@ gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_I
 If Cloud Tasks answers its deliveries with 401, grant the Cloud Tasks service agent
 (`service-<project-number>@gcp-sa-cloudtasks.iam.gserviceaccount.com`)
 `roles/iam.serviceAccountTokenCreator` on `$RUNTIME`; projects created before the service-agent role
-covered OIDC need it. The deploy job also mints an identity token as the deploy account for the
-smoke step (`google-github-actions/auth`, `token_format: id_token`), which needs that account to
-hold `roles/iam.serviceAccountTokenCreator` on itself.
+covered OIDC need it.
 
 GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
 echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
