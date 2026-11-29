@@ -91,6 +91,13 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
       "Device sign-out picker (D5.12) — each option is a whole row carrying a \"Will be signed out\" Chip and a title-bearing device name, which Radio's string-only label/description cannot express; the native input sits inside the component's own fieldset/legend and keeps full keyboard/AT semantics.",
   },
   {
+    file: "src/portals/student/screens/flashcards/NewDeckSheet.tsx",
+    type: "radio",
+    count: 1,
+    reason:
+      "Kind-of-deck picker — each option is a whole card row with an icon, a title and a description line, which Radio's string-only label/description cannot express; the native input sits visually hidden behind the row, keeps its own name/group semantics and carries aria-label and aria-describedby.",
+  },
+  {
     file: "src/portals/teacher/home/MarkClassSet.tsx",
     type: "file",
     count: 1,

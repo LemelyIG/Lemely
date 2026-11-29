@@ -327,6 +327,22 @@ _call_labels: contextvars.ContextVar[tuple[_Attempt | None, str | None]] = conte
 _call_leaf_kind: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "lemely_call_leaf_kind", default=None
 )
+#: Monotonic deadline shared by every request, retry and correction in a structured call.
+_call_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "lemely_call_deadline", default=None
+)
+
+
+def _remaining_call_seconds() -> float | None:
+    deadline = _call_deadline.get()
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Structured generation deadline exceeded")
+    return remaining
+
+
 #: The pixel-box version of the structured call in progress (a Claude request that asks
 #: for pixel boxes and has them converted); None outside one, and on every Gemini call.
 _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -1710,10 +1726,13 @@ class GeminiClient:
         shared_prefix: SharedPrefix | None = None,
         leaf_kind: str | None = None,
         box_convention: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
 
-        See :meth:`_generate_structured` for the arguments. ``leaf_kind`` (B3) picks a
+        See :meth:`_generate_structured` for the arguments. ``timeout_seconds`` bounds the
+        entire call; each HTTP request and retry backoff uses the remaining budget.
+        ``leaf_kind`` (B3) picks a
         ``claude_effort_for["tag:kind"]`` effort on a claude- model; Gemini ignores
         it. It reaches the cache key only through the effort it selects.
         ``box_convention`` is the version of the pixel-box contract the caller put in a
@@ -1723,8 +1742,12 @@ class GeminiClient:
         """
         token = _call_leaf_kind.set(leaf_kind)
         box_token = _call_box_convention.set(box_convention)
+        deadline_token = _call_deadline.set(
+            None if timeout_seconds is None else time.monotonic() + timeout_seconds
+        )
         try:
-            return self._generate_structured(
+            _remaining_call_seconds()
+            result = self._generate_structured(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 file_paths=file_paths,
@@ -1742,7 +1765,10 @@ class GeminiClient:
                 question_id=question_id,
                 shared_prefix=shared_prefix,
             )
+            _remaining_call_seconds()
+            return result
         finally:
+            _call_deadline.reset(deadline_token)
             _call_box_convention.reset(box_token)
             _call_leaf_kind.reset(token)
 
@@ -2374,6 +2400,9 @@ class GeminiClient:
         def _before_sleep(state: RetryCallState) -> None:
             exc = state.outcome.exception() if state.outcome else None
             err = str(exc) if exc else ""
+            remaining = _remaining_call_seconds()
+            if remaining is not None and state.upcoming_sleep >= remaining:
+                raise TimeoutError("Structured generation deadline leaves no time to retry")
             log.warning("gemini_retry", attempt=state.attempt_number, error=err)
             bus.publish(
                 EventType.GEMINI_RETRY,
@@ -2467,6 +2496,7 @@ class GeminiClient:
             uploads=image_uploads,
             shared_prefix=None if on_claude else shared_prefix,
             box_convention=_call_box_convention.get() if on_claude else None,
+            timeout_seconds=_remaining_call_seconds(),
         )
 
     def _check_stop(self, reply: ProviderReply, req: LLMRequest) -> None:

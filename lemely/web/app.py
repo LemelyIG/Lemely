@@ -213,6 +213,7 @@ def create_app() -> FastAPI:
     app.include_router(placement.router)
     app.include_router(practice.router)
     app.include_router(flashcards.router)
+    app.include_router(flashcards.worker_router)
     app.include_router(study_plan.router)
     app.include_router(leaderboard.router)
     app.include_router(xp.router)

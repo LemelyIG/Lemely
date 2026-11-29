@@ -222,7 +222,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # tests/test_web_tutoring_authz_parent_sharing.py).
     ("GET", "/api/parent/children/{child_id}/tutor-grants"): PARENT,
     ("GET", "/api/parent/children/{child_id}/tutor-access-log"): PARENT,
-    # ── PUBLIC (22) ────────────────────
+    # ── PUBLIC (23) ────────────────────
     ("POST", "/api/auth/login"): PUBLIC,
     # Whether sign-in is restricted (a boolean, never the domains): read before any account exists.
     ("GET", "/api/access/config"): PUBLIC,
@@ -267,6 +267,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("PATCH", "/api/waitlist"): PUBLIC,
     ("POST", "/api/waitlist/confirm"): PUBLIC,
     ("POST", "/api/internal/waitlist/digest"): PUBLIC,
+    ("POST", "/api/internal/flashcards/generate"): PUBLIC,
     # D7.3/spec §1.2: G-08's pre-account preview. Public and unauthenticated
     # by design - a visitor sees what a code joins *before* creating an
     # account, and `InviteService.preview` is written to be paranoid about
@@ -422,7 +423,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
-    # ── STUDENT (86) ────────────────────
+    # ── STUDENT (88) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -469,10 +470,15 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/flashcards/decks"): STUDENT,
     ("POST", "/api/student/flashcards/decks"): STUDENT,
     ("POST", "/api/student/flashcards/decks/generate"): STUDENT,
+    ("DELETE", "/api/student/flashcards/decks/{deck_id}/generation"): STUDENT,
     ("DELETE", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
     ("GET", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
+    ("PATCH", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
+    ("GET", "/api/student/flashcards/decks/{deck_id}/generation"): STUDENT,
+    ("POST", "/api/student/flashcards/decks/{deck_id}/generation/retry"): STUDENT,
     ("POST", "/api/student/flashcards/decks/{deck_id}/cards"): STUDENT,
     ("GET", "/api/student/flashcards/due"): STUDENT,
+    ("GET", "/api/student/flashcards/weak-topics"): STUDENT,
     ("GET", "/api/student/friends"): STUDENT,
     ("POST", "/api/student/friends/requests"): STUDENT,
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
@@ -744,8 +750,9 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # password-reset/confirm) + /api/health + invite preview + PR 1 chunk C's
     # client-error sink + the three public tutoring routes (P1 directory, P2
     # card, P3 areas) + the landing page contact form + the five waitlist routes
-    # (config, step 1, step 2, email confirmation, secret-guarded digest trigger).
-    assert len(_NON_PUBLIC) == len(ROUTES) - 22
+    # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
+    # + the secret-guarded flashcard generation worker trigger.
+    assert len(_NON_PUBLIC) == len(ROUTES) - 23
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9
     assert len(_REAL_TOKEN_CASES) >= 20
