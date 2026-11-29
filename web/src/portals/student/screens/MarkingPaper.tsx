@@ -7,9 +7,10 @@ import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
 import { runCorrection } from "@/lib/hooks/useStudentApi"
+import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { useHandedThumbs } from "@/lib/scan/useHandedThumbs"
 import { driveRun } from "@/lib/marking/runDriver"
-import { useMarkingProgress } from "@/lib/hooks/useMarkingApi"
+import { useAttachMarkScheme, useMarkingProgress } from "@/lib/hooks/useMarkingApi"
 import { fetchMarkingPdf } from "@/lib/markingApi"
 import { pagesLabel, selectMarkingView, subtitleFor } from "@/lib/marking/viewModel"
 import { advanceStage, annotateActiveStage, failActiveStage, frameProgress } from "@/lib/pipelineStages"
@@ -51,6 +52,8 @@ export function MarkingPaper() {
   const [runError, setRunError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const started = useRef(false)
+  const schemeInput = useRef<HTMLInputElement>(null)
+  const attachScheme = useAttachMarkScheme()
 
   /*
    * The POST /student/correct stream drives the run (it keeps CPU on the Cloud Run
@@ -109,6 +112,7 @@ export function MarkingPaper() {
     : view
 
   return (
+    <>
     <MarkingStates
       view={shownView}
       role="student"
@@ -126,10 +130,28 @@ export function MarkingPaper() {
       onRetry={() => void startRun()}
       retryPending={running}
       onAddPage={() => navigate("/student/correct", { state: { fresh: true } })}
-      onUploadScheme={() => navigate("/student/correct", { state: { fresh: true } })}
+      onUploadScheme={() => schemeInput.current?.click()}
+      schemePending={attachScheme.isPending}
       onChangePaper={() => navigate("/student/correct", { state: { fresh: true } })}
       onRetryStatus={live.retry}
       onScanNew={() => navigate("/student/correct", { state: { fresh: true } })}
     />
+    <input
+      ref={schemeInput}
+      type="file"
+      accept={SCHEME_ACCEPT}
+      hidden
+      onChange={(e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ""
+        if (!f) return
+        // The scheme goes to the paper already sent, then marking restarts on it: no rescan.
+        attachScheme.mutate({ paperId, file: f }, {
+          onSuccess: () => void startRun(),
+          onError: () => toast({ title: "Couldn’t add the mark scheme", description: "Check your connection and try again.", variant: "error" }),
+        })
+      }}
+    />
+    </>
   )
 }

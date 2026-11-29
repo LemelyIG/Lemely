@@ -28,6 +28,8 @@ export interface MarkingStatesProps {
   onAddPage?: () => void
   onTryNow?: () => void
   onUploadScheme?: () => void
+  /** A mark scheme is uploading; marking restarts when it lands. */
+  schemePending?: boolean
   onChangePaper?: () => void
   onRetryStatus?: () => void
   /** Leave a stopped or lost run for a fresh scan. */
@@ -167,7 +169,7 @@ export function MarkingStates(props: MarkingStatesProps) {
         <>
           <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
           <div className="mt-auto grid gap-2">
-            {props.onUploadScheme ? <button type="button" className={btnPrimary} onClick={props.onUploadScheme}>Upload mark scheme</button> : null}
+            {props.onUploadScheme ? <button type="button" className={btnPrimary} onClick={props.onUploadScheme} disabled={props.schemePending} aria-busy={props.schemePending || undefined}>{props.schemePending ? "Adding your mark scheme…" : "Upload mark scheme"}</button> : null}
             {props.onChangePaper ? <button type="button" className={btnTonal} onClick={props.onChangePaper}>No, change paper</button> : null}
           </div>
         </>

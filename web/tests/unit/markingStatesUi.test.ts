@@ -123,6 +123,10 @@ describe("MarkingStates", () => {
     expect(html).toContain("Upload mark scheme")
     expect(html).toContain("No, change paper")
   })
+  it("a mark scheme being added disables its button and says so", () => {
+    const html = screen({ kind: "no_scheme" }, { onUploadScheme: noop, schemePending: true })
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Adding your mark scheme…/)
+  })
   it("status error offers Try again", () => {
     const html = screen({ kind: "status_error" }, { onRetryStatus: noop })
     expect(html).toContain("Couldn’t check on this paper.")

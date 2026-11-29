@@ -50,3 +50,13 @@ describe("teacher Open", () => {
     expect(src).toMatch(/case "open": return navigate\(row\.openTo \?\? "\/teacher\/review"\)/)
   })
 })
+
+describe("board Upload mark scheme", () => {
+  it("attaches the scheme to the paper already sent and restarts marking, not a fresh scan", () => {
+    expect(board).toContain("useAttachMarkScheme")
+    expect(board).toMatch(/onUploadScheme=\{\(\) => schemeInput\.current\?\.click\(\)\}/)
+    expect(board).toMatch(/attachScheme\.mutate\(\{ paperId, file: f \}/)
+    expect(board).toMatch(/onSuccess: \(\) => void startRun\(\)/)
+    expect(board).not.toMatch(/onUploadScheme=\{\(\) => navigate/)
+  })
+})
