@@ -451,8 +451,11 @@ def test_a_student_cannot_queue_more_than_the_open_deck_cap(
     body = {"subjectCode": "0625", "origin": "topic", "topic": "4.3 Circuits", "count": 5}
 
     _auth_as(client, student)
+    queued = []
     for _ in range(MAX_OPEN_GENERATIONS):
-        assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
+        response = client.post("/api/student/flashcards/decks/generate", json=body)
+        assert response.status_code == 201
+        queued.append(response.json()["deck"]["id"])
     refused = client.post("/api/student/flashcards/decks/generate", json=body)
     assert refused.status_code == 429
     assert refused.json()["detail"] == {"reason": "too_many_open_decks"}
@@ -461,8 +464,9 @@ def test_a_student_cannot_queue_more_than_the_open_deck_cap(
     _auth_as(client, other)
     assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
 
-    # A finished deck frees a slot.
-    assert service.run_generation() is True
+    # A finished deck frees a slot. Claim this student's own deck by id: the fixed clock gives
+    # every queued deck the same start time, so an unqualified claim may take the other student's.
+    assert service.run_generation(queued[0]) is True
     _auth_as(client, student)
     assert client.post("/api/student/flashcards/decks/generate", json=body).status_code == 201
 
