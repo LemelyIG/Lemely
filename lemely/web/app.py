@@ -34,6 +34,7 @@ from lemely.web.routers import (
     admin_waitlist,
     announcements,
     auth,
+    class_exams,
     classes,
     client_errors,
     contact,
@@ -50,6 +51,7 @@ from lemely.web.routers import (
     parent_tutor_access,
     placement,
     practice,
+    practice_hub,
     quiz,
     reference,
     review,
@@ -206,11 +208,13 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)
+    app.include_router(class_exams.router)
     app.include_router(review.router)
     app.include_router(quiz.router)
     app.include_router(quiz.student_router)
     app.include_router(placement.router)
     app.include_router(practice.router)
+    app.include_router(practice_hub.router)
     app.include_router(flashcards.router)
     app.include_router(flashcards.worker_router)
     app.include_router(study_plan.router)

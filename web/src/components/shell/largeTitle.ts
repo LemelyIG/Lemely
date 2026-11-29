@@ -5,8 +5,9 @@ export function titleLevelFor(trail: readonly unknown[], tabRoot = false): "root
 }
 
 /** A bottom-tab destination is a root whatever its trail says: the teacher trail for
- * Grading, Review and Classes is [Overview, Section] (two crumbs, for the desktop breadcrumb),
- * and a tab you tapped into has nothing to go back to. */
+ * Papers, Review and Classes is [Overview, Section] (two crumbs, for the desktop breadcrumb),
+ * and a tab you tapped into has nothing to go back to. `isRoot` names further pages that stand in as a tab's
+ * first stop (the teacher's one-class Papers landing and the marking console). */
 export function isTabRoot(pathname: string, tabPaths: readonly string[], isRoot?: (pathname: string) => boolean): boolean {
   const path = pathname.replace(/\/+$/, "") || "/"
   return tabPaths.includes(path) || !!isRoot?.(path)

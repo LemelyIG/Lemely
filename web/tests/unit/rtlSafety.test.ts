@@ -88,7 +88,6 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/portals/teacher/screens/QuizResults.tsx",
   "src/components/ui/confirm-modal.tsx",
   "src/components/CameraCapture.tsx",
-  "src/portals/teacher/screens/Grading.tsx",
   "src/portals/teacher/screens/review/ReviewQueue.tsx",
   "src/portals/teacher/screens/review/AnswerPanel.tsx",
   "src/portals/teacher/screens/review/QueueColumn.tsx",
@@ -98,6 +97,13 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/portals/teacher/screens/ClassDetail.tsx",
   "src/portals/teacher/screens/ClassRoster.tsx",
   "src/portals/teacher/screens/StudentDetail.tsx",
+  "src/portals/teacher/screens/student/StudentDetailView.tsx",
+  "src/portals/teacher/screens/student/StudentHeader.tsx",
+  "src/portals/teacher/screens/student/RiskBanner.tsx",
+  "src/portals/teacher/screens/student/TrendCard.tsx",
+  "src/portals/teacher/screens/student/WeakTopics.tsx",
+  "src/portals/teacher/screens/student/PaperRows.tsx",
+  "src/portals/teacher/screens/student/StudentFirstRun.tsx",
   "src/portals/teacher/screens/Announcements.tsx",
   // Phase 4, surface 6 — the parent portal. `index.tsx` was already listed
   // from Phase 3 and stays listed once.
@@ -156,7 +162,22 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/components/ui/modal.tsx",
   "src/components/ui/progress-bar.tsx",
   "src/components/ui/slider.tsx",
-  "src/portals/student/screens/practice/PracticeGenerator.tsx",
+  "src/portals/student/screens/practice/builder/SetBuilderSheet.tsx",
+  "src/portals/student/screens/practice/PracticeHub.tsx",
+  "src/portals/student/screens/practice/builder/AvailabilityLine.tsx",
+  "src/portals/student/screens/practice/builder/CountStepper.tsx",
+  "src/portals/student/screens/practice/builder/MoreFilters.tsx",
+  "src/portals/student/screens/practice/builder/SubjectChoice.tsx",
+  "src/portals/student/screens/practice/builder/TopicChips.tsx",
+  "src/portals/student/screens/practice/hub/HubLayout.tsx",
+  "src/portals/student/screens/practice/hub/HubStates.tsx",
+  "src/portals/student/screens/practice/hub/HubTiles.tsx",
+  "src/portals/student/screens/practice/hub/MonoNumbers.tsx",
+  "src/portals/student/screens/practice/hub/RecentRuns.tsx",
+  "src/portals/student/screens/practice/hub/WinBackList.tsx",
+  "src/portals/student/screens/practice/papers/PastPaperSheet.tsx",
+  "src/portals/student/screens/practice/papers/PastPapers.tsx",
+  "src/portals/student/screens/practice/practiceIcons.tsx",
   "src/portals/student/screens/practice/PracticePrint.tsx",
   "src/portals/student/screens/practice/PracticeResult.tsx",
   "src/portals/student/screens/practice/PracticeSet.tsx",
@@ -225,10 +246,22 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
   relativeTo(process.cwd(), f),
 )
 
+/*
+ * L8 review finding I2: the teacher Papers screens (and the mark-papers console that lives beside them) are
+ * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
+ * let `sticky left-0` ship in the heatmap.
+ */
+const PAPERS_DIR = join(process.cwd(), "src/portals/teacher/papers")
+const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".ts")].map((f) =>
+  relativeTo(process.cwd(), f),
+)
+
 const FLASHCARD_DIR = "src/portals/student/screens/flashcards"
 const FLASHCARD_FILES = globSync(`${FLASHCARD_DIR}/**/*.{ts,tsx,css}`).sort()
 
-const RTL_CLEAN_FILES = [...new Set([...RTL_CLEAN_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES])]
+const RTL_CLEAN_FILES = [
+  ...new Set([...RTL_CLEAN_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES]),
+]
 
 // ReviewDone's bleed follows the device's physical safe-area insets, not reading direction.
 const REVIEW_DONE_BLEED = new Set([

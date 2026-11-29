@@ -45,12 +45,13 @@ export interface NavShellItem {
   end?: boolean
   href?: string
   onClick?: () => void
-  /** Only consulted for an `href`/`onClick` item (a `to` item's active state
-   * comes from the router) — ORed with the router's own match so a caller
-   * can still force a `to` item active for a case the router's own
-   * prefix-match cannot express (e.g. the teacher sidebar's "Classes" row,
-   * active for an out-of-cap class page but not for one of its own visible
-   * rows — see `classesItemActive` in `portals/teacher/data.ts`). */
+  /** The active state of an `href`/`onClick` item. A `to` item takes its state
+   * from the router's own match, and `active` is ORed with it so a caller can
+   * still force a `to` item lit for a case the router's prefix-match cannot
+   * express (e.g. the teacher sidebar's "Classes" row, lit for an out-of-cap
+   * class page but not for one of its own visible rows — see
+   * `classesItemActive` in `portals/teacher/data.ts`). It can only light a
+   * `to` item, never switch off a match the router already made. */
   active?: boolean
   /** What a lit row announces (default "page"). A section row sets "true" so the exact sub-row stays the only "page" in its nav. */
   ariaCurrent?: "page" | "true"
