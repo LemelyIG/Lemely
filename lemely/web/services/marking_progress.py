@@ -26,6 +26,7 @@ from lemely.web.schemas_marking import (
     PageCropDTO,
     RecentUploadDTO,
     TileQuestionDTO,
+    UploadResultsDTO,
 )
 from lemely.web.sse import SSE_DONE_FRAME
 
@@ -345,8 +346,42 @@ def pdf_filename(metadata: ExamMetadata | None) -> str:
     return f"{metadata.subject_code}-{metadata.paper_number}{metadata.paper_variant}-scan.pdf"
 
 
+def upload_results_link(
+    row: TeacherPaperRow, taught_classes: set[uuid.UUID]
+) -> UploadResultsDTO | None:
+    """The results target of a marked upload, or ``None``.
+
+    The caller passes the classes the viewer runs and only for the viewer's own upload: a link
+    to a class they do not teach would 404 on the results page, so it is never offered.
+    """
+    if row.status is not UploadStatus.complete:
+        return None
+    if row.result_class_id is not None and row.result_exam_key is not None:
+        if row.result_class_id not in taught_classes:
+            return None
+        return UploadResultsDTO(
+            kind="class_exam",
+            classId=str(row.result_class_id),
+            examKey=row.result_exam_key,
+            studentId=None,
+            attemptId=None,
+        )
+    if row.student_id is not None and row.result_attempt_id is not None:
+        return UploadResultsDTO(
+            kind="student_paper",
+            classId=None,
+            examKey=None,
+            studentId=str(row.student_id),
+            attemptId=str(row.result_attempt_id),
+        )
+    return None
+
+
 def recent_upload_dto(
-    row: TeacherPaperRow, open_review_items: int, uploader_name: str | None = None
+    row: TeacherPaperRow,
+    open_review_items: int,
+    uploader_name: str | None = None,
+    results: UploadResultsDTO | None = None,
 ) -> RecentUploadDTO:
     """One teacher upload as a recent-uploads row. ``namesNeedYou`` is L12's to fill.
 
@@ -390,4 +425,5 @@ def recent_upload_dto(
         toReview=to_review,
         namesNeedYou=None,
         uploaderName=uploader_name,
+        results=results,
     )

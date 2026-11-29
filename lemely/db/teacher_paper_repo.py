@@ -61,6 +61,7 @@ from sqlalchemy import or_, select
 
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, ExamMetadata
+from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import (
     MembershipRole,
     ReviewStatus,
@@ -68,7 +69,7 @@ from lemely.db.models.enums import (
     UploadStatus,
 )
 from lemely.db.models.ops import ReviewQueueItem
-from lemely.db.models.orgs import SchoolMembership
+from lemely.db.models.orgs import SchoolClass, SchoolMembership
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.users import User
 from lemely.db.review_queue_rules import review_reasons_for
@@ -112,6 +113,10 @@ class TeacherPaperDeletedError(Exception):
     """
 
 
+class ResultsLinkError(Exception):
+    """A results link names a class or an attempt the paper's owner has no claim on."""
+
+
 @dataclass(frozen=True, slots=True)
 class TeacherPaperRow:
     """Detached snapshot of a paper. ``stale`` is computed against the repo's window."""
@@ -134,6 +139,9 @@ class TeacherPaperRow:
     created_at: datetime
     updated_at: datetime
     stale: bool
+    result_class_id: uuid.UUID | None = None
+    result_exam_key: str | None = None
+    result_attempt_id: uuid.UUID | None = None
 
 
 def _review_items_for(paper_id: uuid.UUID, report: AccuracyReport) -> Iterator[ReviewQueueItem]:
@@ -294,6 +302,18 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return {uid: name or email for uid, name, email in session.execute(stmt)}
 
+    def classes_taught_by(
+        self, teacher_id: uuid.UUID, class_ids: Collection[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """Which of ``class_ids`` this teacher runs (a results link is shown only for these)."""
+        if not class_ids:
+            return set()
+        stmt = select(SchoolClass.id).where(
+            SchoolClass.id.in_(class_ids), SchoolClass.teacher_id == teacher_id
+        )
+        with self._sm() as session:
+            return set(session.scalars(stmt))
+
     # -- lifecycle ------------------------------------------------------------
 
     def create(
@@ -444,6 +464,43 @@ class TeacherPaperRepository:
             for item in _review_items_for(paper_id, report):
                 session.add(item)
 
+    def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
+        """Point a class-set upload at its class-exam results. Only the owner's own class.
+
+        Clears a student-paper link: a paper has one results target.
+        """
+        with self._sm.begin() as session:
+            row = session.get(TeacherPaper, paper_id)
+            klass = session.get(SchoolClass, class_id)
+            if row is None or klass is None or klass.teacher_id != row.uploaded_by:
+                raise ResultsLinkError(f"paper {paper_id} cannot link to class {class_id}")
+        self._update(
+            paper_id,
+            result_class_id=class_id,
+            result_exam_key=exam_key,
+            student_id=None,
+            result_attempt_id=None,
+        )
+
+    def link_student_paper(
+        self, paper_id: uuid.UUID, *, student_id: uuid.UUID, attempt_id: uuid.UUID
+    ) -> None:
+        """Point a single-student upload at that student's marked attempt.
+
+        The attempt must be the student's. Clears a class-exam link.
+        """
+        with self._sm.begin() as session:
+            attempt = session.get(Attempt, attempt_id)
+            if attempt is None or attempt.user_id != student_id:
+                raise ResultsLinkError(f"attempt {attempt_id} is not student {student_id}'s")
+        self._update(
+            paper_id,
+            student_id=student_id,
+            result_attempt_id=attempt_id,
+            result_class_id=None,
+            result_exam_key=None,
+        )
+
     def fail(self, paper_id: uuid.UUID, error: str) -> None:
         """Terminal failure, with the reason the console shows."""
         self._update(paper_id, status=UploadStatus.failed, error=error)
@@ -495,6 +552,9 @@ class TeacherPaperRepository:
             created_at=row.created_at,
             updated_at=row.updated_at,
             stale=stale,
+            result_class_id=row.result_class_id,
+            result_exam_key=row.result_exam_key,
+            result_attempt_id=row.result_attempt_id,
         )
 
 

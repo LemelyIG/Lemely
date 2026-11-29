@@ -75,6 +75,7 @@ from lemely.web.services.marking_progress import (
     progress_event_stream,
     recent_upload_dto,
     scan_bytes_as_pdf,
+    upload_results_link,
 )
 from lemely.web.sse import SSE_HEADERS
 from lemely.web.upload_utils import (
@@ -563,8 +564,17 @@ def recent_uploads(
     )
     viewer = parse_user_id(auth.user_id)
     names = repo.uploader_names({r.uploaded_by for r in rows if r.uploaded_by != viewer})
+    taught = repo.classes_taught_by(
+        viewer, {r.result_class_id for r in rows if r.result_class_id and r.uploaded_by == viewer}
+    )
     return RecentUploadsDTO(
         uploads=[
-            recent_upload_dto(r, open_items.get(r.id, 0), names.get(r.uploaded_by)) for r in rows
+            recent_upload_dto(
+                r,
+                open_items.get(r.id, 0),
+                names.get(r.uploaded_by),
+                upload_results_link(r, taught) if r.uploaded_by == viewer else None,
+            )
+            for r in rows
         ]
     )

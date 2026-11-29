@@ -76,6 +76,16 @@ class PageCropDTO(BaseModel):
         return value
 
 
+class UploadResultsDTO(BaseModel):
+    """Where a marked upload's results live: a class exam, or one student's paper."""
+
+    kind: Literal["class_exam", "student_paper"]
+    classId: str | None
+    examKey: str | None
+    studentId: str | None
+    attemptId: str | None
+
+
 class RecentUploadDTO(BaseModel):
     paperId: str
     title: str
@@ -88,6 +98,7 @@ class RecentUploadDTO(BaseModel):
     toReview: int | None
     namesNeedYou: int | None  # L12 fills this for class sets
     uploaderName: str | None = None  # set only on a colleague's paper, for a school admin
+    results: UploadResultsDTO | None = None  # the uploader's own marked paper only
 
 
 class RecentUploadsDTO(BaseModel):

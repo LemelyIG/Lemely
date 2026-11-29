@@ -340,3 +340,97 @@ def test_start_again_is_allowed_for_the_same_school_admin_only(
         peer = _restart_client(sm, t2, Role.teacher)
         assert peer.post(f"/api/papers/{paper}/regrade").status_code == 404
         start.assert_not_called()
+
+
+def _seed_class(sm: sessionmaker[Session], teacher: uuid.UUID) -> uuid.UUID:
+    from lemely.db.models.orgs import SchoolClass
+
+    class_id = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(SchoolClass(id=class_id, teacher_id=teacher, name="4A"))
+    return class_id
+
+
+def _marked(sm: sessionmaker[Session], owner: uuid.UUID, **fields: object) -> uuid.UUID:
+    return seed_teacher_paper(sm, owner, status=UploadStatus.complete, **fields)
+
+
+def test_no_link_until_results_exist(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    _marked(sm, t)
+    (row,) = _uploads(sm, t, Role.teacher)
+    assert row["results"] is None
+
+
+def test_class_set_links_to_its_class_exam(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    t = seed_user(sm, Role.teacher)
+    class_id = _seed_class(sm, t)
+    _marked(sm, t, result_class_id=class_id, result_exam_key="0580:2024:m")
+    (row,) = _uploads(sm, t, Role.teacher)
+    assert row["results"] == {
+        "kind": "class_exam",
+        "classId": str(class_id),
+        "examKey": "0580:2024:m",
+        "studentId": None,
+        "attemptId": None,
+    }
+
+
+def test_single_student_links_to_their_paper(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    from lemely.db.models.attempts import Attempt
+    from lemely.db.models.enums import AttemptOrigin
+
+    sm = pg_sessionmaker
+    t, student = seed_user(sm, Role.teacher), seed_user(sm, Role.student)
+    attempt_id = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(
+            Attempt(
+                id=attempt_id,
+                user_id=student,
+                subject_code="0625",
+                paper_number=4,
+                paper_variant=2,
+                awarded_marks=30,
+                maximum_marks=40,
+                percentage=75.0,
+                grade="B",
+                recorded_at=datetime.now(UTC),
+                origin=AttemptOrigin.past_paper,
+            )
+        )
+    _marked(sm, t, student_id=student, result_attempt_id=attempt_id)
+    (row,) = _uploads(sm, t, Role.teacher)
+    assert row["results"] == {
+        "kind": "student_paper",
+        "classId": None,
+        "examKey": None,
+        "studentId": str(student),
+        "attemptId": str(attempt_id),
+    }
+
+
+def test_a_class_the_teacher_does_not_teach_gives_no_link(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    t, other = seed_user(sm, Role.teacher), seed_user(sm, Role.teacher)
+    foreign_class = _seed_class(sm, other)
+    _marked(sm, t, result_class_id=foreign_class, result_exam_key="0580:2024:m")
+    (row,) = _uploads(sm, t, Role.teacher)
+    assert row["results"] is None
+
+
+def test_a_colleagues_upload_gives_an_admin_no_link(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    teacher, admin = seed_user(sm, Role.teacher), seed_user(sm, Role.school_admin)
+    _school_with(sm, admin=admin, teachers=[teacher])
+    class_id = _seed_class(sm, teacher)
+    _marked(sm, teacher, result_class_id=class_id, result_exam_key="0580:2024:m")
+    rows = _uploads(sm, admin, Role.school_admin)
+    assert len(rows) == 1
+    assert rows[0]["results"] is None
