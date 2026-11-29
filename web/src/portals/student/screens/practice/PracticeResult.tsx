@@ -85,7 +85,8 @@ export function PracticeResult() {
         {view.gains ? <ResultGains gains={view.gains} justSubmitted={justSubmitted} /> : null}
         {view.mastery ? <MasteryBar view={view.mastery} /> : null}
         <AnswerRows rows={view.answers} onOpen={setOpenRef} />
-        <div className="mt-auto grid gap-1">
+        {/* Leave room to scroll past the raised Scan tab, including when Tab scrolls a button into view. */}
+        <div className="mt-auto grid gap-1 max-sidebar:mb-5 max-sidebar:[&>button]:scroll-mb-[calc(var(--native-tabbar-h,var(--bottom-nav-height))+env(safe-area-inset-bottom)+var(--space-5))]">
           <button
             type="button"
             disabled={create.isPending}
