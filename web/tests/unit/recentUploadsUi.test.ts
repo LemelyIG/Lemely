@@ -32,6 +32,12 @@ describe("ReceivedFiles", () => {
     expect(html).toContain("sending ·")
     expect(html).toContain("1 paper ·")
   })
+  it("shows each file's first page as soon as it is drawn, and keeps the row steady until then", () => {
+    const withThumb = renderToStaticMarkup(createElement(ReceivedFiles, { files: [{ ...files[0], thumb: "blob:first" }, files[3]], note: "" }))
+    expect(withThumb).toContain('src="blob:first"')
+    expect(withThumb.match(/<img/g)).toHaveLength(1)
+    expect(withThumb.match(/h-10 w-8/g)).toHaveLength(2)
+  })
   it("never celebrates when nothing went through", () => {
     const bad = renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[1], files[2]], note: "" }))
     expect(bad).not.toContain("received")

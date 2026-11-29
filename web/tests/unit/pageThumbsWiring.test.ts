@@ -32,3 +32,14 @@ describe("instant page thumbnails (student)", () => {
     expect(board).toContain("pages={handed}")
   })
 })
+
+describe("instant first-page previews (teacher)", () => {
+  const upload = read("portals/teacher/screens/upload/MarkPapers.tsx")
+  it("draws each picked file's first page before and while it uploads, and frees the urls on leave", () => {
+    const onFiles = upload.slice(upload.indexOf("async function onFiles"), upload.indexOf("// K40"))
+    expect(onFiles.indexOf("attachThumb(")).toBeGreaterThan(-1)
+    expect(onFiles.indexOf("attachThumb(")).toBeLessThan(onFiles.indexOf("await sendOne("))
+    expect(upload).toContain("firstPageThumb(file)")
+    expect(upload).toContain("thumbUrls.current.forEach")
+  })
+})

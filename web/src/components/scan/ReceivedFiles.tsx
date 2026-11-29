@@ -2,7 +2,9 @@
 import { formatFileSize } from "@/components/ui/file-drop"
 import { Icon } from "./scanIcons"
 
-export interface ReceivedFile { key: string; name: string; size: number; skipped: string | null; state: "sending" | "sent" | "failed" }
+export interface ReceivedFile { key: string; name: string; size: number; skipped: string | null; state: "sending" | "sent" | "failed"
+  /** An object url of the first page, drawn in the browser; absent until ready. */
+  thumb?: string }
 
 function detail(f: ReceivedFile): string {
   if (f.skipped) return `skipped · ${f.skipped}`
@@ -22,8 +24,13 @@ export function ReceivedFiles({ files, note }: { files: ReceivedFile[]; note: st
       </div>
       <ul className="rounded-button bg-surface-container-low">
         {files.map((f) => (
-          <li key={f.key} className={`flex flex-col gap-0.5 border-t border-outline-variant px-3.5 py-2 text-sm first:border-t-0 tablet:flex-row tablet:justify-between tablet:gap-3 ${f.skipped ? "text-on-surface-variant" : ""}`}>
-            <span className="min-w-0 truncate">{f.name}</span>
+          <li key={f.key} className={`flex flex-col gap-0.5 border-t border-outline-variant px-3.5 py-2 text-sm first:border-t-0 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-3 ${f.skipped ? "text-on-surface-variant" : ""}`}>
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-10 w-8 flex-none place-items-center overflow-hidden rounded bg-surface-container ring-1 ring-inset ring-outline-variant/60" aria-hidden>
+                {f.thumb ? <img src={f.thumb} alt="" className="size-full object-cover object-top" /> : null}
+              </span>
+              <span className="min-w-0 truncate">{f.name}</span>
+            </span>
             <small className="flex-none font-mono text-xs font-semibold text-on-surface-variant">{detail(f)}</small>
           </li>
         ))}

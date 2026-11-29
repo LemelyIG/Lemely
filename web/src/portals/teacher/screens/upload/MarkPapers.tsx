@@ -17,6 +17,7 @@ import { uploadTeacherScan } from "@/lib/markingApi"
 import { recentRowFromUpload } from "@/lib/marking/viewModel"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { skipReason } from "@/lib/scan/acceptFiles"
+import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { entryMode } from "@/lib/scan/entryMode"
 import { readSharedScan } from "@/lib/sharedScan"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
@@ -63,9 +64,26 @@ export function MarkPapers() {
     }
   }
 
+  // The first page of each picked file, drawn in the browser so the row is never blank while it uploads.
+  const thumbUrls = useRef<string[]>([])
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false; thumbUrls.current.forEach((u) => URL.revokeObjectURL(u)) }
+  }, [])
+  async function attachThumb(file: File, key: string) {
+    const blob = await firstPageThumb(file)
+    if (!blob || !alive.current) return
+    const url = URL.createObjectURL(blob)
+    thumbUrls.current.push(url)
+    setReceived((r) => r.map((f) => (f.key === key ? { ...f, thumb: url } : f)))
+  }
+
   async function onFiles(files: File[]) {
     const entries = files.map((file) => ({ file, key: randomUuid(), skipped: skipReason(file) }))
     setReceived((r) => [...r, ...entries.map(({ file, key, skipped }): ReceivedFile => ({ key, name: file.name, size: file.size, skipped, state: skipped ? "failed" : "sending" }))])
+    // Previews first: they draw while the files upload one after another.
+    for (const e of entries) if (!e.skipped) void attachThumb(e.file, e.key)
     for (const e of entries) if (!e.skipped) await sendOne(e.file, e.key)
   }
 
@@ -107,6 +125,7 @@ export function MarkPapers() {
         setFailedRows((rows) => rows.filter((f) => f.row.key !== row.key))
         const key = randomUuid()
         setReceived((r) => [...r, { key, name: failed.file.name, size: failed.file.size, skipped: null, state: "sending" }])
+        void attachThumb(failed.file, key)
         return void sendOne(failed.file, key)
       }
       case "names": return navigate("/teacher/upload")

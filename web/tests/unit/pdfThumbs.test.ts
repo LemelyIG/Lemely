@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { renderPdfThumbs, type PdfOpener } from "@/lib/scan/pdfThumbs"
+import { firstPageThumb, renderPdfThumbs, type PdfOpener } from "@/lib/scan/pdfThumbs"
 
 const file = new File(["%PDF-1.4"], "paper.pdf", { type: "application/pdf" })
 
@@ -59,5 +59,23 @@ describe("renderPdfThumbs", () => {
     ctl.abort()
     await renderPdfThumbs(file, { onTotal: () => log.push("total"), onThumb: () => log.push("thumb") }, { signal: ctl.signal, open: opener(2, log) })
     expect(log).toEqual([])
+  })
+})
+
+describe("firstPageThumb", () => {
+  it("draws only the first page of a PDF", async () => {
+    const log: string[] = []
+    const blob = await firstPageThumb(file, { open: opener(5, log) })
+    expect(blob).toBeInstanceOf(Blob)
+    expect(log).toEqual(["render 1", "destroy"])
+  })
+  it("gives an image back as itself, and nothing for other files", async () => {
+    const img = new File(["x"], "p.jpg", { type: "image/jpeg" })
+    expect(await firstPageThumb(img)).toBe(img)
+    expect(await firstPageThumb(new File(["x"], "n.txt", { type: "text/plain" }))).toBeNull()
+  })
+  it("gives nothing when the PDF cannot be opened", async () => {
+    const open: PdfOpener = async () => { throw new Error("not a pdf") }
+    expect(await firstPageThumb(file, { open })).toBeNull()
   })
 })

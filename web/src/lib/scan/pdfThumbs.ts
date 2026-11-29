@@ -63,3 +63,19 @@ export async function renderPdfThumbs(
     destroy()
   }
 }
+
+/**
+ * A picture of a file's first page, at once: an image is its own preview, a PDF draws page one.
+ * Null when the file has no previewable page or cannot be opened.
+ */
+export async function firstPageThumb(file: File, opts: { open?: PdfOpener } = {}): Promise<Blob | null> {
+  if (file.type.startsWith("image/")) return file
+  if (file.type !== "application/pdf") return null
+  let thumb: Blob | null = null
+  try {
+    await renderPdfThumbs(file, { onTotal: () => undefined, onThumb: (_, blob) => { thumb = blob } }, { signal: new AbortController().signal, open: opts.open, maxPages: 1 })
+  } catch {
+    return null
+  }
+  return thumb
+}
