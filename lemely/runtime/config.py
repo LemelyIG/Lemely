@@ -1462,6 +1462,7 @@ class Settings(BaseSettings):
     email: EmailSettings = EmailSettings()
     tutoring: TutoringSettings = TutoringSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
+    flashcard_worker_secret: OptionalSecret = None
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
     database: DatabaseSettings = DatabaseSettings()

@@ -604,6 +604,7 @@ these directly in GitHub — nothing here needs to be typed anywhere else.
 | `EDGE_ORIGIN_SECRET_PREVIOUS` | Env secret (staging + production) — optional, only while rotating | The value being rotated out: the backend still accepts it, the Worker never sends it. Leave unset otherwise. |
 | `TURNSTILE_SECRET_KEY` / `TURNSTILE_SITE_KEY` | Env secret (staging + production) — optional | Cloudflare dashboard → Turnstile → add a widget for `lemelyig.com` / `staging.lemelyig.com`. The site key is public, the secret key is not. Unset, the waitlist skips the bot check. |
 | `WAITLIST_DIGEST_SECRET` | Env secret (staging + production) — optional | A random string. The backend's digest endpoint and the Cloud Scheduler job's `X-Cron-Secret` header both use it. Unset, the endpoint answers 404 and the scheduler job is skipped with a warning. |
+| `FLASHCARD_WORKER_SECRET` | Env secret (staging + production) — **required before merge** | A random string. The flashcard writer endpoint (`POST /api/internal/flashcards/generate`) and its every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_FLASHCARD_WORKER_SECRET`. Deploy prerequisite: create it in GitHub for both environments first. Without it the endpoint answers 404, the scheduler job is skipped with a warning, and AI decks are never written and time out. |
 
 **No new secret or variable for GCS.** The upload bucket and the runtime service
 account `deploy.yml` deploys as are both just names `deploy.yml` derives itself from

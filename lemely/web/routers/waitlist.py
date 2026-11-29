@@ -36,7 +36,6 @@ With no secret configured it answers 404; a wrong or missing header is 403.
 
 from __future__ import annotations
 
-import hmac
 import secrets
 from typing import TYPE_CHECKING, Annotated
 
@@ -48,6 +47,7 @@ from lemely.core.waitlist import CONSENT_VERSIONS, CURRENT_CONSENT_VERSION, conf
 from lemely.db.session import get_sessionmaker
 from lemely.db.waitlist_repo import CompletionDetails, WaitlistRepository
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
+from lemely.web.cron_auth import require_cron_secret
 from lemely.web.deps import (
     WaitlistLimiters,
     get_email_provider,
@@ -282,12 +282,7 @@ def send_digest(
     x_cron_secret: Annotated[str | None, Header()] = None,
 ) -> WaitlistDigestResultDTO:
     """Email the team the applicants since the last digest (nothing is sent when there are none)."""
-    digest_secret = settings.waitlist.digest_secret
-    if digest_secret is None:
-        raise HTTPException(status_code=404, detail="Not found")
-    expected = digest_secret.get_secret_value()
-    if x_cron_secret is None or not hmac.compare_digest(x_cron_secret.encode(), expected.encode()):
-        raise HTTPException(status_code=403, detail="Forbidden")
+    require_cron_secret(settings.waitlist.digest_secret, x_cron_secret)
     try:
         outcome = send_waitlist_digest(repo, provider)
     except Exception as exc:
