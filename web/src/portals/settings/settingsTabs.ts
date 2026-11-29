@@ -11,6 +11,7 @@
 
 export type SettingsTabId =
   | "profile"
+  | "exam-location"
   | "account"
   | "notifications"
   | "appearance"
@@ -85,12 +86,22 @@ export function activeSettingsTab(
   return tabs.find((tab) => settingsTabPath(basePath, tab) === trimmed) ?? null
 }
 
+/** Students only: where they sit exams, which decides their exam dates. */
+const EXAM_LOCATION_TAB: SettingsTab = {
+  id: "exam-location",
+  label: "Exam location",
+  segment: "exam-location",
+  description: "The country you sit Cambridge exams in, which decides the exam dates you see.",
+}
+
 /** The student portal's tabs (design A's settings dialog), in rail order.
  * Segments keep the paths the page-based student settings used. */
 export const STUDENT_SETTINGS_TABS: readonly SettingsTab[] = TEACHER_SETTINGS_TABS.filter(
   (tab) => tab.id !== "classes",
-).map((tab) =>
+).flatMap((tab) =>
   tab.id === "install"
-    ? { ...tab, description: "Add Lemely to your home screen for faster access and offline practice." }
-    : tab,
+    ? [{ ...tab, description: "Add Lemely to your home screen for faster access and offline practice." }]
+    : tab.id === "profile"
+      ? [tab, EXAM_LOCATION_TAB]
+      : [tab],
 )

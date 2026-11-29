@@ -336,6 +336,7 @@ def test_next_exam_is_the_earliest_future_date() -> None:
             source="t",
         )
 
+    egypt = {"location": "EG", "location_name": "Egypt", "zone": "3"}
     calendar = StudentExamCalendar(
         availability="ok",  # type: ignore[arg-type]
         entries=[
@@ -348,9 +349,11 @@ def test_next_exam_is_the_earliest_future_date() -> None:
                 dates=[row(date(2026, 11, 1)), row(date(2027, 5, 10)), row(date(2027, 5, 3))],
             )
         ],
+        **egypt,
     )
     assert next_exam_on(calendar, TODAY) == date(2027, 5, 3)
-    assert next_exam_on(StudentExamCalendar(availability="ok", entries=[]), TODAY) is None  # type: ignore[arg-type]
+    empty = StudentExamCalendar(availability="ok", entries=[], **egypt)  # type: ignore[arg-type]
+    assert next_exam_on(empty, TODAY) is None
 
 
 def _assigned(**overrides: object) -> AssignedQuizRow:

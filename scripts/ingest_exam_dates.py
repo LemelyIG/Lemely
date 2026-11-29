@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from lemely.db.exam_calendar_repo import (
-    EXAM_ZONES,
     ExamCalendarError,
     ExamCalendarService,
     ExamCalendarValidationError,
     parse_timetable_payload,
     validate_zone,
 )
+from lemely.db.exam_zones import EXAM_ZONES
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

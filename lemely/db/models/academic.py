@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from lemely.db.base import Base
+from lemely.db.exam_zones import EXAM_ZONES_SQL
 from lemely.db.models.enums import ExamBoard, QualificationLevel, SessionMonth, TimestampMixin
 
 
@@ -161,7 +162,7 @@ class ExamDate(TimestampMixin, Base):
             name="uq_exam_dates_variant",
         ),
         sa.CheckConstraint(
-            "zone IS NULL OR zone IN ('1', '2', '3', '4', '5', '6', 'uk')",
+            f"zone IS NULL OR zone IN ({EXAM_ZONES_SQL})",
             name="ck_exam_dates_zone",
         ),
         sa.CheckConstraint("paper_number > 0", name="ck_exam_dates_paper_number_positive"),

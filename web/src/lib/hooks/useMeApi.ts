@@ -140,7 +140,7 @@ export function usePatchStudentProfile(): UseMutationResult<
         old ? { ...old, profile } : old,
       )
       invalidateAfterStudentProfileChange(queryClient)
-      if ("examZone" in update) {
+      if ("examLocation" in update) {
         queryClient.invalidateQueries({ queryKey: ["student", "exam-calendar"] })
       }
     },

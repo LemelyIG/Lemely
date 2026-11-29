@@ -27,6 +27,7 @@ from lemely.db.exam_calendar_repo import (
     TimetableEntry,
     parse_timetable_payload,
 )
+from lemely.db.exam_zones import EXAM_LOCATIONS
 from lemely.db.models.academic import ExamDate, Subject
 from lemely.db.models.enums import Role, SessionMonth
 from lemely.db.models.profiles import (
@@ -114,13 +115,19 @@ def _declare(
     session_month: SessionMonth | None = SessionMonth.may_june,
     session_year: int | None = 2026,
     paper_numbers: tuple[int, ...] = (2,),
-    zone: str | None = "3",
+    location: str | None = "EG",
 ) -> None:
     """Give the student a subject enrolment and the papers they intend to sit."""
     _seed_subject(sm, subject_code)
     with sm.begin() as session:
-        if zone is not None:
-            session.merge(StudentProfile(user_id=student_id, exam_zone=zone))
+        if location is not None:
+            session.merge(
+                StudentProfile(
+                    user_id=student_id,
+                    exam_location=location,
+                    exam_zone=EXAM_LOCATIONS[location].zone,
+                )
+            )
         enrolment = StudentSubjectEnrolment(
             user_id=student_id,
             subject_code=subject_code,

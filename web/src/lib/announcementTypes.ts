@@ -1,3 +1,5 @@
+import type { ExamZone } from "./referenceTypes"
+
 /*
  * Wire types for S-28's two halves, mirroring
  * `lemely/web/schemas_announcements_student.py` and
@@ -90,9 +92,15 @@ export interface StudentExamEntry {
 }
 
 /** Top-level cause when the calendar as a whole has nothing to show. */
-export type ExamCalendarAvailability = "available" | "no_enrolment" | "no_timetable" | "no_zone"
+export type ExamCalendarAvailability = "available" | "no_enrolment" | "no_timetable"
 
 export interface StudentExamCalendar {
   availability: ExamCalendarAvailability
   entries: StudentExamEntry[]
+  /** The student's exam location key; Egypt (`"EG"`) unless they changed it. */
+  examLocation: string
+  /** That location as the student reads it, e.g. `"Egypt"`. */
+  examLocationName: string
+  /** The Cambridge zone whose timetable the dates come from. */
+  examZone: ExamZone
 }

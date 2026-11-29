@@ -171,7 +171,7 @@ class SchemeCorpusRepository:
                 parsed_payload=payload,
                 provenance=provenance,
             )
-            statement = statement.on_conflict_do_update(
+            upsert = statement.on_conflict_do_update(
                 index_elements=[MarkSchemeRecord.paper_id],
                 set_={
                     "maximum_mark": statement.excluded.maximum_mark,
@@ -179,7 +179,7 @@ class SchemeCorpusRepository:
                     "provenance": statement.excluded.provenance,
                 },
             ).returning(MarkSchemeRecord.id)
-            return session.execute(statement).scalar_one()
+            return session.execute(upsert).scalar_one()
 
     def store_corpus(self, scheme: MarkScheme, *, provenance: str) -> uuid.UUID | None:
         """Store corpus data only if no non-corpus scheme owns the paper.
@@ -202,7 +202,7 @@ class SchemeCorpusRepository:
                 parsed_payload=scheme.model_dump(mode="json"),
                 provenance=provenance,
             )
-            statement = statement.on_conflict_do_update(
+            upsert = statement.on_conflict_do_update(
                 index_elements=[MarkSchemeRecord.paper_id],
                 set_={
                     "maximum_mark": statement.excluded.maximum_mark,
@@ -211,7 +211,7 @@ class SchemeCorpusRepository:
                 },
                 where=MarkSchemeRecord.provenance.startswith("corpus:"),
             ).returning(MarkSchemeRecord.id)
-            return session.execute(statement).scalar_one_or_none()
+            return session.execute(upsert).scalar_one_or_none()
 
     def get_source_document(self, scheme_id: uuid.UUID) -> str | None:
         """Return the currently-stored object key for ``scheme_id``'s PDF, or ``None``.

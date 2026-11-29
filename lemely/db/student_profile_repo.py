@@ -26,12 +26,13 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.history import GRADE_ORDER
+from lemely.db.exam_zones import EXAM_LOCATIONS
 from lemely.db.models.academic import Subject
 from lemely.db.models.enums import QualificationLevel, SessionMonth
 from lemely.db.models.profiles import (
@@ -47,6 +48,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session, sessionmaker
 
+    from lemely.db.exam_zones import ExamZone
+
 
 class StudentProfileError(Exception):
     """Base class for student-profile-model failures."""
@@ -60,10 +63,6 @@ class StudentProfileValidationError(StudentProfileError):
     """Supplied data fails validation: unknown grade/subject, out-of-range value (→ 422)."""
 
 
-#: Cambridge administrative zones; UK is distinct from zones 1-6.
-EXAM_ZONES: Final = ("1", "2", "3", "4", "5", "6", "uk")
-
-
 @dataclass(frozen=True, slots=True)
 class StudentProfileRow:
     """One student's onboarding profile (S-02 whole-person facts)."""
@@ -74,7 +73,10 @@ class StudentProfileRow:
     school_name: str | None
     has_external_lessons: bool | None
     weekly_study_hours: int | None
-    exam_zone: str | None
+    exam_location: str
+    """Key of :data:`~lemely.db.exam_zones.EXAM_LOCATIONS`; Egypt until changed."""
+    exam_zone: ExamZone
+    """The zone ``exam_location`` maps to, as stored alongside it."""
     onboarding_completed_at: datetime | None
     leaderboard_opt_out: bool
     """D5.1 §9: mirrors :attr:`~lemely.db.models.profiles.StudentProfile.leaderboard_opt_out`
@@ -173,7 +175,7 @@ class StudentProfileService:
         has_external_lessons: bool | _UnsetType | None = UNSET,
         weekly_study_hours: int | _UnsetType | None = UNSET,
         leaderboard_opt_out: bool | _UnsetType = UNSET,
-        exam_zone: str | _UnsetType | None = UNSET,
+        exam_location: str | _UnsetType = UNSET,
     ) -> StudentProfileRow:
         """Partially update ``user_id``'s profile. Keywords left at :data:`UNSET` are untouched.
 
@@ -190,11 +192,15 @@ class StudentProfileService:
         position (``lemely.db.leaderboard_repo`` reads the flag live on
         every board, never a snapshot).
 
+        ``exam_location`` is likewise never ``None``. It must be a key of
+        :data:`~lemely.db.exam_zones.EXAM_LOCATIONS`; ``exam_zone`` is written
+        from that mapping in the same statement and is never set on its own.
+
         Raises:
             StudentProfileValidationError: ``weekly_study_hours`` is supplied
                 and outside 0..80, or ``qualification_level`` is supplied as
                 a string that is not a valid :class:`QualificationLevel`
-                member.
+                member, or ``exam_location`` is not a known location.
         """
         uid = _as_uuid(user_id)
         if (
@@ -205,12 +211,11 @@ class StudentProfileService:
             raise StudentProfileValidationError(
                 f"weekly_study_hours must be between 0 and 80, got {weekly_study_hours!r}"
             )
-        if (
-            not isinstance(exam_zone, _UnsetType)
-            and exam_zone is not None
-            and exam_zone not in EXAM_ZONES
-        ):
-            raise StudentProfileValidationError(f"Unknown exam zone: {exam_zone!r}")
+        location = None
+        if not isinstance(exam_location, _UnsetType):
+            location = EXAM_LOCATIONS.get(exam_location)
+            if location is None:
+                raise StudentProfileValidationError(f"Unknown exam location: {exam_location!r}")
         resolved_qualification: QualificationLevel | _UnsetType | None
         if isinstance(qualification_level, str):
             try:
@@ -238,8 +243,9 @@ class StudentProfileService:
                 row.weekly_study_hours = weekly_study_hours
             if not isinstance(leaderboard_opt_out, _UnsetType):
                 row.leaderboard_opt_out = leaderboard_opt_out
-            if not isinstance(exam_zone, _UnsetType):
-                row.exam_zone = exam_zone
+            if location is not None:
+                row.exam_location = location.key
+                row.exam_zone = location.zone
             session.flush()
             return _profile_row(row)
 
@@ -584,7 +590,8 @@ def _profile_row(model: StudentProfile) -> StudentProfileRow:
         school_name=model.school_name,
         has_external_lessons=model.has_external_lessons,
         weekly_study_hours=model.weekly_study_hours,
-        exam_zone=model.exam_zone,
+        exam_location=model.exam_location,
+        exam_zone=cast("ExamZone", model.exam_zone),
         onboarding_completed_at=model.onboarding_completed_at,
         leaderboard_opt_out=model.leaderboard_opt_out,
     )

@@ -45,10 +45,17 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 from sqlalchemy import select
 
+from lemely.db.exam_zones import (
+    DEFAULT_EXAM_LOCATION,
+    DEFAULT_EXAM_ZONE,
+    EXAM_LOCATIONS,
+    EXAM_ZONES,
+    ExamZone,
+)
 from lemely.db.models.academic import ExamDate
 from lemely.db.models.enums import SessionMonth
 from lemely.db.models.profiles import (
@@ -63,14 +70,10 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
 #: Availability of a student's calendar as a whole.
-CalendarAvailability = Literal["available", "no_enrolment", "no_zone", "no_timetable"]
+CalendarAvailability = Literal["available", "no_enrolment", "no_timetable"]
 
 #: Availability of one declared paper within that calendar.
 PaperAvailability = Literal["dated", "no_timetable", "no_session"]
-
-
-#: Cambridge administrative zones. UK is a distinct timetable from zones 1-6.
-EXAM_ZONES: Final = ("1", "2", "3", "4", "5", "6", "uk")
 
 
 def validate_zone(zone: object) -> str:
@@ -153,7 +156,18 @@ class StudentExamCalendar:
 
     availability: CalendarAvailability
     entries: list[StudentExamEntry]
-    zone: str | None = None
+    location: str
+    """The student's exam location key (:data:`~lemely.db.exam_zones.EXAM_LOCATIONS`)."""
+    location_name: str
+    """That location as a student reads it: ``"Egypt"``."""
+    zone: ExamZone
+    """The zone whose timetable ``entries`` were dated from."""
+
+
+class _Where(NamedTuple):
+    location: str
+    location_name: str
+    zone: ExamZone
 
 
 class ExamCalendarService:
@@ -275,6 +289,16 @@ class ExamCalendarService:
         student_uuid = _as_uuid(student_id)
 
         with self._sessionmaker() as session:
+            stored = session.execute(
+                select(StudentProfile.exam_location, StudentProfile.exam_zone).where(
+                    StudentProfile.user_id == student_uuid
+                )
+            ).one_or_none()
+            # No profile row yet means nobody chose otherwise: the default applies.
+            location, zone = stored or (DEFAULT_EXAM_LOCATION, DEFAULT_EXAM_ZONE)
+            known = EXAM_LOCATIONS.get(location)
+            where = _Where(location, known.label if known else location, cast("ExamZone", zone))
+
             declared = session.execute(
                 select(
                     StudentSubjectEnrolment.subject_code,
@@ -294,13 +318,7 @@ class ExamCalendarService:
             ).all()
 
             if not declared:
-                return StudentExamCalendar(availability="no_enrolment", entries=[])
-
-            zone = session.scalar(
-                select(StudentProfile.exam_zone).where(StudentProfile.user_id == student_uuid)
-            )
-            if zone is None:
-                return StudentExamCalendar(availability="no_zone", entries=[])
+                return StudentExamCalendar("no_enrolment", [], *where)
 
             entries = [
                 self._entry_for(session, zone, subject_code, month, year, paper_number)
@@ -310,7 +328,7 @@ class ExamCalendarService:
         availability: CalendarAvailability = (
             "available" if any(entry.dates for entry in entries) else "no_timetable"
         )
-        return StudentExamCalendar(availability=availability, entries=entries, zone=zone)
+        return StudentExamCalendar(availability, entries, *where)
 
     def _entry_for(
         self,
@@ -530,7 +548,6 @@ def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
 
 
 __all__ = [
-    "EXAM_ZONES",
     "CalendarAvailability",
     "ExamCalendarError",
     "ExamCalendarService",

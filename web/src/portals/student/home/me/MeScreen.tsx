@@ -14,7 +14,6 @@ import { useOverlayState } from "@/lib/nav/useOverlayState"
 import { AccountRows } from "./AccountRows"
 import { BadgeRow } from "./BadgeRow"
 import { BadgesSheet } from "./BadgesSheet"
-import { ExamZoneCard } from "./ExamZoneCard"
 import { MeHero } from "./MeHero"
 import { accountRows, activityVm, deriveBadges, heroName, isBoardSettled, peopleVm, resolveRankingsOff, standingsRank, statsVm, subjectsVm } from "./meModel"
 import { MeSkeleton } from "./MeSkeleton"
@@ -99,9 +98,8 @@ export function MeScreen() {
                 })}
               />
               {homePart((h) => <RecentActivity rows={activityVm(h)} />, "order-7 md:order-none")}
-              <ExamZoneCard className="order-8 md:order-none" />
               <AccountRows
-                className="order-9 md:order-none"
+                className="order-8 md:order-none"
                 rows={accountRows({ deletedCount: deleted.data?.papers.length, placementCode: home.data?.floor[0]?.code ?? null })}
                 overlayState={overlayState}
               />

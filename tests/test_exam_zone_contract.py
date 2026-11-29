@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from typing import get_args
 
 import pytest
 import sqlalchemy as sa
@@ -24,26 +25,29 @@ from tests.test_exam_calendar_repo import (  # noqa: F401 - fixtures
 )
 
 
-def test_profile_zone_values_and_clear():
-    for zone in ("1", "2", "3", "4", "5", "6", "uk", None):
-        assert StudentProfileUpdateDTO(examZone=zone).examZone == zone
-    for zone in ("0", "7", "UK", 1):
-        with pytest.raises(ValidationError):
-            StudentProfileUpdateDTO(examZone=zone)
+def test_profile_update_takes_a_location_not_a_zone():
+    assert StudentProfileUpdateDTO(examLocation="EG").examLocation == "EG"
+    with pytest.raises(ValidationError):
+        StudentProfileUpdateDTO(examZone="3")  # type: ignore[call-arg]
 
 
-def test_no_zone_is_a_calendar_availability():
-    assert StudentExamCalendarDTO(availability="no_zone", entries=[]).availability == "no_zone"
+def test_calendar_has_no_unchosen_zone_state():
+    availability = StudentExamCalendarDTO.model_fields["availability"].annotation
+    assert set(get_args(availability)) == {"available", "no_enrolment", "no_timetable"}
 
 
-def test_profile_service_rejects_unknown_zone_and_clears(pg_sessionmaker):  # noqa: F811
+def test_profile_service_sets_location_and_its_zone_together(pg_sessionmaker):  # noqa: F811
     student = _seed_student(pg_sessionmaker)
     profiles = StudentProfileService(pg_sessionmaker)
-    assert profiles.update_profile(student, exam_zone="uk").exam_zone == "uk"
-    with pytest.raises(StudentProfileValidationError):
-        profiles.update_profile(student, exam_zone="7")
-    assert profiles.update_profile(student, school_name="x").exam_zone == "uk"  # untouched
-    assert profiles.update_profile(student, exam_zone=None).exam_zone is None
+    row = profiles.get_or_create_profile(student)
+    assert (row.exam_location, row.exam_zone) == ("EG", "3")
+    row = profiles.update_profile(student, exam_location="GB")
+    assert (row.exam_location, row.exam_zone) == ("GB", "uk")
+    for bad in ("XX", "US", "uk", ""):
+        with pytest.raises(StudentProfileValidationError):
+            profiles.update_profile(student, exam_location=bad)
+    row = profiles.update_profile(student, school_name="x")  # untouched
+    assert (row.exam_location, row.exam_zone) == ("GB", "uk")
 
 
 def test_ingest_requires_valid_zone(service, pg_sessionmaker):  # noqa: F811
@@ -55,7 +59,7 @@ def test_ingest_requires_valid_zone(service, pg_sessionmaker):  # noqa: F811
 
 def test_same_variant_in_two_zones_coexists_and_reads_are_scoped(service, pg_sessionmaker):  # noqa: F811
     student = _seed_student(pg_sessionmaker)
-    _declare(pg_sessionmaker, student, zone="3")
+    _declare(pg_sessionmaker, student)
     service.ingest([_entry(exam_date=date(2026, 5, 12))], source="z3", zone="3")
     service.ingest([_entry(exam_date=date(2026, 5, 14))], source="uk", zone="uk")
     # idempotent per zone
@@ -64,23 +68,28 @@ def test_same_variant_in_two_zones_coexists_and_reads_are_scoped(service, pg_ses
     )
 
     calendar = service.calendar_for_student(student)
-    assert calendar.zone == "3"
+    assert (calendar.location, calendar.location_name, calendar.zone) == ("EG", "Egypt", "3")
     (dated,) = calendar.entries[0].dates
     assert dated.exam_date == date(2026, 5, 12)
 
-    StudentProfileService(pg_sessionmaker).update_profile(student, exam_zone="uk")
+    StudentProfileService(pg_sessionmaker).update_profile(student, exam_location="GB")
     (dated,) = service.calendar_for_student(student).entries[0].dates
     assert dated.exam_date == date(2026, 5, 14)
 
-    StudentProfileService(pg_sessionmaker).update_profile(student, exam_zone="1")
+    StudentProfileService(pg_sessionmaker).update_profile(student, exam_location="US-chicago")
     calendar = service.calendar_for_student(student)
+    assert calendar.zone == "1"
+    assert calendar.location_name == "United States · Chicago (Central time)"
     assert calendar.availability == "no_timetable"
     assert calendar.entries[0].dates == []
 
 
-def test_no_zone_is_explicit_and_legacy_rows_are_not_served(service, pg_sessionmaker):  # noqa: F811
+def test_a_student_without_a_profile_row_gets_egypt_and_legacy_rows_are_not_served(
+    service,  # noqa: F811
+    pg_sessionmaker,  # noqa: F811
+):
     student = _seed_student(pg_sessionmaker)
-    _declare(pg_sessionmaker, student, zone=None)
+    _declare(pg_sessionmaker, student, location=None)
     with pg_sessionmaker.begin() as session:
         session.add(
             ExamDate(
@@ -95,10 +104,8 @@ def test_no_zone_is_explicit_and_legacy_rows_are_not_served(service, pg_sessionm
             )
         )
     calendar = service.calendar_for_student(student)
-    assert (calendar.availability, calendar.entries) == ("no_zone", [])
-
-    StudentProfileService(pg_sessionmaker).update_profile(student, exam_zone="3")
-    assert service.calendar_for_student(student).availability == "no_timetable"
+    assert (calendar.location, calendar.zone) == ("EG", "3")
+    assert calendar.availability == "no_timetable"  # the NULL-zone row is never served
 
 
 def test_conflicting_zone_in_payload_is_refused_atomically(service, pg_sessionmaker):  # noqa: F811
