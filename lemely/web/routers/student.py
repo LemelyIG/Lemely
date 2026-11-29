@@ -148,7 +148,6 @@ from lemely.web.services.grading import (
     extract_answers,
     grade_paper,
 )
-from lemely.web.team_http import team_error_to_http
 from lemely.web.subject_paths import (
     attempt_dto,
     goal_line,
@@ -156,6 +155,7 @@ from lemely.web.subject_paths import (
     paper_code_label,
     session_label,
 )
+from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
 from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, safe_upload_name
