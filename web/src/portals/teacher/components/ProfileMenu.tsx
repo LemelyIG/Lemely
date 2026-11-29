@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 */
+import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Gear, Lifebuoy, SignOut, UserCircle } from "@phosphor-icons/react"
 import { DropdownMenu } from "radix-ui"
@@ -9,7 +10,8 @@ import { useProfile } from "@/lib/hooks/useMeApi"
 import { useOverlayState } from "@/lib/nav/useOverlayState"
 import { cn } from "@/lib/utils"
 import { FOCUS_RING, IconTile } from "./TopBarSheets"
-import { HELP_HREF, PROFILE_EDIT_TO, SETTINGS_TO, roleLabel } from "./topBarActions"
+import { HelpFeedbackDialog } from "./HelpFeedbackDialog"
+import { PROFILE_EDIT_TO, SETTINGS_TO, roleLabel } from "./topBarActions"
 
 /** Panel surface: the prototype's `.pop-panel` (lowest container, 18px radius, panel shadow). */
 const MENU_SURFACE =
@@ -32,10 +34,12 @@ export function ProfileMenu({ triggerClassName }: { triggerClassName?: string })
   const { logout } = useAuth()
   const navigate = useNavigate()
   const overlayState = useOverlayState()
+  const [helpOpen, setHelpOpen] = useState(false)
   if (!data) return <ProfileAvatarPlaceholder />
   const name = profileName(data)
 
   return (
+    <>
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         aria-label={`Your profile and account, ${name}`}
@@ -65,14 +69,12 @@ export function ProfileMenu({ triggerClassName }: { triggerClassName?: string })
               <span className="text-label">Settings</span>
             </Link>
           </DropdownMenu.Item>
-          <DropdownMenu.Item asChild>
-            <a href={HELP_HREF} className={MENU_ITEM}>
-              <IconTile><Lifebuoy size={20} aria-hidden="true" /></IconTile>
-              <span className="min-w-0">
-                <span className="block text-label">Help and feedback</span>
-                <span className="block text-body-sm text-on-surface-variant">Email the Lemely team</span>
-              </span>
-            </a>
+          <DropdownMenu.Item className={cn(MENU_ITEM, "text-start")} onSelect={() => setHelpOpen(true)}>
+            <IconTile><Lifebuoy size={20} aria-hidden="true" /></IconTile>
+            <span className="min-w-0">
+              <span className="block text-label">Help and feedback</span>
+              <span className="block text-body-sm text-on-surface-variant">Message the Lemely team</span>
+            </span>
           </DropdownMenu.Item>
           <DropdownMenu.Item
             className={cn(MENU_ITEM, "text-start")}
@@ -88,5 +90,7 @@ export function ProfileMenu({ triggerClassName }: { triggerClassName?: string })
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    <HelpFeedbackDialog open={helpOpen} onClose={() => setHelpOpen(false)} defaultEmail={data.email} />
+    </>
   )
 }
