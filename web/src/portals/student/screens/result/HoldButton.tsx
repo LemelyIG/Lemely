@@ -21,13 +21,20 @@ export function HoldButton({
 
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
 
+  // Once the overlay has moved on (Escape revealed it, say) this button is finished: no late reveal, no running hold.
+  useEffect(() => {
+    if (active) return
+    done.current = true
+    cancelAnimationFrame(raf.current)
+  }, [active])
+
   function set(p: number) {
     ref.current?.style.setProperty("--hp", String(p))
     onProgress(p)
   }
 
   function start(e: React.PointerEvent) {
-    if (done.current || running.current) return
+    if (!active || done.current || running.current) return
     e.preventDefault()
     running.current = true
     ref.current?.setPointerCapture?.(e.pointerId)
@@ -74,13 +81,13 @@ export function HoldButton({
       onPointerLeave={stop}
       onPointerCancel={stop}
       onKeyDown={(e) => {
-        if ((e.key === "Enter" || e.key === " ") && !e.repeat && !done.current) {
+        if ((e.key === "Enter" || e.key === " ") && !e.repeat && active && !done.current) {
           e.preventDefault()
           revealNow()
         }
       }}
       onClick={(e) => {
-        if (e.detail === 0 && !done.current) revealNow()
+        if (e.detail === 0 && active && !done.current) revealNow()
       }}
     >
       <span>Hold</span>

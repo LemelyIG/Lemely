@@ -200,6 +200,20 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads no screen data: `useAnswerCrop` fetches one optional image for an open row, and its contract is that any failure resolves to no crop (absence, never a broken image), so there is no pending or error state to render. The result itself is loaded and gated by the page",
   },
   {
+    path: "src/portals/student/screens/PaperResult.tsx",
+    reason:
+      "loads data, but `<QueryState>` draws the kit skeleton and error panel; the S1 mock defines its own page-shaped skeleton and an error with Try again plus Back to overview (`ResultSkeleton`, `ResultError`), and a 404 is a distinct not-found state, so the screen branches itself",
+  },
+  {
+    path: "src/portals/parent/screens/ChildPaperResult.tsx",
+    reason:
+      "loads data, but it reuses the S1 result states (`ResultSkeleton`, `ResultError`) so the parent read-only view matches the student page, and a missing child is its own not-found copy",
+  },
+  {
+    path: "src/portals/student/screens/result/DeletePaperButton.tsx",
+    reason: "loads no data: `useDeletePaper` is a mutation behind a confirm modal",
+  },
+  {
     path: "src/portals/student/screens/result/WinRows.tsx",
     reason:
       "loads no data: `useSendChallenge` is a mutation, and the result and its rows arrive as props from the page, which owns the query state and keeps the cached result on screen if a refresh fails. A failed send is surfaced inside the challenge sheet, not as a page state",

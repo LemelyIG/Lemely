@@ -21,10 +21,10 @@ export function ChildPaperResult() {
         action={{ label: "Back to progress", onClick: back }}
       />
     ) : (
-      <ResultError error={query.error} onRetry={() => void query.refetch()} onBack={back} />
+      <ResultError parent error={query.error} onRetry={() => void query.refetch()} onBack={back} />
     )
   }
-  if (!query.data) return <ResultSkeleton />
+  if (!query.data) return <ResultSkeleton parent />
   return (
     <PaperResultBody
       result={query.data}

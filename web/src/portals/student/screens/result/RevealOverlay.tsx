@@ -24,6 +24,9 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
   const [score, setScore] = useState(0)
   const [flash, setFlash] = useState(false)
   const [stackBottom, setStackBottom] = useState(FALLBACK_STACK_BOTTOM)
+  const [skipFlight, setSkipFlight] = useState(false)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const revealed = useRef(false)
   const goRef = useRef<HTMLButtonElement>(null)
   const holdBtn = useRef<HTMLButtonElement>(null)
   const lastScramble = useRef(0)
@@ -43,9 +46,23 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
 
   useEffect(() => () => clearTimeout(dockTimer.current), [])
 
+  // The page behind is not reachable while the overlay is up (not by Tab, not by a screen reader); put back what we changed.
+  useEffect(() => {
+    const changed: HTMLElement[] = []
+    for (const node of Array.from(document.body.childNodes)) {
+      if (!(node instanceof HTMLElement) || node === overlayRef.current || node.getAttribute("inert") !== null) continue
+      node.setAttribute("inert", "")
+      changed.push(node)
+    }
+    return () => changed.forEach((node) => node.removeAttribute("inert"))
+  }, [])
+
+  // Hold, Enter, Space, Escape and a screen reader's activate all end here; only the first one counts.
   function reveal() {
+    if (revealed.current) return
+    revealed.current = true
     setFlash(!reduced)
-    setPhase("celebrate")
+    setPhase((cur) => (cur === "hold" ? "celebrate" : cur))
   }
 
   // Digit scramble follows tension.
@@ -95,6 +112,8 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
       data-shake={phase === "hold" && shouldShake(p, reduced)}
       data-flash={flash}
       style={{ ["--cb" as string]: `${stackBottom}px` }}
+      ref={overlayRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Your ${subjectTitle(result)} result`}
@@ -102,7 +121,10 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
         if (event.key === "Escape") {
           event.preventDefault()
           if (phase === "hold") reveal()
-          else if (phase === "ready") setPhase("out")
+          else if (phase === "celebrate") {
+            setSkipFlight(true)
+            setPhase("ready")
+          } else if (phase === "ready") setPhase("out")
           return
         }
         if (event.key !== "Tab") return
@@ -113,7 +135,7 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
     >
       <div className="s1-ovbg" />
       <div className="s1-stage">
-        <div className="s1-holdui">
+        <div className="s1-holdui" inert={phase !== "hold"}>
           <div className="s1-subj">
             <h2>Your {subjectTitle(result)} result is in</h2>
             <span className="s1-paper-meta" dir="ltr">{paperMeta(result)}</span>
@@ -171,7 +193,7 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
         stackRef={goRef}
         active={phase !== "hold"}
         leaving={phase === "out"}
-        reduced={reduced}
+        reduced={reduced || skipFlight}
         onSettled={() => {
           setPhase((cur) => (cur === "celebrate" ? "ready" : cur))
           requestAnimationFrame(() => goRef.current?.focus())

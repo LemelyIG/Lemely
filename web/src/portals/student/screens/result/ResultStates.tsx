@@ -5,11 +5,11 @@ import { studentLoadFailureMessage } from "@/lib/studentOutcome"
 
 /* Mock #skel: hero 250/32, card 210/24, heading 28 x 60%, two rows 76/20. Desktop adds the right
    column, where the rows will sit. Sizes and radii live in result.css. */
-export function ResultSkeleton() {
+export function ResultSkeleton({ parent = false }: { parent?: boolean } = {}) {
   return (
     <div
       role="status"
-      aria-label="Loading your result"
+      aria-label={parent ? "Loading the result" : "Loading your result"}
       aria-busy="true"
       className="grid gap-3.5 shell-lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] shell-lg:gap-8"
     >
@@ -27,10 +27,10 @@ export function ResultSkeleton() {
 }
 
 /* Names the problem (the shared student wording, never a raw error) and offers both the retry and the way out. */
-export function ResultError({ error, onRetry, onBack }: { error: unknown; onRetry: () => void; onBack: () => void }) {
+export function ResultError({ error, onRetry, onBack, parent = false }: { error: unknown; onRetry: () => void; onBack: () => void; parent?: boolean }) {
   return (
     <div role="alert" className="s1-err">
-      <h2 className="text-on-surface">Couldn’t load your result.</h2>
+      <h2 className="text-on-surface">{parent ? "Couldn’t load the result." : "Couldn’t load your result."}</h2>
       <p className="text-body-md text-on-surface-variant">{studentLoadFailureMessage(error)}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={onRetry}>

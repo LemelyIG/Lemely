@@ -263,4 +263,56 @@ describe("RevealOverlay", () => {
     expect(rest(640)).not.toBe(rest(440))
     expect(y).toBe(rest(640))
   })
+
+  it("reveals once: a late Enter or activate after Escape does not restart the celebration", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    const dialog = find(root, (n) => n.getAttribute("role") === "dialog")!
+    await act(async () => {
+      const ev = new FakeEvent("keydown")
+      Object.assign(ev, { key: "Escape" })
+      dialog.dispatchEvent(ev)
+    })
+    expect(find(root, (n) => n.getAttribute("data-phase") === "ready")).not.toBeNull()
+    await act(async () => {
+      const key = new FakeEvent("keydown")
+      Object.assign(key, { key: "Enter", repeat: false })
+      holdButton(root)!.dispatchEvent(key)
+      const click = new FakeEvent("click")
+      Object.assign(click, { detail: 0 })
+      holdButton(root)!.dispatchEvent(click)
+    })
+    expect(find(root, (n) => n.getAttribute("data-phase") === "ready")).not.toBeNull()
+    expect(find(root, (n) => n.getAttribute("data-phase") === "celebrate")).toBeNull()
+  })
+
+  it("takes the suspense layer out of the tab order and the accessibility tree once revealed", async () => {
+    setViewport(844)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    const root = dom.document.body
+    const holdui = () => find(root, (n) => n.getAttribute("class") === "s1-holdui")!
+    expect(holdui().getAttribute("inert")).toBeNull()
+    await act(async () => {
+      const ev = new FakeEvent("keydown")
+      Object.assign(ev, { key: "Escape" })
+      find(root, (n) => n.getAttribute("role") === "dialog")!.dispatchEvent(ev)
+    })
+    expect(holdui().getAttribute("inert")).not.toBeNull()
+  })
+
+  it("makes the page behind inert while it is up and restores it after", async () => {
+    setViewport(844)
+    const page = dom.document.createElement("div")
+    dom.document.body.appendChild(page)
+    view = await mount(dom, h(RevealOverlay, { result, onDocked: () => {} }))
+    expect(page.getAttribute("inert")).not.toBeNull()
+    const dialog = find(dom.document.body, (n) => n.getAttribute("role") === "dialog")!
+    expect(dialog.getAttribute("inert")).toBeNull()
+    expect(dialog.getAttribute("tabindex")).toBe("-1")
+    await view.unmount()
+    view = null
+    expect(page.getAttribute("inert")).toBeNull()
+    dom.document.body.removeChild(page)
+  })
 })

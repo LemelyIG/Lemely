@@ -19,6 +19,7 @@ const ACTION_CHIP: Partial<Record<Row["action"]["kind"], { label: string; tone: 
 export function WinRow({
   row,
   attemptId,
+  viewer,
   open,
   onToggle,
   onChallenge,
@@ -27,6 +28,7 @@ export function WinRow({
 }: {
   row: Row
   attemptId: string
+  viewer?: "student" | "parent"
   open: boolean
   onToggle: () => void
   onChallenge: (trigger: HTMLButtonElement) => void
@@ -57,7 +59,7 @@ export function WinRow({
       </button>
       {open ? (
         <div className="s1-row-body">
-          {row.hasCrop ? <AnswerCrop attemptId={attemptId} questionResultId={row.id} label={row.questionId} /> : null}
+          {row.hasCrop ? <AnswerCrop attemptId={attemptId} questionResultId={row.id} label={row.questionId} owner={viewer === "parent" ? "The" : "Your"} /> : null}
           {row.showScheme ? (
             <div>
               <span className="text-label-sm uppercase text-on-surface-variant">Mark scheme</span>

@@ -184,6 +184,7 @@ const REVEALED_CAP = 50
 export interface RevealStore {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
+  removeItem?(key: string): void
 }
 
 function defaultStore(): RevealStore | null {
@@ -205,11 +206,14 @@ function readIds(store: RevealStore): string[] {
   }
 }
 
-/** False when storage is blocked, so a "seen" answer cannot be trusted either way. */
+/** False when storage is blocked or refuses a write, so a "seen" answer cannot be trusted either way. */
 export function canRememberReveal(store: RevealStore | null = defaultStore()): boolean {
   if (!store) return false
   try {
-    store.getItem(REVEALED_KEY)
+    const probe = `${REVEALED_KEY}.probe`
+    store.setItem(probe, "1")
+    store.getItem(probe)
+    store.removeItem?.(probe)
     return true
   } catch {
     return false

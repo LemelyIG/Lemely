@@ -447,3 +447,13 @@ def test_scheme_text_is_populated_on_a_low_confidence_loss(
 ) -> None:
     text = _scheme_text_for(client, pg_sessionmaker, storage, world, 0.50)
     assert text == "Correct method; Answer to 3sf; Units stated"
+
+
+def test_percent_rounds_half_up_not_to_even() -> None:
+    """62.5 shows as 63 (as the JS ``Math.round`` screens do), not Python's banker's 62."""
+    from lemely.web.routers.paper_result import _percent
+
+    assert _percent(62.5) == 63
+    assert _percent(61.5) == 62
+    assert _percent(62.4) == 62
+    assert _percent(0.0) == 0

@@ -66,6 +66,7 @@ export function WinRowsView({
               key={row.id}
               row={row}
               attemptId={result.attemptId}
+              viewer={result.viewer}
               open={flow.openId === row.id}
               onToggle={() => onToggle(row.id)}
               onChallenge={(button) => onChallenge(row.id, button)}

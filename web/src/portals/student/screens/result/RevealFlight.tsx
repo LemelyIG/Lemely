@@ -99,7 +99,7 @@ export function RevealFlight({
       animations.forEach((a) => a.cancel())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per activation
-  }, [active])
+  }, [active, reduced])
 
   useEffect(() => {
     const el = ref.current

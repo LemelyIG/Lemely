@@ -56,7 +56,7 @@ export interface QuestionResult {
    * while deliberately setting `needsTeacherReview` false. `undefined`
    * (older payloads, or callers that never set it) preserves today's
    * behaviour everywhere else -- see `lib/markingConfidence.ts` and
-   * `lib/questionFilter.ts`, both of which gate on
+   * `lib/markingConfidence.ts`, which gates on
    * `!== false` rather than requiring this field to be present.
    */
   needsTeacherReview?: boolean
@@ -69,7 +69,7 @@ export interface QuestionResult {
    *
    * NOT a rename of `needsTeacherReview` above: that is the marker's flag
    * frozen at marking time, this is the live queue state. `confidenceTierFor`
-   * and `isFlagged` read both. */
+   * read both. */
   pendingTeacher?: boolean
 }
 

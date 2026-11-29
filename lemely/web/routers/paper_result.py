@@ -166,7 +166,7 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
         sessionLabel=_session_label(view),
         awardedMarks=view.awarded,
         maxMarks=view.maximum,
-        percentage=round(view.percentage),
+        percentage=_percent(view.percentage),
         grade=view.grade or None,
         boundaryEstimated=view.boundary_source != BoundarySource.exact,
         nextGrade=next_grade,
@@ -183,6 +183,11 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
             teacherName=view.reviewer.teacher_name, className=view.reviewer.class_name
         ),
     )
+
+
+def _percent(value: float) -> int:
+    """Whole percent, half rounded up (``round`` is banker's, 62.5 -> 62)."""
+    return math.floor(value + 0.5)
 
 
 @router.get("/{attempt_id}/result", response_model=PaperResultDTO)

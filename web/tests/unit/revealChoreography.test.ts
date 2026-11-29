@@ -201,6 +201,8 @@ describe("when the reveal plays", () => {
     expect(canRememberReveal(null)).toBe(false)
     expect(canRememberReveal({ getItem: () => { throw new Error("blocked") }, setItem() {} })).toBe(false)
     expect(canRememberReveal(memoryStore())).toBe(true)
+    // A store that reads fine but refuses writes (quota, Safari private) cannot remember either.
+    expect(canRememberReveal({ getItem: () => null, setItem: () => { throw new Error("quota") }, removeItem() {} })).toBe(false)
   })
 
   it("remembers revealed attempts, capped and fault tolerant", () => {

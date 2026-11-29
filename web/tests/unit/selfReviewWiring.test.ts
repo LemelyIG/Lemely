@@ -48,6 +48,11 @@ describe("S1 result — one wiring for live and history (lane L7)", () => {
     expect(sheet).toContain("<SelfReviewPanel attemptId={attemptId} questionResultId={questionResultId} />")
   })
 
+  it("hands the sheet and each row the result's own attempt id", () => {
+    const rows = readSource("src/portals/student/screens/result/WinRows.tsx")
+    expect(rows.match(/attemptId=\{result\.attemptId\}/g)?.length).toBeGreaterThanOrEqual(2)
+  })
+
   it("offers self-review only on rows the server marks selfReviewable", () => {
     const row = readSource("src/portals/student/screens/result/WinRow.tsx")
     expect(row).toContain("row.selfReviewable ?")
