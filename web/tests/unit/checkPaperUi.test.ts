@@ -47,7 +47,7 @@ describe("CheckPaper", () => {
     const html = check({ detect: null, detecting: true })
     expect(html).toContain("Finding your paper")
     expect(html).toContain('aria-busy="true"')
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Yes, mark it|<button[^>]*disabled[^>]*>Pick the paper/)
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Yes, mark it|<button[^>]*disabled[^>]*>Choose paper/)
   })
 
   it("offers to upload a scheme when there is none, and hides download", () => {
@@ -61,8 +61,8 @@ describe("CheckPaper", () => {
 
   it("asks to pick the paper when detection failed", () => {
     const html = check({ detect: null, detectFailed: true })
-    expect(html).toContain("Pick the paper")
-    expect(html).toContain("couldn’t read which paper")
+    expect(html).toContain("Choose paper")
+    expect(html).toContain("Let’s find your paper.")
   })
 
   it("holds marking until the email is verified", () => {
@@ -87,15 +87,15 @@ describe("ChangePaperForm", () => {
   it("lists subjects and the first subject's papers", () => {
     const html = form()
     expect(html).toContain("Mathematics · 0580")
-    expect(html).toContain("Paper 2")
-    expect(html).not.toContain("Paper 1")
-    expect(html).toContain("Use this paper")
+    expect(html).toContain("Step 1 of 4")
+    expect(html).toContain("Continue")
+    expect(html).not.toContain("Paper 2")
   })
 
   it("shows the error and disables while pending", () => {
     const html = form({ error: "That paper isn’t on our list.", pending: true })
     expect(html).toContain("isn’t on our list")
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Use this paper/)
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Continue/)
   })
 
   it("tells the student when there are no subjects to pick from", () => {
@@ -140,5 +140,14 @@ describe("ThemedSelect", () => {
     expect(html).toContain('aria-activedescendant')
     expect(html).toMatch(/aria-selected="true"[^>]*>(?:<span[^>]*>)?Beta/)
     expect(html).not.toMatch(/\[\d+px\]/)
+  })
+})
+
+describe("ChangePaperForm retry", () => {
+  const render = (onRetry?: () => void): string =>
+    renderToStaticMarkup(createElement(ChangePaperForm, { subjects: [], initial: null, onChosen: noop, pending: false, error: null, onRetry }))
+  it("offers Try again when the subject list is missing and a retry is wired", () => {
+    expect(render(noop)).toContain("Try again")
+    expect(render()).not.toContain("Try again")
   })
 })

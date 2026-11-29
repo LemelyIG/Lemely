@@ -51,7 +51,7 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
         {noScheme ? (
           <>
             <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
-            <div className="mt-auto grid gap-2">
+            <div className="relative mt-auto grid gap-2 bg-surface">
               <button type="button" className={btnPrimary} onClick={onUploadScheme}>Upload mark scheme</button>
               <button type="button" className={btnTonal} onClick={onChange}>No, change paper</button>
             </div>
@@ -61,23 +61,22 @@ export function CheckPaper({ detect, detecting, detectFailed, pageCount, thumbs,
             {thumbs.length > 0 ? (
               <div className="flex h-52 shrink-0 items-center justify-center" aria-hidden>
                 {thumbs.slice(0, 3).map((src, i) => (
-                  <img key={src} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-6 -rotate-4" : i === 1 ? "z-10 -me-6" : "rotate-3"}`} />
+                  <img key={src} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-3 -rotate-4" : i === 1 ? "z-10 -me-3" : "rotate-3"}`} />
                 ))}
               </div>
             ) : null}
             {!detecting ? (
-              <p className="text-lg font-semibold leading-snug">
-                {paper
-                  ? "Is this the paper you sat? We mark it against this mark scheme."
-                  : detectFailed || detect?.schemeSource === "unknown"
-                    ? "We couldn’t read which paper this is. Pick it so we mark against the right scheme."
-                    : "Is this the paper you sat?"}
-              </p>
+              !paper && (detectFailed || detect?.schemeSource === "unknown") ? (
+                <div className="grid gap-2 rounded-inner bg-primary-container p-4 text-primary">
+                  <p className="text-lg font-bold">Let’s find your paper.</p>
+                  <p className="text-md">We couldn’t identify it from these pages. You can choose it yourself.</p>
+                </div>
+              ) : <p className="text-lg font-semibold leading-snug">{paper ? "Is this the paper you sat? We mark it against this mark scheme." : "Is this the paper you sat?"}</p>
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
-            <div className="mt-auto grid gap-2">
+            <div className="relative mt-auto grid gap-2 bg-surface">
               <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={detecting || starting || !emailVerified}>
-                {canConfirm ? "Yes, mark it" : "Pick the paper"}
+                {canConfirm ? "Yes, mark it" : "Choose paper"}
               </button>
               {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
             </div>
