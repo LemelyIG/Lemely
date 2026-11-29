@@ -108,19 +108,24 @@ def test_downgrade_then_upgrade(
 
 
 def test_chain_is_linear_after_develop() -> None:
-    """One head, and L6 sits after develop's flashcard migration (no merge revision)."""
+    """One head, and this revision chains down through L6 to develop's flashcard migration.
+
+    Deliberately not pinned to this revision being the head: a later valid linear
+    migration must not break it.
+    """
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0063_upload_results_link"]
+    (head,) = script.get_heads()
+    expected = [REVISION, "0062_marking_progress", "0061_flashcard_generation", "0060_merge_heads"]
+    # Walk from the head down (single-parent steps) until REVISION is reached.
+    rev: str | None = head
+    while rev is not None and rev != REVISION:
+        down = script.get_revision(rev).down_revision
+        rev = down if isinstance(down, str) else None
+    assert rev == REVISION, f"{REVISION} is not an ancestor of the head {head}"
     order: list[str] = []
-    rev: str | None = "0063_upload_results_link"
-    while rev is not None and len(order) < 4:
+    while rev is not None and len(order) < len(expected):
         order.append(rev)
         down = script.get_revision(rev).down_revision
         # 0060_merge_heads is an existing two-parent merge; stop after reaching it.
         rev = down if isinstance(down, str) else None
-    assert order == [
-        "0063_upload_results_link",
-        "0062_marking_progress",
-        "0061_flashcard_generation",
-        "0060_merge_heads",
-    ]
+    assert order == expected
