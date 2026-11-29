@@ -138,6 +138,7 @@ html:has(.s1-ov[data-phase="out"]) { background: var(--color-surface-container);
 .s1-subj { display: grid; gap: 10px; justify-items: center; }
 .s1-subj h2 { font: 800 32px/1.15 var(--font-sans); letter-spacing: -0.02em; color: var(--color-white); max-width: 14ch; text-wrap: balance; }
 .s1-subj span { font: 600 12px var(--font-mono); letter-spacing: 0.04em; color: color-mix(in oklch, var(--color-white) 72%, var(--s1-night)); }
+.s1-gq-label { color: color-mix(in srgb, var(--color-white) 70%, var(--s1-night)); }
 .s1-midb { align-self: center; display: grid; gap: 22px; justify-items: center; }
 .s1-susp { display: flex; align-items: baseline; gap: 2px; font: 800 96px/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--color-white); font-variant-numeric: tabular-nums; }
 .s1-susp small { font-size: 32px; opacity: 0.5; margin-left: 4px; }
