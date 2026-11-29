@@ -7152,7 +7152,7 @@ git commit -S -m "test(e2e): student and teacher upload happy paths" -- web/e2e/
 ## Dependencies beyond the master plan
 
 - **F1:** `Binny` and its `BinnyMood`/`BinnyMotion` types (marking view model and states).
-- **L12:** consumes `tileStateFor`, `groupTiles`, `BoardTile(State)`, `TileQuestionDTO.blank`, `MarkingProgressRepository.mark_question(..., blank=)` / `set_missing(...)`, `RecentUploads extraRows`, `RecentRow`, `recentRowFromUpload`, `RecentUploadDTO.namesNeedYou`, `TileBoard`. L12's `0055_class_sets` must set `down_revision = "0056_marking_progress"` when it rebases.
+- **L12:** consumes `tileStateFor`, `groupTiles`, `BoardTile(State)`, `TileQuestionDTO.blank`, `MarkingProgressRepository.mark_question(..., blank=)` / `set_missing(...)`, `RecentUploads extraRows`, `RecentRow`, `recentRowFromUpload`, `RecentUploadDTO.namesNeedYou`, `TileBoard`. L12's `0055_class_sets` must set `down_revision = "0064_bulk_upload_link"` (L6's last revision) when it rebases.
 - **L8:** owns `Grading.tsx`; L6 makes one narrow removal there (decision 1) and repoints the upload links to `/teacher/upload`. When L8 deletes `Grading.tsx`, `processing-state.tsx` can go.
 - **L5:** `teacher/screens/Review.tsx:710` links to `/teacher/grading`; L5 should repoint it to `/teacher/upload` (L6 does not edit L5's file).
 - **Student shell (F1 territory):** one line in `portals/student/shell.tsx` mounts `QueuedUploadsBanner`.

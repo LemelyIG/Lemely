@@ -1,4 +1,4 @@
-"""Migration 0056_marking_progress (redesign L6): one table, three columns, clean downgrade."""
+"""Migration 0062_marking_progress (redesign L6): one table, three columns, clean downgrade."""
 
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0056_marking_progress"
-DOWN_REVISION = "0060_merge_heads"
+REVISION = "0062_marking_progress"
+DOWN_REVISION = "0061_flashcard_generation"
 TABLE = "marking_progress"
 #: Names the diff check looks for: the new table and the three new columns.
 TOUCHED = (TABLE, "page_crops", "metadata_json")

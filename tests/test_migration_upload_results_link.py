@@ -1,4 +1,4 @@
-"""Migration 0061_upload_results_link (redesign L6): three nullable columns, clean downgrade."""
+"""Migration 0063_upload_results_link (redesign L6): three nullable columns, clean downgrade."""
 
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0061_upload_results_link"
-DOWN_REVISION = "0056_marking_progress"
+REVISION = "0063_upload_results_link"
+DOWN_REVISION = "0062_marking_progress"
 NEW_COLUMNS = {"result_class_id", "result_exam_key", "result_attempt_id"}
 
 
@@ -105,3 +105,22 @@ def test_downgrade_then_upgrade(
         assert current_revision(session) == head_revision()
         assert _columns(session) >= NEW_COLUMNS
         assert session.execute(sa.text("SELECT count(*) FROM teacher_papers")).scalar_one() == 1
+
+
+def test_chain_is_linear_after_develop() -> None:
+    """One head, and L6 sits after develop's flashcard migration (no merge revision)."""
+    script = ScriptDirectory.from_config(Config("alembic.ini"))
+    assert script.get_heads() == ["0063_upload_results_link"]
+    order: list[str] = []
+    rev: str | None = "0063_upload_results_link"
+    while rev is not None and len(order) < 4:
+        order.append(rev)
+        down = script.get_revision(rev).down_revision
+        # 0060_merge_heads is an existing two-parent merge; stop after reaching it.
+        rev = down if isinstance(down, str) else None
+    assert order == [
+        "0063_upload_results_link",
+        "0062_marking_progress",
+        "0061_flashcard_generation",
+        "0060_merge_heads",
+    ]

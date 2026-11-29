@@ -1,7 +1,7 @@
 """Where a teacher upload's marks can be read (decision 9, redesign L6).
 
-Revision ID: 0061_upload_results_link
-Revises: 0056_marking_progress
+Revision ID: 0063_upload_results_link
+Revises: 0062_marking_progress
 
 Three nullable columns on ``teacher_papers``. A class set links to a class and an exam key, a
 single-student upload to a student (the existing ``student_id``) and an attempt. All are NULL
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0061_upload_results_link"
-down_revision: str | Sequence[str] | None = "0056_marking_progress"
+revision: str = "0063_upload_results_link"
+down_revision: str | Sequence[str] | None = "0062_marking_progress"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
