@@ -124,18 +124,42 @@ describe("ChangePaperForm", () => {
   const form = (over: Partial<Parameters<typeof ChangePaperForm>[0]> = {}): string =>
     renderToStaticMarkup(createElement(ChangePaperForm, { subjects, initial: null, onChosen: noop, pending: false, error: null, ...over }))
 
-  it("opens on the subject step with step progress and Continue", () => {
+  it("shows all four pickers on one screen with a single Use this paper button", () => {
     const html = form()
+    for (const label of ["Subject", "Paper", "Variant", "Session", "Year"]) expect(html).toContain(label)
+    expect(html.match(/aria-haspopup="listbox"/g)).toHaveLength(4)
     expect(html).toContain("Mathematics · 0580")
-    expect(html).toContain("Step 1 of 4")
-    expect(html).toContain("Continue")
-    expect(html).not.toContain("Paper 2")
+    expect(html).toContain("Paper 2")
+    expect(html).toContain("Variant 1")
+    expect(html).toContain("May/June")
+    expect(html.match(/Use this paper/g)).toHaveLength(1)
+    expect(html).not.toContain("Continue")
+    expect(html).not.toContain("Step 1 of 4")
+    expect(html).not.toContain("Back")
+  })
+
+  it("is pre-filled from the detected paper, so only the wrong row needs changing", () => {
+    const html = form({ initial: { subjectCode: "0580", paperNumber: 4, variant: 2, sessionMonth: "Oct/Nov", sessionYear: 2023 } })
+    expect(html).toContain("Paper 4")
+    expect(html).toContain("Variant 2")
+    expect(html).toContain("Oct/Nov")
+    expect(html).toMatch(/<input[^>]*value="2023"/)
+    expect(html).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Use this paper/)
+  })
+
+  it("names a bad year and holds the button, but a specimen needs no year", () => {
+    const bad = form({ initial: { subjectCode: "0580", paperNumber: 4, variant: 1, sessionMonth: "May/June", sessionYear: 1800 } })
+    expect(bad).toContain("Enter a four-digit year, such as 2024.")
+    expect(bad).toMatch(/<button[^>]*\sdisabled=""[^>]*>Use this paper/)
+    const specimen = form({ initial: { subjectCode: "0580", paperNumber: 4, variant: 1, sessionMonth: "Specimen", sessionYear: null } })
+    expect(specimen).not.toContain("Enter a four-digit year")
+    expect(specimen).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Use this paper/)
   })
 
   it("shows the error and disables while pending", () => {
     const html = form({ error: "That paper isn’t on our list.", pending: true })
     expect(html).toContain("isn’t on our list")
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Continue/)
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Use this paper/)
   })
 
   it("tells the student when there are no subjects to pick from", () => {
