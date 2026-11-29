@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lemely.io import question_paper_pages as qpp
+import lemely.io.question_paper_pages as qpp
 
 _DATA = Path(qpp.__file__).resolve().parent.parent / "data" / "question_paper_pages.json"
 

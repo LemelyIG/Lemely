@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Fetch CAIE question papers and record each paper's page count.
+"""Fetch CAIE question papers and mark-scheme PDFs; record question-paper page counts.
 
 Rerunnable pipeline. For every parsed mark scheme under ``corpus/mark-schemes/``
 of the selected subjects, fetch the matching question paper (``..._qp_<nn>.pdf``)
@@ -35,11 +35,14 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MS_DIR = REPO_ROOT / "corpus" / "mark-schemes"
-CACHE_DIR = REPO_ROOT / "Sources" / "question-papers"
+CACHE_DIRS = {
+    "qp": REPO_ROOT / "Sources" / "question-papers",
+    "ms": REPO_ROOT / "Sources" / "mark-scheme-pdfs",
+}
 MANIFEST_PATH = REPO_ROOT / "corpus" / "question-papers" / "manifest.json"
 PAGES_PATH = REPO_ROOT / "lemely" / "data" / "question_paper_pages.json"
 
@@ -66,17 +69,19 @@ def targets(subjects: tuple[str, ...]) -> list[dict[str, object]]:
         m = _MS_NAME.match(path.name)
         if not m or m["code"] not in subjects:
             continue
-        stem = f"{m['code']}_{m['sess']}{m['yy']}_qp_{m['paper']}{m['var']}"
-        out.append(
-            {
-                "subject_code": m["code"],
-                "paper_number": int(m["paper"]),
-                "variant": int(m["var"]),
-                "session": SESSION_LABELS[m["sess"]],
-                "year": 2000 + int(m["yy"]),
-                "filename": f"{stem}.pdf",
-            }
-        )
+        for kind in ("qp", "ms"):
+            stem = f"{m['code']}_{m['sess']}{m['yy']}_{kind}_{m['paper']}{m['var']}"
+            out.append(
+                {
+                    "kind": kind,
+                    "subject_code": m["code"],
+                    "paper_number": int(m["paper"]),
+                    "variant": int(m["var"]),
+                    "session": SESSION_LABELS[m["sess"]],
+                    "year": 2000 + int(m["yy"]),
+                    "filename": f"{stem}.pdf",
+                }
+            )
     return out
 
 
@@ -103,26 +108,33 @@ def _download(url: str) -> bytes:
     raise RuntimeError(f"gave up on {url}: {last}")
 
 
-def inspect_pdf(data: bytes) -> tuple[int, int]:
+def inspect_pdf(data: bytes, kind: str = "qp") -> tuple[int, int]:
     """Return ``(total_pages, blank_pages)`` or raise ValueError on a bad PDF."""
     if not data.startswith(b"%PDF-"):
         raise ValueError("not a PDF")
     if b"%%EOF" not in data[-2048:]:
         raise ValueError("no EOF marker (truncated)")
-    with fitz.open(stream=data, filetype="pdf") as doc:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
         total = doc.page_count
-        if not MIN_PAGES <= total <= MAX_PAGES:
+        lo, hi = (MIN_PAGES, MAX_PAGES) if kind == "qp" else (2, 60)
+        if not lo <= total <= hi:
             raise ValueError(f"implausible page count {total}")
         blank = 0
-        for page in doc:
-            text = page.get_text()
+        for page in doc if kind == "qp" else ():
+            text = str(page.get_text("text"))
             if _BLANK.search(text) and len(text.strip()) < 400:
                 blank += 1
     return total, blank
 
 
-def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
-    cache.mkdir(parents=True, exist_ok=True)
+def run(subjects: tuple[str, ...], cache_root: Path | None, *, offline: bool) -> int:
+    caches = (
+        CACHE_DIRS
+        if cache_root is None
+        else {"qp": cache_root / "question-papers", "ms": cache_root / "mark-scheme-pdfs"}
+    )
+    for c in caches.values():
+        c.mkdir(parents=True, exist_ok=True)
     old = json.loads(MANIFEST_PATH.read_text()) if MANIFEST_PATH.exists() else {}
     prior = {e["filename"]: e for e in old.get("papers", [])}
     papers: list[dict[str, object]] = []
@@ -131,13 +143,14 @@ def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
     for i, t in enumerate(todo, 1):
         name = str(t["filename"])
         url = f"{BASE_URL}/{name}"
-        path = cache / name
+        kind = str(t["kind"])
+        path = caches[kind] / name
         fetched = False
         try:
             if path.exists():
                 data = path.read_bytes()
                 try:
-                    inspect_pdf(data)
+                    inspect_pdf(data, kind)
                 except ValueError:
                     path.unlink()
                     data = b""
@@ -149,7 +162,7 @@ def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
                 data = _download(url)
                 fetched = True
                 time.sleep(PAUSE_SECONDS)
-            pages, blank = inspect_pdf(data)
+            pages, blank = inspect_pdf(data, kind)
             if fetched:
                 path.write_bytes(data)
         except Exception as exc:
@@ -178,8 +191,9 @@ def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
     MANIFEST_PATH.write_text(
         json.dumps(
             {
-                "purpose": "Provenance for question-paper page counts. PDFs are cached in "
-                "gitignored Sources/question-papers/, not committed.",
+                "purpose": "Provenance for question-paper (qp) and mark-scheme (ms) PDFs; cached "
+                "in gitignored Sources/, uploaded to GCS by scripts/upload_corpus_pdfs.py, "
+                "never committed.",
                 "source": BASE_URL,
                 "subjects": list(subjects),
                 "papers": papers,
@@ -203,6 +217,7 @@ def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
                     }
                     | {"total_pages": p["pages"], "blank_pages": p["blank_pages"]}
                     for p in papers
+                    if p["kind"] == "qp"
                 ],
             },
             indent=1,
@@ -216,7 +231,7 @@ def run(subjects: tuple[str, ...], cache: Path, *, offline: bool) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("-s", "--subject", action="append", help="subject code (repeatable)")
-    ap.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
+    ap.add_argument("--cache-dir", type=Path, default=None, help="root holding both cache folders")
     ap.add_argument("--offline", action="store_true", help="only use cached PDFs")
     args = ap.parse_args()
     return run(tuple(args.subject or DEFAULT_SUBJECTS), args.cache_dir, offline=args.offline)
