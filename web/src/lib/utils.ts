@@ -52,6 +52,7 @@ const CUSTOM_FONT_SIZE_CLASSES = [
   "dense",
   "dense-sm",
   "md",
+  "ring-num",
   "2xs",
   "3xs",
 ] as const
