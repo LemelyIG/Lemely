@@ -207,7 +207,8 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
             ? { label: backPlan.label, ariaLabel: backPlan.ariaLabel, onActivate: goBack }
             : undefined,
         titleLevel,
-        backFallback: "/student",
+        // The native chevron with no history leads to the linked parent too, like the trail control.
+        backFallback: backPlan.control === "trail" ? backPlan.parentTo : "/student",
         navLabel: "Open student navigation",
         actions: (
           <>
