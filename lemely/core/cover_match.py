@@ -7,6 +7,7 @@ exception message: ``MatchOutcome`` carries ids and scores only.
 from __future__ import annotations
 
 import difflib
+import itertools
 import re
 import unicodedata
 import uuid  # noqa: TC003 - runtime-visible dataclass field types
@@ -21,6 +22,7 @@ MARGIN = 0.10
 SUGGEST = 0.60
 MAX_CANDIDATES = 5
 INITIAL_CAP = 0.89
+MAX_TOKENS = 8
 
 LinkState = Literal["auto", "weak", "no_match", "no_name", "no_roster"]
 
@@ -38,7 +40,7 @@ _ARABIC_FOLD = str.maketrans(
     }
 )
 _DELETE = str.maketrans("", "", "'\u2019")
-_TO_SPACE = str.maketrans({c: " " for c in "-.,_/"})
+_TO_SPACE = str.maketrans({c: " " for c in "-.,_/\u060c\u061b"})
 _DISALLOWED = re.compile(r"[^a-z0-9\u0600-\u06ff ]")
 
 
@@ -80,8 +82,14 @@ def _score_tokens(a: tuple[str, ...], b: tuple[str, ...]) -> float:
     if not a or not b:
         return 0.0
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
-    best = [max(_token_pair(t, u) for u in longer) for t in shorter]
-    token_score = (sum(best) / len(best)) * (len(shorter) / len(longer)) ** 0.25
+    shorter, longer = shorter[:MAX_TOKENS], longer[:MAX_TOKENS]
+    pair = [[_token_pair(t, u) for u in longer] for t in shorter]
+    # Each roster token is used at most once: best one-to-one assignment.
+    best_sum = max(
+        sum(row[j] for row, j in zip(pair, cols, strict=True))
+        for cols in itertools.permutations(range(len(longer)), len(shorter))
+    )
+    token_score = (best_sum / len(shorter)) * (len(shorter) / len(longer)) ** 0.25
     joined = difflib.SequenceMatcher(None, "".join(sorted(a)), "".join(sorted(b))).ratio()
     score: float = max(token_score, joined)
     if any(len(t) == 1 for t in a):

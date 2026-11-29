@@ -116,3 +116,23 @@ def test_assign_batch_demotes_duplicate_autos() -> None:
     assert result[1].candidates[0][0] == a
     assert result[2] == third
     assert b not in {sid for r in result for sid, _ in r.candidates}
+
+
+def test_normalise_treats_arabic_comma_as_separator() -> None:
+    assert normalise_tokens("حسن، أحمد") == ("حسن", "احمد")
+    assert normalise_tokens("حسن،أحمد") == ("حسن", "احمد")
+    assert normalise_tokens("حسن؛أحمد") == ("حسن", "احمد")
+
+
+def test_repeated_read_token_does_not_match_one_roster_token_twice() -> None:
+    assert name_score("Ahmed Ahmed", "Ahmed Hassan") < CONFIDENT
+    assert name_score("Mohamed Mohamed", "Mohamed Ali") < CONFIDENT
+    assert decide("Ahmed Ahmed", _roster("Ahmed Hassan")).state != "auto"
+    assert decide("Mohamed Mohamed", _roster("Mohamed Ali")).state != "auto"
+
+
+def test_partial_long_name_still_auto_links() -> None:
+    roster = _roster("Mohamed Ali Hassan", "Omar Said")
+    out = decide("Mohamed Ali", roster)
+    assert out.state == "auto"
+    assert out.student_id == roster[0].student_id
