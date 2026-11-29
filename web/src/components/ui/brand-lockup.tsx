@@ -72,14 +72,16 @@ export function BrandLockup({
           div or span (axe aria-prohibited-attr), and on the wrapper it would hide `children`.
           The logo never reorders or mirrors: a flex row follows the inline direction, so under
           `dir="rtl"` it would read y, clip, eme, clip. */}
-      <span role="img" dir="ltr" aria-label={casing === "lower" ? "lemely" : "Lemely"} className="inline-flex items-end">
-        {clip}
-        <span aria-hidden="true" className="wordmark-letters text-on-surface">
-          eme
-        </span>
-        {clip}
-        <span aria-hidden="true" className="wordmark-letters text-on-surface">
-          y
+      <span dir="ltr" className="inline-flex items-end">
+        <span role="img" aria-label={casing === "lower" ? "lemely" : "Lemely"} className="inline-flex items-end">
+          {clip}
+          <span aria-hidden="true" className="wordmark-letters text-on-surface">
+            eme
+          </span>
+          {clip}
+          <span aria-hidden="true" className="wordmark-letters text-on-surface">
+            y
+          </span>
         </span>
       </span>
       {children}
