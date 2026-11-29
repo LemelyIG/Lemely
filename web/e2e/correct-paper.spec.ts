@@ -51,13 +51,20 @@ test("student can log in, upload a scan, and see the marked result", async ({ pa
   })
 
   await page.goto("/student/correct")
-  await page.locator("#scan-file").setInputFiles(SCAN_PATH)
+  await page.locator('input[type="file"][multiple]').first().setInputFiles(SCAN_PATH)
 
-  const markButton = page.getByRole("button", { name: /mark this paper/i })
-  await expect(markButton).toBeEnabled()
-  await markButton.click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 30_000 })
+  // No detection key on the e2e server: the screen confirms the paper or asks for it.
+  const confirm = page.getByRole("button", { name: "Yes, mark it" })
+  if (await confirm.isVisible()) {
+    await confirm.click()
+  } else {
+    await page.getByRole("button", { name: "Choose paper" }).click()
+    await page.getByRole("button", { name: "Use this paper" }).click()
+    await page.getByRole("button", { name: "Yes, mark it" }).click()
+  }
 
-  await expect(page).toHaveURL(/\/student\/result\//, { timeout: 30_000 })
+  await expect(page).toHaveURL(/\/student\/result\//, { timeout: 60_000 })
 
   // Marks: {awarded}/{max} — deterministic ground truth from the golden
   // fixture (5/8), not a fuzzy accuracy metric. Since the P2.5.4 retrofit
