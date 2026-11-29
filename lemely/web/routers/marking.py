@@ -50,6 +50,7 @@ from lemely.web.deps import (
     get_student_upload_repo,
     get_teacher_paper_repo,
     require_role,
+    require_verified_email,
 )
 from lemely.web.routers.student import (
     BEING_MARKED_MESSAGE,
@@ -288,13 +289,22 @@ def _scheme_source(
     return "official" if corpus.find_for(metadata) is not None else "none"
 
 
+#: The one sentence a paper check on an already marked paper shows a browser.
+ALREADY_MARKED_MESSAGE = "This paper has already been marked"
+
+
 def _refuse_while_marking(detail: UploadDetail) -> None:
     """The paper check is for before marking: a run in flight has already read the exam.
+
+    A marked paper is refused too: its result was built on the exam it read, so changing
+    the stored exam afterwards would make the result disagree with its own paper.
 
     "In flight" is ``processing`` and not lost. A run past the stale window is one nothing
     is behind (the same :func:`marking_run_is_lost` the progress routes report), and
     refusing it would leave a paid marking run, perhaps on the wrong paper, as the only exit.
     """
+    if detail.status is UploadStatus.complete:
+        raise HTTPException(status_code=409, detail=ALREADY_MARKED_MESSAGE)
     if detail.status is UploadStatus.processing and not marking_run_is_lost(
         detail.status, detail.updated_at
     ):
@@ -328,6 +338,9 @@ def _detect_exam(
 def detect_paper(
     paper_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Detection spends the model: the same soft gate as `/student/correct`, declared after
+    # the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
     settings: Annotated[Settings, Depends(get_settings)],
     upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
@@ -374,6 +387,9 @@ def choose_paper(
     paper_id: str,
     choice: PaperChoiceDTO,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Detection spends the model: the same soft gate as `/student/correct`, declared after
+    # the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
     settings: Annotated[Settings, Depends(get_settings)],
     upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],

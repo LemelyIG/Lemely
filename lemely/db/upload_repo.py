@@ -511,7 +511,7 @@ class StudentUploadRepository:
                 return False
             session.execute(
                 update(Upload)
-                .where(Upload.id == upload_id)
+                .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
                 .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
                 .execution_options(synchronize_session=False)
             )

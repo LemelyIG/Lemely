@@ -31,6 +31,7 @@ from lemely.web.deps import (
     get_settings,
     get_storage_backend,
     get_student_upload_repo,
+    get_user_mirror,
 )
 from lemely.web.routers import marking
 from lemely.web.routers import student as student_router
@@ -69,6 +70,18 @@ class _Corpus:
         return object() if self.found else None
 
 
+class _Mirror:
+    """Only ``get_by_id`` is read, by ``require_verified_email``."""
+
+    def __init__(self, verified: bool) -> None:
+        self.verified = verified
+
+    def get_by_id(self, user_id: uuid.UUID) -> object:
+        user = MagicMock()
+        user.email_verified_at = datetime.now(UTC) if self.verified else None
+        return user
+
+
 def _settings(tmp_path: Path, *, key: bool) -> Settings:
     data = load_settings().model_dump()
     data["paths"]["output_dir"] = tmp_path / "out"
@@ -85,8 +98,10 @@ def _client(
     storage: FakeStorageBackend,
     *,
     found: bool,
+    verified: bool = True,
 ) -> TestClient:
     app = create_app()
+    app.dependency_overrides[get_user_mirror] = lambda: _Mirror(verified)
     app.dependency_overrides[get_auth_context] = lambda: AuthContext(
         user_id=str(user), role="student"
     )
@@ -867,6 +882,61 @@ def test_set_metadata_skips_a_soft_deleted_upload(
             sa.update(Upload).where(Upload.id == pid).values(deleted_at=datetime.now(UTC))
         )
     StudentUploadRepository(sm).set_metadata(pid, META)
+    with sm() as session:
+        stored = session.execute(
+            sa.select(Upload.metadata_json).where(Upload.id == pid),
+            execution_options={"include_deleted": True},
+        ).scalar_one()
+    assert stored is None
+
+
+def test_detect_and_choose_need_a_verified_email(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Detection spends the model; it carries the same soft gate as ``/student/correct``."""
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=True, verified=False)
+    detect = api.post(f"/api/student/uploads/{pid}/detect")
+    choose = api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY)
+    assert (detect.status_code, choose.status_code) == (403, 403)
+    assert detect.json()["detail"] == {"code": "email_unverified"}
+    assert calls == []
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_detect_and_choose_are_refused_on_a_marked_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.complete)
+    _store_scan(sm, storage, settings, pid)
+    calls = _never_called(monkeypatch)
+    api = _client(sm, student, settings, storage, found=True)
+    assert api.post(f"/api/student/uploads/{pid}/detect").status_code == 409
+    assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 409
+    assert calls == []
+    assert StudentUploadRepository(sm).get_metadata(pid) is None
+
+
+def test_set_metadata_if_unset_skips_a_soft_deleted_upload(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    pid = seed_upload(sm, seed_user(sm))
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == pid).values(deleted_at=datetime.now(UTC))
+        )
+    assert StudentUploadRepository(sm).set_metadata_if_unset(pid, META) is False
     with sm() as session:
         stored = session.execute(
             sa.select(Upload.metadata_json).where(Upload.id == pid),
