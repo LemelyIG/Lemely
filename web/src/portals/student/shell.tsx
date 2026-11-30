@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V3 */
+import { lazy, Suspense } from "react"
 import { Link, matchPath, useLocation } from "react-router-dom"
 import { Camera, CalendarDots, House, Notepad, UserCircle, type Icon } from "@phosphor-icons/react"
-import { QueuedUploadsBanner } from "@/components/scan/QueuedUploadsBanner"
 import type { AccountLink } from "@/components/shell/AccountPanel"
 import { ShellIcon, type ShellIconName } from "@/components/shell/icons"
 import type { NotificationsPanelProps } from "@/components/shell/NotificationsPanel"
@@ -105,6 +105,19 @@ function subjectRows(subjects: readonly SubjectRow[]): ShellTreeRow[] {
       { id: `${s.code}-plan`, label: "Study plan", to: `/student/plan/${s.code}`, icon: <ShellIcon name="plan" /> },
     ],
   }))
+}
+
+// Loads after first paint: it only drains the offline queue and shows strips, so it stays out of the entry chunk.
+const LazyQueuedUploadsBanner = lazy(() =>
+  import("@/components/scan/QueuedUploadsBanner").then((module) => ({ default: module.QueuedUploadsBanner })),
+)
+
+function QueuedUploadsBanner({ hideWaiting }: { hideWaiting: boolean }) {
+  return (
+    <Suspense fallback={null}>
+      <LazyQueuedUploadsBanner hideWaiting={hideWaiting} />
+    </Suspense>
+  )
 }
 
 export interface StudentShellProps {
