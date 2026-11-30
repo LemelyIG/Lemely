@@ -210,6 +210,12 @@ T20_KEY_PATHS: frozenset[str] = frozenset(
         "detail.subjects[].predictedGrade",
         "detail.subjects[].latestPercentage",
         "detail.subjects[].paperCount",
+        # L8 additive fields: the key exists on the shared DTO; the teacher-only values
+        # (gradeLinePercent, attemptId, openReviews) are stripped by project_for_tutor and
+        # asserted null/0 in tests/test_web_student_detail_redesign.py.
+        "detail.subjects[].subjectName",
+        "detail.subjects[].previousGrade",
+        "detail.subjects[].gradeLinePercent",
         # AttemptDTO
         "detail.attempts[].paperId",
         "detail.attempts[].subjectCode",
@@ -220,6 +226,10 @@ T20_KEY_PATHS: frozenset[str] = frozenset(
         "detail.attempts[].percentage",
         "detail.attempts[].grade",
         "detail.attempts[].recordedAt",
+        "detail.attempts[].attemptId",
+        "detail.attempts[].sessionMonth",
+        "detail.attempts[].sessionYear",
+        "detail.attempts[].openReviews",
         # StudentWeaknessDTO
         "detail.weaknesses[].topic",
         "detail.weaknesses[].lostMarks",
@@ -229,6 +239,7 @@ T20_KEY_PATHS: frozenset[str] = frozenset(
         # StudentTrendPointDTO
         "detail.trend[].recordedAt",
         "detail.trend[].percentage",
+        "detail.trend[].subjectCode",
         # AtRiskFlagDTO
         "detail.atRiskFlags[].reason",
         "detail.atRiskFlags[].summary",
@@ -294,7 +305,7 @@ def test_t20_json_has_no_key_outside_dto(sm: sessionmaker[Session], client: Test
     for path in seen:
         per_parent[path.rpartition(".")[0]] += 1
     assert all(count >= 1 for count in per_parent.values()), per_parent
-    assert len(T20_KEY_PATHS) == 46
+    assert len(T20_KEY_PATHS) == 54  # 46 + 8 additive L8 keys
 
 
 # ---------------------------------------------------------------------------

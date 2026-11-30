@@ -28,7 +28,7 @@ import { describe, expect, it } from "vitest"
  */
 
 const gradingSource = readFileSync(
-  join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "screens", "Grading.tsx"),
+  join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"),
   "utf8",
 )
 const cameraCaptureSource = readFileSync(
