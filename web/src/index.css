@@ -1067,6 +1067,22 @@ body {
   background: var(--md-primary-container);
 }
 
+/* Firefox only (the one engine without `::-webkit-scrollbar`; it has no arrow buttons). Anywhere the webkit rules
+   below apply, `scrollbar-color` must stay unset: Chromium 121+ ignores `::-webkit-scrollbar` on any element whose
+   scrollbar-color is not `auto`, and falls back to a classic bar with arrow buttons. The page track is the canvas
+   colour (the shell paints `surface-container`, rule above); regions below the page get no track of their own. */
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface);
+  }
+  html:where(:has([data-portal-shell])) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
+  }
+  :where(body, body *) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) transparent;
+  }
+}
+
 /* Focus is never removed, on any element, for any reason (DESIGN.md §3.9).
    :focus-visible only, so a mouse click does not paint a ring. */
 :focus-visible {
@@ -2390,15 +2406,24 @@ html[data-direction="swipe"]::view-transition-new(root) {
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
 }
 
-.lm-scroll::-webkit-scrollbar {
+/* Every scrollbar, the page's included: a slim 4px `outline` thumb on no track of its own, and no arrow buttons.
+   The track is transparent, so the page's track is whatever the canvas paints (the shell's `surface-container`). */
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-.lm-scroll::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--md-outline);
   border-radius: 6px;
   border: 3px solid transparent;
   background-clip: content-box;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* Loading-tier staging (§12, PR 2 part B). A zero-duration animation with a
