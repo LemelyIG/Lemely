@@ -6,7 +6,7 @@ import type { AnswerRowView } from "./practiceResultModel"
 
 const MARK: Record<AnswerRowView["tone"], string> = {
   full: "bg-success-container text-success-text",
-  part: "bg-[color-mix(in_oklch,var(--grade-c)_16%,var(--md-surface-container-lowest))] text-grade-c-shell",
+  part: "bg-tertiary-container text-on-tertiary-container",
   zero: "bg-error-container text-on-error-container",
 }
 

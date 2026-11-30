@@ -270,3 +270,24 @@ describe("no text role under 4.5:1 is used as small text", () => {
     expect(offenders).toEqual([])
   })
 })
+
+describe("practice result partial-marks chip", () => {
+  // Regression: the chip used `text-grade-c-shell`, a dark bronze in both themes, which was
+  // unreadable on the dark chip. It now uses the tertiary container pair, which flips by theme.
+  const light = readTokenBlock(INDEX_CSS, ":root")
+  const dark = readTokenBlock(INDEX_CSS, ':root[data-theme="dark"]')
+  it.each([
+    ["light", light],
+    ["dark", dark],
+  ] as const)("on-tertiary-container on tertiary-container passes AA in %s", (_name, block) => {
+    const fg = block.get("md-on-tertiary-container")
+    const bg = block.get("md-tertiary-container")
+    expect(fg && bg).toBeTruthy()
+    const ratio = contrast(oklchToSrgb(...fg!), oklchToSrgb(...bg!))
+    expect(ratio).toBeGreaterThanOrEqual(4.5)
+  })
+  it("AnswerRows does not use the non-flipping grade-c-shell as text", () => {
+    const src = readFileSync(join(SRC, "portals/student/screens/practice/result/AnswerRows.tsx"), "utf8")
+    expect(src).not.toContain("text-grade-c-shell")
+  })
+})
