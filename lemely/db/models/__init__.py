@@ -69,7 +69,7 @@ from lemely.db.models.ops import (
     ReviewQueueItem,
 )
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass, SchoolMembership, Seat
-from lemely.db.models.parent_prefs import ParentWeeklyEmailPref
+from lemely.db.models.parent_prefs import ParentInstantEmailPref, ParentWeeklyEmailPref
 from lemely.db.models.profiles import (
     StudentConfidenceRating,
     StudentEnrolmentPaper,
@@ -183,6 +183,7 @@ __all__ = [
     "Paper",
     "PaperTier",
     "ParentChildLink",
+    "ParentInstantEmailPref",
     "ParentWeeklyEmailPref",
     "PlanInterval",
     "PlanTier",

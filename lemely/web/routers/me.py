@@ -32,6 +32,11 @@ from lemely.db.notification_prefs_repo import (
     NotificationPreferencesService,
     _UnsetType,
 )
+from lemely.db.parent_instant_email_repo import (
+    DEFAULT_INSTANT_ENABLED,
+    INSTANT_KINDS,
+    ParentInstantEmailService,
+)
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import (
@@ -52,6 +57,7 @@ from lemely.web.deps import (
     get_device_registry,
     get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
     get_parent_link_service,
     get_parent_weekly_email_service,
     get_settings,
@@ -67,6 +73,8 @@ from lemely.web.schemas_devices import (
     DeviceRevokedDTO,
 )
 from lemely.web.schemas_me import (
+    InstantEmailDTO,
+    InstantEmailUpdateDTO,
     NotificationPreferencesDTO,
     NotificationPreferencesUpdateDTO,
     ProfileDTO,
@@ -196,13 +204,49 @@ class _WeeklyDeps:
         self._flags.set_flags(parent_id, checked)
 
 
+_INSTANT_EMAIL_ROLES = frozenset({Role.parent.value})
+_INSTANT_LABELS = {
+    "paper_marked": "A new paper is marked",
+    "teacher_message": "A message from a teacher",
+    "look_at": "Something to look at",
+}
+
+
+def _instant_rows(parent_id: str, flags: ParentInstantEmailService) -> list[InstantEmailDTO]:
+    stored = flags.flags_for(parent_id)
+    return [
+        InstantEmailDTO(
+            kind=kind,
+            label=_INSTANT_LABELS[kind],
+            enabled=stored.get(kind, DEFAULT_INSTANT_ENABLED),
+        )
+        for kind in INSTANT_KINDS
+    ]
+
+
+def _checked_instant(updates: list[InstantEmailUpdateDTO]) -> list[tuple[str, bool]]:
+    """Validate every kind before any write; an unknown kind is a 422."""
+    for item in updates:
+        if item.kind not in INSTANT_KINDS:
+            raise HTTPException(status_code=422, detail=f"Unknown instant email kind: {item.kind}.")
+    return [(item.kind, item.enabled) for item in updates]
+
+
 def _with_weekly(
-    dto: NotificationPreferencesDTO, auth: AuthContext, deps: _WeeklyDeps
+    dto: NotificationPreferencesDTO,
+    auth: AuthContext,
+    deps: _WeeklyDeps,
+    instant: ParentInstantEmailService,
 ) -> NotificationPreferencesDTO:
-    """Fill ``weeklySummaries`` for a parent; every other role keeps ``null``."""
+    """Fill the parent-only fields; every other role keeps ``null``."""
     if auth.role not in _WEEKLY_SUMMARY_ROLES:
         return dto
-    return dto.model_copy(update={"weeklySummaries": deps.rows(auth.user_id)})
+    return dto.model_copy(
+        update={
+            "weeklySummaries": deps.rows(auth.user_id),
+            "instantEmails": _instant_rows(auth.user_id, instant),
+        }
+    )
 
 
 def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPreferencesDTO:
@@ -232,6 +276,7 @@ def get_notification_preferences(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
     weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Return the authenticated caller's notification preferences.
 
@@ -242,7 +287,7 @@ def get_notification_preferences(
     all-defaults; this never creates one.
     """
     row = service.get(auth.user_id)
-    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _required_bool(value: bool | None, *, field: str) -> bool:
@@ -265,6 +310,7 @@ def put_notification_preferences(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
     weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Partially update the authenticated caller's notification preferences.
 
@@ -301,6 +347,14 @@ def put_notification_preferences(
             status_code=422,
             detail="weeklySummaries is only settable for the parent role.",
         )
+    if "instantEmails" in provided and auth.role not in _INSTANT_EMAIL_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="instantEmails is only settable for the parent role.",
+        )
+    checked_instant = (
+        _checked_instant(payload.instantEmails or []) if "instantEmails" in provided else None
+    )
     # Atomic: the weekly flags are validated before any write, and stored only
     # after the preference row (whose 422s are raised inside ``service.set``)
     # has been accepted, so a rejected PUT leaves nothing behind.
@@ -390,7 +444,9 @@ def put_notification_preferences(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if checked_weekly is not None:
         weekly.store(auth.user_id, checked_weekly)
-    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly)
+    for kind, enabled in checked_instant or []:
+        instant.set_flag(auth.user_id, kind, enabled)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _require_user_id(auth: AuthContext) -> uuid.UUID:

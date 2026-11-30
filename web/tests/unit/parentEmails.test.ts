@@ -16,6 +16,11 @@ import { Emails, EmailsView } from "@/portals/parent/screens/Emails"
 import { weeklyChildUnlinkedNotice } from "@/portals/parent/screens/model/emailsModel"
 
 const base = {
+  instantEmails: [
+    { kind: "paper_marked", label: "A new paper is marked", enabled: false },
+    { kind: "teacher_message", label: "A message from a teacher", enabled: false },
+    { kind: "look_at", label: "Something to look at", enabled: false },
+  ],
   gradeReady: true,
   announcement: true,
   streakWarning: true,
@@ -67,7 +72,9 @@ describe("Emails screen states", () => {
     expect(out).toContain("Weekly Maths email for Omar")
     expect(out).toContain("Weekly Physics email for Omar")
     expect(out).toContain("Weekly summary · Omar")
-    expect(out).not.toContain("Right away")
+    expect(out).toContain("Right away")
+    expect(out).toContain("A new paper is marked")
+    expect(out).toContain("A message from a teacher")
     expect(out).toContain("Something to look at")
     expect(out).not.toContain("!")
   })

@@ -32,3 +32,20 @@ class ParentWeeklyEmailPref(TimestampMixin, Base):
     )
     subject_code: Mapped[str] = mapped_column(sa.String(4), primary_key=True)
     enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False)
+
+
+class ParentInstantEmailPref(TimestampMixin, Base):
+    """Whether a parent gets one kind of instant email (opt-in; no row means off)."""
+
+    __tablename__ = "parent_instant_email_prefs"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "kind IN ('paper_marked','teacher_message','look_at')", name="ck_parent_instant_kind"
+        ),
+    )
+
+    parent_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(sa.String(24), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False)

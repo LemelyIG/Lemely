@@ -47,6 +47,20 @@ export interface WeeklySummary {
   enabled: boolean
 }
 
+/** The instant emails a parent can switch on, in display order (lane L11). */
+export type InstantEmailKind = "paper_marked" | "teacher_message" | "look_at"
+
+export interface InstantEmail {
+  kind: InstantEmailKind
+  label: string
+  enabled: boolean
+}
+
+export interface InstantEmailUpdate {
+  kind: InstantEmailKind
+  enabled: boolean
+}
+
 export interface WeeklySummaryUpdate {
   childId: string
   subjectCode: string
@@ -68,6 +82,8 @@ export interface WeeklySummaryUpdate {
 export interface NotificationPreferences {
   /** `null` for every role but parent. */
   weeklySummaries: WeeklySummary[] | null
+  /** `null` for every role but parent. Opt-in: every row starts off. */
+  instantEmails: InstantEmail[] | null
   gradeReady: boolean
   announcement: boolean
   streakWarning: boolean
@@ -111,6 +127,7 @@ export interface NotificationPreferences {
  */
 export type NotificationPreferencesUpdate = Partial<{
   weeklySummaries: WeeklySummaryUpdate[]
+  instantEmails: InstantEmailUpdate[]
   gradeReady: boolean
   announcement: boolean
   streakWarning: boolean
@@ -341,6 +358,11 @@ export function quietHoursSummary(start: string | null, end: string | null): str
  * The PUT body for one weekly summary flip. One item, never the whole list,
  * for the same reason a toggle sends one key (see `NotificationPreferencesUpdate`).
  */
+/** One instant email flipped: one item per `PUT` (N6). */
+export function instantEmailUpdate(kind: InstantEmailKind, enabled: boolean): NotificationPreferencesUpdate {
+  return { instantEmails: [{ kind, enabled }] }
+}
+
 export function weeklySummaryUpdate(
   childId: string,
   subjectCode: string,

@@ -33,6 +33,21 @@ class WeeklySummaryUpdateDTO(ApiModel):
     enabled: bool
 
 
+class InstantEmailDTO(ApiModel):
+    """One instant email switch for a parent (lane L11)."""
+
+    kind: str
+    label: str
+    enabled: bool
+
+
+class InstantEmailUpdateDTO(ApiModel):
+    """One instant email flip in a ``PUT``. ``kind`` is validated by the router."""
+
+    kind: str = Field(max_length=24)
+    enabled: bool
+
+
 class NotificationPreferencesDTO(ApiModel):
     """Full notification-preferences state — the ``GET`` response and ``PUT`` echo.
 
@@ -46,8 +61,8 @@ class NotificationPreferencesDTO(ApiModel):
     (``bookingRequest`` .. ``tutoringReport``) follow the same pattern, each
     non-null only for the roles SPEC ``docs/tutoring/SPEC.md`` §a.1 lists for
     it. ``lemely.web.routers.me`` decides the filtering for all of them; this
-    DTO just carries the optional values. ``weeklySummaries`` is ``null`` for
-    every role but parent (lane L11).
+    DTO just carries the optional values. ``weeklySummaries`` and ``instantEmails`` are
+    ``null`` for every role but parent (lane L11).
     """
 
     gradeReady: bool
@@ -67,6 +82,7 @@ class NotificationPreferencesDTO(ApiModel):
     quietHoursStart: time | None = None
     quietHoursEnd: time | None = None
     weeklySummaries: list[WeeklySummaryDTO] | None = None
+    instantEmails: list[InstantEmailDTO] | None = None
 
 
 class ProfileDTO(ApiModel):
@@ -141,6 +157,7 @@ class NotificationPreferencesUpdateDTO(ApiModel):
     quietHoursStart: time | None = None
     quietHoursEnd: time | None = None
     weeklySummaries: list[WeeklySummaryUpdateDTO] | None = Field(default=None, max_length=50)
+    instantEmails: list[InstantEmailUpdateDTO] | None = Field(default=None, max_length=3)
 
 
 class TimezoneUpdateDTO(ApiModel):
@@ -169,6 +186,8 @@ class TimezoneDTO(ApiModel):
 
 
 __all__ = [
+    "InstantEmailDTO",
+    "InstantEmailUpdateDTO",
     "NotificationPreferencesDTO",
     "NotificationPreferencesUpdateDTO",
     "ProfileDTO",

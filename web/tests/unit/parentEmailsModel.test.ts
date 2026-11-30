@@ -29,6 +29,11 @@ function prefs(over: Partial<NotificationPreferences> = {}): NotificationPrefere
     tutoringReport: null,
     quietHoursStart: null,
     quietHoursEnd: null,
+    instantEmails: [
+      { kind: "paper_marked", label: "A new paper is marked", enabled: false },
+      { kind: "teacher_message", label: "A message from a teacher", enabled: true },
+      { kind: "look_at", label: "Something to look at", enabled: false },
+    ],
     weeklySummaries: [
       { childId: "c1", childName: "Omar", subjectCode: "0580", subjectName: "Maths", enabled: true },
       { childId: "c1", childName: "Omar", subjectCode: "0625", subjectName: "Physics", enabled: false },
@@ -51,12 +56,16 @@ describe("emailsView", () => {
     expect(emailsView(prefs({ weeklySummaries: null })).weekly).toBeNull()
     expect(emailsView(prefs({ weeklySummaries: [] })).weekly).toEqual([])
   })
-  it("shows only the right-away alerts this role actually has", () => {
-    expect(emailsView(prefs()).rightAway).toEqual([
-      { key: "atRiskAlert", label: "Something to look at", sub: "Marks falling or no work in a while", checked: false },
+  it("shows the three instant emails, off unless stored on, in the mock's order", () => {
+    expect(emailsView(prefs()).rightAway.map((r) => [r.kind, r.label, r.checked])).toEqual([
+      ["paper_marked", "A new paper is marked", false],
+      ["teacher_message", "A message from a teacher", true],
+      ["look_at", "Something to look at", false],
     ])
-    expect(emailsView(prefs({ atRiskAlert: null })).rightAway).toEqual([])
-    expect(RIGHT_AWAY.map((r) => r.key)).toEqual(["atRiskAlert"])
+    expect(emailsView(prefs()).rightAway[0].sub).toBe("Within a few minutes of marking")
+  })
+  it("hides the section for a role without instant emails, never as switched off", () => {
+    expect(emailsView(prefs({ instantEmails: null })).rightAway).toEqual([])
   })
 })
 
@@ -91,5 +100,16 @@ describe("where a failed save is said", () => {
       expect(failure.notice).toBeNull()
       expect(failure.row).toBe(settingsSaveFailureMessage(error))
     }
+  })
+})
+
+describe("right-away rows", () => {
+  it("are the mock's three instant emails, in order", () => {
+    expect(RIGHT_AWAY.map((r) => r.kind)).toEqual(["paper_marked", "teacher_message", "look_at"])
+    expect(RIGHT_AWAY.map((r) => r.label)).toEqual([
+      "A new paper is marked",
+      "A message from a teacher",
+      "Something to look at",
+    ])
   })
 })

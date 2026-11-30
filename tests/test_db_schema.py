@@ -114,6 +114,7 @@ EXPECTED_TABLES = {
     "tutoring_blocks",
     "waitlist_applicants",
     "waitlist_digest_log",
+    "parent_instant_email_prefs",
     "parent_weekly_email_prefs",
 }
 

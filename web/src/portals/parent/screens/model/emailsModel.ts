@@ -1,17 +1,18 @@
 /*
- * L11 · the Emails settings screen's decisions. Right-away rows exist only
- * for alerts the backend actually sends to a parent: today that is
- * `atRiskAlert` (see "Needs user decision" 3 in the L11 plan before adding
- * `gradeReady` or `announcement`).
+ * L11 · the Emails settings screen's decisions. The right-away rows are the
+ * parent's three instant emails, read from `instantEmails`. A `null` list (a
+ * role without them) hides the section; it is never drawn as switched off.
  */
 import { ApiError } from "@/lib/api"
-import type { NotificationPreferences, NotificationPrefKey } from "@/lib/notificationPrefs"
+import type { InstantEmailKind, NotificationPreferences } from "@/lib/notificationPrefs"
 import { settingsSaveFailureMessage } from "@/lib/settingsOutcome"
 
 export const WEEKLY_SUB = "Sundays · grade, topics, papers"
 
-export const RIGHT_AWAY: readonly { key: NotificationPrefKey; label: string; sub: string }[] = [
-  { key: "atRiskAlert", label: "Something to look at", sub: "Marks falling or no work in a while" },
+export const RIGHT_AWAY: readonly { kind: InstantEmailKind; label: string; sub: string }[] = [
+  { kind: "paper_marked", label: "A new paper is marked", sub: "Within a few minutes of marking" },
+  { kind: "teacher_message", label: "A message from a teacher", sub: "When a teacher sends a message about your child" },
+  { kind: "look_at", label: "Something to look at", sub: "When Lemely spots a big drop in marks" },
 ]
 
 export interface WeeklyRow {
@@ -31,7 +32,9 @@ export interface WeeklyGroup {
 }
 
 export interface RightAwayRow {
-  key: NotificationPrefKey
+  /** The pending-save key; the kind itself. */
+  key: InstantEmailKind
+  kind: InstantEmailKind
   label: string
   sub: string
   checked: boolean
@@ -65,10 +68,17 @@ export function emailsView(prefs: NotificationPreferences): EmailsView {
     }
     weekly = [...groups.values()]
   }
-  const rightAway = RIGHT_AWAY.flatMap((r) => {
-    const value = prefs[r.key]
-    return value === null ? [] : [{ ...r, checked: value }]
-  })
+  const stored = prefs.instantEmails
+  const rightAway: RightAwayRow[] =
+    stored === null
+      ? []
+      : RIGHT_AWAY.map((r) => ({
+          key: r.kind,
+          kind: r.kind,
+          label: r.label,
+          sub: r.sub,
+          checked: stored.find((e) => e.kind === r.kind)?.enabled ?? false,
+        }))
   return { weekly, rightAway }
 }
 

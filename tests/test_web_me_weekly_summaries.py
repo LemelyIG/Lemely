@@ -12,6 +12,7 @@ from lemely.db.class_repo import ClassService
 from lemely.db.invite_repo import InviteService
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import StudentProfileService
@@ -20,6 +21,7 @@ from lemely.web.deps import (
     get_class_service,
     get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
     get_parent_link_service,
     get_parent_weekly_email_service,
     get_settings,
@@ -65,6 +67,9 @@ def me_client(
         NotificationPreferencesService(pg_sessionmaker)
     )
     app.dependency_overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(
+        pg_sessionmaker
+    )
+    app.dependency_overrides[get_parent_instant_email_service] = lambda: ParentInstantEmailService(
         pg_sessionmaker
     )
     yield TestClient(app, raise_server_exceptions=False)

@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P3 H4 E3 S4 R4 V3 */
 /*
  * L11 · Emails settings (SB frame FM). The weekly summary switches per child
- * and subject, and the in-app alert a parent actually receives. The weekly
+ * and subject, and the instant emails a parent can switch on (opt-in, off by default). The weekly
  * switch lives only here, never on the dashboard. Each switch saves on press
  * with one key (N6); a failure names its row (N5) and the switch reverts,
  * because the PUT is atomic and the cache keeps the old value. One failure is
@@ -10,12 +10,13 @@
  * with it.
  */
 import { useRef, useState } from "react"
-import { ChatTeardrop, EnvelopeSimple, Info } from "@phosphor-icons/react"
+import { EnvelopeSimple, Info, Lightning } from "@phosphor-icons/react"
 import { GhostRows } from "@/components/redesign"
 import { QueryState } from "@/components/ui/query-state"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/hooks/useNotificationPrefsApi"
 import {
+  instantEmailUpdate,
   weeklySummaryUpdate,
   type NotificationPreferences,
   type NotificationPreferencesUpdate,
@@ -143,20 +144,20 @@ export function EmailsView({
         </section>
       ))}
       {view && view.rightAway.length > 0 ? (
-        <section className="grid" aria-label="Alerts in the app">
-          <h2 className={H2}>Alerts in the app</h2>
+        <section className="grid" aria-label="Right away">
+          <h2 className={H2}>Right away</h2>
           <ul className="m-0 list-none p-0">
             {view.rightAway.map((row) => (
               <EmailRow
                 key={row.key}
-                icon={<ChatTeardrop size={18} aria-hidden="true" />}
+                icon={<Lightning size={18} aria-hidden="true" />}
                 label={row.label}
                 switchLabel={row.label}
                 sub={row.sub}
                 checked={rowChecked(row, pending)}
                 busy={pending.has(row.key)}
                 error={errors.get(row.key) ?? null}
-                onChange={(next) => onSave(row.key, next, { [row.key]: next }, null)}
+                onChange={(next) => onSave(row.key, next, instantEmailUpdate(row.kind, next), null)}
               />
             ))}
           </ul>

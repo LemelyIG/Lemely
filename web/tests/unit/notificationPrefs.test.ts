@@ -114,6 +114,7 @@ describe("NOTIFICATION_TOGGLES", () => {
 function prefs(overrides: Partial<NotificationPreferences> = {}): NotificationPreferences {
   return {
     weeklySummaries: null,
+    instantEmails: null,
     gradeReady: true,
     announcement: true,
     streakWarning: true,

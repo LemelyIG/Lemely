@@ -39,6 +39,7 @@ from lemely.db.class_repo import ClassService
 from lemely.db.models import User
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import StudentProfileService
@@ -51,6 +52,7 @@ from lemely.web.deps import (
     get_class_service,
     get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
     get_parent_link_service,
     get_parent_weekly_email_service,
     get_settings,
@@ -156,6 +158,7 @@ def _use_prefs_service(client: TestClient, service: NotificationPreferencesServi
     overrides[get_parent_link_service] = lambda: ParentLinkService(sm)
     overrides[get_student_profile_service] = lambda: StudentProfileService(sm)
     overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(sm)
+    overrides[get_parent_instant_email_service] = lambda: ParentInstantEmailService(sm)
     overrides[get_history_store] = lambda: MagicMock()
 
 
