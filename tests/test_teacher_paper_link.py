@@ -10,7 +10,7 @@ import pytest
 
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import AttemptOrigin, Role
-from lemely.db.models.orgs import SchoolClass
+from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.teacher_paper_repo import ResultsLinkError, TeacherPaperRepository
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper, seed_user  # noqa: F401
 
@@ -27,6 +27,12 @@ def _class(sm: sessionmaker[Session], teacher: uuid.UUID) -> uuid.UUID:
     with sm.begin() as session:
         session.add(SchoolClass(id=class_id, teacher_id=teacher, name="4A"))
     return class_id
+
+
+def _enrol(sm: sessionmaker[Session], teacher: uuid.UUID, student: uuid.UUID) -> None:
+    class_id = _class(sm, teacher)
+    with sm.begin() as session:
+        session.add(ClassEnrollment(class_id=class_id, student_id=student))
 
 
 def _attempt(sm: sessionmaker[Session], student: uuid.UUID) -> uuid.UUID:
@@ -80,6 +86,7 @@ def test_link_student_paper_is_stored(pg_sessionmaker: sessionmaker[Session]) ->
     sm = pg_sessionmaker
     t, student = seed_user(sm, Role.teacher), seed_user(sm, Role.student)
     paper = seed_teacher_paper(sm, t)
+    _enrol(sm, t, student)
     attempt = _attempt(sm, student)
     repo = _repo(sm)
     repo.link_student_paper(paper, student_id=student, attempt_id=attempt)
@@ -95,6 +102,7 @@ def test_link_student_paper_refuses_an_attempt_of_someone_else(
     t = seed_user(sm, Role.teacher)
     a, b = seed_user(sm, Role.student), seed_user(sm, Role.student)
     paper = seed_teacher_paper(sm, t)
+    _enrol(sm, t, a)
     with pytest.raises(ResultsLinkError):
         _repo(sm).link_student_paper(paper, student_id=a, attempt_id=_attempt(sm, b))
 
@@ -107,6 +115,7 @@ def test_a_new_link_replaces_the_other_shape(
     paper = seed_teacher_paper(sm, t)
     repo = _repo(sm)
     repo.link_class_exam(paper, class_id=_class(sm, t), exam_key="0580:2024:m")
+    _enrol(sm, t, student)
     attempt = _attempt(sm, student)
     repo.link_student_paper(paper, student_id=student, attempt_id=attempt)
     row = repo.get(paper)
