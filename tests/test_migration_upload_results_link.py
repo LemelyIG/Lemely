@@ -108,7 +108,7 @@ def test_downgrade_then_upgrade(
 
 
 def test_chain_is_linear_after_develop() -> None:
-    """One head, and this revision chains down through L6 to develop's flashcard migration.
+    """One head, and this revision chains down through L6 to develop's exam-zones merge.
 
     Deliberately not pinned to this revision being the head: a later valid linear
     migration must not break it.
@@ -118,9 +118,7 @@ def test_chain_is_linear_after_develop() -> None:
     expected = [
         REVISION,
         "0062_marking_progress",
-        "0055_mark_challenges",
-        "0061_flashcard_generation",
-        "0060_merge_heads",
+        "0063_merge_exam_zones",
     ]
     # Walk from the head down (single-parent steps) until REVISION is reached.
     rev: str | None = head
@@ -132,6 +130,6 @@ def test_chain_is_linear_after_develop() -> None:
     while rev is not None and len(order) < len(expected):
         order.append(rev)
         down = script.get_revision(rev).down_revision
-        # 0060_merge_heads is an existing two-parent merge; stop after reaching it.
+        # 0063_merge_exam_zones is an existing two-parent merge; stop after reaching it.
         rev = down if isinstance(down, str) else None
     assert order == expected

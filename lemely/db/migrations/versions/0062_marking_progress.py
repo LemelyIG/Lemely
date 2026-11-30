@@ -1,7 +1,7 @@
 """Marking progress, detected paper and saved crops.
 
 Revision ID: 0062_marking_progress
-Revises: 0055_mark_challenges
+Revises: 0063_merge_exam_zones
 
 The progress row belongs to either an upload or a teacher paper. Attempts and
 claimed deliveries identify Cloud Tasks work; the JSON columns retain progress
@@ -15,7 +15,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0062_marking_progress"
-down_revision: str | Sequence[str] | None = "0055_mark_challenges"
+down_revision: str | Sequence[str] | None = "0063_merge_exam_zones"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
