@@ -280,6 +280,12 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("usage_jobs", "teacher_member_id"): "id of the teacher_members seat the job was charged to, "
     "copied onto the job (the ledger models declare no foreign key); it names a seat, not a user",
     ("usage_entries", "teacher_member_id"): "same seat id, copied onto the append-only ledger line",
+    ("flashcard_decks", "generation_attempt_id"): "random token minted per generation attempt so "
+    "a late worker result cannot overwrite a newer attempt; it names no user and the row is "
+    "deleted with its owner (flashcard_decks.user_id cascades)",
+    ("flashcard_reviews", "client_review_id"): "client-chosen idempotency key for one review "
+    "post, unique per user; it names no account and the row is deleted with its owner "
+    "(flashcard_reviews.user_id cascades)",
 }
 
 
