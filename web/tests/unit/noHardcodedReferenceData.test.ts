@@ -47,6 +47,10 @@ const FORBIDDEN: { name: string; pattern: RegExp }[] = [
     pattern: /"foundation"[\s\S]{0,60}"standard"[\s\S]{0,60}"challenge"/,
   },
   {
+    name: "exam locations and their zones (served as examLocations)",
+    pattern: /"(Egypt|Pakistan|United Kingdom|Saudi Arabia)"[\s\S]{0,400}"(Egypt|Pakistan|United Kingdom|Saudi Arabia)"/,
+  },
+  {
     name: "the subject catalogue (served as subjects)",
     pattern: /"0625"[\s\S]{0,120}"0580"/,
   },

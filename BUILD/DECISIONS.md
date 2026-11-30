@@ -315,6 +315,17 @@ unit tests" before a runner existed; P3.10 carried it as open item (c).
    the frontend is unit-tested. Revisit only if a component grows logic worth
    testing away from a browser — and then argue the case, don't assume it.
 
+**D3.20 addendum — limited effect-wiring tests.** A small, dependency-free
+in-memory host in `web/tests/unit/support/fakeDom.ts` lets real React effects
+run in Node for lifecycle and focus-wiring regressions that static markup cannot
+exercise cheaply. It models tree edits, attributes, event listeners and a
+limited active-element model; it does not model layout, CSS, selection, real
+image decoding, focus events or full browser focus behaviour. Tests must state
+those limits and include a demonstrated failing control. This is not a general
+component-testing stack: extending the host requires a new recorded decision.
+Playwright in a real browser remains authoritative for browser behaviour;
+jsdom, happy-dom and React Testing Library remain outside this decision.
+
 3. **`check-design-tokens.mjs` is deleted, its two invariants moved into
    `web/tests/unit/design-tokens.test.ts` verbatim.** That script existed only
    because no runner did, and its own header instructed exactly this migration. In

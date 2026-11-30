@@ -42,7 +42,7 @@ function entry(overrides: Partial<StudentExamEntry> = {}): StudentExamEntry {
 }
 
 function calendar(entries: StudentExamEntry[]): StudentExamCalendar {
-  return { availability: "available", entries }
+  return { availability: "available", entries, examLocation: "EG", examLocationName: "Egypt", examZone: "3" }
 }
 
 function announcement(

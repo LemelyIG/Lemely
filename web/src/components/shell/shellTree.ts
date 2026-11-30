@@ -1,8 +1,8 @@
 /*
  * Open-state rules for the sidebar's expandable group (student subjects).
- * Design A (variant-a.js `setSubject`) makes each row its own disclosure: any
- * number can be open. The current route's row starts open; navigating into a
- * row opens it and never closes another.
+ * Accordion: at most one row is open at a time. The current route's row
+ * starts open; opening a row closes the others; navigating into a row opens it
+ * (and closes the rest); leaving the rows leaves the open one as it is.
  */
 
 export function initialOpenIds(
@@ -28,14 +28,9 @@ export function currentRowId(
 }
 
 export function toggleOpen(open: ReadonlySet<string>, id: string): Set<string> {
-  const next = new Set(open)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  return next
+  return open.has(id) ? new Set() : new Set([id])
 }
 
 export function openOnNavigate(open: ReadonlySet<string>, currentId: string | null): Set<string> {
-  const next = new Set(open)
-  if (currentId) next.add(currentId)
-  return next
+  return currentId ? new Set([currentId]) : new Set(open)
 }

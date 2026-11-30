@@ -59,6 +59,20 @@ test("student can log in, upload a scan, and see the marked result", async ({ pa
 
   await expect(page).toHaveURL(/\/student\/result\//, { timeout: 30_000 })
 
+  // First view of this mark: the hold-to-reveal plays. Hold, release, and dock.
+  const hold = page.getByRole("button", { name: "Hold to reveal your grade" })
+  await expect(hold).toBeVisible({ timeout: 15_000 })
+  const box = await hold.boundingBox()
+  if (!box) throw new Error("hold button has no box")
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(1100)
+  await page.mouse.up()
+  const go = page.getByRole("button", { name: "See my result" })
+  await expect(go).toBeVisible({ timeout: 10_000 })
+  await go.click()
+  await expect(go).toHaveCount(0, { timeout: 5_000 })
+
   // Marks: {awarded}/{max} — deterministic ground truth from the golden
   // fixture (5/8), not a fuzzy accuracy metric. Since the P2.5.4 retrofit
   // this is the hero MarkDisplay (C-2), which carries the value in its own
@@ -72,16 +86,12 @@ test("student can log in, upload a scan, and see the marked result", async ({ pa
   const gradeText = await gradeBadge.getAttribute("aria-label")
   expect(gradeText).toMatch(/^Predicted grade [A-Z*]+$/)
 
-  // 8 question rows, ids "1".."8" — since P2.5.4 each is a QuestionRow (C-6)
-  // toggle button whose accessible name starts with "{number} {state label}."
-  // (see QuestionRow in components/ui/question-row.tsx), not a bare div.
-  const questionRows = page.getByRole("button", {
-    name: /^\d+ (Correct|Partial credit|Incorrect)\./,
-  })
-  await expect(questionRows).toHaveCount(8)
-  const names = await questionRows.allInnerTexts()
-  const ids = names.map((n) => n.match(/^\d+/)?.[0]).sort()
-  expect(ids).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"])
+  // S1 lists only the answers that lost marks, each as a "+N to win" row. 5 of 8 earned
+  // leaves exactly 3 marks to win, whichever questions they sit on.
+  const winRows = page.getByRole("button", { name: /^\+\d+ to win/ })
+  await expect(winRows.first()).toBeVisible()
+  const lost = (await winRows.allInnerTexts()).map((n) => Number(n.match(/^\+(\d+)/)?.[1] ?? 0))
+  expect(lost.reduce((sum, n) => sum + n, 0)).toBe(3)
 
   await page.screenshot({
     path: path.join(SCREENS_DIR, "p2.10-02-paper-result.png"),

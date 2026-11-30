@@ -34,6 +34,7 @@ from lemely.web.routers import (
     admin_waitlist,
     announcements,
     auth,
+    class_exams,
     classes,
     client_errors,
     contact,
@@ -46,11 +47,13 @@ from lemely.web.routers import (
     me,
     meta,
     notifications,
+    paper_result,
     parent,
     parent_bookings,
     parent_tutor_access,
     placement,
     practice,
+    practice_hub,
     quiz,
     reference,
     review,
@@ -233,11 +236,13 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)
+    app.include_router(class_exams.router)
     app.include_router(review.router)
     app.include_router(quiz.router)
     app.include_router(quiz.student_router)
     app.include_router(placement.router)
     app.include_router(practice.router)
+    app.include_router(practice_hub.router)
     app.include_router(flashcards.router)
     app.include_router(study_plan.router)
     app.include_router(leaderboard.router)
@@ -284,6 +289,7 @@ def create_app() -> FastAPI:
     tasks_settings = get_settings().tasks
     if tasks_settings.serve_worker_routes or tasks_settings.serve_task_routes:
         app.include_router(internal_tasks.router)
+    app.include_router(paper_result.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

@@ -1,7 +1,7 @@
 """quiz submissions: marking claim fence.
 
 Revision ID: 0062_quiz_marking_claim
-Revises: 0061_flashcard_generation
+Revises: 0063_merge_exam_zones
 Create Date: 2026-11-29 00:00:00.000000
 
 One nullable column, ``quiz_submissions.marking_claimed_at``. Marking runs from a Cloud Task
@@ -16,7 +16,7 @@ from alembic import op
 
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
 revision: str = "0062_quiz_marking_claim"
-down_revision: str | Sequence[str] | None = "0061_flashcard_generation"
+down_revision: str | Sequence[str] | None = "0063_merge_exam_zones"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

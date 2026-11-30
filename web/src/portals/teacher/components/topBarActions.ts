@@ -4,7 +4,6 @@
  * route `teacherRoute` actually mounts: a renamed screen breaks a test rather
  * than a link a teacher clicks.
  */
-import { marketingLinks } from "@/portals/marketing/content"
 
 export type CreateActionIcon = "scheme" | "quiz" | "announcement" | "class"
 
@@ -58,12 +57,6 @@ export const ANNOUNCEMENTS_TO = "/teacher/announcements"
 /** Profile settings is the settings index; Settings opens the same place. */
 export const PROFILE_EDIT_TO = "/teacher/settings"
 export const SETTINGS_TO = "/teacher/settings"
-
-/**
- * The app has no in-product help or feedback screen, so this is the same
- * contact address the marketing site publishes.
- */
-export const HELP_HREF = marketingLinks.contact
 
 /** `school_admin` reads as "School Admin": the caller's real role, title-cased. */
 export function roleLabel(role: string): string {

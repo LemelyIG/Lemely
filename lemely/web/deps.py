@@ -39,6 +39,7 @@ from lemely.db.cooldown_repo import DbCooldownStore
 from lemely.db.deletion_repo import PaperDeletionService, TeacherPaperDeletionService
 from lemely.db.device_repo import DeviceRegistry
 from lemely.db.exam_calendar_repo import ExamCalendarService
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.flashcard_repo import FlashcardService
 from lemely.db.friend_repo import FriendService
 from lemely.db.history_repo import DbHistoryStore
@@ -48,6 +49,7 @@ from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.otp_repo import DbOtpStore
+from lemely.db.paper_result_repo import PaperResultService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
@@ -473,6 +475,16 @@ def get_class_exclusion_repository() -> ClassExclusionRepository:
 
 
 @lru_cache(maxsize=1)
+def get_exam_cells_repo() -> ExamCellsRepository:
+    """Return the process-wide :class:`ExamCellsRepository` singleton (redesign L8).
+
+    Read-only per-question cells for the class exam screens. Tests override
+    this with a repo bound to a throwaway Postgres database.
+    """
+    return ExamCellsRepository(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
 def get_review_service() -> ReviewService:
     """Return the process-wide :class:`ReviewService` singleton (P3.4).
 
@@ -515,6 +527,16 @@ def get_self_review_service() -> SelfReviewService:
         get_sessionmaker(settings),
         judge=build_self_review_judge(settings, get_gemini_client()),
     )
+
+
+@lru_cache(maxsize=1)
+def get_paper_result_service() -> PaperResultService:
+    """Return the process-wide :class:`PaperResultService` singleton (lane L7, S1 result).
+
+    Session factory only: visibility (owner student or linked parent) is decided
+    inside the service against ``parent_child_links`` directly.
+    """
+    return PaperResultService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1344,11 +1366,13 @@ def reset_singletons() -> None:
     get_auth_service.cache_clear()
     get_seat_service.cache_clear()
     get_class_service.cache_clear()
+    get_exam_cells_repo.cache_clear()
     get_parent_link_service.cache_clear()
     get_notification_prefs_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
+    get_paper_result_service.cache_clear()
     get_at_risk_ack_service.cache_clear()
     get_question_bank_service.cache_clear()
     get_quiz_service.cache_clear()

@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V4 */
 import { useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { Card, CardBody } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
 import { Eyebrow } from "@/components/ui/primitives"
@@ -14,6 +14,8 @@ import {
   useMarkAnnouncementRead,
 } from "@/lib/hooks/useAnnouncementApi"
 import { daysUntil, formatCountdown } from "@/lib/countdown"
+import { examTimetableLabel } from "@/lib/examLocations"
+import { useOverlayState } from "@/lib/nav/useOverlayState"
 import type {
   ExamDate,
   StudentAnnouncement,
@@ -377,15 +379,19 @@ function ExamCalendarPanel() {
 
         if (data.availability === "no_timetable" || data.entries.length === 0) {
           return (
-            <EmptyState
-              heading="No official dates yet"
-              body="We do not hold the Cambridge timetable for your session yet. Nothing is missing from your account: this one is on us, and your papers appear here as soon as we have it."
-            />
+            <div className="flex flex-col">
+              <ExamLocationLine calendar={data} />
+              <EmptyState
+                heading="No official dates yet"
+                body="We do not hold the Cambridge timetable for your session yet. Nothing is missing from your account: this one is on us, and your papers appear here as soon as we have it."
+              />
+            </div>
           )
         }
 
         return (
           <div className="flex flex-col">
+            <ExamLocationLine calendar={data} />
             {data.entries.map((entry) => (
               <ExamEntryRow
                 key={`${entry.subjectCode}-${entry.paperNumber}`}
@@ -393,13 +399,33 @@ function ExamCalendarPanel() {
               />
             ))}
             <p className="pt-3 text-2xs text-on-surface-variant">
-              Dates come from the official Cambridge timetable. Always check with
-              your school before relying on one.
+              Dates come from the official {examTimetableLabel(data.examZone)}. Always
+              check with your school before relying on one.
             </p>
           </div>
         )
       }}
     </QueryState>
+  )
+}
+
+/** Which place's timetable the dates are for, with the way to change it.
+ * Every student has one (Egypt until they choose), so this always shows. */
+function ExamLocationLine({ calendar }: { calendar: StudentExamCalendar }) {
+  const overlayState = useOverlayState()
+  return (
+    <p className="pb-3 text-body-sm text-on-surface-variant">
+      Dates for <span className="font-semibold text-on-surface">{calendar.examLocationName}</span>
+      <span aria-hidden> · </span>
+      <Link
+        to="/student/settings/exam-location"
+        state={overlayState}
+        aria-label={`Change exam location, now ${calendar.examLocationName}`}
+        className="font-semibold text-primary hover:underline"
+      >
+        Change
+      </Link>
+    </p>
   )
 }
 

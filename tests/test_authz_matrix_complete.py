@@ -275,7 +275,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/public/tutors"): PUBLIC,
     ("GET", "/api/public/tutors/{tutor_id}"): PUBLIC,
     ("GET", "/api/public/tutoring-areas"): PUBLIC,
-    # ── STUDENT_OR_PARENT (6) ────────────────────
+    # ── STUDENT_OR_PARENT (8) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -339,9 +339,13 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (45) ────────────────────
+    # ── STAFF (50) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/marks.csv"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/questions/{question_id}"): STAFF,
     # Console paper deletion (Task 17, R2). Row-level: only the uploader may
     # delete/restore their own paper — another teacher's, or a school_admin
     # looking at it, gets the same fixed 404
@@ -412,7 +416,8 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
-    # ── STUDENT (88) ────────────────────
+    ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
+    # ── STUDENT (92) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -473,6 +478,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
+    ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
+    ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (
         "GET",
@@ -506,6 +514,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/practice/{assignment_id}/result"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/preview"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/topics"): STUDENT,
+    ("GET", "/api/student/practice/papers/{subject_code}"): STUDENT,
+    ("POST", "/api/student/practice/papers/{paper_id}"): STUDENT,
+    ("GET", "/api/student/practice/runs"): STUDENT,
     ("GET", "/api/student/quizzes"): STUDENT,
     ("GET", "/api/student/quizzes/{assignment_id}"): STUDENT,
     ("PUT", "/api/student/quizzes/{assignment_id}/answers/{question_ref}"): STUDENT,

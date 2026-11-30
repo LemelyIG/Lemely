@@ -2,11 +2,14 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
+  type UseMutationOptions,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { STUDENT_HOME_KEY } from "@/lib/hooks/useStudentHomeApi"
 import { ApiError, request } from "@/lib/api"
+import { paperResultKey } from "@/lib/hooks/usePaperResultApi"
 import { clearDraft } from "@/lib/selfReview"
 import type { SelfReview, SelfReviewRevealed, SelfReviewSubmission } from "@/lib/selfReviewTypes"
 import type { QuestionResult } from "@/lib/studentTypes"
@@ -75,18 +78,13 @@ export interface SubmitSelfReviewInput {
 }
 
 /**
- * `POST` `/student/attempts/{a}/questions/{q}/self-review`. On success the
- * revealed view replaces the cached pending one in place, and every
- * total-bearing student surface is invalidated: a granted self-mark moves
- * the attempt's marks, percentage and grade (spec D5).
+ * The mutation's options, apart from the hook, so a test can run them against a real cache. Every
+ * callback here is option-level: it runs whether or not the sheet that started the save is still mounted.
  */
-export function useSubmitSelfReview(): UseMutationResult<
-  SelfReviewRevealed,
-  Error,
-  SubmitSelfReviewInput
-> {
-  const queryClient = useQueryClient()
-  return useMutation({
+export function submitSelfReviewOptions(
+  queryClient: QueryClient,
+): UseMutationOptions<SelfReviewRevealed, Error, SubmitSelfReviewInput> {
+  return {
     mutationFn: ({ attemptId, questionResultId, submission }: SubmitSelfReviewInput) =>
       request<SelfReviewRevealed>(selfReviewPath(attemptId, questionResultId), {
         method: "POST",
@@ -117,6 +115,11 @@ export function useSubmitSelfReview(): UseMutationResult<
       // keep showing the pre-mark state on the same screen the panel just
       // updated, until the student navigates away and back.
       queryClient.invalidateQueries({ queryKey: attemptQuestionsKey(attemptId) })
+      // The S1 result page reads its marks from `paperResultKey`. The sheet refreshes it when it closes,
+      // but a student who closes while this save is pending triggers that refresh before the new mark
+      // exists, and the sheet is gone by the time the save settles. Only an option-level callback still
+      // runs then, so the refresh of the exact submitted attempt is here too.
+      queryClient.invalidateQueries({ queryKey: paperResultKey(attemptId) })
     },
     // Invalidate the self-review query on ANY submit failure, unconditionally
     // (Task 13/14 re-review, R-9 — widened from the first fix's 409-or-
@@ -152,5 +155,20 @@ export function useSubmitSelfReview(): UseMutationResult<
         clearDraft(attemptId, questionResultId)
       }
     },
-  })
+  }
+}
+
+/**
+ * `POST` `/student/attempts/{a}/questions/{q}/self-review`. On success the
+ * revealed view replaces the cached pending one in place, and every
+ * total-bearing student surface is invalidated: a granted self-mark moves
+ * the attempt's marks, percentage and grade (spec D5).
+ */
+export function useSubmitSelfReview(): UseMutationResult<
+  SelfReviewRevealed,
+  Error,
+  SubmitSelfReviewInput
+> {
+  const queryClient = useQueryClient()
+  return useMutation(submitSelfReviewOptions(queryClient))
 }
