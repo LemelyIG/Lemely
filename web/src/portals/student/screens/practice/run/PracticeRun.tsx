@@ -97,10 +97,10 @@ export function PracticeRun({ run }: { run: Run }) {
             onClick={ctl.onPrimary}
             disabled={p.disabled || ctl.submitting}
             aria-disabled={p.disabled || ctl.submitting}
-            className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)] disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none"
+            className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-hover disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none"
           >
             {ctl.submitting ? "Submitting…" : p.label}
-            <Kbd className="ms-2 hidden bg-[oklch(1_0_0/0.18)] sidebar:inline">Enter</Kbd>
+            <Kbd className="ms-2 hidden bg-on-primary/20 text-current sidebar:inline">Enter</Kbd>
           </button>
           {!ctl.online && p.kind === "waitOnline" ? (
             <button type="button" onClick={ctl.onSkip} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">

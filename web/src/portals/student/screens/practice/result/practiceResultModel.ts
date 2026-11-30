@@ -4,6 +4,7 @@
  * view has since been removed from practiceData.ts.
  */
 import { formatQuestionTopic } from "@/components/quiz/quizTakerData"
+import { markerScored } from "@/lib/markingConfidence"
 import type { BinnyMood } from "@/components/redesign"
 import type { PracticeFilterSet, PracticeResult } from "@/lib/practiceTypes"
 import type { PracticeMastery, PracticeSummary } from "@/lib/practiceRunTypes"
@@ -83,7 +84,8 @@ function setRequest(subjectCode: string, count: number, topics: string[]): Pract
 function lostMarks(q: { totalMarks: number; awardedMarks: number; markerSource: string }): string | null {
   const left = q.totalMarks - q.awardedMarks
   if (left <= 0) return null
-  return q.markerSource === "blank" ? `Left blank · +${left} to win` : `+${left} to win`
+  // No marker scored it (blank/missing/dropped): the student earned nothing from an answer.
+  return markerScored(q.markerSource) ? `+${left} to win` : `Left blank · +${left} to win`
 }
 
 export function practiceResultScreen(

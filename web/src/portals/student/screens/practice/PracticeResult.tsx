@@ -6,6 +6,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { X } from "@phosphor-icons/react"
 import { Binny } from "@/components/redesign"
 import { CountUp } from "@/components/ui/celebration"
+import { PageHeading } from "@/components/ui/page-heading"
 import { QueryState } from "@/components/ui/query-state"
 import { useToast } from "@/components/ui/toast"
 import { useCreatePractice, usePracticeResult } from "@/lib/hooks/usePracticeApi"
@@ -68,7 +69,7 @@ export function PracticeResult() {
         </button>
         <div className="grid justify-items-center gap-1.5">
           <Binny mood={view.hero.mood} size={104} motion="hop" aria-hidden />
-          <h1 className="m-0 text-center font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-primary">{view.hero.title}</h1>
+          <PageHeading repeatsTitle={false} className="m-0 text-center font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-primary">{view.hero.title}</PageHeading>
           <p className="m-0 text-center font-sans text-[14px] font-medium text-on-surface-variant">
             You scored <span className="font-mono">{justSubmitted ? <CountUp value={view.hero.awarded} from={0} /> : view.hero.awarded}</span> of <span className="font-mono">{view.hero.max}</span>
             {view.hero.sub.slice(view.hero.sub.indexOf(" on "))}

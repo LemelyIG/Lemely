@@ -3,13 +3,15 @@
 import type { Ref } from "react"
 import { Check } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import type { AnswerInputKind, LocalAnswer } from "@/components/quiz/quizTakerData"
 import type { PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import { mcqTiles } from "./practiceRunModel"
 import { navigateRadioGroup } from "./radioNavigation"
 
 const field =
-  "w-full resize-none rounded-[16px] border-0 bg-surface-container-lowest px-3.5 py-3 font-mono text-[16px] leading-[1.5] text-on-surface shadow-[inset_0_0_0_1.5px_var(--md-outline)] outline-none focus:shadow-[inset_0_0_0_2px_var(--md-primary)] disabled:opacity-70"
+  "w-full resize-none rounded-[16px] border-0 bg-surface-container-lowest px-3.5 py-3 font-mono text-[16px] leading-[1.5] text-on-surface shadow-[inset_0_0_0_1.5px_var(--md-outline)] disabled:opacity-70"
 
 export function QuestionBody({
   promptRef,
@@ -77,15 +79,9 @@ export function QuestionBody({
       ) : (
         <>
           {kind === "structured" ? (
-            <label className="grid gap-1.5 font-sans text-[13px] font-semibold text-on-surface-variant">
-              <span>Your working</span>
-              <textarea rows={4} value={answer.workingText ?? ""} disabled={locked} onChange={(e) => onAnswer("workingText", e.target.value)} className={field} />
-            </label>
+            <Textarea label="Your working" rows={4} value={answer.workingText ?? ""} disabled={locked} onChange={(e) => onAnswer("workingText", e.target.value)} className={field} />
           ) : null}
-          <label className="grid gap-1.5 font-sans text-[13px] font-semibold text-on-surface-variant">
-            <span>Your final answer</span>
-            <input value={answer.answerText ?? ""} disabled={locked} onChange={(e) => onAnswer("answerText", e.target.value)} className={field} />
-          </label>
+          <Input label="Your final answer" value={answer.answerText ?? ""} disabled={locked} onChange={(e) => onAnswer("answerText", e.target.value)} className={field} />
         </>
       )}
       <SaveLine status={saveStatus} />

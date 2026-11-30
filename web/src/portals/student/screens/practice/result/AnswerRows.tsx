@@ -23,7 +23,7 @@ export function AnswerRows({ rows, onOpen }: { rows: AnswerRowView[]; onOpen: (r
             key={r.questionRef}
             leading={<span className="w-[34px] font-mono text-[13px] font-bold text-on-surface-variant">Q{r.position}</span>}
             title={r.title}
-            sub={r.sub ? <span className="text-grade-c-shell">{r.sub}</span> : undefined}
+            sub={r.sub ? <span className="text-on-surface-variant">{r.sub}</span> : undefined}
             trailing={<span className={cn("rounded-[8px] px-2 py-[3px] font-mono text-[14px] font-bold", MARK[r.tone])}>{r.mark}</span>}
             onClick={() => onOpen(r.questionRef)}
           />

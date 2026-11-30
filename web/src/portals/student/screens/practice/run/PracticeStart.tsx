@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Keyboard, Printer, X } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { Binny } from "@/components/redesign"
+import { PageHeading } from "@/components/ui/page-heading"
 import type { PracticeRun } from "@/lib/practiceRunTypes"
 import { startView } from "./practiceRunModel"
 import { navigateRadioGroup } from "./radioNavigation"
@@ -42,7 +43,7 @@ export function PracticeStart({
       <div className="self-center">
         <Binny mood="happy" size={112} motion="idle" aria-hidden />
       </div>
-      <h1 className="m-0 text-center font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-primary">{view.title}</h1>
+      <PageHeading repeatsTitle={false} className="m-0 text-center font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-primary">{view.title}</PageHeading>
       <p className="m-0 text-center font-sans text-[14px] font-medium text-on-surface-variant">{view.sub}</p>
       {view.goal ? (
         <div className="flex items-center gap-3.5 px-1 py-3">

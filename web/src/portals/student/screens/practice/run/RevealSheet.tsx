@@ -67,17 +67,17 @@ export function RevealSheet({
         <>
           <div className="flex items-center gap-3">
             {view.kind === "ok" ? (
-              <span className="pr-rvi grid size-11 place-items-center rounded-full bg-success-text text-white">
+              <span className="pr-rvi grid size-11 place-items-center rounded-full bg-success-text text-on-primary">
                 <Check size={22} weight="bold" aria-hidden />
               </span>
             ) : view.badge ? (
-              <span className="pr-rvi grid size-11 place-items-center rounded-full bg-[color-mix(in_oklch,var(--grade-c)_70%,black)] font-mono text-[14px] font-extrabold text-white">
+              <span className="pr-rvi grid size-11 place-items-center rounded-full bg-[color-mix(in_oklch,var(--grade-c)_70%,black)] font-mono text-[14px] font-extrabold text-on-primary">
                 {view.badge}
               </span>
             ) : null}
             <b className="flex-1 font-sans text-[22px] font-extrabold text-on-surface">{view.title}</b>
             {view.marks ? (
-              <span className={cn("font-mono text-[18px] font-extrabold", view.kind === "ok" ? "text-success-text" : "text-grade-c-shell")}>{view.marks}</span>
+              <span className={cn("font-mono text-[18px] font-extrabold", view.kind === "ok" ? "text-success-text" : "text-on-surface")}>{view.marks}</span>
             ) : null}
           </div>
           {view.sub ? <p className="m-0 font-sans text-[14px] leading-[1.4] text-on-surface-variant">{view.sub}</p> : null}
@@ -85,7 +85,7 @@ export function RevealSheet({
             <div className="flex items-center gap-3">
               <Binny mood={view.mood} size={56} motion="pop" aria-hidden />
               <p className="m-0 font-sans text-[15px] font-medium text-on-surface">
-                <b>{view.comboLine}</b> <Fire size={16} weight="fill" aria-hidden className="inline align-[-2px] text-tertiary" /> Combo ×{combo}
+                <b>{view.comboLine}</b> <Fire size={16} weight="fill" aria-hidden className="inline align-[-2px] text-on-tertiary-container" /> Combo ×{combo}
               </p>
             </div>
           ) : null}
@@ -104,7 +104,7 @@ export function RevealSheet({
             </ul>
           ) : null}
           {view.answerLine ? <p className="m-0 font-sans text-[15px] font-semibold text-on-surface">{view.answerLine}</p> : null}
-          {view.reviewLine ? <p className="m-0 font-sans text-[12.5px] font-medium text-grade-c-shell">{view.reviewLine}</p> : null}
+          {view.reviewLine ? <p className="m-0 font-sans text-[12.5px] font-medium text-on-surface-variant">{view.reviewLine}</p> : null}
           {view.kind === "failed" ? (
             <div className="grid gap-1">
               <button ref={nextRef} type="button" onClick={onRetry} className={primaryBtn}>Try again</button>
