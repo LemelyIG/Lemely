@@ -39,7 +39,7 @@ export function cameraErrorKind(err: unknown): CameraErrorKind {
 export const CAMERA_ERROR_COPY: Record<CameraErrorKind, { title: string; body: string }> = {
   blocked: { title: "Camera is blocked", body: "Lemely isn’t allowed to use your camera. Allow it in your browser’s settings, then try again." },
   none: { title: "No camera found", body: "This device doesn’t have a camera Lemely can use. Choose a file or photos from your device instead." },
-  in_use: { title: "Camera in use by another app",body: "Close the other app, then try again." },
+  in_use: { title: "Camera in use by another app", body: "Close the other app, then try again." },
   insecure: { title: "Camera isn’t available here", body: "Lemely can’t use your camera on this page. Choose a file or photos from your device instead." },
   interrupted: { title: "Camera stopped", body: "The camera switched off by itself. Try again." },
   other: { title: "Camera didn’t start", body: "Something stopped the camera. Try again." },

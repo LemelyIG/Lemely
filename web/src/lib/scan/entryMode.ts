@@ -29,7 +29,7 @@ function readCameraAllowed(): boolean {
   return cameraAllowed(currentMatchMedia())
 }
 
-function subscribePointer(onChange: () => void): () => void {
+export function subscribePointer(onChange: () => void): () => void {
   let mql: MediaQueryList | undefined
   try {
     mql = currentMatchMedia()?.(COARSE)

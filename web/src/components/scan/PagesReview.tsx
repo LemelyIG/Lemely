@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef, useState } from "react"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
+import { problemAction } from "@/lib/scan/stepRules"
 import { canSendPages, countLabel, firstProblem, pageLabel, type CaptureState } from "@/lib/scan/captureModel"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -9,16 +10,19 @@ import { Icon } from "./scanIcons"
 import { PHONE_PAGE_HEIGHT, btnPrimary } from "./styles"
 
 /** "Your pages": the captured pages as a grid, the first problem with a one-tap fix, and the way on. */
-export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLabel = "Next: check paper" }: {
+export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNext, nextLabel = "Next: check paper" }: {
   capture: CaptureState
   onBack: () => void
   onEdit: (pageId: string) => void
+  /** Drop a page that cannot be retaken (a blurry one, on a device with no camera). */
+  onRemove: (pageId: string) => void
   onAddPage: () => void
   onNext: () => void
   nextLabel?: string
 }) {
   const problem = firstProblem(capture)
   const touch = useCameraAllowed()
+  const fix = problem ? problemAction(problem, touch) : null
   const [pdfError, setPdfError] = useState<string | null>(null)
   const n = capture.pages.length
 
@@ -34,7 +38,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
       const file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
       downloadUrl(URL.createObjectURL(file), "scan.pdf")
     } catch {
-      setPdfError("Could not assemble the scanned pages into a PDF. Try retaking the last page.")
+      setPdfError("Could not put your pages into one PDF. Try again, or remove the last page.")
     } finally {
       assembling.current = false
     }
@@ -44,8 +48,8 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
     <div className={`flex flex-col bg-surface ${PHONE_PAGE_HEIGHT}`}>
       <AppBar title="Your pages" sub={countLabel(n)} onBack={onBack} onDownload={n > 0 ? () => void downloadPdf() : undefined} />
       <div className="grid flex-1 content-start gap-4 overflow-auto px-4 pb-2 pt-1">
-        {problem ? (
-          <InlineAlert action={{ label: problem.action === "retake" && touch ? "Retake" : "Fix crop", onClick: () => onEdit(problem.pageId) }}>
+        {problem && fix ? (
+          <InlineAlert action={{ label: fix.label, onClick: () => (fix.kind === "remove" ? onRemove : onEdit)(problem.pageId) }}>
             {problem.message}
           </InlineAlert>
         ) : null}

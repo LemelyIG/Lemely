@@ -19,7 +19,7 @@ export function shortSession(month: string): string {
 }
 
 /** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
-export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, canAddPages = true, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, canAddPages = true, onConfirm, onChange, onUploadScheme, onBack, onAddPages, onDownload }: {
   detect: DetectResult | null
   detecting: boolean
   detectFailed: boolean
@@ -31,6 +31,8 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
   schemePending: boolean
   /** Photos can take more pages; a single PDF cannot, so its way back is a different file. */
   canAddPages?: boolean
+  /** The main action when pages are missing; where it goes depends on the paper (photos: the pages grid, a PDF: choose again). Defaults to `onBack`. */
+  onAddPages?: () => void
   /** Run detection again after the request failed. */
   onRetryDetect: () => void
   onConfirm: () => void
@@ -102,7 +104,7 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
                   <p className="text-lg font-bold">Let’s find your paper.</p>
                   <p className="text-md">We couldn’t identify it from these pages. You can choose it yourself.</p>
                 </div>
-              ) : <p className="text-lg font-semibold leading-snug">{paper ? "Is this the paper you sat? We mark it against this mark scheme." : "Is this the paper you sat?"}</p>
+              ) : <p className="text-lg font-semibold leading-snug">{choosing ? "Is this the paper you sat? If it is, add the missing pages or mark without them." : paper ? "Is this the paper you sat? We mark it against this mark scheme." : "Is this the paper you sat?"}</p>
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
             <div className="relative mt-auto grid gap-2 bg-surface tablet:bg-transparent">
@@ -114,7 +116,7 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
               ) : (
                 <>
                   {choosing ? (
-                    <button type="button" className={btnPrimary} onClick={onBack}>{canAddPages ? "Add missing pages" : "Choose a complete file"}</button>
+                    <button type="button" className={btnPrimary} onClick={onAddPages ?? onBack}>{canAddPages ? "Add missing pages" : "Choose a complete file"}</button>
                   ) : null}
                   <button type="button" className={choosing ? btnTonal : btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
                     {confirm.label}

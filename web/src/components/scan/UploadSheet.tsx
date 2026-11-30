@@ -11,10 +11,10 @@ const HINT = "text-dense-lg text-on-surface-variant"
 
 /** The sheet title: a phone is named, a desktop is not told it is one. */
 export function uploadSheetTitle(touch: boolean): string {
-  return touch ? "Add from your phone" : "Add pages"
+  return touch ? "Add your paper" : "Add pages"
 }
 
-/** "Add from your phone": photos, one PDF, or a mark scheme. The parent owns the mixed-files refusal. */
+/** "Add your paper": photos, one PDF, or a mark scheme. The parent owns the mixed-files refusal. */
 export function UploadSheet({ open, onOpenChange, role, onPhotos, onPdf, onScheme, schemeName, error }: {
   open: boolean
   onOpenChange: (open: boolean) => void

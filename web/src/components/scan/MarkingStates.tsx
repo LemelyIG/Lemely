@@ -94,7 +94,7 @@ export function MarkingStates(props: MarkingStatesProps) {
       body = (
         <>
           <span className="block text-primary"><Icon.WifiOff /></span>
-          <Status title="Saved. Waiting for a connection." body="Your paper is on this phone. It sends by itself when you’re back online." />
+          <Status title="Saved. Waiting for a connection." body="Your paper is saved on this device. It sends by itself when you’re back online." />
           <div className="grid min-w-0 grid-cols-[44px_1fr_auto] items-center gap-3 rounded-tile bg-surface-container-lowest p-3.5 ring-1 ring-inset ring-outline-variant">
             <span className="grid size-11 place-items-center rounded-button bg-primary-container text-primary"><Icon.Pdf /></span>
             <div className="min-w-0">

@@ -40,6 +40,8 @@ export type FlowEvent =
   | { type: "queued_offline"; savedAt: number }
   | { type: "send_failed"; message: string }
   | { type: "back" }
+  | { type: "choose_file" }
+  | { type: "camera_lost"; pages: number }
 
 export function initialFlow(entry: "camera" | "upload"): FlowState {
   return { step: entry, entry, hasPages: false }
@@ -68,6 +70,14 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return state.step === "crop" ? { ...state, step: "pages", pageId: undefined } : state
     case "add_page":
       return { ...state, step: "camera" }
+    // "Choose a complete file": drop the file already sent and pick again on the file route.
+    case "choose_file":
+      return { ...state, step: "upload", file: undefined, paperId: undefined, hasPages: false, error: undefined }
+    // The pointer changed to one with no camera: keep what was captured, on the pages grid.
+    case "camera_lost":
+      return state.step === "camera"
+        ? { ...state, step: event.pages > 0 ? "pages" : "upload", entry: "upload", hasPages: event.pages > 0 || state.hasPages }
+        : { ...state, entry: "upload" }
     case "send":
       return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
         ? { ...state, step: "sending", error: undefined }

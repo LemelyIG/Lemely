@@ -127,7 +127,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
         </svg>
       </div>
       <div className={`absolute inset-x-0 bottom-0 grid gap-2 bg-inverse-surface px-4 pt-3.5 ${SAFE_BOTTOM_BAR}`}>
-        {failed ? <InlineAlert>Could not save this crop. Try again, or retake the page.</InlineAlert> : null}
+        {failed ? <InlineAlert>Could not save this crop. Try again.</InlineAlert> : null}
         <div className="grid grid-cols-[repeat(3,1fr)_auto] items-center gap-1.5">
           <button type="button" className={TOOL} onClick={() => setRotation(nextRotation)}><Icon.Rotate />Rotate</button>
           {touch ? <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button> : null}
