@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { UploadSimple } from "@phosphor-icons/react"
 import { prefersReducedMotion } from "@/lib/celebration"
+import { blockFileNavigation } from "@/lib/scan/fileDrop"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import "./home.css"
 
 const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)
@@ -25,6 +27,7 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
   const [dragging, setDragging] = useState(false)
   const [queued, setQueued] = useState<File[]>([])
   const [note, setNote] = useState("")
+  const touch = useCameraAllowed()
   const timer = useRef<number | null>(null)
   const onFilesRef = useRef(onFiles)
   onFilesRef.current = onFiles
@@ -65,6 +68,8 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
   const takeRef = useRef(take)
   takeRef.current = take
   useEffect(() => {
+    // A touch screen has no drop target: it only keeps a dragged-in file from navigating away.
+    if (touch) return blockFileNavigation()
     // Page-wide drag and drop. Depth counts nested enter/leave pairs so the veil does not flicker.
     let depth = 0
     const enter = (e: DragEvent) => {
@@ -104,7 +109,7 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
       clear()
     }
     // Leaving the page within the hand-off window cancels the pending hand-over (intended).
-  }, [])
+  }, [touch])
   const count = queued.length
   return (
     <section
@@ -141,7 +146,7 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
       ) : (
         <div data-over={dragging || undefined} className="th-zone grid flex-1 place-content-center justify-items-center gap-1.5 rounded-inner px-4 py-[22px] text-center">
           <span aria-hidden className="th-ic mb-1 grid size-11 place-items-center rounded-button bg-secondary-container text-primary"><UploadSimple size={18} /></span>
-          <p className="th-h text-display-xs">Drop papers anywhere on this page</p>
+          <p className="th-h text-display-xs">{touch ? "Add papers to mark" : "Drop papers anywhere on this page"}</p>
           <p className="max-w-[40ch] text-body-sm text-on-surface-variant">One PDF per student, marked one at a time. Lemely reads the student's name off the paper.</p>
           {note && <p className="max-w-[40ch] text-body-sm text-on-surface-variant">{note}</p>}
           <button

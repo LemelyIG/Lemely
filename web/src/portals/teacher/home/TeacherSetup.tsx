@@ -7,6 +7,8 @@ import type { Unlock } from "./growth"
 import { UnlockLadder } from "./NextUp"
 import type { SetupProgress } from "./setup"
 import { PageHeading } from "@/components/ui/page-heading"
+import { blockFileNavigation } from "@/lib/scan/fileDrop"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import "./home.css"
 
 const STEPS = [
@@ -18,6 +20,7 @@ const STEPS = [
 const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)
 
 export function TeacherSetup({ progress, firstClass, unlocks, onFiles }: { progress: SetupProgress; firstClass: ClassSummary | null; unlocks: Unlock[]; onFiles: (files: File[]) => void }) {
+  const touch = useCameraAllowed()
   const input = useRef<HTMLInputElement>(null)
   const [nudge, setNudge] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -36,6 +39,8 @@ export function TeacherSetup({ progress, firstClass, unlocks, onFiles }: { progr
   uploadRef.current = upload
 
   useEffect(() => {
+    // A touch screen has no drop target: it only keeps a dragged-in file from navigating away.
+    if (touch) return blockFileNavigation()
     const over = (e: DragEvent) => e.preventDefault()
     const drop = (e: DragEvent) => { e.preventDefault(); uploadRef.current(e.dataTransfer?.files ?? null) }
     window.addEventListener("dragover", over)
@@ -45,7 +50,7 @@ export function TeacherSetup({ progress, firstClass, unlocks, onFiles }: { progr
       window.removeEventListener("drop", drop)
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
     }
-  }, [])
+  }, [touch])
 
   const copy = async (code: string) => {
     try { await navigator.clipboard.writeText(code) } catch { /* clipboard blocked: the code is still visible */ }
@@ -100,7 +105,7 @@ export function TeacherSetup({ progress, firstClass, unlocks, onFiles }: { progr
                   {now && s.key === "uploaded" && (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       <button type="button" onClick={() => input.current?.click()} className="inline-flex items-center gap-2 rounded-button bg-primary px-4 py-2.5 btn-text text-on-primary transition-colors hover:bg-primary-hover"><UploadSimple size={16} />Upload papers</button>
-                      <span className="text-body-sm text-on-surface-variant">or drop them anywhere on this page</span>
+                      {touch ? null : <span className="text-body-sm text-on-surface-variant">or drop them anywhere on this page</span>}
                     </div>
                   )}
                 </div>

@@ -6,6 +6,7 @@ import { BatchSheet, ReleaseConfirmSheet } from "@/components/scan/BatchSheet"
 import { ClassPicker } from "@/components/scan/ClassPicker"
 import { DropZone } from "@/components/scan/DropZone"
 import { FixCrop } from "@/components/scan/FixCrop"
+import { PagesReady } from "@/components/scan/PagesReady"
 import { PagesReview } from "@/components/scan/PagesReview"
 import { ReceivedFiles, type ReceivedFile } from "@/components/scan/ReceivedFiles"
 import { RecentUploads, type RecentRow } from "@/components/scan/RecentUploads"
@@ -26,8 +27,10 @@ import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureMod
 import { skipReason } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
+import { photoToPage } from "@/lib/scan/photoPage"
+import { addPageTarget, teacherStep } from "@/lib/scan/stepRules"
 import { readSharedScan } from "@/lib/sharedScan"
-import { SCHEME_ACCEPT } from "@/lib/scanAccept"
+import { IMAGE_ACCEPT, SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { randomUuid } from "@/lib/uuid"
 import { useQueryClient } from "@tanstack/react-query"
@@ -38,7 +41,8 @@ export function MarkPapers() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const mode = useCameraAllowed() ? "camera" : "upload"
+  const camera = useCameraAllowed()
+  const mode = camera ? "camera" : "upload"
   const [received, setReceived] = useState<SentFile[]>([])
   const [failedRows, setFailedRows] = useState<FailedRow[]>([])
   const [batchSheet, setBatchSheet] = useState<string | null>(null)
@@ -50,6 +54,9 @@ export function MarkPapers() {
   const [cropId, setCropId] = useState<string | null>(null)
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const schemeInput = useRef<HTMLInputElement>(null)
+  // Pickers the screens open from a tap: files for the camera screen's "Choose a file or photos", photos for "Add page" without a camera.
+  const filesInput = useRef<HTMLInputElement>(null)
+  const photosInput = useRef<HTMLInputElement>(null)
   const recent = useRecentUploads()
   const regrade = useRegradePaper()
   const classes = useTeacherClasses()
@@ -240,7 +247,7 @@ export function MarkPapers() {
         const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
         file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
       } catch {
-        toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
+        toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or remove the last page.", variant: "error" })
         return
       }
       const key = randomUuid()
@@ -255,24 +262,62 @@ export function MarkPapers() {
     }
   }
 
-  // K44: teacher phone capture; desktop never gets a camera.
-  if (mode === "camera" && phoneStep === "camera") {
-    return <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => setPhoneStep("start")} />
+  async function onPhotos(picked: File[]) {
+    const images = picked.filter((f) => f.type.startsWith("image/") && !skipReason(f))
+    if (images.length === 0) return
+    for (const file of images) dispatch({ type: "captured", page: await photoToPage(file) })
+    setPhoneStep("pages")
   }
-  if (mode === "camera" && phoneStep === "pages") {
-    return <PagesReview capture={capture} pending={sendingPages} onBack={() => setPhoneStep("camera")} onEdit={(id) => { setCropId(id); setPhoneStep("crop") }} onAddPage={() => setPhoneStep("camera")} onNext={() => void sendCapture()} nextLabel="Send for marking" />
-  }
+
+  // The pickers are always mounted: the camera screen's "Choose a file or photos" clicks one in the same tap.
+  const pickers = (
+    <>
+      <input ref={filesInput} type="file" accept={SCAN_ACCEPT} multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void onFiles(f) }} />
+      <input ref={photosInput} type="file" accept={IMAGE_ACCEPT} multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void onPhotos(f) }} />
+    </>
+  )
+  const step = teacherStep(phoneStep, camera, capture.pages.length)
   const cropPage = capture.pages.find((p) => p.id === cropId)
-  if (mode === "camera" && phoneStep === "crop" && cropPage) {
+
+  // K44: teacher phone capture. Only the camera needs a camera; pages and crop show on any device.
+  if (step === "camera") {
     return (
-      <FixCrop
-        page={cropPage}
-        pageNo={capture.pages.indexOf(cropPage) + 1}
-        onBack={() => setPhoneStep("pages")}
-        onSave={(crop, url) => { dispatch({ type: "crop_saved", id: cropPage.id, crop, url }); setPhoneStep("pages") }}
-        onRetake={() => { dispatch({ type: "retake", id: cropPage.id }); setPhoneStep("camera") }}
-        onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
-      />
+      <>
+        <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { filesInput.current?.click(); setPhoneStep("start") }} />
+        {pickers}
+      </>
+    )
+  }
+  if (step === "pages") {
+    return (
+      <>
+        <PagesReview
+          capture={capture}
+          pending={sendingPages}
+          onBack={() => setPhoneStep(camera ? "camera" : "start")}
+          onEdit={(id) => { setCropId(id); setPhoneStep("crop") }}
+          onRemove={(id) => dispatch({ type: "remove", id })}
+          onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
+          onNext={() => void sendCapture()}
+          nextLabel="Send for marking"
+        />
+        {pickers}
+      </>
+    )
+  }
+  if (step === "crop" && cropPage) {
+    return (
+      <>
+        <FixCrop
+          page={cropPage}
+          pageNo={capture.pages.indexOf(cropPage) + 1}
+          onBack={() => setPhoneStep("pages")}
+          onSave={(crop, url) => { dispatch({ type: "crop_saved", id: cropPage.id, crop, url }); setPhoneStep("pages") }}
+          onRetake={() => { dispatch({ type: "retake", id: cropPage.id }); setPhoneStep("camera") }}
+          onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
+        />
+        {pickers}
+      </>
     )
   }
 
@@ -289,6 +334,7 @@ export function MarkPapers() {
       {mode === "camera" ? (
         <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
       ) : null}
+      <PagesReady count={capture.pages.length} onReview={() => setPhoneStep("pages")} />
       <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} noClasses={classes.isSuccess && classes.data.classes.length === 0} onGoToClasses={() => navigate("/teacher/classes")} />
       {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." onRetry={retryFile} /> : null}
       <RecentUploads
@@ -344,6 +390,7 @@ export function MarkPapers() {
         }}
       />
       <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
+      {pickers}
       <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
     </div>
   )

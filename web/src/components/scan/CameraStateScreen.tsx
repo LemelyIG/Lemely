@@ -37,7 +37,7 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
     ? "px-6 py-9"
     : "min-h-full px-6 pb-[max(32px,env(safe-area-inset-bottom))] pt-[calc(max(14px,env(safe-area-inset-top))+64px)]"
   return (
-    <div className={`photo-stage ${frame} bg-inverse-surface text-inverse-on-surface`} role={error ? "alert" : undefined}>
+    <div className={`photo-stage ${frame} bg-inverse-surface text-inverse-on-surface`}>
       {onClose && !embedded ? (
         <button type="button" aria-label="Close" onClick={onClose} className={`${iconDark} absolute start-4 z-sticky ${SAFE_CLOSE_TOP}`}>
           <Icon.Close />
@@ -45,14 +45,17 @@ export function CameraStateScreen({ kind, onPrimary, onUpload, onClose, embedded
       ) : null}
       <div className={`${embedded ? "" : "h-full overflow-y-auto overscroll-contain"}`}>
         <div className={`grid ${inner} content-center justify-items-center gap-3.5 text-center`}>
-          <span className={`grid size-16 place-items-center rounded-full ${error ? "bg-error/15 text-error" : "bg-inverse-primary/15 text-inverse-primary"}`}>
-            {error ? <Icon.CameraOff /> : <Icon.Camera size={30} />}
-          </span>
-          <h2 className={`${display30} max-w-[12em]`}>{state.title}</h2>
-          {state.body && !embedded ? <p className="max-w-[30ch] text-pretty text-inverse-on-surface/80">{state.body}</p> : null}
+          {/* Only the words are announced: the buttons keep their own roles, and the focus is set on the main one. */}
+          <div className="grid justify-items-center gap-3.5" role={error ? "alert" : undefined}>
+            <span className={`grid size-16 place-items-center rounded-full ${error ? "bg-error/15 text-error" : "bg-inverse-primary/15 text-inverse-primary"}`}>
+              {error ? <Icon.CameraOff /> : <Icon.Camera size={30} />}
+            </span>
+            <h2 className={`${display30} max-w-[12em]`}>{state.title}</h2>
+            {state.body && !embedded ? <p className="max-w-[30ch] text-pretty text-inverse-on-surface/80">{state.body}</p> : null}
+          </div>
           {state.primary ? (
             <div className="mt-2.5 grid w-full max-w-[22rem] gap-1.5">
-              <button type="button" className={btnTide} onClick={state.retry ? onPrimary : onUpload}>{state.primary}</button>
+              <button type="button" className={btnTide} autoFocus={error} onClick={state.retry ? onPrimary : onUpload}>{state.primary}</button>
               {state.link ? <button type="button" className={linkTide} onClick={onUpload}>{state.link}</button> : null}
             </div>
           ) : null}
