@@ -14,8 +14,8 @@ describe("MarkingPaper run controls", () => {
     expect(start).toContain("restartFollower: live.retry")
   })
 
-  it("sends Add page, Upload mark scheme, Change paper and Scan a new paper to a fresh flow", () => {
-    expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(4)
+  it("sends Add page, Change paper and Scan a new paper to a fresh flow (Upload mark scheme attaches in place)", () => {
+    expect(board.match(/navigate\("\/student\/correct", \{ state: \{ fresh: true \} \}\)/g)).toHaveLength(3)
   })
 })
 
