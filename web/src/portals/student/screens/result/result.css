@@ -37,11 +37,12 @@
 .s1-nx-binny { width: 72px; height: 79px; flex: none; }
 .s1-nx-more {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer;
-  font: 600 13px/1.3 var(--font-sans); color: var(--color-primary);
-  background: var(--color-surface-container-lowest);
+  font: 600 13px/1.3 var(--font-sans); color: var(--color-on-primary-container);
+  /* Tonal on the primary-container card: a veil of the card's own ink, so it reads in light and dark. */
+  background: color-mix(in oklab, var(--color-on-primary-container) 12%, transparent);
   transition: background-color 0.15s var(--ease-out);
 }
-.s1-nx-more:hover { background: var(--color-surface-container-low); }
+.s1-nx-more:hover { background: color-mix(in oklab, var(--color-on-primary-container) 20%, transparent); }
 
 /* Notes */
 .s1-note { display: grid; gap: 6px; padding: 16px; border-radius: 22px; }
