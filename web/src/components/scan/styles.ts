@@ -34,3 +34,5 @@ export const PHONE_PAGE_HEIGHT =
   "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)] native:min-h-[calc(100dvh-128px-env(safe-area-inset-bottom))]"
 /** The same, centred in a column on a tablet or desktop (no minimum there). */
 export const PAGE_HEIGHT = `${PHONE_PAGE_HEIGHT} tablet:min-h-0`
+/** The single column of a check, pre-marking or share screen on a tablet or desktop: 560px, on the page itself rather than a pale panel. */
+export const PAGE_COLUMN = "bg-surface tablet:mx-auto tablet:w-140 tablet:bg-transparent tablet:py-9"
