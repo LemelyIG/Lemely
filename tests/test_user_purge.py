@@ -1206,6 +1206,7 @@ SHARED_REFERENCE_OBJECT_COLUMNS = {
 }
 
 NOT_OBJECT_COLUMNS = {
+    ("teacher_papers", "result_exam_key"),  # a class exam's identity key, not a stored object
     ("subjects", "source_url"),  # reference data: where a syllabus came from
     ("syllabus_papers", "source_url"),
     ("syllabus_papers", "source_document"),  # provenance: the transcribed document's file name
@@ -1850,6 +1851,9 @@ def _value_for(conn: sa.Connection, data_type: str, udt_name: str) -> object:
 NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
     ("quizzes", "student_id+teacher_id"): "ck_quizzes_owner_xor: a quiz has one owner, so both "
     "columns can never be set on one row; each is seeded alone in phase one",
+    ("teacher_upload_batches", "released_by+uploaded_by"): "ck_teacher_upload_batches_"
+    "releaser_is_uploader: the releaser is the uploader, so two distinct users can never be set "
+    "on one row; each column is seeded alone in phase one",
 }
 
 
@@ -1912,6 +1916,11 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         # role, and no other invite has either.
         values["role"] = lit("'assistant'::inviterole")
         values["assistant_role"] = lit("'co_teacher'::assistantrole")
+    if table == "teacher_upload_batches" and column == "released_by":
+        # ck_teacher_upload_batches_release_pair: released_at and released_by are set together;
+        # releaser_is_uploader: the releaser is the uploader.
+        values["released_at"] = lit("now()")
+        values["uploaded_by"] = user_id
     if table == "quiz_assignments" and column == "student_id":
         values = {}  # the check wants class_id NULL when student_id is set
     return values
