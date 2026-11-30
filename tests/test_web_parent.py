@@ -815,3 +815,20 @@ def test_boundary_distance_guards_a_grade_that_is_not_on_the_ladder() -> None:
     filter degrades to "no claim" instead of a 500.
     """
     assert _grade_boundary_distance(_paper(student_id=uuid.uuid4(), grade="Z")) is None
+
+
+def test_subject_papers_carry_the_attempt_id_for_the_result_link(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    history_store: HistoryStore,
+) -> None:
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    student = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=student)
+    attempt_id = str(uuid.uuid4())
+    history_store.append(
+        str(student), _paper(student_id=student).model_copy(update={"attempt_id": attempt_id})
+    )
+    _auth_as(client, parent, Role.parent)
+    papers = client.get(f"/api/parent/children/{student}/subjects/0625").json()["papers"]
+    assert papers[0]["attemptId"] == attempt_id

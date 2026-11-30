@@ -1,7 +1,7 @@
 """practice question states: per-question flag and check outcome for the practice run (L3).
 
 Revision ID: 0062_practice_question_states
-Revises: 0061_flashcard_generation
+Revises: 0055_mark_challenges
 Create Date: 2026-11-15 00:00:00.000000
 
 One new table and one new enum type. Entirely additive.
@@ -26,7 +26,7 @@ from sqlalchemy.dialects import postgresql
 # revision identifiers, used by Alembic.
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
 revision: str = "0062_practice_question_states"
-down_revision: str | Sequence[str] | None = "0061_flashcard_generation"
+down_revision: str | Sequence[str] | None = "0055_mark_challenges"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

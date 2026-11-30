@@ -62,8 +62,9 @@ describe("usePaperDeletionApi.ts — useDeletePaper", () => {
   })
 })
 
-describe("PaperResult.tsx — the delete control", () => {
-  const source = readSource("src/portals/student/screens/PaperResult.tsx")
+describe("DeletePaperButton.tsx — the delete control", () => {
+  const source = readSource("src/portals/student/screens/result/DeletePaperButton.tsx")
+  const bodySource = readSource("src/portals/student/screens/result/PaperResultBody.tsx")
 
   it("never renders a disabled delete control", () => {
     expect(source).not.toMatch(/disabled=\{[^}]*deletabl/i)
@@ -75,8 +76,8 @@ describe("PaperResult.tsx — the delete control", () => {
   })
 
   it("renders only when the DTO carries a real attempt id, never a disabled stand-in", () => {
-    expect(source).toContain("res.attemptId ? (")
-    expect(source).toContain("<DeletePaperControl")
+    expect(bodySource).toContain("isStudent && deleteAttemptId && result.subjectCode ? (")
+    expect(bodySource).toContain("<DeletePaperControl")
   })
 
   it("waits for the mutation before navigating, rather than firing both at once", () => {

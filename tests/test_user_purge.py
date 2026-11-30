@@ -1883,6 +1883,8 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
             "kind": lit("'teacher'::quizkind" if column == "teacher_id" else "'practice'::quizkind")
         },
         "review_queue": {"attempt_id": lit("gen_random_uuid()")},
+        # ck_mark_challenges_reason_length wants 20..1000 characters; the generic fill is a word.
+        "mark_challenges": {"reason": "x" * 30},
         "tutor_profiles": {"offers_virtual": True},
         "tutor_bookings": {
             "starts_at": lit(start),

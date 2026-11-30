@@ -79,6 +79,7 @@ const SHAPE: Record<string, "string" | "number"> = {
   ...account("students.control"),
   ...account("students.correctedPaper"),
   ...account("students.selfReview"),
+  ...account("students.s1"),
   ...account("students.belowTarget"),
   "students.belowTarget.targetGrade": "string",
   "students.belowTarget.predictedGrade": "string",
@@ -328,6 +329,9 @@ test("the at-risk reason arrays and the corrected-paper id keep their shapes", (
 
   expect(typeof resolve(seed, "students.selfReview.selfReviewAttemptId")).toBe("string")
   expect(resolve(seed, "students.selfReview.expectedAtRiskReasons")).toEqual([])
+
+  expect(typeof resolve(seed, "students.s1.s1AttemptId")).toBe("string")
+  expect(resolve(seed, "students.s1.expectedAtRiskReasons")).toEqual([])
 
   // The below-target student is in its OWN class, not the seeded roster class —
   // the whole reason a second class exists (see `seed.ts`). If these ever

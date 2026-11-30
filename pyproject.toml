@@ -379,6 +379,7 @@ module = [
   "lemely.web.schemas_flashcards",
   "lemely.web.schemas_parent",
   "lemely.web.schemas_me",
+  "lemely.web.schemas_paper_result",
   "lemely.web.schemas_announcements",
   "lemely.web.schemas_announcements_student",
   "lemely.web.schemas_exam_calendar",

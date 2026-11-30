@@ -16,6 +16,9 @@ const ChildOverview = lazy(() =>
 const SubjectDetail = lazy(() =>
   import("./screens/SubjectDetail").then((m) => ({ default: m.SubjectDetail })),
 )
+const ChildPaperResult = lazy(() =>
+  import("./screens/ChildPaperResult").then((m) => ({ default: m.ChildPaperResult })),
+)
 const Weaknesses = lazy(() => import("./screens/Weaknesses").then((m) => ({ default: m.Weaknesses })))
 const ParentNotifications = lazy(() =>
   import("./screens/Notifications").then((m) => ({ default: m.ParentNotifications })),
@@ -62,6 +65,11 @@ export const parentRoute: RouteObject = {
       path: "children/:childId/subjects/:code",
       element: <SubjectDetail />,
       handle: { title: "Subject progress", skeleton: "page-header" },
+    },
+    {
+      path: "children/:childId/papers/:attemptId",
+      element: <ChildPaperResult />,
+      handle: { title: "Paper result", skeleton: "page-header" },
     },
     {
       path: "children/:childId/weaknesses",

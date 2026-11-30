@@ -217,13 +217,13 @@ describe("the count-up reveal stays on the live marking path", () => {
   const ROOT = join(import.meta.dirname, "..", "..")
   const read = (p: string) => readFileSync(join(ROOT, p), "utf8")
 
-  it("reveals the live result and not the one opened from history", () => {
-    const src = read("src/portals/student/screens/PaperResult.tsx")
-    // The live path: `location.state` set by `CorrectPaper` right after marking.
-    expect(src).toMatch(/<ResultHeader\s+res=\{live\}\s+reveal\s*\/>/)
-    // The history path: fetched by paper id, and must not animate.
-    expect(src).toMatch(/<ResultHeader\s+res=\{data\}[^/]*\/>/)
-    expect(src).not.toMatch(/<ResultHeader\s+res=\{data\}[^/]*\breveal\b/)
+  it("reveals only when the student has not seen the mark", () => {
+    // The S1 reveal lives in result/RevealOverlay.tsx (a hold, then a count-up of its own, not
+    // <CountUp from=...>); its proof is `shouldReveal`: straight off marking, or the first open on this device.
+    const root = read("src/portals/student/screens/PaperResult.tsx")
+    expect(root).toContain("shouldReveal({ justMarked: !!live, seen: hasRevealed(attemptId), canRemember: canRememberReveal() })")
+    const body = read("src/portals/student/screens/result/PaperResultBody.tsx")
+    expect(body).toMatch(/revealing && isStudent \? <RevealOverlay/)
   })
 
   it("counts up only the hero mark, never an inline one", () => {
@@ -249,7 +249,8 @@ describe("the count-up reveal stays on the live marking path", () => {
   const REVEAL_CALL_SITES = new Map<string, string>([
     [
       "src/components/ui/mark-display.tsx",
-      "the paper result's hero mark, gated on PaperResult's `live` state",
+      "MarkDisplay's hero `reveal` branch, kept for PracticeResult (below); the S1 paper result no longer " +
+        "calls it, its reveal is result/RevealOverlay.tsx gated on `shouldReveal`",
     ],
     [
       "src/portals/student/screens/practice/PracticeResult.tsx",
