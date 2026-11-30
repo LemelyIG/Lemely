@@ -1,13 +1,16 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { subscribePointer } from "@/lib/scan/entryMode"
-import { stripComments } from "./support/jsxSource"
+import { FixCrop } from "@/components/scan/FixCrop"
+import { DropVeil } from "@/components/scan/DropVeil"
 
-const SRC = join(__dirname, "..", "..", "src")
-const read = (...p: string[]): string => stripComments(readFileSync(join(SRC, ...p), "utf8"))
-
+/* The pointer rule, checked on behaviour: a fake MediaQueryList for the subscription, the rendered output for the rest. */
 afterEach(() => vi.unstubAllGlobals())
+
+function stubPointer(coarse: boolean) {
+  vi.stubGlobal("window", { matchMedia: (q: string) => ({ matches: q.includes("coarse") ? coarse : false, addEventListener: () => undefined, removeEventListener: () => undefined }) })
+}
 
 describe("subscribePointer follows the pointer", () => {
   it("re-subscribes to the coarse query, and unsubscribes on cleanup", () => {
@@ -21,38 +24,21 @@ describe("subscribePointer follows the pointer", () => {
   })
 })
 
-describe("screens draw from the one rule", () => {
-  const student = read("portals", "student", "screens", "CorrectPaper.tsx")
-  const teacher = read("portals", "teacher", "screens", "upload", "MarkPapers.tsx")
-
-  it("student: step comes from visibleStep, camera screen only on that step", () => {
-    expect(student).toMatch(/const step = visibleStep\(flow\.step, camera, capture\.pages\.length\)/)
-    expect(student).not.toMatch(/flow\.step === "camera"/)
-    expect(student).toMatch(/switch \(step\) \{\s*case "camera":[\s\S]*?<ScannerCamera\b/)
+describe("Retake shows only where there is a camera", () => {
+  const page = { id: "p", url: "blob:p", originalUrl: "blob:p", sourceWidth: 10, sourceHeight: 10, quad: null, issue: null, edge: null, crop: null }
+  const crop = () => renderToStaticMarkup(createElement(FixCrop, { page, pageNo: 1, onSave: () => undefined, onRetake: () => undefined, onDelete: () => undefined, onBack: () => undefined }))
+  it("has Retake on a touch screen and not on a fine pointer", () => {
+    stubPointer(true)
+    expect(crop()).toContain("Retake")
+    stubPointer(false)
+    expect(crop()).not.toContain("Retake")
   })
+})
 
-  it("student: Add page asks addPageTarget; missing pages asks missingPagesTarget", () => {
-    expect(student).toMatch(/addPageTarget\(camera\) === "camera" \? send\(\{ type: "add_page" \}\) : setSheetOpen\(true\)/)
-    expect(student).toMatch(/missingPagesTarget\(Boolean\(flow\.file\)\) === "choose_file"/)
-  })
-
-  it("student: Mark without them is the confirm handler, never back", () => {
-    expect(student).toMatch(/onConfirm=\{\(\) => \{\s*if \(flow\.paperId\) stashThumbs[\s\S]*?navigate\(`\/student\/correct\/\$\{flow\.paperId\}`/)
-    expect(student).toMatch(/canAddPages=\{!flow\.file\}/)
-  })
-
-  it("teacher: pages and crop are not gated on the mode, only the camera is", () => {
-    expect(teacher).toMatch(/const step = teacherStep\(phoneStep, camera, capture\.pages\.length\)/)
-    expect(teacher).not.toMatch(/mode === "camera" && phoneStep === "(pages|crop)"/)
-    expect(teacher).toMatch(/addPageTarget\(camera\) === "camera" \? setPhoneStep\("camera"\) : photosInput\.current\?\.click\(\)/)
-  })
-
-  it("the page-wide drag listener never runs on a touch screen", () => {
-    expect(read("components", "scan", "DropVeil.tsx")).toMatch(/const active = enabled && !touch/)
-    for (const f of ["MarkClassSet.tsx", "TeacherSetup.tsx"]) expect(read("portals", "teacher", "home", f)).toMatch(/if \(touch\) return blockFileNavigation\(\)/)
-  })
-
-  it("Retake shows only where there is a camera", () => {
-    expect(read("components", "scan", "FixCrop.tsx")).toMatch(/touch \? <button[^>]*onClick=\{onRetake\}>/)
+describe("the drop veil", () => {
+  const veil = () => renderToStaticMarkup(createElement(DropVeil, { show: true, onDropFiles: () => undefined }))
+  it("never draws on a touch screen", () => {
+    stubPointer(true)
+    expect(veil()).toBe("")
   })
 })

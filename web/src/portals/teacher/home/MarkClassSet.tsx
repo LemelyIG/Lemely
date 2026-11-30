@@ -106,10 +106,11 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
       window.removeEventListener("dragover", over)
       window.removeEventListener("dragleave", leave)
       window.removeEventListener("drop", drop)
-      clear()
     }
-    // Leaving the page within the hand-off window cancels the pending hand-over (intended).
   }, [touch])
+  // Leaving the page within the hand-off window cancels the pending hand-over. Kept apart from the
+  // pointer effect above, so a pointer change neither cancels it nor lets it outlive the page.
+  useEffect(() => clear, []) // eslint-disable-line react-hooks/exhaustive-deps
   const count = queued.length
   return (
     <section
