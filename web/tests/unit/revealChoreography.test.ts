@@ -12,6 +12,7 @@ import {
   hopPlan,
   markRevealed,
   restPoint,
+  scrambleDigits,
   scrambleIntervalMs,
   canRememberReveal,
   shouldReveal,
@@ -76,6 +77,31 @@ describe("hold", () => {
     expect(countValue(61, 0)).toBe(0)
     expect(countValue(61, 0.5)).toBe(53)
     expect(countValue(61, 1)).toBe(61)
+  })
+})
+
+describe("score frames never leave 0..max", () => {
+  it("hold-phase scramble digits are an integer within 0..max for every random draw", () => {
+    for (const max of [1, 9, 40, 100]) {
+      for (let i = 0; i <= 1000; i++) {
+        const [a, b] = scrambleDigits(max, () => Math.min(i / 1000, 0.999999))
+        const n = Number(a + b)
+        expect(Number.isInteger(n) && n >= 0 && n <= max).toBe(true)
+      }
+    }
+  })
+
+  it("count-up frames are integers in 0..max and land on the score", () => {
+    for (const [score, max] of [[31, 40], [0, 40], [40, 40]]) {
+      let last = 0
+      for (let ms = -50; ms <= 1200; ms += 8) {
+        const v = countValue(score, ms / 1100)
+        expect(Number.isInteger(v) && v >= 0 && v <= max).toBe(true)
+        expect(v).toBeGreaterThanOrEqual(last)
+        last = v
+      }
+      expect(last).toBe(score)
+    }
   })
 })
 

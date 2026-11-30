@@ -69,6 +69,18 @@ export function scrambleIntervalMs(p: number): number {
   return 150 - p * 110
 }
 
+/**
+ * The two suspense digits while holding: a random whole number in 0..max, split into two characters.
+ * Never above the paper's maximum, so the student cannot read a score that is not possible.
+ * `rand` is injectable and returns [0, 1).
+ */
+export function scrambleDigits(max: number, rand: () => number = Math.random): [string, string] {
+  const top = Math.max(0, Math.floor(max))
+  const n = Math.min(top, Math.max(0, Math.floor(rand() * (top + 1))))
+  const text = String(n).padStart(2, "0").slice(-2)
+  return [text[0], text[1]]
+}
+
 export function shouldShake(p: number, reduced: boolean): boolean {
   return !reduced && p > 0.6
 }

@@ -10,7 +10,7 @@ import { HoldButton } from "./HoldButton"
 import { FALLBACK_STACK_BOTTOM, RevealFlight } from "./RevealFlight"
 import { binnyMoodFor, gradeColour, gradeTier, heroLine, paperMeta, subjectTitle } from "./resultModel"
 import {
-  COUNT_MS, TIMINGS, countValue, heartbeatSeconds, holdHint, scrambleIntervalMs, shouldShake, suspenseOpacity,
+  COUNT_MS, TIMINGS, countValue, heartbeatSeconds, holdHint, scrambleDigits, scrambleIntervalMs, shouldShake, suspenseOpacity,
 } from "./revealChoreography"
 
 type Phase = "hold" | "celebrate" | "ready" | "out"
@@ -73,9 +73,9 @@ export function RevealOverlay({ result, onDocked }: { result: PaperResult; onDoc
     const now = performance.now()
     if (now - lastScramble.current > scrambleIntervalMs(p)) {
       lastScramble.current = now
-      setDigits([String(Math.floor(Math.random() * 10)), String(Math.floor(Math.random() * 10))])
+      setDigits(scrambleDigits(result.maxMarks))
     }
-  }, [p, phase, reduced])
+  }, [p, phase, reduced, result.maxMarks])
 
   // Count-up on reveal.
   useEffect(() => {
