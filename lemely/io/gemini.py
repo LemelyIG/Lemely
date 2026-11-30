@@ -1157,6 +1157,16 @@ class ImageUploads:
                 future.result()
 
 
+def _raw_log_fields(log_raw: bool, exc: Exception, raw_text: str) -> dict[str, str]:
+    """Debug-log fields for a failed validation; empty when the reply must not be logged."""
+    if not log_raw:
+        return {}
+    return {
+        "validation_error": str(exc)[:500],
+        "raw_response": raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+    }
+
+
 class GeminiClient:
     def __init__(
         self,
@@ -1727,6 +1737,7 @@ class GeminiClient:
         leaf_kind: str | None = None,
         box_convention: str | None = None,
         timeout_seconds: float | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
 
@@ -1764,6 +1775,7 @@ class GeminiClient:
                 attempt=attempt,
                 question_id=question_id,
                 shared_prefix=shared_prefix,
+                log_raw=log_raw,
             )
             _remaining_call_seconds()
             return result
@@ -1791,8 +1803,12 @@ class GeminiClient:
         attempt: _Attempt | None = None,
         question_id: str | None = None,
         shared_prefix: SharedPrefix | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
+
+        ``log_raw=False`` keeps the reply text and the validation error out of the debug
+        logs (a reply that holds a person's name).
 
         ``image_parts`` is in-memory PNG bytes, one per rasterised page, sent
         as individual ``types.Part`` objects instead of uploading ``file_paths``
@@ -1938,8 +1954,7 @@ class GeminiClient:
             log.debug(
                 "gemini_validation_failure",
                 schema=response_schema.__name__,
-                validation_error=str(exc)[:500],
-                raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                **_raw_log_fields(log_raw, exc, raw_text),
             )
             corrected = (
                 user_prompt + f"\n\nYour previous response failed validation for "
@@ -1969,8 +1984,7 @@ class GeminiClient:
                 log.debug(
                     "gemini_validation_failure_retry",
                     schema=response_schema.__name__,
-                    validation_error=str(exc)[:500],
-                    raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                    **_raw_log_fields(log_raw, exc, raw_text),
                 )
                 raise ParseError(
                     f"Gemini response did not validate against {response_schema.__name__} "

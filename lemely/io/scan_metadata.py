@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import structlog
+from pydantic import BaseModel, ValidationError
 
 from lemely.core.schemas import ExamMetadata
 from lemely.io.prompts.scan_metadata import (
+    COVER_VERSION,
+    SCAN_COVER_SYSTEM_PROMPT,
     SCAN_META_SYSTEM_PROMPT,
     VERSION,
     build_scan_meta_user_prompt,
@@ -26,6 +30,25 @@ if TYPE_CHECKING:
 #: Pages sent to Claude for metadata: the subject, paper, variant and session sit on the
 #: cover page, so later pages only add image tokens (cost). Gemini still gets the whole PDF.
 _METADATA_PAGES = 2
+
+_NAME_MAX_CHARS = 120
+
+
+class CoverReading(BaseModel):  # type: ignore[explicit-any]  # pydantic plugin
+    """What the cover call returns. Lenient on purpose: no constraint can quote the name."""
+
+    subject_code: str | None = None
+    paper_number: int | None = None
+    paper_variant: int | None = None
+    session_month: str | None = None
+    session_year: int | None = None
+    candidate_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CoverRead:
+    metadata: ExamMetadata | None  # None when any required field is missing or invalid
+    candidate_name: str | None  # stripped, truncated to 120 chars; held in memory only
 
 
 class ScanMetadataExtractor:
@@ -84,6 +107,54 @@ class ScanMetadataExtractor:
             task_tag="scan_metadata",
             extra_cache_key=scan_path.name,
         )
+
+    def read_cover(self, scan_path: Path, *, pages: int = _METADATA_PAGES) -> CoverRead:
+        """Read the metadata and the candidate name in one model call.
+
+        The reply is never cached or logged (``cache_mode="bypass"``, ``log_raw=False``)
+        because it holds a person's name. Invalid metadata gives ``metadata=None`` while
+        the name is still returned.
+        """
+        user_prompt = build_scan_meta_user_prompt(scan_path)
+        model = self._client.model_for_tag("scan_metadata")
+        if isinstance(model, str) and is_anthropic_model(model):
+            rasterised = rasterise_scan_to_pages(scan_path, max_pages=pages)
+            reading = self._client.generate_structured(
+                system_prompt=SCAN_COVER_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                image_parts=[page.png_bytes for page in rasterised],
+                response_schema=CoverReading,
+                prompt_version=COVER_VERSION,
+                task_tag="scan_metadata",
+                cache_mode="bypass",
+                log_raw=False,
+            )
+        else:
+            reading = self._client.generate_structured(
+                system_prompt=SCAN_COVER_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                file_paths=[scan_path],
+                response_schema=CoverReading,
+                prompt_version=COVER_VERSION,
+                task_tag="scan_metadata",
+                cache_mode="bypass",
+                log_raw=False,
+            )
+        return CoverRead(metadata=_metadata_from(reading), candidate_name=_clean_name(reading))
+
+
+def _metadata_from(reading: CoverReading) -> ExamMetadata | None:
+    try:
+        return ExamMetadata.model_validate(
+            reading.model_dump(exclude={"candidate_name"}, exclude_none=True)
+        )
+    except ValidationError:
+        return None
+
+
+def _clean_name(reading: CoverReading) -> str | None:
+    name = (reading.candidate_name or "").strip()[:_NAME_MAX_CHARS].strip()
+    return name or None
 
 
 def cross_check_metadata(
