@@ -8,7 +8,12 @@ import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
 import { PageTiles } from "./MarkingBoard"
-import { PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
+import { PAGE_HEIGHT, btnPrimary, btnQuiet, btnTonal } from "./styles"
+
+/** Three choices and a page grid outgrow the screen, and the shell's own bottom clearance never
+ * reaches a full-page screen (see PHONE_PAGE_HEIGHT), so the last button would sit under the tab bar.
+ * `<main>` already pads 36px. */
+const CLEAR_TAB_BAR = "max-sidebar:pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom)-36px)]"
 
 const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
 
@@ -18,7 +23,7 @@ export function shortSession(month: string): string {
 }
 
 /** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
-export function CheckPaper({ detect, detecting, detectFailed, detectError, billingPaths = null, managedByName = null, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, estimate, blocked = false, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+export function CheckPaper({ detect, detecting, detectFailed, detectError, billingPaths = null, managedByName = null, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, estimate, blocked = false, canAddPages = true, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
   detect: DetectResult | null
   detecting: boolean
   detectFailed: boolean
@@ -35,6 +40,8 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   estimate?: ReactNode
   /** The usage gate refuses this run: marking cannot start until it clears. */
   blocked?: boolean
+  /** Photos can take more pages; a single PDF cannot, so its way back is a different file. */
+  canAddPages?: boolean
   /** Run detection again after the request failed. */
   onRetryDetect: () => void
   onConfirm: () => void
@@ -48,12 +55,14 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
   const detectBlock = detecting ? null : parseUsageBlock(detectError)
   const requestFailed = !paper && detectFailed && !detectBlock
-  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending, blocked: blocked || Boolean(detectBlock) })
   const expected = paper?.expectedPages ?? null
   const sub = pageCount ? pagesCountLabel(pageCount, expected) : undefined
   const missing = pageCount ? missingPageCount(pageCount, expected) : 0
+  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending, blocked: blocked || Boolean(detectBlock), missingPages: missing })
+  // With pages missing, going on is a choice beside adding them, not the only thing the screen allows.
+  const choosing = missing > 0 && canConfirm && !detecting && !requestFailed
   return (
-    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
+    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT} ${choosing ? CLEAR_TAB_BAR : ""}`}>
       <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
       <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
         {detecting ? (
@@ -90,7 +99,7 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
             ) : null}
             {missing > 0 ? (
               <>
-                <InlineAlert tone="info" sub="Go back and add them so every question gets marked.">{`${missing} ${missing === 1 ? "page is" : "pages are"} missing from this scan.`}</InlineAlert>
+                <InlineAlert tone="info" sub={canAddPages ? "Questions on those pages won’t be marked. Add them so every question is." : "Questions on those pages won’t be marked. Choose a complete file so every question is."}>{`${missing} ${missing === 1 ? "page is" : "pages are"} missing from this scan.`}</InlineAlert>
                 <PageTiles thumbs={Array.from({ length: pageCount ?? 0 }, (_, i) => thumbs[i] ?? null)} total={expected ?? undefined} />
               </>
             ) : null}
@@ -116,11 +125,16 @@ export function CheckPaper({ detect, detecting, detectFailed, detectError, billi
                   <button type="button" className={btnTonal} onClick={onChange} disabled={!emailVerified}>Choose paper</button>
                 </>
               ) : (
-                <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
-                  {confirm.label}
-                </button>
+                <>
+                  {choosing ? (
+                    <button type="button" className={btnPrimary} onClick={onBack}>{canAddPages ? "Add missing pages" : "Choose a complete file"}</button>
+                  ) : null}
+                  <button type="button" className={choosing ? btnTonal : btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
+                    {confirm.label}
+                  </button>
+                </>
               )}
-              {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
+              {paper ? <button type="button" className={choosing ? btnQuiet : btnTonal} onClick={onChange}>No, change it</button> : null}
             </div>
           </>
         )}

@@ -486,8 +486,14 @@ export function confirmControl(input: {
   schemePending: boolean
   /** The usage gate says no one can pay for this run: choosing another paper stays open, starting does not. */
   blocked?: boolean
+  /** Pages the scan lacks. Marking goes ahead without them, and the button says so. */
+  missingPages?: number
 }): { label: string; disabled: boolean } {
-  const label = input.schemePending ? "Adding your mark scheme…" : input.canConfirm ? "Yes, mark it" : "Choose paper"
+  const label = input.schemePending
+    ? "Adding your mark scheme…"
+    : input.canConfirm
+      ? (input.missingPages ?? 0) > 0 ? "Mark without them" : "Yes, mark it"
+      : "Choose paper"
   const unpaid = input.canConfirm && Boolean(input.blocked)
   return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified || unpaid }
 }
