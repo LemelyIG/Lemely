@@ -19,7 +19,7 @@ export function scrollEdges(scrollTop: number, clientHeight: number, scrollHeigh
 export function scrollFadeMask({ top, bottom }: ScrollEdges): string | null {
   if (!top && !bottom) return null
   const px = SCROLL_FADE_PX
-  const from = top ? `transparent 0, #000 ${px}px` : "#000 0"
-  const to = bottom ? `#000 calc(100% - ${px}px), transparent 100%` : "#000 100%"
+  const from = top ? `transparent 0, black ${px}px` : "black 0"
+  const to = bottom ? `black calc(100% - ${px}px), transparent 100%` : "black 100%"
   return `linear-gradient(to bottom, ${from}, ${to})`
 }
