@@ -48,9 +48,10 @@ export function TeacherSetup({ progress, firstClass, unlocks, onFiles }: { progr
     return () => {
       window.removeEventListener("dragover", over)
       window.removeEventListener("drop", drop)
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current)
     }
   }, [touch])
+  // The "Copied" timer belongs to the page, not to the pointer: it is cleared on unmount whatever the device.
+  useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current) }, [])
 
   const copy = async (code: string) => {
     try { await navigator.clipboard.writeText(code) } catch { /* clipboard blocked: the code is still visible */ }
