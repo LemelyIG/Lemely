@@ -44,9 +44,20 @@ export function GhostTiles({ count = 12 }: { count?: number }) {
   )
 }
 
-/** Columns for `count` tiles, at most `max` wide, spread so the last row is never a lone tile (8 pages: 4 + 4, not 7 + 1). */
-function balancedColumns(count: number, max: number): number {
-  return Math.max(1, Math.ceil(count / Math.ceil(count / max)))
+/**
+ * Columns for `count` page tiles, between `min` and `max`. Up to `base` pages the grid keeps `base`
+ * columns, so a lone page is never drawn full width. Beyond that the rows are evenly filled (8 pages:
+ * 4 + 4, not 7 + 1); when that would leave a single tile on the last row, one row more or fewer is
+ * tried instead (13 pages: 5 + 5 + 3, not 4 x 3 + 1).
+ */
+function tileColumns(count: number, base: number, min: number, max: number): number {
+  if (count <= base) return base
+  const rows = Math.ceil(count / base)
+  for (const tryRows of [rows, rows + 1, rows - 1, rows + 2]) {
+    const cols = Math.ceil(count / Math.max(1, tryRows))
+    if (cols >= min && cols <= max && count % cols !== 1) return cols
+  }
+  return base
 }
 
 /**
@@ -57,7 +68,7 @@ export function PageTiles({ thumbs, total }: { thumbs: (string | null)[]; total?
   const missing = Math.max(0, (total ?? 0) - thumbs.length)
   const all = thumbs.length + missing
   return (
-    <div className="grid grid-cols-[repeat(var(--tile-cols-phone),minmax(0,1fr))] gap-2.5 tablet:grid-cols-[repeat(var(--tile-cols),minmax(0,1fr))]" style={{ "--tile-cols-phone": balancedColumns(all, 4), "--tile-cols": balancedColumns(all, 7) } as CSSProperties} aria-hidden>
+    <div className="grid grid-cols-[repeat(var(--tile-cols-phone),minmax(0,1fr))] gap-2.5 tablet:grid-cols-[repeat(var(--tile-cols),minmax(0,1fr))]" style={{ "--tile-cols-phone": tileColumns(all, 4, 3, 5), "--tile-cols": tileColumns(all, 7, 4, 7) } as CSSProperties} aria-hidden>
       {thumbs.map((src, i) => (
         <span key={i} className="relative aspect-3/4 overflow-hidden rounded-inner bg-surface-container ring-1 ring-inset ring-outline-variant/60">
           {src ? <img src={src} alt="" className="size-full object-cover object-top" /> : null}
