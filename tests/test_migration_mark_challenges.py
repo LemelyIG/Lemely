@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lemely.db.base import Base
 from lemely.db.models import import_all_models
-from tests.test_migration_tutoring_enums import current_revision, upgrade_head
+from tests.test_migration_tutoring_enums import current_revision, head_revision, upgrade_head
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -163,4 +163,4 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == REVISION
+        assert current_revision(session) == head_revision()

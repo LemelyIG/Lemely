@@ -260,7 +260,7 @@ def test_identity_comes_from_the_token_never_the_payload(
 # ---------------------------------------------------------------------------
 
 
-def test_get_student_profile_new_student_reads_as_all_null(
+def test_get_student_profile_new_student_reads_as_all_null_and_in_egypt(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
     student = _seed_user(pg_sessionmaker)
@@ -276,10 +276,50 @@ def test_get_student_profile_new_student_reads_as_all_null(
         "schoolName": None,
         "hasExternalLessons": None,
         "weeklyStudyHours": None,
+        "examLocation": "EG",
+        "examZone": "3",
         "onboardingCompletedAt": None,
         "leaderboardOptOut": False,
     }
     assert body["enrolments"] == []
+
+
+def test_patch_exam_location_sets_the_derived_zone(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    _as(client, _seed_user(pg_sessionmaker), Role.student)
+
+    resp = client.patch("/api/me/student-profile", json={"examLocation": "PK"})
+    assert resp.status_code == 200, resp.text
+    assert (resp.json()["examLocation"], resp.json()["examZone"]) == ("PK", "4")
+
+    resp = client.patch("/api/me/student-profile", json={"examLocation": "US-new-york"})
+    assert (resp.json()["examLocation"], resp.json()["examZone"]) == ("US-new-york", "2")
+
+    profile = client.get("/api/me/student-profile").json()["profile"]
+    assert (profile["examLocation"], profile["examZone"]) == ("US-new-york", "2")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"examLocation": "XX"},  # unknown location
+        {"examLocation": "US"},  # split country needs its city
+        {"examLocation": "eg"},  # keys are exact, never normalised
+        {"examLocation": None},  # never cleared
+        {"examZone": "4"},  # derived, not accepted as input
+        {"examLocation": "PK", "examZone": "3"},
+    ],
+)
+def test_patch_exam_location_rejects_bad_input_and_writes_nothing(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], body: dict[str, object]
+) -> None:
+    _as(client, _seed_user(pg_sessionmaker), Role.student)
+
+    assert client.patch("/api/me/student-profile", json=body).status_code == 422
+
+    profile = client.get("/api/me/student-profile").json()["profile"]
+    assert (profile["examLocation"], profile["examZone"]) == ("EG", "3")
 
 
 def test_patch_student_profile_updates_and_echoes(

@@ -294,13 +294,17 @@ Run once per environment, after migrations and before any grading traffic:
 python scripts/ingest_thresholds.py
 ```
 
-Or from CI, which is the same script with the environment's `SUPABASE_DB_URL`
-already to hand: Actions tab → **deploy** → Run workflow → pick the environment
-and tick **"Also ingest CAIE grade thresholds"**. That job is dispatch-only and
-off by default, and it asserts afterwards that at least one *verified* row
-landed — the script itself exits 0 even when every document was unreadable
-(`verified=0`), so the exit code alone is not evidence the environment can
-grade.
+Or from CI, use Actions → **Load reference data** → Run workflow, select the
+staging or production environment, and enable **Load grade boundaries**. The
+workflow can also load the committed mark-scheme corpus; see `corpus/README.md`
+for coverage and limitations. Production uses the configured environment gate.
+The workflow asserts that at least one verified threshold exists: the script
+itself can exit 0 when every document was unreadable, so the exit code alone is
+not evidence the environment can grade. The existing deploy workflow also offers
+threshold ingestion as a dispatch option.
+
+Exam-date preparation is documented in `docs/exam-date-ingestion.md`. Loading
+exam dates is disabled until the calendar supports administrative zones.
 
 It targets the three subjects this build supports (`--subjects 0580 0606 0625` is
 the default) and reads `LEMELY_DATABASE__URL` the same way Alembic does. It makes

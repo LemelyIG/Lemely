@@ -78,6 +78,7 @@ from typing import TYPE_CHECKING, Final, cast
 import structlog
 from pydantic import ValidationError
 from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from lemely.core.difficulty import Band, infer_difficulty
 from lemely.core.generation import GeneratedQuiz
@@ -280,28 +281,47 @@ def resolve_paper(session: Session, identity: PaperIdentity) -> tuple[uuid.UUID,
 
     # Looked up by `code`, not by primary key: `subjects.id` is a generated
     # uuid and `code` is the natural key the FK on `papers` actually points at.
+    # Concurrent writers may create the same subject/paper between the lookups
+    # and the inserts, so both inserts use ON CONFLICT DO NOTHING and re-select.
     subject = session.scalars(select(Subject).where(Subject.code == identity.subject_code)).first()
     if subject is None:
         taxonomy = get_taxonomy(identity.subject_code, board=identity.board.value)
         if taxonomy is None:
             return None
-        subject = Subject(
-            code=identity.subject_code, name=taxonomy.subject_name, board=identity.board
+        session.execute(
+            pg_insert(Subject)
+            .values(code=identity.subject_code, name=taxonomy.subject_name, board=identity.board)
+            .on_conflict_do_nothing(index_elements=[Subject.code])
         )
-        session.add(subject)
-        session.flush()
 
-    paper = Paper(
-        board=identity.board,
-        subject_code=identity.subject_code,
-        session_month=identity.session_month,
-        session_year=identity.session_year,
-        paper_number=identity.paper_number,
-        paper_variant=identity.paper_variant,
-    )
-    session.add(paper)
-    session.flush()
-    return paper.id, True
+    inserted = session.execute(
+        pg_insert(Paper)
+        .values(
+            board=identity.board,
+            subject_code=identity.subject_code,
+            session_month=identity.session_month,
+            session_year=identity.session_year,
+            paper_number=identity.paper_number,
+            paper_variant=identity.paper_variant,
+        )
+        .on_conflict_do_nothing()
+        .returning(Paper.id)
+    ).scalar_one_or_none()
+    if inserted is not None:
+        return inserted, True
+    winner = session.scalars(
+        select(Paper).where(
+            Paper.board == identity.board,
+            Paper.subject_code == identity.subject_code,
+            Paper.session_month == identity.session_month,
+            Paper.session_year == identity.session_year,
+            Paper.paper_number == identity.paper_number,
+            Paper.paper_variant == identity.paper_variant,
+        )
+    ).first()
+    if winner is None:  # pragma: no cover - conflict row vanished (rolled back/deleted)
+        raise RuntimeError("paper conflict row not visible")
+    return winner.id, False
 
 
 @dataclass(slots=True)

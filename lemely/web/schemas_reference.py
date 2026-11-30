@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from lemely.db.exam_zones import ExamZone  # noqa: TC001 - pydantic needs it at runtime
 from lemely.web.schemas import ApiModel
 
 
@@ -66,6 +67,19 @@ class TargetGradeVocabularyDTO(ApiModel):
     grades: list[str]
 
 
+class ExamLocationDTO(ApiModel):
+    """One place a student can sit Cambridge exams, from ``lemely.db.exam_zones``.
+
+    ``city`` is set only for a country Cambridge splits across zones; the
+    picker then shows ``"United States · Chicago (Central time)"``.
+    """
+
+    value: str
+    country: str
+    city: str | None = None
+    zone: ExamZone
+
+
 class ReferenceDTO(ApiModel):
     """Everything the frontend used to hardcode."""
 
@@ -74,3 +88,7 @@ class ReferenceDTO(ApiModel):
     qualificationLevels: list[LabelledValueDTO]
     sessionMonths: list[LabelledValueDTO]
     difficultyBands: list[str]
+    examLocations: list[ExamLocationDTO]
+    """Every exam location, sorted by country then city."""
+    defaultExamLocation: str
+    """The location every student has until they choose another (Egypt)."""

@@ -138,6 +138,103 @@ def _scheme(
     )
 
 
+def test_corpus_store_preserves_teacher_scheme_and_replaces_corpus(pg_sessionmaker):
+    repo = SchemeCorpusRepository(pg_sessionmaker)
+    original = _scheme()
+    teacher_id = repo.store(original, provenance="teacher_upload:deterministic")
+    assert repo.store_corpus(_scheme(), provenance="corpus:abc") is None
+    with pg_sessionmaker() as session:
+        from lemely.db.models.academic import MarkScheme as Record
+
+        row = session.get(Record, teacher_id)
+        assert row.provenance == "teacher_upload:deterministic"
+        assert row.parsed_payload == original.model_dump(mode="json")
+    other = _scheme(year=2022)
+    corpus_id = repo.store_corpus(other, provenance="corpus:abc")
+    assert corpus_id is not None
+    assert repo.store_corpus(other, provenance="corpus:def") == corpus_id
+
+
+def test_corpus_store_does_not_overwrite_concurrent_teacher_update(pg_sessionmaker):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from lemely.db.models.academic import MarkScheme as Record
+
+    repo = SchemeCorpusRepository(pg_sessionmaker)
+    scheme = _scheme()
+    scheme_id = repo.store_corpus(scheme, provenance="corpus:old")
+    started = Event()
+
+    def ingest():
+        started.set()
+        return repo.store_corpus(scheme, provenance="corpus:new")
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with pg_sessionmaker.begin() as session:
+            row = session.get(Record, scheme_id)
+            row.provenance = "teacher_upload:concurrent"
+            session.flush()
+            result = executor.submit(ingest)
+            assert started.wait(timeout=5)
+        assert result.result(timeout=10) is None
+    with pg_sessionmaker() as session:
+        assert session.get(Record, scheme_id).provenance == "teacher_upload:concurrent"
+
+
+@pytest.mark.parametrize("race_at", ["subjects", "papers", "mark_schemes"])
+def test_teacher_store_wins_when_corpus_creates_row_concurrently(pg_sessionmaker, race_at):
+    from lemely.db.models.academic import MarkScheme as Record
+    from lemely.db.models.academic import Subject
+
+    repo = SchemeCorpusRepository(pg_sessionmaker)
+    teacher_scheme = _scheme()
+    corpus_scheme = _scheme()
+    corpus_scheme.metadata.maximum_mark = 3
+    if race_at in {"papers", "mark_schemes"}:
+        with pg_sessionmaker.begin() as session:
+            session.add(Subject(code="0625", name="Physics"))
+    if race_at == "mark_schemes":
+        with pg_sessionmaker.begin() as session:
+            identity = PaperIdentity(
+                board=teacher_scheme_board(),
+                subject_code="0625",
+                session_month=SessionMonth.may_june,
+                session_year=2023,
+                paper_number=1,
+                paper_variant=1,
+            )
+            resolve_paper(session, identity)
+
+    triggered = False
+    engine = pg_sessionmaker.kw["bind"]
+
+    def inject(conn, cursor, statement, parameters, context, executemany):
+        nonlocal triggered
+        if not triggered and statement.lstrip().upper().startswith(
+            f"INSERT INTO {race_at.upper()}"
+        ):
+            triggered = True
+            assert repo.store_corpus(corpus_scheme, provenance="corpus:race") is not None
+
+    sa.event.listen(engine, "before_cursor_execute", inject)
+    try:
+        teacher_id = repo.store(teacher_scheme, provenance="teacher_upload:race")
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", inject)
+    assert triggered
+    with pg_sessionmaker() as session:
+        row = session.get(Record, teacher_id)
+        assert row.provenance == "teacher_upload:race"
+        assert row.maximum_mark == 4
+
+
+def teacher_scheme_board():
+    from lemely.db.models.enums import ExamBoard
+
+    return ExamBoard.caie
+
+
 def _scheme_with_container_question(
     *,
     subject: str = "0625",
