@@ -58,6 +58,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -75,9 +76,12 @@ from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.users import User
 from lemely.db.released_attempt import (
+    ReleasedAttemptRetryError,
+    ReleasedAttemptSyncError,
     batch_holds_student,
     lock_paper_chain,
     sync_released_attempt_in,
+    withdraw_released_attempt_in,
 )
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.uploader_scope import uploader_visible
@@ -119,6 +123,10 @@ class TeacherPaperDeletedError(Exception):
     Raised by :meth:`TeacherPaperRepository.finish` rather than writing a report
     and review items onto a row the teacher can no longer see (design §13).
     """
+
+
+log = structlog.get_logger(__name__)
+_FINISH_TRIES = 3
 
 
 class ResultsLinkError(Exception):
@@ -496,10 +504,26 @@ class TeacherPaperRepository:
         a second run beside it. Both write the same paper; the last ``finish``
         wins. That is benign, and stated so nobody is surprised by it.
 
+        The student's copy of a released paper is written in a savepoint. If that fails the
+        teacher's report and ``complete`` status still commit, the old attempt is retired and
+        the pointer cleared (never stale marks), a fixed-text line naming only the paper is
+        logged, and :meth:`sync_released_attempt` can be retried. A deadlock or serialization
+        abort kills the whole transaction, so it is retried whole a few times, and the last
+        try writes the report without the student's copy.
+
         Raises:
             TeacherPaperDeletedError: the paper was deleted or purged while
                 this run was in flight; nothing was written.
         """
+        for _ in range(_FINISH_TRIES):
+            try:
+                self._finish_once(paper_id, report, sync=True)
+            except ReleasedAttemptRetryError:
+                continue
+            return
+        self._finish_once(paper_id, report, sync=False)
+
+    def _finish_once(self, paper_id: uuid.UUID, report: AccuracyReport, *, sync: bool) -> None:
         with self._sm.begin() as session:
             paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None or paper.deleted_at is not None:
@@ -532,7 +556,19 @@ class TeacherPaperRepository:
             # in a released batch creates it) in this same transaction.
             session.flush()
             session.refresh(paper)
-            sync_released_attempt_in(session, paper, self._attempts(), replace=True)
+            if not sync:
+                withdraw_released_attempt_in(session, paper)
+                log.error("released_attempt_sync_failed", paper_id=str(paper_id))
+                return
+            try:
+                with session.begin_nested():
+                    sync_released_attempt_in(session, paper, self._attempts(), replace=True)
+            except ReleasedAttemptRetryError:
+                raise
+            except ReleasedAttemptSyncError:
+                session.refresh(paper)
+                withdraw_released_attempt_in(session, paper)
+                log.error("released_attempt_sync_failed", paper_id=str(paper_id))
 
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.

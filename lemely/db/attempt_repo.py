@@ -336,8 +336,13 @@ class AttemptRepository:
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
         run_attempt: int | None = None,
+        review_items: bool = True,
     ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
+
+        ``review_items=False`` writes no :class:`ReviewQueueItem`: the released-attempt writer
+        passes it, because the teacher's console items are the only review copy of a teacher
+        paper.
 
         The single writer both :meth:`persist_correction` and
         :meth:`persist_quiz_correction` call (``docs/quiz-model.md`` §4.4) —
@@ -490,7 +495,7 @@ class AttemptRepository:
             # the third is gone with the detector. The gate
             # ``is_marking_low_confidence`` still exists for self-review
             # authority and now reads the same shared verdict.
-            for reason in review_reasons_for(cq):
+            for reason in review_reasons_for(cq) if review_items else ():
                 session.add(
                     ReviewQueueItem(
                         attempt_id=attempt_id,

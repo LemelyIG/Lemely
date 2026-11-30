@@ -12,18 +12,21 @@ from typing import TYPE_CHECKING
 import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError, OperationalError
+from structlog.testing import capture_logs
 
 from lemely.core.cover_match import MatchOutcome
-from lemely.core.schemas import AccuracyReport
+from lemely.core.schemas import AccuracyReport, CorrectionResult
 from lemely.db import deletion_repo as deletion_module
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.deletion_repo import PaperRestoreConflictError, TeacherPaperDeletionService
 from lemely.db.models.attempts import Attempt
-from lemely.db.models.enums import AttemptOrigin, Role
+from lemely.db.models.enums import AttemptOrigin, ReviewStatus, Role, UploadStatus
+from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import ReleasedAttemptSyncError
+from lemely.db.session import INCLUDE_DELETED
 from lemely.db.teacher_paper_repo import ResultsLinkError, TeacherPaperRepository, _stored_report
 from lemely.web import create_app
 from lemely.web.deps import (
@@ -46,6 +49,7 @@ from tests.test_released_attempt import (  # noqa: F401
     _paper,
     _parent_of,
     _parent_sees,
+    _release,
     _report_scoring,
     _row,
     _student_sees,
@@ -460,33 +464,6 @@ def _fail_after(monkeypatch: pytest.MonkeyPatch, module: object, name: str) -> N
     monkeypatch.setattr(module, name, wrapper)
 
 
-def test_a_failed_finish_leaves_the_report_and_the_attempt_as_they_were(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-    attempts: AttemptRepository,  # noqa: F811
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sm = pg_sessionmaker
-    w = seed_world(sm)
-    repo = repo_for(sm)
-    paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
-    old = repo.sync_released_attempt(paper, attempts)
-    before = _row(sm, paper).report_json
-
-    real = AttemptRepository._persist_in
-
-    def fail_after(self: AttemptRepository, session: Session, **kw: object) -> uuid.UUID:
-        real(self, session, **kw)  # type: ignore[arg-type]
-        raise RuntimeError("database fault")
-
-    monkeypatch.setattr(AttemptRepository, "_persist_in", fail_after)
-    with pytest.raises(ReleasedAttemptSyncError):
-        repo.finish(paper, _report_scoring(2))
-
-    assert _row(sm, paper).report_json == before
-    assert _row(sm, paper).result_attempt_id == old
-    assert [a.id for a in _attempts_of(sm, w.amira, deleted=False)] == [old]
-
-
 def test_a_failed_delete_leaves_the_paper_and_the_attempt_live(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     attempts: AttemptRepository,  # noqa: F811
@@ -521,3 +498,255 @@ def test_a_failed_restore_leaves_the_paper_deleted_and_the_attempt_retired(
         service.restore(str(w.t1), str(paper))
     assert _row(sm, paper).deleted_at is not None
     assert _attempts_of(sm, w.amira, deleted=False) == []
+
+
+# -- I3: the last result stays through a rerun -------------------------------------------------
+
+
+def _set_status(sm: sessionmaker[Session], paper: uuid.UUID, status: UploadStatus) -> None:
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper).where(TeacherPaper.id == paper).values(status=status)
+        )
+
+
+@pytest.mark.parametrize("status", [UploadStatus.processing, UploadStatus.failed])
+def test_the_last_result_stays_while_the_paper_reruns_or_failed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    client: TestClient,  # noqa: F811
+    status: UploadStatus,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    parent = _parent_of(sm, w.amira)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
+    old = repo.sync_released_attempt(paper, attempts)
+    _set_status(sm, paper, status)
+
+    assert repo.sync_released_attempt(paper, attempts) == old
+    repo.set_student(paper, actor_id=w.t1, student_id=w.amira)  # the same student again
+
+    assert [a.id for a in _attempts_of(sm, w.amira, deleted=False)] == [old]
+    assert _row(sm, paper).result_attempt_id == old
+    assert _parent_sees(client, parent, w.amira) == 1
+
+
+def test_a_paper_that_is_not_complete_creates_no_attempt(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    paper = _paper(
+        sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira, status=UploadStatus.processing
+    )
+    assert repo.sync_released_attempt(paper, attempts) is None
+    assert _attempts_of(sm, w.amira) == []
+
+
+@pytest.mark.parametrize("op", ["unlink", "relink", "demote", "delete"])
+def test_a_link_change_or_delete_retires_the_result_even_while_rerunning(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    op: str,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
+    assert repo.sync_released_attempt(paper, attempts) is not None
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == paper)
+            .values(status=UploadStatus.processing, link_state="auto")
+        )
+    if op == "unlink":
+        repo.set_student(paper, actor_id=w.t1, student_id=None)
+    elif op == "relink":
+        repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
+    elif op == "demote":
+        repo.record_match(paper, MatchOutcome("weak", None, ((w.amira, 0.9),), 0.9, 0.0))
+    else:
+        TeacherPaperDeletionService(sm).delete(str(w.t1), str(paper))
+    assert _attempts_of(sm, w.amira, deleted=False) == []
+    assert _attempts_of(sm, w.omar) == []  # nothing is created until the run finishes
+    if op == "relink":
+        repo.claim_run(paper)
+        repo.finish(paper, _report_scoring(2))
+        assert _live_marks(sm, w.omar) == [3]
+
+
+# -- I4: a released attempt has no review items -------------------------------------------------
+
+
+def test_release_relink_and_restore_copy_no_review_items_and_change_no_console_item(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    base = _report()
+    first, other = base.correction.questions
+    flagged = [
+        first.model_copy(update={"plagiarism_flagged": True}),
+        other.model_copy(update={"plagiarism_flagged": True}),
+    ]
+    report = AccuracyReport(
+        correction=CorrectionResult(metadata=base.correction.metadata, questions=flagged),
+        weaknesses=base.weaknesses,
+        grade_prediction=base.grade_prediction,
+    )
+    batch = _batch(sm, w.t1, released=False)
+    paper = _paper(sm, w.t1, batch, student=w.amira, marked=False)
+    assert repo.claim_run(paper)
+    repo.finish(paper, report)
+    with sm() as session:
+        console = list(
+            session.scalars(
+                select(ReviewQueueItem).where(ReviewQueueItem.teacher_paper_id == paper)
+            )
+        )
+    assert len(console) >= 2
+    with sm.begin() as session:  # the teacher settled one of them before release
+        session.execute(
+            sa.update(ReviewQueueItem)
+            .where(ReviewQueueItem.id == console[0].id)
+            .values(status=ReviewStatus.dismissed)
+        )
+    _release(sm, batch, w.t1)
+    before = _console_statuses(sm, paper)
+
+    assert repo.sync_released_attempt(paper, attempts) is not None
+    repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(w.t1), str(paper))
+    service.restore(str(w.t1), str(paper))
+
+    assert _attempts_of(sm, w.omar, deleted=False)
+    with sm() as session:
+        copied = session.scalar(
+            select(func.count())
+            .select_from(ReviewQueueItem)
+            .where(ReviewQueueItem.attempt_id.is_not(None))
+            .execution_options(**{INCLUDE_DELETED: True})
+        )
+    assert copied == 0
+    assert _console_statuses(sm, paper) == before
+
+
+def _console_statuses(sm: sessionmaker[Session], paper: uuid.UUID) -> dict[uuid.UUID, str]:
+    with sm() as session:
+        rows = session.execute(
+            select(ReviewQueueItem.id, ReviewQueueItem.status).where(
+                ReviewQueueItem.teacher_paper_id == paper
+            )
+        ).all()
+    return {r.id: r.status.value for r in rows}
+
+
+# -- I5: a failed student copy keeps the marking ------------------------------------------------
+
+
+class _Aborted(Exception):
+    sqlstate = "40P01"
+
+
+def _fail_persist(monkeypatch: pytest.MonkeyPatch, *, times: int, deadlock: bool) -> list[int]:
+    """Make the first ``times`` student-copy writes fail; returns a one-item call counter."""
+    real = AttemptRepository._persist_in
+    calls = [0]
+
+    def flaky(self: AttemptRepository, session: Session, **kw: object) -> uuid.UUID:
+        calls[0] += 1
+        if calls[0] <= times:
+            if deadlock:
+                raise OperationalError("UPDATE ...", {}, _Aborted())
+            raise RuntimeError("database fault")
+        return real(self, session, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(AttemptRepository, "_persist_in", flaky)
+    return calls
+
+
+def _released_with_old_result(
+    sm: sessionmaker[Session],
+    attempts: AttemptRepository,  # noqa: F811
+) -> tuple[uuid.UUID, uuid.UUID, TeacherPaperRepository, uuid.UUID]:
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
+    old = repo.sync_released_attempt(paper, attempts)
+    assert old is not None
+    return w.t1, w.amira, repo, paper
+
+
+def test_a_failed_student_copy_keeps_the_marking_and_retry_shows_it(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    client: TestClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    _, amira, repo, paper = _released_with_old_result(sm, attempts)
+    parent = _parent_of(sm, amira)
+    _fail_persist(monkeypatch, times=1, deadlock=False)
+
+    with capture_logs() as logs:
+        repo.finish(paper, _report_scoring(2))
+
+    row = _row(sm, paper)
+    assert row.status is UploadStatus.complete
+    assert _stored_report(_report_scoring(2)) == row.report_json
+    assert row.result_attempt_id is None
+    assert _attempts_of(sm, amira, deleted=False) == []
+    assert _student_sees(client, amira) == 0
+    assert _parent_sees(client, parent, amira) == 0
+    (line,) = [e for e in logs if e["event"] == "released_attempt_sync_failed"]
+    assert line["paper_id"] == str(paper)
+    assert set(line) <= {"event", "log_level", "paper_id"}
+
+    assert repo.sync_released_attempt(paper, attempts) is not None  # the retry
+    assert _live_marks(sm, amira) == [3]
+    assert _parent_sees(client, parent, amira) == 1
+
+
+def test_a_deadlock_in_the_student_copy_retries_the_finish(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    _, amira, repo, paper = _released_with_old_result(sm, attempts)
+    calls = _fail_persist(monkeypatch, times=1, deadlock=True)
+
+    repo.finish(paper, _report_scoring(2))
+
+    assert calls[0] == 2
+    assert _live_marks(sm, amira) == [3]
+
+
+def test_a_deadlock_that_never_clears_still_keeps_the_report(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    _, amira, repo, paper = _released_with_old_result(sm, attempts)
+    calls = _fail_persist(monkeypatch, times=99, deadlock=True)
+
+    repo.finish(paper, _report_scoring(2))
+
+    assert calls[0] == 3  # bounded
+    row = _row(sm, paper)
+    assert row.status is UploadStatus.complete
+    assert row.report_json == _stored_report(_report_scoring(2))
+    assert row.result_attempt_id is None
+    assert _attempts_of(sm, amira, deleted=False) == []
+    monkeypatch.undo()
+    assert repo.sync_released_attempt(paper, attempts) is not None
+    assert _live_marks(sm, amira) == [3]

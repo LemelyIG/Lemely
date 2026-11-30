@@ -305,7 +305,8 @@ def test_a_sync_does_not_make_a_dead_run_look_alive(
             .where(TeacherPaper.id == paper)
             .values(status=UploadStatus.processing, updated_at=RUN_STARTED)
         )
-    assert repo.sync_released_attempt(paper, attempts) is None  # not complete: retired
+    # Not complete: the last released result stays, and the sync does not touch the liveness stamp.
+    assert repo.sync_released_attempt(paper, attempts) is not None
     assert _row(sm, paper).updated_at == RUN_STARTED
 
 
