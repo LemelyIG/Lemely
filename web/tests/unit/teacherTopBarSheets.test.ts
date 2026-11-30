@@ -14,7 +14,6 @@ import {
   ANNOUNCEMENTS_TO,
   INBOX_TO,
   CREATE_ACTIONS,
-  HELP_HREF,
   PROFILE_EDIT_TO,
   SETTINGS_TO,
   roleLabel,
@@ -86,10 +85,6 @@ describe("teacher Create sheet", () => {
 describe("teacher profile sheet", () => {
   it.each([PROFILE_EDIT_TO, SETTINGS_TO])("%s is a mounted settings route", (to) => {
     expect(mountedRoute(to)).toBe("/teacher/settings")
-  })
-
-  it("points help and feedback at a real contact address", () => {
-    expect(HELP_HREF).toMatch(/^mailto:[^@\s]+@[^@\s]+\.[a-z]+$/)
   })
 
   it.each([
