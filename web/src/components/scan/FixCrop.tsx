@@ -4,6 +4,7 @@ import type { PageCrop } from "@/lib/markingTypes"
 import type { CapturedPage } from "@/lib/scan/captureModel"
 import { CORNER_LABELS, nextRotation, toPageCrop, type Corners } from "@/lib/scan/cropMath"
 import { containedRect, cornersToStage, imageBox, initialFractions, moveFraction, nudgeFraction, type Fractions } from "@/lib/scan/cropStage"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import type { Quad } from "@/lib/scanner"
 import { InlineAlert } from "./InlineAlert"
 import { OverlayPortal } from "./OverlayPortal"
@@ -21,6 +22,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   onDelete: () => void
   onBack: () => void
 }) {
+  const touch = useCameraAllowed()
   const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -128,7 +130,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
         {failed ? <InlineAlert>Could not save this crop. Try again, or retake the page.</InlineAlert> : null}
         <div className="grid grid-cols-[repeat(3,1fr)_auto] items-center gap-1.5">
           <button type="button" className={TOOL} onClick={() => setRotation(nextRotation)}><Icon.Rotate />Rotate</button>
-          <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button>
+          {touch ? <button type="button" className={TOOL} onClick={onRetake}><Icon.Camera />Retake</button> : null}
           <button type="button" className={TOOL} onClick={onDelete}><Icon.Trash />Delete</button>
           <button type="button" disabled={saving} onClick={() => void save()} className="flex h-[52px] min-w-[52px] items-center justify-center rounded-2xl bg-inverse-primary px-5 text-md font-bold text-(--md-stage-on-tide) transition-transform duration-150 ease-out disabled:opacity-50 motion-safe:active:scale-[.97]">Save</button>
         </div>

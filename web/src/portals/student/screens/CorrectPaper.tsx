@@ -32,7 +32,7 @@ import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { splitPicked } from "@/lib/scan/acceptFiles"
-import { entryMode } from "@/lib/scan/entryMode"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
@@ -55,7 +55,8 @@ export function CorrectPaper() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const fresh = Boolean((useLocation().state as { fresh?: boolean } | null)?.fresh)
-  const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(entryMode(window.matchMedia?.bind(window))))
+  const camera = useCameraAllowed()
+  const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(camera ? "camera" : "upload"))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const [cameraTapped, setCameraTapped] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -72,7 +73,7 @@ export function CorrectPaper() {
   const queue = useUploadQueue()
   const profile = useProfile()
   const emailVerified = profile.data?.emailVerified !== false
-  const dragging = useFileDragOver(flow.entry === "upload")
+  const dragging = useFileDragOver(!camera)
   // The student's own pages, drawn here at pick time: photos are already local urls, a PDF is rendered in the browser.
   const pdf = usePdfThumbs(flow.file ?? null)
   const pageThumbs: (string | null)[] = flow.file ? pdf.thumbs : capture.pages.map((p) => p.url)
@@ -235,7 +236,9 @@ export function CorrectPaper() {
   )
 
   let screen: ReactNode
-  switch (flow.step) {
+  // A device with no camera never reaches the camera step, whatever the flow asked for.
+  const step = flow.step === "camera" && !camera ? "upload" : flow.step
+  switch (step) {
     case "camera":
       screen = statusAlert && !cameraTapped ? (
         <div className="grid gap-4 px-4 pt-4">
@@ -267,7 +270,7 @@ export function CorrectPaper() {
           capture={capture}
           onBack={() => send({ type: "back" })}
           onEdit={(pageId) => send({ type: "edit_crop", pageId })}
-          onAddPage={() => (flow.entry === "camera" ? send({ type: "add_page" }) : setSheetOpen(true))}
+          onAddPage={() => (camera ? send({ type: "add_page" }) : setSheetOpen(true))}
           onNext={() => void sendPaper()}
         />
       )
@@ -316,6 +319,7 @@ export function CorrectPaper() {
           emailVerified={emailVerified}
           starting={false}
           schemePending={attachScheme.isPending}
+          canAddPages={!flow.file}
           onConfirm={() => {
             if (flow.paperId) stashThumbs(flow.paperId, pageThumbs)
             navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: (flow.file ? pdf.total : capture.pages.length) || null } })
@@ -332,7 +336,7 @@ export function CorrectPaper() {
   return (
     <div className={dragging ? "relative" : undefined}>
       {screen}
-      {flow.step === "upload" || flow.step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
+      {step === "upload" || step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
       {sheet}
       <ChangePaperSheetHost open={changeOpen} onOpenChange={setChangeOpen} paperId={flow.paperId} detect={detect} onResult={setDetect} choose={choosePaper} />
             <input

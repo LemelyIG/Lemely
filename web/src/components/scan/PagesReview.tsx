@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef, useState } from "react"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { canSendPages, countLabel, firstProblem, pageLabel, type CaptureState } from "@/lib/scan/captureModel"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -17,6 +18,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
   nextLabel?: string
 }) {
   const problem = firstProblem(capture)
+  const touch = useCameraAllowed()
   const [pdfError, setPdfError] = useState<string | null>(null)
   const n = capture.pages.length
 
@@ -43,7 +45,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
       <AppBar title="Your pages" sub={countLabel(n)} onBack={onBack} onDownload={n > 0 ? () => void downloadPdf() : undefined} />
       <div className="grid flex-1 content-start gap-4 overflow-auto px-4 pb-2 pt-1">
         {problem ? (
-          <InlineAlert action={{ label: problem.action === "fix_crop" ? "Fix crop" : "Retake", onClick: () => onEdit(problem.pageId) }}>
+          <InlineAlert action={{ label: problem.action === "retake" && touch ? "Retake" : "Fix crop", onClick: () => onEdit(problem.pageId) }}>
             {problem.message}
           </InlineAlert>
         ) : null}
