@@ -24,8 +24,11 @@ write must not move it.
 **The last result stays through a rerun.** While a paper of the same linked student is processing
 or failed, its live attempt stays visible and nothing is created or retired; a finished run
 replaces it. Unlinking, relinking, declining, a demoted match and a delete retire it at once,
-whatever the status. A released attempt has no review items: the teacher's console items are the
-only copy and sync never changes their status.
+whatever the status. A released attempt carries no copied review items, but the student can open
+some on it afterwards (a challenge, an unjudged piece of evidence). Retiring the attempt withdraws
+the ones still open, in the same transaction and with ``withdrawn_at`` equal to the retirement
+time; reinstating the same attempt reopens exactly those. Items a teacher resolved or dismissed,
+items withdrawn for another reason, and the teacher's console items never change.
 
 Only papers in an upload batch are touched. A paper from before cover linking has no batch, is
 never released, and may point at a student's own attempt through ``link_student_paper``. An
@@ -51,7 +54,8 @@ from sqlalchemy.exc import DBAPIError
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport
 from lemely.db.models.attempts import Attempt
-from lemely.db.models.enums import AttemptOrigin, UploadStatus
+from lemely.db.models.enums import AttemptOrigin, ReviewStatus, UploadStatus
+from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.session import INCLUDE_DELETED
@@ -148,10 +152,14 @@ _OURS = (Attempt.upload_id.is_(None), Attempt.origin == AttemptOrigin.past_paper
 
 
 def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> None:
-    """Soft-delete a live attempt this module wrote, at ``at``.
+    """Soft-delete a live attempt this module wrote, at ``at``, and withdraw its open items.
 
-    The attempt row is locked first, as a student's own delete locks it. Such an attempt has no
-    review items (the teacher's console items are the only copy), so none are withdrawn.
+    The attempt row is locked first, as a student's own delete and a teacher's close lock it, so
+    an item is never both closed by a teacher and withdrawn. The attempt's own open review items
+    (a student's challenge, unjudged evidence) are withdrawn with ``withdrawn_at = at``, the
+    equality :func:`reinstate_attempt` selects on. The teacher's console items hang off the paper,
+    not the attempt, and are not touched. An attempt that was not live, or is not ours, changes
+    nothing.
     """
     session.execute(
         select(Attempt.id)
@@ -159,26 +167,53 @@ def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> Non
         .with_for_update()
         .execution_options(**{INCLUDE_DELETED: True})
     ).all()
-    session.execute(
+    retired = session.execute(
         sa.update(Attempt)
         .where(Attempt.id == attempt_id, Attempt.deleted_at.is_(None), *_OURS)
         .values(deleted_at=at)
+        .returning(Attempt.id)
+        .execution_options(synchronize_session=False)
+    ).first()
+    if retired is None:
+        return
+    session.execute(
+        sa.update(ReviewQueueItem)
+        .where(
+            ReviewQueueItem.attempt_id == attempt_id, ReviewQueueItem.status == ReviewStatus.open
+        )
+        .values(status=ReviewStatus.withdrawn, withdrawn_at=at)
         .execution_options(synchronize_session=False)
     )
 
 
 def reinstate_attempt(session: Session, attempt_id: uuid.UUID, retired_at: datetime) -> None:
-    """Undo :func:`retire_attempt` for the retirement made at exactly ``retired_at``."""
+    """Undo :func:`retire_attempt` for the retirement made at exactly ``retired_at``.
+
+    Reopens the items that retirement withdrew (``withdrawn_at == retired_at``) and nothing else.
+    """
     session.execute(
         select(Attempt.id)
         .where(Attempt.id == attempt_id)
         .with_for_update()
         .execution_options(**{INCLUDE_DELETED: True})
     ).all()
-    session.execute(
+    reinstated = session.execute(
         sa.update(Attempt)
         .where(Attempt.id == attempt_id, Attempt.deleted_at == retired_at, *_OURS)
         .values(deleted_at=None)
+        .returning(Attempt.id)
+        .execution_options(synchronize_session=False)
+    ).first()
+    if reinstated is None:
+        return
+    session.execute(
+        sa.update(ReviewQueueItem)
+        .where(
+            ReviewQueueItem.attempt_id == attempt_id,
+            ReviewQueueItem.status == ReviewStatus.withdrawn,
+            ReviewQueueItem.withdrawn_at == retired_at,
+        )
+        .values(status=ReviewStatus.open, withdrawn_at=None)
         .execution_options(synchronize_session=False)
     )
 

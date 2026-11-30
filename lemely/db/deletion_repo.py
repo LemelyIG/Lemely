@@ -631,7 +631,8 @@ class TeacherPaperDeletionService:
     taken the student meanwhile.
 
     **Lock order: the batch row, the ``teacher_papers`` row, then the attempt
-    and the console review items.** The released attempt has no review items.
+    and the console review items.** The released attempt's own open items (a student's
+    challenge, unjudged evidence) are withdrawn with it and reopened by a restore.
     :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.finish` takes
     the same row lock before it writes a report or queues items, and so does a
     teacher closing a console item

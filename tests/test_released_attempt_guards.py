@@ -583,7 +583,7 @@ def test_a_link_change_or_delete_retires_the_result_even_while_rerunning(
         assert _live_marks(sm, w.omar) == [3]
 
 
-# -- I4: a released attempt has no review items -------------------------------------------------
+# -- I4: a released attempt is written without copied review items ---------------------------
 
 
 def test_release_relink_and_restore_copy_no_review_items_and_change_no_console_item(
