@@ -489,9 +489,13 @@ class FlashcardService:
     def run_generation(self, deck_id: uuid.UUID | str | None = None) -> bool:
         """Claim one queued deck and run it without holding a database lock during the call.
 
-        A task passes its ``deck_id``; scripts may leave it unset to claim any queued deck. Return
-        whether work was claimed. A crashed worker's deadline leaves the deck eligible for manual
-        retry, not a second paid model call for the same attempt.
+        A task passes its ``deck_id`` and waits for the row lock: the student's own status poll and
+        deck reads hold it for milliseconds, and skipping then would drop the task with nothing to
+        re-run it. A second delivery that waited re-checks ``generation_deadline_at IS NULL`` once
+        the lock frees and finds nothing, so the fence still holds. Leaving ``deck_id`` unset claims
+        any queued deck and skips locked rows. Return whether work was claimed. A crashed worker's
+        deadline leaves the deck eligible for manual retry, not a second paid model call for the
+        same attempt.
         """
         with self._sessionmaker() as session, session.begin():
             moment = self._now()
@@ -505,7 +509,7 @@ class FlashcardService:
                 )
                 .order_by(FlashcardDeck.generation_started_at, FlashcardDeck.id)
                 .limit(1)
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=deck_id is None)
             )
             if deck_id is not None:
                 stmt = stmt.where(FlashcardDeck.id == _as_uuid(deck_id))

@@ -121,8 +121,9 @@ register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)
 def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -> str:
     """Run one deck's generation: ``"ran"``, ``"skipped"`` (nothing to claim) or ``"failed"``.
 
-    ``run_generation`` records its own model failures on the deck row. Its ``SKIP LOCKED`` claim
-    (only while ``generation_deadline_at IS NULL``) fences a second delivery, which finds nothing.
+    ``run_generation`` records its own model failures on the deck row. Its row-lock claim (only
+    while ``generation_deadline_at IS NULL``) waits out a student's read of the deck and fences a
+    second delivery, which finds nothing.
     """
     try:
         if service.run_generation(deck_id):
