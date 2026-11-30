@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
 from lemely.web.app import create_app
-from lemely.web.deps import get_settings, get_sweeper, get_task_enqueuer
+from lemely.web.deps import get_settings, get_task_enqueuer
 from lemely.web.routers import internal_tasks
 from lemely.web.routers.internal_tasks import next_quarter_hour
 from lemely.web.tasks import TaskEnqueueError, TaskSpec
@@ -33,14 +33,22 @@ class _Sweeper:
 class _Enqueuer:
     """Records specs; like Cloud Tasks, refuses (returns False) a name it already holds."""
 
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        error: Exception | None = None,
+        fail_first: int = 0,
+        fail_names: set[str] | None = None,
+    ) -> None:
         self.specs: list[TaskSpec] = []
         self.seen: set[str] = set()
         self.error = error
+        self.fail_names = fail_names or set()
 
     def enqueue(self, spec: TaskSpec) -> bool:
         if self.error:
             raise self.error
+        if spec.name in self.fail_names:
+            raise TaskEnqueueError("transient")
         self.specs.append(spec)
         fresh = spec.name not in self.seen
         self.seen.add(spec.name)
@@ -63,8 +71,8 @@ def client_for(
         monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true")
         monkeypatch.setenv("LEMELY_TASKS__SECRET", "s")
         get_settings.cache_clear()
+        monkeypatch.setattr(internal_tasks, "get_sweeper", lambda: sweeper)
         app = create_app()
-        app.dependency_overrides[get_sweeper] = lambda: sweeper
         app.dependency_overrides[get_task_enqueuer] = lambda: enqueuer
         client = TestClient(app)
         return client
@@ -79,13 +87,16 @@ def test_sweeps_once_and_books_the_next_quarter_hour(
     sweeper, enqueuer = _Sweeper(), _Enqueuer()
     resp = client_for(sweeper, enqueuer).post(PATH, headers=SECRET)
     assert resp.status_code == 200
-    assert resp.json() == {"outcome": "ran", "next": "sweep-20261130T1015"}
+    assert resp.json() == {"outcome": "ran", "next": "sweep-20261130T1015", "booked": "created"}
     assert sweeper.passes == 1
-    [spec] = enqueuer.specs
-    assert spec.name == "sweep-20261130T1015"
-    assert spec.path == PATH
-    assert spec.target == "backend"
-    assert spec.schedule_time == datetime(2026, 11, 30, 10, 15, tzinfo=UTC)
+    first, second = enqueuer.specs
+    assert first.name == "sweep-20261130T1015"
+    assert second.name == "sweep-20261130T1030"
+    for spec in (first, second):
+        assert spec.path == PATH
+        assert spec.target == "backend"
+    assert first.schedule_time == datetime(2026, 11, 30, 10, 15, tzinfo=UTC)
+    assert second.schedule_time == datetime(2026, 11, 30, 10, 30, tzinfo=UTC)
 
 
 def test_a_second_delivery_of_the_tick_books_the_same_name(
@@ -95,8 +106,8 @@ def test_a_second_delivery_of_the_tick_books_the_same_name(
     client = client_for(sweeper, enqueuer)
     client.post(PATH, headers=SECRET)
     assert client.post(PATH, headers=SECRET).status_code == 200
-    assert [s.name for s in enqueuer.specs] == ["sweep-20261130T1015"] * 2
-    assert len(enqueuer.seen) == 1
+    assert [s.name for s in enqueuer.specs] == ["sweep-20261130T1015", "sweep-20261130T1030"] * 2
+    assert len(enqueuer.seen) == 2
     assert sweeper.passes == 2
 
 
@@ -107,7 +118,7 @@ def test_a_failed_pass_still_books_the_next_tick(
     resp = client_for(sweeper, enqueuer).post(PATH, headers=SECRET)
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "failed"
-    assert [s.name for s in enqueuer.specs] == ["sweep-20261130T1015"]
+    assert [s.name for s in enqueuer.specs] == ["sweep-20261130T1015", "sweep-20261130T1030"]
 
 
 def test_a_booking_failure_still_sweeps_and_answers_200(
@@ -116,7 +127,56 @@ def test_a_booking_failure_still_sweeps_and_answers_200(
     sweeper = _Sweeper()
     resp = client_for(sweeper, _Enqueuer(TaskEnqueueError("boom"))).post(PATH, headers=SECRET)
     assert resp.status_code == 200
+    assert resp.json()["booked"] == "failed"
     assert sweeper.passes == 1
+
+
+def test_the_chain_survives_a_failed_first_booking(
+    client_for: Callable[[_Sweeper, _Enqueuer], TestClient],
+) -> None:
+    sweeper, enqueuer = _Sweeper(), _Enqueuer(fail_names={"sweep-20261130T1015"})
+    resp = client_for(sweeper, enqueuer).post(PATH, headers=SECRET)
+    assert resp.status_code == 200
+    assert resp.json()["booked"] == "created"
+    assert enqueuer.seen == {"sweep-20261130T1030"}
+    assert sweeper.passes == 1
+
+
+def test_booking_happens_even_when_the_sweeper_cannot_be_resolved(
+    client_for: Callable[[_Sweeper, _Enqueuer], TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    enqueuer = _Enqueuer()
+    client = client_for(_Sweeper(), enqueuer)
+
+    def broken() -> _Sweeper:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(internal_tasks, "get_sweeper", broken)
+    resp = client.post(PATH, headers=SECRET)
+    assert resp.status_code == 200
+    assert resp.json()["outcome"] == "failed"
+    assert [s.name for s in enqueuer.specs] == ["sweep-20261130T1015", "sweep-20261130T1030"]
+
+
+def test_the_chain_survives_a_clock_just_before_the_boundary(
+    client_for: Callable[[_Sweeper, _Enqueuer], TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The tick's own name (1015) is refused as already existing; the second tick keeps it alive.
+    enqueuer = _Enqueuer()
+    enqueuer.seen.add("sweep-20261130T1015")
+    client = client_for(_Sweeper(), enqueuer)
+
+    class _Early(_Clock):
+        @staticmethod
+        def now(tz: object = None) -> datetime:
+            return datetime(2026, 11, 30, 10, 14, 59, 999000, tzinfo=UTC)
+
+    monkeypatch.setattr(internal_tasks, "datetime", _Early)
+    resp = client.post(PATH, headers=SECRET)
+    assert resp.json()["booked"] == "created"
+    assert "sweep-20261130T1030" in enqueuer.seen
 
 
 def test_a_bad_secret_is_refused_without_sweeping(
@@ -145,12 +205,31 @@ def test_next_quarter_hour(now: datetime, expected: datetime) -> None:
     assert next_quarter_hour(now) == expected
 
 
+def test_next_quarter_hour_floors_in_utc_for_any_offset() -> None:
+    now = datetime(2026, 11, 30, 10, 7, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    assert next_quarter_hour(now) == datetime(2026, 11, 30, 4, 45, tzinfo=UTC)
+
+
+def test_next_quarter_hour_rejects_a_naive_datetime() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        next_quarter_hour(datetime(2026, 11, 30, 10, 7))
+
+
+def test_a_second_delivery_reports_exists(
+    client_for: Callable[[_Sweeper, _Enqueuer], TestClient],
+) -> None:
+    client = client_for(_Sweeper(), _Enqueuer())
+    client.post(PATH, headers=SECRET)
+    assert client.post(PATH, headers=SECRET).json()["booked"] == "exists"
+
+
 def test_schedule_time_must_be_timezone_aware() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         TaskSpec(name="n", path="/p", payload={}, schedule_time=datetime(2026, 1, 1))
 
 
-def _cloud_env(monkeypatch: pytest.MonkeyPatch, backend: str) -> None:
+def _cloud_env(monkeypatch: pytest.MonkeyPatch, backend: str, routes: bool = True) -> None:
+    monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true" if routes else "false")
     monkeypatch.setenv("LEMELY_NOTIFICATIONS__SWEEPER_ENABLED", "true")
     monkeypatch.setenv("LEMELY_TASKS__BACKEND", backend)
     monkeypatch.setenv("LEMELY_TASKS__PROJECT", "p")
@@ -160,11 +239,14 @@ def _cloud_env(monkeypatch: pytest.MonkeyPatch, backend: str) -> None:
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize(("backend", "starts"), [("cloud", False), ("inline", True)])
-def test_lifespan_starts_the_loop_only_off_cloud(
-    monkeypatch: pytest.MonkeyPatch, backend: str, starts: bool
+@pytest.mark.parametrize(
+    ("backend", "routes", "starts"),
+    [("cloud", True, False), ("cloud", False, True), ("inline", True, True)],
+)
+def test_lifespan_starts_the_loop_unless_the_sweep_task_route_serves_it(
+    monkeypatch: pytest.MonkeyPatch, backend: str, routes: bool, starts: bool
 ) -> None:
-    _cloud_env(monkeypatch, backend)
+    _cloud_env(monkeypatch, backend, routes)
     started: list[object] = []
 
     async def fake_loop(sweeper: object, *, poll_seconds: float, stop: object) -> None:

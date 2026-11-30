@@ -30,9 +30,6 @@ from lemely.web.deps import (
     get_sweeper,
     get_task_enqueuer,
 )
-from lemely.web.scheduled_notifications import (
-    Sweeper,  # noqa: TC001 - FastAPI resolves it at runtime
-)
 from lemely.web.tasks import (
     TASK_RETRY_HEADER,
     TaskEnqueueError,
@@ -176,35 +173,48 @@ register_inline_handler(FLASHCARD_GENERATION_TASK_PATH, _run_flashcards_inline)
 
 
 def next_quarter_hour(now: datetime) -> datetime:
-    """The first quarter-hour boundary (UTC) strictly after ``now``."""
-    floor = now.astimezone(UTC).replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+    """The first quarter-hour boundary (UTC) strictly after ``now`` (which must be aware)."""
+    if now.tzinfo is None:
+        raise ValueError("next_quarter_hour needs a timezone-aware datetime")
+    utc = now.astimezone(UTC)
+    floor = utc.replace(minute=utc.minute // 15 * 15, second=0, microsecond=0)
     return floor + _SWEEP_INTERVAL
 
 
-@router.post("/sweep")
-def sweep(
-    sweeper: Annotated[Sweeper, Depends(get_sweeper)],
-    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
-) -> dict[str, str]:
-    """Run one notification pass, and book the next one at the next quarter hour.
-
-    The next tick is booked first so a failing pass cannot break the chain. Its name
-    (``sweep-<UTC quarter hour>``) makes a duplicate delivery or a second seed harmless: Cloud
-    Tasks refuses the name, and every job is idempotent. Always 200, as for the other routes.
-    """
-    tick = next_quarter_hour(datetime.now(UTC))
+def _book_sweep_tick(enqueuer: TaskEnqueuer, tick: datetime) -> str:
+    """Book one sweep tick by name: ``created``, ``exists`` (refused by name) or ``failed``."""
     name = f"sweep-{tick:%Y%m%dT%H%M}"
     try:
-        enqueuer.enqueue(
+        created = enqueuer.enqueue(
             TaskSpec(
                 name=name, path=SWEEP_TASK_PATH, payload={}, target="backend", schedule_time=tick
             )
         )
     except TaskEnqueueError:
         log.exception("sweep_reschedule_failed", task=name)
+        return "failed"
+    return "created" if created else "exists"
+
+
+@router.post("/sweep")
+def sweep(enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)]) -> dict[str, str]:
+    """Run one notification pass, and book the next two quarter hours.
+
+    Two ticks are booked on every run, before the pass, so one dropped delivery, one failed
+    booking, or a clock just before the boundary (which makes the first name the tick's own)
+    cannot end the chain: it dies only after two failures in a row. Names
+    (``sweep-<UTC quarter hour>``) make a duplicate delivery or a second seed harmless: Cloud
+    Tasks refuses the name, and every job is idempotent. The sweeper is resolved only after
+    booking, so a sweeper or database failure cannot pre-empt it. Always 200, as for the other
+    routes; ``booked`` is ``failed`` only when neither tick was booked.
+    """
+    tick = next_quarter_hour(datetime.now(UTC))
+    results = [_book_sweep_tick(enqueuer, tick), _book_sweep_tick(enqueuer, tick + _SWEEP_INTERVAL)]
+    booked = "created" if "created" in results else "exists" if "exists" in results else "failed"
+    name = f"sweep-{tick:%Y%m%dT%H%M}"
     try:
-        sweeper.sweep_once()
+        get_sweeper().sweep_once()
     except Exception:
         log.exception("sweep_pass_failed")
-        return {"outcome": "failed", "next": name}
-    return {"outcome": "ran", "next": name}
+        return {"outcome": "failed", "next": name, "booked": booked}
+    return {"outcome": "ran", "next": name, "booked": booked}

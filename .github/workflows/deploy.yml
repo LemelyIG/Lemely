@@ -739,33 +739,6 @@ jobs:
           echo "backend url: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
-      # With backend=cloud the notification sweep is a self-rescheduling Cloud Task, not an
-      # in-process loop. Calling the sweep route once runs a pass and books the next quarter
-      # hour under a fixed name, so a second seed (or a retry) is harmless and a broken chain
-      # heals on every deploy. The backend is public, so only the shared secret is needed.
-      - name: Seed the notification sweep task
-        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
-        env:
-          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
-          BACKEND_URL: ${{ steps.backend-url.outputs.url }}
-        run: |
-          set -euo pipefail
-          set +x
-          echo "::add-mask::$TASKS_SECRET"
-          for ATTEMPT in 1 2 3 4 5 6; do
-            CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST \
-              -H "X-Cron-Secret: $TASKS_SECRET" \
-              "$BACKEND_URL/api/internal/tasks/sweep" || true)"
-            case "$CODE" in
-              2*) echo "sweep seed: $CODE"; exit 0 ;;
-              000|5*) echo "sweep seed attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
-              *) echo "::error::sweep seed answered HTTP $CODE: check TASKS_SECRET and LEMELY_TASKS__SERVE_TASK_ROUTES"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::sweep seed still failing after 60 s (last HTTP $CODE)"
-          exit 1
-
       # A rollout that fails the startup probe reports only "the user-provided
       # container failed to start and listen on the port" plus a Cloud Console
       # link — a dead end in CI, where nobody is holding a browser. The
@@ -871,6 +844,43 @@ jobs:
             --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --location us-central1
+
+      # With backend=cloud the notification sweep is a self-rescheduling Cloud Task, not an
+      # in-process loop. Calling the sweep route once runs a pass and books the next two
+      # quarter hours under fixed names, so a second seed (or a retry) is harmless and a broken
+      # chain heals on every deploy. Last in the job, so a failure here cannot skip the health
+      # checks or the scheduler reconcile. The backend is public, so only the shared secret is
+      # needed. The step fails only when the route cannot be reached or booking failed.
+      - name: Seed the notification sweep task
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        env:
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          BACKEND_URL: ${{ steps.backend-url.outputs.url }}
+        run: |
+          set -euo pipefail
+          set +x
+          echo "::add-mask::$TASKS_SECRET"
+          BODY="$(mktemp)"
+          for ATTEMPT in 1 2 3 4 5 6; do
+            CODE="$(curl --silent --show-error --max-time 120 --output "$BODY" --write-out '%{http_code}' -X POST \
+              -H "X-Cron-Secret: $TASKS_SECRET" \
+              "$BACKEND_URL/api/internal/tasks/sweep" || true)"
+            case "$CODE" in
+              2*)
+                if grep -q '"booked":"failed"' "$BODY"; then
+                  echo "::error::sweep seed ran but booking the next tick failed: check LEMELY_TASKS__BACKEND_URL and the queue"
+                  exit 1
+                fi
+                echo "sweep seed: $CODE $(cat "$BODY")"
+                exit 0
+                ;;
+              000|5*) echo "sweep seed attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
+              *) echo "::error::sweep seed answered HTTP $CODE: check TASKS_SECRET and LEMELY_TASKS__SERVE_TASK_ROUTES"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::sweep seed still failing after 6 attempts (last HTTP $CODE)"
+          exit 1
 
   # Runs in parallel with deploy-backend (both need `migrate` and the quick
   # `edge-secret` job, nothing else), so the SPA build and Worker deploy overlap

@@ -1020,10 +1020,21 @@ Flashcard decks do not use the worker. They have their own queue, `lemely-<envir
 same secret-guarded routes with `LEMELY_TASKS__SERVE_TASK_ROUTES=true`, which, unlike the worker
 flag, keeps its notification sweeper on, except when `TASKS_BACKEND` is `cloud`: then the in-process
 loop is off and the sweep is a self-rescheduling task. `POST /api/internal/tasks/sweep` runs one
-pass and books the next quarter hour as `sweep-<UTC yyyymmddThhmm>` on the flashcards queue (so a
-double seed or delivery is a no-op). Each deploy seeds it with a `curl` ("Seed the notification
-sweep task"), healing a broken chain. No new GCP setup; about 2,976 wake-ups a month, expected to
+pass and books the next two quarter hours as `sweep-<UTC yyyymmddThhmm>` on the flashcards queue (so a
+double seed or delivery is a no-op, and one dropped delivery or failed booking cannot end the
+chain). The last step of `deploy-backend` ("Seed the notification sweep task") seeds it with a
+`curl` (`--max-time 120`), healing a broken chain; it fails only when the route is unreachable or
+the route reports `"booked":"failed"`. No new GCP setup; about 2,976 wake-ups a month, expected to
 cost up to about $1/month past the free tier.
+
+Manual alerting for the sweep (an owner account, Cloud Monitoring; not created by CI): the queue has
+`maxAttempts=1`, so two dropped deliveries in a row end the chain until the next deploy.
+
+- A log-based metric on `jsonPayload.event="sweep_reschedule_failed"` (backend service), with an
+  alert on any occurrence.
+- An absence alert on sweep runs, for
+  example a log-based counter on requests to `POST /api/internal/tasks/sweep` that fires when it has
+  no data for 1 hour.
 
 One-time setup per environment (an owner account; the deploy account cannot grant project IAM):
 
