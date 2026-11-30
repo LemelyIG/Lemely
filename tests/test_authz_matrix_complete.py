@@ -279,7 +279,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/public/tutors"): PUBLIC,
     ("GET", "/api/public/tutors/{tutor_id}"): PUBLIC,
     ("GET", "/api/public/tutoring-areas"): PUBLIC,
-    # ── STUDENT_OR_PARENT (6) ────────────────────
+    # ── STUDENT_OR_PARENT (8) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -428,7 +428,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
     ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
-    # ── STUDENT (94) ────────────────────
+    # ── STUDENT (95) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -489,6 +489,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
+    ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
+    ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (
         "GET",

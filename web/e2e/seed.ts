@@ -31,6 +31,8 @@ export interface SeedStudent extends SeedAccount {
   correctedPaperId?: string
   /** Only present on `students.selfReview`: the point-based paper's `attempts.id`. */
   selfReviewAttemptId?: string
+  /** Only present on `students.s1`: the S1 result paper's `attempts.id` (lane L7). */
+  s1AttemptId?: string
 }
 
 /** A tutor of the `tutoring` group: a verified teacher account plus its profile. */
@@ -118,6 +120,8 @@ export interface SeedContract {
      * this student's marks without disturbing another spec's assertions.
      */
     selfReview: SeedStudent & { selfReviewAttemptId: string }
+    /** Lane L7: three questions (full, low-confidence loss, confident loss), own class and teacher. */
+    s1: SeedStudent
     /**
      * At-risk rule 2 ("predicted >= 2 grades below target", D3.3), seedable
      * for the first time in Phase 4 — `student_subject_enrolments.target_grade`

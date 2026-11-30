@@ -47,6 +47,7 @@ from lemely.web.routers import (
     me,
     meta,
     notifications,
+    paper_result,
     parent,
     parent_bookings,
     parent_tutor_access,
@@ -261,6 +262,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    app.include_router(paper_result.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

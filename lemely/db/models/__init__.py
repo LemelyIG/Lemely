@@ -108,6 +108,7 @@ def import_all_models() -> None:
         auth_tokens,
         billing,
         catalogue,
+        challenges,
         deletion,
         engagement,
         flashcards,

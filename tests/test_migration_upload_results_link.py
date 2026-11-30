@@ -115,7 +115,7 @@ def test_chain_is_linear_after_develop() -> None:
     """
     script = ScriptDirectory.from_config(Config("alembic.ini"))
     (head,) = script.get_heads()
-    expected = [REVISION, "0062_marking_progress", "0061_flashcard_generation", "0060_merge_heads"]
+    expected = [REVISION, "0062_marking_progress", "0055_mark_challenges", "0061_flashcard_generation", "0060_merge_heads"]
     # Walk from the head down (single-parent steps) until REVISION is reached.
     rev: str | None = head
     while rev is not None and rev != REVISION:

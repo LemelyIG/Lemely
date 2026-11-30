@@ -213,7 +213,7 @@ def test_overview_subjects_are_aggregated_from_history(client: TestClient) -> No
     # so the highest awardable grade on this paper is C.
     assert physics["grade"] == "C"
     assert physics["barColor"] == "ok"
-    # trend = round(95.0 - 82.5) = round(12.5) = 12 (banker's rounding) → improving
+    # trend = 95 - 83: the difference of the two shown percents (82.5 rounds half up) → improving
     assert physics["trend"] == "+12"
     assert physics["trendUp"] is True
 
@@ -464,7 +464,10 @@ def test_subject_breakdown_and_history(client: TestClient, profile_service: Magi
     breakdown = body["papersBreakdown"]
     assert len(breakdown) == 1  # both papers share paper_number 1
     bars = breakdown[0]["bars"]
-    assert [b["value"] for b in bars] == [82, 95]  # rounded percentages, in order
+    assert [b["value"] for b in bars] == [
+        83,
+        95,
+    ]  # 82.5 rounds half up (as the JS screens do), in order
     assert bars[-1]["highlight"] is True
 
     topics = {t["name"] for t in body["topicMap"]}
@@ -671,7 +674,7 @@ def test_result_is_data_backed_with_empty_theory(tmp_path: Path) -> None:
     assert body["railLeft"] == 95
     # 0625 paper 2 (Extended) publishes a real A boundary (subject-default,
     # no exact-variant data for this session).
-    assert body["railFoot"].startswith("A boundary sat at")
+    assert body["railFoot"] == "A boundary sat at 28/40"
     assert body["boundaryYear"] == "2020"
     assert body["provenance"] == "0625_m20_qp_22.pdf"
 
@@ -1717,3 +1720,62 @@ def test_student_rotate_code_changes_it(
     # The old code is gone; the new one is what a fresh read now returns.
     after = parent_links_client.get("/api/student/parent-invites").json()
     assert after["code"]["code"] == body["code"]
+
+
+@pytest.mark.parametrize(
+    ("a_boundary", "maximum", "expected"),
+    [(56.0, 100, "56/100"), (44.29, 70, "31/70"), (6.67, 60, "4/60")],
+)
+def test_rail_foot_names_the_exact_mark_that_reaches_a_stored_boundary(
+    monkeypatch: pytest.MonkeyPatch, a_boundary: float, maximum: int, expected: str
+) -> None:
+    """Boundaries are stored as 2 dp percents: the rail line names the mark that earns the grade."""
+    from lemely.web.routers import student as student_router
+
+    class _Store:
+        def resolve(self, _metadata: ExamMetadata) -> tuple[dict[str, float], None]:
+            return {"A": a_boundary}, None
+
+    monkeypatch.setattr(student_router, "GradeBoundaryStore", _Store)
+    metadata = ExamMetadata(
+        subject_code="0625",
+        paper_number=2,
+        paper_variant=2,
+        session_month="May/June",
+        session_year=2020,
+    )
+    header = student_router._result_header_fields(metadata, 10, maximum)
+    assert header["railFoot"] == f"A boundary sat at {expected}"
+
+
+def test_topic_tile_colour_follows_the_shown_accuracy(tmp_path: Path) -> None:
+    """79.5% is shown as 80, so its tile is the 80+ colour, the same as the number beside it."""
+    store = HistoryStore(tmp_path / "history")
+    store.append(
+        STUDENT_ID,
+        _record(
+            paper_number=1,
+            awarded=33,
+            maximum=40,
+            percentage=82.5,
+            grade="A",
+            recorded_at="2020-03-01T10:00:00+00:00",
+            source_document="0625_m20_qp_11.pdf",
+            weak_areas=[_weak("Optics", 41, 200)],
+        ),
+    )
+    app = create_app()
+    app.dependency_overrides[get_history_store] = lambda: store
+    app.dependency_overrides[get_student_profile_service] = lambda: MagicMock(
+        list_enrolments=MagicMock(return_value=[])
+    )
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=STUDENT_ID, role="student"
+    )
+    tile = next(
+        t
+        for t in TestClient(app).get("/api/student/subject/0625").json()["topicMap"]
+        if t["name"] == "Optics"
+    )
+    assert tile["accuracy"] == 80
+    assert tile["color"] == "ok"
