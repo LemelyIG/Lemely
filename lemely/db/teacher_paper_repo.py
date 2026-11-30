@@ -158,8 +158,8 @@ def _enrolled_in_uploaders_classes(
 ) -> set[uuid.UUID]:
     """Which of ``student_ids`` are enrolled in a class this teacher runs.
 
-    ``lock`` takes ``FOR KEY SHARE`` on the enrolment rows, so an unenrol cannot commit
-    between this check and the caller's write.
+    With ``lock``, lock matching classes in id order with ``FOR SHARE``, then their
+    enrolments with ``FOR KEY SHARE``. Reassignment and unenrolment must wait for the write.
     """
     if not student_ids:
         return set()
@@ -169,7 +169,26 @@ def _enrolled_in_uploaders_classes(
         .where(SchoolClass.teacher_id == teacher_id, ClassEnrollment.student_id.in_(student_ids))
     )
     if lock:
-        stmt = stmt.with_for_update(key_share=True, of=ClassEnrollment)
+        class_ids = list(
+            session.scalars(
+                select(SchoolClass.id)
+                .where(
+                    SchoolClass.teacher_id == teacher_id,
+                    SchoolClass.id.in_(
+                        select(ClassEnrollment.class_id).where(
+                            ClassEnrollment.student_id.in_(student_ids)
+                        )
+                    ),
+                )
+                .order_by(SchoolClass.id)
+                .with_for_update(read=True, of=SchoolClass)
+            )
+        )
+        stmt = (
+            stmt.where(SchoolClass.id.in_(class_ids))
+            .order_by(ClassEnrollment.id)
+            .with_for_update(read=True, key_share=True, of=ClassEnrollment)
+        )
     return set(session.scalars(stmt))
 
 

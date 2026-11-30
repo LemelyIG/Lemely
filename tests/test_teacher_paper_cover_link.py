@@ -497,10 +497,12 @@ def test_batch_writers_wait_for_the_batch_lock(
 
     thread = threading.Thread(target=write)
     thread.start()
-    assert not done.wait(1.0), f"{writer} did not wait for the batch lock"
-    holder.rollback()
-    holder.close()
-    thread.join(20)
+    try:
+        assert not done.wait(1.0), f"{writer} did not wait for the batch lock"
+    finally:
+        holder.rollback()
+        holder.close()
+        thread.join(20)
     assert done.is_set()
 
 
@@ -543,6 +545,21 @@ def test_the_enrolment_check_blocks_an_unenrol_until_the_write_commits(
         with pytest.raises(OperationalError):
             other.execute(
                 text("DELETE FROM class_enrollments WHERE student_id = :s"), {"s": w.amira}
+            )
+
+
+def test_enrolment_check_blocks_class_teacher_reassignment(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    with sm() as checker, sm() as other:
+        assert _enrolled_in_uploaders_classes(checker, w.t1, {w.amira}, lock=True) == {w.amira}
+        other.execute(text("SET lock_timeout = '300ms'"))
+        with pytest.raises(OperationalError):
+            other.execute(
+                text("UPDATE classes SET teacher_id = :teacher WHERE name = 'C1'"),
+                {"teacher": w.t2},
             )
 
 
