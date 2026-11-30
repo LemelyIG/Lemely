@@ -29,7 +29,7 @@ describe("MarkPapers.tsx owns the teacher camera, on phones only", () => {
   it("exists and mounts ScannerCamera only when the entry mode is camera", () => {
     expect(existsSync(markPapersPath)).toBe(true)
     const source = readFileSync(markPapersPath, "utf8")
-    expect(source).toMatch(/entryMode\(/)
+    expect(source).toMatch(/useCameraAllowed\(\)/)
     expect(source).toMatch(/mode === "camera" && phoneStep === "camera"[\s\S]*?<ScannerCamera\b/)
   })
   it("keeps pdf-lib out of the screen's own chunk (lazy assemblePages)", () => {

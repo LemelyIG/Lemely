@@ -24,7 +24,7 @@ import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/mark
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { skipReason } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
-import { entryMode } from "@/lib/scan/entryMode"
+import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { readSharedScan } from "@/lib/sharedScan"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
@@ -36,7 +36,7 @@ export function MarkPapers() {
   const location = useLocation()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const mode = entryMode(window.matchMedia?.bind(window))
+  const mode = useCameraAllowed() ? "camera" : "upload"
   const [received, setReceived] = useState<SentFile[]>([])
   const [failedRows, setFailedRows] = useState<FailedRow[]>([])
   const [batchSheet, setBatchSheet] = useState<string | null>(null)
