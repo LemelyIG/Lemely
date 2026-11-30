@@ -1,7 +1,7 @@
 """parent weekly email prefs: per-child, per-subject weekly summary flags (lane L11).
 
 Revision ID: 0061_parent_weekly_email_prefs
-Revises: 0060_merge_heads
+Revises: 0061_flashcard_generation
 Create Date: 2026-11-15 00:00:00.000000
 
 One new table, ``parent_weekly_email_prefs``, keyed ``(parent_id, child_id,
@@ -17,7 +17,7 @@ from alembic import op
 # revision identifiers, used by Alembic.
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
 revision: str = "0061_parent_weekly_email_prefs"
-down_revision: str | Sequence[str] | None = "0060_merge_heads"
+down_revision: str | Sequence[str] | None = "0061_flashcard_generation"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

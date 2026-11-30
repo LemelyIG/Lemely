@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0061_parent_weekly_email_prefs"
-DOWN_REVISION = "0060_merge_heads"
+DOWN_REVISION = "0061_flashcard_generation"
 TABLE = "parent_weekly_email_prefs"
 _EXISTS = sa.text("SELECT to_regclass(:t) IS NOT NULL")
 
