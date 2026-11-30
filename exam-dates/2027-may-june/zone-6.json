@@ -1,0 +1,122 @@
+[
+  {
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "13",
+    "examDate": "2027-04-28",
+    "durationMinutes": 90,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "23",
+    "examDate": "2027-04-28",
+    "durationMinutes": 120,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 3,
+    "paperVariant": "33",
+    "examDate": "2027-05-07",
+    "durationMinutes": 90,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0580",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 4,
+    "paperVariant": "43",
+    "examDate": "2027-05-07",
+    "durationMinutes": 120,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0606",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "13",
+    "examDate": "2027-05-19",
+    "durationMinutes": 120,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0606",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "23",
+    "examDate": "2027-05-28",
+    "durationMinutes": 120,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 1,
+    "paperVariant": "13",
+    "examDate": "2027-06-10",
+    "durationMinutes": 45,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 2,
+    "paperVariant": "23",
+    "examDate": "2027-06-10",
+    "durationMinutes": 45,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 3,
+    "paperVariant": "33",
+    "examDate": "2027-05-08",
+    "durationMinutes": 75,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 4,
+    "paperVariant": "43",
+    "examDate": "2027-05-08",
+    "durationMinutes": 75,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 5,
+    "paperVariant": "53",
+    "examDate": "2027-05-26",
+    "durationMinutes": 75,
+    "zone": "6"
+  },
+  {
+    "subjectCode": "0625",
+    "sessionMonth": "may_june",
+    "sessionYear": 2027,
+    "paperNumber": 6,
+    "paperVariant": "63",
+    "examDate": "2027-05-26",
+    "durationMinutes": 60,
+    "zone": "6"
+  }
+]

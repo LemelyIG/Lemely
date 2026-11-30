@@ -303,8 +303,9 @@ itself can exit 0 when every document was unreadable, so the exit code alone is
 not evidence the environment can grade. The existing deploy workflow also offers
 threshold ingestion as a dispatch option.
 
-Exam-date preparation is documented in `docs/exam-date-ingestion.md`. Loading
-exam dates is disabled until the calendar supports administrative zones.
+The same workflow loads the reviewed exam dates in `exam-dates/`; a merge to
+`develop` that changes them loads staging automatically. See
+`docs/exam-date-ingestion.md`.
 
 It targets the three subjects this build supports (`--subjects 0580 0606 0625` is
 the default) and reads `LEMELY_DATABASE__URL` the same way Alembic does. It makes
