@@ -2,11 +2,14 @@ import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { StaticRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DropVeil } from "@/components/scan/DropVeil"
 import { DropZone } from "@/components/scan/DropZone"
 import { FixCrop } from "@/components/scan/FixCrop"
 import { PagesReview } from "@/components/scan/PagesReview"
+import { MarkClassSet } from "@/portals/teacher/home/MarkClassSet"
+import { TeacherSetup } from "@/portals/teacher/home/TeacherSetup"
 import { uploadSheetTitle } from "@/components/scan/UploadSheet"
 import { initialCapture, type CapturedPage } from "@/lib/scan/captureModel"
 import { stripComments } from "./support/jsxSource"
@@ -55,10 +58,30 @@ describe("desktop (fine pointer): the drop target stays", () => {
   })
 })
 
+describe("teacher home: the same rule", () => {
+  const card = (): string => html(createElement(MarkClassSet, { lastUpload: null, onFiles: noop }))
+  const setup = (): string => html(createElement(StaticRouter, { location: "/" }, createElement(TeacherSetup, { progress: { created: true, uploaded: false, reviewed: false, done: 1, complete: false }, firstClass: null, unlocks: [], onFiles: noop })))
+
+  it("Mark papers card has no drop wording on a phone and keeps it on a desktop", () => {
+    pointer(true)
+    expect(card()).not.toMatch(/drop|drag/i)
+    expect(card()).toContain("Upload papers")
+    pointer(false)
+    expect(card()).toContain("Drop papers anywhere on this page")
+  })
+
+  it("setup checklist has no drop wording on a phone and keeps it on a desktop", () => {
+    pointer(true)
+    expect(setup()).not.toMatch(/drop them|drag/i)
+    pointer(false)
+    expect(setup()).toContain("or drop them anywhere on this page")
+  })
+})
+
 describe("desktop (fine pointer): no camera anywhere", () => {
   const fix = (): string => html(createElement(FixCrop, { page, pageNo: 1, onSave: noop, onRetake: noop, onDelete: noop, onBack: noop }))
   const review = (issue: CapturedPage["issue"]): string =>
-    html(createElement(PagesReview, { capture: { ...initialCapture, pages: [{ ...page, issue, edge: issue ? "top" : null }] }, onBack: noop, onEdit: noop, onAddPage: noop, onNext: noop }))
+    html(createElement(PagesReview, { capture: { ...initialCapture, pages: [{ ...page, issue, edge: issue ? "top" : null }] }, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop }))
 
   it("Fix crop offers no Retake", () => {
     pointer(false)
@@ -77,7 +100,7 @@ describe("desktop (fine pointer): no camera anywhere", () => {
 
   it("names the add sheet for the device, never as a phone", () => {
     expect(uploadSheetTitle(false)).not.toMatch(/phone|camera|photo/i)
-    expect(uploadSheetTitle(true)).toBe("Add from your phone")
+    expect(uploadSheetTitle(true)).toBe("Add your paper")
   })
 })
 
@@ -92,7 +115,7 @@ describe("one helper owns the rule", () => {
     }
     return out
   }
-  const FLOW = [join(SRC, "components", "scan"), join(SRC, "portals", "student", "screens", "CorrectPaper.tsx"), join(SRC, "portals", "teacher", "screens", "upload"), join(SRC, "portals", "student", "shell.tsx")]
+  const FLOW = [join(SRC, "components", "scan"), join(SRC, "portals", "student", "screens", "CorrectPaper.tsx"), join(SRC, "portals", "teacher", "screens", "upload"), join(SRC, "portals", "student", "shell.tsx"), join(SRC, "portals", "teacher", "home", "MarkClassSet.tsx"), join(SRC, "portals", "teacher", "home", "TeacherSetup.tsx")]
   const files = FLOW.flatMap((p) => (statSync(p).isDirectory() ? walk(p) : [p]))
 
   it.each(files.map((f) => [f.slice(SRC.length + 1), f]))("%s asks the helper, not the media query", (_n, f) => {
