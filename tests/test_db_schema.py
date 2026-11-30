@@ -49,6 +49,7 @@ EXPECTED_TABLES = {
     "subjects",
     "papers",
     "mark_schemes",
+    "mark_challenges",
     "plan_tiers",
     "subscriptions",
     "uploads",

@@ -488,6 +488,7 @@ def parent_child_subject(
             marks=f"{r.awarded_marks}/{r.maximum_marks}",
             grade=r.grade,
             recordedAt=r.recorded_at,
+            attemptId=r.attempt_id,
         )
         for r in reversed(records)
     ]

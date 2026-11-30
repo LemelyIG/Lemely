@@ -24,20 +24,19 @@ function tsxFiles(dir: string): string[] {
   })
 }
 
-describe("no screen root under src/portals carries lm-screen except PaperResult.tsx", () => {
-  it("PaperResult.tsx is the sole exception", () => {
+describe("no screen root under src/portals carries lm-screen", () => {
+  it("no portal file carries it", () => {
     const offenders: string[] = []
     for (const file of tsxFiles(join(ROOT, "src/portals"))) {
       const relativePath = relative(ROOT, file).split("\\").join("/")
-      if (relativePath.endsWith("PaperResult.tsx")) continue
       const source = stripComments(readFileSync(file, "utf8"))
       if (source.includes("lm-screen")) offenders.push(relativePath)
     }
     expect(offenders).toEqual([])
   })
 
-  it("PaperResult.tsx still carries lm-screen — it keeps its own entrance", () => {
-    expect(sourceOf("src/portals/student/screens/PaperResult.tsx")).toContain("lm-screen")
+  it("PaperResult.tsx no longer carries it: the reveal overlay is its entrance", () => {
+    expect(sourceOf("src/portals/student/screens/PaperResult.tsx")).not.toContain("lm-screen")
   })
 })
 

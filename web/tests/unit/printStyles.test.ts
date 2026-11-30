@@ -122,10 +122,10 @@ describe("question-row.tsx", () => {
   })
 })
 
-describe("PaperResult.tsx", () => {
+describe("result/ResultTitleRow.tsx", () => {
   it("hides the Share action from print — an on-screen affordance with no printed target", () => {
-    const src = read("src/portals/student/screens/PaperResult.tsx")
-    const shareButtonStart = src.indexOf("<Button")
+    const src = read("src/portals/student/screens/result/ResultTitleRow.tsx")
+    const shareButtonStart = src.indexOf("<button")
     expect(shareButtonStart).toBeGreaterThan(-1)
     const shareButtonTag = src.slice(shareButtonStart, src.indexOf(">", shareButtonStart))
     expect(shareButtonTag).toMatch(/data-print="hide"/)

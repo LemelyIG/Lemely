@@ -1,0 +1,189 @@
+/* web/src/portals/student/screens/result/result.css
+ * Lane L7, S1 result. Component CSS for what the token classes can't express
+ * (the mock's display sizes, radii, keyframes). No custom properties are declared
+ * here; it only reads the tokens. Values copied from .impeccable/mocks/student-r1 (s1.css wins over
+ * student.css, as it does in the mock). Tasks 12 and 13 append their parts below. */
+
+/* Title row */
+.s1-title { font: 800 21px/1.2 var(--font-sans); letter-spacing: -0.01em; }
+.s1-meta { font: 600 12px/1.3 var(--font-mono); letter-spacing: 0.02em; }
+.s1-ic {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: 14px; cursor: pointer; color: var(--color-primary);
+  background: var(--color-surface-container-lowest);
+  box-shadow: inset 0 0 0 1px var(--color-outline);
+  transition: background-color 0.15s var(--ease-out);
+}
+.s1-ic:hover { background: var(--color-surface-container-low); }
+
+.s1-sec { font: 800 24px/1.2 var(--font-sans); letter-spacing: -0.02em; text-wrap: balance; }
+
+/* Hero */
+.s1-hero { border-radius: 32px; padding: 22px 20px; display: grid; gap: 14px; overflow: hidden; }
+.s1-hero[data-variant="dark"] { background: var(--color-primary); color: var(--color-on-primary); }
+.s1-hero[data-variant="light"] { padding: 4px 0 0; }
+.s1-score { font: 800 88px/0.9 var(--font-display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.s1-score small { font-size: 34px; opacity: 0.7; letter-spacing: -0.03em; }
+.s1-hero[data-variant="light"] .s1-score { font-size: 76px; line-height: 1; color: var(--color-primary); }
+.s1-hero[data-variant="light"] .s1-score small { font-size: 30px; color: var(--color-on-surface-variant); opacity: 1; }
+.s1-gchip { display: inline-block; color: var(--color-white); border-radius: 12px; padding: 2px 14px; font: 800 36px/1.2 var(--font-display); }
+.s1-hero[data-variant="light"] .s1-gchip { min-width: 52px; height: 44px; font-size: 26px; padding: 0 10px; display: inline-grid; place-items: center; }
+.s1-delta { font: 600 13px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-inverse-primary); }
+.s1-line { font: 600 16px/1.35 var(--font-sans); max-width: 24ch; text-wrap: balance; }
+
+/* Next step */
+.s1-nx { border-radius: 24px; padding: 18px; display: grid; gap: 12px; background: var(--color-primary-container); }
+.s1-nx-title { font: 800 22px/1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--color-primary); text-wrap: balance; }
+.s1-nx-binny { width: 72px; height: 79px; flex: none; }
+.s1-nx-more {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer;
+  font: 600 13px/1.3 var(--font-sans); color: var(--color-on-primary-container);
+  /* Tonal on the primary-container card: a veil of the card's own ink, so it reads in light and dark. */
+  background: color-mix(in oklab, var(--color-on-primary-container) 12%, transparent);
+  transition: background-color 0.15s var(--ease-out);
+}
+.s1-nx-more:hover { background: color-mix(in oklab, var(--color-on-primary-container) 20%, transparent); }
+
+/* Notes */
+.s1-note { display: grid; gap: 6px; padding: 16px; border-radius: 22px; }
+.s1-note[data-tone="first"] { background: var(--color-surface-container-lowest); box-shadow: inset 0 0 0 1px var(--color-outline-variant); }
+.s1-note[data-tone="full"] { background: var(--color-primary-container); display: flex; gap: 14px; align-items: center; }
+.s1-ghostline { width: 100%; height: 60px; }
+
+/* Page states */
+.s1-skel { background: var(--color-surface-container-high); border-radius: 14px; animation: s1-skp 1.6s ease-in-out infinite; }
+.s1-skel-hero { height: 250px; border-radius: 32px; }
+.s1-skel-card { height: 210px; border-radius: 24px; }
+.s1-skel-head { height: 28px; width: 60%; }
+.s1-skel-row { height: 76px; border-radius: 20px; }
+@keyframes s1-skp { 50% { opacity: 0.55; } }
+.s1-err { border-radius: 24px; padding: 28px 20px; display: grid; gap: 10px; box-shadow: inset 0 0 0 1px var(--color-outline); background: var(--color-surface-container-lowest); }
+.s1-err h2 { font: 800 24px/1.2 var(--font-sans); letter-spacing: -0.02em; }
+
+/* The page's content rises in once the overlay has gone (or at once with no overlay). */
+.s1-rise { opacity: 0; transform: translateY(8px); transition: opacity 0.4s var(--ease-out) 0.15s, transform 0.4s var(--ease-out) 0.15s; }
+.s1-rise[data-shown="true"] { opacity: 1; transform: none; }
+
+/* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */
+.s1-ic:focus-visible,
+.s1-nx-more:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s1-skel { animation: none; }
+  .s1-rise { transition: none; }
+  .s1-ic, .s1-nx-more { transition: none; }
+}
+
+/* Marks you can win: rows part (Task 12). Values from the mock's student.css and s1.css (s1.css wins). */
+.s1-row { border-bottom: 1px solid var(--color-outline-variant); }
+.s1-row[data-open="true"] { background: var(--color-surface-container-low); border-radius: 20px; border-bottom-color: transparent; }
+.s1-row-head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; width: 100%; min-height: 76px; padding: 12px 4px; text-align: start; cursor: pointer; border: 0; background: none; font: inherit; color: inherit; }
+.s1-row[data-open="true"] .s1-row-head { padding-inline: 14px; }
+.s1-win { width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center; align-content: center; background: var(--color-primary-container); color: var(--color-primary); }
+.s1-win b { font: 600 20px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.s1-win small { font: 600 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.s1-row-title { font: 700 15px/1.25 var(--font-sans); color: var(--color-on-surface); }
+.s1-row-why { font: 400 13.5px/1.35 var(--font-sans); color: var(--color-on-surface-variant); text-wrap: pretty; }
+.s1-chev { display: grid; place-items: center; width: 32px; height: 32px; color: var(--color-on-surface-variant); }
+.s1-row-body { padding: 0 14px 14px; display: grid; gap: 10px; }
+.s1-crop { margin-inline: -14px; border-block: 1px solid var(--color-outline-variant); background: var(--color-surface-container-lowest); min-height: 120px; display: grid; place-items: center; }
+.s1-crop img { display: block; width: 100%; height: auto; }
+.s1-scheme { margin-top: 2px; font: 400 14px/1.45 var(--font-sans); color: var(--color-on-surface); text-wrap: pretty; }
+.s1-row-actions .s1-btn { min-height: 44px; }
+
+/* The tonal button (the mock's .btn.t): primary-container, and it stays that rung on hover and press. */
+.s1-tonal { background: var(--color-primary-container); color: var(--color-primary); border-color: transparent; }
+.s1-tonal:hover { background: color-mix(in oklch, var(--color-primary-container), var(--color-primary) 8%); }
+
+/* Sheets: the title, the justification field, the tick and the counter. */
+.s1-sheet-title { font: 800 22px/1.2 var(--font-sans); color: var(--color-on-surface); text-wrap: balance; }
+.s1-why { min-height: 110px; resize: none; padding: 12px; border: 0; border-radius: 14px; background: var(--color-surface-container-lowest); color: var(--color-on-surface); caret-color: var(--color-primary); font: 400 15px/1.45 var(--font-sans); box-shadow: inset 0 0 0 1px var(--color-outline); }
+.s1-why::placeholder { color: var(--color-on-surface-variant); }
+/* A draft whose send may still land is kept, not edited: it reads as held text, not as a field to type in. */
+.s1-why:read-only { background: var(--color-surface-container); box-shadow: none; color: var(--color-on-surface-variant); }
+.s1-count { font: 600 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-on-surface-variant); font-variant-numeric: tabular-nums; margin-top: -4px; text-align: end; }
+.s1-count[data-over="true"] { color: var(--color-error); }
+
+/* Browser surfaces the design owns: keyboard focus, as the mock's body.s1 rule */
+.s1-row-head:focus-visible,
+.s1-why:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.s1-sec:focus { outline: none; }
+.s1-title:focus { outline: none; }
+
+/* result.css: reveal part. Night/Tide come from tokens: inverse in light, plain in dark. */
+.s1-ov { --s1-night: var(--color-inverse-surface); --s1-tide: var(--color-inverse-primary); position: fixed; inset: 0; z-index: 60; overflow: hidden; }
+.s1-ov:focus { outline: none; }
+[data-theme="dark"] .s1-ov { --s1-night: var(--color-surface); --s1-tide: var(--color-primary); }
+/* The overlay is `position: fixed; inset: 0`, which stops at the scrollbar gutter that index.css reserves on <html>
+   (`scrollbar-gutter: stable`). With classic scrollbars the page lock hides the scrollbar but keeps the gutter, so
+   a strip of the light page canvas showed beside the dark hold screen. Paint the canvas the overlay's own colour
+   for as long as it is mounted, phase for phase, so the strip is never a different colour from the screen. */
+html:has(.s1-ov) { background: var(--color-primary-container); transition: background 0.5s var(--ease-out); }
+html:has(.s1-ov[data-phase="hold"]) { background: var(--color-inverse-surface); }
+html[data-theme="dark"]:has(.s1-ov[data-phase="hold"]) { background: var(--color-surface); }
+html:has(.s1-ov[data-tier="d"]:not([data-phase="hold"], [data-phase="out"])) { background: var(--color-surface-container); }
+html:has(.s1-ov[data-phase="out"]) { background: var(--color-surface-container); }
+.s1-ovbg { position: absolute; inset: 0; background: var(--color-primary-container); transition: background 0.5s var(--ease-out), opacity 0.5s var(--ease-out); }
+.s1-ov[data-phase="hold"] .s1-ovbg { background: var(--s1-night); }
+.s1-ov[data-tier="d"]:not([data-phase="hold"]) .s1-ovbg { background: var(--color-surface-container); }
+.s1-ov[data-phase="out"] .s1-ovbg, .s1-ov[data-phase="out"] .s1-res { opacity: 0; }
+.s1-ov[data-phase="out"] { pointer-events: none; }
+.s1-ov[data-flash="true"] { animation: s1-flash 0.6s ease-out; }
+@keyframes s1-flash { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+
+.s1-stage { position: absolute; inset: 0; z-index: 2; margin-inline: auto; max-width: 390px; padding: 64px 24px calc(56px + env(safe-area-inset-bottom)); text-align: center; }
+.s1-holdui { height: 100%; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; transition: opacity 0.35s; }
+.s1-ov:not([data-phase="hold"]) .s1-holdui { opacity: 0; pointer-events: none; }
+.s1-ov[data-shake="true"] .s1-stage { animation: s1-shake 0.12s linear infinite; }
+@keyframes s1-shake { 25% { transform: translate(1px, -1px); } 75% { transform: translate(-1px, 1px); } }
+.s1-subj { display: grid; gap: 10px; justify-items: center; }
+.s1-subj h2 { font: 800 32px/1.15 var(--font-sans); letter-spacing: -0.02em; color: var(--color-white); max-width: 14ch; text-wrap: balance; }
+.s1-subj span { font: 600 12px var(--font-mono); letter-spacing: 0.04em; color: color-mix(in oklch, var(--color-white) 72%, var(--s1-night)); }
+.s1-gq-label { color: color-mix(in srgb, var(--color-white) 70%, var(--s1-night)); }
+.s1-midb { align-self: center; display: grid; gap: 22px; justify-items: center; }
+.s1-susp { display: flex; align-items: baseline; gap: 2px; font: 800 96px/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--color-white); font-variant-numeric: tabular-nums; }
+.s1-susp small { font-size: 32px; opacity: 0.5; margin-left: 4px; }
+.s1-gq { display: grid; gap: 6px; justify-items: center; }
+.s1-gq b { width: 84px; height: 84px; border-radius: 24px; display: grid; place-items: center; font: 800 52px/1 var(--font-display); color: var(--s1-tide); box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--s1-tide) 35%, var(--s1-night)); }
+.s1-bot { display: grid; gap: 32px; justify-items: center; }
+.s1-hint { font: 800 26px/1.15 var(--font-sans); letter-spacing: -0.02em; color: var(--color-white); min-height: 30px; }
+
+.s1-hold { --hp: 0; width: 112px; height: 112px; border-radius: 50%; border: 0; position: relative; cursor: pointer; touch-action: none;
+  background: conic-gradient(var(--s1-tide) calc(var(--hp) * 360deg), color-mix(in oklch, var(--s1-tide) 14%, var(--s1-night)) 0);
+  animation: s1-beat var(--hb, 1.4s) ease-in-out infinite; }
+.s1-hold::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: color-mix(in oklch, var(--color-white) 3%, var(--s1-night)); }
+.s1-hold::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--s1-tide); opacity: 0; animation: s1-echo var(--hb, 1.4s) ease-out infinite; }
+.s1-hold span { position: relative; z-index: 1; font: 700 14px var(--font-sans); color: var(--color-white); }
+.s1-hold:focus-visible { outline: 2px solid var(--s1-tide); outline-offset: 2px; }
+@keyframes s1-beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.06); } 24% { transform: scale(1); } 36% { transform: scale(1.04); } }
+@keyframes s1-echo { 0% { transform: scale(1); opacity: 0.6; } 70%, 100% { transform: scale(1.28); opacity: 0; } }
+
+.s1-res { position: absolute; inset: 0; z-index: 2; display: grid; place-content: start center; justify-items: center; gap: 6px; opacity: 0; pointer-events: none; text-align: center; padding: 72px 24px 24px; transition: opacity 0.4s var(--ease-out); }
+.s1-ov:not([data-phase="hold"]):not([data-phase="out"]) .s1-res { opacity: 1; }
+.s1-res-score { font: 800 96px/0.95 var(--font-display); letter-spacing: -0.04em; color: var(--color-primary); font-variant-numeric: tabular-nums; }
+.s1-res-score small { font-size: 40px; opacity: 0.6; letter-spacing: -0.03em; }
+.s1-res-grade { display: inline-block; color: var(--color-white); border-radius: 20px; padding: 4px 30px; font: 800 96px/1.15 var(--font-display); letter-spacing: -0.03em; transform: scale(0); margin-top: 8px; }
+.s1-ov:not([data-phase="hold"]) .s1-res-grade { animation: s1-gpop 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.5s forwards; }
+@keyframes s1-gpop { 0% { transform: scale(0) rotate(-8deg); } 60% { transform: scale(1.25) rotate(2deg); } 100% { transform: scale(1); } }
+.s1-res-line { font: 700 20px/1.3 var(--font-sans); color: var(--color-on-surface); max-width: 19ch; opacity: 0; transform: translateY(8px); margin-top: 10px; text-wrap: balance; }
+.s1-ov:not([data-phase="hold"]) .s1-res-line { animation: s1-rise 0.5s var(--ease-out) 1.1s forwards; }
+.s1-res-go { margin-top: 18px; opacity: 0; pointer-events: none; }
+.s1-ov[data-phase="ready"] .s1-res-go { animation: s1-rise 0.5s var(--ease-out) forwards; pointer-events: auto; }
+@keyframes s1-rise { to { opacity: 1; transform: none; } }
+
+.s1-pz { position: absolute; z-index: 1; inset-inline: 0; top: 0; height: var(--cb, 440px); overflow: hidden; pointer-events: none; mask-image: linear-gradient(#000 55%, transparent); }
+.s1-pulse { position: absolute; left: 50%; top: 210px; width: 200px; height: 200px; margin: -100px 0 0 -100px; border-radius: 50%; border: 3px solid var(--s1-tide); opacity: 0; }
+.s1-ov[data-tier="a"]:not([data-phase="hold"]) .s1-pulse { animation: s1-pulse 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+.s1-ov[data-tier="a"]:not([data-phase="hold"]) .s1-pulse:nth-child(2) { animation-delay: 0.6s; }
+.s1-ov[data-tier="a"]:not([data-phase="hold"]) .s1-pulse:nth-child(3) { animation-delay: 1.2s; }
+@keyframes s1-pulse { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(3.2); opacity: 0; } }
+
+.s1-fly { position: absolute; left: 0; top: 0; width: 120px; height: 132px; z-index: 1; transform-origin: 50% 100%; will-change: transform; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .s1-hold, .s1-hold::before, .s1-pulse, .s1-ov[data-shake="true"] .s1-stage, .s1-ov[data-flash="true"] { animation: none !important; }
+  .s1-ov:not([data-phase="hold"]) .s1-res-grade { animation: none; transform: none; }
+  .s1-ov:not([data-phase="hold"]) .s1-res-line { animation: none; opacity: 1; transform: none; }
+  .s1-ov[data-phase="ready"] .s1-res-go { animation: none; opacity: 1; }
+  .s1-ovbg, .s1-res, .s1-holdui { transition: none; }
+}

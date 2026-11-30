@@ -123,6 +123,7 @@ from lemely.core.schemas import (
     SourceBox,
 )
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
+from lemely.db.models.challenges import MarkChallenge
 from lemely.db.models.deletion import ClassPaperExclusion
 from lemely.db.models.enums import (
     SESSION_MONTH_LABELS,
@@ -426,6 +427,8 @@ class ReviewItemDetail:
     image and never does the arithmetic, and coordinates on the wire would be
     student-derived data with no consumer. False is the common case.
     """
+    challenge_reason: str | None = None
+    """The student's written reason when this row is a ``student_challenge`` (lane L7)."""
     source_page: int | None = None
     """0-based page the answer box sits on, set only when ``has_source_box``.
     The page number is not a coordinate: the box itself never leaves the server."""
@@ -740,6 +743,11 @@ class ReviewService:
             has_source_box = (
                 qr is not None and qr.source_box_page is not None and attempt.upload_id is not None
             )
+            # Lane L7: a student challenge carries the student's own reason. Read
+            # while the session is open, next to the other per-item reads.
+            challenge_reason = session.scalar(
+                select(MarkChallenge.reason).where(MarkChallenge.review_queue_id == item.id)
+            )
             source_page = qr.source_box_page if has_source_box and qr is not None else None
         return ReviewItemDetail(
             row=row,
@@ -761,6 +769,7 @@ class ReviewService:
             resolved_at=item.resolved_at,
             points=points,
             has_source_box=has_source_box,
+            challenge_reason=challenge_reason,
             source_page=source_page,
         )
 

@@ -261,6 +261,9 @@ class SubjectPaperDTO(ApiModel):
     marks: str
     grade: str
     recordedAt: str
+    attemptId: str | None = None
+    """``attempts.id`` for a relationally stored paper, the address of the read-only
+    result (``/api/attempts/{id}/result``, lane L7). ``None`` for a file-store record."""
 
 
 class GradeBoundaryDistanceDTO(ApiModel):

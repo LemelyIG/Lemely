@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { markerSourceLabel } from "@/portals/student/screens/PaperResult"
+import { markerSourceLabel } from "@/portals/student/screens/result/markerSource"
 
 /*
  * Second independent review of the US-039 blank-exemption fix (fix-us039-2).
