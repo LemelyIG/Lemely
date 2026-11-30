@@ -120,6 +120,16 @@ class ResultsLinkError(Exception):
     """A results link names a class or an attempt the paper's owner has no claim on."""
 
 
+def _can_write_match(current: str | None, incoming: str) -> bool:
+    """May a background match of state ``incoming`` replace a row in state ``current``?
+
+    An unread paper or a failed read takes any match. An ``auto`` row may only be demoted to
+    ``weak`` (two covers read as one student). ``confirmed``, ``declined`` and every other
+    state stand, and nothing is promoted back to ``auto``.
+    """
+    return current is None or current == "read_failed" or (current == "auto" and incoming == "weak")
+
+
 class StudentNotInClassesError(Exception):
     """The student is not in the uploader's classes, or the actor is not the uploader."""
 
@@ -602,9 +612,10 @@ class TeacherPaperRepository:
     def record_match(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
         """Store a background match; returns the stored state, or ``None`` if nothing was written.
 
-        Nothing is written for a paper that is gone, has no batch, or is already read (or
-        read and then chosen by the teacher): one conditional ``UPDATE`` matches only a
-        paper not yet read or whose read failed, so ``confirmed`` and ``declined`` stand.
+        Nothing is written for a paper that is gone, has no batch, or is already read: one
+        conditional ``UPDATE`` matches only a paper not yet read, whose read failed, or (for a
+        ``weak`` match) one stored as ``auto`` that must be demoted. ``confirmed`` and
+        ``declined`` always stand, and nothing is promoted back to ``auto``.
         The batch, then the paper, are locked in the same order as :meth:`set_student`.
         An auto match is re-checked against the uploader's classes in the same transaction,
         and stored as ``weak`` if another live paper in the batch already holds the student;
@@ -614,7 +625,7 @@ class TeacherPaperRepository:
             row = self._lock_live_paper(session, paper_id)
             if row is None or row.batch_id is None:
                 return None
-            if row.link_state is not None and row.link_state != "read_failed":
+            if not _can_write_match(row.link_state, outcome.state):
                 return None
             state, student_id = outcome.state, outcome.student_id
             if state == "auto" and student_id is not None:
@@ -650,12 +661,15 @@ class TeacherPaperRepository:
         student_id: uuid.UUID | None,
         candidates: list[dict[str, object]],
     ) -> None:
+        writable = [TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"]
+        if state == "weak":
+            writable.append(TeacherPaper.link_state == "auto")
         session.execute(
             sa.update(TeacherPaper)
             .where(
                 TeacherPaper.id == paper_id,
                 TeacherPaper.deleted_at.is_(None),
-                or_(TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"),
+                or_(*writable),
             )
             .values(link_state=state, student_id=student_id, link_candidates=candidates)
         )

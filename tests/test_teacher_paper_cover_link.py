@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from lemely.core.cover_match import MatchOutcome
+from lemely.core.cover_match import MatchOutcome, assign_batch
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import AttemptOrigin
 from lemely.db.models.teacher_papers import TeacherPaper
@@ -544,3 +544,55 @@ def test_the_enrolment_check_blocks_an_unenrol_until_the_write_commits(
             other.execute(
                 text("DELETE FROM class_enrollments WHERE student_id = :s"), {"s": w.amira}
             )
+
+
+def test_two_covers_read_as_one_student_end_up_both_weak(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    p1, p2 = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
+    repo = repo_for(sm)
+    read = [_auto(w.amira, 0.97), _auto(w.amira, 0.95)]
+    assert repo.record_match(p1, read[0]) == "auto"
+    assert repo.record_match(p2, read[1]) == "weak"
+    for paper, outcome in zip((p1, p2), assign_batch(read), strict=True):
+        assert outcome.state == "weak"
+        repo.record_match(paper, outcome)
+    for paper in (p1, p2):
+        row = repo.get(paper)
+        assert row is not None
+        assert (row.student_id, row.link_state) == (None, "weak")
+
+
+def test_demoting_an_auto_sibling_leaves_a_confirmed_one_alone(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    p1, p2 = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
+    repo = repo_for(sm)
+    repo.set_student(p1, actor_id=w.t1, student_id=w.amira)
+    weak = MatchOutcome("weak", None, ((w.amira, 0.9),), 0.9, 0.0)
+    assert repo.record_match(p1, weak) is None
+    row = repo.get(p1)
+    assert row is not None
+    assert (row.student_id, row.link_state) == (w.amira, "confirmed")
+    repo.set_student(p2, actor_id=w.t1, student_id=None)
+    assert repo.record_match(p2, weak) is None
+
+
+def test_a_weak_paper_is_never_promoted_back_to_auto(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1))
+    repo = repo_for(sm)
+    assert (
+        repo.record_match(paper, MatchOutcome("weak", None, ((w.amira, 0.7),), 0.7, 0.0)) == "weak"
+    )
+    assert repo.record_match(paper, _auto(w.amira)) is None
+    assert repo.record_match(_paper(sm, w.t1, _batch(sm, w.t1)), _auto(w.omar)) == "auto"
