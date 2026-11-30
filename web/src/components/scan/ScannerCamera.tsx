@@ -89,6 +89,14 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     }
   }, [phase, retry])
 
+  // A capture still encoding when the student closes the camera must not add a page nobody asked for. Only a
+  // real close counts: the camera unmounting because the pointer changed keeps the page (the pages grid shows it).
+  const closedRef = useRef(false)
+  const close = (): void => {
+    closedRef.current = true
+    onClose()
+  }
+
   useEffect(
     () => () => {
       stopWatchRef.current?.()
@@ -149,7 +157,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       }
       canvas.toBlob((blob) => {
         capturingRef.current = false
-        if (!blob) {
+        if (!blob || closedRef.current) {
           URL.revokeObjectURL(originalUrl)
           return
         }
@@ -234,7 +242,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
             kind={kind}
             onPrimary={() => { setPhase("starting"); bumpRetry() }}
             onUpload={onOpenUploadSheet}
-            onClose={onClose}
+            onClose={close}
           />
         </div>
       </OverlayPortal>
@@ -264,7 +272,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       </svg>
 
       <div className={`absolute inset-x-0 top-0 z-sticky flex items-center gap-2.5 px-4 ${SAFE_TOP_BAR}`}>
-        <button type="button" className={iconDark} aria-label="Close" onClick={onClose}><Icon.Close /></button>
+        <button type="button" className={iconDark} aria-label="Close" onClick={close}><Icon.Close /></button>
         <span className="flex-1" />
         <button type="button" aria-pressed={auto} onClick={() => setAuto((a) => !a)} className="flex h-9 items-center gap-1.5 rounded-chip bg-inverse-surface/60 px-3 text-dense font-bold">
           <span className={`size-2 rounded-full ${auto ? "bg-inverse-primary" : "bg-white/40"}`} />Auto

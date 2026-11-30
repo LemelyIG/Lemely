@@ -102,6 +102,7 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
     window.addEventListener("dragleave", leave)
     window.addEventListener("drop", drop)
     return () => {
+      setDragging(false)
       window.removeEventListener("dragenter", enter)
       window.removeEventListener("dragover", over)
       window.removeEventListener("dragleave", leave)
@@ -164,7 +165,7 @@ export function MarkClassSet({ lastUpload, onFiles }: { lastUpload: string | nul
       <span aria-hidden className="th-fx">
         <span className="th-big"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
       </span>
-      {dragging && typeof document !== "undefined" && createPortal(
+      {!touch && dragging && typeof document !== "undefined" && createPortal(
         <div aria-hidden className="th-dropveil rounded-board">
           <b className="text-display-md">Drop to start marking</b>
           <span className="text-body-sm">One PDF per student</span>

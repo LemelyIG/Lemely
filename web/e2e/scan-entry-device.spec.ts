@@ -27,10 +27,18 @@ async function open(browser: Browser, device: Device, role: "student" | "teacher
       posts.push(url)
       return route.fulfill({ json: { paperId: "p1", uploadId: "u1", status: "queued" } })
     }
+    if (route.request().method() === "POST" && /\/api\/student\/uploads\/[^/]+\/detect/.test(url)) {
+      return route.fulfill({ json: { schemeSource: "bundled", paper: { code: "0625/42", subjectCode: "0625", subjectName: "Physics", paperNumber: 4, sessionMonth: "March", sessionYear: 2023, variant: 2, expectedPages: 3 } } })
+    }
+    if (route.request().method() === "POST" && /\/api\/student\/uploads(\?|$)/.test(url)) {
+      posts.push(url)
+      return route.fulfill({ json: { paperId: "p1", status: "queued" } })
+    }
     if (/\/api\/me\/profile/.test(url)) return route.fulfill({ json: profile(role) })
     if (/\/api\/me\/student-profile/.test(url)) return route.fulfill({ json: studentProfile })
     if (/\/api\/reference/.test(url)) return route.fulfill({ json: { subjects: [], qualificationLevels: [], examLocations: [] } })
-    if (/\/api\/teacher\/classes/.test(url)) return route.fulfill({ json: { classes: [] } })
+    if (/\/api\/teacher\/classes/.test(url)) return route.fulfill({ json: { classes: [{ id: "c1", label: "Class", studentCount: 0 }] } })
+    if (/\/api\/teacher\/overview/.test(url)) return route.fulfill({ json: { paperCount: 1, pendingReviewCount: 0, atRisk: [], recentActivity: [] } })
     if (/\/api\/teacher\/review/.test(url)) return route.fulfill({ json: { items: [], total: 0 } })
     if (/\/api\/papers\/recent|uploads\/recent/.test(url)) return route.fulfill({ json: { uploads: [] } })
     if (/\/api\/student\/uploads\/active/.test(url)) return route.fulfill({ status: 200, json: null })
@@ -69,6 +77,137 @@ for (const entry of PICKED) {
     })
   }
 }
+
+test("reselecting Scan from file mode returns to the camera without requesting permission", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct?source=file")
+  await page.evaluate(() => { (window as any).__gum = 0; Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => { (window as any).__gum++; return Promise.reject(new Error("x")) } } }) })
+  await page.getByRole("link", { name: /^scan a paper$/i }).click()
+  await expect(page.getByRole("button", { name: /turn on camera/i })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__gum)).toBe(0)
+})
+
+test("touch teacher never shows the drop veil", async ({ browser }) => {
+  const page = await open(browser, "touch", "teacher", "/teacher")
+  await expect(page.getByRole("heading", { name: "Mark papers" })).toBeVisible()
+  await page.evaluate(() => { const t = new DataTransfer(); t.items.add(new File(["x"], "paper.pdf", { type: "application/pdf" })); window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: t })); window.dispatchEvent(new DragEvent("drop", { dataTransfer: t, cancelable: true })) })
+  await expect(page.getByText("Drop to start marking")).toHaveCount(0)
+  expect(posts.length).toBe(0)
+})
+
+test("teacher drag veil clears when the primary pointer becomes touch", async ({ browser }) => {
+  const page = await open(browser, "desktop", "teacher", "/teacher")
+  await expect(page.getByRole("heading", { name: "Mark papers" })).toBeVisible()
+  await expect(page.locator(".th-zone[data-over]")).toHaveCount(0) // idle: nothing is being dragged
+  // A real file drag advertises the Files type.
+  await page.evaluate(() => { const transfer = new DataTransfer(); transfer.items.add(new File(["x"], "paper.pdf", { type: "application/pdf" })); window.dispatchEvent(new DragEvent("dragenter", { dataTransfer: transfer })) })
+  await expect(page.getByText("Drop to start marking")).toBeVisible()
+  await expect(page.locator(".th-zone[data-over]")).toHaveCount(1)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 })
+  await expect(page.getByText("Drop to start marking")).toHaveCount(0)
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await expect(page.getByText("Drop to start marking")).toHaveCount(0)
+})
+
+// The first photo is still being encoded when the pointer flips to a fine one: the late page must not
+// let Next upload twice, and Next must leave the review for the check.
+test("a photo finishing after the pointer flips to fine uploads exactly once", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct")
+  await page.context().grantPermissions(["camera"])
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.toBlob
+    // The fake camera is a flat frame, which the blur check rejects: give the analysis sharp pixels.
+    const realGet = CanvasRenderingContext2D.prototype.getImageData
+    CanvasRenderingContext2D.prototype.getImageData = function (...a: [number, number, number, number]) {
+      const d = realGet.apply(this, a)
+      for (let i = 0; i < d.data.length; i += 4) { const v = (i / 4) % 2 ? 255 : 0; d.data[i] = d.data[i + 1] = d.data[i + 2] = v }
+      return d
+    }
+    const held: (() => void)[] = []
+    let open = false
+    ;(window as unknown as { __release: () => void }).__release = () => { open = true; held.splice(0).forEach((f) => f()) }
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (open) real.call(this, cb, type, q); else held.push(() => real.call(this, cb, type, q)) }
+  })
+  await page.getByRole("button", { name: /turn on camera/i }).click()
+  const take = page.getByRole("button", { name: "Take photo" })
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(2500) // let the frame analysis arm, so the page is judged on real pixels
+  await take.click()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  const next = page.getByRole("button", { name: /next: check paper/i })
+  await expect(next).toBeVisible()
+  await next.dblclick()
+  await expect(next).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(posts.length).toBe(1)
+})
+
+test("a photo finishing after the camera was closed adds no page", async ({ browser }) => {
+  const page = await open(browser, "touch", "teacher", "/teacher/upload")
+  await page.context().grantPermissions(["camera"])
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.toBlob
+    const held: (() => void)[] = []
+    let open = false
+    ;(window as unknown as { __release: () => void }).__release = () => { open = true; held.splice(0).forEach((f) => f()) }
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (open) real.call(this, cb, type, q); else held.push(() => real.call(this, cb, type, q)) }
+  })
+  await page.getByRole("button", { name: /scan a paper/i }).click()
+  const turnOn = page.getByRole("button", { name: /turn on camera/i })
+  if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
+  const take = page.getByRole("button", { name: "Take photo" })
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  await take.click()
+  await page.getByRole("button", { name: "Close" }).click()
+  await expect(page.getByRole("heading", { name: "Mark papers" })).toBeVisible()
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await page.waitForTimeout(500)
+  await expect(page.getByText(/ready to send/i)).toHaveCount(0)
+})
+
+test("a fine pointer that becomes touch returns to the camera", async ({ browser }) => {
+  const page = await open(browser, "desktop", "student", "/student/correct")
+  await expect(page.getByText(/drop/i).first()).toBeVisible()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 })
+  await expect(page.getByRole("button", { name: /turn on camera/i })).toBeVisible()
+})
+
+for (const outcome of ["cancel", "success"] as const) {
+  test(`teacher picker from the camera screen keeps focus on the page after ${outcome}`, async ({ browser }) => {
+    const page = await open(browser, "touch", "teacher", "/teacher/upload", "NotFoundError")
+    await page.getByRole("button", { name: /scan a paper/i }).click()
+    const turnOn = page.getByRole("button", { name: /turn on camera/i })
+    if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
+    const chooser = page.waitForEvent("filechooser", { timeout: 5000 })
+    await page.getByRole("button", { name: /choose a file or photos/i }).first().click()
+    await (await chooser).setFiles(outcome === "cancel" ? [] : { name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
+    await expect(page.getByRole("heading", { name: "Mark papers" })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName ?? "NONE"), { timeout: 3000 }).not.toBe("BODY")
+  })
+}
+
+const ONE_PAGE_PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF")
+
+test("Back to my paper is actually visible when the file route follows a check", async ({ browser }) => {
+  const page = await open(browser, "desktop", "student", "/student/correct")
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
+  await page.getByRole("button", { name: /choose a complete file/i }).click()
+  await expect(page.getByRole("button", { name: /back to my paper/i })).toBeVisible()
+})
+
+test("the file input is cleared after a pick so the same file can be chosen again", async ({ browser }) => {
+  const page = await open(browser, "touch", "teacher", "/teacher/upload", "NotFoundError")
+  await page.getByRole("button", { name: /scan a paper/i }).click()
+  const turnOn = page.getByRole("button", { name: /turn on camera/i })
+  if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
+  const input = page.locator('input[type="file"][multiple]').first()
+  await input.setInputFiles({ name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
+  await expect(input).toHaveValue("")
+})
 
 test("desktop with a fine pointer: drop zone and file picker, never a camera", async ({ browser }) => {
   const page = await open(browser, "desktop", "student", "/student/correct")

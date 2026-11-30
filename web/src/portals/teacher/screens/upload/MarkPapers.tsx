@@ -11,6 +11,7 @@ import { RecentUploads, type RecentRow } from "@/components/scan/RecentUploads"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { btnPrimary } from "@/components/scan/styles"
 import { PageHeading } from "@/components/ui/page-heading"
+import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { useRegradePaper } from "@/lib/hooks/useTeacherApi"
@@ -177,12 +178,24 @@ export function MarkPapers() {
     </>
   )
   const step = teacherStep(phoneStep, camera, capture.pages.length)
+  // The camera screen's picker button unmounts as the step changes, which drops focus to BODY. Put it on the new
+  // screen (its heading, or the page for the pages grid) once the old button is gone; the picker itself is untouched.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (!refocus.current) return
+    if (step === "camera" || step === "crop") { refocus.current = false; return }
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    ;(step === "start" ? heading.current : document.getElementById(MAIN_CONTENT_ID))?.focus()
+    if (step !== "start") refocus.current = false
+  }, [step])
   const cropPage = capture.pages.find((p) => p.id === cropId)
 
   // K44: teacher phone capture. Only the camera needs a camera; pages and crop show on any device.
   let screen: ReactNode
   if (step === "camera") {
-    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { filesInput.current?.click(); setPhoneStep("start") }} />
+    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { refocus.current = true; filesInput.current?.click(); setPhoneStep("start") }} />
   } else if (step === "pages") {
     screen = (
       <PagesReview
@@ -210,7 +223,7 @@ export function MarkPapers() {
     const rows = (recent.data?.uploads ?? []).map((u) => recentRowFromUpload(u))
     screen = (
       <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
-        <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
+        <PageHeading ref={heading} tabIndex={-1} repeatsTitle={false} className="text-display-md focus:outline-none">Mark papers</PageHeading>
         {mode === "camera" ? (
           <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
         ) : null}

@@ -42,6 +42,7 @@ import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
 import { randomUuid } from "@/lib/uuid"
 
+const SENDABLE: ReadonlySet<string> = new Set(["pages", "shared", "send_failed", "check"])
 const MIXED = "Pick one PDF or a set of photos, not both."
 
 function skippedMessage(skipped: { name: string; reason: string }[]): string | null {
@@ -89,6 +90,17 @@ export function CorrectPaper() {
   useEffect(() => {
     const lost = cameraLostEvent(camera, capture.pages.length)
     if (lost) send(lost)
+  }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A capture still being encoded when the pointer lost its camera lands after the effect above ran with no pages:
+  // settle the reducer on the pages grid, so what Review shows is a step the reducer will let leave.
+  useEffect(() => {
+    if (flow.step !== "camera") return
+    const lost = cameraLostEvent(camera, capture.pages.length)
+    if (lost) send(lost)
+  }, [camera, capture.pages.length, flow.step])
+  // The input gained a camera while the flow was still at the start of the file route: the camera is the entry again.
+  useEffect(() => {
+    if (camera && !wantsFile) send({ type: "camera_back" })
   }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scan in the tab bar after "Upload a PDF instead" (?source=file) opens the camera again.
@@ -143,7 +155,20 @@ export function CorrectPaper() {
     return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
   }
 
+  // One send at a time, and only from a step the reducer lets leave: a second Next, or one drawn from a
+  // derived screen, must not POST what the reducer would reject.
+  const sending = useRef(false)
   async function sendPaper(): Promise<void> {
+    if (sending.current || !(flow.step === "sending" || SENDABLE.has(flow.step))) return
+    sending.current = true
+    try {
+      await sendPaperOnce()
+    } finally {
+      sending.current = false
+    }
+  }
+
+  async function sendPaperOnce(): Promise<void> {
     const markScheme = scheme
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
