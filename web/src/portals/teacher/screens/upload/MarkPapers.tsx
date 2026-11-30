@@ -8,6 +8,7 @@ import { PagesReview } from "@/components/scan/PagesReview"
 import { ReceivedFiles, type ReceivedFile } from "@/components/scan/ReceivedFiles"
 import { RecentUploads, type RecentRow } from "@/components/scan/RecentUploads"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
+import { btnPrimary } from "@/components/scan/styles"
 import { PageHeading } from "@/components/ui/page-heading"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
@@ -24,6 +25,7 @@ import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { randomUuid } from "@/lib/uuid"
 import { useQueryClient } from "@tanstack/react-query"
+import { Camera } from "@phosphor-icons/react"
 
 export function MarkPapers() {
   const navigate = useNavigate()
@@ -176,7 +178,7 @@ export function MarkPapers() {
     <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
       <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
       {mode === "camera" ? (
-        <button type="button" className="min-h-11 rounded-sheet bg-inverse-surface p-8 text-center text-lg font-bold text-inverse-on-surface" onClick={() => setPhoneStep("camera")}>Scan a paper</button>
+        <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
       ) : null}
       <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
       {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." /> : null}
