@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import structlog
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from tenacity import (
     RetryCallState,
     Retrying,
@@ -1167,6 +1167,15 @@ def _raw_log_fields(log_raw: bool, exc: Exception, raw_text: str) -> dict[str, s
     }
 
 
+def _validation_error_text(log_raw: bool, exc: Exception) -> str:
+    """The error text sent back in the correction prompt; no quoted input when ``log_raw`` is off."""
+    if log_raw or not isinstance(exc, ValidationError):
+        return str(exc) if log_raw else "the reply was not valid JSON for the schema"
+    return "; ".join(
+        f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in exc.errors()
+    )
+
+
 class GeminiClient:
     def __init__(
         self,
@@ -1947,21 +1956,30 @@ class GeminiClient:
         latency_ms = int((time.monotonic() - t0) * 1000)
         log.debug("gemini_latency_ms", latency_ms=latency_ms)
 
+        # The failures are handled outside the ``except`` blocks: a ``ParseError`` raised
+        # inside one would carry the ValidationError as ``__context__``, whose text quotes
+        # the reply. With ``log_raw=False`` that must never reach an exception chain.
+        result: _T | None = None
+        first_error: Exception | None = None
         try:
-            result: _T = response_schema.model_validate_json(raw_text)
+            result = response_schema.model_validate_json(raw_text)
         except Exception as exc:
+            first_error = exc
+        if first_error is not None:
             _mark_last_record_unparsed()
             log.debug(
                 "gemini_validation_failure",
                 schema=response_schema.__name__,
-                **_raw_log_fields(log_raw, exc, raw_text),
+                **_raw_log_fields(log_raw, first_error, raw_text),
             )
             corrected = (
                 user_prompt + f"\n\nYour previous response failed validation for "
-                f"{response_schema.__name__} with the following error:\n{exc}\n\n"
+                f"{response_schema.__name__} with the following error:\n"
+                f"{_validation_error_text(log_raw, first_error)}\n\n"
                 "Fix only the fields mentioned in the error above and return valid JSON "
                 "matching the schema exactly. Do not change any other fields."
             )
+            first_error = None
             with _call_labelled(attempt, question_id):
                 raw_text = self._call_with_retry(
                     active_model,
@@ -1977,20 +1995,28 @@ class GeminiClient:
                     image_uploads=claude_uploads if on_claude else image_uploads,
                     shared_prefix=shared_prefix,
                 )
+            retry_error: Exception | None = None
             try:
                 result = response_schema.model_validate_json(raw_text)
             except Exception as exc:
+                retry_error = exc
+            if retry_error is not None:
                 _mark_last_record_unparsed()
                 log.debug(
                     "gemini_validation_failure_retry",
                     schema=response_schema.__name__,
-                    **_raw_log_fields(log_raw, exc, raw_text),
+                    **_raw_log_fields(log_raw, retry_error, raw_text),
                 )
-                raise ParseError(
+                message = (
                     f"Gemini response did not validate against {response_schema.__name__} "
                     "even after schema-correction retry."
-                ) from exc
+                )
+                if not log_raw:
+                    raise ParseError(message) from None
+                raise ParseError(message) from retry_error
 
+        if result is None:  # unreachable: both failures above raise
+            raise ParseError(f"No {response_schema.__name__} was produced.")
         if cache_mode in ("read_write", "refresh"):
             cache_path.write_text(raw_text, encoding="utf-8")
         return result

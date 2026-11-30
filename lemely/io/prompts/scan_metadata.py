@@ -41,3 +41,12 @@ def build_scan_meta_user_prompt(scan_path: Path) -> str:
         "Return the subject_code, paper_number, paper_variant, session_month, and session_year "
         "as a JSON object. Use null for session_year if the year is not legible."
     )
+
+
+def build_cover_user_prompt(scan_path: Path) -> str:
+    return (
+        f"Extract the exam paper metadata and the candidate name from this student answer scan: "
+        f"{scan_path.name}\n\n"
+        "Return the subject_code, paper_number, paper_variant, session_month, session_year and "
+        "candidate_name as a JSON object. Use null for any field that is not legible."
+    )
