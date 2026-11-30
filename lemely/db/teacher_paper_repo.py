@@ -837,6 +837,11 @@ class TeacherPaperRepository:
         attempt is wanted, or the paper is gone. Idempotent. This is also the retry for a
         student copy that :meth:`finish` or a restore could not write.
         """
+        return retry_on_abort(lambda: self._sync_released_attempt_once(paper_id, attempts))
+
+    def _sync_released_attempt_once(
+        self, paper_id: uuid.UUID, attempts: AttemptRepository
+    ) -> uuid.UUID | None:
         with self._sm.begin() as session:
             paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None:

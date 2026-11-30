@@ -14,6 +14,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import Session
 from structlog.testing import capture_logs
 
 from lemely.core.cover_match import MatchOutcome
@@ -60,7 +61,7 @@ from tests.test_released_attempt import (  # noqa: F401
 )
 
 if TYPE_CHECKING:
-    from sqlalchemy.orm import Session, sessionmaker
+    from sqlalchemy.orm import sessionmaker
 
 SENTINEL = "SENTINEL-ANSWER-7f3a91"
 
@@ -496,7 +497,7 @@ def test_a_failed_restore_leaves_the_paper_deleted_and_the_attempt_retired(
     assert repo.sync_released_attempt(paper, attempts) is not None
     service = TeacherPaperDeletionService(sm)
     service.delete(str(w.t1), str(paper))
-    _fail_after(monkeypatch, deletion_module, "reinstate_attempt")
+    _fail_after(monkeypatch, released_attempt_module, "reinstate_attempt")
     with pytest.raises(RuntimeError):
         service.restore(str(w.t1), str(paper))
     assert _row(sm, paper).deleted_at is not None
@@ -1012,3 +1013,245 @@ def test_a_sync_on_a_deleted_paper_changes_nothing_even_if_its_state_no_longer_w
         )
     assert repo.sync_released_attempt(paper, attempts) is None
     assert _row(sm, paper).result_attempt_id == old
+
+
+# -- round 4: SI2, a raw abort anywhere in the transaction is retried --------------------------
+
+
+def _abort_calls(
+    monkeypatch: pytest.MonkeyPatch, name: str, *modules: object, times: int = 1
+) -> list[int]:
+    """Make the first ``times`` calls of ``<module>.<name>`` raise a raw deadlock error.
+
+    Patches the name in each module that has it (the caller may import it or not). One-item
+    call counter, shared by every patched module.
+    """
+    calls = [0]
+    for module in modules:
+        if not hasattr(module, name):
+            continue
+        real = getattr(module, name)
+
+        def flaky(*a: object, _real: object = real, **k: object) -> object:
+            calls[0] += 1
+            if calls[0] <= times:
+                raise OperationalError("UPDATE ...", {}, _Aborted())
+            return _real(*a, **k)  # type: ignore[operator]
+
+        monkeypatch.setattr(module, name, flaky)
+    return calls
+
+
+def test_restore_retries_a_raw_deadlock_when_it_reinstates_the_copy(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    t1, amira, _, paper = _released_with_old_result(sm, attempts)
+    old = _row(sm, paper).result_attempt_id
+    assert old is not None  # a live pointer, so restore really reaches reinstate
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(t1), str(paper))
+    calls = _abort_calls(monkeypatch, "reinstate_attempt", deletion_module, released_attempt_module)
+
+    service.restore(str(t1), str(paper))
+
+    assert calls[0] == 2
+    assert _row(sm, paper).deleted_at is None
+    assert [a.id for a in _attempts_of(sm, amira, deleted=False)] == [old]
+
+
+def test_restore_still_restores_when_the_copy_aborts_every_time(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    t1, amira, repo, paper = _released_with_old_result(sm, attempts)
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(t1), str(paper))
+    calls = _abort_calls(
+        monkeypatch, "reinstate_attempt", deletion_module, released_attempt_module, times=99
+    )
+
+    with capture_logs() as logs:
+        service.restore(str(t1), str(paper))
+
+    assert calls[0] == 3  # bounded; the last tries restore the paper without the copy
+    assert _row(sm, paper).deleted_at is None
+    assert _row(sm, paper).result_attempt_id is None
+    assert _attempts_of(sm, amira, deleted=False) == []
+    assert [e["paper_id"] for e in logs if e["event"] == "released_attempt_sync_failed"] == [
+        str(paper)
+    ]
+    monkeypatch.undo()
+    assert repo.sync_released_attempt(paper, attempts) is not None
+    assert _live_marks(sm, amira) == [1]
+
+
+def test_delete_retries_a_raw_deadlock_when_it_retires_the_copy(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    t1, amira, _, paper = _released_with_old_result(sm, attempts)
+    calls = _abort_calls(monkeypatch, "retire_attempt", deletion_module)
+
+    TeacherPaperDeletionService(sm).delete(str(t1), str(paper))
+
+    assert calls[0] == 2
+    assert _row(sm, paper).deleted_at is not None
+    assert _attempts_of(sm, amira, deleted=False) == []
+
+
+def test_set_student_and_record_match_retry_a_raw_deadlock_in_the_enrolment_lock(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.t1, released=True)
+    paper = _paper(sm, w.t1, batch, student=w.amira)
+    unread = _unread(sm, w.t1, batch)
+
+    calls = _abort_calls(monkeypatch, "_enrolled_in_uploaders_classes", teacher_paper_module)
+    repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
+    assert calls[0] >= 2
+    assert _live_marks(sm, w.omar) == [1]
+
+    monkeypatch.undo()
+    calls = _abort_calls(monkeypatch, "_enrolled_in_uploaders_classes", teacher_paper_module)
+    repo.record_match(unread, MatchOutcome("auto", w.amira, ((w.amira, 0.9),), 0.9, 0.0))
+    assert calls[0] >= 2
+    assert _live_marks(sm, w.amira) == [1]
+
+
+def test_set_student_retries_a_raw_deadlock_in_the_student_flush(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
+    real = Session.flush
+    calls = [0]
+
+    def flaky(self: Session, *a: object, **k: object) -> None:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise OperationalError("UPDATE ...", {}, _Aborted())
+        real(self, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Session, "flush", flaky)
+
+    repo_for(sm).set_student(paper, actor_id=w.t1, student_id=w.omar)
+
+    assert calls[0] >= 2
+    assert _live_marks(sm, w.omar) == [1]
+
+
+def test_the_manual_sync_retries_a_deadlock(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    _, amira, repo, paper = _paper_with_no_copy(sm, attempts, monkeypatch)
+    calls = _fail_persist(monkeypatch, times=1, kind="deadlock")
+
+    assert repo.sync_released_attempt(paper, attempts) is not None
+
+    assert calls[0] == 2
+    assert _live_marks(sm, amira) == [3]
+
+
+def test_restore_without_the_copy_after_the_last_deadlock_when_the_copy_never_writes(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    t1, amira, repo, paper = _paper_with_no_copy(sm, attempts, monkeypatch)
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(t1), str(paper))
+    calls = _fail_persist(monkeypatch, times=99, kind="deadlock")
+
+    with capture_logs() as logs:
+        service.restore(str(t1), str(paper))
+
+    assert calls[0] == 3
+    assert _row(sm, paper).deleted_at is None
+    assert _attempts_of(sm, amira, deleted=False) == []
+    assert [e["paper_id"] for e in logs if e["event"] == "released_attempt_sync_failed"] == [
+        str(paper)
+    ]
+    monkeypatch.undo()
+    assert repo.sync_released_attempt(paper, attempts) is not None
+
+
+def test_retry_on_abort_retries_a_raw_abort_and_leaves_other_errors_alone() -> None:
+    retry_on_abort = released_attempt_module.retry_on_abort
+    calls = [0]
+
+    def once() -> str:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise OperationalError("UPDATE ...", {}, _Aborted())
+        return "done"
+
+    assert retry_on_abort(once) == "done"
+    assert calls[0] == 2
+
+    def other() -> str:
+        calls[0] += 1
+        raise OperationalError("UPDATE ...", {}, Exception("not an abort"))
+
+    calls[0] = 0
+    with pytest.raises(OperationalError):
+        retry_on_abort(other)
+    assert calls[0] == 1
+
+
+def test_retry_on_abort_gives_up_with_the_fixed_error_and_no_cause() -> None:
+    calls = [0]
+
+    def always() -> None:
+        calls[0] += 1
+        raise OperationalError("UPDATE ... ('" + SENTINEL + "')", {"a": SENTINEL}, _Aborted())
+
+    with pytest.raises(released_attempt_module.ReleasedAttemptRetryError) as caught:
+        released_attempt_module.retry_on_abort(always)
+
+    assert calls[0] == 3
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+    assert SENTINEL not in "".join(traceback.format_exception(caught.value))
+
+
+def test_a_real_sql_error_when_reinstating_still_restores_the_paper_without_the_copy(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempts: AttemptRepository,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    t1, amira, repo, paper = _released_with_old_result(sm, attempts)
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(t1), str(paper))
+    _sql_error_once(monkeypatch, "reinstate_attempt", deadlock=False)
+
+    with capture_logs() as logs:
+        service.restore(str(t1), str(paper))
+
+    assert _row(sm, paper).deleted_at is None
+    assert _row(sm, paper).result_attempt_id is None
+    assert _attempts_of(sm, amira, deleted=False) == []
+    assert [e["paper_id"] for e in logs if e["event"] == "released_attempt_sync_failed"] == [
+        str(paper)
+    ]
+    monkeypatch.undo()
+    assert repo.sync_released_attempt(paper, attempts) is not None

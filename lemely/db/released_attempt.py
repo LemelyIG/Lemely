@@ -248,22 +248,7 @@ def _withdraw_in(session: Session, paper: TeacherPaper) -> None:
 def _sync_in(
     session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool
 ) -> uuid.UUID | None:
-    """Make the paper's attempt match what its state now allows; return the live attempt id.
-
-    ``paper`` must have been locked through :func:`lock_paper_chain` in this transaction, so the
-    batch's ``released_at`` read here cannot change underneath. Idempotent: calling it again
-    writes nothing. ``replace`` is for a finished run: the live attempt is retired and a new one
-    written from the stored report even when the student has not changed.
-
-    While the paper of the same linked student is processing or failed, its live attempt stays
-    (the last released result) and nothing is created. Unlinking, relinking, a deleted paper or
-    an unfinished report retire it at once.
-
-    Raises:
-        ReleasedAttemptSyncError: the attempt could not be written; nothing about the cause is
-            kept. :class:`ReleasedAttemptRetryError` when the cause was a deadlock or a
-            serialization abort.
-    """
+    """The body of :func:`sync_released_attempt_in`, run inside its error translation."""
     if paper.batch_id is None or paper.deleted_at is not None:
         # A delete already retired the attempt and kept the pointer for restore to use.
         return None
@@ -352,9 +337,17 @@ def sync_released_attempt_in(
 
 
 def sync_keeping_the_marking(
-    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool = False
+    session: Session,
+    paper: TeacherPaper,
+    attempts: AttemptRepository,
+    *,
+    replace: bool = False,
+    reinstate_at: datetime | None = None,
 ) -> bool:
     """Sync in a savepoint so a failed student copy rolls back alone; ``True`` if it failed.
+
+    ``reinstate_at`` is for a restore: the paper's retired attempt is brought back inside the
+    same savepoint, so a failure there is handled like any other failure of the copy.
 
     On failure the live attempt is retired and the pointer cleared (never stale marks), and the
     caller keeps the rest of its transaction. A deadlock or serialization abort is raised as
@@ -363,6 +356,13 @@ def sync_keeping_the_marking(
     """
     try:
         with session.begin_nested():
+            if (
+                reinstate_at is not None
+                and paper.batch_id is not None
+                and paper.result_attempt_id is not None
+            ):
+                attempt_id = paper.result_attempt_id
+                _translating(lambda: reinstate_attempt(session, attempt_id, reinstate_at))
             sync_released_attempt_in(session, paper, attempts, replace=replace)
     except ReleasedAttemptRetryError:
         raise
@@ -374,13 +374,28 @@ def sync_keeping_the_marking(
 
 
 def retry_on_abort[T](call: Callable[[], T]) -> T:
-    """Run a whole transaction, retrying it after a deadlock or serialization abort."""
+    """Run a whole transaction, retrying it after a deadlock or serialization abort.
+
+    The abort may be raised by the student's copy (already translated to
+    :class:`ReleasedAttemptRetryError`) or by any other statement of the transaction, as a raw
+    database error. Out of tries it raises :class:`ReleasedAttemptRetryError` with no cause: the
+    raw error holds SQL parameters, and these include the student's answers. Any other error
+    is raised unchanged.
+    """
     for _ in range(_TRIES - 1):
         try:
             return call()
         except ReleasedAttemptRetryError:
             continue
-    return call()
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) not in _ABORT_STATES:
+                raise
+    try:
+        return call()
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) not in _ABORT_STATES:
+            raise
+    raise ReleasedAttemptRetryError(SYNC_FAILED)
 
 
 def _translating[T](call: Callable[[], T]) -> T:
