@@ -20,12 +20,12 @@ import io
 import math
 from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
+from lemely.io import _scan_common
 from lemely.io._scan_common import _PAGE_COUNT_UNREADABLE_MESSAGE, ScanRejectedError
 from lemely.io.rasterise import RasterisedPage, looks_like_pdf, single_channel_or_rgb
 from lemely.io.reread import REREAD_UPSCALE, crop_and_upscale, padded_crop_rect
 from lemely.io.scan_limits import (
     MAX_SCAN_PAGES,
-    MAX_SCAN_TOTAL_PX,
     ScanTooLargeError,
     check_pdf_page_content,
     decode_pixel_cap,
@@ -305,7 +305,8 @@ def image_scan_as_pdf(data: bytes, max_bytes: int) -> bytes:
             raise ScanTooLargeError(
                 f"This scan has more than {MAX_SCAN_PAGES} pages.", reason="page_cap"
             )
-        remaining_px = MAX_SCAN_TOTAL_PX
+        # Read off the defining module, as the decode cap is: a test lowers the cap in one place.
+        remaining_px = _scan_common.MAX_SCAN_TOTAL_PX
         for index in range(frame_count):
             page, charged = _upright_frame(data, index, remaining_px)
             remaining_px -= charged

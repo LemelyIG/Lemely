@@ -196,14 +196,14 @@ def test_frame_decode_cap(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_frames_pixels_together_bound(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scan_render, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60)
+    monkeypatch.setattr(_scan_common, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60)
     assert len(_page_sizes(image_scan_as_pdf(_two_frame_tiff(), _BIG))) == 2
-    monkeypatch.setattr(scan_render, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60 - 1)
+    monkeypatch.setattr(_scan_common, "MAX_SCAN_TOTAL_PX", 2 * 40 * 60 - 1)
     assert _refusal(_two_frame_tiff()) == "scan_px"
 
 
 def test_frames_pixels_are_charged_before_decoding(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scan_render, "MAX_SCAN_TOTAL_PX", 40 * 60 - 1)
+    monkeypatch.setattr(_scan_common, "MAX_SCAN_TOTAL_PX", 40 * 60 - 1)
     _no_decoding(monkeypatch)
     assert _refusal(_two_frame_tiff()) == "scan_px"
 
