@@ -1310,7 +1310,9 @@ class TasksSettings(BaseModel):
     ``serve_worker_routes`` mounts ``/api/internal/tasks/*`` and is true only on the worker
     service. ``serve_task_routes`` mounts the same secret-guarded routes on the backend, which
     receives flashcard-deck tasks (``backend_url``, queue ``flashcards_queue``) so they never
-    wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on.
+    wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on,
+    except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
+    (``POST /sweep``) and the in-process loop is off.
     Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
     ``secret`` in ``lemely.toml``.
     """

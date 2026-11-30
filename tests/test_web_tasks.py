@@ -261,3 +261,14 @@ def test_a_backend_task_without_a_backend_url_is_refused_before_any_call() -> No
     with pytest.raises(TaskEnqueueError, match="backend_url"):
         enq.enqueue(TaskSpec(name="n", path="/p", payload={}, target="backend"))
     assert calls == []
+
+
+def test_schedule_time_is_sent_as_rfc3339_utc_and_omitted_when_unset() -> None:
+    from datetime import UTC, datetime, timedelta, timezone
+
+    at = datetime(2026, 11, 30, 12, 15, tzinfo=timezone(timedelta(hours=2)))
+    _, task = _post(TaskSpec(name="n", path="/p", payload={}, schedule_time=at), _settings())
+    assert task["scheduleTime"] == "2026-11-30T10:15:00Z"
+    _, plain = _post(TaskSpec(name="n", path="/p", payload={}), _settings())
+    assert "scheduleTime" not in plain
+    assert at.astimezone(UTC).minute == 15

@@ -19,6 +19,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 import httpx
@@ -53,8 +54,12 @@ class TaskSpec:
     path: str
     payload: Payload
     target: TaskTarget = "worker"
+    #: Earliest delivery (timezone-aware); ``None`` means as soon as possible.
+    schedule_time: datetime | None = None
 
     def __post_init__(self) -> None:  # noqa: D105 - validation hook
+        if self.schedule_time is not None and self.schedule_time.tzinfo is None:
+            raise ValueError("schedule_time must be timezone-aware")
         if not _NAME.fullmatch(self.name):
             raise ValueError(f"invalid task name: {self.name!r}")
         if not self.path.startswith("/"):
@@ -175,25 +180,26 @@ class CloudTasksEnqueuer:
         if s.secret is None or s.worker_url is None:  # unreachable: checked in __init__
             raise TaskEnqueueError("tasks settings incomplete")
         queue_path, base = self._route(spec)
-        body = {
-            "task": {
-                "name": f"{queue_path}/tasks/{spec.name}",
-                "dispatchDeadline": f"{s.dispatch_deadline_seconds}s",
-                "httpRequest": {
-                    "url": f"{base}{spec.path}",
-                    "httpMethod": "POST",
-                    "headers": {
-                        "Content-Type": "application/json",
-                        SECRET_HEADER: s.secret.get_secret_value(),
-                    },
-                    "body": _b64_json(spec.payload),
-                    "oidcToken": {
-                        "serviceAccountEmail": s.invoker_service_account,
-                        "audience": base,
-                    },
+        task: dict[str, object] = {
+            "name": f"{queue_path}/tasks/{spec.name}",
+            "dispatchDeadline": f"{s.dispatch_deadline_seconds}s",
+            "httpRequest": {
+                "url": f"{base}{spec.path}",
+                "httpMethod": "POST",
+                "headers": {
+                    "Content-Type": "application/json",
+                    SECRET_HEADER: s.secret.get_secret_value(),
                 },
-            }
+                "body": _b64_json(spec.payload),
+                "oidcToken": {
+                    "serviceAccountEmail": s.invoker_service_account,
+                    "audience": base,
+                },
+            },
         }
+        if spec.schedule_time is not None:
+            task["scheduleTime"] = spec.schedule_time.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        body = {"task": task}
         try:
             bearer = self._token()
             response = self._client.post(

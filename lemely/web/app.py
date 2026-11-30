@@ -173,8 +173,13 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
-    # The worker never sweeps: the API service already does, and two would race.
-    if settings.notifications.sweeper_enabled and not settings.tasks.serve_worker_routes:
+    # The worker never sweeps: the API service already does, and two would race. With
+    # backend=cloud the sweep is a self-rescheduling Cloud Task (POST /sweep), not this loop.
+    if (
+        settings.notifications.sweeper_enabled
+        and not settings.tasks.serve_worker_routes
+        and settings.tasks.backend != "cloud"
+    ):
         task = asyncio.create_task(
             run_sweeper(
                 get_sweeper(),

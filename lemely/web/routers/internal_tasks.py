@@ -10,6 +10,7 @@ retry, which is only safe for a delivery that never reached the claim.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Final
 
 import structlog
@@ -22,8 +23,23 @@ from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
 from lemely.web.cron_auth import require_cron_secret
-from lemely.web.deps import get_flashcard_service, get_quiz_marking_service, get_settings
-from lemely.web.tasks import TASK_RETRY_HEADER, register_inline_handler
+from lemely.web.deps import (
+    get_flashcard_service,
+    get_quiz_marking_service,
+    get_settings,
+    get_sweeper,
+    get_task_enqueuer,
+)
+from lemely.web.scheduled_notifications import (
+    Sweeper,  # noqa: TC001 - FastAPI resolves it at runtime
+)
+from lemely.web.tasks import (
+    TASK_RETRY_HEADER,
+    TaskEnqueueError,
+    TaskEnqueuer,
+    TaskSpec,
+    register_inline_handler,
+)
 
 if TYPE_CHECKING:
     from lemely.web.tasks import Payload
@@ -32,6 +48,8 @@ log = structlog.get_logger(__name__)
 
 QUIZ_MARKING_TASK_PATH: Final = "/api/internal/tasks/quiz-marking"
 FLASHCARD_GENERATION_TASK_PATH: Final = "/api/internal/tasks/flashcards/generate"
+SWEEP_TASK_PATH: Final = "/api/internal/tasks/sweep"
+_SWEEP_INTERVAL: Final = timedelta(minutes=15)
 
 # Cloud Tasks retries a handful of times; a longer number is junk, and int() on thousands of
 # digits raises.
@@ -155,3 +173,38 @@ def _run_flashcards_inline(payload: Payload) -> None:
 
 
 register_inline_handler(FLASHCARD_GENERATION_TASK_PATH, _run_flashcards_inline)
+
+
+def next_quarter_hour(now: datetime) -> datetime:
+    """The first quarter-hour boundary (UTC) strictly after ``now``."""
+    floor = now.astimezone(UTC).replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+    return floor + _SWEEP_INTERVAL
+
+
+@router.post("/sweep")
+def sweep(
+    sweeper: Annotated[Sweeper, Depends(get_sweeper)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+) -> dict[str, str]:
+    """Run one notification pass, and book the next one at the next quarter hour.
+
+    The next tick is booked first so a failing pass cannot break the chain. Its name
+    (``sweep-<UTC quarter hour>``) makes a duplicate delivery or a second seed harmless: Cloud
+    Tasks refuses the name, and every job is idempotent. Always 200, as for the other routes.
+    """
+    tick = next_quarter_hour(datetime.now(UTC))
+    name = f"sweep-{tick:%Y%m%dT%H%M}"
+    try:
+        enqueuer.enqueue(
+            TaskSpec(
+                name=name, path=SWEEP_TASK_PATH, payload={}, target="backend", schedule_time=tick
+            )
+        )
+    except TaskEnqueueError:
+        log.exception("sweep_reschedule_failed", task=name)
+    try:
+        sweeper.sweep_once()
+    except Exception:
+        log.exception("sweep_pass_failed")
+        return {"outcome": "failed", "next": name}
+    return {"outcome": "ran", "next": name}

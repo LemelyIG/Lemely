@@ -1018,7 +1018,12 @@ Flashcard decks do not use the worker. They have their own queue, `lemely-<envir
 `https://lemely-backend-<environment>-<project number>.us-central1.run.app`
 (`LEMELY_TASKS__BACKEND_URL`), so a deck never waits behind a marking run. The backend mounts the
 same secret-guarded routes with `LEMELY_TASKS__SERVE_TASK_ROUTES=true`, which, unlike the worker
-flag, keeps its notification sweeper on.
+flag, keeps its notification sweeper on, except when `TASKS_BACKEND` is `cloud`: then the in-process
+loop is off and the sweep is a self-rescheduling task. `POST /api/internal/tasks/sweep` runs one
+pass and books the next quarter hour as `sweep-<UTC yyyymmddThhmm>` on the flashcards queue (so a
+double seed or delivery is a no-op). Each deploy seeds it with a `curl` ("Seed the notification
+sweep task"), healing a broken chain. No new GCP setup; about 2,976 wake-ups a month, expected to
+cost up to about $1/month past the free tier.
 
 One-time setup per environment (an owner account; the deploy account cannot grant project IAM):
 

@@ -532,6 +532,7 @@ WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/internal/tasks/ping"): PUBLIC,
     ("POST", "/api/internal/tasks/quiz-marking"): PUBLIC,
     ("POST", "/api/internal/tasks/flashcards/generate"): PUBLIC,
+    ("POST", "/api/internal/tasks/sweep"): PUBLIC,
 }
 
 
