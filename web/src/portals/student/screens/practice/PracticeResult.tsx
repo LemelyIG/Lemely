@@ -15,6 +15,7 @@ import { useSubjectName } from "@/lib/hooks/useReferenceApi"
 import { studentLoadFailureMessage } from "@/lib/studentOutcome"
 import type { PracticeFilterSet, PracticeResult as PracticeResultData } from "@/lib/practiceTypes"
 import { keepCachedContent } from "./cachedQuery"
+import { keepTogether } from "./run/keepTogether"
 import { useFitViewport } from "./run/useFitViewport"
 import { practiceResultScreen } from "./result/practiceResultModel"
 import { MasteryBar } from "./result/MasteryBar"
@@ -63,7 +64,7 @@ export function PracticeResult() {
     if (view.kind === "marking") return <ResultMarking onLater={() => navigate("/student")} />
 
     return (
-      <div ref={fit} className="relative isolate mx-auto flex w-full max-w-[640px] flex-col gap-[18px] px-5 pb-[26px] pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[linear-gradient(180deg,var(--md-success-container),var(--md-surface)_45%)] before:[mask-image:linear-gradient(90deg,transparent,#000_14%,#000_86%,transparent)] before:content-[''] sidebar:px-0 sidebar:pt-6 sidebar:before:hidden">
+      <div ref={fit} className="relative isolate mx-auto flex w-full max-w-[640px] flex-col gap-[18px] px-5 pb-[26px] pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[linear-gradient(180deg,transparent,var(--md-success-container)_16%,var(--md-surface)_55%)] before:[mask-image:linear-gradient(90deg,transparent,#000_14%,#000_86%,transparent)] before:content-[''] sidebar:px-0 sidebar:pt-6 sidebar:before:hidden">
         <button type="button" aria-label="Close" onClick={() => navigate("/student")} className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary">
           <X size={20} aria-hidden />
         </button>
@@ -72,7 +73,7 @@ export function PracticeResult() {
           <PageHeading repeatsTitle={false} className="m-0 text-center font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-primary">{view.hero.title}</PageHeading>
           <p className="m-0 text-center font-sans text-[14px] font-medium text-on-surface-variant">
             You scored <span className="font-mono">{justSubmitted ? <CountUp value={view.hero.awarded} from={0} /> : view.hero.awarded}</span> of <span className="font-mono">{view.hero.max}</span>
-            {view.hero.sub.slice(view.hero.sub.indexOf(" on "))}
+            {keepTogether(view.hero.sub.slice(view.hero.sub.indexOf(" on ")))}
           </p>
         </div>
         {summary.isError ? (
@@ -87,7 +88,7 @@ export function PracticeResult() {
         {view.mastery ? <MasteryBar view={view.mastery} /> : null}
         <AnswerRows rows={view.answers} onOpen={setOpenRef} />
         {/* Leave room to scroll past the raised Scan tab, including when Tab scrolls a button into view. */}
-        <div className="mt-auto grid gap-1 max-sidebar:mb-5 max-sidebar:[&>button]:scroll-mb-[calc(var(--native-tabbar-h,var(--bottom-nav-height))+env(safe-area-inset-bottom)+var(--space-5))]">
+        <div className="mt-auto grid gap-3 max-sidebar:mb-5 max-sidebar:[&>button]:scroll-mb-[calc(var(--native-tabbar-h,var(--bottom-nav-height))+env(safe-area-inset-bottom)+var(--space-5))]">
           <button
             type="button"
             disabled={create.isPending}

@@ -36,7 +36,7 @@ export function PracticeStart({
     )
 
   return (
-    <div ref={fit} className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 bg-[radial-gradient(ellipse_50%_70%_at_50%_0%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] px-5 pb-[26px] pt-4">
+    <div ref={fit} className="relative isolate mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 px-5 pb-[26px] pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[radial-gradient(ellipse_46%_58%_at_50%_22%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] before:[mask-image:linear-gradient(180deg,transparent,#000_26%)] before:content-['']">
       <button type="button" aria-label="Close" onClick={onClose} className="grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary">
         <X size={20} aria-hidden />
       </button>

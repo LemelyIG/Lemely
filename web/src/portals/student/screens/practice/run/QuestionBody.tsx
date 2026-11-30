@@ -9,6 +9,7 @@ import type { AnswerInputKind, LocalAnswer } from "@/components/quiz/quizTakerDa
 import type { PracticeRunQuestion } from "@/lib/practiceRunTypes"
 import { mcqTiles } from "./practiceRunModel"
 import { navigateRadioGroup } from "./radioNavigation"
+import { keepTogether } from "./keepTogether"
 
 const field =
   "w-full resize-none rounded-[16px] border-0 bg-surface-container-lowest px-3.5 py-3 font-mono text-[16px] leading-[1.5] text-on-surface shadow-[inset_0_0_0_1.5px_var(--md-outline)] disabled:opacity-70"
@@ -45,7 +46,7 @@ export function QuestionBody({
         <span className="font-sans text-[13px] font-semibold text-on-surface-variant">
           Question {question.position} · <span className="font-mono">{question.totalMarks}</span> mark{question.totalMarks === 1 ? "" : "s"}
         </span>
-        <p className="m-0 whitespace-pre-line font-sans text-[19px] font-semibold leading-[1.5] text-on-surface [text-wrap:pretty]">{question.prompt}</p>
+        <p className="m-0 whitespace-pre-line font-sans text-[19px] font-semibold leading-[1.5] text-on-surface [text-wrap:pretty]">{keepTogether(question.prompt)}</p>
       </div>
       {kind === "mcq" ? (
         <div role="radiogroup" aria-label="Choose an answer" onKeyDown={navigateRadioGroup} className="grid grid-cols-2 gap-2.5">
