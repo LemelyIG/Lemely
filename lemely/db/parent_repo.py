@@ -158,6 +158,11 @@ class ParentLinkService:
         """Wire the service to a session factory."""
         self._sessionmaker = sessionmaker
 
+    @property
+    def sessionmaker(self) -> sessionmaker[Session]:
+        """The session factory this service was built on (for post-commit fan-outs)."""
+        return self._sessionmaker
+
     # -- Introspection ------------------------------------------------------
 
     def linked_children(self, parent_id: uuid.UUID | str) -> list[ChildRow]:

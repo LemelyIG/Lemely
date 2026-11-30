@@ -415,6 +415,8 @@ module = [
   "lemely.core.class_analytics",
   # Annotated validators on the DTO fields make the plugin inject Any into __init__.
   "lemely.web.schemas_waitlist",
+  # The body DTO ignores extra keys, so the plugin types its __init__ with **kwargs: Any.
+  "lemely.web.routers.email_unsubscribe",
 ]
 disallow_any_explicit = false
 

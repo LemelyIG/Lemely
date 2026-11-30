@@ -65,6 +65,9 @@ import { SessionEnded } from "@/portals/misc/SessionEnded"
 // that keeps a slow-loading DeviceSettings chunk from blanking an
 // already-rendered Login screen if a session is mid-navigation between them.
 const Login = lazy(() => import("@/portals/auth/Login").then((m) => ({ default: m.Login })))
+const EmailUnsubscribe = lazy(() =>
+  import("@/portals/public/EmailUnsubscribe").then((m) => ({ default: m.EmailUnsubscribe })),
+)
 const DeviceSettings = lazy(() =>
   import("@/portals/settings/DeviceSettings").then((m) => ({ default: m.DeviceSettings })),
 )
@@ -371,6 +374,21 @@ export const appRoutes: RouteObject[] = [
   ...publicPageRoutes.map((route) => ({ ...route, errorElement })),
   /* The waitlist confirmation link: public like the landing, deliberately outside `AccessGate`. */
   { ...waitlistConfirmRoute, path: "/waitlist/confirm", errorElement },
+  /*
+   * L11: where the footer line of a parent's instant email lands. Public and outside every gate
+   * (the reader may be signed out). It changes nothing on arrival; only its button POSTs. No
+   * description: it is not a page to find, and the screen sets its own `noindex`.
+   */
+  {
+    path: "/email/unsubscribe",
+    errorElement,
+    handle: { title: "Turn off emails", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <Suspense fallback={<RouteSkeleton />}>
+        <EmailUnsubscribe />
+      </Suspense>
+    ),
+  },
   /*
    * G-16 and G-17 (tutor marketplace, T22). Public, no `RequireAuth`. Both carry a
    * description, as every signed-out route does (`documentMeta.test.ts` pins which).

@@ -222,7 +222,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # tests/test_web_tutoring_authz_parent_sharing.py).
     ("GET", "/api/parent/children/{child_id}/tutor-grants"): PARENT,
     ("GET", "/api/parent/children/{child_id}/tutor-access-log"): PARENT,
-    # ── PUBLIC (23) ────────────────────
+    # ── PUBLIC (24) ────────────────────
     ("POST", "/api/auth/login"): PUBLIC,
     # Whether sign-in is restricted (a boolean, never the domains): read before any account exists.
     ("GET", "/api/access/config"): PUBLIC,
@@ -268,6 +268,10 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/waitlist/confirm"): PUBLIC,
     ("POST", "/api/internal/waitlist/digest"): PUBLIC,
     ("POST", "/api/internal/flashcards/generate"): PUBLIC,
+    # L11: the one-click opt-out of a parent instant email. Anonymous by design (the reader of
+    # an email may be signed out); the signed token is the credential. POST only, throttled
+    # per caller, one 400 for every invalid token (lemely/web/routers/email_unsubscribe.py).
+    ("POST", "/api/email/unsubscribe"): PUBLIC,
     # D7.3/spec §1.2: G-08's pre-account preview. Public and unauthenticated
     # by design - a visitor sees what a code joins *before* creating an
     # account, and `InviteService.preview` is written to be paranoid about
@@ -748,8 +752,8 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # client-error sink + the three public tutoring routes (P1 directory, P2
     # card, P3 areas) + the landing page contact form + the five waitlist routes
     # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
-    # + the secret-guarded flashcard generation worker trigger.
-    assert len(_NON_PUBLIC) == len(ROUTES) - 23
+    # + the secret-guarded flashcard generation worker trigger + the L11 unsubscribe route.
+    assert len(_NON_PUBLIC) == len(ROUTES) - 24
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9
     assert len(_REAL_TOKEN_CASES) >= 20

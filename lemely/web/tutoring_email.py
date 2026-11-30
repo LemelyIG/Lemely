@@ -54,6 +54,7 @@ from lemely.io.notify_email import (
 )
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import Callable
     from datetime import datetime
 
@@ -95,6 +96,7 @@ def _deliver_one(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus | None:
     """Claim and finish one row in the caller's transaction. ``None`` when nothing is pending.
 
@@ -111,7 +113,12 @@ def _deliver_one(
     try:
         with session.begin_nested():
             return _decide_and_send(
-                session, row, provider=provider, daily_cap=daily_cap, moment=moment
+                session,
+                row,
+                provider=provider,
+                daily_cap=daily_cap,
+                moment=moment,
+                unsubscribe_url_for=unsubscribe_url_for,
             )
     except Exception as exc:
         reason = f"error:{type(exc).__name__}"
@@ -129,6 +136,7 @@ def _decide_and_send(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus:
     """Decide the claimed ``row``'s outcome, send it if it is due, and mark it."""
 
@@ -142,7 +150,8 @@ def _decide_and_send(
         )
         return status
 
-    if EMAIL_TEMPLATES.get(row.template) is None:
+    template_class = EMAIL_TEMPLATES.get(row.template)
+    if template_class is None:
         # A row a later release wrote before a rollback, or a manual insert: nothing here can
         # render it or knows which preference gates it, and it must not block the queue.
         return finish(EmailOutboxStatus.failed, "unknown_template")
@@ -159,10 +168,18 @@ def _decide_and_send(
         # Switched off since the row was written (R2): the user asked not to be told.
         return finish(EmailOutboxStatus.skipped, "preference_off")
 
+    # Only an instant (parent opt-in) mail carries an unsubscribe link, so a provider that has not
+    # learned the argument keeps working for every other template.
+    extra: dict[str, str] = {}
+    if template_class.instant_kind is not None and unsubscribe_url_for is not None:
+        extra["unsubscribe_url"] = unsubscribe_url_for(
+            row.recipient_user_id, template_class.instant_kind
+        )
+
     if not provider.delivers_out_of_band:
         # Nothing leaves the building, so say so (SC-6). The provider only logs id and template.
         try:
-            provider.send(address, row.template, row.context, outbox_id=row.id)
+            provider.send(address, row.template, row.context, outbox_id=row.id, **extra)
         except Exception as exc:
             return finish(
                 EmailOutboxStatus.failed,
@@ -179,7 +196,7 @@ def _decide_and_send(
     except InvalidEmailContext:
         return finish(EmailOutboxStatus.failed, "invalid_context")
     try:
-        provider.send(address, row.template, context, outbox_id=row.id)
+        provider.send(address, row.template, context, outbox_id=row.id, **extra)
     except Exception as exc:
         return finish(
             EmailOutboxStatus.failed,
@@ -195,16 +212,24 @@ def deliver_tutoring_email(
     daily_cap: int,
     now: Callable[[], datetime],
     batch: int = 20,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> int:
     """Deliver up to ``batch`` pending rows, one transaction each. Returns rows handled.
 
     "Handled" counts every terminal outcome (``sent``, ``failed``, ``skipped``). The loop ends
-    early when no unlocked pending row is left.
+    early when no unlocked pending row is left. ``unsubscribe_url_for`` builds the opt-out link a
+    parent instant mail ends with; it is given to the provider for those templates only.
     """
     outcomes: Counter[str] = Counter()
     for _ in range(batch):
         with sessionmaker() as session, session.begin():
-            status = _deliver_one(session, provider=provider, daily_cap=daily_cap, moment=now())
+            status = _deliver_one(
+                session,
+                provider=provider,
+                daily_cap=daily_cap,
+                moment=now(),
+                unsubscribe_url_for=unsubscribe_url_for,
+            )
         if status is None:
             break
         outcomes[status.value] += 1

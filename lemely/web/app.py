@@ -38,6 +38,7 @@ from lemely.web.routers import (
     classes,
     client_errors,
     contact,
+    email_unsubscribe,
     exam_calendar,
     flashcards,
     friends,
@@ -204,6 +205,7 @@ def create_app() -> FastAPI:
     app.include_router(client_errors.router)
     app.include_router(contact.router)
     app.include_router(waitlist.router)
+    app.include_router(email_unsubscribe.router)
     app.include_router(admin_waitlist.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)

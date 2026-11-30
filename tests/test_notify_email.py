@@ -129,7 +129,10 @@ def test_templates_are_exactly_the_ones_the_spec_table_names() -> None:
     for row in spec_b4_rows():
         named.update(re.findall(r"`([a-z_]+)`", row[3]))
     assert len(named) == 10  # non-vacuity: ten templates in the spec table
-    assert set(EMAIL_TEMPLATES) == named
+    # The parent instant emails (lane L11) carry an ``instant_kind`` and are specified by the
+    # parent-lane spec, not by §b.4; every other template must be one the table names.
+    tutoring = {n for n, cls in EMAIL_TEMPLATES.items() if cls.instant_kind is None}
+    assert tutoring == named
     assert set(VALID) == named
 
 
@@ -271,7 +274,7 @@ def test_email_context_never_contains_note_link_location_or_address() -> None:
     for template in EMAIL_TEMPLATES.values():
         fields.update(template.context_fields)  # type: ignore[attr-defined]
     assert len(fields) >= 12  # non-vacuity: the union of the ten schemas
-    allowed_names = {"tutor_first_name", "subject_name"}
+    allowed_names = {"tutor_first_name", "subject_name", "child_name"}
     offenders = {f for f in fields if forbidden.search(f) and f not in allowed_names}
     assert offenders == set()
 

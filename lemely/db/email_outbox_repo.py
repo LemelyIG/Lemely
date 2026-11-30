@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from lemely.db.models.enums import EmailOutboxStatus
@@ -27,6 +28,7 @@ from lemely.db.models.tutoring import EmailOutbox
 from lemely.db.models.users import User
 from lemely.db.notification_prefs_repo import DEFAULTS
 from lemely.db.notification_repo import PREFERENCE_FIELD_FOR_TYPE
+from lemely.db.parent_instant_email_repo import INSTANT_KINDS, instant_enabled_in_session
 from lemely.io.notify_email import EMAIL_TEMPLATES, validate_context
 
 if TYPE_CHECKING:
@@ -48,6 +50,12 @@ EMAIL_CAP_LOCK_KEY: Final = 0x4C454D454C59_0001
 
 #: ``email_outbox.dedupe_key`` is varchar(200).
 DEDUPE_KEY_MAX: Final = 200
+
+#: The most instant emails one parent can be queued in any rolling 24 hours (lane L11). The
+#: sweeper's global daily cap still applies on top.
+INSTANT_MAX_PER_PARENT_PER_DAY: Final = 10
+
+log = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +94,20 @@ def template_enabled_in_session(session: Session, user_id: uuid.UUID, template: 
     Used twice: when a row is written, and again at send time, because a preference changed in
     between must stop the mail (R2).
     """
-    field = PREFERENCE_FIELD_FOR_TYPE[EMAIL_TEMPLATES[template].notification_type]
+    template_class = EMAIL_TEMPLATES[template]
+    if template_class.instant_kind is not None:
+        # A parent instant email is gated by its own opt-in flag alone. It is contained: a bad
+        # kind or id answers "off" rather than raising, so it can never roll back the caller's
+        # transaction (the marking flow's outbox writes, the sweeper's claim).
+        kind = template_class.instant_kind
+        if kind not in INSTANT_KINDS:
+            return False
+        try:
+            return instant_enabled_in_session(session, user_id, kind)
+        except ValueError:
+            log.exception("instant_flag_lookup_failed", template=template)
+            return False
+    field = PREFERENCE_FIELD_FOR_TYPE[template_class.notification_type]
     return _preference_is_on(session, user_id, field)
 
 
@@ -133,6 +154,50 @@ def enqueue_in_session(
         .returning(EmailOutbox.id)
     )
     return session.execute(statement).scalar_one_or_none() is not None
+
+
+def enqueue_parent_instant_in_session(
+    session: Session,
+    *,
+    parent_id: uuid.UUID,
+    template: str,
+    context: Mapping[str, object],
+    dedupe_key: str,
+) -> bool:
+    """Queue one instant email for a parent, within the per-parent daily limit.
+
+    ``False`` when the parent has not opted in to this kind, the limit is reached, or the
+    ``dedupe_key`` already exists. A parent over the limit gets no row and a log line. The
+    parent's instant rows are counted under a per-parent advisory lock so two events racing for
+    the same parent cannot both pass the count.
+    """
+    if not template_enabled_in_session(session, parent_id, template):
+        return False
+    session.execute(
+        sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtextextended(str(parent_id), 1)))
+    )
+    instant_templates = [
+        name for name, cls in EMAIL_TEMPLATES.items() if cls.instant_kind is not None
+    ]
+    queued = session.scalar(
+        sa.select(sa.func.count())
+        .select_from(EmailOutbox)
+        .where(
+            EmailOutbox.recipient_user_id == parent_id,
+            EmailOutbox.template.in_(instant_templates),
+            EmailOutbox.created_at >= sa.func.now() - sa.text("interval '24 hours'"),
+        )
+    )
+    if int(queued or 0) >= INSTANT_MAX_PER_PARENT_PER_DAY:
+        log.warning("parent_instant_email_rate_limited", parent_id=str(parent_id))
+        return False
+    return enqueue_in_session(
+        session,
+        recipient_user_id=parent_id,
+        template=template,
+        context=context,
+        dedupe_key=dedupe_key,
+    )
 
 
 def claim_next_pending_in_session(session: Session) -> OutboxRow | None:
@@ -207,12 +272,14 @@ def mark_in_session(
 __all__ = [
     "DEDUPE_KEY_MAX",
     "EMAIL_CAP_LOCK_KEY",
+    "INSTANT_MAX_PER_PARENT_PER_DAY",
     "PLACEHOLDER_EMAIL_DOMAIN",
     "OutboxRow",
     "Recipient",
     "claim_next_pending_in_session",
     "count_sent_since_in_session",
     "enqueue_in_session",
+    "enqueue_parent_instant_in_session",
     "lock_daily_cap_in_session",
     "mark_in_session",
     "recipient_in_session",

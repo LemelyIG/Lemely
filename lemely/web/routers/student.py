@@ -100,6 +100,7 @@ from lemely.web.deps import (
     require_verified_email,
 )
 from lemely.web.notify import notify_safely
+from lemely.web.parent_instant_emails import notify_parents_of_marked_paper
 
 # NotificationTransport is a **runtime** import for the same reason as the two
 # above: FastAPI resolves every ``Annotated[...]`` parameter through pydantic,
@@ -908,6 +909,33 @@ def _alert_teachers_and_parents(
         log.exception("at_risk_alert_failed", student_id=str(student_id))
 
 
+def _email_parents_of_marked_paper(
+    *,
+    history_store: HistoryStoreProtocol,
+    parent_service: ParentLinkService,
+    student_id: str,
+    attempt_id: str,
+) -> None:
+    """Queue the parents' instant emails for the paper just stored. Never raises (L11)."""
+    try:
+        history = history_store.load(student_id)
+        record = next((r for r in reversed(history.records) if r.attempt_id == attempt_id), None)
+        if record is None and history.records:
+            record = history.records[-1]
+        if record is None:
+            return
+        notify_parents_of_marked_paper(
+            child_id=uuid.UUID(str(student_id)),
+            record=record,
+            history=history,
+            sessionmaker=parent_service.sessionmaker,
+            links=parent_service,
+            now=datetime.now(UTC),
+        )
+    except Exception:
+        log.exception("parent_instant_email_failed", seam="parent_instant_email")
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1145,6 +1173,14 @@ def student_correct(
                     parent_service=parent_service,
                     zones=zones,
                     student_id=auth.user_id,
+                )
+                # L11: the linked parents who opted in to a "new marked paper" (and
+                # "something to look at") email. Contained: it never raises.
+                _email_parents_of_marked_paper(
+                    history_store=history_store,
+                    parent_service=parent_service,
+                    student_id=auth.user_id,
+                    attempt_id=str(attempt_id),
                 )
                 # ``report.correction.metadata`` (an ``ExamMetadata``, derived from
                 # ``mark_scheme.metadata`` by ``core.correction._exam_metadata``) —

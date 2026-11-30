@@ -87,6 +87,7 @@ from lemely.web.push import NotificationTransport, VapidPushTransport
 from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
+from lemely.web.unsubscribe_token import unsubscribe_url_builder
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -862,6 +863,7 @@ def get_sweeper() -> Sweeper:
         bucket=settings.storage.bucket,
         email_provider=build_transactional_provider(settings),
         email_daily_cap=settings.tutoring.email_daily_cap,
+        email_unsubscribe_url_for=unsubscribe_url_builder(settings),
     )
 
 

@@ -1,0 +1,86 @@
+"""``POST /api/email/unsubscribe``: the public one-click opt-out of a parent instant email.
+
+Public on purpose (the reader of an email may be signed out), so the signed token is the whole
+credential: it names one parent and one kind (:mod:`lemely.web.unsubscribe_token`). The route is
+
+* **POST only.** A mail scanner or link preview that fetches the page URL never reaches the API,
+  and a ``GET`` here is 405, so nothing is switched off by a prefetch.
+* **Idempotent.** Switching an already-off flag off is the same 204.
+* **One answer for every failure.** A forged, tampered, empty or wrong-secret token is the same
+  400 body, so the route says nothing about why.
+* **Throttled per caller**, like the other public routes (:func:`lemely.web.edge.edge_caller`).
+"""
+
+from __future__ import annotations
+
+import time
+from functools import lru_cache
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService  # noqa: TC001
+from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
+from lemely.web.deps import get_parent_instant_email_service, get_settings
+from lemely.web.edge import EdgeCaller, edge_caller, rate_limit_key
+from lemely.web.ratelimit import SlidingWindowLimiter
+from lemely.web.unsubscribe_token import verify_unsubscribe_token
+
+router = APIRouter(prefix="/api")
+
+#: The one body every refusal carries.
+INVALID_DETAIL = "This link is not valid."
+
+_PER_CLIENT_LIMIT = 20
+_PER_CLIENT_WINDOW_SECONDS = 600.0
+_MAX_TOKEN_CHARS = 512
+
+
+class UnsubscribeDTO(BaseModel):
+    """The request body: the token from the email's link."""
+
+    token: str = ""
+
+
+@lru_cache(maxsize=1)
+def get_unsubscribe_limiter() -> SlidingWindowLimiter:
+    """The process-wide per-caller limiter for this route."""
+    return SlidingWindowLimiter(
+        limit=_PER_CLIENT_LIMIT,
+        window_seconds=_PER_CLIENT_WINDOW_SECONDS,
+        clock=time.monotonic,
+    )
+
+
+@router.post("/email/unsubscribe", status_code=204)
+def unsubscribe(
+    payload: UnsubscribeDTO,
+    caller: Annotated[EdgeCaller, Depends(edge_caller)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    flags: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
+    limiter: Annotated[SlidingWindowLimiter, Depends(get_unsubscribe_limiter)],
+) -> Response:
+    """Switch off the one flag the token names. 204 when done, 400 for any invalid token."""
+    key = rate_limit_key(caller.ip)
+    if not limiter.allow(key):
+        retry_after = limiter.retry_after(key)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many requests; retry in {retry_after}s.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    token = payload.token.strip()
+    verified = (
+        None
+        if not token or len(token) > _MAX_TOKEN_CHARS
+        else verify_unsubscribe_token(token, settings.supabase.jwt_secret.get_secret_value())
+    )
+    if verified is None:
+        raise HTTPException(status_code=400, detail=INVALID_DETAIL)
+    parent_id, kind = verified
+    flags.set_flag(parent_id, kind, False)
+    return Response(status_code=204)
+
+
+__all__ = ["INVALID_DETAIL", "router"]
