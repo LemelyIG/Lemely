@@ -58,6 +58,7 @@ from lemely.db.session import INCLUDE_DELETED
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Callable
 
     from sqlalchemy import Row
     from sqlalchemy.orm import Session
@@ -108,7 +109,8 @@ def batch_holds_student(
     return session.scalars(stmt.limit(1)).first() is not None
 
 
-_SYNC_FAILED = "The student's result could not be saved."
+SYNC_FAILED = "The student's result could not be saved."
+_TRIES = 3
 #: Postgres deadlock_detected and serialization_failure: the transaction is dead, retry it whole.
 _ABORT_STATES = frozenset({"40P01", "40001"})
 
@@ -197,6 +199,10 @@ def _linked_attempt(
 
 def withdraw_released_attempt_in(session: Session, paper: TeacherPaper) -> None:
     """Retire the paper's live attempt now and clear the pointer (never leave stale marks)."""
+    _translating(lambda: _withdraw_in(session, paper))
+
+
+def _withdraw_in(session: Session, paper: TeacherPaper) -> None:
     linked = _linked_attempt(session, paper)
     if linked is not None and linked.deleted_at is None:
         retire_attempt(session, linked.id, datetime.now(UTC))
@@ -204,8 +210,8 @@ def withdraw_released_attempt_in(session: Session, paper: TeacherPaper) -> None:
         _set_pointer(session, paper.id, None)
 
 
-def sync_released_attempt_in(
-    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool = False
+def _sync_in(
+    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool
 ) -> uuid.UUID | None:
     """Make the paper's attempt match what its state now allows; return the live attempt id.
 
@@ -223,14 +229,15 @@ def sync_released_attempt_in(
             kept. :class:`ReleasedAttemptRetryError` when the cause was a deadlock or a
             serialization abort.
     """
-    if paper.batch_id is None:
+    if paper.batch_id is None or paper.deleted_at is not None:
+        # A delete already retired the attempt and kept the pointer for restore to use.
         return None
     released_at = session.scalar(
         select(TeacherUploadBatch.released_at).where(TeacherUploadBatch.id == paper.batch_id)
     )
     student_id = paper.student_id
     linked = _linked_attempt(session, paper)
-    if released_at is not None and student_id is not None and paper.deleted_at is None:
+    if released_at is not None and student_id is not None:
         if paper.status is not UploadStatus.complete:
             if linked is not None and linked.user_id == student_id:
                 return linked.id if linked.deleted_at is None else None
@@ -280,18 +287,93 @@ def _write_attempt(
     # holds SQL parameters, and these include the student's answers.
     if attempt_id is None:
         if retry:
-            raise ReleasedAttemptRetryError(_SYNC_FAILED)
-        raise ReleasedAttemptSyncError(_SYNC_FAILED)
+            raise ReleasedAttemptRetryError(SYNC_FAILED)
+        raise ReleasedAttemptSyncError(SYNC_FAILED)
     return attempt_id
 
 
+def sync_released_attempt_in(
+    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool = False
+) -> uuid.UUID | None:
+    """Make the paper's attempt match what its state now allows; return the live attempt id.
+
+    ``paper`` must have been locked through :func:`lock_paper_chain` in this transaction, so the
+    batch's ``released_at`` read here cannot change underneath. Idempotent: calling it again
+    writes nothing. ``replace`` is for a finished run: the live attempt is retired and a new one
+    written from the stored report even when the student has not changed.
+
+    While the paper of the same linked student is processing or failed, its live attempt stays
+    (the last released result) and nothing is created or retired. Unlinking, relinking, an
+    unfinished report or a delete retire it at once. A deleted paper is left alone: its delete
+    retired the attempt and its pointer is what a restore reinstates.
+
+    Raises:
+        ReleasedAttemptSyncError: the attempt could not be written; nothing about the cause is
+            kept. :class:`ReleasedAttemptRetryError` when the cause was a deadlock or a
+            serialization abort. Any SQL error anywhere in the write is translated, so a caller's
+            savepoint sees only these two.
+    """
+    return _translating(lambda: _sync_in(session, paper, attempts, replace=replace))
+
+
+def sync_keeping_the_marking(
+    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool = False
+) -> bool:
+    """Sync in a savepoint so a failed student copy rolls back alone; ``True`` if it failed.
+
+    On failure the live attempt is retired and the pointer cleared (never stale marks), and the
+    caller keeps the rest of its transaction. A deadlock or serialization abort is raised as
+    :class:`ReleasedAttemptRetryError` for the caller to retry its whole transaction: that
+    releases the batch and paper locks, which a savepoint rollback does not.
+    """
+    try:
+        with session.begin_nested():
+            sync_released_attempt_in(session, paper, attempts, replace=replace)
+    except ReleasedAttemptRetryError:
+        raise
+    except ReleasedAttemptSyncError:
+        session.refresh(paper)
+        withdraw_released_attempt_in(session, paper)
+        return True
+    return False
+
+
+def retry_on_abort[T](call: Callable[[], T]) -> T:
+    """Run a whole transaction, retrying it after a deadlock or serialization abort."""
+    for _ in range(_TRIES - 1):
+        try:
+            return call()
+        except ReleasedAttemptRetryError:
+            continue
+    return call()
+
+
+def _translating[T](call: Callable[[], T]) -> T:
+    """Run ``call``; turn any database error into the fixed-text errors, with no cause."""
+    retry = False
+    try:
+        return call()
+    except ReleasedAttemptSyncError:
+        raise
+    except DBAPIError as exc:
+        retry = getattr(exc.orig, "sqlstate", None) in _ABORT_STATES
+    # Raised outside the handler so the error carries no cause or context: a database error
+    # holds SQL parameters, and these include the student's answers.
+    if retry:
+        raise ReleasedAttemptRetryError(SYNC_FAILED)
+    raise ReleasedAttemptSyncError(SYNC_FAILED)
+
+
 __all__ = [
+    "SYNC_FAILED",
     "ReleasedAttemptRetryError",
     "ReleasedAttemptSyncError",
     "batch_holds_student",
     "lock_paper_chain",
     "reinstate_attempt",
     "retire_attempt",
+    "retry_on_abort",
+    "sync_keeping_the_marking",
     "sync_released_attempt_in",
     "withdraw_released_attempt_in",
 ]

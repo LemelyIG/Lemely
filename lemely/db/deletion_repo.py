@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -55,7 +56,8 @@ from lemely.db.released_attempt import (
     lock_paper_chain,
     reinstate_attempt,
     retire_attempt,
-    sync_released_attempt_in,
+    retry_on_abort,
+    sync_keeping_the_marking,
 )
 from lemely.db.review_repo import console_paper_label
 from lemely.db.session import INCLUDE_DELETED
@@ -65,6 +67,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+
+log = structlog.get_logger(__name__)
 
 #: The outcomes that mean a teacher looked at an integrity finding (R4).
 #: ``withdrawn`` is deliberately absent (R4a): it is set by a student's own
@@ -693,7 +697,8 @@ class TeacherPaperDeletionService:
 
         Reopens precisely the review items that deletion withdrew, matched on
         ``withdrawn_at`` equal to the paper's ``deleted_at``, keeping their ids
-        and ``created_at``.
+        and ``created_at``. A student copy that fails to write is logged and left for
+        :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.sync_released_attempt`.
 
         Raises:
             PaperNotFoundError: no deleted console paper with this id was
@@ -707,6 +712,11 @@ class TeacherPaperDeletionService:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
 
+        if retry_on_abort(lambda: self._restore_once(owner, parsed_id, now)):
+            log.error("released_attempt_sync_failed", paper_id=str(parsed_id))
+
+    def _restore_once(self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime) -> bool:
+        """One restore transaction; ``True`` if the student's copy could not be written."""
         with self._sessionmaker.begin() as session:
             paper = self._lock_paper(session, parsed_id)
             instant = paper.deleted_at
@@ -737,8 +747,10 @@ class TeacherPaperDeletionService:
             )
             if paper.result_attempt_id is not None and paper.batch_id is not None:
                 reinstate_attempt(session, paper.result_attempt_id, instant)
-            # The batch may have been released while the paper was deleted.
-            sync_released_attempt_in(session, paper, self._attempts)
+            # The batch may have been released while the paper was deleted. A copy that cannot
+            # be written must not make the restore impossible (purge would then remove the
+            # teacher's marking), so it rolls back alone and the paper comes back without it.
+            return sync_keeping_the_marking(session, paper, self._attempts)
 
     def list_deleted(self, user_id: str) -> list[DeletedTeacherPaper]:
         """This teacher's still-restorable console deletions, newest first.

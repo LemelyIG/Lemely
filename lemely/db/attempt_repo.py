@@ -953,7 +953,7 @@ def _safe_derive_point_rows(
             "question_point_derivation_failed",
             question_result_id=str(question_result_id),
             question_id=cq.question_id,
-            error=str(exc),
+            error=type(exc).__name__,
         )
         return []
 
