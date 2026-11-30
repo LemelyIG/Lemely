@@ -4,7 +4,7 @@
  *
  * This module replaces every hardcoded backend-owned table the frontend used
  * to declare: the subject catalogue, the grade vocabularies, qualification
- * levels, session months and difficulty bands. Adding a constant here that
+ * levels, session months, difficulty bands and exam locations. Adding a constant here that
  * mirrors backend truth defeats the point — fetch it.
  */
 
@@ -52,6 +52,22 @@ export interface LabelledValue {
   label: string
 }
 
+/** A Cambridge administrative zone; `"uk"` is its own timetable. */
+export type ExamZone = "1" | "2" | "3" | "4" | "5" | "6" | "uk"
+
+/** One place a student can sit Cambridge exams (mirrors `ExamLocationDTO`).
+ *
+ * `value` is an ISO country code (`"EG"`), or `"<ISO>-<city>"` for a country
+ * Cambridge splits across zones, which is the only case `city` is set. The
+ * zone is the server's mapping, never computed here.
+ */
+export interface ExamLocation {
+  value: string
+  country: string
+  city: string | null
+  zone: ExamZone
+}
+
 /** Response for `GET /api/reference` (mirrors `ReferenceDTO`). */
 export interface ReferenceData {
   subjects: CatalogueSubject[]
@@ -59,4 +75,8 @@ export interface ReferenceData {
   qualificationLevels: LabelledValue[]
   sessionMonths: LabelledValue[]
   difficultyBands: string[]
+  /** Every exam location, sorted by country then city. */
+  examLocations: ExamLocation[]
+  /** The location every student has until they choose another (Egypt). */
+  defaultExamLocation: string
 }

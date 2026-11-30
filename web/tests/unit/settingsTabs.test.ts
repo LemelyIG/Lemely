@@ -129,9 +129,10 @@ function studentSettingsRoute() {
 }
 
 describe("STUDENT_SETTINGS_TABS (design A dialog)", () => {
-  it("lists design A's five tabs in rail order", () => {
+  it("lists design A's tabs plus Exam location in rail order", () => {
     expect(STUDENT_SETTINGS_TABS.map((tab) => tab.label)).toEqual([
       "Profile",
+      "Exam location",
       "Account and devices",
       "Notifications",
       "Appearance",
@@ -174,6 +175,7 @@ describe("STUDENT_SETTINGS_TABS (design A dialog)", () => {
   it("resolves the active student tab from a pathname", () => {
     expect(activeSettingsTab(STUDENT_SETTINGS_TABS, STUDENT_BASE, STUDENT_BASE)?.id).toBe("profile")
     expect(activeSettingsTab(STUDENT_SETTINGS_TABS, STUDENT_BASE, `${STUDENT_BASE}/appearance`)?.id).toBe("appearance")
+    expect(activeSettingsTab(STUDENT_SETTINGS_TABS, STUDENT_BASE, `${STUDENT_BASE}/exam-location`)?.id).toBe("exam-location")
     expect(activeSettingsTab(STUDENT_SETTINGS_TABS, STUDENT_BASE, `${STUDENT_BASE}/classes`)).toBeNull()
   })
 

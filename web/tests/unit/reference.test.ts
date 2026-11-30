@@ -25,6 +25,8 @@ const REFERENCE: ReferenceData = {
   qualificationLevels: [],
   sessionMonths: [],
   difficultyBands: [],
+  examLocations: [],
+  defaultExamLocation: "EG",
 }
 
 describe("subjectNameFor", () => {
