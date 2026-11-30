@@ -26,7 +26,7 @@ import_all_models()
 
 # Re-point these two at merge time if another lane's 0055 lands first.
 REVISION = "0062_practice_question_states"
-DOWN_REVISION = "0060_merge_heads"
+DOWN_REVISION = "0061_flashcard_generation"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -44,7 +44,7 @@ def _types(session: Session) -> set[str]:
     return set(session.execute(sa.text("SELECT typname FROM pg_type")).scalars())
 
 
-def test_revision_chains_from_0060_and_is_the_head() -> None:
+def test_revision_chains_from_0061_and_is_the_head() -> None:
     script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
     revision = script_dir.get_revision(REVISION)
     assert revision is not None
