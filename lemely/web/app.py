@@ -196,7 +196,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         BodyLimitMiddleware,
         limit=waitlist.MAX_BODY_BYTES,
-        paths=waitlist.BODY_LIMITED_PATHS,
+        paths=waitlist.BODY_LIMITED_PATHS | email_unsubscribe.BODY_LIMITED_PATHS,
         methods=frozenset({"POST", "PATCH"}),
     )
     app.include_router(meta.router)

@@ -14,7 +14,10 @@ Per tick, at most ``batch`` rows are handled, **each in its own transaction**:
    the template's notification type off is ``skipped``; the mock provider is
    ``skipped`` with ``last_error='mock_provider'`` and never ``sent`` (SC-6); a 24 h sent count at
    or above ``[tutoring] email_daily_cap`` is ``skipped`` (counted under an advisory lock, so
-   replicas cannot overshoot);
+   replicas cannot overshoot). A parent instant mail counts against its own
+   ``[tutoring] parent_instant_email_daily_cap``, and only instant rows are counted for it, so
+   neither budget can use up the other's; an instant mail also needs its parent still linked to
+   the child (``skipped``, ``unlinked``);
 3. send, and mark ``sent`` or ``failed`` with ``attempts = 1``. A ``skipped`` row keeps
    ``attempts = 0``: it was never handed to the provider.
 
@@ -42,6 +45,7 @@ from lemely.db.email_outbox_repo import (
     count_sent_since_in_session,
     lock_daily_cap_in_session,
     mark_in_session,
+    parent_linked_in_session,
     recipient_in_session,
     template_enabled_in_session,
 )
@@ -96,6 +100,7 @@ def _deliver_one(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    instant_daily_cap: int = 60,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus | None:
     """Claim and finish one row in the caller's transaction. ``None`` when nothing is pending.
@@ -118,6 +123,7 @@ def _deliver_one(
                 provider=provider,
                 daily_cap=daily_cap,
                 moment=moment,
+                instant_daily_cap=instant_daily_cap,
                 unsubscribe_url_for=unsubscribe_url_for,
             )
     except Exception as exc:
@@ -136,6 +142,7 @@ def _decide_and_send(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    instant_daily_cap: int = 60,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus:
     """Decide the claimed ``row``'s outcome, send it if it is due, and mark it."""
@@ -167,6 +174,11 @@ def _decide_and_send(
     if not template_enabled_in_session(session, row.recipient_user_id, row.template):
         # Switched off since the row was written (R2): the user asked not to be told.
         return finish(EmailOutboxStatus.skipped, "preference_off")
+    if template_class.instant_kind is not None and not parent_linked_in_session(
+        session, row.recipient_user_id, row.context.get("child_id")
+    ):
+        # Unlinked since the row was written: the mail names a child this parent no longer sees.
+        return finish(EmailOutboxStatus.skipped, "unlinked")
 
     # Only an instant (parent opt-in) mail carries an unsubscribe link, so a provider that has not
     # learned the argument keeps working for every other template.
@@ -189,7 +201,9 @@ def _decide_and_send(
 
     # Held until this transaction ends, i.e. until the send below is marked and so counted (R3).
     lock_daily_cap_in_session(session)
-    if count_sent_since_in_session(session, moment - CAP_WINDOW) >= daily_cap:
+    is_instant = template_class.instant_kind is not None
+    cap = instant_daily_cap if is_instant else daily_cap
+    if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:
         return finish(EmailOutboxStatus.skipped, "daily_cap")
     try:
         context = validate_context(row.template, row.context)
@@ -212,6 +226,7 @@ def deliver_tutoring_email(
     daily_cap: int,
     now: Callable[[], datetime],
     batch: int = 20,
+    instant_daily_cap: int = 60,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> int:
     """Deliver up to ``batch`` pending rows, one transaction each. Returns rows handled.
@@ -228,6 +243,7 @@ def deliver_tutoring_email(
                 provider=provider,
                 daily_cap=daily_cap,
                 moment=now(),
+                instant_daily_cap=instant_daily_cap,
                 unsubscribe_url_for=unsubscribe_url_for,
             )
         if status is None:

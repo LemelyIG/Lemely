@@ -20,9 +20,12 @@ from lemely.db.email_outbox_repo import (
     enqueue_parent_instant_in_session,
     template_enabled_in_session,
 )
-from lemely.db.models.enums import EmailOutboxStatus, Role
+from lemely.db.models.attempts import Attempt, Upload
+from lemely.db.models.enums import EmailOutboxStatus, NotificationType, Role
 from lemely.db.models.tutoring import EmailOutbox
-from lemely.db.models.users import User
+from lemely.db.models.users import ParentChildLink, User
+from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.notification_repo import NotificationService
 from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.io.notify_email import (
@@ -36,6 +39,7 @@ from lemely.web.parent_instant_emails import (
     notify_parents_of_announcement,
     notify_parents_of_marked_paper,
 )
+from lemely.web.push import RecordingPushTransport
 from lemely.web.tutoring_email import deliver_tutoring_email
 from tests.test_web_parent import (  # noqa: F401
     _link,
@@ -54,7 +58,7 @@ if TYPE_CHECKING:
     from lemely.io.history_store import HistoryStore
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
-ALLOWED_KEYS = {"child_name", "subject_name", "child_id"}
+ALLOWED_KEYS = {"child_name", "subject_name", "child_id", "audience"}
 
 
 def _history(student: uuid.UUID, records: list[PaperRecord]) -> StudentHistory:
@@ -82,8 +86,10 @@ def _run(
     previous: list[PaperRecord] | None = None,
     *,
     now: datetime = NOW,
+    upload_id: uuid.UUID | None = None,
 ) -> int:
     history = _history(child, [*(previous or []), latest])
+    upload_id = upload_id or uuid.uuid5(uuid.NAMESPACE_URL, str(latest.attempt_id))
     return notify_parents_of_marked_paper(
         child_id=child,
         record=latest,
@@ -91,7 +97,33 @@ def _run(
         sessionmaker=sm,
         links=ParentLinkService(sm),
         now=now,
+        upload_id=upload_id,
     )
+
+
+def _announce(
+    sm: sessionmaker[Session],
+    student_ids: list[uuid.UUID],
+    *,
+    announcement: uuid.UUID | None = None,
+    audience: str = "class",
+    title: str = "Sports day",
+    links: ParentLinkService | None = None,
+) -> int:
+    return notify_parents_of_announcement(
+        announcement_id=announcement or uuid.uuid4(),
+        student_ids=student_ids,
+        sessionmaker=sm,
+        links=links or ParentLinkService(sm),
+        title=title,
+        audience=audience,  # type: ignore[arg-type]
+        notifications=NotificationService(sm, NotificationPreferencesService(sm)),
+        transport=RecordingPushTransport(),
+    )
+
+
+def _notices(sm: sessionmaker[Session], user: uuid.UUID) -> list[object]:
+    return list(NotificationService(sm, NotificationPreferencesService(sm)).list_for_user(user))
 
 
 def _rows(sm: sessionmaker[Session], parent: uuid.UUID | None = None) -> list[EmailOutbox]:
@@ -133,7 +165,9 @@ def test_paper_marked_enqueues_once_per_paper_and_dedupes_a_repeat(
 
     rows = _rows(pg_sessionmaker, parent)
     assert [r.template for r in rows] == ["child_paper_marked"]
-    assert rows[0].dedupe_key == f"pm:{parent}:{child}:{paper.attempt_id}"
+    assert rows[0].dedupe_key == (
+        f"pm:{parent}:{child}:{uuid.uuid5(uuid.NAMESPACE_URL, str(paper.attempt_id))}"
+    )
 
 
 def test_only_linked_parents_are_emailed(
@@ -223,12 +257,7 @@ def test_stored_context_holds_no_marks_grade_or_message_text(
     parent, child = _family(pg_sessionmaker, "paper_marked", "look_at", "teacher_message")
     previous = [_p(child, 80), _p(child, 80), _p(child, 80)]
     _run(pg_sessionmaker, child, _p(child, 23.0), previous)
-    notify_parents_of_announcement(
-        announcement_id=uuid.uuid4(),
-        student_ids=[child],
-        sessionmaker=pg_sessionmaker,
-        links=ParentLinkService(pg_sessionmaker),
-    )
+    _announce(pg_sessionmaker, [child])
 
     rows = _rows(pg_sessionmaker, parent)
     assert {r.template for r in rows} == {
@@ -280,18 +309,11 @@ def test_a_failure_in_the_fanout_never_reaches_the_caller(
             sessionmaker=pg_sessionmaker,
             links=BrokenLinks(pg_sessionmaker),
             now=NOW,
+            upload_id=uuid.uuid4(),
         )
         == 0
     )
-    assert (
-        notify_parents_of_announcement(
-            announcement_id=uuid.uuid4(),
-            student_ids=[child],
-            sessionmaker=pg_sessionmaker,
-            links=BrokenLinks(pg_sessionmaker),
-        )
-        == 0
-    )
+    assert _announce(pg_sessionmaker, [child], links=BrokenLinks(pg_sessionmaker)) == 0
 
 
 def test_one_parents_failure_does_not_cost_the_other_parent_their_mail(
@@ -510,11 +532,8 @@ def test_a_teacher_message_emails_each_linked_parent_once_per_announcement(
     links = ParentLinkService(pg_sessionmaker)
 
     def send() -> int:
-        return notify_parents_of_announcement(
-            announcement_id=announcement,
-            student_ids=[child_a, child_b],
-            sessionmaker=pg_sessionmaker,
-            links=links,
+        return _announce(
+            pg_sessionmaker, [child_a, child_b], announcement=announcement, links=links
         )
 
     assert send() == 1
@@ -523,7 +542,7 @@ def test_a_teacher_message_emails_each_linked_parent_once_per_announcement(
     assert row.recipient_user_id == parent
     assert row.dedupe_key == f"tm:{parent}:{announcement}"
     assert row.template == "teacher_message_for_child"
-    assert set(row.context) == {"child_id", "child_name"}
+    assert set(row.context) == {"child_id", "child_name", "audience"}
 
 
 def test_the_marking_hook_finds_the_stored_paper_and_its_three_predecessors(
@@ -542,6 +561,7 @@ def test_the_marking_hook_finds_the_stored_paper_and_its_three_predecessors(
         parent_service=ParentLinkService(pg_sessionmaker),
         student_id=str(child),
         attempt_id="new",
+        upload_id=uuid.uuid4(),
     )
 
     assert sorted(r.template for r in _rows(pg_sessionmaker, parent)) == [
@@ -564,10 +584,306 @@ def test_the_marking_hook_never_raises(
         parent_service=ParentLinkService(pg_sessionmaker),
         student_id=str(uuid.uuid4()),
         attempt_id="x",
+        upload_id=uuid.uuid4(),
     )
     _email_parents_of_marked_paper(
         history_store=Broken(),  # type: ignore[arg-type]
         parent_service=ParentLinkService(pg_sessionmaker),
         student_id="not-a-uuid",
         attempt_id="x",
+        upload_id=uuid.uuid4(),
     )
+
+
+# --- F5 review fixes -------------------------------------------------------------------------
+
+
+def _seed_upload(sm: sessionmaker[Session], user: uuid.UUID, attempts: list[str]) -> uuid.UUID:
+    """One upload with an ``attempts`` row per id (a paper marked once per entry)."""
+    upload = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(Upload(id=upload, user_id=user, storage_path="scan.pdf"))
+        session.flush()
+        for attempt in attempts:
+            session.add(
+                Attempt(
+                    id=uuid.UUID(attempt),
+                    user_id=user,
+                    upload_id=upload,
+                    awarded_marks=1,
+                    maximum_marks=2,
+                    percentage=50.0,
+                    recorded_at=NOW,
+                )
+            )
+    return upload
+
+
+def test_remarking_the_same_upload_does_not_resend_paper_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "paper_marked")
+    upload = uuid.uuid4()
+
+    assert _run(pg_sessionmaker, child, _p(child, 70), upload_id=upload) == 1
+    # A re-mark mints a fresh attempt for the same upload: still one email.
+    assert _run(pg_sessionmaker, child, _p(child, 72), upload_id=upload) == 0
+    # A different paper is its own email.
+    assert _run(pg_sessionmaker, child, _p(child, 72), upload_id=uuid.uuid4()) == 1
+    assert next(r.dedupe_key for r in _rows(pg_sessionmaker, parent)) == (
+        f"pm:{parent}:{child}:{upload}"
+    )
+
+
+@pytest.mark.parametrize(("same_upload", "fires"), [(True, False), (False, True)])
+def test_earlier_markings_of_the_same_upload_are_not_previous_papers(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    same_upload: bool,
+    fires: bool,
+) -> None:
+    parent, child = _family(pg_sessionmaker, "look_at")
+    earlier = [str(uuid.uuid4()) for _ in range(3)]
+    latest_attempt = str(uuid.uuid4())
+    shared = _seed_upload(pg_sessionmaker, child, [earlier[2], latest_attempt])
+    if not same_upload:
+        _seed_upload(pg_sessionmaker, child, [str(uuid.uuid4())])  # the latest's own upload
+    previous = [_p(child, 80, attempt=a) for a in earlier]
+    upload = (
+        shared
+        if same_upload
+        else _seed_upload(pg_sessionmaker, child, [latest_attempt2 := str(uuid.uuid4())])
+    )
+    latest = _p(child, 60, attempt=latest_attempt if same_upload else latest_attempt2)
+
+    assert _run(pg_sessionmaker, child, latest, previous, upload_id=upload) == (1 if fires else 0)
+
+
+def test_a_record_that_is_not_grade_bearing_sends_no_paper_marked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    _, child = _family(pg_sessionmaker, "paper_marked", "look_at")
+    quiz = _p(child, 40).model_copy(update={"origin": "quiz", "grade": ""})
+
+    assert _run(pg_sessionmaker, child, quiz) == 0
+    assert _rows(pg_sessionmaker) == []
+
+
+def test_the_marking_hook_returns_when_the_stored_attempt_is_not_found(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    from lemely.web.routers.student import _email_parents_of_marked_paper
+
+    _, child = _family(pg_sessionmaker, "paper_marked")
+    history_store.append(str(child), _p(child, 70, attempt="older"))
+
+    _email_parents_of_marked_paper(
+        history_store=history_store,
+        parent_service=ParentLinkService(pg_sessionmaker),
+        student_id=str(child),
+        attempt_id="missing",
+        upload_id=uuid.uuid4(),
+    )
+
+    assert _rows(pg_sessionmaker) == []
+
+
+def test_a_class_post_gives_each_opted_in_linked_parent_an_inbox_notice(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "teacher_message")
+    quiet_parent, _ = _family(pg_sessionmaker)  # linked to its own child, not opted in
+    stranger = _seed_user(pg_sessionmaker, Role.parent)
+    ParentInstantEmailService(pg_sessionmaker).set_flag(stranger, "teacher_message", True)
+    announcement = uuid.uuid4()
+
+    _announce(pg_sessionmaker, [child], announcement=announcement, title="Sports day")
+    _announce(pg_sessionmaker, [child], announcement=announcement, title="Sports day")
+
+    (notice,) = _notices(pg_sessionmaker, parent)
+    assert notice.type is NotificationType.announcement  # type: ignore[attr-defined]
+    assert notice.body == "Sports day"  # type: ignore[attr-defined]
+    assert notice.payload["announcementId"] == str(announcement)  # type: ignore[attr-defined]
+    assert _notices(pg_sessionmaker, quiet_parent) == []
+    assert _notices(pg_sessionmaker, stranger) == []
+
+
+@pytest.mark.parametrize(("audience", "word"), [("class", "class"), ("school", "school")])
+def test_the_teacher_message_mail_says_where_it_went_and_not_what_it_is_about(
+    audience: str, word: str
+) -> None:
+    context = {"child_id": str(uuid.uuid4()), "child_name": "Sara", "audience": audience}
+    subject, html_body, text_body = render_email(
+        "teacher_message_for_child", context, app_base_url="https://app.example"
+    )
+    assert f"Sara\u2019s {word}" in text_body
+    assert "is about" not in subject + html_body + text_body
+
+
+def test_the_announcement_fanout_locks_parents_in_id_order(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parents: list[uuid.UUID] = []
+    children: list[uuid.UUID] = []
+    for _ in range(4):
+        parent, child = _family(pg_sessionmaker, "teacher_message")
+        parents.append(parent)
+        children.append(child)
+    seen: list[uuid.UUID] = []
+    real = parent_instant_emails.enqueue_parent_instant_in_session
+
+    def spy(session: Session, **kwargs: object) -> bool:
+        seen.append(kwargs["parent_id"])  # type: ignore[arg-type]
+        return real(session, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(parent_instant_emails, "enqueue_parent_instant_in_session", spy)
+
+    # Children in reverse parent order, so first-seen order differs from id order.
+    by_parent = dict(zip(parents, children, strict=True))
+    _announce(pg_sessionmaker, [by_parent[p] for p in sorted(parents, reverse=True)])
+
+    assert seen == sorted(parents)
+
+
+def test_the_instant_advisory_lock_key_is_namespaced(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, _ = _family(pg_sessionmaker, "paper_marked")
+    context = {"child_id": str(uuid.uuid4()), "child_name": "Sara", "subject_name": "Physics"}
+    held = """
+        SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()
+        AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(:name, 1)
+    """
+    with pg_sessionmaker.begin() as session:
+        enqueue_parent_instant_in_session(
+            session,
+            parent_id=parent,
+            template="child_paper_marked",
+            context=context,
+            dedupe_key="pm:lock",
+        )
+        namespaced = session.scalar(sa.text(held), {"name": f"parent_instant_email:{parent}"})
+        bare = session.scalar(sa.text(held), {"name": str(parent)})
+    assert (namespaced, bare) == (1, 0)
+
+
+def _instant_row(parent: uuid.UUID, child: uuid.UUID, key: str) -> EmailOutbox:
+    return EmailOutbox(
+        recipient_user_id=parent,
+        template="child_paper_marked",
+        context={"child_id": str(child), "child_name": "Sara", "subject_name": "Physics"},
+        dedupe_key=key,
+    )
+
+
+def _verify(sm: sessionmaker[Session], parent: uuid.UUID) -> None:
+    with sm.begin() as session:
+        session.execute(sa.update(User).where(User.id == parent).values(email_verified_at=NOW))
+
+
+def _seed_sent(sm: sessionmaker[Session], parent: uuid.UUID, template: str, count: int) -> None:
+    with sm.begin() as session:
+        for index in range(count):
+            session.add(
+                EmailOutbox(
+                    recipient_user_id=parent,
+                    template=template,
+                    context={},
+                    dedupe_key=f"seed:{template}:{index}",
+                    status=EmailOutboxStatus.sent,
+                    attempts=1,
+                    sent_at=NOW,
+                )
+            )
+
+
+def _deliver(sm: sessionmaker[Session], provider: object) -> None:
+    deliver_tutoring_email(
+        sessionmaker=sm,
+        provider=provider,  # type: ignore[arg-type]
+        daily_cap=60,
+        instant_daily_cap=60,
+        now=lambda: NOW,
+    )
+
+
+def test_a_send_time_unlink_stops_the_instant_mail(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "paper_marked")
+    _verify(pg_sessionmaker, parent)
+    assert _run(pg_sessionmaker, child, _p(child, 70)) == 1
+    with pg_sessionmaker.begin() as session:
+        session.execute(sa.delete(ParentChildLink).where(ParentChildLink.parent_id == parent))
+    provider = _Recording()
+
+    _deliver(pg_sessionmaker, provider)
+
+    (row,) = _rows(pg_sessionmaker, parent)
+    assert (row.status, row.last_error) == (EmailOutboxStatus.skipped, "unlinked")
+    assert provider.calls == []
+
+
+def test_sixty_sent_instant_mails_do_not_skip_a_tutoring_mail(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, _ = _family(pg_sessionmaker, "paper_marked")
+    _verify(pg_sessionmaker, parent)
+    _seed_sent(pg_sessionmaker, parent, "child_paper_marked", 60)
+    with pg_sessionmaker.begin() as session:
+        session.add(
+            EmailOutbox(
+                recipient_user_id=parent,
+                template="parent_linked",
+                context={"event_id": str(uuid.uuid4())},
+                dedupe_key="tutoring:1",
+            )
+        )
+    provider = _Recording()
+
+    _deliver(pg_sessionmaker, provider)
+
+    row = next(r for r in _rows(pg_sessionmaker, parent) if r.dedupe_key == "tutoring:1")
+    assert (row.status, row.last_error) == (EmailOutboxStatus.sent, None)
+
+
+def test_sixty_sent_tutoring_mails_do_not_skip_an_instant_mail(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "paper_marked")
+    _verify(pg_sessionmaker, parent)
+    _seed_sent(pg_sessionmaker, parent, "parent_linked", 60)
+    with pg_sessionmaker.begin() as session:
+        session.add(_instant_row(parent, child, "instant:1"))
+    provider = _Recording()
+
+    _deliver(pg_sessionmaker, provider)
+
+    row = next(r for r in _rows(pg_sessionmaker, parent) if r.dedupe_key == "instant:1")
+    assert (row.status, row.last_error) == (EmailOutboxStatus.sent, None)
+
+
+def test_instant_mails_stop_at_their_own_cap_and_tutoring_at_its_own(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "paper_marked")
+    _verify(pg_sessionmaker, parent)
+    _seed_sent(pg_sessionmaker, parent, "child_paper_marked", 60)
+    _seed_sent(pg_sessionmaker, parent, "parent_linked", 60)
+    with pg_sessionmaker.begin() as session:
+        session.add(_instant_row(parent, child, "instant:2"))
+        session.add(
+            EmailOutbox(
+                recipient_user_id=parent,
+                template="parent_linked",
+                context={"event_id": str(uuid.uuid4())},
+                dedupe_key="tutoring:2",
+            )
+        )
+
+    _deliver(pg_sessionmaker, _Recording())
+
+    by_key = {r.dedupe_key: r for r in _rows(pg_sessionmaker, parent)}
+    assert by_key["instant:2"].last_error == "daily_cap"
+    assert by_key["tutoring:2"].last_error == "daily_cap"

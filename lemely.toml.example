@@ -203,7 +203,7 @@ review_rate_last_merged = 0.4838
 [database]
 # Full SQLAlchemy URL. Default targets the local Supabase Postgres
 # (`supabase start`). Override via LEMELY_DATABASE__URL in production.
-url = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres"
+url = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_none_l11f5"
 echo = false
 pool_size = 5
 max_overflow = 10
@@ -457,6 +457,9 @@ study_plan_reminder_hour = 8
 # tutoring mails went out in the last 24 hours, further ones are skipped, not
 # sent. 60 sits below Resend's 100/day free quota, which account mail shares.
 email_daily_cap = 60
+# Parents' instant emails (new marked paper, teacher message, something to look
+# at) have their own budget of the same kind; the two never use each other up.
+parent_instant_email_daily_cap = 60
 
 [access]
 # Who may sign up, log in or call an authenticated route while Lemely is not

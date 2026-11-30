@@ -167,3 +167,35 @@ def test_the_route_is_throttled_per_caller(
     client.app.dependency_overrides[get_unsubscribe_limiter] = lambda: tight  # type: ignore[union-attr]
     statuses = [client.post(PATH, json={"token": "x"}).status_code for _ in range(3)]
     assert statuses == [400, 400, 429]
+
+
+def test_a_bad_body_is_the_same_fixed_400(client: TestClient) -> None:
+    json_header = {"content-type": "application/json"}
+    bodies = [
+        client.post(PATH, content=b"not json", headers=json_header),
+        client.post(PATH, content=b"", headers=json_header),
+        client.post(PATH, content=b"[1, 2]", headers=json_header),
+        client.post(PATH, json={"token": 123}),
+        client.post(PATH, json={"token": ["a"]}),
+        client.post(PATH, json={"token": None}),
+        client.post(PATH, json={"token": "nonsense"}),
+    ]
+    assert [r.status_code for r in bodies] == [400] * 7
+    assert all(r.json() == bodies[-1].json() for r in bodies)
+
+
+def test_an_oversize_body_is_refused_before_it_is_read(client: TestClient) -> None:
+    big = b'{"token": "' + b"a" * 20_000 + b'"}'
+
+    response = client.post(PATH, content=big, headers={"content-type": "application/json"})
+
+    assert response.status_code == 413
+
+
+def test_a_token_for_a_deleted_user_is_a_204_not_a_500(
+    client: TestClient,
+    settings: Settings,  # noqa: F811
+) -> None:
+    token = unsubscribe_token(uuid.uuid4(), "look_at", _secret(settings))
+
+    assert client.post(PATH, json={"token": token}).status_code == 204

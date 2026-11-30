@@ -9,16 +9,21 @@ credential: it names one parent and one kind (:mod:`lemely.web.unsubscribe_token
 * **One answer for every failure.** A forged, tampered, empty or wrong-secret token is the same
   400 body, so the route says nothing about why.
 * **Throttled per caller**, like the other public routes (:func:`lemely.web.edge.edge_caller`).
+* **Body-limited** (:data:`BODY_LIMITED_PATHS`, enforced in ``create_app``), and the body is
+  parsed here, not by FastAPI, so a non-JSON, empty or wrongly typed body is the same 400 too.
+* **204 for a user who is gone**: nothing is left to switch off.
 """
 
 from __future__ import annotations
 
+import contextlib
 import time
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 
 from lemely.db.parent_instant_email_repo import ParentInstantEmailService  # noqa: TC001
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
@@ -37,10 +42,18 @@ _PER_CLIENT_WINDOW_SECONDS = 600.0
 _MAX_TOKEN_CHARS = 512
 
 
-class UnsubscribeDTO(BaseModel):
-    """The request body: the token from the email's link."""
+#: Paths whose request body is size-capped (see ``BodyLimitMiddleware`` in ``create_app``).
+BODY_LIMITED_PATHS = frozenset({"/api/email/unsubscribe"})
 
-    token: str = ""
+
+async def _token_from(request: Request) -> str:
+    """The ``token`` string in the JSON body, or ``""`` for any body that does not carry one."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return ""
+    token = body.get("token") if isinstance(body, dict) else None
+    return token.strip() if isinstance(token, str) else ""
 
 
 @lru_cache(maxsize=1)
@@ -54,8 +67,8 @@ def get_unsubscribe_limiter() -> SlidingWindowLimiter:
 
 
 @router.post("/email/unsubscribe", status_code=204)
-def unsubscribe(
-    payload: UnsubscribeDTO,
+async def unsubscribe(
+    request: Request,
     caller: Annotated[EdgeCaller, Depends(edge_caller)],
     settings: Annotated[Settings, Depends(get_settings)],
     flags: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
@@ -70,7 +83,7 @@ def unsubscribe(
             detail=f"Too many requests; retry in {retry_after}s.",
             headers={"Retry-After": str(retry_after)},
         )
-    token = payload.token.strip()
+    token = await _token_from(request)
     verified = (
         None
         if not token or len(token) > _MAX_TOKEN_CHARS
@@ -79,8 +92,10 @@ def unsubscribe(
     if verified is None:
         raise HTTPException(status_code=400, detail=INVALID_DETAIL)
     parent_id, kind = verified
-    flags.set_flag(parent_id, kind, False)
+    # A valid token for a user who has since been deleted: nothing left to switch off.
+    with contextlib.suppress(IntegrityError):
+        await run_in_threadpool(flags.set_flag, parent_id, kind, False)
     return Response(status_code=204)
 
 
-__all__ = ["INVALID_DETAIL", "router"]
+__all__ = ["BODY_LIMITED_PATHS", "INVALID_DETAIL", "router"]

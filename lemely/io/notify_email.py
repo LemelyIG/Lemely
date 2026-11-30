@@ -459,11 +459,15 @@ class TeacherMessageForChild(_ParentInstant):
     button: ClassVar[str] = "Open Lemely"
     instant_kind: ClassVar[str | None] = "teacher_message"
 
+    #: Where the post went. A post to a class or a school is not about one child, so the mail
+    #: says only that it reached the child's class or school.
+    audience: Literal["class", "school"] = "class"
+
     def lead(self) -> str:
         return "There is a message from a teacher."
 
     def detail(self) -> str | None:
-        return f"Open Lemely to read it. It is about {self.child_name}."
+        return f"It went to {_possessive(self.child_name)} {self.audience}. Open Lemely to see it."
 
     def path(self) -> str:
         return "/parent/notifications"

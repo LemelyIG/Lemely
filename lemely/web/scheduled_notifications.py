@@ -189,15 +189,20 @@ def notify_announcement_audience(
                     dedupe_key=str(row.announcement_id),
                     seam="announcement",
                 )
-            _email_parents_of_announcement(service, row)
+            _email_parents_of_announcement(service, notifications, transport, row)
     except Exception:
         log.exception("announcement_fanout_failed", announcement_count=len(rows))
         return False
     return True
 
 
-def _email_parents_of_announcement(service: AnnouncementService, row: AnnouncementRow) -> None:
-    """Queue the parents' "message from a teacher" email for ``row``'s audience (L11).
+def _email_parents_of_announcement(
+    service: AnnouncementService,
+    notifications: NotificationService,
+    transport: NotificationTransport,
+    row: AnnouncementRow,
+) -> None:
+    """Queue the parents' "message from a teacher" email and inbox notice for ``row`` (L11).
 
     Contained: the in-app fan-out above must never be held up, or re-run, by it. A re-run of
     the row (an unstamped retry) is harmless, the email's dedupe key is ``(parent, announcement)``.
@@ -209,6 +214,10 @@ def _email_parents_of_announcement(service: AnnouncementService, row: Announceme
             student_ids=service.student_recipients(row),
             sessionmaker=maker,
             links=ParentLinkService(maker),
+            title=row.title,
+            audience="class" if row.class_id is not None else "school",
+            notifications=notifications,
+            transport=transport,
         )
     except Exception:
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
@@ -501,6 +510,8 @@ class Sweeper:
     #: without one keeps exactly the pre-tutoring job set.
     email_provider: TransactionalEmailProvider | None = None
     email_daily_cap: int = 60
+    #: The parents' instant emails count against this budget, not ``email_daily_cap`` (L11).
+    parent_instant_email_daily_cap: int = 60
     #: Builds the opt-out link a parent instant email ends with (lane L11). ``None`` sends none.
     email_unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None
 
@@ -562,6 +573,7 @@ class Sweeper:
                         sessionmaker=self.sessionmaker,
                         provider=provider,
                         daily_cap=self.email_daily_cap,
+                        instant_daily_cap=self.parent_instant_email_daily_cap,
                         now=self.now,
                         unsubscribe_url_for=self.email_unsubscribe_url_for,
                     ),

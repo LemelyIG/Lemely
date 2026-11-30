@@ -17,17 +17,23 @@ failure is logged with the seam and ids, and costs the parent an email, never th
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 import sqlalchemy as sa
 import structlog
 
 from lemely.core.history import is_grade_bearing
 from lemely.core.parent_alerts import LOOK_AT_HISTORY_PAPERS, look_at_reason
-from lemely.db.email_outbox_repo import enqueue_parent_instant_in_session
+from lemely.db.email_outbox_repo import (
+    enqueue_parent_instant_in_session,
+    template_enabled_in_session,
+)
+from lemely.db.models.attempts import Attempt
+from lemely.db.models.enums import NotificationType
 from lemely.db.models.users import User
 from lemely.io.det.profiles import get_profile
 from lemely.io.notify_email import CHILD_NAME_FALLBACK, clean_name
+from lemely.web.notify import notify_safely
 
 if TYPE_CHECKING:
     import uuid
@@ -36,7 +42,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.core.history import PaperRecord, StudentHistory
+    from lemely.db.notification_repo import NotificationService
     from lemely.db.parent_repo import ParentLinkService
+    from lemely.web.push import NotificationTransport
 
 log = structlog.get_logger(__name__)
 
@@ -54,8 +62,14 @@ def _subject_name(code: str) -> str:
     return name if clean_name(name) else code
 
 
-def _previous_papers(history: StudentHistory, record: PaperRecord) -> list[PaperRecord]:
-    """The grade-bearing same-subject papers recorded before ``record``, newest last, at most 3."""
+def _previous_papers(
+    history: StudentHistory, record: PaperRecord, *, same_upload: frozenset[str] = frozenset()
+) -> list[PaperRecord]:
+    """The grade-bearing same-subject papers recorded before ``record``, newest last, at most 3.
+
+    ``same_upload`` holds the attempt ids of the paper being marked: earlier markings of that same
+    paper are not "previous papers", or a re-mark would be compared with itself.
+    """
     records = history.records
     position = len(records)
     for index, candidate in enumerate(records):
@@ -65,7 +79,11 @@ def _previous_papers(history: StudentHistory, record: PaperRecord) -> list[Paper
             break
     code = record.metadata.subject_code
     earlier = [
-        p for p in records[:position] if p.metadata.subject_code == code and is_grade_bearing(p)
+        p
+        for p in records[:position]
+        if p.metadata.subject_code == code
+        and is_grade_bearing(p)
+        and (p.attempt_id is None or p.attempt_id not in same_upload)
     ]
     return earlier[-LOOK_AT_HISTORY_PAPERS:]
 
@@ -78,19 +96,32 @@ def notify_parents_of_marked_paper(
     sessionmaker: sessionmaker[Session],
     links: ParentLinkService,
     now: datetime,
+    upload_id: uuid.UUID,
 ) -> int:
     """Queue ``paper_marked`` (and ``look_at``) for the child's opted-in linked parents.
 
-    Returns how many rows were written. Never raises.
+    ``paper_marked`` is keyed on the **upload**, not the attempt: ``persist_correction`` mints a
+    fresh attempt on every run, so an attempt key would re-send for every re-mark of one paper.
+    A record that is not grade-bearing (a quiz, an unreadable grade) is not a paper a parent can
+    open, so it queues nothing. Returns how many rows were written. Never raises.
     """
     try:
+        if not is_grade_bearing(record):
+            return 0
         code = record.metadata.subject_code
         subject_name = _subject_name(code)
-        wants_look_at = look_at_reason(_previous_papers(history, record), record)
-        paper_key = record.attempt_id or record.recorded_at
         day = now.astimezone(UTC).date().isoformat()
         written = 0
         with sessionmaker.begin() as session:
+            same_upload = frozenset(
+                str(attempt_id)
+                for attempt_id in session.scalars(
+                    sa.select(Attempt.id).where(Attempt.upload_id == upload_id)
+                )
+            )
+            wants_look_at = look_at_reason(
+                _previous_papers(history, record, same_upload=same_upload), record
+            )
             parents = links.linked_parent_ids_in_session(session, child_id)
             if not parents:
                 return 0
@@ -100,7 +131,7 @@ def notify_parents_of_marked_paper(
                 "subject_name": subject_name,
             }
             for parent in parents:
-                events = [("child_paper_marked", f"pm:{parent}:{child_id}:{paper_key}")]
+                events = [("child_paper_marked", f"pm:{parent}:{child_id}:{upload_id}")]
                 if wants_look_at:
                     events.append(("child_needs_attention", f"la:{parent}:{child_id}:{code}:{day}"))
                 for template, dedupe_key in events:
@@ -126,28 +157,56 @@ def notify_parents_of_announcement(
     student_ids: Iterable[uuid.UUID],
     sessionmaker: sessionmaker[Session],
     links: ParentLinkService,
+    title: str,
+    audience: Literal["class", "school"],
+    notifications: NotificationService,
+    transport: NotificationTransport,
 ) -> int:
     """Queue ``teacher_message`` once per linked parent of the announcement's audience.
 
-    A parent of several children in the audience gets one email, naming the first child.
-    Returns how many rows were written. Never raises.
+    A parent of several children in the audience gets one email, naming the first child, and
+    one inbox notice (the announcement's title is the pointer) for the email to open: a parent
+    cannot read the announcement itself, so ``/parent/notifications`` is where the mail lands.
+    Only parents who opted in to this kind get either. Returns how many email rows were written.
+    Never raises.
     """
     try:
         written = 0
+        notices: list[tuple[uuid.UUID, uuid.UUID]] = []
         with sessionmaker.begin() as session:
             first_child: dict[uuid.UUID, uuid.UUID] = {}
             for student in student_ids:
                 for parent in links.linked_parent_ids_in_session(session, student):
                     first_child.setdefault(parent, student)
-            for parent, child in first_child.items():
+            # In id order, like the paper fan-out, so two concurrent fan-outs take the per-parent
+            # locks in the same order and cannot deadlock.
+            for parent, child in sorted(first_child.items()):
+                if template_enabled_in_session(session, parent, "teacher_message_for_child"):
+                    notices.append((parent, child))
                 written += _enqueue_isolated(
                     session,
                     parent=parent,
                     template="teacher_message_for_child",
-                    context={"child_id": str(child), "child_name": _child_name(session, child)},
+                    context={
+                        "child_id": str(child),
+                        "child_name": _child_name(session, child),
+                        "audience": audience,
+                    },
                     dedupe_key=f"tm:{parent}:{announcement_id}",
                     child_id=child,
                 )
+        for parent, child in notices:
+            notify_safely(
+                notifications,
+                transport,
+                user_id=parent,
+                type=NotificationType.announcement,
+                title="New announcement",
+                body=title,
+                payload={"announcementId": str(announcement_id), "studentId": str(child)},
+                dedupe_key=str(announcement_id),
+                seam="parent_announcement",
+            )
         return written
     except Exception:
         log.exception(

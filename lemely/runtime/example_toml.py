@@ -605,6 +605,9 @@ def render_example_toml() -> str:
     lines.append("# tutoring mails went out in the last 24 hours, further ones are skipped, not")
     lines.append("# sent. 60 sits below Resend's 100/day free quota, which account mail shares.")
     lines.append(f"email_daily_cap = {s.tutoring.email_daily_cap}")
+    lines.append("# Parents' instant emails (new marked paper, teacher message, something to look")
+    lines.append("# at) have their own budget of the same kind; the two never use each other up.")
+    lines.append(f"parent_instant_email_daily_cap = {s.tutoring.parent_instant_email_daily_cap}")
     lines.append("")
 
     lines.append("[access]")

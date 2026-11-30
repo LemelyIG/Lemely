@@ -769,7 +769,7 @@ unset number offline, and otherwise the backend's own privacy-and-owner check
 `skipped` with reason `mock_provider`, startup logs a warning, and the admin
 approval queue (X-04) shows "Email delivery: mock". A deploy can look healthy while
 no booking email goes out. At most `[tutoring] email_daily_cap` (60) are sent a
-day; a failed email is not retried; delivery is one more job on the in-process
+day, and parents' instant emails have their own `[tutoring] parent_instant_email_daily_cap` (60); a failed email is not retried; delivery is one more job on the in-process
 sweeper (§5.2), so at `--min-instances=0` queued emails wait for the next
 instance. See `docs/email-delivery.md`.
 

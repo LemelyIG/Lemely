@@ -863,6 +863,7 @@ def get_sweeper() -> Sweeper:
         bucket=settings.storage.bucket,
         email_provider=build_transactional_provider(settings),
         email_daily_cap=settings.tutoring.email_daily_cap,
+        parent_instant_email_daily_cap=settings.tutoring.parent_instant_email_daily_cap,
         email_unsubscribe_url_for=unsubscribe_url_builder(settings),
     )
 

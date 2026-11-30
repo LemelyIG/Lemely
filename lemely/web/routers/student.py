@@ -915,14 +915,14 @@ def _email_parents_of_marked_paper(
     parent_service: ParentLinkService,
     student_id: str,
     attempt_id: str,
+    upload_id: uuid.UUID,
 ) -> None:
     """Queue the parents' instant emails for the paper just stored. Never raises (L11)."""
     try:
         history = history_store.load(student_id)
         record = next((r for r in reversed(history.records) if r.attempt_id == attempt_id), None)
-        if record is None and history.records:
-            record = history.records[-1]
         if record is None:
+            # Not found: say nothing rather than email about some other, older paper.
             return
         notify_parents_of_marked_paper(
             child_id=uuid.UUID(str(student_id)),
@@ -931,6 +931,7 @@ def _email_parents_of_marked_paper(
             sessionmaker=parent_service.sessionmaker,
             links=parent_service,
             now=datetime.now(UTC),
+            upload_id=upload_id,
         )
     except Exception:
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
@@ -1181,6 +1182,7 @@ def student_correct(
                     parent_service=parent_service,
                     student_id=auth.user_id,
                     attempt_id=str(attempt_id),
+                    upload_id=owned.id,
                 )
                 # ``report.correction.metadata`` (an ``ExamMetadata``, derived from
                 # ``mark_scheme.metadata`` by ``core.correction._exam_metadata``) —

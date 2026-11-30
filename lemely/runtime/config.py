@@ -1258,10 +1258,16 @@ class TutoringSettings(BaseModel):
     marked ``skipped`` rather than sent. The default of 60 sits below Resend's
     100/day free quota, which account mail (:class:`EmailSettings`) shares, so
     a burst of bookings can never starve a verification or reset mail.
+
+    ``parent_instant_email_daily_cap`` is the same bound for the parents' instant emails (a new
+    marked paper, a message from a teacher, something to look at), counted on their own: only
+    instant mails count against it, and they never count against ``email_daily_cap``, so a busy
+    day of parent mail cannot drop a booking mail, nor the reverse.
     """
 
     model_config = ConfigDict(extra="forbid")
     email_daily_cap: int = Field(default=60, ge=0)
+    parent_instant_email_daily_cap: int = Field(default=60, ge=0)
 
 
 class EdgeSettings(BaseModel):

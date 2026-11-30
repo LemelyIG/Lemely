@@ -15,6 +15,7 @@ read from ``users`` at send time by :func:`recipient_in_session`.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -25,14 +26,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from lemely.db.models.enums import EmailOutboxStatus
 from lemely.db.models.ops import NotificationPreference
 from lemely.db.models.tutoring import EmailOutbox
-from lemely.db.models.users import User
+from lemely.db.models.users import ParentChildLink, User
 from lemely.db.notification_prefs_repo import DEFAULTS
 from lemely.db.notification_repo import PREFERENCE_FIELD_FOR_TYPE
 from lemely.db.parent_instant_email_repo import INSTANT_KINDS, instant_enabled_in_session
 from lemely.io.notify_email import EMAIL_TEMPLATES, validate_context
 
 if TYPE_CHECKING:
-    import uuid
     from collections.abc import Mapping
     from datetime import datetime
 
@@ -54,6 +54,9 @@ DEDUPE_KEY_MAX: Final = 200
 #: The most instant emails one parent can be queued in any rolling 24 hours (lane L11). The
 #: sweeper's global daily cap still applies on top.
 INSTANT_MAX_PER_PARENT_PER_DAY: Final = 10
+
+#: Prefix of the per-parent advisory-lock key, so it cannot collide with another site's key.
+INSTANT_LOCK_NAMESPACE: Final = "parent_instant_email:"
 
 log = structlog.get_logger(__name__)
 
@@ -174,11 +177,13 @@ def enqueue_parent_instant_in_session(
     if not template_enabled_in_session(session, parent_id, template):
         return False
     session.execute(
-        sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtextextended(str(parent_id), 1)))
+        sa.select(
+            sa.func.pg_advisory_xact_lock(
+                sa.func.hashtextextended(INSTANT_LOCK_NAMESPACE + str(parent_id), 1)
+            )
+        )
     )
-    instant_templates = [
-        name for name, cls in EMAIL_TEMPLATES.items() if cls.instant_kind is not None
-    ]
+    instant_templates = instant_template_names()
     queued = session.scalar(
         sa.select(sa.func.count())
         .select_from(EmailOutbox)
@@ -233,14 +238,46 @@ def recipient_in_session(session: Session, user_id: uuid.UUID) -> Recipient | No
     return Recipient(email=row.email, email_verified=row.email_verified_at is not None)
 
 
-def count_sent_since_in_session(session: Session, since: datetime) -> int:
-    """How many rows were marked ``sent`` at or after ``since`` (the daily-cap count)."""
+def instant_template_names() -> list[str]:
+    """The templates of the parent instant emails (they have their own daily budget)."""
+    return [name for name, cls in EMAIL_TEMPLATES.items() if cls.instant_kind is not None]
+
+
+def count_sent_since_in_session(session: Session, since: datetime, *, instant: bool) -> int:
+    """How many rows were marked ``sent`` at or after ``since`` (a daily-cap count).
+
+    ``instant`` picks the budget: the parent instant emails are counted on their own, every other
+    template together, so neither can use up the other's share.
+    """
+    in_instant = EmailOutbox.template.in_(instant_template_names())
     count = session.scalar(
         sa.select(sa.func.count())
         .select_from(EmailOutbox)
-        .where(EmailOutbox.status == EmailOutboxStatus.sent, EmailOutbox.sent_at >= since)
+        .where(
+            EmailOutbox.status == EmailOutboxStatus.sent,
+            EmailOutbox.sent_at >= since,
+            in_instant if instant else sa.not_(in_instant),
+        )
     )
     return int(count or 0)
+
+
+def parent_linked_in_session(session: Session, parent_id: uuid.UUID, child_id: object) -> bool:
+    """Whether ``parent_id`` is linked to ``child_id`` right now (a bad id is "not linked")."""
+    try:
+        child = child_id if isinstance(child_id, uuid.UUID) else uuid.UUID(str(child_id))
+    except ValueError:
+        return False
+    return (
+        session.scalar(
+            sa.select(sa.literal(1)).where(
+                sa.exists().where(
+                    ParentChildLink.parent_id == parent_id, ParentChildLink.child_id == child
+                )
+            )
+        )
+        is not None
+    )
 
 
 def mark_in_session(
@@ -272,6 +309,7 @@ def mark_in_session(
 __all__ = [
     "DEDUPE_KEY_MAX",
     "EMAIL_CAP_LOCK_KEY",
+    "INSTANT_LOCK_NAMESPACE",
     "INSTANT_MAX_PER_PARENT_PER_DAY",
     "PLACEHOLDER_EMAIL_DOMAIN",
     "OutboxRow",
@@ -280,8 +318,10 @@ __all__ = [
     "count_sent_since_in_session",
     "enqueue_in_session",
     "enqueue_parent_instant_in_session",
+    "instant_template_names",
     "lock_daily_cap_in_session",
     "mark_in_session",
+    "parent_linked_in_session",
     "recipient_in_session",
     "template_enabled_in_session",
 ]

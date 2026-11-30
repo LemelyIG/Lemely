@@ -56,6 +56,15 @@ describe("staffDestinationFor", () => {
     expect(staffDestinationFor("parent", notification({ type: "announcement" }))).toBeNull()
   })
 
+  it("labels the parent's teacher-message notice, which has nowhere to open", () => {
+    const notice = notification({
+      type: "announcement",
+      payload: { announcementId: "a-1", studentId: "stu-1" },
+    })
+    expect(staffTypeLabel("announcement")).toBe("Announcement")
+    expect(staffDestinationFor("parent", notice)).toBeNull()
+  })
+
   it("encodes the id", () => {
     expect(staffDestinationFor("teacher", notification({ payload: { studentId: "a b" } }))).toBe(
       "/teacher/students/a%20b",

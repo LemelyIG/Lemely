@@ -15,6 +15,7 @@ _EXAMPLE = Path(__file__).resolve().parent.parent / "lemely.toml.example"
 
 def test_tutoring_defaults() -> None:
     assert TutoringSettings().email_daily_cap == 60
+    assert TutoringSettings().parent_instant_email_daily_cap == 60
     assert Settings().tutoring.email_daily_cap == 60
 
 
@@ -104,5 +105,6 @@ def test_example_file_contains_new_keys() -> None:
     text = _EXAMPLE.read_text(encoding="utf-8")
     assert "[tutoring]" in text
     assert "email_daily_cap = 60" in text
+    assert "parent_instant_email_daily_cap = 60" in text
     assert 'tutor_evidence_bucket = "lemely-tutor-evidence"' in text
     assert "tutor_evidence_signed_url_ttl_seconds = 300" in text
