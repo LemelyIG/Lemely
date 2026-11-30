@@ -130,7 +130,15 @@ line-length = 100
 # a later `ruff format` pass rewriting a sweep driver would silently change
 # the artifact that a number in BUILD/ACCURACY-REPORT.md is evidenced by.
 # Excluded from lint deliberately; nothing here is imported by the package.
-extend-exclude = ["lemely/db/migrations/versions", ".claude", "BUILD/accuracy-runs"]
+# Generated JSON data files: ruff-format (0.15) rewrites .json with trailing
+# commas, which is not valid JSON and broke the upload script.
+extend-exclude = [
+  "lemely/db/migrations/versions",
+  ".claude",
+  "BUILD/accuracy-runs",
+  "corpus/question-papers",
+  "lemely/data/question_paper_pages.json",
+]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "TCH", "RUF", "ANN", "D", "T20", "S"]
@@ -361,11 +369,13 @@ module = [
   "lemely.web.schemas_school",
   "lemely.web.schemas_admin",
   "lemely.web.schemas_classes",
+  "lemely.web.schemas_class_exams",
   "lemely.web.schemas_review",
   "lemely.web.schemas_quiz",
   "lemely.web.schemas_placement",
   "lemely.web.schemas_practice",
   "lemely.web.schemas_practice_run",
+  "lemely.web.schemas_practice_hub",
   "lemely.web.schemas_flashcards",
   "lemely.web.schemas_parent",
   "lemely.web.schemas_me",

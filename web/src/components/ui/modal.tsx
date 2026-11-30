@@ -59,6 +59,8 @@ export interface ModalProps {
    * explicit footer action can. Used for destructive confirmations where an
    * accidental Escape must not discard a decision silently. */
   dismissible?: boolean
+  /** Skip the synthetic history entry when a router blocker already owns navigation. */
+  historyEntry?: boolean
   /** `sm` (400px) for confirmations, `md` (520px, default) for forms, `lg`
    * (720px) for content-heavy panels. */
   size?: "sm" | "md" | "lg"
@@ -92,6 +94,7 @@ export function Modal({
   footer,
   hideCloseButton = false,
   dismissible = true,
+  historyEntry = true,
   size = "md",
   className,
   presentation = "auto",
@@ -114,7 +117,7 @@ export function Modal({
   // modal instead of navigating the page underneath it away; a non-dismissible
   // modal (ConfirmModal) re-pushes on back instead of closing. See
   // `useDialogHistory` for the full contract.
-  useDialogHistory({ open: mounted, dismissible, onClose })
+  useDialogHistory({ open: mounted && historyEntry, dismissible, onClose })
 
   // Focus the panel on open, trap Tab inside it, restore the triggering element's focus on close.
   const trapFocus = useDialogFocus(panelRef, mounted)

@@ -5,7 +5,7 @@ import { stripComments } from "./support/jsxSource"
 import { ringDash } from "@/components/ui/progress-ring"
 
 /*
- * C1b (Task 2). `ringDash` is `Grading.tsx`'s inline
+ * C1b (Task 2). `ringDash` is `MarkPapersConsole.tsx`'s (formerly `Grading.tsx`) inline
  * `${(CIRC * progress).toFixed(1)} ${CIRC.toFixed(1)}` extracted verbatim as
  * a pure function so the dash-array math is testable without a DOM (D3.20 —
  * this suite runs under Node, no jsdom). `ProgressRing` composes it into the
@@ -40,8 +40,8 @@ describe("progress-ring.tsx (source)", () => {
   })
 })
 
-describe("Grading.tsx renders its grading ring through ProgressRing (source)", () => {
-  const source = sourceOf("src/portals/teacher/screens/Grading.tsx")
+describe("MarkPapersConsole.tsx renders its grading ring through ProgressRing (source)", () => {
+  const source = sourceOf("src/portals/teacher/papers/MarkPapersConsole.tsx")
 
   it("uses the shared primitive", () => {
     expect(source).toContain("<ProgressRing")

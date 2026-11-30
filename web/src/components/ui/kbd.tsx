@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 export type KbdSize = "sm" | "md"
 
 const sizeClasses: Record<KbdSize, string> = {
-  sm: "min-w-[20px] h-5 px-1 font-mono text-[12px] font-semibold leading-none tabular-nums",
+  sm: "min-w-[18px] h-[18px] px-1 text-data-sm",
   md: "min-w-[22px] h-[22px] px-1.5 text-data-md",
 }
 

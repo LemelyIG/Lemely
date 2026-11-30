@@ -53,6 +53,7 @@ export function ConfirmModal({
   cancelLabel = "Keep it",
   pending = false,
   error = null,
+  historyEntry = true,
   onConfirm,
   onCancel,
 }: {
@@ -77,6 +78,7 @@ export function ConfirmModal({
   pending?: boolean
   /** A sentence for the reader, never a raw `error.message`. */
   error?: string | null
+  historyEntry?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -99,6 +101,7 @@ export function ConfirmModal({
         description={spoken}
         size="sm"
         dismissible={false}
+        historyEntry={historyEntry}
         hideCloseButton
         presentation="action-sheet"
       >
@@ -147,6 +150,7 @@ export function ConfirmModal({
         description={description}
         size="sm"
         dismissible={false}
+        historyEntry={historyEntry}
         hideCloseButton
         footerLayout="actions"
         footer={
@@ -181,6 +185,7 @@ export function ConfirmModal({
       description={description}
       size="sm"
       dismissible={false}
+        historyEntry={historyEntry}
       hideCloseButton
       footer={
         <div className="flex flex-wrap justify-end gap-2">

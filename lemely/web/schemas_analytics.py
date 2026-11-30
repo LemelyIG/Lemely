@@ -127,6 +127,9 @@ class SubjectPredictionDTO(ApiModel):
     predictedGrade: str
     latestPercentage: float
     paperCount: int
+    subjectName: str | None = None
+    previousGrade: str | None = None
+    gradeLinePercent: float | None = None
 
 
 class AttemptDTO(ApiModel):
@@ -141,6 +144,10 @@ class AttemptDTO(ApiModel):
     percentage: float
     grade: str
     recordedAt: str
+    attemptId: str | None = None
+    sessionMonth: str | None = None
+    sessionYear: int | None = None
+    openReviews: int = 0
 
 
 class StudentWeaknessDTO(ApiModel):
@@ -158,6 +165,7 @@ class StudentTrendPointDTO(ApiModel):
 
     recordedAt: str
     percentage: float
+    subjectCode: str | None = None
 
 
 class StudentEngagementDTO(ApiModel):
