@@ -32,7 +32,7 @@ describe("MarkPapers.tsx owns the teacher camera, on phones only", () => {
     // The mode is derived from the one input rule, and the camera step is drawn only through teacherStep(..., camera, ...).
     expect(source).toMatch(/const camera = useCameraAllowed\(\)\s*const mode = camera \? "camera" : "upload"/)
     expect(source).toMatch(/const step = teacherStep\(phoneStep, camera, capture\.pages\.length\)/)
-    expect(source).toMatch(/if \(step === "camera"\) \{\s*return \([\s\S]*?<ScannerCamera\b/)
+    expect(source).toMatch(/if \(step === "camera"\) \{\s*screen = <ScannerCamera\b/)
   })
   it("keeps pdf-lib out of the screen's own chunk (lazy assemblePages)", () => {
     const source = readFileSync(markPapersPath, "utf8")

@@ -59,6 +59,8 @@ export class FakeNode {
   parentNode: FakeNode | null = null
   childNodes: FakeNode[] = []
   attrs = new Map<string, string>()
+  /** A real input opens its picker here; tests replace it with a spy. */
+  click: () => void = () => undefined
   style: Record<string, unknown> & { setProperty: (name: string, value: string) => void } = { setProperty() {} }
   private listeners = new Map<string, Listener[]>()
   private text = ""
@@ -143,6 +145,9 @@ export class FakeNode {
   }
   getAttribute(name: string) {
     return this.attrs.get(name) ?? null
+  }
+  getAttributeNames() {
+    return [...this.attrs.keys()]
   }
   hasAttribute(name: string) {
     return this.attrs.has(name)

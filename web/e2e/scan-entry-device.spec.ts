@@ -11,7 +11,9 @@ const profile = (role: string) => ({ id: "u1", role, displayName: "Sam", email: 
 const studentProfile = { profile: { qualificationLevel: null, gradeLevel: null, schoolName: null, hasExternalLessons: null, weeklyStudyHours: null, onboardingCompletedAt: "2026-01-01", examLocation: "Egypt", examZone: "eg", hiddenFromLeaderboards: false }, enrolments: [] }
 
 type Device = "touch" | "desktop"
+const posts: string[] = []
 async function open(browser: Browser, device: Device, role: "student" | "teacher", path: string, gum?: string): Promise<Page> {
+  posts.length = 0
   const touch = device === "touch"
   const context = await browser.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 }, hasTouch: touch, isMobile: touch })
   const page = await context.newPage()
@@ -21,6 +23,10 @@ async function open(browser: Browser, device: Device, role: "student" | "teacher
   }, [session(role), gum ?? null] as const)
   await page.route("**/api/**", (route) => {
     const url = route.request().url()
+    if (route.request().method() === "POST" && /\/api\/papers\/upload/.test(url)) {
+      posts.push(url)
+      return route.fulfill({ json: { paperId: "p1", uploadId: "u1", status: "queued" } })
+    }
     if (/\/api\/me\/profile/.test(url)) return route.fulfill({ json: profile(role) })
     if (/\/api\/me\/student-profile/.test(url)) return route.fulfill({ json: studentProfile })
     if (/\/api\/reference/.test(url)) return route.fulfill({ json: { subjects: [], qualificationLevels: [], examLocations: [] } })
@@ -42,16 +48,27 @@ test("touch phone: camera first, a plain file picker, no drop wording", async ({
   await expect(page.getByText(/drop|drag/i)).toHaveCount(0)
 })
 
-test("touch teacher with no camera: Choose a file opens the file picker in the same tap", async ({ browser }) => {
-  const page = await open(browser, "touch", "teacher", "/teacher/upload", "NotFoundError")
-  await page.getByRole("button", { name: /scan a paper/i }).click()
-  const turnOn = page.getByRole("button", { name: /turn on camera/i })
-  if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
-  await expect(page.getByRole("button", { name: /choose a file or photos/i })).toBeVisible()
-  const chooser = page.waitForEvent("filechooser", { timeout: 5000 })
-  await page.getByRole("button", { name: /choose a file or photos/i }).click()
-  await chooser
-})
+const PICKED = [
+  { label: "a PDF", file: { name: "paper.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") } },
+  { label: "a photo", file: { name: "page.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") } },
+]
+for (const entry of PICKED) {
+  for (const button of [/choose a file or photos/i]) {
+    test(`touch teacher with no camera: choose a file with ${entry.label} lands as a row and a POST`, async ({ browser }) => {
+      const page = await open(browser, "touch", "teacher", "/teacher/upload", "NotFoundError")
+      await page.getByRole("button", { name: /scan a paper/i }).click()
+      const turnOn = page.getByRole("button", { name: /turn on camera/i })
+      if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
+      const choose = page.getByRole("button", { name: button }).first()
+      await expect(choose).toBeVisible()
+      const chooser = page.waitForEvent("filechooser", { timeout: 5000 })
+      await choose.click()
+      await (await chooser).setFiles(entry.file)
+      await expect(page.getByText(entry.file.name).first()).toBeVisible({ timeout: 5000 })
+      await expect.poll(() => posts.length, { timeout: 5000 }).toBe(1)
+    })
+  }
+}
 
 test("desktop with a fine pointer: drop zone and file picker, never a camera", async ({ browser }) => {
   const page = await open(browser, "desktop", "student", "/student/correct")

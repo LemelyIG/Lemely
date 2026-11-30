@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, useState } from "react"
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
 import { DropZone } from "@/components/scan/DropZone"
@@ -18,7 +18,7 @@ import { markingKeys, useRecentUploads } from "@/lib/hooks/useMarkingApi"
 import { uploadTeacherScan } from "@/lib/markingApi"
 import { recentRowFromUpload } from "@/lib/marking/viewModel"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
-import { skipReason } from "@/lib/scan/acceptFiles"
+import { skipReason, splitPicked } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { photoToPage } from "@/lib/scan/photoPage"
@@ -160,7 +160,10 @@ export function MarkPapers() {
   }
 
   async function onPhotos(picked: File[]) {
-    const images = picked.filter((f) => f.type.startsWith("image/") && !skipReason(f))
+    const { usable, skipped } = splitPicked(picked)
+    const images = usable.filter((f) => f.type.startsWith("image/"))
+    const left = [...skipped, ...usable.filter((f) => !images.includes(f)).map((f) => ({ name: f.name, reason: "only photos can be added here" }))]
+    if (left.length > 0) toast({ title: left.length === 1 ? "A file was skipped" : `${left.length} files were skipped`, description: `${left[0].name}: ${left[0].reason}.`, variant: "error" })
     if (images.length === 0) return
     for (const file of images) dispatch({ type: "captured", page: await photoToPage(file) })
     setPhoneStep("pages")
@@ -177,68 +180,58 @@ export function MarkPapers() {
   const cropPage = capture.pages.find((p) => p.id === cropId)
 
   // K44: teacher phone capture. Only the camera needs a camera; pages and crop show on any device.
+  let screen: ReactNode
   if (step === "camera") {
-    return (
-      <>
-        <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { filesInput.current?.click(); setPhoneStep("start") }} />
-        {pickers}
-      </>
-    )
-  }
-  if (step === "pages") {
-    return (
-      <>
-        <PagesReview
-          capture={capture}
-          onBack={() => setPhoneStep(camera ? "camera" : "start")}
-          onEdit={(id) => { setCropId(id); setPhoneStep("crop") }}
-          onRemove={(id) => dispatch({ type: "remove", id })}
-          onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
-          onNext={() => void sendCapture()}
-          nextLabel="Send for marking"
-        />
-        {pickers}
-      </>
-    )
-  }
-  if (step === "crop" && cropPage) {
-    return (
-      <>
-        <FixCrop
-          page={cropPage}
-          pageNo={capture.pages.indexOf(cropPage) + 1}
-          onBack={() => setPhoneStep("pages")}
-          onSave={(crop, url) => { dispatch({ type: "crop_saved", id: cropPage.id, crop, url }); setPhoneStep("pages") }}
-          onRetake={() => { dispatch({ type: "retake", id: cropPage.id }); setPhoneStep("camera") }}
-          onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
-        />
-        {pickers}
-      </>
-    )
-  }
-
-  const rows = (recent.data?.uploads ?? []).map((u) => recentRowFromUpload(u))
-  return (
-    <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
-      <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
-      {mode === "camera" ? (
-        <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
-      ) : null}
-      <PagesReady count={capture.pages.length} onReview={() => setPhoneStep("pages")} />
-      <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
-      {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." /> : null}
-      <RecentUploads
-        rows={rows}
-        extraRows={failedRows.map((f) => f.row)}
-        loading={recent.isPending}
-        error={recent.isError}
-        onRetry={() => void recent.refetch()}
-        onAction={onAction}
-        pendingPaperId={regrade.isPending ? regrade.variables ?? null : null}
+    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { filesInput.current?.click(); setPhoneStep("start") }} />
+  } else if (step === "pages") {
+    screen = (
+      <PagesReview
+        capture={capture}
+        onBack={() => setPhoneStep(camera ? "camera" : "start")}
+        onEdit={(id) => { setCropId(id); setPhoneStep("crop") }}
+        onRemove={(id) => dispatch({ type: "remove", id })}
+        onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
+        onNext={() => void sendCapture()}
+        nextLabel="Send for marking"
       />
-      <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
-      {pickers}
-      <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
-    </div>
-  )
+    )
+  } else if (step === "crop" && cropPage) {
+    screen = (
+      <FixCrop
+        page={cropPage}
+        pageNo={capture.pages.indexOf(cropPage) + 1}
+        onBack={() => setPhoneStep("pages")}
+        onSave={(crop, url) => { dispatch({ type: "crop_saved", id: cropPage.id, crop, url }); setPhoneStep("pages") }}
+        onRetake={() => { dispatch({ type: "retake", id: cropPage.id }); setPhoneStep("camera") }}
+        onDelete={() => { dispatch({ type: "remove", id: cropPage.id }); setPhoneStep("pages") }}
+      />
+    )
+  } else {
+    const rows = (recent.data?.uploads ?? []).map((u) => recentRowFromUpload(u))
+    screen = (
+      <div className={`grid content-start gap-5 px-4 py-6 tablet:px-9 tablet:py-7 ${dragging ? "opacity-55 saturate-50" : ""}`}>
+        <PageHeading repeatsTitle={false} className="text-display-md">Mark papers</PageHeading>
+        {mode === "camera" ? (
+          <button type="button" className={`${btnPrimary} w-full`} onClick={() => setPhoneStep("camera")}><Camera size={20} weight="bold" aria-hidden="true" />Scan a paper</button>
+        ) : null}
+        <PagesReady count={capture.pages.length} onReview={() => setPhoneStep("pages")} />
+        <DropZone role="teacher" onFiles={(f) => void onFiles(f)} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={null} />
+        {received.length > 0 ? <ReceivedFiles files={received} note="Marking runs on the server, so it keeps going if you close this page." /> : null}
+        <RecentUploads
+          rows={rows}
+          extraRows={failedRows.map((f) => f.row)}
+          loading={recent.isPending}
+          error={recent.isError}
+          onRetry={() => void recent.refetch()}
+          onAction={onAction}
+          pendingPaperId={regrade.isPending ? regrade.variables ?? null : null}
+        />
+        <DropVeil show={dragging} onDropFiles={(f) => void onFiles(f)} inShell />
+        <input ref={schemeInput} id="scheme-file" type="file" accept={SCHEME_ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) setScheme(f) }} />
+      </div>
+    )
+  }
+  // One tree for every step, the pickers always second: a step change must never remount the input
+  // a picker is open on, or the file chosen lands on a detached node and is dropped.
+  return <>{screen}{pickers}</>
 }
