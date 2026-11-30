@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { blockFileNavigation } from "@/lib/scan/fileDrop"
 import { flowReducer, initialFlow, type FlowState } from "@/lib/scan/flowMachine"
-import { addPageTarget, missingPagesTarget, problemAction, visibleStep } from "@/lib/scan/stepRules"
+import { addPageTarget, cameraLostEvent, missingPagesTarget, problemAction, teacherStep, visibleStep } from "@/lib/scan/stepRules"
 
 describe("addPageTarget", () => {
   it("opens the camera where there is one and a file picker where there is not", () => {
@@ -22,6 +22,30 @@ describe("visibleStep", () => {
     expect(visibleStep("pages", false, 6)).toBe("pages")
     expect(visibleStep("upload", true, 0)).toBe("upload")
     expect(visibleStep("check", false, 0)).toBe("check")
+  })
+})
+
+describe("teacherStep", () => {
+  it("never draws the camera on a device without one: pages when some are captured, else the start", () => {
+    expect(teacherStep("camera", false, 0)).toBe("start")
+    expect(teacherStep("camera", false, 3)).toBe("pages")
+  })
+  it("leaves every other step, and the camera on a camera device, alone", () => {
+    expect(teacherStep("camera", true, 0)).toBe("camera")
+    expect(teacherStep("camera", true, 3)).toBe("camera")
+    expect(teacherStep("pages", false, 3)).toBe("pages")
+    expect(teacherStep("crop", false, 3)).toBe("crop")
+    expect(teacherStep("start", false, 0)).toBe("start")
+    expect(teacherStep("start", true, 0)).toBe("start")
+  })
+})
+
+describe("cameraLostEvent", () => {
+  it("tells the flow only when pages must be kept: nothing to move with zero pages, and a camera is not lost", () => {
+    expect(cameraLostEvent(false, 4)).toEqual({ type: "camera_lost", pages: 4 })
+    expect(cameraLostEvent(false, 0)).toBeNull()
+    expect(cameraLostEvent(true, 4)).toBeNull()
+    expect(cameraLostEvent(true, 0)).toBeNull()
   })
 })
 
@@ -49,12 +73,26 @@ describe("flow events for these rules", () => {
   const pdf = new File(["x"], "paper.pdf", { type: "application/pdf" })
   const onPhone: FlowState = { ...initialFlow("camera"), step: "check", paperId: "p1", file: pdf }
 
-  it("choose_file leaves the check, forgets the old file and lands on the file route", () => {
+  it("choose_file lands on the file route but keeps the paper until another file is chosen", () => {
     const next = flowReducer(onPhone, { type: "choose_file" })
     expect(next.step).toBe("upload")
-    expect(next.file).toBeUndefined()
+    expect(next.file).toBe(pdf)
+    expect(next.paperId).toBe("p1")
+  })
+  it("back from the file route returns to the check while the paper is kept", () => {
+    const upload = flowReducer(onPhone, { type: "choose_file" })
+    const back = flowReducer(upload, { type: "back" })
+    expect(back.step).toBe("check")
+    expect(back.paperId).toBe("p1")
+    expect(flowReducer(initialFlow("upload"), { type: "back" }).step).toBe("upload")
+  })
+  it("choosing another file lets go of the kept paper", () => {
+    const upload = flowReducer(onPhone, { type: "choose_file" })
+    const other = new File(["y"], "b.pdf", { type: "application/pdf" })
+    const next = flowReducer(upload, { type: "pdf_chosen", file: other })
     expect(next.paperId).toBeUndefined()
-    expect(next.hasPages).toBe(false)
+    expect(next.file).toBe(other)
+    expect(flowReducer(upload, { type: "photos_chosen" }).paperId).toBeUndefined()
   })
   it("camera_lost with captured pages lands on the pages and makes upload the entry", () => {
     const next = flowReducer(initialFlow("camera"), { type: "camera_lost", pages: 6 })
@@ -69,6 +107,18 @@ describe("flow events for these rules", () => {
     const next = flowReducer({ ...initialFlow("camera"), step: "check" }, { type: "camera_lost", pages: 2 })
     expect(next.step).toBe("check")
     expect(next.entry).toBe("upload")
+  })
+})
+
+describe("camera_back", () => {
+  it("returns an untouched file route to the camera, and never moves a started paper", () => {
+    const lost = flowReducer(initialFlow("upload"), { type: "camera_back" })
+    expect(lost.step).toBe("camera")
+    expect(lost.entry).toBe("camera")
+    const pdfFlow: FlowState = { ...initialFlow("upload"), file: new File(["x"], "a.pdf") }
+    expect(flowReducer(pdfFlow, { type: "camera_back" })).toBe(pdfFlow)
+    const checking: FlowState = { ...initialFlow("upload"), step: "check", paperId: "p" }
+    expect(flowReducer(checking, { type: "camera_back" })).toBe(checking)
   })
 })
 
