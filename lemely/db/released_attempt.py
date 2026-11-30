@@ -1,0 +1,237 @@
+"""The released-attempt writer (redesign L6, cover linking).
+
+A teacher-marked paper becomes its student's :class:`~lemely.db.models.attempts.Attempt` only
+while all of these hold: the paper's batch is released, the paper is ``complete`` with a stored
+report, it is linked to a student, and it is live. :func:`sync_released_attempt_in` is the only
+code that creates or retires such an attempt. It runs inside the caller's transaction, so a link
+change, a finished run, a delete or a restore commits together with the attempt it implies, and
+a failed write rolls back both.
+
+**Lock order is the batch row, then the paper row** (:func:`lock_paper_chain`), the order every
+writer of a batch takes. Sync adds the attempt row last. It never locks the other way round.
+
+**Which attempt is current.** A paper keeps ``result_attempt_id`` until sync can retire that
+attempt in the same transaction, so a regrade never orphans the previous attempt. The attempt is
+current when it belongs to the paper's student and carries the paper's run time as its
+``recorded_at``. A regrade (``claim_run``) stamps a new ``run_started_at``, so the old attempt
+stops matching and is replaced. ``updated_at`` is not used: it moves on every unrelated write and
+is the run's liveness signal (``claim_run``'s stale window), so neither the stamp nor the pointer
+write may depend on it or move it.
+
+Only papers in an upload batch are touched. A paper from before cover linking has no batch, is
+never released, and may point at a student's own attempt through ``link_student_paper``, which
+this module must never retire.
+
+A student who deletes the attempt themselves keeps it deleted: a matching attempt that is
+already soft-deleted is left alone rather than recreated. A delete of the paper retires its
+attempt at the paper's own ``deleted_at`` and a restore brings back exactly that one, the same
+equality :class:`~lemely.db.deletion_repo.TeacherPaperDeletionService` uses for review items.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import sqlalchemy as sa
+from sqlalchemy import select
+
+from lemely.core.loose_schemas import MarkScheme
+from lemely.core.schemas import AccuracyReport
+from lemely.db.models.attempts import Attempt
+from lemely.db.models.enums import AttemptOrigin, ReviewStatus, UploadStatus
+from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
+from lemely.db.session import INCLUDE_DELETED
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.orm import Session
+
+    from lemely.db.attempt_repo import AttemptRepository
+
+
+def lock_paper_chain(
+    session: Session, paper_id: uuid.UUID, *, include_deleted: bool = False
+) -> TeacherPaper | None:
+    """Lock the paper's batch row, then the paper row; ``None`` if the paper is gone.
+
+    ``include_deleted`` also finds a soft-deleted paper (finish, delete and restore need it).
+    The returned row is freshly loaded under its lock.
+    """
+    options: dict[str, object] = {INCLUDE_DELETED: True} if include_deleted else {}
+    head_stmt = select(TeacherPaper.uploaded_by, TeacherPaper.batch_id).where(
+        TeacherPaper.id == paper_id
+    )
+    if not include_deleted:
+        head_stmt = head_stmt.where(TeacherPaper.deleted_at.is_(None))
+    head = session.execute(head_stmt.execution_options(**options)).one_or_none()
+    if head is None:
+        return None
+    batch_id = head.batch_id
+    if batch_id is not None:
+        session.execute(
+            select(TeacherUploadBatch.id).where(TeacherUploadBatch.id == batch_id).with_for_update()
+        )
+    stmt = select(TeacherPaper).where(TeacherPaper.id == paper_id).with_for_update()
+    if not include_deleted:
+        stmt = stmt.where(TeacherPaper.deleted_at.is_(None))
+    return session.scalars(stmt.execution_options(populate_existing=True, **options)).one_or_none()
+
+
+def batch_holds_student(
+    session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+) -> bool:
+    """Does another live paper in the batch already hold ``student_id``?"""
+    if batch_id is None:
+        return False
+    stmt = select(TeacherPaper.id).where(
+        TeacherPaper.batch_id == batch_id,
+        TeacherPaper.student_id == student_id,
+        TeacherPaper.id != paper_id,
+        TeacherPaper.deleted_at.is_(None),
+    )
+    return session.scalars(stmt.limit(1)).first() is not None
+
+
+def _run_stamp(paper: TeacherPaper) -> datetime:
+    """The paper's run time: what its attempt records as ``recorded_at``."""
+    return paper.run_started_at or paper.created_at
+
+
+def _set_pointer(session: Session, paper_id: uuid.UUID, attempt_id: uuid.UUID | None) -> None:
+    """Point the paper at its attempt without moving ``updated_at`` (the run's liveness signal)."""
+    session.execute(
+        sa.update(TeacherPaper)
+        .where(TeacherPaper.id == paper_id)
+        .values(result_attempt_id=attempt_id, updated_at=TeacherPaper.updated_at)
+        .execution_options(synchronize_session="fetch")
+    )
+
+
+def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> None:
+    """Soft-delete a live attempt at ``at`` and withdraw its open review items.
+
+    The attempt row is locked first, as a student's own delete locks it, so a teacher closing
+    one of its items and this retirement serialize.
+    """
+    session.execute(
+        select(Attempt.id)
+        .where(Attempt.id == attempt_id)
+        .with_for_update()
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).all()
+    retired = session.execute(
+        sa.update(Attempt)
+        .where(Attempt.id == attempt_id, Attempt.deleted_at.is_(None))
+        .values(deleted_at=at)
+        .execution_options(synchronize_session=False)
+    )
+    if retired.rowcount:  # type: ignore[attr-defined]  # CursorResult at runtime
+        session.execute(
+            sa.update(ReviewQueueItem)
+            .where(
+                ReviewQueueItem.attempt_id == attempt_id,
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .values(status=ReviewStatus.withdrawn, withdrawn_at=at)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def reinstate_attempt(session: Session, attempt_id: uuid.UUID, retired_at: datetime) -> None:
+    """Undo :func:`retire_attempt` for the retirement made at exactly ``retired_at``."""
+    session.execute(
+        select(Attempt.id)
+        .where(Attempt.id == attempt_id)
+        .with_for_update()
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).all()
+    restored = session.execute(
+        sa.update(Attempt)
+        .where(Attempt.id == attempt_id, Attempt.deleted_at == retired_at)
+        .values(deleted_at=None)
+        .execution_options(synchronize_session=False)
+    )
+    if restored.rowcount:  # type: ignore[attr-defined]  # CursorResult at runtime
+        session.execute(
+            sa.update(ReviewQueueItem)
+            .where(
+                ReviewQueueItem.attempt_id == attempt_id,
+                ReviewQueueItem.status == ReviewStatus.withdrawn,
+                ReviewQueueItem.withdrawn_at == retired_at,
+            )
+            .values(status=ReviewStatus.open, withdrawn_at=None)
+            .execution_options(synchronize_session=False)
+        )
+
+
+def sync_released_attempt_in(
+    session: Session, paper: TeacherPaper, attempts: AttemptRepository
+) -> uuid.UUID | None:
+    """Make the paper's attempt match what its state now allows; return the live attempt id.
+
+    ``paper`` must have been locked through :func:`lock_paper_chain` in this transaction, so the
+    batch's ``released_at`` read here cannot change underneath. Idempotent: calling it again
+    writes nothing.
+    """
+    if paper.batch_id is None:
+        return None
+    released_at = session.scalar(
+        select(TeacherUploadBatch.released_at).where(TeacherUploadBatch.id == paper.batch_id)
+    )
+    student_id = paper.student_id
+    want = (
+        released_at is not None
+        and paper.status is UploadStatus.complete
+        and student_id is not None
+        and paper.deleted_at is None
+        and paper.report_json is not None
+    )
+    linked = None
+    if paper.result_attempt_id is not None:
+        linked = session.execute(
+            select(Attempt.id, Attempt.user_id, Attempt.recorded_at, Attempt.deleted_at)
+            .where(Attempt.id == paper.result_attempt_id)
+            .with_for_update()
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).one_or_none()
+    stamp = _run_stamp(paper)
+    if want and student_id is not None and paper.report_json is not None:
+        if linked is not None and linked.user_id == student_id and linked.recorded_at == stamp:
+            return linked.id if linked.deleted_at is None else None
+        if linked is not None and linked.deleted_at is None:
+            retire_attempt(session, linked.id, datetime.now(UTC))
+        report = AccuracyReport.model_validate(paper.report_json)
+        scheme = (
+            MarkScheme.model_validate(paper.mark_scheme_json) if paper.mark_scheme_json else None
+        )
+        attempt_id = attempts._persist_in(
+            session,
+            owner=student_id,
+            correction=report.correction,
+            weaknesses=report.weaknesses,
+            prediction=report.grade_prediction,
+            origin=AttemptOrigin.past_paper,
+            upload_id=None,
+            recorded_at=stamp.isoformat(),
+            mark_scheme=scheme,
+        )
+        _set_pointer(session, paper.id, attempt_id)
+        return attempt_id
+    if linked is not None and linked.deleted_at is None:
+        retire_attempt(session, linked.id, datetime.now(UTC))
+    if paper.result_attempt_id is not None:
+        _set_pointer(session, paper.id, None)
+    return None
+
+
+__all__ = [
+    "batch_holds_student",
+    "lock_paper_chain",
+    "reinstate_attempt",
+    "retire_attempt",
+    "sync_released_attempt_in",
+]

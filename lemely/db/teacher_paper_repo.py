@@ -73,10 +73,13 @@ from lemely.db.models.enums import (
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
-from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.users import User
+from lemely.db.released_attempt import (
+    batch_holds_student,
+    lock_paper_chain,
+    sync_released_attempt_in,
+)
 from lemely.db.review_queue_rules import review_reasons_for
-from lemely.db.session import INCLUDE_DELETED
 from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
@@ -84,6 +87,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session, sessionmaker
     from sqlalchemy.sql import ColumnElement
+
+    from lemely.db.attempt_repo import AttemptRepository
 
 
 class _HasRowcount(Protocol):
@@ -144,7 +149,7 @@ _MATCH_STATES = frozenset({"auto", "weak", "no_match", "no_name", "no_roster"})
 _BATCH_STUDENT_INDEX = "uq_teacher_papers_batch_student"
 
 
-def _is_batch_student_clash(exc: IntegrityError) -> bool:
+def is_batch_student_clash(exc: IntegrityError) -> bool:
     """Is this the one-paper-per-student-per-batch unique index firing?"""
     return _BATCH_STUDENT_INDEX in str(exc.orig)
 
@@ -496,12 +501,7 @@ class TeacherPaperRepository:
                 this run was in flight; nothing was written.
         """
         with self._sm.begin() as session:
-            paper = session.scalars(
-                select(TeacherPaper)
-                .where(TeacherPaper.id == paper_id)
-                .with_for_update()
-                .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
-            ).one_or_none()
+            paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None or paper.deleted_at is not None:
                 raise TeacherPaperDeletedError("This paper was deleted while it was being marked.")
             session.execute(
@@ -528,6 +528,11 @@ class TeacherPaperRepository:
             )
             for item in _review_items_for(paper_id, report):
                 session.add(item)
+            # A regrade replaces the student's attempt (and a first run of a paper in a
+            # released batch creates it) in this same transaction.
+            session.flush()
+            session.refresh(paper)
+            sync_released_attempt_in(session, paper, self._attempts())
 
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.
@@ -664,7 +669,7 @@ class TeacherPaperRepository:
                     with session.begin_nested():
                         self._write_match(session, paper_id, state, student_id, candidates)
                 except IntegrityError as exc:
-                    if not _is_batch_student_clash(exc):
+                    if not is_batch_student_clash(exc):
                         raise
                     state, student_id = "weak", None
                     self._write_match(session, paper_id, state, student_id, candidates)
@@ -738,9 +743,12 @@ class TeacherPaperRepository:
             try:
                 session.flush()
             except IntegrityError as exc:
-                if _is_batch_student_clash(exc):
+                if is_batch_student_clash(exc):
                     raise BatchStudentTakenError(str(paper_id)) from None
                 raise
+            # The link and the attempt it implies commit, or roll back, together.
+            sync_released_attempt_in(session, row, self._attempts())
+            session.refresh(row)
             return self._snapshot(row)
 
     @staticmethod
@@ -749,46 +757,49 @@ class TeacherPaperRepository:
     ) -> TeacherPaper | None:
         """Lock a live paper's batch row, then the paper row; ``None`` if it is gone.
 
-        Every writer of a batch takes the locks in this order. With ``actor_id`` set, a
+        Every writer of a batch takes the locks in this order
+        (:func:`~lemely.db.released_attempt.lock_paper_chain`). With ``actor_id`` set, a
         caller who is not the uploader is refused before anything is locked.
         """
-        head = session.execute(
-            select(TeacherPaper.uploaded_by, TeacherPaper.batch_id).where(
-                TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
+        if actor_id is not None:
+            uploader = session.scalar(
+                select(TeacherPaper.uploaded_by).where(
+                    TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
+                )
             )
-        ).one_or_none()
-        if head is None:
-            return None
-        uploader, batch_id = head
-        if actor_id is not None and actor_id != uploader:
-            raise StudentNotInClassesError(str(paper_id))
-        if batch_id is not None:
-            session.execute(
-                select(TeacherUploadBatch.id)
-                .where(TeacherUploadBatch.id == batch_id)
-                .with_for_update()
-            )
-        return session.scalars(
-            select(TeacherPaper)
-            .where(TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None))
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).one_or_none()
+            if uploader is not None and uploader != actor_id:
+                raise StudentNotInClassesError(str(paper_id))
+        return lock_paper_chain(session, paper_id)
 
     @staticmethod
     def _held_in_batch(
         session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
     ) -> bool:
         """Does another live paper in the batch already hold ``student_id``?"""
-        if batch_id is None:
-            return False
-        stmt = select(TeacherPaper.id).where(
-            TeacherPaper.batch_id == batch_id,
-            TeacherPaper.student_id == student_id,
-            TeacherPaper.id != paper_id,
-            TeacherPaper.deleted_at.is_(None),
-        )
-        return session.scalars(stmt.limit(1)).first() is not None
+        return batch_holds_student(session, paper_id, batch_id, student_id)
+
+    def sync_released_attempt(
+        self, paper_id: uuid.UUID, attempts: AttemptRepository
+    ) -> uuid.UUID | None:
+        """Bring the paper's student-visible attempt in line with its state; return its id.
+
+        In one transaction, with the batch then the paper locked (deleted or not), create the
+        attempt when the batch is released and the paper is complete, linked and live, replace
+        one that no longer matches (another student, or a regrade), and retire one that is no
+        longer wanted. ``None`` when no attempt is wanted, or the paper is gone. Idempotent.
+        """
+        with self._sm.begin() as session:
+            paper = lock_paper_chain(session, paper_id, include_deleted=True)
+            if paper is None:
+                return None
+            return sync_released_attempt_in(session, paper, attempts)
+
+    def _attempts(self) -> AttemptRepository:
+        """The attempt writer for in-transaction syncs; it uses the caller's session."""
+        # Imported here: ``attempt_repo`` reaches this module through ``review_repo``.
+        from lemely.db.attempt_repo import AttemptRepository
+
+        return AttemptRepository(self._sm)
 
     def fail(self, paper_id: uuid.UUID, error: str) -> None:
         """Terminal failure, with the reason the console shows."""

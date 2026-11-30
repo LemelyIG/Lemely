@@ -308,6 +308,35 @@ class AttemptRepository:
         mark_scheme: MarkScheme | None = None,
         run_attempt: int | None = None,
     ) -> uuid.UUID:
+        """Write one attempt in its own transaction; see :meth:`_persist_in`."""
+        with self._sm.begin() as session:
+            return self._persist_in(
+                session,
+                owner=owner,
+                correction=correction,
+                weaknesses=weaknesses,
+                prediction=prediction,
+                origin=origin,
+                upload_id=upload_id,
+                recorded_at=recorded_at,
+                mark_scheme=mark_scheme,
+                run_attempt=run_attempt,
+            )
+
+    def _persist_in(
+        self,
+        session: Session,
+        *,
+        owner: uuid.UUID,
+        correction: CorrectionResult,
+        weaknesses: WeaknessReport,
+        prediction: GradePrediction | None,
+        origin: AttemptOrigin,
+        upload_id: uuid.UUID | None,
+        recorded_at: str | None,
+        mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
+    ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
 
         The single writer both :meth:`persist_correction` and
@@ -398,78 +427,77 @@ class AttemptRepository:
             for wa in weaknesses.weak_areas
         ]
 
-        with self._sm.begin() as session:
-            if upload_id is not None:
-                # Progress row first, then the upload row: the order every fenced
-                # writer takes, and nothing takes them the other way round.
-                if run_attempt is not None:
-                    _lock_current_run(session, upload_id, run_attempt)
-                _lock_live_upload(session, upload_id)
-            session.add(attempt)
-            # Flush so ``attempt.id`` and every ``question_result.id`` are
-            # populated before we build the review-queue rows that reference them.
-            session.flush()
-            attempt_id = attempt.id
-            for qr, cq in zip(attempt.question_results, correction.questions, strict=True):
-                point_rows = _safe_derive_point_rows(cq, mark_scheme, qr.id)
-                # ``_safe_derive_point_rows`` only guards the pure derivation —
-                # a value Postgres itself rejects (an overflowing ``tariff``, a
-                # NUL byte in ``point_text``, ...) still reaches the flush, and
-                # without this savepoint that would abort the *whole*
-                # transaction, taking the attempt, every ``QuestionResult``,
-                # ``WeaknessRecord`` and ``ReviewQueueItem`` with it — the
-                # student loses their marked paper over a broken ledger row.
-                # Nothing on this path may fail a correction (spec
-                # 2026-09-17, "Error handling"), so a bad ledger costs only
-                # the ledger.
-                try:
-                    with session.begin_nested():
-                        for row in point_rows:
-                            session.add(QuestionResultPoint(question_result_id=qr.id, **row))
-                        session.add(
-                            QuestionResultRevision(
-                                question_result_id=qr.id,
-                                revision=1,
-                                source=RevisionSource.ai,
-                                awarded_marks=qr.awarded_marks,
-                                points_snapshot=point_rows,
-                            )
-                        )
-                except SQLAlchemyError as exc:
-                    log.warning(
-                        "question_point_write_failed",
-                        question_result_id=str(qr.id),
-                        error=str(exc),
-                    )
-
-                # The predicate itself is
-                # ``lemely.db.review_queue_rules.review_reasons_for`` — the
-                # *same* function ``TeacherPaperRepository``'s
-                # ``_review_items_for`` calls for a console-graded paper, so
-                # the two review-queue producers cannot disagree about what
-                # "needs review" means (including the US-039 unflagged-blank
-                # exemption; see that function's docstring for the full
-                # rule). ``qr`` and ``cq`` carry identical
-                # confidence/flag/marker_source/review_reason values here —
-                # ``_to_question_result`` is a straight field copy — so
-                # passing ``cq`` is equivalent to passing ``qr``.
-                #
-                # This replaced develop's three explicit `if`s
-                # (``is_marking_low_confidence(qr)`` /
-                # ``cq.plagiarism_flagged`` / ``cq.ai_detection_flagged``),
-                # which were the fourth hand-written copy of the rule. Both
-                # reasons it can still yield come out of the one function;
-                # the third is gone with the detector. The gate
-                # ``is_marking_low_confidence`` still exists for self-review
-                # authority and now reads the same shared verdict.
-                for reason in review_reasons_for(cq):
+        if upload_id is not None:
+            # Progress row first, then the upload row: the order every fenced
+            # writer takes, and nothing takes them the other way round.
+            if run_attempt is not None:
+                _lock_current_run(session, upload_id, run_attempt)
+            _lock_live_upload(session, upload_id)
+        session.add(attempt)
+        # Flush so ``attempt.id`` and every ``question_result.id`` are
+        # populated before we build the review-queue rows that reference them.
+        session.flush()
+        attempt_id = attempt.id
+        for qr, cq in zip(attempt.question_results, correction.questions, strict=True):
+            point_rows = _safe_derive_point_rows(cq, mark_scheme, qr.id)
+            # ``_safe_derive_point_rows`` only guards the pure derivation —
+            # a value Postgres itself rejects (an overflowing ``tariff``, a
+            # NUL byte in ``point_text``, ...) still reaches the flush, and
+            # without this savepoint that would abort the *whole*
+            # transaction, taking the attempt, every ``QuestionResult``,
+            # ``WeaknessRecord`` and ``ReviewQueueItem`` with it — the
+            # student loses their marked paper over a broken ledger row.
+            # Nothing on this path may fail a correction (spec
+            # 2026-09-17, "Error handling"), so a bad ledger costs only
+            # the ledger.
+            try:
+                with session.begin_nested():
+                    for row in point_rows:
+                        session.add(QuestionResultPoint(question_result_id=qr.id, **row))
                     session.add(
-                        ReviewQueueItem(
-                            attempt_id=attempt_id,
+                        QuestionResultRevision(
                             question_result_id=qr.id,
-                            reason=reason,
+                            revision=1,
+                            source=RevisionSource.ai,
+                            awarded_marks=qr.awarded_marks,
+                            points_snapshot=point_rows,
                         )
                     )
+            except SQLAlchemyError as exc:
+                log.warning(
+                    "question_point_write_failed",
+                    question_result_id=str(qr.id),
+                    error=str(exc),
+                )
+
+            # The predicate itself is
+            # ``lemely.db.review_queue_rules.review_reasons_for`` — the
+            # *same* function ``TeacherPaperRepository``'s
+            # ``_review_items_for`` calls for a console-graded paper, so
+            # the two review-queue producers cannot disagree about what
+            # "needs review" means (including the US-039 unflagged-blank
+            # exemption; see that function's docstring for the full
+            # rule). ``qr`` and ``cq`` carry identical
+            # confidence/flag/marker_source/review_reason values here —
+            # ``_to_question_result`` is a straight field copy — so
+            # passing ``cq`` is equivalent to passing ``qr``.
+            #
+            # This replaced develop's three explicit `if`s
+            # (``is_marking_low_confidence(qr)`` /
+            # ``cq.plagiarism_flagged`` / ``cq.ai_detection_flagged``),
+            # which were the fourth hand-written copy of the rule. Both
+            # reasons it can still yield come out of the one function;
+            # the third is gone with the detector. The gate
+            # ``is_marking_low_confidence`` still exists for self-review
+            # authority and now reads the same shared verdict.
+            for reason in review_reasons_for(cq):
+                session.add(
+                    ReviewQueueItem(
+                        attempt_id=attempt_id,
+                        question_result_id=qr.id,
+                        reason=reason,
+                    )
+                )
         return attempt_id
 
 

@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from lemely.core.deletion import (
     integrity_hold_until,
@@ -38,6 +39,7 @@ from lemely.core.deletion import (
     restore_deadline,
     restore_floor,
 )
+from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import (
     SESSION_MONTH_LABELS,
@@ -48,8 +50,16 @@ from lemely.db.models.enums import (
 )
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.released_attempt import (
+    batch_holds_student,
+    lock_paper_chain,
+    reinstate_attempt,
+    retire_attempt,
+    sync_released_attempt_in,
+)
 from lemely.db.review_repo import console_paper_label
 from lemely.db.session import INCLUDE_DELETED
+from lemely.db.teacher_paper_repo import BatchStudentTakenError, is_batch_student_clash
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -77,6 +87,7 @@ _HOLD_MESSAGE = "This paper can't be deleted yet."
 _NOT_UPLOADED_MESSAGE = "Only uploaded papers can be deleted."
 
 _NOT_RESTORABLE_MESSAGE = "This paper can no longer be restored."
+_STUDENT_TAKEN_MESSAGE = "Another paper in this batch is already linked to that student."
 
 #: Why a console run deleted mid-flight stopped, shown if the paper is restored.
 _RUN_STOPPED_BY_DELETE = "Marking stopped when this paper was deleted. Re-run marking to try again."
@@ -109,6 +120,14 @@ class PaperNotDeletableError(PaperDeletionError):
 
 class PaperNotRestorableError(PaperDeletionError):
     """The paper was deleted but can no longer be restored (used by restore)."""
+
+
+class PaperRestoreConflictError(PaperDeletionError, BatchStudentTakenError):
+    """Another live paper in the batch now holds this paper's student; nothing was restored.
+
+    The teacher's other choice stands. Both bases are kept so the route's existing mapping of a
+    :class:`PaperDeletionError` (a 409 with this message) applies unchanged.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,6 +630,7 @@ class TeacherPaperDeletionService:
 
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
+        self._attempts = AttemptRepository(sessionmaker)
 
     def delete(self, user_id: str, paper_id: str) -> DeletedTeacherPaper:
         """Delete the console paper ``paper_id`` and withdraw its open review items.
@@ -649,6 +669,10 @@ class TeacherPaperDeletionService:
                 paper.progress_index = None
                 paper.progress_total = None
             self._withdraw_console_items(session, parsed_id, now)
+            if paper.result_attempt_id is not None and paper.batch_id is not None:
+                # Hide the student's copy at the paper's own deleted_at, which is what a
+                # restore selects on. The pointer stays so a restore finds it.
+                retire_attempt(session, paper.result_attempt_id, now)
             return DeletedTeacherPaper(
                 paper_id=paper.id,
                 label=console_paper_label(paper),
@@ -682,7 +706,17 @@ class TeacherPaperDeletionService:
                 raise PaperNotFoundError("No such paper")
             if not is_within_restore_window(instant, now):
                 raise PaperNotRestorableError(_NOT_RESTORABLE_MESSAGE)
+            if paper.student_id is not None and batch_holds_student(
+                session, paper.id, paper.batch_id, paper.student_id
+            ):
+                raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE)
             paper.deleted_at = None
+            try:
+                session.flush()
+            except IntegrityError as exc:
+                if is_batch_student_clash(exc):
+                    raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE) from None
+                raise
             session.execute(
                 sa.update(ReviewQueueItem)
                 .where(
@@ -693,6 +727,10 @@ class TeacherPaperDeletionService:
                 .values(status=ReviewStatus.open, withdrawn_at=None),
                 execution_options={"synchronize_session": False},
             )
+            if paper.result_attempt_id is not None and paper.batch_id is not None:
+                reinstate_attempt(session, paper.result_attempt_id, instant)
+            # The batch may have been released while the paper was deleted.
+            sync_released_attempt_in(session, paper, self._attempts)
 
     def list_deleted(self, user_id: str) -> list[DeletedTeacherPaper]:
         """This teacher's still-restorable console deletions, newest first.
@@ -727,13 +765,8 @@ class TeacherPaperDeletionService:
             ]
 
     def _lock_paper(self, session: Session, paper_id: uuid.UUID) -> TeacherPaper:
-        """Lock the paper row, deleted or not; a missing or purged row is a 404."""
-        paper = session.scalars(
-            select(TeacherPaper)
-            .where(TeacherPaper.id == paper_id)
-            .with_for_update()
-            .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
-        ).one_or_none()
+        """Lock the batch row, then the paper row, deleted or not; a missing row is a 404."""
+        paper = lock_paper_chain(session, paper_id, include_deleted=True)
         if paper is None:
             raise PaperNotFoundError("No such paper")
         return paper
@@ -766,6 +799,7 @@ __all__ = [
     "PaperNotDeletableError",
     "PaperNotFoundError",
     "PaperNotRestorableError",
+    "PaperRestoreConflictError",
     "TeacherPaperDeletionService",
     "paper_label",
 ]
