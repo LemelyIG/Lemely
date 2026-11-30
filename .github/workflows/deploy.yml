@@ -845,43 +845,6 @@ jobs:
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --location us-central1
 
-      # With backend=cloud the notification sweep is a self-rescheduling Cloud Task, not an
-      # in-process loop. Calling the sweep route once runs a pass and books the next two
-      # quarter hours under fixed names, so a second seed (or a retry) is harmless and a broken
-      # chain heals on every deploy. Last in the job, so a failure here cannot skip the health
-      # checks or the scheduler reconcile. The backend is public, so only the shared secret is
-      # needed. The step fails only when the route cannot be reached or booking failed.
-      - name: Seed the notification sweep task
-        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
-        env:
-          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
-          BACKEND_URL: ${{ steps.backend-url.outputs.url }}
-        run: |
-          set -euo pipefail
-          set +x
-          echo "::add-mask::$TASKS_SECRET"
-          BODY="$(mktemp)"
-          for ATTEMPT in 1 2 3 4 5 6; do
-            CODE="$(curl --silent --show-error --max-time 120 --output "$BODY" --write-out '%{http_code}' -X POST \
-              -H "X-Cron-Secret: $TASKS_SECRET" \
-              "$BACKEND_URL/api/internal/tasks/sweep" || true)"
-            case "$CODE" in
-              2*)
-                if grep -q '"booked":"failed"' "$BODY"; then
-                  echo "::error::sweep seed ran but booking the next tick failed: check LEMELY_TASKS__BACKEND_URL and the queue"
-                  exit 1
-                fi
-                echo "sweep seed: $CODE $(cat "$BODY")"
-                exit 0
-                ;;
-              000|5*) echo "sweep seed attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
-              *) echo "::error::sweep seed answered HTTP $CODE: check TASKS_SECRET and LEMELY_TASKS__SERVE_TASK_ROUTES"; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::sweep seed still failing after 6 attempts (last HTTP $CODE)"
-          exit 1
-
   # Runs in parallel with deploy-backend (both need `migrate` and the quick
   # `edge-secret` job, nothing else), so the SPA build and Worker deploy overlap
   # the image build and rollout instead of queueing behind them. The Worker only needs the backend's canonical URL,
@@ -1073,3 +1036,68 @@ jobs:
           path: submitted
           retention-days: 90
           overwrite: true
+
+  # With backend=cloud the notification sweep is a self-rescheduling Cloud Task, not an
+  # in-process loop. Calling the sweep route once runs a pass and books the next two
+  # quarter hours under fixed names, so a second seed (or a retry) is harmless and a broken
+  # chain heals on every deploy. Its own job, after smoke-test and needed by nothing, so a
+  # failure here reddens the run but can never skip smoke-test or indexnow. Runs only when
+  # the backend deployed. The backend is public, so only the shared secret is needed. Fails
+  # when the route cannot be reached, answers an error, or `booked` is not created/exists.
+  # Retries only connect errors and 5xx: a timeout (curl 28) may have run the pass, so it
+  # fails at once instead of repeating it.
+  seed-sweep:
+    needs: [resolve-env, deploy-backend, smoke-test]
+    if: ${{ !cancelled() && needs.deploy-backend.result == 'success' && vars.TASKS_BACKEND == 'cloud' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.resolve-env.outputs.environment }}
+    steps:
+      - name: Seed the notification sweep task
+        timeout-minutes: 14
+        env:
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          BACKEND_URL: ${{ needs.deploy-backend.outputs.url }}
+        run: |
+          set -uo pipefail
+          set +x
+          echo "::add-mask::$TASKS_SECRET"
+          BODY="$(mktemp)"
+          CODE=000
+          RC=0
+          for ATTEMPT in 1 2 3 4 5 6; do
+            RC=0
+            CODE="$(curl --silent --show-error --connect-timeout 10 --max-time 120 --output "$BODY" --write-out '%{http_code}' -X POST \
+              -H "X-Cron-Secret: $TASKS_SECRET" \
+              "$BACKEND_URL/api/internal/tasks/sweep")" || RC=$?
+            if [ "$RC" -eq 28 ]; then
+              echo "::error::sweep seed timed out (curl 28); not retrying, the pass may have run"
+              exit 1
+            elif [ "$RC" -ne 0 ] && [ "$RC" -ne 6 ] && [ "$RC" -ne 7 ] && [ "$RC" -ne 35 ]; then
+              echo "::error::sweep seed curl failed with exit $RC"
+              exit 1
+            fi
+            if [ "$RC" -eq 0 ]; then
+              case "$CODE" in
+                2*)
+                  BOOKED="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("booked",""))' "$BODY" 2>/dev/null)" || BOOKED=""
+                  case "$BOOKED" in
+                    created|exists)
+                      echo "sweep seed: $CODE $(cat "$BODY")"
+                      exit 0
+                      ;;
+                    *)
+                      echo "::error::sweep seed: booked is '$BOOKED', expected created or exists (check LEMELY_TASKS__BACKEND_URL and the queue)"
+                      exit 1
+                      ;;
+                  esac
+                  ;;
+                5*) ;;
+                *) echo "::error::sweep seed answered HTTP $CODE: check TASKS_SECRET and LEMELY_TASKS__SERVE_TASK_ROUTES"; exit 1 ;;
+              esac
+            fi
+            echo "sweep seed attempt $ATTEMPT: curl $RC, HTTP $CODE, retrying in 10 s"
+            sleep 10
+          done
+          echo "::error::sweep seed still failing after 6 attempts (last curl $RC, HTTP $CODE)"
+          exit 1
