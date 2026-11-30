@@ -2,6 +2,8 @@
 export const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-button px-[18px] py-[11px] text-sm font-bold transition-[transform,background-color] duration-150 ease-out motion-safe:active:scale-[.97] disabled:pointer-events-none disabled:opacity-50"
 export const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-hover`
 export const btnTonal = `${btn} bg-primary-container text-primary`
+/** The third choice on a screen that already has a filled and a tonal button: text only. */
+export const btnQuiet = `${btn} bg-transparent text-primary`
 export const btnOutline = `${btn} bg-surface-container-lowest text-on-surface ring-[1.5px] ring-inset ring-outline`
 export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-(--md-stage-on-tide) text-md`
 export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-md font-bold text-inverse-primary"

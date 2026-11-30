@@ -15,6 +15,7 @@ import { PagesReview } from "@/components/scan/PagesReview"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
 import { UploadSheet } from "@/components/scan/UploadSheet"
+import { btnQuiet } from "@/components/scan/styles"
 import { downloadUrl } from "@/components/scan/downloadBlob"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
@@ -41,7 +42,7 @@ import { splitPicked } from "@/lib/scan/acceptFiles"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { photoToPage } from "@/lib/scan/photoPage"
-import { addPageTarget, missingPagesTarget, visibleStep } from "@/lib/scan/stepRules"
+import { addPageTarget, cameraLostEvent, missingPagesTarget, visibleStep } from "@/lib/scan/stepRules"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
 import { randomUuid } from "@/lib/uuid"
@@ -95,7 +96,19 @@ export function CorrectPaper() {
   const pageThumbs: (string | null)[] = flow.file ? pdf.thumbs : capture.pages.map((p) => p.url)
 
   // The input changed to one with no camera: move the flow off the camera step, keeping the pages.
-  useEffect(() => { if (!camera) send({ type: "camera_lost", pages: capture.pages.length }) }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+  // With nothing captured there is nothing to move: visibleStep draws the file route and the camera returns with the pointer.
+  useEffect(() => {
+    const lost = cameraLostEvent(camera, capture.pages.length)
+    if (lost) send(lost)
+  }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Scan in the tab bar after "Upload a PDF instead" (?source=file) opens the camera again.
+  const wantedFile = useRef(wantsFile)
+  useEffect(() => {
+    if (wantedFile.current === wantsFile) return
+    wantedFile.current = wantsFile
+    if (camera && !wantsFile) send({ type: "camera_back" })
+  }, [wantsFile, camera])
 
   // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
   useEffect(() => {
@@ -275,6 +288,7 @@ export function CorrectPaper() {
       screen = (
         <div className="grid gap-5 px-4 py-6 tablet:px-9 tablet:py-7">
           {statusAlert}
+          {flow.paperId ? <button type="button" className={`${btnQuiet} justify-self-start`} onClick={() => send({ type: "back" })}>Back to my paper</button> : null}
           <PagesReady count={capture.pages.length} onReview={() => send({ type: "photos_chosen" })} />
           <DropZone role="student" onFiles={onFiles} onPickScheme={() => schemeInput.current?.click()} schemeName={scheme?.name ?? null} error={sheetError} />
         </div>
@@ -349,7 +363,7 @@ export function CorrectPaper() {
           onChange={() => setChangeOpen(true)}
           onUploadScheme={() => schemeInput.current?.click()}
           onBack={() => send({ type: "back" })}
-          onAddPages={() => { if (missingPagesTarget(Boolean(flow.file)) === "choose_file") { setDetect(null); send({ type: "choose_file" }) } else send({ type: "back" }) }}
+          onAddPages={() => { send({ type: missingPagesTarget(Boolean(flow.file)) === "choose_file" ? "choose_file" : "back" }) }}
           onDownload={() => void downloadServerPdf()}
         />
       )

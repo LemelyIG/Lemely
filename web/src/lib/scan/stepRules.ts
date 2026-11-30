@@ -39,3 +39,10 @@ export function teacherStep(step: TeacherStep, camera: boolean, pageCount: numbe
   if (step !== "camera" || camera) return step
   return pageCount > 0 ? "pages" : "start"
 }
+
+/** What to tell the flow when the pointer loses its camera. With no pages captured there is
+ * nothing to keep: `visibleStep` already draws the file route, and the camera must come back
+ * untouched if the pointer returns, so no event is sent. */
+export function cameraLostEvent(camera: boolean, pageCount: number): { type: "camera_lost"; pages: number } | null {
+  return camera || pageCount === 0 ? null : { type: "camera_lost", pages: pageCount }
+}
