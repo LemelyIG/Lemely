@@ -201,3 +201,63 @@ def test_default_token_reuses_credentials_and_refreshes_only_when_invalid(
     creds.valid = False
     provider()
     assert creds.refreshes == 2
+
+
+def _post(spec: TaskSpec, settings: TasksSettings) -> tuple[httpx.Request, dict[str, object]]:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"name": "x"})
+
+    enq = CloudTasksEnqueuer(settings, token=lambda: "tok", transport=httpx.MockTransport(handler))
+    assert enq.enqueue(spec) is True
+    return seen[0], json.loads(seen[0].content)["task"]
+
+
+def test_a_backend_task_goes_to_the_flashcards_queue_and_the_backend_url() -> None:
+    settings = _settings().model_copy(
+        update={
+            "flashcards_queue": "lemely-staging-flashcards",
+            "backend_url": "https://lemely-backend-staging-123.us-central1.run.app/",
+        }
+    )
+    req, task = _post(
+        TaskSpec(name="n", path="/api/internal/tasks/x", payload={}, target="backend"), settings
+    )
+    assert str(req.url).endswith("/queues/lemely-staging-flashcards/tasks")
+    assert str(task["name"]).endswith("/queues/lemely-staging-flashcards/tasks/n")
+    http = task["httpRequest"]
+    assert isinstance(http, dict)
+    assert (
+        http["url"] == "https://lemely-backend-staging-123.us-central1.run.app/api/internal/tasks/x"
+    )
+    assert http["oidcToken"]["audience"] == "https://lemely-backend-staging-123.us-central1.run.app"
+    assert http["headers"]["X-Cron-Secret"] == "s3cret"
+
+
+def test_a_default_task_still_goes_to_the_worker_queue_and_url() -> None:
+    settings = _settings().model_copy(
+        update={
+            "flashcards_queue": "lemely-staging-flashcards",
+            "backend_url": "https://backend.example",
+        }
+    )
+    req, task = _post(TaskSpec(name="n", path="/p", payload={}), settings)
+    assert "/queues/lemely-staging-worker/tasks" in str(req.url)
+    assert task["httpRequest"]["url"] == "https://lemely-worker-staging-abc.a.run.app/p"  # type: ignore[index]
+
+
+def test_a_backend_task_without_a_backend_url_is_refused_before_any_call() -> None:
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={})
+
+    enq = CloudTasksEnqueuer(
+        _settings(), token=lambda: "tok", transport=httpx.MockTransport(handler)
+    )
+    with pytest.raises(TaskEnqueueError, match="backend_url"):
+        enq.enqueue(TaskSpec(name="n", path="/p", payload={}, target="backend"))
+    assert calls == []

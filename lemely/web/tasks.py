@@ -6,7 +6,8 @@ second task with a live or recently deleted name (up to 24 hours after deletion)
 duplicate-*enqueue* guard only. Delivery is at least once, so every handler still claims its
 job in the database before any paid call.
 
-Cloud Tasks calls the worker service's ``run.app`` URL directly. Cloudflare's request limit
+Cloud Tasks calls the target service's ``run.app`` URL directly: the worker for marking, the
+backend (its own queue) for flashcard decks. Cloudflare's request limit
 does not apply, and Cloud Run IAM checks the OIDC token before the container sees the request.
 The ``X-Cron-Secret`` header is the second check, made by the route itself.
 """
@@ -18,7 +19,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 import httpx
 import structlog
@@ -37,6 +38,10 @@ _API: Final = "https://cloudtasks.googleapis.com/v2"
 
 Payload = Mapping[str, str | int]
 
+#: Where a task runs. ``worker`` is the marking worker on its own queue; ``backend`` is the API
+#: service on the flashcards queue, so deck generation never waits behind marking.
+TaskTarget = Literal["worker", "backend"]
+
 
 class TaskEnqueueError(RuntimeError):
     """The task could not be created (not a duplicate). The message never holds the secret."""
@@ -47,6 +52,7 @@ class TaskSpec:
     name: str
     path: str
     payload: Payload
+    target: TaskTarget = "worker"
 
     def __post_init__(self) -> None:  # noqa: D105 - validation hook
         if not _NAME.fullmatch(self.name):
@@ -153,21 +159,28 @@ class CloudTasksEnqueuer:
         """Release the pooled HTTP connections."""
         self._client.close()
 
-    def _queue_path(self) -> str:
+    def _route(self, spec: TaskSpec) -> tuple[str, str]:
+        """The queue path and base URL a task goes to, by its target service."""
         s = self._s
-        return f"projects/{s.project}/locations/{s.location}/queues/{s.queue}"
+        if spec.target == "backend":
+            if not s.backend_url:
+                raise TaskEnqueueError(f"tasks settings incomplete: backend_url ({spec.name})")
+            queue, url = s.flashcards_queue, s.backend_url
+        else:
+            queue, url = s.queue, s.worker_url or ""
+        return f"projects/{s.project}/locations/{s.location}/queues/{queue}", url.rstrip("/")
 
     def enqueue(self, spec: TaskSpec) -> bool:
         s = self._s
         if s.secret is None or s.worker_url is None:  # unreachable: checked in __init__
             raise TaskEnqueueError("tasks settings incomplete")
-        worker = s.worker_url.rstrip("/")
+        queue_path, base = self._route(spec)
         body = {
             "task": {
-                "name": f"{self._queue_path()}/tasks/{spec.name}",
+                "name": f"{queue_path}/tasks/{spec.name}",
                 "dispatchDeadline": f"{s.dispatch_deadline_seconds}s",
                 "httpRequest": {
-                    "url": f"{worker}{spec.path}",
+                    "url": f"{base}{spec.path}",
                     "httpMethod": "POST",
                     "headers": {
                         "Content-Type": "application/json",
@@ -176,7 +189,7 @@ class CloudTasksEnqueuer:
                     "body": _b64_json(spec.payload),
                     "oidcToken": {
                         "serviceAccountEmail": s.invoker_service_account,
-                        "audience": worker,
+                        "audience": base,
                     },
                 },
             }
@@ -184,7 +197,7 @@ class CloudTasksEnqueuer:
         try:
             bearer = self._token()
             response = self._client.post(
-                f"{_API}/{self._queue_path()}/tasks",
+                f"{_API}/{queue_path}/tasks",
                 json=body,
                 headers={"Authorization": f"Bearer {bearer}"},
             )

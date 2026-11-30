@@ -1,8 +1,16 @@
 {
-  "_comment": "Desired Cloud Tasks queues, reconciled on every deploy by scripts/tasks_queue_reconcile.py as lemely-<environment>-<id>. Created when missing, updated when present, never deleted. maxConcurrentDispatches must not exceed the worker's max-instances x concurrency (3 x 1), or Cloud Run answers 429 and, with maxAttempts 1, the task is dropped. maxAttempts stays 1 until PR 2 saves per-question results. See docs/ci-cd.md.",
+  "_comment": "Desired Cloud Tasks queues, reconciled on every deploy by scripts/tasks_queue_reconcile.py as lemely-<environment>-<id>. Created when missing, updated when present, never deleted. maxConcurrentDispatches must not exceed the target service's max-instances x concurrency, or Cloud Run answers 429 and, with maxAttempts 1, the task is dropped: \"worker\" targets lemely-worker (3 x 1); \"flashcards\" targets the backend (3 x 80 default concurrency) and is held to 3 by the same script cap. maxAttempts stays 1 until PR 2 saves per-question results. See docs/ci-cd.md.",
   "queues": [
     {
       "id": "worker",
+      "maxConcurrentDispatches": 3,
+      "maxDispatchesPerSecond": 1,
+      "maxAttempts": 1,
+      "minBackoff": "10s",
+      "maxBackoff": "300s"
+    },
+    {
+      "id": "flashcards",
       "maxConcurrentDispatches": 3,
       "maxDispatchesPerSecond": 1,
       "maxAttempts": 1,

@@ -1013,6 +1013,13 @@ runtime account and the deploy account, resolve the worker URL, smoke its `/ping
 secret, both masked), then deploy the backend with `LEMELY_TASKS__WORKER_URL`. `MARKING_VIA_TASKS`
 only takes effect when `TASKS_BACKEND` is `cloud`.
 
+Flashcard decks do not use the worker. They have their own queue, `lemely-<environment>-flashcards`
+(same reconcile file), whose tasks go to the backend service at
+`https://lemely-backend-<environment>-<project number>.us-central1.run.app`
+(`LEMELY_TASKS__BACKEND_URL`), so a deck never waits behind a marking run. The backend mounts the
+same secret-guarded routes with `LEMELY_TASKS__SERVE_TASK_ROUTES=true`, which, unlike the worker
+flag, keeps its notification sweeper on.
+
 One-time setup per environment (an owner account; the deploy account cannot grant project IAM):
 
 ```bash

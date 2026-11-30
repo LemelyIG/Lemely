@@ -653,6 +653,9 @@ jobs:
             LEMELY_TASKS__SECRET=${{ vars.TASKS_BACKEND == 'cloud' && secrets.TASKS_SECRET || '' }}
             LEMELY_TASKS__PROJECT=${{ vars.GCP_PROJECT_ID }}
             LEMELY_TASKS__QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-worker
+            LEMELY_TASKS__FLASHCARDS_QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-flashcards
+            LEMELY_TASKS__BACKEND_URL=${{ vars.TASKS_BACKEND == 'cloud' && format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) || '' }}
+            LEMELY_TASKS__SERVE_TASK_ROUTES=${{ vars.TASKS_BACKEND == 'cloud' && 'true' || 'false' }}
             LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
             LEMELY_TASKS__WORKER_URL=${{ vars.TASKS_BACKEND == 'cloud' && steps.worker-url.outputs.url || '' }}
             LEMELY_TASKS__MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}

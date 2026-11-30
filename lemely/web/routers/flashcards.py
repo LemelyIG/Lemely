@@ -102,6 +102,7 @@ def _enqueue_generation(
         name=f"flashcards-{deck_id}-{attempt_id}",
         path=FLASHCARD_GENERATION_TASK_PATH,
         payload={"deckId": str(deck_id), "attemptId": str(attempt_id)},
+        target="backend",
     )
     try:
         enqueuer.enqueue(spec)
