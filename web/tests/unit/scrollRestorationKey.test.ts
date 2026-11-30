@@ -38,7 +38,7 @@ describe("scrollRestorationKey", () => {
         "/student/classes",
         "/student/profile",
         "/teacher",
-        "/teacher/grading",
+        "/teacher/papers",
         "/teacher/upload",
         "/teacher/review",
         "/teacher/classes",

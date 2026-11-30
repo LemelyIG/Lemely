@@ -23,11 +23,21 @@ import { useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useReviewQueueCount } from "@/lib/hooks/useReviewQueueCount"
 import { STAFF_INBOX_ERROR, TEACHER_INBOX_EMPTY, staffDestinationFor } from "@/lib/staffInbox"
-import { navItems, resolveTrail, classesItemActive, type NavItem } from "./data"
+import {
+  navItems,
+  resolveTrail,
+  classesItemActive,
+  hasSingleClass,
+  isPapersLanding,
+  isPapersSection,
+  teacherBackFallback,
+  teacherTabActive,
+  teacherTitleLevel,
+  type NavItem,
+} from "./data"
 import { ForwardArrow } from "@/components/ui/inline-arrow"
 import { CREATE_LABEL, CreateSheet, createGlyph } from "./components/CreateSheet"
 import { ScrollFab } from "@/components/ui/fab"
-import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
 import { PortalShell } from "@/components/shell/PortalShell"
 import { ShellIcon } from "@/components/shell/icons"
 import { ShellUserBlock, type ShellSidebarContent } from "@/components/shell/ShellSidebar"
@@ -35,7 +45,6 @@ import { ShellNavList } from "@/components/shell/ShellNavList"
 import { profileName } from "@/components/shell/ShellAvatar"
 import { SHELL_BUTTON_PRIMARY, SHELL_BUTTON_TONAL, SHELL_ICON_BUTTON } from "@/components/shell/shellStyles"
 import {
-  HELP_HREF,
   INBOX_TO,
   ANNOUNCEMENTS_TO,
   PROFILE_EDIT_TO,
@@ -43,6 +52,7 @@ import {
   roleLabel,
 } from "./components/topBarActions"
 import type { AccountLink } from "@/components/shell/AccountPanel"
+import { HelpFeedbackDialog } from "./components/HelpFeedbackDialog"
 import type { NotificationsPanelProps } from "@/components/shell/NotificationsPanel"
 import { underlyingPathname } from "@/lib/nav/backgroundLocation"
 import { TEACHER_SETTINGS_TABS } from "@/portals/settings/settingsTabs"
@@ -55,8 +65,11 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // they no longer ride along in the bundle every route pays for. Named
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
-const Grading = lazy(() => import("./screens/Grading").then((m) => ({ default: m.Grading })))
 const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
+const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
+const MarkPapersConsole = lazy(() =>
+  import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
+)
 const RecentlyDeleted = lazy(() =>
   import("./screens/RecentlyDeleted").then((m) => ({ default: m.RecentlyDeleted })),
 )
@@ -69,9 +82,9 @@ const ClassRoster = lazy(() => import("./screens/ClassRoster").then((m) => ({ de
 const ClassAnalytics = lazy(() =>
   import("./screens/ClassAnalytics").then((m) => ({ default: m.ClassAnalytics })),
 )
-const ClassPapers = lazy(() =>
-  import("./screens/ClassPapers").then((m) => ({ default: m.ClassPapers })),
-)
+const ClassExams = lazy(() => import("./papers/ClassExams").then((m) => ({ default: m.ClassExams })))
+const ExamScreen = lazy(() => import("./papers/ExamScreen").then((m) => ({ default: m.ExamScreen })))
+const StudentPaper = lazy(() => import("./papers/StudentPaper").then((m) => ({ default: m.StudentPaper })))
 // D7.10 / Task 21 — the create-first-class step the teacher setup screen
 // (`home/TeacherSetup`) links to. Lazy for the same reason as every
 // other screen here (P6.1b): most sessions, most of the time, never mount it.
@@ -180,8 +193,8 @@ export const TEACHER_ACCOUNT_LINKS: readonly AccountLink[] = [
   {
     id: "help",
     label: "Help and feedback",
-    description: "Email the Lemely team",
-    href: HELP_HREF,
+    description: "Message the Lemely team",
+    dialog: HelpFeedbackDialog,
     icon: <Lifebuoy size={18} aria-hidden="true" />,
   },
 ]
@@ -325,7 +338,12 @@ function useTeacherSidebar(): ShellSidebarContent {
   const profile = useProfile()
   const toShell = (item: NavItem) =>
     toNavShellItem(item, {
-      forceActive: item.to === "/teacher/classes" ? classesItemActive(location.pathname, visibleClassIds) : undefined,
+      forceActive:
+        item.to === "/teacher/classes"
+          ? classesItemActive(location.pathname, visibleClassIds)
+          : item.to === "/teacher/papers"
+            ? isPapersSection(location.pathname)
+            : undefined,
       badge: item.badge === "review-queue" ? reviewBadge : undefined,
       urgent: item.badge === "review-queue",
     })
@@ -391,7 +409,10 @@ function TeacherTopBarActions(create: CreateControl) {
 /** The four route-backed BottomNav tabs, exported so `navigation.test.ts` can
  * assert each `to` resolves to a mounted route without rendering the shell.
  * The shell appends the fifth "More" tab itself; `navShells.test.ts` matches
- * these four labels in tab order ("Overview", "Grading", "Review", "Classes"). */
+ * these four labels in tab order ("Overview", "Papers", "Review", "Classes").
+ * Papers and Classes take their lit state from `isPapersSection` and
+ * `isClassesSection` (see `data.ts`), because a class's papers sit under the
+ * Classes prefix but belong to Papers; Classes therefore sets `end`. */
 export const TEACHER_BOTTOM_TABS: readonly {
   id: string
   label: string
@@ -400,9 +421,9 @@ export const TEACHER_BOTTOM_TABS: readonly {
   icon: Icon
 }[] = [
   { id: "overview", label: "Overview", to: "/teacher", end: true, icon: SquaresFour },
-  { id: "grading", label: "Grading", to: "/teacher/grading", icon: FileText },
+  { id: "papers", label: "Papers", to: "/teacher/papers", icon: FileText },
   { id: "review", label: "Review", to: "/teacher/review", icon: SealQuestion },
-  { id: "classes", label: "Classes", to: "/teacher/classes", icon: ChartBar },
+  { id: "classes", label: "Classes", to: "/teacher/classes", end: true, icon: ChartBar },
 ]
 
 interface CreateControl {
@@ -440,9 +461,12 @@ function TeacherLayout() {
   // width (the D1.5 back affordance for drilled-into screens).
   const pagePath = underlyingPathname({ pathname: location.pathname, state: location.state, overlayBase: TEACHER_SETTINGS_BASE })
   const trail = resolveTrail(pagePath)
-  const level = titleLevelFor(
-    trail,
-    isTabRoot(pagePath, TEACHER_BOTTOM_TABS.map((tab) => tab.to)),
+  // The Papers root treatment is the one-class shortcut's alone; a loading or failed list reads as a drill-in.
+  const singleClass = hasSingleClass(classesQuery.data?.classes)
+  const level = teacherTitleLevel(
+    pagePath,
+    TEACHER_BOTTOM_TABS.map((tab) => tab.to),
+    singleClass,
   )
   const rootLevel = level === "root"
   return (
@@ -456,7 +480,7 @@ function TeacherLayout() {
         title: trail[trail.length - 1]?.label ?? "Overview",
         trail,
         titleLevel: level,
-        backFallback: "/teacher",
+        backFallback: teacherBackFallback(pagePath),
         navLabel: "Open teacher navigation",
         actions: TeacherTopBarActions(create),
         largeTitleAction: (
@@ -492,6 +516,10 @@ function TeacherLayout() {
           label: tab.label,
           icon: <tab.icon size={22} aria-hidden="true" />,
           activeIcon: <tab.icon size={22} weight="fill" aria-hidden="true" />,
+          active: teacherTabActive(tab.id, location.pathname),
+          // A Papers tap on the one-class landing is already at the tab's root, so it scrolls rather than
+          // navigating; on the console, an exam, or a multi-class teacher's class papers it pops back to Papers.
+          isRoot: tab.id === "papers" ? (path: string) => isPapersLanding(path, singleClass) : undefined,
           badge: tab.id === "review" && reviewQueueCount && reviewQueueCount > 0 ? reviewQueueCount : undefined,
         }),
       )}
@@ -510,9 +538,14 @@ export const teacherRoute: RouteObject = {
       handle: { title: "Teacher dashboard", skeleton: "card-grid" },
     },
     {
+      path: "papers",
+      element: <PapersHome />,
+      handle: { title: "Papers", skeleton: "card-grid" },
+    },
+    {
       path: "grading",
-      element: <Grading />,
-      handle: { title: "Grading console", skeleton: "page-header" },
+      element: <MarkPapersConsole />,
+      handle: { title: "Mark papers", skeleton: "page-header" },
     },
     {
       path: "upload",
@@ -541,6 +574,13 @@ export const teacherRoute: RouteObject = {
       handle: { title: "Classes", skeleton: "card-grid" },
     },
     {
+      // A top-level child, ahead of `classes/:classId`, so the exam is its own screen and not an outlet of
+      // the class layout (its header, tabs and h1 would repeat the exam's own).
+      path: "classes/:classId/papers/:examKey",
+      element: <ExamScreen />,
+      handle: { title: "Exam", skeleton: "page-header" },
+    },
+    {
       path: "classes/:classId",
       element: <ClassDetailLayout />,
       // The layout carries a title so its `index` child (the roster) inherits
@@ -560,8 +600,8 @@ export const teacherRoute: RouteObject = {
         },
         {
           path: "papers",
-          element: <ClassPapers />,
-          handle: { title: "Class papers", skeleton: "page-header" },
+          element: <ClassExams />,
+          handle: { title: "Class papers", skeleton: "card-grid" },
         },
       ],
     },
@@ -577,6 +617,11 @@ export const teacherRoute: RouteObject = {
       path: "first-class",
       element: <CreateFirstClass />,
       handle: { title: "Create a class", skeleton: "page-header" },
+    },
+    {
+      path: "students/:studentId/papers/:attemptId",
+      element: <StudentPaper />,
+      handle: { title: "Student paper", skeleton: "page-header" },
     },
     {
       path: "students/:studentId",

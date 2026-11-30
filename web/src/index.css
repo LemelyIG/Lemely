@@ -396,6 +396,15 @@
   --text-dense: 13px;
   --text-dense-lg: 13.5px;
   --text-md: 15px;
+  /* Hero numerals above text-4xl, sized to the approved teacher Papers mock
+     (44px tile averages, 56px spread average). Each carries its own
+     line-height of 1 (the mock's `font: 800 Npx/1`): twMerge treats these as
+     font-sizes and drops a sibling `leading-none`, and an unbundled size
+     would fall back to inherited leading. */
+  --text-numeral-lg: 44px;
+  --text-numeral-lg--line-height: 1;
+  --text-numeral-xl: 56px;
+  --text-numeral-xl--line-height: 1;
   /* The confidence ring's numeral (review queue): mono digits at the T1 floor, where no
      composite display rung fits because each of those sets its own family. */
   --text-ring-num: 28px;

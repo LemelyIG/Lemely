@@ -30,7 +30,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
+from typing import TYPE_CHECKING, Annotated, Literal, NoReturn, Protocol
 
 import anyio
 import structlog
@@ -61,6 +61,7 @@ from lemely.core.history import (
     is_paper,
     latest_grade_bearing,
 )
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AccuracyReport,
@@ -81,6 +82,7 @@ from lemely.db.deletion_repo import (
     PaperNotRestorableError,
     TeacherPaperDeletionService,
 )
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.history_repo import parse_user_id
 from lemely.db.models.enums import SESSION_MONTH_LABELS, QuestionSource, Role, UploadStatus
 from lemely.db.question_bank_repo import (
@@ -100,7 +102,9 @@ if TYPE_CHECKING:
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.review_repo import ReviewService
 from lemely.db.student_profile_repo import StudentProfileService
+from lemely.io.det.profiles import get_profile
 from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.question_generation import QuestionGenerator
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
@@ -115,7 +119,9 @@ from lemely.web.deps import (
     AuthContext,
     get_at_risk_ack_service,
     get_auth_context,
+    get_boundary_store,
     get_class_service,
+    get_exam_cells_repo,
     get_gemini_client,
     get_history_store,
     get_question_bank_service,
@@ -2037,7 +2043,7 @@ def teacher_overview(
         ),
         StatCardDTO(
             key="Group mean",
-            value=str(round(average)) if average is not None else "—",
+            value=str(round_half_up(average)) if average is not None else "—",
             unit="%",
             footTone="ok",
         ),
@@ -2284,7 +2290,15 @@ def _parse_recorded_at(value: str) -> datetime | None:
     return parsed
 
 
-def _subject_predictions(history: StudentHistory) -> list[SubjectPredictionDTO]:
+class _BoundaryResolver(Protocol):
+    """Anything that resolves a sitting's percent grade thresholds."""
+
+    def resolve(self, metadata: ExamMetadata) -> tuple[dict[str, float], str]: ...
+
+
+def _subject_predictions(
+    history: StudentHistory, boundaries: _BoundaryResolver | None = None
+) -> list[SubjectPredictionDTO]:
     """Group a student's history by subject and report the latest grade/pct.
 
     ``predictedGrade`` is the student's latest recorded grade for that
@@ -2299,19 +2313,33 @@ def _subject_predictions(history: StudentHistory) -> list[SubjectPredictionDTO]:
     reading quizzes here would make this screen's predicted grade disagree
     with the at-risk badge sitting beside it. A subject with only quiz
     activity produces no row at all rather than a row predicting ``""``.
+
+    ``previousGrade`` is the grade of the paper before the latest in that
+    subject; ``gradeLinePercent`` is the boundary for the predicted grade on
+    the latest paper's own sitting (``None`` without a resolver).
     """
     by_subject: dict[str, list[PaperRecord]] = {}
     for record in grade_bearing(history.records):
         by_subject.setdefault(record.metadata.subject_code, []).append(record)
-    return [
-        SubjectPredictionDTO(
-            subjectCode=code,
-            predictedGrade=records[-1].grade,
-            latestPercentage=records[-1].percentage,
-            paperCount=len(records),
+    out: list[SubjectPredictionDTO] = []
+    for code, records in sorted(by_subject.items()):
+        latest = records[-1]
+        line: float | None = None
+        if boundaries is not None:
+            thresholds, _source = boundaries.resolve(latest.metadata)
+            line = thresholds.get(latest.grade)
+        out.append(
+            SubjectPredictionDTO(
+                subjectCode=code,
+                predictedGrade=latest.grade,
+                latestPercentage=latest.percentage,
+                paperCount=len(records),
+                subjectName=get_profile(code).name or code,
+                previousGrade=records[-2].grade if len(records) > 1 else None,
+                gradeLinePercent=line,
+            )
         )
-        for code, records in sorted(by_subject.items())
-    ]
+    return out
 
 
 def _paper_id(record: PaperRecord) -> str:
@@ -2320,7 +2348,7 @@ def _paper_id(record: PaperRecord) -> str:
     return f"{m.subject_code}/{m.paper_number}{m.paper_variant}"
 
 
-def _attempt_dto(record: PaperRecord) -> AttemptDTO:
+def _attempt_dto(record: PaperRecord, open_reviews: Mapping[str, int] | None = None) -> AttemptDTO:
     """Convert one recorded paper into its T-05 attempt-history row."""
     m = record.metadata
     return AttemptDTO(
@@ -2333,6 +2361,10 @@ def _attempt_dto(record: PaperRecord) -> AttemptDTO:
         percentage=record.percentage,
         grade=record.grade,
         recordedAt=record.recorded_at,
+        attemptId=record.attempt_id,
+        sessionMonth=m.session_month,
+        sessionYear=m.session_year,
+        openReviews=(open_reviews or {}).get(record.attempt_id or "", 0),
     )
 
 
@@ -2365,6 +2397,8 @@ def _student_detail_dto(
     now: datetime,
     acks: dict[tuple[str, AtRiskReason], AtRiskAcknowledgementRow],
     targets: Mapping[str, str] | None = None,
+    boundaries: _BoundaryResolver | None = None,
+    open_reviews: Mapping[str, int] | None = None,
 ) -> StudentDetailDTO:
     """Build the T-05 student-detail DTO from one student's real history.
 
@@ -2391,8 +2425,8 @@ def _student_detail_dto(
     return StudentDetailDTO(
         studentId=student_id,
         displayName=entry.display_name,
-        subjects=_subject_predictions(history),
-        attempts=[_attempt_dto(r) for r in reversed(paper_records)],
+        subjects=_subject_predictions(history, boundaries),
+        attempts=[_attempt_dto(r, open_reviews) for r in reversed(paper_records)],
         weaknesses=[
             StudentWeaknessDTO(
                 topic=w.topic,
@@ -2404,7 +2438,11 @@ def _student_detail_dto(
             for w in aggregate_weaknesses_from_history(history).weak_areas
         ],
         trend=[
-            StudentTrendPointDTO(recordedAt=r.recorded_at, percentage=r.percentage)
+            StudentTrendPointDTO(
+                recordedAt=r.recorded_at,
+                percentage=r.percentage,
+                subjectCode=r.metadata.subject_code,
+            )
             for r in paper_records
         ],
         isAtRisk=assessment.is_at_risk,
@@ -2423,6 +2461,8 @@ def teacher_student_detail(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     ack_service: Annotated[AtRiskAckService, Depends(get_at_risk_ack_service)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+    boundaries: Annotated[GradeBoundaryStore, Depends(get_boundary_store)],
+    cells: Annotated[ExamCellsRepository, Depends(get_exam_cells_repo)],
 ) -> StudentDetailDTO:
     """Return T-05's full student detail for one student (P3.3).
 
@@ -2468,8 +2508,17 @@ def teacher_student_detail(
         history = history_store.load(student_id)
         acks = _acknowledgement_index(ack_service, auth, student_ids=[student_id])
         targets = profile_service.target_grades_for(student_id)
+        open_reviews = cells.open_review_counts(
+            [r.attempt_id for r in history.records if r.attempt_id]
+        )
         return _student_detail_dto(
-            entry, history, now=datetime.now(UTC), acks=acks, targets=targets
+            entry,
+            history,
+            now=datetime.now(UTC),
+            acks=acks,
+            targets=targets,
+            boundaries=boundaries,
+            open_reviews=open_reviews,
         )
     try:
         exists = service.user_exists(student_id)

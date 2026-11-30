@@ -39,6 +39,7 @@ from lemely.db.cooldown_repo import DbCooldownStore
 from lemely.db.deletion_repo import PaperDeletionService, TeacherPaperDeletionService
 from lemely.db.device_repo import DeviceRegistry
 from lemely.db.exam_calendar_repo import ExamCalendarService
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.flashcard_repo import FlashcardService
 from lemely.db.friend_repo import FriendService
 from lemely.db.history_repo import DbHistoryStore
@@ -460,6 +461,16 @@ def get_class_exclusion_repository() -> ClassExclusionRepository:
     database, never the ambient dev sessionmaker.
     """
     return ClassExclusionRepository(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_exam_cells_repo() -> ExamCellsRepository:
+    """Return the process-wide :class:`ExamCellsRepository` singleton (redesign L8).
+
+    Read-only per-question cells for the class exam screens. Tests override
+    this with a repo bound to a throwaway Postgres database.
+    """
+    return ExamCellsRepository(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1334,6 +1345,7 @@ def reset_singletons() -> None:
     get_auth_service.cache_clear()
     get_seat_service.cache_clear()
     get_class_service.cache_clear()
+    get_exam_cells_repo.cache_clear()
     get_parent_link_service.cache_clear()
     get_notification_prefs_service.cache_clear()
     get_user_mirror.cache_clear()

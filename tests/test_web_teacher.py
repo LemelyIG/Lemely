@@ -49,6 +49,7 @@ from lemely.core.schemas import (
 from lemely.db.at_risk_repo import AtRiskAckService
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.models import TeacherPaper, User
 from lemely.db.models.enums import DifficultySource, QuestionDifficulty, QuestionSource, Role
 from lemely.db.models.quizzes import QuestionBank
@@ -66,7 +67,9 @@ from lemely.web.deps import (
     AuthContext,
     get_at_risk_ack_service,
     get_auth_context,
+    get_boundary_store,
     get_class_service,
+    get_exam_cells_repo,
     get_gemini_client,
     get_history_store,
     get_question_bank_service,
@@ -328,6 +331,11 @@ def _use_bank_service(client: TestClient, bank_service: QuestionBankService) -> 
     client.app.dependency_overrides[get_question_bank_service] = lambda: bank_service  # type: ignore[union-attr]
 
 
+class _NoBoundaries:
+    def resolve(self, metadata):
+        return {}, "global_default"
+
+
 def _use_class_service(client: TestClient, class_service: ClassService) -> None:
     """Override ``get_class_service`` on ``client`` for a real-tenancy test.
 
@@ -343,6 +351,10 @@ def _use_class_service(client: TestClient, class_service: ClassService) -> None:
     client.app.dependency_overrides[get_at_risk_ack_service] = lambda: AtRiskAckService(
         class_service._sessionmaker,
         class_service,
+    )
+    client.app.dependency_overrides[get_boundary_store] = lambda: _NoBoundaries()  # type: ignore[union-attr]
+    client.app.dependency_overrides[get_exam_cells_repo] = lambda: ExamCellsRepository(  # type: ignore[union-attr]
+        class_service._sessionmaker
     )
 
 
@@ -4004,6 +4016,27 @@ def test_overview_empty_for_teacher_with_no_classes(
     stats = {s["key"]: s["value"] for s in body["stats"]}
     assert stats["Papers graded"] == "0"
     assert stats["At risk"] == "0"
+
+
+def test_overview_group_mean_rounds_half_up(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    class_service: ClassService,
+    history_store: HistoryStore,
+) -> None:
+    """A mean of exactly 74.5 shows as 75 (half up, like the web), never 74 (banker's)."""
+    teacher_id = _seed_user(pg_sessionmaker, Role.teacher)
+    cls = class_service.create_class(teacher_id, "Physics 10A")
+    assert cls.join_code is not None
+    ziad = _join_student(pg_sessionmaker, class_service, cls.join_code, "Ziad")
+    amelia = _join_student(pg_sessionmaker, class_service, cls.join_code, "Amelia")
+    _seed_history_record(history_store, str(ziad), percentage=58.0, grade="D")
+    _seed_history_record(history_store, str(amelia), percentage=91.0, grade="A")
+
+    _use_class_service(client, class_service)
+    _auth_as(client, teacher_id, Role.teacher)
+    stats = {s["key"]: s["value"] for s in client.get("/api/teacher/overview").json()["stats"]}
+    assert stats["Group mean"] == "75"
 
 
 def test_overview_flags_at_risk(

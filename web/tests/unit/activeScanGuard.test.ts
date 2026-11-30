@@ -36,7 +36,7 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
     "utf8",
   )
   const gradingSource = readFileSync(
-    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "screens", "Grading.tsx"),
+    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"),
     "utf8",
   )
   const updateToastSource = readFileSync(

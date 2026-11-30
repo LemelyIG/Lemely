@@ -335,7 +335,7 @@ function PaperCard({
   )
 }
 
-export function Grading() {
+export function MarkPapersConsole() {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -479,7 +479,7 @@ export function Grading() {
     <div className="flex flex-col gap-5">
       <QueryState
         query={papersQuery}
-        srHeading="Grading console"
+        srHeading="Mark papers"
         skeleton={<CardGridSkeleton count={6} />}
         error={{
           heading: "Couldn't load papers",
@@ -506,7 +506,7 @@ export function Grading() {
                       on this route the moment P3.10 chunk b added it to the audit
                       registry, and QUALITY-BAR.md requires one h1 per page. */}
                   <PageHeading repeatsTitle={false} className="text-display-md mt-1.5">
-                    Grading {papers.length} paper{papers.length === 1 ? "" : "s"}
+                    Mark papers
                   </PageHeading>
                 </div>
                 <div className="flex-1" />

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest"
 
 const SRC = join(import.meta.dirname, "..", "..", "src")
 const read = (...p: string[]) => readFileSync(join(SRC, ...p), "utf8")
-const grading = read("portals", "teacher", "screens", "Grading.tsx")
+const grading = read("portals", "teacher", "papers", "MarkPapersConsole.tsx")
 const markPapersPath = join(SRC, "portals", "teacher", "screens", "upload", "MarkPapers.tsx")
 
 describe("Grading.tsx no longer owns a camera", () => {

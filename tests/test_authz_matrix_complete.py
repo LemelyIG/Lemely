@@ -343,9 +343,13 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (46) ────────────────────
+    # ── STAFF (51) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/marks.csv"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/questions/{question_id}"): STAFF,
     # Console paper deletion (Task 17, R2). Row-level: only the uploader may
     # delete/restore their own paper — another teacher's, or a school_admin
     # looking at it, gets the same fixed 404
@@ -416,6 +420,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
+    ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
     # The teacher's latest uploads with their marking state (redesign L6).
     ("GET", "/api/teacher/uploads/recent"): STAFF,
     # ── STUDENT_OR_STAFF (3) ────────────────────
