@@ -40,6 +40,7 @@ NEW_NAMES = NEW_COLUMNS | {
     "uq_teacher_papers_batch_student",
     "ck_teacher_papers_link_state",
     "ck_teacher_upload_batches_release_pair",
+    "ck_teacher_upload_batches_releaser_is_uploader",
     "ix_teacher_upload_batches_uploaded_by_created_at",
 }
 
@@ -139,7 +140,9 @@ def test_schema_matches_the_orm(migrated_sessionmaker: sessionmaker[Session]) ->
 
 
 def test_existing_rows_have_no_link(migrated_sessionmaker: sessionmaker[Session]) -> None:
-    paper = seed_teacher_paper(migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher))
+    paper = seed_teacher_paper(
+        migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher)
+    )
     with migrated_sessionmaker() as session:
         row = session.execute(
             sa.text(
@@ -151,7 +154,9 @@ def test_existing_rows_have_no_link(migrated_sessionmaker: sessionmaker[Session]
 
 
 def test_unknown_link_state_is_rejected(migrated_sessionmaker: sessionmaker[Session]) -> None:
-    paper = seed_teacher_paper(migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher))
+    paper = seed_teacher_paper(
+        migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher)
+    )
     with pytest.raises(IntegrityError), migrated_sessionmaker.begin() as session:
         session.execute(
             sa.text("UPDATE teacher_papers SET link_state = 'bogus' WHERE id = :p"), {"p": paper}
@@ -165,7 +170,9 @@ def test_unknown_link_state_is_rejected(migrated_sessionmaker: sessionmaker[Sess
 def test_every_listed_link_state_is_accepted(
     migrated_sessionmaker: sessionmaker[Session], state: str
 ) -> None:
-    paper = seed_teacher_paper(migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher))
+    paper = seed_teacher_paper(
+        migrated_sessionmaker, seed_user(migrated_sessionmaker, Role.teacher)
+    )
     with migrated_sessionmaker.begin() as session:
         session.execute(
             sa.text("UPDATE teacher_papers SET link_state = :s WHERE id = :p"),
@@ -184,7 +191,9 @@ def test_release_needs_both_halves(migrated_sessionmaker: sessionmaker[Session])
         )
     with pytest.raises(IntegrityError), migrated_sessionmaker.begin() as session:
         session.execute(
-            sa.text("INSERT INTO teacher_upload_batches (uploaded_by, released_by) VALUES (:u, :u)"),
+            sa.text(
+                "INSERT INTO teacher_upload_batches (uploaded_by, released_by) VALUES (:u, :u)"
+            ),
             {"u": teacher},
         )
     with migrated_sessionmaker.begin() as session:
@@ -195,6 +204,46 @@ def test_release_needs_both_halves(migrated_sessionmaker: sessionmaker[Session])
             ),
             {"u": teacher, "t": datetime.now(UTC)},
         )
+
+
+def test_only_the_uploader_can_be_the_releaser(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    sm = migrated_sessionmaker
+    uploader = seed_user(sm, Role.teacher)
+    other = seed_user(sm, Role.teacher)
+    with pytest.raises(IntegrityError), sm.begin() as session:
+        session.execute(
+            sa.text(
+                "INSERT INTO teacher_upload_batches (uploaded_by, released_at, released_by) "
+                "VALUES (:u, :t, :o)"
+            ),
+            {"u": uploader, "t": datetime.now(UTC), "o": other},
+        )
+
+
+def test_deleting_the_releasing_user_removes_the_batch_and_papers(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    sm = migrated_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    batch = _new_batch(sm, teacher)
+    with sm.begin() as session:
+        session.execute(
+            sa.text(
+                "UPDATE teacher_upload_batches SET released_at = :t, released_by = :u WHERE id = :b"
+            ),
+            {"t": datetime.now(UTC), "u": teacher, "b": batch},
+        )
+    seed_teacher_paper(sm, teacher, batch_id=batch)
+    with sm.begin() as session:
+        session.execute(sa.text("DELETE FROM users WHERE id = :u"), {"u": teacher})
+    with sm() as session:
+        assert (
+            session.execute(sa.text("SELECT count(*) FROM teacher_upload_batches")).scalar_one()
+            == 0
+        )
+        assert session.execute(sa.text("SELECT count(*) FROM teacher_papers")).scalar_one() == 0
 
 
 def test_one_live_paper_per_student_per_batch(
@@ -208,7 +257,9 @@ def test_one_live_paper_per_student_per_batch(
     with pytest.raises(IntegrityError):
         seed_teacher_paper(sm, teacher, batch_id=batch, student_id=student)
     # A deleted duplicate is allowed.
-    seed_teacher_paper(sm, teacher, batch_id=batch, student_id=student, deleted_at=datetime.now(UTC))
+    seed_teacher_paper(
+        sm, teacher, batch_id=batch, student_id=student, deleted_at=datetime.now(UTC)
+    )
     # So is a pair with no student, and the same student outside the batch.
     seed_teacher_paper(sm, teacher, batch_id=batch)
     seed_teacher_paper(sm, teacher, batch_id=batch)
@@ -231,11 +282,24 @@ def test_deleting_a_batch_cascades_to_its_papers(
     assert ids == [keep]
 
 
+def test_releaser_fk_cascades(migrated_sessionmaker: sessionmaker[Session]) -> None:
+    with migrated_sessionmaker() as session:
+        rule = session.execute(
+            sa.text(
+                "SELECT confdeltype FROM pg_constraint "
+                "WHERE conname = 'fk_teacher_upload_batches_released_by_users'"
+            )
+        ).scalar_one()
+    assert rule == "c"
+
+
 def test_downgrade_then_upgrade(
     migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     seed_teacher_paper(sm, seed_user(sm, Role.teacher))  # must survive both directions
+    with sm() as session:
+        assert "ck_teacher_upload_batches_releaser_is_uploader" in _leftovers(session)
 
     downgrade_to(DOWN_REVISION)
     with sm() as session:

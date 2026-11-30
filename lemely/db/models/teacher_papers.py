@@ -100,7 +100,7 @@ class TeacherPaper(TimestampMixin, Base):
         nullable=True,
     )
     link_state: Mapped[str | None] = mapped_column(sa.String(16), nullable=True)
-    link_candidates: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    link_candidates: Mapped[list[object] | None] = mapped_column(JSONB, nullable=True)
     """Cover linking (redesign L6). ``batch_id`` NULL is a row from before the feature: never
     linked, never released. ``link_state`` NULL means not read yet. ``link_candidates`` holds
     student ids and scores only; the scanned name is never stored."""

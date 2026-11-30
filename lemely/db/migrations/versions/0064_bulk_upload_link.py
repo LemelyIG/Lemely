@@ -7,7 +7,8 @@ New table ``teacher_upload_batches``, and three nullable columns on ``teacher_pa
 ``batch_id`` (FK, ON DELETE CASCADE), ``link_state`` (String with a CHECK, not a PG enum) and
 ``link_candidates`` (JSONB, student ids and scores only). A partial unique index allows one live
 paper per student per batch. Everything is nullable with no backfill, so existing rows are
-untouched. Downgrade drops the index, checks, FKs, columns and then the table.
+untouched. Only the uploader can release, so ``released_by`` is CHECKed equal to
+``uploaded_by`` and both FKs cascade. Downgrade drops the index, checks, FKs, columns and then the table.
 """
 
 from collections.abc import Sequence
@@ -48,6 +49,10 @@ def upgrade() -> None:
             "(released_at IS NULL) = (released_by IS NULL)",
             name=op.f("ck_teacher_upload_batches_release_pair"),
         ),
+        sa.CheckConstraint(
+            "released_by IS NULL OR released_by = uploaded_by",
+            name=op.f("ck_teacher_upload_batches_releaser_is_uploader"),
+        ),
         sa.ForeignKeyConstraint(
             ["uploaded_by"],
             ["users.id"],
@@ -58,7 +63,7 @@ def upgrade() -> None:
             ["released_by"],
             ["users.id"],
             name=op.f("fk_teacher_upload_batches_released_by_users"),
-            ondelete="SET NULL",
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_teacher_upload_batches")),
     )
