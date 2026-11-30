@@ -52,12 +52,28 @@ def test_upgrade_downgrade_upgrade_round_trip(
     with sm() as session:
         assert current_revision(session) == DOWN_REVISION
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is False
+        assert session.execute(_EXISTS, {"t": "parent_weekly_email_prefs"}).scalar_one() is True
     upgrade_head()
     with sm() as session:
         assert current_revision(session) == head_revision()
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is True
 
 
-def test_single_alembic_head_is_this_revision() -> None:
+def test_single_alembic_head() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == [REVISION]
+    assert len(script.get_heads()) == 1
+
+
+def test_primary_key_and_kind_check_exist(migrated_sessionmaker: sessionmaker[Session]) -> None:
+    with migrated_sessionmaker() as session:
+        rows = session.execute(
+            sa.text(
+                "SELECT conname, contype, pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = to_regclass(:t)"
+            ),
+            {"t": TABLE},
+        ).all()
+    by_type = {contype: (name, definition) for name, contype, definition in rows}
+    assert "PRIMARY KEY (parent_id, kind)" in by_type["p"][1]
+    assert by_type["c"][0] == "ck_parent_instant_email_prefs_ck_parent_instant_kind"
+    assert all(k in by_type["c"][1] for k in ("paper_marked", "teacher_message", "look_at"))

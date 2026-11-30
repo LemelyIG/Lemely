@@ -444,8 +444,8 @@ def put_notification_preferences(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if checked_weekly is not None:
         weekly.store(auth.user_id, checked_weekly)
-    for kind, enabled in checked_instant or []:
-        instant.set_flag(auth.user_id, kind, enabled)
+    if checked_instant:
+        instant.set_flags(auth.user_id, checked_instant)
     return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 

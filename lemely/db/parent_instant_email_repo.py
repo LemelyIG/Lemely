@@ -48,16 +48,23 @@ class ParentInstantEmailService:
 
     def set_flag(self, parent_id: uuid.UUID | str, kind: str, enabled: bool) -> None:
         """Upsert one flag; an unknown ``kind`` raises ``ValueError``."""
-        _check_kind(kind)
-        statement = insert(ParentInstantEmailPref).values(
-            parent_id=_as_uuid(parent_id), kind=kind, enabled=enabled
-        )
-        statement = statement.on_conflict_do_update(
-            index_elements=["parent_id", "kind"],
-            set_={"enabled": statement.excluded.enabled, "updated_at": func.now()},
-        )
+        self.set_flags(parent_id, [(kind, enabled)])
+
+    def set_flags(self, parent_id: uuid.UUID | str, items: list[tuple[str, bool]]) -> None:
+        """Upsert several flags in one transaction; any unknown kind writes nothing."""
+        for kind, _ in items:
+            _check_kind(kind)
+        pid = _as_uuid(parent_id)
         with self._sessionmaker.begin() as session:
-            session.execute(statement)
+            for kind, enabled in items:
+                statement = insert(ParentInstantEmailPref).values(
+                    parent_id=pid, kind=kind, enabled=enabled
+                )
+                statement = statement.on_conflict_do_update(
+                    index_elements=["parent_id", "kind"],
+                    set_={"enabled": statement.excluded.enabled, "updated_at": func.now()},
+                )
+                session.execute(statement)
 
 
 def instant_enabled_in_session(session: Session, parent_id: uuid.UUID | str, kind: str) -> bool:

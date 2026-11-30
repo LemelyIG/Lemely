@@ -790,14 +790,15 @@ def get_notification_prefs_service() -> NotificationPreferencesService:
 
 
 @lru_cache(maxsize=1)
-def get_parent_instant_email_service() -> ParentInstantEmailService:
-    """Return the process-wide :class:`ParentInstantEmailService` (lane L11)."""
-    return ParentInstantEmailService(get_sessionmaker(get_settings()))
-
-
 def get_parent_weekly_email_service() -> ParentWeeklyEmailService:
     """Return the process-wide :class:`ParentWeeklyEmailService` (lane L11)."""
     return ParentWeeklyEmailService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_parent_instant_email_service() -> ParentInstantEmailService:
+    """Return the process-wide :class:`ParentInstantEmailService` (lane L11)."""
+    return ParentInstantEmailService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1373,6 +1374,8 @@ def reset_singletons() -> None:
     get_parent_link_service.cache_clear()
     get_child_topic_activity_reader.cache_clear()
     get_notification_prefs_service.cache_clear()
+    get_parent_weekly_email_service.cache_clear()
+    get_parent_instant_email_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
