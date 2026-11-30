@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from sqlalchemy import select
 
-from lemely.db.models.enums import MembershipRole, Role
-from lemely.db.models.orgs import SchoolMembership
+from lemely.db.models.enums import Role
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
+from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
     import uuid
@@ -88,17 +88,7 @@ class UploadBatchRepository:
         """The batch for its uploader or a school admin of the uploader's school, else ``None``."""
         if viewer_role is Role.platform_admin:
             return None
-        cond = TeacherUploadBatch.uploaded_by == viewer_id
-        if viewer_role is Role.school_admin:
-            admin_schools = select(SchoolMembership.school_id).where(
-                SchoolMembership.user_id == viewer_id,
-                SchoolMembership.membership_role == MembershipRole.school_admin,
-            )
-            teachers = select(SchoolMembership.user_id).where(
-                SchoolMembership.school_id.in_(admin_schools),
-                SchoolMembership.membership_role == MembershipRole.teacher,
-            )
-            cond = sa.or_(cond, TeacherUploadBatch.uploaded_by.in_(teachers))
+        cond = uploader_visible(TeacherUploadBatch.uploaded_by, viewer_id, viewer_role)
         with self._sm() as session:
             batch = session.scalars(
                 select(TeacherUploadBatch).where(TeacherUploadBatch.id == batch_id, cond)

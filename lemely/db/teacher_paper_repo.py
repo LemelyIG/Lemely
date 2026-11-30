@@ -59,24 +59,25 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 import sqlalchemy as sa
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 
 from lemely.core.cover_match import MatchOutcome, RosterCandidate
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, ExamMetadata
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import (
-    MembershipRole,
     ReviewStatus,
     Role,
     UploadStatus,
 )
 from lemely.db.models.ops import ReviewQueueItem
-from lemely.db.models.orgs import ClassEnrollment, SchoolClass, SchoolMembership
+from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.users import User
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.session import INCLUDE_DELETED
+from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -130,18 +131,35 @@ class BatchStudentTakenError(Exception):
 _MATCH_STATES = frozenset({"auto", "weak", "no_match", "no_name", "no_roster"})
 
 
+_BATCH_STUDENT_INDEX = "uq_teacher_papers_batch_student"
+
+
+def _is_batch_student_clash(exc: IntegrityError) -> bool:
+    """Is this the one-paper-per-student-per-batch unique index firing?"""
+    return _BATCH_STUDENT_INDEX in str(exc.orig)
+
+
 def _enrolled_in_uploaders_classes(
-    session: Session, teacher_id: uuid.UUID, student_ids: Collection[uuid.UUID]
+    session: Session,
+    teacher_id: uuid.UUID,
+    student_ids: Collection[uuid.UUID],
+    *,
+    lock: bool = False,
 ) -> set[uuid.UUID]:
-    """Which of ``student_ids`` are enrolled in a class this teacher runs."""
+    """Which of ``student_ids`` are enrolled in a class this teacher runs.
+
+    ``lock`` takes ``FOR KEY SHARE`` on the enrolment rows, so an unenrol cannot commit
+    between this check and the caller's write.
+    """
     if not student_ids:
         return set()
     stmt = (
         select(ClassEnrollment.student_id)
         .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
         .where(SchoolClass.teacher_id == teacher_id, ClassEnrollment.student_id.in_(student_ids))
-        .distinct()
     )
+    if lock:
+        stmt = stmt.with_for_update(key_share=True, of=ClassEnrollment)
     return set(session.scalars(stmt))
 
 
@@ -226,20 +244,7 @@ def teacher_paper_visible(viewer_id: uuid.UUID, viewer_role: Role) -> ColumnElem
     paper" that could drift apart is precisely the bug this avoids — the
     review queue must never show a paper the grading console would not.
     """
-    if viewer_role is Role.platform_admin:
-        return sa.true()
-    own = TeacherPaper.uploaded_by == viewer_id
-    if viewer_role is not Role.school_admin:
-        return own
-    admin_schools = select(SchoolMembership.school_id).where(
-        SchoolMembership.user_id == viewer_id,
-        SchoolMembership.membership_role == MembershipRole.school_admin,
-    )
-    teachers = select(SchoolMembership.user_id).where(
-        SchoolMembership.school_id.in_(admin_schools),
-        SchoolMembership.membership_role == MembershipRole.teacher,
-    )
-    return or_(own, TeacherPaper.uploaded_by.in_(teachers))
+    return uploader_visible(TeacherPaper.uploaded_by, viewer_id, viewer_role)
 
 
 class TeacherPaperRepository:
@@ -521,21 +526,20 @@ class TeacherPaperRepository:
         The attempt must be the student's. Clears a class-exam link.
         """
         with self._sm.begin() as session:
-            row = session.get(TeacherPaper, paper_id)
+            row = self._lock_live_paper(session, paper_id)
             if row is None:
                 raise ResultsLinkError(f"paper {paper_id} does not exist")
-            if not _enrolled_in_uploaders_classes(session, row.uploaded_by, {student_id}):
+            if not _enrolled_in_uploaders_classes(
+                session, row.uploaded_by, {student_id}, lock=True
+            ):
                 raise ResultsLinkError(f"student {student_id} is not in the uploader's classes")
             attempt = session.get(Attempt, attempt_id)
             if attempt is None or attempt.user_id != student_id:
                 raise ResultsLinkError(f"attempt {attempt_id} is not student {student_id}'s")
-        self._update(
-            paper_id,
-            student_id=student_id,
-            result_attempt_id=attempt_id,
-            result_class_id=None,
-            result_exam_key=None,
-        )
+            row.student_id = student_id
+            row.result_attempt_id = attempt_id
+            row.result_class_id = None
+            row.result_exam_key = None
 
     # -- cover linking (redesign L6) ------------------------------------------
 
@@ -595,46 +599,66 @@ class TeacherPaperRepository:
                 )
         return result
 
-    def record_match(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> bool:
-        """Store a background match; ``True`` iff it was written.
+    def record_match(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+        """Store a background match; returns the stored state, or ``None`` if nothing was written.
 
-        One conditional ``UPDATE``: it matches only a paper not yet read (or whose read
-        failed), so it never overwrites the teacher's ``confirmed`` or ``declined`` choice.
+        Nothing is written for a paper that is gone, has no batch, or is already read (or
+        read and then chosen by the teacher): one conditional ``UPDATE`` matches only a
+        paper not yet read or whose read failed, so ``confirmed`` and ``declined`` stand.
+        The batch, then the paper, are locked in the same order as :meth:`set_student`.
         An auto match is re-checked against the uploader's classes in the same transaction,
-        and demoted to ``weak`` if another live paper in the batch already holds the student.
+        and stored as ``weak`` if another live paper in the batch already holds the student;
+        the returned state tells the caller which.
         """
         with self._sm.begin() as session:
-            row = session.execute(
-                select(TeacherPaper.uploaded_by, TeacherPaper.batch_id)
-                .where(TeacherPaper.id == paper_id)
-                .with_for_update()
-            ).one_or_none()
-            if row is None:
-                return False
-            uploader, batch_id = row
+            row = self._lock_live_paper(session, paper_id)
+            if row is None or row.batch_id is None:
+                return None
+            if row.link_state is not None and row.link_state != "read_failed":
+                return None
             state, student_id = outcome.state, outcome.student_id
             if state == "auto" and student_id is not None:
-                if not _enrolled_in_uploaders_classes(session, uploader, {student_id}):
+                if not _enrolled_in_uploaders_classes(
+                    session, row.uploaded_by, {student_id}, lock=True
+                ):
                     raise StudentNotInClassesError(str(paper_id))
-                if self._held_in_batch(session, paper_id, batch_id, student_id):
+                if self._held_in_batch(session, paper_id, row.batch_id, student_id):
                     state, student_id = "weak", None
             else:
                 student_id = None
             candidates = [
                 {"studentId": str(sid), "score": score} for sid, score in outcome.candidates
             ]
-            result = session.execute(
-                sa.update(TeacherPaper)
-                .where(
-                    TeacherPaper.id == paper_id,
-                    TeacherPaper.deleted_at.is_(None),
-                    or_(
-                        TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"
-                    ),
-                )
-                .values(link_state=state, student_id=student_id, link_candidates=candidates)
+            if student_id is not None:
+                try:
+                    with session.begin_nested():
+                        self._write_match(session, paper_id, state, student_id, candidates)
+                except IntegrityError as exc:
+                    if not _is_batch_student_clash(exc):
+                        raise
+                    state, student_id = "weak", None
+                    self._write_match(session, paper_id, state, student_id, candidates)
+            else:
+                self._write_match(session, paper_id, state, student_id, candidates)
+            return state
+
+    @staticmethod
+    def _write_match(
+        session: Session,
+        paper_id: uuid.UUID,
+        state: str,
+        student_id: uuid.UUID | None,
+        candidates: list[dict[str, object]],
+    ) -> None:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == paper_id,
+                TeacherPaper.deleted_at.is_(None),
+                or_(TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"),
             )
-            return _rowcount(result) == 1
+            .values(link_state=state, student_id=student_id, link_candidates=candidates)
+        )
 
     def mark_read_failed(self, paper_id: uuid.UUID) -> None:
         """Note that the cover could not be read; only a paper not yet read."""
@@ -654,45 +678,69 @@ class TeacherPaperRepository:
     ) -> TeacherPaperRow:
         """The teacher's own choice: confirm a student, or ``None`` to decline linking.
 
-        Only the uploader, and only a student in the uploader's own classes. The batch
-        row (else the paper) is locked, so two choices for one student cannot both land.
+        Only the uploader, and only a student in the uploader's own classes, on a paper that
+        belongs to a batch. The actor is checked before anything is locked. The batch row,
+        then the paper, are locked, so writers of one batch run one at a time. The unique
+        index ``uq_teacher_papers_batch_student`` is the backstop for the one-paper-per-student
+        rule: a clash it reports is raised as :class:`BatchStudentTakenError`.
         """
         with self._sm.begin() as session:
-            head = session.execute(
-                select(TeacherPaper.uploaded_by, TeacherPaper.batch_id).where(
-                    TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
-                )
-            ).one_or_none()
-            if head is None:
-                raise TeacherPaperDeletedError(str(paper_id))
-            uploader, batch_id = head
-            if batch_id is not None:
-                session.execute(
-                    select(TeacherUploadBatch.id)
-                    .where(TeacherUploadBatch.id == batch_id)
-                    .with_for_update()
-                )
-            row = session.scalars(
-                select(TeacherPaper)
-                .where(TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None))
-                .with_for_update()
-            ).one_or_none()
+            row = self._lock_live_paper(session, paper_id, actor_id=actor_id)
             if row is None:
                 raise TeacherPaperDeletedError(str(paper_id))
-            if actor_id != uploader:
-                raise StudentNotInClassesError(str(paper_id))
+            if row.batch_id is None:
+                raise ResultsLinkError(f"paper {paper_id} is not in an upload batch")
             if student_id is None:
                 row.student_id = None
                 row.link_state = "declined"
             else:
-                if not _enrolled_in_uploaders_classes(session, uploader, {student_id}):
+                if not _enrolled_in_uploaders_classes(
+                    session, row.uploaded_by, {student_id}, lock=True
+                ):
                     raise StudentNotInClassesError(str(paper_id))
-                if self._held_in_batch(session, paper_id, batch_id, student_id):
+                if self._held_in_batch(session, paper_id, row.batch_id, student_id):
                     raise BatchStudentTakenError(str(paper_id))
                 row.student_id = student_id
                 row.link_state = "confirmed"
-            session.flush()
+            try:
+                session.flush()
+            except IntegrityError as exc:
+                if _is_batch_student_clash(exc):
+                    raise BatchStudentTakenError(str(paper_id)) from None
+                raise
             return self._snapshot(row)
+
+    @staticmethod
+    def _lock_live_paper(
+        session: Session, paper_id: uuid.UUID, *, actor_id: uuid.UUID | None = None
+    ) -> TeacherPaper | None:
+        """Lock a live paper's batch row, then the paper row; ``None`` if it is gone.
+
+        Every writer of a batch takes the locks in this order. With ``actor_id`` set, a
+        caller who is not the uploader is refused before anything is locked.
+        """
+        head = session.execute(
+            select(TeacherPaper.uploaded_by, TeacherPaper.batch_id).where(
+                TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
+            )
+        ).one_or_none()
+        if head is None:
+            return None
+        uploader, batch_id = head
+        if actor_id is not None and actor_id != uploader:
+            raise StudentNotInClassesError(str(paper_id))
+        if batch_id is not None:
+            session.execute(
+                select(TeacherUploadBatch.id)
+                .where(TeacherUploadBatch.id == batch_id)
+                .with_for_update()
+            )
+        return session.scalars(
+            select(TeacherPaper)
+            .where(TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).one_or_none()
 
     @staticmethod
     def _held_in_batch(

@@ -76,3 +76,11 @@ def test_get_visible_follows_the_paper_rule(
     assert repo.get_visible(bid, w.a1, Role.school_admin) is not None
     assert repo.get_visible(bid, w.t3, Role.teacher) is None
     assert repo.get_visible(bid, w.t2, Role.teacher) is None
+
+
+def test_platform_admin_reads_no_batch(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = UploadBatchRepository(sm)
+    bid = repo.create(uploaded_by=w.t1, scheme_storage_path=None)
+    assert repo.get_visible(bid, w.t1, Role.platform_admin) is None

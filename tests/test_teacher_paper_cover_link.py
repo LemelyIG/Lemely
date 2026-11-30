@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from lemely.core.cover_match import MatchOutcome
 from lemely.db.models.attempts import Attempt
@@ -18,6 +21,9 @@ from lemely.db.teacher_paper_repo import (
     BatchStudentTakenError,
     ResultsLinkError,
     StudentNotInClassesError,
+    TeacherPaperDeletedError,
+    TeacherPaperRepository,
+    _enrolled_in_uploaders_classes,
 )
 from tests.cover_link_fixtures import repo_for, seed_world
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper  # noqa: F401
@@ -132,14 +138,14 @@ def test_record_match_never_overwrites_the_teachers_choice(
     repo = repo_for(sm)
     confirmed = _paper(sm, w.t1, _batch(sm, w.t1))
     repo.set_student(confirmed, actor_id=w.t1, student_id=w.amira)
-    assert repo.record_match(confirmed, _auto(w.omar)) is False
+    assert repo.record_match(confirmed, _auto(w.omar)) is None
     row = repo.get(confirmed)
     assert row is not None
     assert (row.student_id, row.link_state) == (w.amira, "confirmed")
 
     declined = _paper(sm, w.t1, _batch(sm, w.t1))
     repo.set_student(declined, actor_id=w.t1, student_id=None)
-    assert repo.record_match(declined, _auto(w.omar)) is False
+    assert repo.record_match(declined, _auto(w.omar)) is None
     row = repo.get(declined)
     assert row is not None
     assert (row.student_id, row.link_state) == (None, "declined")
@@ -152,7 +158,7 @@ def test_record_match_stores_ids_and_scores_only(
     w = seed_world(sm)
     paper = _paper(sm, w.t1, _batch(sm, w.t1))
     repo = repo_for(sm)
-    assert repo.record_match(paper, _auto(w.amira)) is True
+    assert repo.record_match(paper, _auto(w.amira)) == "auto"
     with sm() as session:
         row = session.get(TeacherPaper, paper)
         assert row is not None
@@ -165,7 +171,9 @@ def test_record_match_stores_ids_and_scores_only(
                 if c.name != "id"
             }
         )
+    assert str(w.amira) in dumped
     assert "Amira" not in dumped
+    assert "Hassan" not in dumped
 
 
 def test_record_match_overwrites_a_failed_read_but_not_a_finished_one(
@@ -177,8 +185,8 @@ def test_record_match_overwrites_a_failed_read_but_not_a_finished_one(
     paper = _paper(sm, w.t1, _batch(sm, w.t1))
     repo.mark_read_failed(paper)
     assert repo.get(paper).link_state == "read_failed"  # type: ignore[union-attr]
-    assert repo.record_match(paper, _auto(w.amira)) is True
-    assert repo.record_match(paper, _auto(w.omar)) is False
+    assert repo.record_match(paper, _auto(w.amira)) == "auto"
+    assert repo.record_match(paper, _auto(w.omar)) is None
     row = repo.get(paper)
     assert row is not None
     assert row.student_id == w.amira
@@ -255,7 +263,7 @@ def test_record_match_demotes_an_auto_match_to_a_student_already_taken(
     p1, p2 = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
     repo = repo_for(sm)
     repo.set_student(p1, actor_id=w.t1, student_id=w.amira)
-    assert repo.record_match(p2, _auto(w.amira)) is True
+    assert repo.record_match(p2, _auto(w.amira)) == "weak"
     row = repo.get(p2)
     assert row is not None
     assert (row.student_id, row.link_state) == (None, "weak")
@@ -294,3 +302,245 @@ def test_link_student_paper_refuses_a_student_of_another_school(
     row = repo.get(paper)
     assert row is not None
     assert row.student_id is None
+
+
+def test_record_match_returns_none_for_a_confirmed_paper_even_with_a_foreign_student(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1))
+    repo = repo_for(sm)
+    repo.set_student(paper, actor_id=w.t1, student_id=w.amira)
+    assert repo.record_match(paper, _auto(w.layla)) is None
+
+
+def test_a_paper_without_a_batch_is_never_matched_or_confirmed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1)
+    repo = repo_for(sm)
+    assert repo.record_match(paper, _auto(w.amira)) is None
+    with pytest.raises(ResultsLinkError):
+        repo.set_student(paper, actor_id=w.t1, student_id=w.amira)
+    row = repo.get(paper)
+    assert row is not None
+    assert (row.student_id, row.link_state) == (None, None)
+
+
+def test_a_deleted_paper_is_not_linked(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = seed_teacher_paper(sm, w.t1, batch_id=_batch(sm, w.t1), deleted_at=datetime.now(UTC))
+    repo = repo_for(sm)
+    assert repo.record_match(paper, _auto(w.amira)) is None
+    with pytest.raises(TeacherPaperDeletedError):
+        repo.set_student(paper, actor_id=w.t1, student_id=w.amira)
+
+
+def _run_threads(*targets: object) -> list[BaseException | None]:
+    errors: list[BaseException | None] = [None] * len(targets)
+    barrier = threading.Barrier(len(targets))
+
+    def runner(i: int, fn: object) -> None:
+        barrier.wait()
+        try:
+            fn()  # type: ignore[operator]
+        except BaseException as exc:
+            errors[i] = exc
+
+    threads = [threading.Thread(target=runner, args=(i, t)) for i, t in enumerate(targets)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    return errors
+
+
+def test_concurrent_confirms_of_one_student_never_surface_a_database_error(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    papers = [_paper(sm, w.t1, batch) for _ in range(4)]
+    repo = repo_for(sm)
+    errors = _run_threads(
+        *[lambda p=p: repo.set_student(p, actor_id=w.t1, student_id=w.amira) for p in papers]
+    )
+    assert sum(e is None for e in errors) == 1
+    assert all(e is None or isinstance(e, BatchStudentTakenError) for e in errors)
+
+
+def test_a_match_racing_a_confirm_ends_with_one_holder_and_no_database_error(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    p1, p2 = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
+    repo = repo_for(sm)
+    errors = _run_threads(
+        lambda: repo.record_match(p1, _auto(w.amira)),
+        lambda: repo.set_student(p2, actor_id=w.t1, student_id=w.amira),
+    )
+    assert all(e is None or isinstance(e, BatchStudentTakenError) for e in errors)
+    holders = [r for r in (repo.get(p1), repo.get(p2)) if r is not None and r.student_id == w.amira]
+    assert len(holders) == 1
+
+
+def test_two_racing_matches_for_one_student_demote_the_loser(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    p1, p2 = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
+    repo = repo_for(sm)
+    errors = _run_threads(
+        lambda: repo.record_match(p1, _auto(w.amira)),
+        lambda: repo.record_match(p2, _auto(w.amira)),
+    )
+    assert errors == [None, None]
+    states = sorted(r.link_state or "" for r in (repo.get(p1), repo.get(p2)) if r is not None)
+    assert states == ["auto", "weak"]
+
+
+def test_the_unique_index_is_a_backstop_for_both_writers(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    p1, p2, p3 = (_paper(sm, w.t1, batch) for _ in range(3))
+    repo = repo_for(sm)
+    repo.set_student(p1, actor_id=w.t1, student_id=w.amira)
+    monkeypatch.setattr(TeacherPaperRepository, "_held_in_batch", staticmethod(lambda *a: False))
+    with pytest.raises(BatchStudentTakenError):
+        repo.set_student(p2, actor_id=w.t1, student_id=w.amira)
+    assert repo.record_match(p3, _auto(w.amira)) == "weak"
+    row = repo.get(p3)
+    assert row is not None
+    assert (row.student_id, row.link_state) == (None, "weak")
+
+
+def _hold_paper_lock(sm: sessionmaker[Session], paper: uuid.UUID) -> Session:
+    session = sm()
+    session.execute(text("SELECT id FROM teacher_papers WHERE id = :i FOR UPDATE"), {"i": paper})
+    return session
+
+
+def test_link_student_paper_checks_enrolment_under_the_paper_lock(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1)
+    attempt = _attempt(sm, w.amira)
+    holder = _hold_paper_lock(sm, paper)
+    repo = repo_for(sm)
+    outcome: list[BaseException | None] = []
+
+    def link() -> None:
+        try:
+            repo.link_student_paper(paper, student_id=w.amira, attempt_id=attempt)
+            outcome.append(None)
+        except BaseException as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=link)
+    thread.start()
+    thread.join(1.0)
+    assert thread.is_alive(), "link_student_paper did not wait for the paper lock"
+    holder.execute(text("DELETE FROM class_enrollments WHERE student_id = :s"), {"s": w.amira})
+    holder.commit()
+    holder.close()
+    thread.join(20)
+    assert isinstance(outcome[0], ResultsLinkError)
+    row = repo.get(paper)
+    assert row is not None
+    assert row.student_id is None
+
+
+def _hold_batch_lock(sm: sessionmaker[Session], batch: uuid.UUID) -> Session:
+    session = sm()
+    session.execute(
+        text("SELECT id FROM teacher_upload_batches WHERE id = :i FOR UPDATE"), {"i": batch}
+    )
+    return session
+
+
+@pytest.mark.parametrize("writer", ["record_match", "set_student"])
+def test_batch_writers_wait_for_the_batch_lock(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    writer: str,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    batch = _batch(sm, w.t1)
+    paper = _paper(sm, w.t1, batch)
+    holder = _hold_batch_lock(sm, batch)
+    repo = repo_for(sm)
+    done = threading.Event()
+
+    def write() -> None:
+        if writer == "record_match":
+            repo.record_match(paper, _auto(w.amira))
+        else:
+            repo.set_student(paper, actor_id=w.t1, student_id=w.amira)
+        done.set()
+
+    thread = threading.Thread(target=write)
+    thread.start()
+    assert not done.wait(1.0), f"{writer} did not wait for the batch lock"
+    holder.rollback()
+    holder.close()
+    thread.join(20)
+    assert done.is_set()
+
+
+def test_set_student_refuses_a_stranger_before_taking_any_lock(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = _paper(sm, w.t1, _batch(sm, w.t1))
+    holder = _hold_paper_lock(sm, paper)
+    repo = repo_for(sm)
+    outcome: list[BaseException | None] = []
+
+    def attempt() -> None:
+        try:
+            repo.set_student(paper, actor_id=w.t2, student_id=w.zainab)
+            outcome.append(None)
+        except StudentNotInClassesError as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=attempt)
+    thread.start()
+    thread.join(5)
+    finished = not thread.is_alive()
+    holder.rollback()
+    holder.close()
+    thread.join(10)
+    assert finished, "a non-uploader waited on the paper lock"
+    assert isinstance(outcome[0], StudentNotInClassesError)
+
+
+def test_the_enrolment_check_blocks_an_unenrol_until_the_write_commits(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    with sm() as checker, sm() as other:
+        assert _enrolled_in_uploaders_classes(checker, w.t1, {w.amira}, lock=True) == {w.amira}
+        other.execute(text("SET lock_timeout = '300ms'"))
+        with pytest.raises(OperationalError):
+            other.execute(
+                text("DELETE FROM class_enrollments WHERE student_id = :s"), {"s": w.amira}
+            )
