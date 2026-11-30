@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 /*
  * Redesign L6 (Task 20): the teacher's camera moved off the Grading console onto Mark papers
- * (`/teacher/upload`), and it now lives only behind `entryMode(...) === "camera"` (a coarse
+ * (`/teacher/upload`), and it now lives only behind the one input rule (`useCameraAllowed`) (a coarse
  * pointer phone). Desktop never gets a camera. This used to pin "Use camera" on Grading; it now
  * pins that the camera is gone from Grading and gated on the phone entry mode in MarkPapers.
  *
@@ -29,8 +29,10 @@ describe("MarkPapers.tsx owns the teacher camera, on phones only", () => {
   it("exists and mounts ScannerCamera only when the entry mode is camera", () => {
     expect(existsSync(markPapersPath)).toBe(true)
     const source = readFileSync(markPapersPath, "utf8")
-    expect(source).toMatch(/useCameraAllowed\(\)/)
-    expect(source).toMatch(/mode === "camera" && phoneStep === "camera"[\s\S]*?<ScannerCamera\b/)
+    // The mode is derived from the one input rule, and the camera step is drawn only through teacherStep(..., camera, ...).
+    expect(source).toMatch(/const camera = useCameraAllowed\(\)\s*const mode = camera \? "camera" : "upload"/)
+    expect(source).toMatch(/const step = teacherStep\(phoneStep, camera, capture\.pages\.length\)/)
+    expect(source).toMatch(/if \(step === "camera"\) \{\s*return \([\s\S]*?<ScannerCamera\b/)
   })
   it("keeps pdf-lib out of the screen's own chunk (lazy assemblePages)", () => {
     const source = readFileSync(markPapersPath, "utf8")
