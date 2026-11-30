@@ -1,7 +1,7 @@
 """mark challenges: a student's challenge to one marked answer (lane L7).
 
 Revision ID: 0055_mark_challenges
-Revises: 0060_merge_heads
+Revises: 0061_flashcard_generation
 Create Date: 2026-11-15 00:00:00.000000
 
 Adds ``reviewreason`` member ``student_challenge`` and the ``mark_challenges`` table.
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0055_mark_challenges"
-down_revision: str | Sequence[str] | None = "0060_merge_heads"
+down_revision: str | Sequence[str] | None = "0061_flashcard_generation"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

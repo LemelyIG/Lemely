@@ -23,7 +23,7 @@ import { SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
 
 const screens = [
   ["src", "portals", "student", "screens", "CorrectPaper.tsx"],
-  ["src", "portals", "teacher", "screens", "Grading.tsx"],
+  ["src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"],
   ["src", "portals", "teacher", "screens", "MarkSchemes.tsx"],
 ] as const
 

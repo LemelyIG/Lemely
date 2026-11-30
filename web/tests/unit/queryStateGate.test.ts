@@ -181,6 +181,21 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads data, but it is a redirect-only interim tab root: RouteSkeleton while pending, then a Navigate (to the first subject, or Home when there is none), so there is no content an error panel could stand in for. A failed overview fetch is not pending and has no subjects, so it also sends the student Home silently; accepted for an interim root that L4 and L9 replace",
   },
   {
+    path: "src/portals/student/screens/flashcards/CardSheet.tsx",
+    reason:
+      "loads no data: `useAddCard`/`useEditCard`/`useDeleteCard` are mutations and the card arrives as a prop from DeckBody, which loads the deck behind <QueryState>; the sheet's own pending and error lines are the mutations' states",
+  },
+  {
+    path: "src/portals/student/screens/flashcards/DeleteDeckSheet.tsx",
+    reason:
+      "loads no data: `useDeleteDeck` is a mutation and the deck's title and card count arrive as props from DeckBody or DeckMenu, which load the deck behind <QueryState>",
+  },
+  {
+    path: "src/portals/student/screens/flashcards/RenameDeckSheet.tsx",
+    reason:
+      "loads no data: `useRenameDeck` is a mutation and the current title arrives as a prop from DeckOptionsButton or DeckMenu, which load the deck behind <QueryState>",
+  },
+  {
     path: "src/portals/student/screens/Subject.tsx",
     reason:
       "loads data, but `<QueryState>` cannot draw it: it renders the error panel for any `status: \"error\"`, so a failed refetch over a subject already on screen would swap a readable body for an error, and it has no way to turn the endpoint's 404 into the first-run screen. The container owns both states through `subjectModel.selectScreenState` (with `hasData`) and `refreshFailed`, proved against a real QueryObserver in `subjectContainer.test.ts`",

@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0055_mark_challenges"
-DOWN_REVISION = "0060_merge_heads"
+DOWN_REVISION = "0061_flashcard_generation"
 TABLE = "mark_challenges"
 
 

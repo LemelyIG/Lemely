@@ -55,6 +55,7 @@ export function ConfirmModal({
   pending = false,
   error = null,
   dismissible = false,
+  historyEntry = true,
   onConfirm,
   onCancel,
 }: {
@@ -83,6 +84,7 @@ export function ConfirmModal({
    * what every destructive confirmation needs. A caller whose both answers are safe may pass true, so
    * those gestures mean Cancel, never Confirm. Do not pass it for a destructive action. */
   dismissible?: boolean
+  historyEntry?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -105,6 +107,7 @@ export function ConfirmModal({
         description={spoken}
         size="sm"
         dismissible={dismissible}
+        historyEntry={historyEntry}
         hideCloseButton
         presentation="action-sheet"
       >
@@ -153,6 +156,7 @@ export function ConfirmModal({
         description={description}
         size="sm"
         dismissible={dismissible}
+        historyEntry={historyEntry}
         hideCloseButton
         footerLayout="actions"
         footer={
@@ -187,6 +191,7 @@ export function ConfirmModal({
       description={description}
       size="sm"
       dismissible={dismissible}
+      historyEntry={historyEntry}
       hideCloseButton
       footer={
         <div className="flex flex-wrap justify-end gap-2">

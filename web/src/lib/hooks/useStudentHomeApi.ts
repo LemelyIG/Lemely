@@ -11,10 +11,11 @@ export function homeRefetchInterval(data: StudentHome | undefined): number | fal
   return data?.moments.some((m) => m.kind === "marking" && !m.stale) ? MARKING_POLL_MS : false
 }
 
-export function useStudentHome(): UseQueryResult<StudentHome, Error> {
+export function useStudentHome(enabled = true): UseQueryResult<StudentHome, Error> {
   return useQuery({
     queryKey: STUDENT_HOME_KEY,
     queryFn: fetchStudentHome,
+    enabled,
     refetchInterval: (query) => homeRefetchInterval(query.state.data),
   })
 }
