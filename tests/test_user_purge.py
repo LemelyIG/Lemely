@@ -34,6 +34,7 @@ from lemely.db.user_purge import (
     PurgeError,
     _Step,
     classify_environment,
+    collect_objects,
     execute_purge,
     plan_purge,
 )
@@ -1245,6 +1246,81 @@ def test_no_other_key_or_url_like_column_can_hide_an_object(engine: Engine) -> N
     assert unexplained == set(), f"new key/url-like columns: register or allow-list {unexplained}"
 
 
+def test_a_batch_scheme_is_deleted_once_and_kept_while_any_other_row_holds_it(
+    engine: Engine, world: World
+) -> None:
+    """``teacher_upload_batches.scheme_storage_path`` is an uploads-bucket object of its uploader.
+
+    A key a doomed batch shares with its own papers is deleted once; a key a surviving row (a
+    kept user's paper, a soft-deleted kept paper, or a kept batch) still names is left alone.
+    """
+    doomed_user, kept_user = world.stranger_teacher, world.keep_teacher
+    doomed: dict[str, set[str]] = {"teacher_upload_batches": set(), "teacher_papers": set()}
+
+    with engine.connect() as conn:
+        try:
+
+            def batch(owner: uuid.UUID, key: str, *, doom: bool) -> uuid.UUID:
+                row = conn.execute(
+                    sa.text(
+                        "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
+                        "VALUES (:u, :k) RETURNING id, ctid::text"
+                    ),
+                    {"u": owner, "k": key},
+                ).one()
+                if doom:
+                    doomed["teacher_upload_batches"].add(row[1])
+                return uuid.UUID(str(row[0]))
+
+            def paper(
+                owner: uuid.UUID,
+                key: str,
+                *,
+                doom: bool,
+                batch_id: uuid.UUID | None = None,
+                soft_deleted: bool = False,
+            ) -> None:
+                ctid = conn.execute(
+                    sa.text(
+                        "INSERT INTO teacher_papers (uploaded_by, storage_path, "
+                        "scheme_storage_path, batch_id, deleted_at) VALUES (:u, :p, :k, :b, "
+                        "CASE WHEN :d THEN now() END) RETURNING ctid::text"
+                    ),
+                    {
+                        "u": owner,
+                        "p": f"bt/paper-{uuid.uuid4().hex}.pdf",
+                        "k": key,
+                        "b": batch_id,
+                        "d": soft_deleted,
+                    },
+                ).scalar_one()
+                if doom:
+                    doomed["teacher_papers"].add(ctid)
+
+            shared = batch(doomed_user, "bt/shared.pdf", doom=True)
+            paper(doomed_user, "bt/shared.pdf", doom=True, batch_id=shared)
+            paper(doomed_user, "bt/shared.pdf", doom=True, batch_id=shared)
+            batch(doomed_user, "bt/held-by-paper.pdf", doom=True)
+            paper(kept_user, "bt/held-by-paper.pdf", doom=False)
+            batch(doomed_user, "bt/held-by-soft-deleted.pdf", doom=True)
+            paper(kept_user, "bt/held-by-soft-deleted.pdf", doom=False, soft_deleted=True)
+            kept_batch = batch(kept_user, "bt/held-by-batch.pdf", doom=False)
+            paper(doomed_user, "bt/held-by-batch.pdf", doom=True, batch_id=kept_batch)
+            batch(doomed_user, "bt/alone.pdf", doom=True)
+
+            objects, shared_count, _ = collect_objects(conn, doomed)
+        finally:
+            conn.rollback()
+
+    def schemes(keys: list[str]) -> list[str]:
+        return sorted(k for k in keys if k.startswith("bt/") and not k.startswith("bt/paper-"))
+
+    ours = schemes(objects.get("uploads", []))
+    assert ours == ["bt/alone.pdf", "bt/shared.pdf"]  # once each, nothing a survivor holds
+    assert not any(schemes(ks) for b, ks in objects.items() if b != "uploads")
+    assert shared_count >= 3
+
+
 # ── Unreferenced objects under a purged user's prefix (S4) ───────────────────
 
 
@@ -1857,6 +1933,17 @@ NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
 }
 
 
+def _excused(table: str, columns: str, error: str) -> bool:
+    """True when ``error`` is the very check constraint ``NOT_GENERICALLY_SEEDABLE`` names.
+
+    Each reason starts with the constraint (``ck_...: why``); any other error for a listed
+    combination is still a failure.
+    """
+    reason = NOT_GENERICALLY_SEEDABLE.get((table, columns))
+    # the schema's naming convention may prefix the name again, so match its tail
+    return reason is not None and reason.split(":", 1)[0].removeprefix("ck_") in error
+
+
 #: Single-row tables whose one row a migration inserts, with the key to match it on. There is no
 #: free key to insert a second row (``ck_billing_settings_singleton``: ``id = 1``), so seeding a
 #: foreign key into ``users`` on such a table updates the existing row instead.
@@ -2039,7 +2126,7 @@ def test_every_foreign_key_into_users_is_deleted_or_cleared_before_users(engine:
                 conn.execute(sa.text("DELETE FROM users WHERE id = :i"), {"i": user_id})
             else:
                 seeded.append((table, column))
-    unexplained = [s for s in skipped if (s[0], s[1]) not in NOT_GENERICALLY_SEEDABLE]
+    unexplained = [s for s in skipped if not _excused(*s)]
     assert not unexplained, f"could not seed a row for these foreign keys: {unexplained}"
     assert len(seeded) + len(skipped) == len(refs) and seeded
 
@@ -2071,7 +2158,7 @@ def test_every_foreign_key_into_users_is_deleted_or_cleared_before_users(engine:
                     skipped.append((table, "+".join(sorted(columns)), error))
                 else:
                     seeded_multi.append(table)
-    unexplained = [s for s in skipped if (s[0], s[1]) not in NOT_GENERICALLY_SEEDABLE]
+    unexplained = [s for s in skipped if not _excused(*s)]
     assert not unexplained, f"could not seed a row for these foreign keys: {unexplained}"
     assert "invites" in seeded_multi, seeded_multi
 

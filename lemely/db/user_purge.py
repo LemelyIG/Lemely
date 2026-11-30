@@ -247,8 +247,8 @@ STORAGE_COLUMNS: tuple[StorageColumn, ...] = (
     StorageColumn("uploads", "storage_path", "uploads", sibling_scheme=True),
     StorageColumn("teacher_papers", "storage_path", "uploads"),
     StorageColumn("teacher_papers", "scheme_storage_path", "uploads"),
-    # a batch's shared scheme is copied onto its papers' scheme_storage_path; the key sets in
-    # _storage_keys dedupe a shared key and protect one a surviving row still references.
+    # a batch's scheme key may also sit on its papers' scheme_storage_path; the per-bucket key
+    # sets in collect_objects delete a shared key once and keep one a surviving row still names.
     StorageColumn("teacher_upload_batches", "scheme_storage_path", "uploads"),
     StorageColumn("users", "avatar_path", "avatars"),
     StorageColumn("tutor_evidence_files", "storage_path", "tutor_evidence"),

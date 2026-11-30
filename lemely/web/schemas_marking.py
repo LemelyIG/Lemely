@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from lemely.web.schemas_invites import ApiModel
+from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
 StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
