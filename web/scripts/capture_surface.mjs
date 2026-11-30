@@ -3181,8 +3181,7 @@ const SURFACES = {
     states: {
       default: {},
       "one-on": { toggle: "A new paper is marked" },
-      // Optimistic UI: the held save draws the same pixels as the settled one, by design.
-      saving: { toggle: "A new paper is marked", holdPut: true, mayMatch: "one-on" },
+      saving: { toggle: "A new paper is marked", holdPut: true },
       "failed-save": { toggle: "A message from a teacher", putStatus: 500 },
       loading: { delayMs: 60_000 },
       "load-error": { getStatus: 500 },

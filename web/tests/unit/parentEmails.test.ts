@@ -84,6 +84,51 @@ describe("Emails screen states", () => {
   })
 })
 
+describe("Emails screen: a save in flight", () => {
+  const drawPending = (pending: Map<string, boolean>) =>
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(EmailsView, {
+          prefs: {
+            status: "success",
+            refetch: () => {},
+            data: {
+              ...base,
+              weeklySummaries: [{ childId: "c1", childName: "Omar", subjectCode: "0580", subjectName: "Maths", enabled: true }],
+            },
+          } as never,
+          email: "parent@example.com",
+          notice: null,
+          pending,
+          errors: new Map(),
+          onSave: () => {},
+        }),
+      ),
+    )
+  const switchTag = (out: string, name: string) => out.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`))?.[0] ?? ""
+
+  it.each([
+    ["instant", "paper_marked", "A new paper is marked"],
+    ["weekly", "c1::0580", "Weekly Maths email for Omar"],
+  ])("%s switch shows the loading state and stays focusable", (_k, key, name) => {
+    const out = drawPending(new Map([[key, true]]))
+    const tag = switchTag(out, name)
+    expect(tag).toContain('aria-busy="true"')
+    expect(tag).toContain('aria-disabled="true"')
+    // A native `disabled` would drop keyboard focus from the switch mid-save.
+    expect(tag).not.toMatch(/\sdisabled(=|\s|>)/)
+    expect(out).toContain("animate-spin motion-reduce:animate-none")
+  })
+
+  it("an idle switch shows no loading state", () => {
+    const tag = switchTag(drawPending(new Map()), "A new paper is marked")
+    expect(tag).not.toContain("aria-busy")
+    expect(tag).not.toContain("aria-disabled")
+  })
+})
+
 describe("Emails screen: a child who is not linked any more", () => {
   const draw = (weeklySummaries: NotificationPreferences["weeklySummaries"], notice: string | null) =>
     renderToStaticMarkup(

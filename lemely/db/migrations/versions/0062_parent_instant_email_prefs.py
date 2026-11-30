@@ -38,7 +38,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["parent_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("parent_id", "kind"),
         sa.CheckConstraint(
-            "kind IN ('paper_marked','teacher_message','look_at')", name="ck_parent_instant_kind"
+            "kind IN ('paper_marked','teacher_message','look_at')", name="kind"
         ),
     )
 

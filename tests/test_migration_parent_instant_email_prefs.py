@@ -75,5 +75,5 @@ def test_primary_key_and_kind_check_exist(migrated_sessionmaker: sessionmaker[Se
         ).all()
     by_type = {contype: (name, definition) for name, contype, definition in rows}
     assert "PRIMARY KEY (parent_id, kind)" in by_type["p"][1]
-    assert by_type["c"][0] == "ck_parent_instant_email_prefs_ck_parent_instant_kind"
+    assert by_type["c"][0] == "ck_parent_instant_email_prefs_kind"
     assert all(k in by_type["c"][1] for k in ("paper_marked", "teacher_message", "look_at"))
