@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from lemely.core.cover_match import MatchOutcome, assign_batch
+from lemely.db.class_repo import ClassService
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import AttemptOrigin
 from lemely.db.models.teacher_papers import TeacherPaper
@@ -26,7 +27,11 @@ from lemely.db.teacher_paper_repo import (
     _enrolled_in_uploaders_classes,
 )
 from tests.cover_link_fixtures import repo_for, seed_world
-from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper  # noqa: F401
+from tests.marking_fixtures import (  # noqa: F401
+    pg_sessionmaker,
+    seed_teacher_paper,
+    wait_for_lock_waiters,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -546,6 +551,41 @@ def test_the_enrolment_check_blocks_an_unenrol_until_the_write_commits(
             other.execute(
                 text("DELETE FROM class_enrollments WHERE student_id = :s"), {"s": w.amira}
             )
+
+
+def test_class_deletion_locks_class_before_enrolments(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    errors: list[Exception] = []
+    with sm() as holder:
+        class_id = holder.execute(
+            text("SELECT id FROM classes WHERE teacher_id = :teacher AND name = 'C1' FOR SHARE"),
+            {"teacher": w.t1},
+        ).scalar_one()
+
+        def delete() -> None:
+            try:
+                ClassService(sm).delete_class(w.t1, class_id)
+            except Exception as exc:
+                errors.append(exc)
+
+        thread = threading.Thread(target=delete)
+        thread.start()
+        try:
+            assert wait_for_lock_waiters(sm, 1), "class deletion did not wait for the class"
+            with sm() as probe:
+                probe.execute(text("SET LOCAL lock_timeout = '300ms'"))
+                probe.execute(
+                    text("SELECT id FROM class_enrollments WHERE class_id = :c FOR UPDATE"),
+                    {"c": class_id},
+                ).all()
+        finally:
+            holder.rollback()
+            thread.join(20)
+        assert not thread.is_alive()
+        assert not errors
 
 
 def test_enrolment_check_blocks_class_teacher_reassignment(
