@@ -1,26 +1,39 @@
 """Flashcard generation runs as one task per deck: the API enqueues it, the worker route runs it.
 
-No database and no model: the flashcard service and the task enqueuer are fakes.
+Most tests use a fake flashcard service and a recording enqueuer. The wiring tests at the end use
+the real service on a throwaway Postgres database with a mocked model, so they fail when the
+attempt id, the inline handler or the route registration is broken.
 """
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from structlog.testing import capture_logs
 
+from lemely.core.flashcards import GeneratedFlashcard, GeneratedFlashcardDeck
+from lemely.db.base import Base
 from lemely.db.flashcard_repo import (
     DeckSummary,
     FlashcardNotFoundError,
+    FlashcardService,
     GenerationState,
     MasteryCounts,
 )
+from lemely.db.models import User
 from lemely.db.models.enums import Role
-from lemely.db.models.flashcards import DeckGenerationStatus, DeckOrigin
+from lemely.db.models.flashcards import DeckGenerationStatus, DeckOrigin, FlashcardDeck
+from lemely.runtime.config import DatabaseSettings
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
@@ -28,10 +41,12 @@ from lemely.web.deps import (
     get_flashcard_service,
     get_task_enqueuer,
 )
-from lemely.web.tasks import TaskEnqueueError, TaskSpec
+from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskSpec
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from sqlalchemy.orm import Session, sessionmaker
 
 DECK_ID = uuid.UUID("11111111-2222-3333-4444-555555555555")
 ATTEMPT_ID = uuid.UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
@@ -124,6 +139,7 @@ def _spec(attempt_id: uuid.UUID) -> TaskSpec:
         name=f"flashcards-{DECK_ID}-{attempt_id}",
         path=TASK_PATH,
         payload={"deckId": str(DECK_ID), "attemptId": str(attempt_id)},
+        target="backend",
     )
 
 
@@ -182,21 +198,6 @@ def _worker(worker_app_factory: Callable[..., TestClient], service: _FakeService
     return client
 
 
-def test_a_duplicate_delivery_is_skipped_without_a_second_model_call(
-    worker_app_factory: Callable[..., TestClient],
-) -> None:
-    service = _FakeService()
-    client = _worker(worker_app_factory, service)
-    body = {"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
-    first = client.post(TASK_PATH, headers=SECRET, json=body)
-    second = client.post(TASK_PATH, headers=SECRET, json=body)
-    assert first.status_code == second.status_code == 200
-    assert first.json() == {"outcome": "ran"}
-    assert second.json() == {"outcome": "skipped"}
-    assert service.generator_calls == 1
-    assert service.run_args == [str(DECK_ID), str(DECK_ID)]
-
-
 def test_an_unexpected_error_answers_200_failed(
     worker_app_factory: Callable[..., TestClient],
 ) -> None:
@@ -237,10 +238,201 @@ def test_the_handler_requires_the_secret(
     assert service.run_args == []
 
 
-def test_the_old_scheduler_route_is_gone(
+# ---------------------------------------------------------------------------
+# Wiring against the real service (throwaway Postgres, mocked model)
+# ---------------------------------------------------------------------------
+
+_NOW = datetime(2026, 8, 8, 12, 0, 0, tzinfo=UTC)
+FAILED_BODY = {"subjectCode": "0625", "origin": "topic", "topic": "1 Motion", "count": 3}
+
+
+def _server_reachable(url: str) -> bool:
+    engine = create_engine(make_url(url).set(database="postgres"))
+    try:
+        with engine.connect():
+            return True
+    except OperationalError:
+        return False
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
+def pg_sessionmaker() -> Iterator[sessionmaker[Session]]:
+    from sqlalchemy.orm import sessionmaker as make_sessionmaker
+
+    base_url = DatabaseSettings().url
+    if not _server_reachable(base_url):
+        pytest.skip("local Postgres not reachable")
+    admin = create_engine(make_url(base_url).set(database="postgres"), isolation_level="AUTOCOMMIT")
+    dbname = f"lemely_test_{uuid.uuid4().hex[:12]}"
+    with admin.connect() as conn:
+        conn.execute(sa.text(f'CREATE DATABASE "{dbname}"'))
+    engine = create_engine(make_url(base_url).set(database=dbname))
+    Base.metadata.create_all(engine)
+    try:
+        yield make_sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    finally:
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)'))
+        admin.dispose()
+
+
+def _real(
+    sm: sessionmaker[Session], *, fail: bool = False
+) -> tuple[FlashcardService, MagicMock, uuid.UUID]:
+    student = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(User(id=student, email=f"{student}@example.com", role=Role.student))
+    generator = MagicMock()
+    if fail:
+        generator.generate.side_effect = RuntimeError("model down")
+    else:
+        generator.generate.return_value = GeneratedFlashcardDeck(
+            subject_code="0625",
+            topic="1 Motion",
+            cards=[GeneratedFlashcard(front="Q", back="A")],
+        )
+    return FlashcardService(sm, generator, now=lambda: _NOW), generator, student
+
+
+def _client(service: FlashcardService, student: uuid.UUID, enqueuer: object) -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(
+        user_id=str(student), role=Role.student.value
+    )
+    app.dependency_overrides[get_flashcard_service] = lambda: service
+    app.dependency_overrides[get_task_enqueuer] = lambda: enqueuer
+    return TestClient(app)
+
+
+def _committed_attempt_id(sm: sessionmaker[Session], deck_id: str) -> uuid.UUID:
+    with sm() as session:
+        attempt = session.scalar(
+            select(FlashcardDeck.generation_attempt_id).where(
+                FlashcardDeck.id == uuid.UUID(deck_id)
+            )
+        )
+    assert attempt is not None
+    return attempt
+
+
+def test_generate_and_retry_enqueue_the_attempt_id_committed_on_the_row(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    service, _generator, student = _real(pg_sessionmaker, fail=True)
+    enqueuer = _RecordingEnqueuer()
+    client = _client(service, student, enqueuer)
+
+    created = client.post("/api/student/flashcards/decks/generate", json=FAILED_BODY)
+    assert created.status_code == 201
+    deck_id = created.json()["deck"]["id"]
+    first = _committed_attempt_id(pg_sessionmaker, deck_id)
+    assert [s.payload for s in enqueuer.specs] == [{"deckId": deck_id, "attemptId": str(first)}]
+    assert enqueuer.specs[0].name == f"flashcards-{deck_id}-{first}"
+    assert enqueuer.specs[0].target == "backend"
+
+    assert service.run_generation(deck_id) is True  # the model fails: the deck is failed
+    retried = client.post(f"/api/student/flashcards/decks/{deck_id}/generation/retry")
+    assert retried.status_code == 200
+    second = _committed_attempt_id(pg_sessionmaker, deck_id)
+    assert second != first
+    assert enqueuer.specs[1].payload == {"deckId": deck_id, "attemptId": str(second)}
+    assert enqueuer.specs[1].name == f"flashcards-{deck_id}-{second}"
+
+
+def test_a_duplicate_delivery_runs_the_real_claim_once_and_the_deck_becomes_ready(
+    worker_app_factory: Callable[..., TestClient],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    service, generator, student = _real(pg_sessionmaker)
+    enqueuer = _RecordingEnqueuer()
+    client = worker_app_factory(worker=True, secret="s")
+    app = client.app
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(  # type: ignore[union-attr]
+        user_id=str(student), role=Role.student.value
+    )
+    app.dependency_overrides[get_flashcard_service] = lambda: service  # type: ignore[union-attr]
+    app.dependency_overrides[get_task_enqueuer] = lambda: enqueuer  # type: ignore[union-attr]
+
+    created = client.post("/api/student/flashcards/decks/generate", json=FAILED_BODY)
+    assert created.status_code == 201
+    [spec] = enqueuer.specs
+    first = client.post(TASK_PATH, headers=SECRET, json=dict(spec.payload))
+    second = client.post(TASK_PATH, headers=SECRET, json=dict(spec.payload))
+
+    assert (first.status_code, first.json()) == (200, {"outcome": "ran"})
+    assert (second.status_code, second.json()) == (200, {"outcome": "skipped"})
+    generator.generate.assert_called_once()
+    deck_id = created.json()["deck"]["id"]
+    status = client.get(f"/api/student/flashcards/decks/{deck_id}/generation").json()
+    assert (status["status"], status["generatedCount"]) == ("ready", 1)
+
+
+def test_the_inline_backend_generates_a_deck_through_the_registered_handler(
+    monkeypatch: pytest.MonkeyPatch, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    service, generator, student = _real(pg_sessionmaker)
+    monkeypatch.setattr("lemely.web.routers.internal_tasks.get_flashcard_service", lambda: service)
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    attempt = _committed_attempt_id(pg_sessionmaker, str(deck.id))
+    spec = TaskSpec(
+        name=f"flashcards-{deck.id}-{attempt}",
+        path=TASK_PATH,
+        payload={"deckId": str(deck.id), "attemptId": str(attempt)},
+        target="backend",
+    )
+
+    assert InlineEnqueuer().enqueue(spec) is True
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if service.generation_status(student, deck.id).status == DeckGenerationStatus.ready:
+            break
+        time.sleep(0.05)
+    assert service.generation_status(student, deck.id).status == DeckGenerationStatus.ready
+    generator.generate.assert_called_once()
+
+
+def _paths(client: TestClient) -> set[str]:
+    """Every registered route path; an included router is a wrapper, so recurse into it."""
+
+    def walk(router: object) -> set[str]:
+        found: set[str] = set()
+        for route in getattr(router, "routes", []):
+            inner = getattr(route, "original_router", None)
+            if inner is not None:
+                found |= walk(inner)
+            else:
+                found.add(getattr(route, "path", ""))
+        return found
+
+    return walk(client.app)
+
+
+def test_the_old_scheduler_route_is_not_registered_and_the_task_route_is(
     worker_app_factory: Callable[..., TestClient],
 ) -> None:
-    client = worker_app_factory(worker=True, secret="s")
-    assert client.post("/api/internal/flashcards/generate", headers=SECRET).status_code == 404
-    api = worker_app_factory(worker=False, secret="s")
-    assert api.post("/api/internal/flashcards/generate", headers=SECRET).status_code == 404
+    worker = _paths(worker_app_factory(worker=True, secret="s"))
+    api = _paths(worker_app_factory(worker=False, secret="s"))
+    assert "/api/internal/flashcards/generate" not in worker | api
+    assert TASK_PATH in worker
+    assert TASK_PATH not in api
+
+
+def test_serve_task_routes_mounts_the_task_route_on_the_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lemely.web.deps import get_settings
+
+    monkeypatch.setenv("LEMELY_TASKS__SERVE_WORKER_ROUTES", "false")
+    monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true")
+    monkeypatch.setenv("LEMELY_TASKS__SECRET", "s")
+    get_settings.cache_clear()
+    try:
+        assert TASK_PATH in _paths(TestClient(create_app()))
+    finally:
+        get_settings.cache_clear()
