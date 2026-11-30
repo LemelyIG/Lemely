@@ -34,7 +34,6 @@ from lemely.db.user_purge import (
     PurgeError,
     _Step,
     classify_environment,
-    collect_objects,
     execute_purge,
     plan_purge,
 )
@@ -897,6 +896,14 @@ def test_execute_deletes_only_the_purged_users_objects_after_their_rows_commit(
     engine: Engine, objects_world: World, local_settings: Settings
 ) -> None:
     storage = FakeStorage()
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
+                "VALUES (:u, 'bt/execute.pdf')"
+            ),
+            {"u": objects_world.stranger_teacher},
+        )
 
     def _rows_already_gone() -> None:
         # The database goes first: no object is deleted until the rows are committed away, so a
@@ -911,6 +918,8 @@ def test_execute_deletes_only_the_purged_users_objects_after_their_rows_commit(
     names = {UP: "uploads", AV: "avatars", EV: "tutor_evidence"}
     for bucket, key in storage.deleted:
         got.setdefault(names[bucket], []).append(key)
+    assert storage.deleted.count((UP, "bt/execute.pdf")) == 1
+    got["uploads"].remove("bt/execute.pdf")
     assert {k: sorted(v) for k, v in got.items()} == DOOMED_OBJECTS
     survivors = {"shared/x.pdf", "u/keep/b.pdf", "u/mixed/q.pdf", "u/mixed/mark_scheme.pdf"}
     survivors |= {"av/keep.png", "tp/kept.pdf", "ev/kept.pdf"}
@@ -1255,36 +1264,32 @@ def test_a_batch_scheme_is_deleted_once_and_kept_while_any_other_row_holds_it(
     kept user's paper, a soft-deleted kept paper, or a kept batch) still names is left alone.
     """
     doomed_user, kept_user = world.stranger_teacher, world.keep_teacher
-    doomed: dict[str, set[str]] = {"teacher_upload_batches": set(), "teacher_papers": set()}
 
     with engine.connect() as conn:
         try:
 
-            def batch(owner: uuid.UUID, key: str, *, doom: bool) -> uuid.UUID:
+            def batch(owner: uuid.UUID, key: str) -> uuid.UUID:
                 row = conn.execute(
                     sa.text(
                         "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
-                        "VALUES (:u, :k) RETURNING id, ctid::text"
+                        "VALUES (:u, :k) RETURNING id"
                     ),
                     {"u": owner, "k": key},
                 ).one()
-                if doom:
-                    doomed["teacher_upload_batches"].add(row[1])
                 return uuid.UUID(str(row[0]))
 
             def paper(
                 owner: uuid.UUID,
                 key: str,
                 *,
-                doom: bool,
                 batch_id: uuid.UUID | None = None,
                 soft_deleted: bool = False,
             ) -> None:
-                ctid = conn.execute(
+                conn.execute(
                     sa.text(
                         "INSERT INTO teacher_papers (uploaded_by, storage_path, "
                         "scheme_storage_path, batch_id, deleted_at) VALUES (:u, :p, :k, :b, "
-                        "CASE WHEN :d THEN now() END) RETURNING ctid::text"
+                        "CASE WHEN :d THEN now() END) "
                     ),
                     {
                         "u": owner,
@@ -1293,32 +1298,36 @@ def test_a_batch_scheme_is_deleted_once_and_kept_while_any_other_row_holds_it(
                         "b": batch_id,
                         "d": soft_deleted,
                     },
-                ).scalar_one()
-                if doom:
-                    doomed["teacher_papers"].add(ctid)
+                )
 
-            shared = batch(doomed_user, "bt/shared.pdf", doom=True)
-            paper(doomed_user, "bt/shared.pdf", doom=True, batch_id=shared)
-            paper(doomed_user, "bt/shared.pdf", doom=True, batch_id=shared)
-            batch(doomed_user, "bt/held-by-paper.pdf", doom=True)
-            paper(kept_user, "bt/held-by-paper.pdf", doom=False)
-            batch(doomed_user, "bt/held-by-soft-deleted.pdf", doom=True)
-            paper(kept_user, "bt/held-by-soft-deleted.pdf", doom=False, soft_deleted=True)
-            kept_batch = batch(kept_user, "bt/held-by-batch.pdf", doom=False)
-            paper(doomed_user, "bt/held-by-batch.pdf", doom=True, batch_id=kept_batch)
-            batch(doomed_user, "bt/alone.pdf", doom=True)
+            shared = batch(doomed_user, "bt/shared.pdf")
+            paper(doomed_user, "bt/shared.pdf", batch_id=shared)
+            paper(doomed_user, "bt/shared.pdf", batch_id=shared)
+            batch(doomed_user, "bt/held-by-paper.pdf")
+            paper(kept_user, "bt/held-by-paper.pdf")
+            batch(doomed_user, "bt/held-by-soft-deleted.pdf")
+            paper(kept_user, "bt/held-by-soft-deleted.pdf", soft_deleted=True)
+            kept_batch = batch(kept_user, "bt/held-by-batch.pdf")
+            paper(doomed_user, "bt/held-by-batch.pdf", batch_id=kept_batch)
+            batch(doomed_user, "bt/alone.pdf")
 
-            objects, shared_count, _ = collect_objects(conn, doomed)
+            batch(world.stranger, "bt/shared.pdf")
+            batch(doomed_user, "bt/upload/mark_scheme.pdf")
+            conn.execute(
+                sa.text("INSERT INTO uploads (user_id, storage_path) VALUES (:u, :p)"),
+                {"u": world.keep_student, "p": "bt/upload/paper.pdf"},
+            )
+            plan = plan_purge(conn, KEEP)
         finally:
             conn.rollback()
 
     def schemes(keys: list[str]) -> list[str]:
         return sorted(k for k in keys if k.startswith("bt/") and not k.startswith("bt/paper-"))
 
-    ours = schemes(objects.get("uploads", []))
+    ours = schemes(plan.objects.get("uploads", []))
     assert ours == ["bt/alone.pdf", "bt/shared.pdf"]  # once each, nothing a survivor holds
-    assert not any(schemes(ks) for b, ks in objects.items() if b != "uploads")
-    assert shared_count >= 3
+    assert not any(schemes(ks) for b, ks in plan.objects.items() if b != "uploads")
+    assert plan.objects_kept_shared >= 4
 
 
 # ── Unreferenced objects under a purged user's prefix (S4) ───────────────────
@@ -1925,7 +1934,10 @@ def _value_for(conn: sa.Connection, data_type: str, udt_name: str) -> object:
 #: combined row (columns joined by ``+``) the schema itself forbids. The test below fails if a
 #: foreign key can be neither seeded nor listed here.
 NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
-    ("quizzes", "student_id+teacher_id"): "ck_quizzes_owner_xor: a quiz has one owner, so both "
+    (
+        "quizzes",
+        "student_id+teacher_id",
+    ): "ck_quizzes_ck_quizzes_owner_xor: a quiz has one owner, so both "
     "columns can never be set on one row; each is seeded alone in phase one",
     ("teacher_upload_batches", "released_by+uploaded_by"): "ck_teacher_upload_batches_"
     "releaser_is_uploader: the releaser is the uploader, so two distinct users can never be set "
@@ -1940,8 +1952,7 @@ def _excused(table: str, columns: str, error: str) -> bool:
     combination is still a failure.
     """
     reason = NOT_GENERICALLY_SEEDABLE.get((table, columns))
-    # the schema's naming convention may prefix the name again, so match its tail
-    return reason is not None and reason.split(":", 1)[0].removeprefix("ck_") in error
+    return reason is not None and f'"{reason.split(":", 1)[0]}"' in error
 
 
 #: Single-row tables whose one row a migration inserts, with the key to match it on. There is no
