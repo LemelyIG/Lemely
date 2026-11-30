@@ -238,6 +238,9 @@ jobs:
       # of traffic once this job has verified it runs this commit; the
       # smoke-test job compares it with what the public domain reports.
       url: ${{ steps.backend-url.outputs.url }}
+      # Read inside this environment-bound job: a job-level `if` runs before the
+      # environment is bound and would not see an environment-scoped variable.
+      tasks_backend: ${{ vars.TASKS_BACKEND }}
       revision: ${{ steps.serving.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
@@ -1044,11 +1047,11 @@ jobs:
   # failure here reddens the run but can never skip smoke-test or indexnow. Runs only when
   # the backend deployed. The backend is public, so only the shared secret is needed. Fails
   # when the route cannot be reached, answers an error, or `booked` is not created/exists.
-  # Retries only connect errors and 5xx: a timeout (curl 28) may have run the pass, so it
+  # Retries only connect errors, TLS handshake errors (curl 35) and 5xx: a timeout (curl 28) may have run the pass, so it
   # fails at once instead of repeating it.
   seed-sweep:
     needs: [resolve-env, deploy-backend, smoke-test]
-    if: ${{ !cancelled() && needs.deploy-backend.result == 'success' && vars.TASKS_BACKEND == 'cloud' }}
+    if: ${{ !cancelled() && needs.deploy-backend.result == 'success' && needs.deploy-backend.outputs.tasks_backend == 'cloud' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ needs.resolve-env.outputs.environment }}
