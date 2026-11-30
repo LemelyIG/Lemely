@@ -110,7 +110,7 @@ describe("CheckPaper", () => {
     const html = check({ detect: short, pageCount: 6, thumbs: ["blob:a", "blob:b"] })
     expect(html).toContain("6 of 16")
     expect(html).toContain("10 pages are missing from this scan.")
-    expect(html).toContain("Go back and add them so every question gets marked.")
+    expect(html).toContain("Questions on those pages won’t be marked. Add them so every question is.")
     expect(html.match(/border-dashed/g)).toHaveLength(10)
     expect(html).not.toContain("-rotate-4")
   })

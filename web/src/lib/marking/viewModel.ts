@@ -298,7 +298,13 @@ export function confirmControl(input: {
   emailVerified: boolean
   /** A mark scheme is still on its way: a run started now would be paid for without it. */
   schemePending: boolean
+  /** Pages the scan lacks. Marking goes ahead without them, and the button says so. */
+  missingPages?: number
 }): { label: string; disabled: boolean } {
-  const label = input.schemePending ? "Adding your mark scheme…" : input.canConfirm ? "Yes, mark it" : "Choose paper"
+  const label = input.schemePending
+    ? "Adding your mark scheme…"
+    : input.canConfirm
+      ? (input.missingPages ?? 0) > 0 ? "Mark without them" : "Yes, mark it"
+      : "Choose paper"
   return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified }
 }
