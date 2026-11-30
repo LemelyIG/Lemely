@@ -528,11 +528,11 @@ class TeacherPaperRepository:
             )
             for item in _review_items_for(paper_id, report):
                 session.add(item)
-            # A regrade replaces the student's attempt (and a first run of a paper in a
-            # released batch creates it) in this same transaction.
+            # A finished run always replaces the student's attempt (and a first run of a paper
+            # in a released batch creates it) in this same transaction.
             session.flush()
             session.refresh(paper)
-            sync_released_attempt_in(session, paper, self._attempts())
+            sync_released_attempt_in(session, paper, self._attempts(), replace=True)
 
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.
@@ -544,6 +544,8 @@ class TeacherPaperRepository:
             klass = session.get(SchoolClass, class_id)
             if row is None or klass is None or klass.teacher_id != row.uploaded_by:
                 raise ResultsLinkError(f"paper {paper_id} cannot link to class {class_id}")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
         self._update(
             paper_id,
             result_class_id=class_id,
@@ -563,6 +565,8 @@ class TeacherPaperRepository:
             row = self._lock_live_paper(session, paper_id)
             if row is None:
                 raise ResultsLinkError(f"paper {paper_id} does not exist")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
             if not _enrolled_in_uploaders_classes(
                 session, row.uploaded_by, {student_id}, lock=True
             ):
@@ -675,6 +679,11 @@ class TeacherPaperRepository:
                     self._write_match(session, paper_id, state, student_id, candidates)
             else:
                 self._write_match(session, paper_id, state, student_id, candidates)
+            # A demotion retires the student's attempt and a late auto match creates it, in
+            # this same transaction.
+            session.flush()
+            session.refresh(row)
+            sync_released_attempt_in(session, row, self._attempts())
             return state
 
     @staticmethod

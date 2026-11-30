@@ -467,7 +467,7 @@ class AttemptRepository:
                 log.warning(
                     "question_point_write_failed",
                     question_result_id=str(qr.id),
-                    error=str(exc),
+                    error=type(exc).__name__,
                 )
 
             # The predicate itself is

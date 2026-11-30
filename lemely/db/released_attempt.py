@@ -12,20 +12,25 @@ writer of a batch takes. Sync adds the attempt row last. It never locks the othe
 
 **Which attempt is current.** A paper keeps ``result_attempt_id`` until sync can retire that
 attempt in the same transaction, so a regrade never orphans the previous attempt. The attempt is
-current when it belongs to the paper's student and carries the paper's run time as its
-``recorded_at``. A regrade (``claim_run``) stamps a new ``run_started_at``, so the old attempt
-stops matching and is replaced. ``updated_at`` is not used: it moves on every unrelated write and
-is the run's liveness signal (``claim_run``'s stale window), so neither the stamp nor the pointer
-write may depend on it or move it.
+current when it belongs to the paper's student (``user_id == student_id``) and is not a
+foreign one (see below). Its ``recorded_at`` is the paper's run time, but only as a value: it
+is never compared, because the run time identifies a claim, not a report. A finished run
+(``replace=True``) always retires the live attempt and writes a new one from the stored report.
+Every other caller keeps a current attempt, so a restore of an unchanged report brings back the
+same attempt with its overrides and reviews. ``updated_at`` is not used: it moves on every
+unrelated write and is the run's liveness signal (``claim_run``'s stale window), so the pointer
+write must not move it.
 
 Only papers in an upload batch are touched. A paper from before cover linking has no batch, is
-never released, and may point at a student's own attempt through ``link_student_paper``, which
-this module must never retire.
+never released, and may point at a student's own attempt through ``link_student_paper``. An
+attempt this module did not write (one with an upload, or not a past paper) is foreign: it is
+never retired or reinstated, whatever a pointer says.
 
-A student who deletes the attempt themselves keeps it deleted: a matching attempt that is
-already soft-deleted is left alone rather than recreated. A delete of the paper retires its
-attempt at the paper's own ``deleted_at`` and a restore brings back exactly that one, the same
-equality :class:`~lemely.db.deletion_repo.TeacherPaperDeletionService` uses for review items.
+A student who deletes the attempt themselves keeps it deleted: a current attempt that is
+already soft-deleted is left alone rather than recreated, except by a finished run. A delete
+of the paper retires its attempt at the paper's own ``deleted_at`` and a restore brings back
+exactly that one, the same equality
+:class:`~lemely.db.deletion_repo.TeacherPaperDeletionService` uses for review items.
 """
 
 from __future__ import annotations
@@ -96,6 +101,15 @@ def batch_holds_student(
     return session.scalars(stmt.limit(1)).first() is not None
 
 
+class ReleasedAttemptSyncError(Exception):
+    """Writing the student's attempt failed.
+
+    The text is fixed on purpose and the cause is not chained: a database error carries the SQL
+    parameters, which here include the student's answers, and the router logs and stores the
+    text of whatever ``finish`` raises.
+    """
+
+
 def _run_stamp(paper: TeacherPaper) -> datetime:
     """The paper's run time: what its attempt records as ``recorded_at``."""
     return paper.run_started_at or paper.created_at
@@ -109,6 +123,10 @@ def _set_pointer(session: Session, paper_id: uuid.UUID, attempt_id: uuid.UUID | 
         .values(result_attempt_id=attempt_id, updated_at=TeacherPaper.updated_at)
         .execution_options(synchronize_session="fetch")
     )
+
+
+# An attempt this module wrote has no upload and is a past paper; anything else is a student's.
+_OURS = (Attempt.upload_id.is_(None), Attempt.origin == AttemptOrigin.past_paper)
 
 
 def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> None:
@@ -125,7 +143,7 @@ def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> Non
     ).all()
     retired = session.execute(
         sa.update(Attempt)
-        .where(Attempt.id == attempt_id, Attempt.deleted_at.is_(None))
+        .where(Attempt.id == attempt_id, Attempt.deleted_at.is_(None), *_OURS)
         .values(deleted_at=at)
         .execution_options(synchronize_session=False)
     )
@@ -151,7 +169,7 @@ def reinstate_attempt(session: Session, attempt_id: uuid.UUID, retired_at: datet
     ).all()
     restored = session.execute(
         sa.update(Attempt)
-        .where(Attempt.id == attempt_id, Attempt.deleted_at == retired_at)
+        .where(Attempt.id == attempt_id, Attempt.deleted_at == retired_at, *_OURS)
         .values(deleted_at=None)
         .execution_options(synchronize_session=False)
     )
@@ -169,13 +187,17 @@ def reinstate_attempt(session: Session, attempt_id: uuid.UUID, retired_at: datet
 
 
 def sync_released_attempt_in(
-    session: Session, paper: TeacherPaper, attempts: AttemptRepository
+    session: Session, paper: TeacherPaper, attempts: AttemptRepository, *, replace: bool = False
 ) -> uuid.UUID | None:
     """Make the paper's attempt match what its state now allows; return the live attempt id.
 
     ``paper`` must have been locked through :func:`lock_paper_chain` in this transaction, so the
     batch's ``released_at`` read here cannot change underneath. Idempotent: calling it again
-    writes nothing.
+    writes nothing. ``replace`` is for a finished run: the live attempt is retired and a new one
+    written from the stored report even when the student has not changed.
+
+    Raises:
+        ReleasedAttemptSyncError: the attempt could not be written; nothing about the cause is kept.
     """
     if paper.batch_id is None:
         return None
@@ -193,32 +215,39 @@ def sync_released_attempt_in(
     linked = None
     if paper.result_attempt_id is not None:
         linked = session.execute(
-            select(Attempt.id, Attempt.user_id, Attempt.recorded_at, Attempt.deleted_at)
-            .where(Attempt.id == paper.result_attempt_id)
+            select(Attempt.id, Attempt.user_id, Attempt.deleted_at)
+            .where(Attempt.id == paper.result_attempt_id, *_OURS)
             .with_for_update()
             .execution_options(**{INCLUDE_DELETED: True})
         ).one_or_none()
-    stamp = _run_stamp(paper)
     if want and student_id is not None and paper.report_json is not None:
-        if linked is not None and linked.user_id == student_id and linked.recorded_at == stamp:
+        if linked is not None and linked.user_id == student_id and not replace:
             return linked.id if linked.deleted_at is None else None
         if linked is not None and linked.deleted_at is None:
             retire_attempt(session, linked.id, datetime.now(UTC))
-        report = AccuracyReport.model_validate(paper.report_json)
-        scheme = (
-            MarkScheme.model_validate(paper.mark_scheme_json) if paper.mark_scheme_json else None
-        )
-        attempt_id = attempts._persist_in(
-            session,
-            owner=student_id,
-            correction=report.correction,
-            weaknesses=report.weaknesses,
-            prediction=report.grade_prediction,
-            origin=AttemptOrigin.past_paper,
-            upload_id=None,
-            recorded_at=stamp.isoformat(),
-            mark_scheme=scheme,
-        )
+        attempt_id: uuid.UUID | None = None
+        try:
+            report = AccuracyReport.model_validate(paper.report_json)
+            scheme = (
+                MarkScheme.model_validate(paper.mark_scheme_json)
+                if paper.mark_scheme_json
+                else None
+            )
+            attempt_id = attempts._persist_in(
+                session,
+                owner=student_id,
+                correction=report.correction,
+                weaknesses=report.weaknesses,
+                prediction=report.grade_prediction,
+                origin=AttemptOrigin.past_paper,
+                upload_id=None,
+                recorded_at=_run_stamp(paper).isoformat(),
+                mark_scheme=scheme,
+            )
+        except Exception:
+            attempt_id = None
+        if attempt_id is None:
+            raise ReleasedAttemptSyncError("The student's result could not be saved.")
         _set_pointer(session, paper.id, attempt_id)
         return attempt_id
     if linked is not None and linked.deleted_at is None:
@@ -229,6 +258,7 @@ def sync_released_attempt_in(
 
 
 __all__ = [
+    "ReleasedAttemptSyncError",
     "batch_holds_student",
     "lock_paper_chain",
     "reinstate_attempt",

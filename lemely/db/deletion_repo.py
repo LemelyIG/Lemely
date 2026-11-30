@@ -614,12 +614,20 @@ class TeacherPaperDeletionService:
     """Soft-deletes a teacher's own grading-console paper, or restores it (R2, §2.2).
 
     The student flow's shape, less what a console paper does not have: no
-    attempt, so nothing to cascade or keep in step; no integrity hold, because
-    ``student_id`` is always NULL and D8 protects evidence *about a student*;
-    and the owner is ``uploaded_by``. A school admin who can see a teacher's
-    paper still cannot delete it — it is the uploader's.
+    integrity hold (a paper in a released batch can carry the linked student's
+    attempt, but D8 protects evidence the student's own upload produced), and
+    the owner is ``uploaded_by``. A school admin who can see a teacher's paper
+    still cannot delete it — it is the uploader's.
 
-    **Lock order: the ``teacher_papers`` row, then its review items.**
+    A paper in a released batch has a student-visible attempt written by
+    :func:`~lemely.db.released_attempt.sync_released_attempt_in`. Delete retires
+    it at the paper's ``deleted_at`` and restore reinstates exactly that one,
+    in the same transaction as the paper write. Restore refuses with
+    :class:`PaperRestoreConflictError` when another live paper in the batch has
+    taken the student meanwhile.
+
+    **Lock order: the batch row, the ``teacher_papers`` row, then the attempt
+    and review items.**
     :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.finish` takes
     the same row lock before it writes a report or queues items, and so does a
     teacher closing a console item

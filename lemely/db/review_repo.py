@@ -567,7 +567,8 @@ class ReviewService:
                 unshared_from = _unshared_from(session, student_classes)
                 for item, attempt, qr in session.execute(stmt).all():
                     # R3/R8: a read filter, never a status write — `withdrawn`
-                    # means only "the student deleted it". The item leaves
+                    # means the attempt was soft-deleted (the student deleted it, or
+                    # the teacher's paper was deleted or relinked). The item leaves
                     # this caller's queue once its paper is unshared from
                     # *every* one of their classes that rosters the student
                     # (the one class, when `class_id` narrows the listing);
