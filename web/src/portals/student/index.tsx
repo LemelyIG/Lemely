@@ -145,6 +145,11 @@ const ProfileSettingsSection = lazy(() =>
     default: m.ProfileSettingsSection,
   })),
 )
+const ExamLocationSettingsSection = lazy(() =>
+  import("@/portals/settings/ExamLocationSettings").then((m) => ({
+    default: m.ExamLocationSettingsSection,
+  })),
+)
 const AccountSettingsSection = lazy(() =>
   import("@/portals/settings/AccountSettings").then((m) => ({ default: m.AccountSettingsSection })),
 )
@@ -383,6 +388,11 @@ export const studentRoute: RouteObject = {
           // Appearance has its own tab here, so not inside Profile.
           element: <ProfileSettingsSection appearance={false} />,
           handle: { title: "Profile settings", skeleton: "page-header" },
+        },
+        {
+          path: "exam-location",
+          element: <ExamLocationSettingsSection />,
+          handle: { title: "Exam location", skeleton: "page-header" },
         },
         {
           path: "devices",

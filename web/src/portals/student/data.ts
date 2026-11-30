@@ -153,6 +153,7 @@ export const crumbs: Record<string, string> = {
   "/student/parents": "Home / Your parents",
   "/student/recently-deleted": "Home / Recently deleted",
   "/student/settings": "Home / Settings",
+  "/student/settings/exam-location": "Home / Settings / Exam location",
   "/student/settings/devices": "Home / Settings / Account and devices",
   "/student/settings/notifications": "Home / Settings / Notifications",
   "/student/settings/appearance": "Home / Settings / Appearance",

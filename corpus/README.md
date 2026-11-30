@@ -29,6 +29,19 @@ Recording a correction while here: an earlier run's note described
 committed — it is local, gitignored state. Any reasoning that treated it as a
 committed artifact rested on a false premise.
 
+## Ingest into the database
+
+Run `.venv/bin/python -m scripts.ingest_scheme_corpus --dry-run` to validate
+manifest hashes and scheme data without connecting to a database. Remove
+`--dry-run` to store schemes in the configured application database. Existing
+corpus schemes can be updated; other schemes, including teacher uploads, are
+preserved. `--manifest PATH` selects another manifest alongside its
+`mark-schemes/` directory. The report counts planned, stored, skipped (unresolved
+paper or existing non-corpus scheme), and invalid entries. Dry runs cannot predict
+database skips. The entire corpus is validated before writes. Invalid or skipped
+entries cause a nonzero exit; successful stores are committed individually, so
+inspect the report and rerun after correcting any failures.
+
 ## Provenance
 
 `manifest.json` carries `parser_sha`, which is the point of B8's requirement:

@@ -1,0 +1,104 @@
+name: Load reference data
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
+      thresholds:
+        description: Load grade boundaries
+        type: boolean
+        default: false
+      mark_schemes:
+        description: Load committed mark schemes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-data-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production-gate' || 'no-gate' }}
+    steps:
+      - run: echo "Loading reference data for ${{ inputs.environment }}."
+
+  thresholds:
+    needs: approve
+    if: inputs.thresholds
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[db]"
+      - name: Configure database URL
+        env:
+          RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DB_URL_PSYCOPG="$(printf '%s' "$RAW_DB_URL" | sed -E 's#^postgresql://#postgresql+psycopg://#')"
+          echo "::add-mask::$DB_URL_PSYCOPG"
+          echo "LEMELY_DATABASE__URL=$DB_URL_PSYCOPG" >> "$GITHUB_ENV"
+      - name: Ingest grade boundaries
+        run: python scripts/ingest_thresholds.py
+      - name: Verify gradeable rows
+        run: |
+          python - <<'PY'
+          import os
+          import sqlalchemy as sa
+          engine = sa.create_engine(os.environ["LEMELY_DATABASE__URL"])
+          with engine.connect() as conn:
+              verified = conn.execute(sa.text("SELECT count(*) FROM component_thresholds WHERE verified")).scalar_one()
+          print(f"verified component_thresholds rows: {verified}")
+          if not verified:
+              raise SystemExit("No verified grade boundaries found; inspect ingest output.")
+          PY
+
+  mark-schemes:
+    needs: approve
+    if: inputs.mark_schemes
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[db]"
+      - name: Configure database URL
+        env:
+          RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DB_URL_PSYCOPG="$(printf '%s' "$RAW_DB_URL" | sed -E 's#^postgresql://#postgresql+psycopg://#')"
+          echo "::add-mask::$DB_URL_PSYCOPG"
+          echo "LEMELY_DATABASE__URL=$DB_URL_PSYCOPG" >> "$GITHUB_ENV"
+      - name: Load committed corpus
+        run: python -m scripts.ingest_scheme_corpus
+      - name: Verify mark schemes exist
+        run: |
+          python - <<'PY'
+          import os
+          import sqlalchemy as sa
+          engine = sa.create_engine(os.environ["LEMELY_DATABASE__URL"])
+          with engine.connect() as conn:
+              count = conn.execute(sa.text("SELECT count(*) FROM mark_schemes")).scalar_one()
+          print(f"mark_schemes rows: {count}")
+          if not count:
+              raise SystemExit("No mark schemes found; inspect ingest output for skipped entries.")
+          PY

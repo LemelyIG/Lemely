@@ -311,6 +311,21 @@ def test_migration_chain_has_one_head_joining_billing_and_waitlist() -> None:
     }
 
 
+def test_0063_merge_joins_mark_challenges_and_exam_zones() -> None:
+    """``0063_merge_exam_zones`` joins the two heads that were each chained from 0061."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
+    heads = script_dir.get_heads()
+    assert len(heads) == 1, f"expected exactly one Alembic head, found {len(heads)}: {heads}"
+    ancestry = {r.revision for r in script_dir.iterate_revisions(heads[0], "base")}
+    assert "0063_merge_exam_zones" in ancestry
+    revision = script_dir.get_revision("0063_merge_exam_zones")
+    assert revision is not None
+    assert set(revision.down_revision) == {"0055_mark_challenges", "0062_exam_zones"}
+
+
 def test_every_enum_column_binds_its_value_not_its_member_name() -> None:
     """Every ``sa.Enum`` column must send ``.value`` to Postgres, not ``.name``.
 
