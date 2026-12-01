@@ -2,6 +2,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
+import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
 import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
@@ -11,7 +12,7 @@ import { FixCrop } from "@/components/scan/FixCrop"
 import { InlineAlert } from "@/components/scan/InlineAlert"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { PagesReady } from "@/components/scan/PagesReady"
-import { PagesReview } from "@/components/scan/PagesReview"
+import { PAGES_GRID_ID, PagesReview } from "@/components/scan/PagesReview"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
 import { UploadSheet } from "@/components/scan/UploadSheet"
@@ -64,10 +65,11 @@ function skippedMessage(skipped: { name: string; reason: string }[]): string | n
 export function CorrectPaper() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const fresh = Boolean((useLocation().state as { fresh?: boolean } | null)?.fresh)
+  const location = useLocation()
+  const fresh = Boolean((location.state as { fresh?: boolean } | null)?.fresh)
   const camera = useCameraAllowed()
   // "Upload a PDF instead" links here with ?source=file: open on the file route even on a phone.
-  const wantsFile = new URLSearchParams(useLocation().search).get("source") === "file"
+  const wantsFile = new URLSearchParams(location.search).get("source") === "file"
   const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(camera && !wantsFile ? "camera" : "upload"))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const [cameraTapped, setCameraTapped] = useState(false)
@@ -113,6 +115,38 @@ export function CorrectPaper() {
   useEffect(() => {
     if (camera && !wantsFile) send({ type: "camera_back" })
   }, [camera]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Once work exists on the file route, ?source=file goes (a replace), so a tap on the active Scan tab is
+  // prevented again instead of navigating to a fresh flow that would drop the picked work.
+  // Not while the flow is still on its start step: the camera_back effect below would read the dropped flag as a way back to the camera.
+  const hasWork = flow.step !== "upload" && (capture.pages.length > 0 || Boolean(flow.file) || Boolean(flow.paperId))
+  useEffect(() => {
+    if (!wantsFile || !hasWork) return
+    const params = new URLSearchParams(location.search)
+    params.delete("source")
+    const search = params.toString()
+    navigate({ pathname: location.pathname, search: search ? `?${search}` : "" }, { replace: true, state: location.state })
+  }, [wantsFile, hasWork]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After a pick from Photos or a PDF the sheet's opener is gone, so focus would fall to BODY: land on the pages
+  // grid. A picked PDF has no grid (it goes straight to sending), so only there does <main> take it.
+  const focusAfterPick = useRef(false)
+  useEffect(() => {
+    if (!focusAfterPick.current) return
+    // The sheet's own focus return and the screen swap land at different moments: retry until focus is somewhere real.
+    let tries = 0
+    const id = setInterval(() => {
+      const active = document.activeElement
+      tries += 1
+      if (!active || active === document.body) (document.getElementById(PAGES_GRID_ID) ?? document.getElementById(MAIN_CONTENT_ID))?.focus({ preventScroll: true })
+      else focusAfterPick.current = false
+      if (!focusAfterPick.current || tries >= 12) {
+        focusAfterPick.current = false
+        clearInterval(id)
+      }
+    }, 100)
+    return () => clearInterval(id)
+  }, [flow.step])
 
   // Scan in the tab bar after "Upload a PDF instead" (?source=file) opens the camera again.
   const wantedFile = useRef(wantsFile)
@@ -235,6 +269,7 @@ export function CorrectPaper() {
     if (files.length === 0) return setSheetError(skippedMessage(skipped))
     for (const file of files) dispatch({ type: "captured", page: await photoToPage(file) })
     setSheetOpen(false)
+    focusAfterPick.current = true
     send({ type: "photos_chosen" })
   }
 
@@ -248,6 +283,7 @@ export function CorrectPaper() {
     if (pdfs.length > 0 && flow.step === "pages") return setSheetError("Add photos here, or go back to start from a PDF.")
     if (pdfs.length > 0) {
       setSheetOpen(false)
+      focusAfterPick.current = true
       send({ type: "pdf_chosen", file: pdfs[0] })
       return
     }
@@ -304,7 +340,7 @@ export function CorrectPaper() {
           dispatch={dispatch}
           autoStart={cameraTapped}
           onDone={() => send({ type: "capture_done" })}
-          onClose={() => navigate(-1)}
+          onClose={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/student", { replace: true }))}
           onOpenUploadSheet={() => setSheetOpen(true)}
         />
       )

@@ -9,6 +9,9 @@ import { downloadUrl } from "./downloadBlob"
 import { Icon } from "./scanIcons"
 import { PHONE_PAGE_HEIGHT, btnPrimary } from "./styles"
 
+/** Focus target after a pick lands here (CorrectPaper). */
+export const PAGES_GRID_ID = "scan-pages-grid"
+
 /** "Your pages": the captured pages as a grid, the first problem with a one-tap fix, and the way on. */
 export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNext, nextLabel = "Next: check paper", pending = false }: {
   capture: CaptureState
@@ -56,7 +59,7 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
           </InlineAlert>
         ) : null}
         {pdfError ? <InlineAlert>{pdfError}</InlineAlert> : null}
-        <ul className="grid grid-cols-3 gap-3 tablet:grid-cols-5" aria-label="Pages">
+        <ul id={PAGES_GRID_ID} tabIndex={-1} className="grid grid-cols-3 gap-3 outline-none tablet:grid-cols-5" aria-label="Pages">
           {capture.pages.map((page, i) => (
             <li key={page.id} className="grid justify-items-center gap-1.5">
               <button

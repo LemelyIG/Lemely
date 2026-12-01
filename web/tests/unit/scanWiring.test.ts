@@ -42,3 +42,11 @@ describe("the drop veil", () => {
     expect(veil()).toBe("")
   })
 })
+
+describe("screenKey on the student scan flow", () => {
+  it("ignores ?source=file so dropping it once work exists does not remount the screen", async () => {
+    const { screenKey } = await import("../../src/lib/nav/screenKey.ts")
+    expect(screenKey({ pathname: "/student/correct", search: "?source=file" })).toBe(screenKey({ pathname: "/student/correct", search: "" }))
+    expect(screenKey({ pathname: "/student/correct/p1", search: "" })).not.toBe(screenKey({ pathname: "/student/correct", search: "" }))
+  })
+})
