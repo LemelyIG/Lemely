@@ -23,5 +23,8 @@ export function screenKey(location: { pathname: string; search: string }): strin
   // The review queue is one screen: moving between its rows, or filtering it, must not remount it. It owns
   // the undo hold for the last decision, and a remount flushes that decision at once and drops the toast.
   if (/^\/teacher\/review(\/[^/]+)?\/?$/.test(location.pathname)) return "/teacher/review"
+  // The scan flow holds the student's picked work in state and drops ?source=file (a replace) once it has some:
+  // that is the same screen, not a new one, or the picked pages would be thrown away by the remount.
+  if (/^\/student\/correct\/?$/.test(location.pathname)) return "/student/correct"
   return location.pathname + location.search
 }

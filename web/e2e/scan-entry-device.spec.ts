@@ -214,3 +214,49 @@ test("desktop with a fine pointer: drop zone and file picker, never a camera", a
   await expect(page.getByText(/drop/i).first()).toBeVisible()
   await expect(page.getByRole("button", { name: /turn on camera|scan/i })).toHaveCount(0)
 })
+
+const PNG = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") }
+
+test("Scan tab after picking photos on the file route keeps the pages", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct?source=file")
+  await page.locator('input[type="file"]').first().setInputFiles(PNG)
+  const next = page.getByRole("button", { name: /next: check paper/i })
+  await expect(next).toBeVisible({ timeout: 5000 })
+  await page.getByRole("link", { name: /^scan a paper$/i }).click()
+  await page.waitForTimeout(500)
+  await expect(next).toBeVisible()
+  await expect(page.getByRole("heading", { name: /scan your paper/i })).toHaveCount(0)
+})
+
+test("Scan tab after the check on the file route keeps the uploaded paper", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct?source=file")
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
+  await expect.poll(() => posts.length, { timeout: 5000 }).toBe(1)
+  await expect(page.getByRole("button", { name: /choose a complete file/i })).toBeVisible({ timeout: 5000 })
+  await page.getByRole("link", { name: /^scan a paper$/i }).click()
+  await page.waitForTimeout(500)
+  await expect(page.getByRole("button", { name: /choose a complete file/i })).toBeVisible()
+  await expect(page.getByRole("button", { name: /turn on camera/i })).toHaveCount(0)
+})
+
+test("Close on a camera with no history behind it leaves for the dashboard", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct")
+  await page.context().grantPermissions(["camera"])
+  await page.getByRole("button", { name: /turn on camera/i }).click()
+  await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("button", { name: "Close" }).click()
+  await expect(page).toHaveURL(/\/student$/)
+})
+
+for (const kind of ["photos", "pdf"] as const) {
+  test(`student pick of ${kind} from the sheet leaves focus off the body`, async ({ browser }) => {
+    const page = await open(browser, "touch", "student", "/student/correct")
+    await page.getByRole("button", { name: /upload a file instead/i }).click()
+    const chooser = page.waitForEvent("filechooser", { timeout: 5000 })
+    await page.getByRole("button", { name: kind === "photos" ? /photos/i : /pdf file/i }).first().click()
+    await (await chooser).setFiles(kind === "photos" ? PNG : { name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName ?? "NONE"), { timeout: 3000 }).not.toBe("BODY")
+    // Photos land on the pages grid; a PDF has no grid yet, so <main> is the fallback there.
+    if (kind === "photos") await expect(page.getByRole("list", { name: "Pages" })).toBeFocused()
+  })
+}

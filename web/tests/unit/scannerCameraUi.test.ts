@@ -71,3 +71,12 @@ describe("keyframes", () => {
     expect(STACK_IN_KEYFRAMES).toContain("@keyframes quad-flash")
   })
 })
+
+describe("ScannerCamera close guard (source-text gate: the component needs a camera to render)", () => {
+  it("invalidates only shots taken before Close, never a permanent flag", async () => {
+    const { readFileSync } = await import("node:fs")
+    const src = readFileSync(new URL("../../src/components/scan/ScannerCamera.tsx", import.meta.url), "utf8")
+    expect(src).not.toMatch(/closedRef/)
+    expect(src).toMatch(/shotGen !== closeGen\.current/)
+  })
+})

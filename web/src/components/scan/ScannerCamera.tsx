@@ -91,9 +91,11 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
 
   // A capture still encoding when the student closes the camera must not add a page nobody asked for. Only a
   // real close counts: the camera unmounting because the pointer changed keeps the page (the pages grid shows it).
-  const closedRef = useRef(false)
+  // A generation counter, not a flag: Close invalidates only the shots taken before it, so a camera that
+  // stays mounted (nothing to go back to) still keeps the next photo.
+  const closeGen = useRef(0)
   const close = (): void => {
-    closedRef.current = true
+    closeGen.current += 1
     onClose()
   }
 
@@ -121,6 +123,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     const video = videoRef.current
     if (!video?.videoWidth || capturingRef.current) return
     capturingRef.current = true
+    const shotGen = closeGen.current
     const canvas = document.createElement("canvas")
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
@@ -157,7 +160,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       }
       canvas.toBlob((blob) => {
         capturingRef.current = false
-        if (!blob || closedRef.current) {
+        if (!blob || shotGen !== closeGen.current) {
           URL.revokeObjectURL(originalUrl)
           return
         }
