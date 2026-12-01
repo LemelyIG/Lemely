@@ -25,6 +25,7 @@ from scripts.e2e_fixtures import BOUNDARY_FIXTURE_ROWS
 from tests.cover_link_fixtures import repo_for, seed_world
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper  # noqa: F401
 from tests.test_released_attempt import RUN_STARTED, _batch
+from tests.test_released_copy_reasons import _purge
 from tests.test_released_self_review import FLAGGED, OTHER, _flagged_question
 from tests.test_self_review_repo import _low, _qr_id, _report, _scheme
 
@@ -109,3 +110,36 @@ def test_the_student_routes_do_not_open_a_flagged_released_question(
 
     still_open = client.get(f"/api/student/attempts/{attempt}/questions/{open_qr}/self-review")
     assert still_open.status_code == 200, still_open.text
+
+
+def test_the_student_routes_refuse_a_flagged_question_after_a_purge(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    client: TestClient,
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    paper = seed_teacher_paper(
+        sm,
+        w.t1,
+        batch_id=_batch(sm, w.t1, released=True),
+        student_id=w.amira,
+        status=UploadStatus.complete,
+        link_state="confirmed",
+        report_json=_stored_report(_report([_flagged_question(), _low(OTHER)])),  # type: ignore[list-item]
+        mark_scheme_json=_scheme().model_dump(mode="json"),
+        run_started_at=RUN_STARTED,
+    )
+    attempt = repo_for(sm).sync_released_attempt(paper, AttemptRepository(sm))
+    assert attempt is not None
+    _purge(sm, w.t1)
+    _as_student(client, w.amira)
+    flagged_qr = _qr_id(sm, attempt, FLAGGED)
+
+    rows = {
+        r["questionId"]: r for r in client.get(f"/api/student/attempts/{attempt}/questions").json()
+    }
+    assert rows[FLAGGED]["questionResultId"] is None
+    base = f"/api/student/attempts/{attempt}/questions/{flagged_qr}/self-review"
+    for res in (client.get(base), client.post(base, json=_FULL_PASS)):
+        assert res.status_code == 404, res.text
+        assert "plagiar" not in res.text.lower()

@@ -52,7 +52,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
 from lemely.core.loose_schemas import MarkScheme
-from lemely.core.schemas import AccuracyReport
+from lemely.core.schemas import AccuracyReport, student_safe_review_reason
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import AttemptOrigin, ReviewStatus, UploadStatus
 from lemely.db.models.ops import ReviewQueueItem
@@ -149,6 +149,29 @@ def _set_pointer(session: Session, paper_id: uuid.UUID, attempt_id: uuid.UUID | 
 
 # An attempt this module wrote has no upload and is a past paper; anything else is a student's.
 _OURS = (Attempt.upload_id.is_(None), Attempt.origin == AttemptOrigin.past_paper)
+
+
+def has_released_copy_shape(attempt: Attempt) -> bool:
+    """Whether this attempt could be a student's copy of a released teacher paper.
+
+    Only :func:`sync_released_attempt_in` writes an attempt with no upload today, so this is true
+    of every released copy, and of nothing a student marked from an upload. It is also true of an
+    upload-less attempt made by other code (a test fixture, an old row): once the paper that
+    points at a copy is gone nothing else tells the two apart, so callers that must not leak
+    treat it as a copy.
+    """
+    return attempt.upload_id is None and attempt.origin is AttemptOrigin.past_paper
+
+
+def released_copy_reason(attempt: Attempt, reason: str | None) -> str | None:
+    """``reason`` as any teacher may read it: no integrity finding on a released copy.
+
+    The integrity finding about a released paper belongs to the teacher's own console rows.
+    A copy carries none of those, and its ``review_reason`` still holds the finding, so a
+    review-queue row that reads it (a student's challenge) must not show it to anyone. A
+    mixed reason keeps its other parts. Any other attempt is returned unchanged.
+    """
+    return student_safe_review_reason(reason) if has_released_copy_shape(attempt) else reason
 
 
 def retire_attempt(session: Session, attempt_id: uuid.UUID, at: datetime) -> None:
@@ -419,8 +442,10 @@ __all__ = [
     "ReleasedAttemptRetryError",
     "ReleasedAttemptSyncError",
     "batch_holds_student",
+    "has_released_copy_shape",
     "lock_paper_chain",
     "reinstate_attempt",
+    "released_copy_reason",
     "retire_attempt",
     "retry_on_abort",
     "sync_keeping_the_marking",

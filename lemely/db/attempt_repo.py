@@ -68,6 +68,7 @@ from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AccuracyReport,
     dedupe_point_verdicts,
+    has_integrity_finding,
 )
 from lemely.core.topics import classify, is_writable
 from lemely.db.history_repo import month_to_enum, parse_user_id
@@ -773,19 +774,27 @@ class ReleasedFlags:
 def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> ReleasedFlags | None:
     """What was integrity-flagged on this attempt, if it is a released teacher copy.
 
-    ``None`` for any other attempt (a student's own upload, a quiz): nothing changes for them.
-    A released copy is a past-paper attempt with no upload that a batch paper points at through
-    ``result_attempt_id``, which only the released-attempt writer sets. The fact is read from that
-    paper's stored report (``CorrectedQuestion.plagiarism_flagged``), not from the paper's console
-    review rows nor from ``review_reason`` prose. The report is replaced only by a finished run,
-    in the transaction that replaces the copy, so it always describes the copy the student holds:
-    it is unchanged while a rerun is processing, and after a failed rerun that keeps the last
-    result. A teacher resolving or dismissing a console row does not touch it. The console rows do
-    not have those properties: a rerun recreates the open ones, and a resolved row outlives the
-    run that made it.
+    ``None`` for any attempt a student marked from an upload, or that is not a past paper: nothing
+    changes for them. A released copy is a past-paper attempt with no upload (only the
+    released-attempt writer makes one today). While a batch paper points at it through
+    ``result_attempt_id``, the fact is read from that paper's stored report
+    (``CorrectedQuestion.plagiarism_flagged``), not from the paper's console review rows. The report
+    is replaced only by a finished run, in the transaction that replaces the copy, so it always
+    describes the copy the student holds: it is unchanged while a rerun is processing, and after a
+    failed rerun that keeps the last result. A teacher resolving or dismissing a console row does
+    not touch it. The console rows do not have those properties: a rerun recreates the open ones,
+    and a resolved row outlives the run that made it. A paper that is deleted is still read, and a
+    report that is missing or does not parse closes every question of the copy.
 
-    A paper that is deleted is still read, and a report that is missing or does not parse closes
-    every question of the copy.
+    **When no paper points at the copy** (its teacher's account was purged, which cascades the
+    paper away) the copy's own stored ``review_reason`` is the fallback: a question whose reason
+    carries an integrity finding (:func:`~lemely.core.schemas.has_integrity_finding`, the one
+    definition) is closed. That works because the marker writes the finding into the reason in
+    the same step that sets the flag, the writer copies the reason unchanged, and nothing rewrites
+    a stored reason afterwards. The limit: with the paper gone there is no report to be unreadable,
+    so a reason that was damaged some other way is read as it stands. An upload-less attempt that
+    is not a released copy and has no integrity wording is not affected; one that has such
+    wording cannot be told from a copy and is closed.
     """
     attempt = session.get(Attempt, attempt_id)
     if (
@@ -801,7 +810,7 @@ def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> Release
         .execution_options(**{INCLUDE_DELETED: True})
     ).first()
     if stored is None:
-        return None
+        return ReleasedFlags(_flagged_by_reason(session, attempt_id))
     try:
         report = AccuracyReport.model_validate(stored[0])
     except ValueError:
@@ -809,6 +818,16 @@ def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> Release
     return ReleasedFlags(
         frozenset(q.question_id for q in report.correction.questions if q.plagiarism_flagged)
     )
+
+
+def _flagged_by_reason(session: Session, attempt_id: uuid.UUID) -> frozenset[str]:
+    """The attempt's questions whose stored ``review_reason`` carries an integrity finding."""
+    rows = session.execute(
+        select(QuestionResult.question_id, QuestionResult.review_reason)
+        .where(QuestionResult.attempt_id == attempt_id)
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).all()
+    return frozenset(qid for qid, reason in rows if has_integrity_finding(reason))
 
 
 def self_review_withheld(qr: QuestionResult) -> bool:
@@ -860,11 +879,21 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
     One query for the whole attempt (plus the visibility rule once), for the callers
     that list questions.
     """
-    # One statement for the paper's unmarked questions, and for whether a batch paper points at
-    # this attempt: only then is the paper's stored report read (see released_integrity_flags).
+    # One statement for the unmarked questions, with whether a batch paper points at this attempt
+    # (then the paper's stored report is read, see released_integrity_flags) and whether the
+    # attempt has the shape of a released copy (then, with no paper, the stored reasons are read).
     behind_a_paper = (
         select(TeacherPaper.id)
         .where(TeacherPaper.result_attempt_id == attempt_id, TeacherPaper.batch_id.is_not(None))
+        .exists()
+    )
+    copy_shaped = (
+        select(Attempt.id)
+        .where(
+            Attempt.id == attempt_id,
+            Attempt.upload_id.is_(None),
+            Attempt.origin == AttemptOrigin.past_paper,
+        )
         .exists()
     )
     rows = session.execute(
@@ -875,6 +904,7 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
             QuestionResult.student_answer,
             QuestionResult.marker_source,
             behind_a_paper,
+            copy_shaped,
         )
         .where(
             QuestionResult.attempt_id == attempt_id,
@@ -887,9 +917,11 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
         flags = released_integrity_flags(session, attempt_id)
         if flags is not None:
             closed = {row[0] for row in rows if row[1] in flags}
+    elif any(row[6] for row in rows):
+        closed = {row[0] for row in rows if has_integrity_finding(row[2])}
     doubted = {
         rid: (reason, answer, source.value)
-        for rid, _question_id, reason, answer, source, _copy in rows
+        for rid, _question_id, reason, answer, source, _paper, _shape in rows
         if has_binding_doubt(reason)
     }
     if not doubted:
