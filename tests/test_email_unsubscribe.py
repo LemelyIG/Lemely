@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import time
 import uuid
 from typing import TYPE_CHECKING
@@ -49,6 +52,31 @@ def test_tampered_or_wrong_secret_or_unknown_kind_is_refused() -> None:
 def test_garbage_tokens_never_raise() -> None:
     for token in ("x", ".", "a.b", "a.b.c", "!!!.???", "é.é", "Zm9v.Zm9v"):
         assert verify_unsubscribe_token(token, SECRET) is None
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def test_the_signature_is_domain_separated_from_the_other_uses_of_the_secret() -> None:
+    """The MAC covers a fixed label plus the payload, so it is never a bare HMAC of the payload.
+
+    The key is the JWT secret. A signature over the bare payload (what any other use of that
+    secret could produce for the same bytes) must not unsubscribe anyone, and the label itself
+    is pinned: changing it later would invalidate every unsubscribe link already mailed.
+    """
+    parent = uuid.uuid4()
+    payload = f"{parent}:look_at".encode()
+    key = SECRET.encode()
+    bare = hmac.new(key, payload, hashlib.sha256).digest()
+    labelled = hmac.new(key, b"lemely-unsubscribe-v1:" + payload, hashlib.sha256).digest()
+
+    assert verify_unsubscribe_token(f"{_b64(payload)}.{_b64(bare)}", SECRET) is None
+    assert verify_unsubscribe_token(f"{_b64(payload)}.{_b64(labelled)}", SECRET) == (
+        parent,
+        "look_at",
+    )
+    assert unsubscribe_token(parent, "look_at", SECRET) == f"{_b64(payload)}.{_b64(labelled)}"
 
 
 def test_a_token_for_another_parent_or_kind_does_not_verify_as_the_requested_one() -> None:

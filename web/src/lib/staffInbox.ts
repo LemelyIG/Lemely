@@ -152,5 +152,7 @@ export const TEACHER_INBOX_EMPTY = {
 
 export const PARENT_INBOX_EMPTY = {
   heading: "Nothing yet",
-  body: "When your child may need support, or a teacher posts to their class, it will appear here.",
+  // A teacher's post reaches a parent's inbox only once they switch on the "A message from a
+  // teacher" email (Emails settings, off by default), so it is offered as a choice, not promised.
+  body: "When your child may need support, it will appear here. If you turn on “A message from a teacher” in Emails, a post to their class or school can appear here too.",
 }

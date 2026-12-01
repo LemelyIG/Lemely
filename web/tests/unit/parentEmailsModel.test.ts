@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { NotificationPreferences } from "@/lib/notificationPrefs"
 import { ApiError } from "@/lib/api"
 import { settingsSaveFailureMessage } from "@/lib/settingsOutcome"
+import { PARENT_INBOX_EMPTY } from "@/lib/staffInbox"
 import {
   RIGHT_AWAY,
   WEEKLY_SUB,
@@ -115,7 +116,19 @@ describe("right-away rows", () => {
 
   it("asks for the teacher-message opt-in in the words of what is sent", () => {
     const teacher = RIGHT_AWAY.find((r) => r.kind === "teacher_message")
-    expect(teacher?.sub).toBe("When a teacher posts to your child's class")
+    // The mail goes out for a school-wide post as well as a class post, so the consent says both.
+    expect(teacher?.sub).toBe("When a teacher posts to your child’s class or school")
     expect(teacher?.sub).not.toContain("about your child")
+  })
+
+  it("keeps new copy on curly apostrophes", () => {
+    for (const row of RIGHT_AWAY) {
+      expect(`${row.label} ${row.sub}`).not.toContain("'")
+    }
+  })
+
+  it("is the row the empty inbox names, so a rename cannot leave the inbox pointing at nothing", () => {
+    const teacher = RIGHT_AWAY.find((r) => r.kind === "teacher_message")
+    expect(PARENT_INBOX_EMPTY.body).toContain(`“${teacher?.label}”`)
   })
 })

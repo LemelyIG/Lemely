@@ -11,7 +11,7 @@ export const WEEKLY_SUB = "Sundays · grade, topics, papers"
 
 export const RIGHT_AWAY: readonly { kind: InstantEmailKind; label: string; sub: string }[] = [
   { kind: "paper_marked", label: "A new paper is marked", sub: "Within a few minutes of marking" },
-  { kind: "teacher_message", label: "A message from a teacher", sub: "When a teacher posts to your child's class" },
+  { kind: "teacher_message", label: "A message from a teacher", sub: "When a teacher posts to your child’s class or school" },
   { kind: "look_at", label: "Something to look at", sub: "When Lemely spots a big drop in marks" },
 ]
 

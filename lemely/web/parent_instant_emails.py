@@ -57,6 +57,22 @@ def child_display_name(session: Session, child_id: uuid.UUID) -> str:
     return name if name is not None and clean_name(name) else CHILD_NAME_FALLBACK
 
 
+def _child_name_isolated(session: Session, child_id: uuid.UUID) -> str:
+    """The child's mail name, read in its own savepoint; a failed read gives the neutral phrase.
+
+    A database error on the name must cost the mail its name at most, never the fan-out: outside a
+    savepoint it would abort the whole transaction and drop every parent's mail and notice.
+    """
+    try:
+        with session.begin_nested():
+            return child_display_name(session, child_id)
+    except Exception:
+        log.exception(
+            "parent_instant_email_failed", seam=SEAM, name_read=True, child_id=str(child_id)
+        )
+        return CHILD_NAME_FALLBACK
+
+
 def _subject_name(code: str) -> str:
     name = get_profile(code).name or code
     return name if clean_name(name) else code
@@ -114,6 +130,22 @@ def _previous_papers(
     return list(one_per_upload.values())[-LOOK_AT_HISTORY_PAPERS:]
 
 
+def _already_marked(
+    history: StudentHistory, record: PaperRecord, same_upload: frozenset[str]
+) -> bool:
+    """Whether an earlier marking of this upload could already have sent a look-at mail.
+
+    An earlier marking with no grade sent nothing, so it never had its chance. One that cannot be
+    found in the history is assumed to have had it: a missed alert beats a repeated one.
+    """
+    marked = {p.attempt_id: p for p in history.records if p.attempt_id is not None}
+    for attempt in same_upload - {str(record.attempt_id)}:
+        earlier = marked.get(attempt)
+        if earlier is None or is_grade_bearing(earlier):
+            return True
+    return False
+
+
 def notify_parents_of_marked_paper(
     *,
     child_id: uuid.UUID,
@@ -147,7 +179,7 @@ def notify_parents_of_marked_paper(
             )
             # A re-mark is not news: the upload already had a marking, so it already had its
             # chance at "something to look at" (the day-keyed dedupe would let it fire again).
-            first_marking = not (same_upload - {str(record.attempt_id)})
+            first_marking = not _already_marked(history, record, same_upload)
             wants_look_at = first_marking and look_at_reason(
                 _previous_papers(
                     history,
@@ -162,7 +194,7 @@ def notify_parents_of_marked_paper(
                 return 0
             context = {
                 "child_id": str(child_id),
-                "child_name": child_display_name(session, child_id),
+                "child_name": _child_name_isolated(session, child_id),
                 "subject_name": subject_name,
             }
             for parent in parents:
@@ -218,17 +250,17 @@ def notify_parents_of_announcement(
             for parent, children in sorted(children_of.items()):
                 child = children[0]
                 opted_in = _gate_isolated(session, parent)
-                if opted_in is None:
+                if not opted_in:
+                    # A failed read (None) or no opt-in: no mail, no notice, and no name read.
                     continue
-                if opted_in:
-                    notices.append((parent, child))
+                notices.append((parent, child))
                 written += _enqueue_isolated(
                     session,
                     parent=parent,
                     template="teacher_message_for_child",
                     context={
                         "child_id": str(child),
-                        "child_name": child_display_name(session, child),
+                        "child_name": _child_name_isolated(session, child),
                         "audience": audience,
                         "audience_child_ids": [str(c) for c in children],
                     },

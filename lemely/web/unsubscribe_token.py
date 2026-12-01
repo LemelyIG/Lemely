@@ -1,7 +1,7 @@
 """Signed one-click unsubscribe tokens for the parent instant emails (lane L11).
 
-``token = b64(payload) + "." + b64(HMAC-SHA256(secret, payload))`` with
-``payload = f"{parent_id}:{kind}"``.
+``token = b64(payload) + "." + b64(HMAC-SHA256(secret, label + payload))`` with
+``payload = f"{parent_id}:{kind}"`` and a fixed domain ``label``.
 The key is ``settings.supabase.jwt_secret``, as :mod:`lemely.auth.tokens` uses. A token names one
 parent and one kind, so it can switch off exactly that flag and nothing else. It carries no
 expiry on purpose: an old email must still be able to stop the mail it came with.
@@ -29,6 +29,11 @@ UNSUBSCRIBE_PAGE_PATH: Final = "/email/unsubscribe"
 
 _SEPARATOR: Final = "."
 
+#: Domain label mixed into every MAC. The key is shared with the JWT signer, so a signature over
+#: some other message must never double as a signature over a payload here, whatever bytes the
+#: payload holds. Never change it: tokens are mailed, and a new label invalidates every old link.
+_DOMAIN: Final = b"lemely-unsubscribe-v1:"
+
 
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -39,7 +44,7 @@ def _unb64(text: str) -> bytes:
 
 
 def _digest(payload: bytes, secret: str) -> bytes:
-    return hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).digest()
+    return hmac.new(secret.encode("utf-8"), _DOMAIN + payload, hashlib.sha256).digest()
 
 
 def unsubscribe_token(parent_id: uuid.UUID, kind: str, secret: str) -> str:

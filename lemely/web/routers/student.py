@@ -1175,15 +1175,6 @@ def student_correct(
                     zones=zones,
                     student_id=auth.user_id,
                 )
-                # L11: the linked parents who opted in to a "new marked paper" (and
-                # "something to look at") email. Contained: it never raises.
-                _email_parents_of_marked_paper(
-                    history_store=history_store,
-                    parent_service=parent_service,
-                    student_id=auth.user_id,
-                    attempt_id=str(attempt_id),
-                    upload_id=owned.id,
-                )
                 # ``report.correction.metadata`` (an ``ExamMetadata``, derived from
                 # ``mark_scheme.metadata`` by ``core.correction._exam_metadata``) —
                 # not the separately-detected ``metadata`` variable above, which
@@ -1234,6 +1225,18 @@ def student_correct(
                     rail_left=header["railLeft"],
                     rail_foot=header["railFoot"],
                     pct=round(report.grade_prediction.percentage),
+                )
+                # L11: the linked parents who opted in to a "new marked paper" (and
+                # "something to look at") email. Contained: it never raises. After the
+                # ``complete`` frame, not before: it takes per-parent advisory locks that a
+                # school-wide announcement fan-out can hold, and the student's result must
+                # not wait on that (the marks are already stored).
+                _email_parents_of_marked_paper(
+                    history_store=history_store,
+                    parent_service=parent_service,
+                    student_id=auth.user_id,
+                    attempt_id=str(attempt_id),
+                    upload_id=owned.id,
                 )
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and
