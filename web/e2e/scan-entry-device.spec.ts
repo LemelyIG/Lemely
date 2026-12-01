@@ -258,5 +258,55 @@ for (const kind of ["photos", "pdf"] as const) {
     await expect.poll(() => page.evaluate(() => document.activeElement?.tagName ?? "NONE"), { timeout: 3000 }).not.toBe("BODY")
     // Photos land on the pages grid; a PDF has no grid yet, so <main> is the fallback there.
     if (kind === "photos") await expect(page.getByRole("list", { name: "Pages" })).toBeFocused()
+    else await expect(page.locator("#main-content")).toBeFocused()
   })
 }
+
+// Scan from the file route, turn the camera on: Close and Back both return to "Add your paper" with the camera stopped.
+for (const leave of ["Close", "Back"] as const) {
+  test(`Scan from the file route then ${leave} returns to Add your paper with the camera stopped`, async ({ browser }) => {
+    const page = await open(browser, "touch", "student", "/student/correct?source=file")
+    await page.context().grantPermissions(["camera"])
+    await page.getByRole("link", { name: /^scan a paper$/i }).click()
+    await page.getByRole("button", { name: /turn on camera/i }).click()
+    const take = page.getByRole("button", { name: "Take photo" })
+    await expect(take).toBeVisible({ timeout: 15000 })
+    if (leave === "Close") await page.getByRole("button", { name: "Close" }).click()
+    else await page.goBack()
+    await expect(page.getByText("Add your paper").first()).toBeVisible()
+    await expect(take).toHaveCount(0)
+    await expect(page).toHaveURL(/source=file/)
+    // Stopped: no page is added afterwards, and a single Close/Back was enough.
+    await page.waitForTimeout(2500)
+    await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toHaveCount(0)
+  })
+}
+
+// The close token: a shot in flight at Close is dropped, and a shot taken on the camera opened afterwards still counts.
+test("student: a photo in flight at Close is dropped, the next camera's photo is added", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student/correct")
+  await page.context().grantPermissions(["camera"])
+  await page.evaluate(() => {
+    const real = HTMLCanvasElement.prototype.toBlob
+    const held: (() => void)[] = []
+    let open = false
+    ;(window as unknown as { __release: () => void }).__release = () => { open = true; held.splice(0).forEach((f) => f()) }
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (open) real.call(this, cb, type, q); else held.push(() => real.call(this, cb, type, q)) }
+  })
+  await page.getByRole("button", { name: /turn on camera/i }).click()
+  const take = page.getByRole("button", { name: "Take photo" })
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  await take.click()
+  await page.getByRole("button", { name: "Close" }).click()
+  await expect(page).toHaveURL(/\/student$/)
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await page.waitForTimeout(500)
+  await page.getByRole("link", { name: /^scan a paper$/i }).click()
+  await page.getByRole("button", { name: /turn on camera/i }).click()
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  await take.click()
+  await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toBeVisible({ timeout: 5000 })
+})

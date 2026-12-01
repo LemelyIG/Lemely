@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
@@ -119,9 +119,12 @@ export function CorrectPaper() {
   // Once work exists on the file route, ?source=file goes (a replace), so a tap on the active Scan tab is
   // prevented again instead of navigating to a fresh flow that would drop the picked work.
   // Not while the flow is still on its start step: the camera_back effect below would read the dropped flag as a way back to the camera.
+  const navType = useNavigationType()
   const hasWork = flow.step !== "upload" && (capture.pages.length > 0 || Boolean(flow.file) || Boolean(flow.paperId))
   useEffect(() => {
     if (!wantsFile || !hasWork) return
+    // Close or Back landing on the file route from the camera is a POP: leave it to the wantedFile effect, or the Close is swallowed.
+    if (navType === "POP" && flow.step === "camera") return
     const params = new URLSearchParams(location.search)
     params.delete("source")
     const search = params.toString()
@@ -154,7 +157,9 @@ export function CorrectPaper() {
     if (wantedFile.current === wantsFile) return
     wantedFile.current = wantsFile
     if (camera && !wantsFile) send({ type: "camera_back" })
-  }, [wantsFile, camera])
+    // Back or Close from the camera onto the file route: the camera stops and "Add your paper" returns, pages kept.
+    if (wantsFile && flow.step === "camera") send({ type: "open_upload" })
+  }, [wantsFile, camera]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
   useEffect(() => {
