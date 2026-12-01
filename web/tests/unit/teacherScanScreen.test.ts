@@ -12,8 +12,9 @@ import { IMAGE_ACCEPT, SCAN_ACCEPT } from "@/lib/scanAccept"
  */
 const h = vi.hoisted(() => ({
   upload: vi.fn(async () => ({})),
+  assemble: vi.fn(async () => new File(["%PDF"], "scan.pdf", { type: "application/pdf" })),
   toast: vi.fn(),
-  photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: "blob:p", originalUrl: "blob:p", sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
+  photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: `blob:${file.name}`, originalUrl: `blob:original-${file.name}`, sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
 }))
 vi.mock("@/lib/markingApi", () => ({ uploadTeacherScan: h.upload }))
 vi.mock("@/lib/hooks/useMarkingApi", () => ({
@@ -33,13 +34,15 @@ vi.mock("@/components/scan/ScannerCamera", async () => {
       h2("div", null, h2("p", null, "camera screen"), h2("button", { onClick: p.onOpenUploadSheet }, "Choose a file or photos"), h2("button", { onClick: p.onClose }, "Close")),
   }
 })
+// The stub marks `busy` but never disables the button, so a second tap always reaches the handler: the handler's own guard is what stops it.
 vi.mock("@/components/scan/PagesReview", async () => {
   const { createElement: h2 } = await import("react")
   return {
-    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void }) =>
-      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first")),
+    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void; onNext: () => void; busy?: boolean }) =>
+      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first"), h2("button", { onClick: p.onNext, "data-busy": p.busy ? "true" : undefined }, "Send for marking")),
   }
 })
+vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: h.assemble }))
 
 import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
 
@@ -152,5 +155,100 @@ describe("Add photos on a device with no camera", () => {
     expect(h.toast).toHaveBeenCalledTimes(1)
     expect(t.text("pages screen")).toBe(false)
     await t.view.unmount()
+  })
+})
+
+describe("Send for marking from the pages screen", () => {
+  /** The next upload stays open until `finish` is called, so the screen can be used while it runs. */
+  function slowUpload() {
+    let finish = () => {}
+    h.upload.mockImplementationOnce(() => new Promise<Record<string, never>>((resolve) => { finish = () => resolve({}) }))
+    return { finish: async () => { finish(); await settle() } }
+  }
+  async function onPagesScreen() {
+    vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["x"]) }))
+    // Load the lazily imported PDF assembler once, so two sends racing its first import cannot fail on that alone.
+    await import("@/lib/pdf/assemblePages")
+    const s = await open(false)
+    await pickFiles(s.photosInput(), [png("a.png")])
+    await settle()
+    expect(s.text("pages screen: 1")).toBe(true)
+    return s
+  }
+
+  it("a second tap while the first upload runs does not upload again", async () => {
+    const s = await onPagesScreen()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    await upload.finish()
+    await s.view.unmount()
+  })
+
+  it("a second tap while the pages are still being put into one PDF does not upload twice", async () => {
+    const s = await onPagesScreen()
+    let release = () => {}
+    h.assemble.mockImplementationOnce(() => new Promise<File>((resolve) => { release = () => resolve(new File(["%PDF"], "scan.pdf", { type: "application/pdf" })) }))
+    await s.press("Send for marking")
+    await settle()
+    expect(h.assemble).toHaveBeenCalledTimes(1)
+    expect(h.upload).not.toHaveBeenCalled()
+    await s.press("Send for marking")
+    await settle()
+    release()
+    await settle()
+    expect(h.assemble).toHaveBeenCalledTimes(1)
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    await s.view.unmount()
+  })
+
+  it("a page taken while the upload runs survives it, and only the sent page's previews are freed", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPagesScreen()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    await pickFiles(s.photosInput(), [png("b.png")])
+    await settle()
+    expect(s.text("pages screen: 2")).toBe(true)
+    await upload.finish()
+    expect(s.text("pages screen: 1")).toBe(true)
+    expect(revoke).toHaveBeenCalledWith("blob:a.png")
+    expect(revoke).toHaveBeenCalledWith("blob:original-a.png")
+    expect(revoke).not.toHaveBeenCalledWith("blob:b.png")
+    expect(revoke).not.toHaveBeenCalledWith("blob:original-b.png")
+    await s.view.unmount()
+    // Leaving the screen frees what is still held.
+    expect(revoke).toHaveBeenCalledWith("blob:b.png")
+    revoke.mockRestore()
+  })
+
+  it("the Send button is marked busy while the upload runs and is free again for pages taken meanwhile", async () => {
+    const s = await onPagesScreen()
+    const sendButton = () => find(s.view.container, byText("button", "Send for marking"))
+    expect(sendButton()?.getAttribute("data-busy")).toBeNull()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    expect(sendButton()?.getAttribute("data-busy")).toBe("true")
+    await pickFiles(s.photosInput(), [png("b.png")])
+    await settle()
+    await upload.finish()
+    expect(sendButton()?.getAttribute("data-busy")).toBeNull()
+    await s.view.unmount()
+  })
+
+  it("with nothing taken meanwhile, a finished upload returns to the start screen", async () => {
+    const s = await onPagesScreen()
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    expect(s.text("pages screen")).toBe(false)
+    expect(s.text("Mark papers")).toBe(true)
+    await s.view.unmount()
   })
 })

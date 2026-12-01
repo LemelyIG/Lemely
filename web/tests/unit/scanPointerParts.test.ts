@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { act } from "react"
-import { byText, click, find, installFakeDom, mount, type FakeDom } from "./support/fakeDom"
+import { byText, click, find, installFakeDom, mount, type FakeDom, type Mounted } from "./support/fakeDom"
 import { installPointer } from "./support/pointerDom"
 import { PagesReview } from "@/components/scan/PagesReview"
 import { useFileDragOver } from "@/components/scan/DropVeil"
@@ -23,6 +23,20 @@ async function review(coarse: boolean, state: CaptureState) {
   const view = await mount(dom, createElement(PagesReview, { capture: state, onBack: () => undefined, onEdit: calls.edit, onRemove: calls.remove, onAddPage: () => undefined, onNext: () => undefined }))
   return { view, calls }
 }
+
+describe("PagesReview way on", () => {
+  const nextButton = (view: Mounted) => find(view.container, byText("button", "Next: check paper"))!
+  it("is enabled for clean pages and disabled while busy", async () => {
+    installPointer(dom, true)
+    const props = { capture: capture(page("ok", null)), onBack: () => undefined, onEdit: () => undefined, onRemove: () => undefined, onAddPage: () => undefined, onNext: () => undefined }
+    const idle = await mount(dom, createElement(PagesReview, props))
+    expect(nextButton(idle).attrs.has("disabled")).toBe(false)
+    await idle.unmount()
+    const busy = await mount(dom, createElement(PagesReview, { ...props, busy: true }))
+    expect(nextButton(busy).attrs.has("disabled")).toBe(true)
+    await busy.unmount()
+  })
+})
 
 describe("PagesReview problem action", () => {
   it("a blurry page offers Remove page without a camera, and it removes that page", async () => {

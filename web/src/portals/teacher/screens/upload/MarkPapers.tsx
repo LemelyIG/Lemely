@@ -246,10 +246,11 @@ export function MarkPapers() {
     sendingPagesRef.current = true
     setSendingPages(true)
     try {
+      const sent = capture.pages
       let file: File
       try {
         const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-        const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+        const blobs = await Promise.all(sent.map((p) => fetch(p.url).then((r) => r.blob())))
         file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
       } catch {
         toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or remove the last page.", variant: "error" })
@@ -258,9 +259,13 @@ export function MarkPapers() {
       const key = randomUuid()
       setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
       await sendFiles([{ key, file, crops: pageCrops(capture) }])
-      capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
-      dispatch({ type: "reset" })
-      setPhoneStep("start")
+      // Drop and free only the pages that were sent: the teacher may have taken more while the upload ran.
+      const sentIds = new Set(sent.map((p) => p.id))
+      const now = pagesRef.current
+      for (const p of [...sent, ...now.filter((n) => sentIds.has(n.id))]) { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }
+      for (const id of sentIds) dispatch({ type: "remove", id })
+      const keptMore = now.some((p) => !sentIds.has(p.id))
+      setPhoneStep((s) => (s === "pages" || s === "crop" ? (keptMore ? "pages" : "start") : s))
     } finally {
       sendingPagesRef.current = false
       setSendingPages(false)
