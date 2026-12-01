@@ -147,6 +147,10 @@ export function MarkPapers() {
   const pagesRef = useRef(capture.pages)
   pagesRef.current = capture.pages
   useEffect(() => () => pagesRef.current.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }), [])
+  // The screen going away drops a shot still encoding: it would land in a reducer nobody reads and leave its image
+  // URLs alive after the revoke above has run. A camera unmounting alone (the pointer flip) never reaches this.
+  const shotGen = useRef(0)
+  useEffect(() => () => { shotGen.current += 1 }, [])
 
   const uploads = recent.data?.uploads ?? []
   // Files still going up cannot be released into: the batch would refuse them. Release waits for them.
@@ -298,7 +302,7 @@ export function MarkPapers() {
   // K44: teacher phone capture. Only the camera needs a camera; pages and crop show on any device.
   let screen: ReactNode
   if (step === "camera") {
-    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { refocus.current = true; filesInput.current?.click(); setPhoneStep("start") }} />
+    screen = <ScannerCamera capture={capture} dispatch={dispatch} autoStart shotGen={shotGen} onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => { refocus.current = true; filesInput.current?.click(); setPhoneStep("start") }} />
   } else if (step === "pages") {
     screen = (
       <PagesReview

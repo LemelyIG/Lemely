@@ -169,6 +169,72 @@ async function holdBlobs(page: Page): Promise<{ held: () => Promise<number>; del
   }
 }
 
+// Tracks the object URLs the page makes and revokes, so a test can prove a shot finishing after the screen is gone
+// leaves none alive: nothing references them, so they would hold the photo in memory until the document unloads.
+async function trackBlobUrls(page: Page): Promise<{ created: () => Promise<number>; live: () => Promise<number> }> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __urlsCreated: number; __urlsLive: Set<string> }
+    w.__urlsCreated = 0
+    w.__urlsLive = new Set()
+    const make = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (obj) => { const u = make(obj); w.__urlsCreated += 1; w.__urlsLive.add(u); return u }
+    URL.revokeObjectURL = (u) => { w.__urlsLive.delete(u); revoke(u) }
+  })
+  return {
+    created: () => page.evaluate(() => (window as unknown as { __urlsCreated: number }).__urlsCreated),
+    live: () => page.evaluate(() => (window as unknown as { __urlsLive: Set<string> }).__urlsLive.size),
+  }
+}
+
+// Release the held shot after the owner is gone: both encode stages must run (the late encode really finished),
+// and every object URL it made must be revoked again.
+async function releaseAndExpectNoUrlLeft(blobs: Awaited<ReturnType<typeof holdBlobs>>, urls: Awaited<ReturnType<typeof trackBlobUrls>>): Promise<void> {
+  const before = { created: await urls.created(), live: await urls.live() }
+  await blobs.release()
+  await expect.poll(blobs.delivered).toBeGreaterThanOrEqual(2)
+  expect(await urls.created()).toBeGreaterThan(before.created)
+  expect(await urls.live()).toBe(before.live)
+}
+
+test("student: a photo in flight when Back leaves the screen leaves no image URL behind", async ({ browser }) => {
+  const page = await open(browser, "touch", "student", "/student")
+  await page.context().grantPermissions(["camera"])
+  const blobs = await holdBlobs(page)
+  const urls = await trackBlobUrls(page)
+  await page.getByRole("link", { name: /^scan a paper$/i }).click()
+  await page.getByRole("button", { name: /turn on camera/i }).click()
+  const take = page.getByRole("button", { name: "Take photo" })
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  await take.click()
+  await expect.poll(blobs.held).toBe(1)
+  await page.goBack() // another screen, not Close: the owner unmounts with the shot still encoding
+  await expect(page).toHaveURL(/\/student$/)
+  await expect(take).toHaveCount(0)
+  await releaseAndExpectNoUrlLeft(blobs, urls)
+})
+
+test("teacher: a photo in flight when a link leaves Mark papers leaves no image URL behind", async ({ browser }) => {
+  const page = await open(browser, "touch", "teacher", "/teacher/upload")
+  await page.context().grantPermissions(["camera"])
+  const blobs = await holdBlobs(page)
+  const urls = await trackBlobUrls(page)
+  await page.getByRole("button", { name: /scan a paper/i }).click()
+  const turnOn = page.getByRole("button", { name: /turn on camera/i })
+  if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
+  const take = page.getByRole("button", { name: "Take photo" })
+  await expect(take).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  await take.click()
+  await expect.poll(blobs.held).toBe(1)
+  // The camera covers the shell, so follow its Overview link from the page: a route change, not the camera's Close.
+  await page.locator('a[href="/teacher"]').first().evaluate((a) => (a as HTMLElement).click())
+  await expect(page).toHaveURL(/\/teacher$/)
+  await expect(take).toHaveCount(0)
+  await releaseAndExpectNoUrlLeft(blobs, urls)
+})
+
 test("a photo finishing after the camera was closed adds no page", async ({ browser }) => {
   const page = await open(browser, "touch", "teacher", "/teacher/upload")
   await page.context().grantPermissions(["camera"])
@@ -192,7 +258,7 @@ test("a photo finishing after the camera was closed adds no page", async ({ brow
 // The owner of the capture survives on the file route, so a shot that finishes after Close or Back lands in a live
 // reducer: only the camera's own guard keeps it out. Hold the shot, prove it is in flight, leave, then release it.
 for (const leave of ["Close", "Back"] as const) {
-  test(`a photo in flight when ${leave} returns to Add your paper adds no page and leaves the tray empty`, async ({ browser }) => {
+  test(`a photo in flight when ${leave} returns to Add your paper adds no page, and the next photo is kept`, async ({ browser }) => {
     const page = await open(browser, "touch", "student", "/student/correct?source=file")
     await page.context().grantPermissions(["camera"])
     const blobs = await holdBlobs(page)
@@ -215,6 +281,14 @@ for (const leave of ["Close", "Back"] as const) {
     await expect(page.getByRole("button", { name: /review pages/i })).toHaveCount(0)
     await expect(page.getByText(/ready to send/i)).toHaveCount(0)
     await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toHaveCount(0)
+    // Same owner, next camera: the counter outlives the camera, so a photo taken now must not be taken for the old one.
+    await page.getByRole("link", { name: /^scan a paper$/i }).click()
+    await page.getByRole("button", { name: /turn on camera/i }).click()
+    await expect(take).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(1500)
+    await take.click()
+    // Auto capture may add more than one on the fake camera, so any count above zero is a kept photo.
+    await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toBeVisible({ timeout: 5000 })
   })
 }
 
@@ -332,26 +406,22 @@ for (const leave of ["Close", "Back"] as const) {
   })
 }
 
-// The close token: a shot in flight at Close is dropped, and a shot taken on the camera opened afterwards still counts.
+// Close with no history leaves the screen, so no page can show: the drop is proved by what the late shot leaves behind
+// (no object URL), not by an empty tray on a screen that is gone. A camera opened afterwards still takes photos.
 test("student: a photo in flight at Close is dropped, the next camera's photo is added", async ({ browser }) => {
   const page = await open(browser, "touch", "student", "/student/correct")
   await page.context().grantPermissions(["camera"])
-  await page.evaluate(() => {
-    const real = HTMLCanvasElement.prototype.toBlob
-    const held: (() => void)[] = []
-    let open = false
-    ;(window as unknown as { __release: () => void }).__release = () => { open = true; held.splice(0).forEach((f) => f()) }
-    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (open) real.call(this, cb, type, q); else held.push(() => real.call(this, cb, type, q)) }
-  })
+  const blobs = await holdBlobs(page)
+  const urls = await trackBlobUrls(page)
   await page.getByRole("button", { name: /turn on camera/i }).click()
   const take = page.getByRole("button", { name: "Take photo" })
   await expect(take).toBeVisible({ timeout: 15000 })
   await page.waitForTimeout(1500)
   await take.click()
+  await expect.poll(blobs.held).toBe(1)
   await page.getByRole("button", { name: "Close" }).click()
   await expect(page).toHaveURL(/\/student$/)
-  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
-  await page.waitForTimeout(500)
+  await releaseAndExpectNoUrlLeft(blobs, urls)
   await page.getByRole("link", { name: /^scan a paper$/i }).click()
   await page.getByRole("button", { name: /turn on camera/i }).click()
   await expect(take).toBeVisible({ timeout: 15000 })
