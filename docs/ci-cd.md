@@ -989,8 +989,13 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
   --role="projects/PROJECT_ID/roles/lemelyDeploySchedulerManager" --condition=None
 ```
 
-`roles/cloudscheduler.admin` also works but is broader. No `iam.serviceAccounts.actAs` is needed:
-the jobs carry no OIDC or OAuth token, only the secret header.
+`roles/cloudscheduler.admin` also works but is broader. The `waitlist-digest` job carries no OIDC or
+OAuth token, only the secret header. The jobs marked `"oidc": true` in `scheduler-jobs.json`
+(`flashcard-generation`, `sweep-heal`) call the backend's own `run.app` URL with a Google ID token
+signed as the runtime account (`--oidc-origin`, `--oidc-service-account`, from `deploy.yml`), so
+creating them needs `iam.serviceAccounts.actAs` on that account for the deploy account (see the
+one-time setup below). With either flag unset the reconcile skips those jobs with a warning and
+leaves them as they are.
 
 To trigger the digest by hand once a deploy has created the job:
 `gcloud scheduler jobs run lemely-<environment>-waitlist-digest --project=PROJECT_ID --location=us-central1`.
@@ -1007,11 +1012,42 @@ is IAM-only (`--no-allow-unauthenticated`), runs one request per instance (`--co
 `--timeout=1800`, the Cloud Tasks maximum), scales to zero, and never sweeps notifications.
 
 Every step is gated on the environment variable `TASKS_BACKEND == 'cloud'` (set per environment, not per repository). Unset, the deploy is
-unchanged: no queue, no worker, `LEMELY_TASKS__BACKEND=inline`. The steps, in `deploy-backend`
+unchanged: no queue, no worker, `LEMELY_TASKS__BACKEND=inline`, and flashcard generation is still
+driven by the `flashcard-generation` Cloud Scheduler job calling `/api/internal/flashcards/generate`
+(the API does not enqueue or thread a deck under `inline`). That job and route are kept after the
+switch to `cloud` as a safety net, since a deck's row-lock claim fences double work; retire them in
+a follow-up once both environments run `cloud`. The steps, in `deploy-backend`
 order: reconcile the queue, deploy the worker, grant `roles/run.invoker` on it to the backend
 runtime account and the deploy account, resolve the worker URL, smoke its `/ping` (identity token +
 secret, both masked), then deploy the backend with `LEMELY_TASKS__WORKER_URL`. `MARKING_VIA_TASKS`
-only takes effect when `TASKS_BACKEND` is `cloud`.
+gates marking and only takes effect when `TASKS_BACKEND` is `cloud`: with it unset, `cloud` moves
+flashcards and the sweep but quiz marking still runs on a thread in the API process, so marking
+can be cut back without turning the backend off.
+
+The worker serves only `/ping` and `/quiz-marking`. The public backend serves only `/ping`,
+`/flashcards/generate` and `/sweep` (never marking). Cloud Run IAM checks nothing on the public
+backend, so the app does: every route there needs the `X-Cron-Secret` header **and** a signed Google
+ID token whose audience is `LEMELY_TASKS__BACKEND_URL`, whose issuer is Google and whose verified
+email is `LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT`. The secret rides in every task's headers, so anyone
+who can list project tasks can read it; it is never enough alone. Unset `backend_url` or invoker
+account hides those routes (404). Callers: Cloud Tasks (its `oidcToken`), the two `oidc` Cloud
+Scheduler jobs, and the deploy's seed step, which mints a token by impersonating the runtime account.
+`LEMELY_TASKS__BACKEND_URL` is set on every deploy, `inline` included, because the legacy
+`/api/internal/flashcards/generate` route verifies the same token (and `FLASHCARD_WORKER_SECRET`).
+
+Lost marking is recovered, not left `submitted`: both queues retry up to 5 times (a retry after
+the database claim is a no-op), submit retries the enqueue in-request, a claim older than 45
+minutes belongs to a dead run and can be taken again, and each sweep (when `MARKING_VIA_TASKS` is
+set) re-enqueues submissions still unclaimed 10 minutes after submit or holding a dead claim,
+under a per-tick suffixed task name.
+
+The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
+column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so
+a run can outlive its claim and a newer delivery take the job. Every run therefore checks it still
+holds its token before each paid model call and writes its result (and any `marking_error`) only
+`WHERE marking_claimed_at = <token>`, in the same transaction as the attempt. A superseded run
+stops, writes nothing and answers `superseded`; the worst case is one in-flight paid call per stuck
+job. Two deliveries of one live job give one marking run (the second answers `skipped`).
 
 Flashcard decks do not use the worker. They have their own queue, `lemely-<environment>-flashcards`
 (same reconcile file), whose tasks go to the backend service at
@@ -1022,13 +1058,17 @@ flag, keeps its notification sweeper on, except when `TASKS_BACKEND` is `cloud`:
 loop is off and the sweep is a self-rescheduling task. `POST /api/internal/tasks/sweep` runs one
 pass and books the next two quarter hours as `sweep-<UTC yyyymmddThhmm>` on the flashcards queue (so a
 double seed or delivery is a no-op, and one dropped delivery or failed booking cannot end the
-chain). The last step of `deploy-backend` ("Seed the notification sweep task") seeds it with a
-`curl` (`--max-time 120`), healing a broken chain; it fails only when the route is unreachable or
-the route reports `"booked":"failed"`. No new GCP setup; about 2,976 wake-ups a month, expected to
+chain). The `seed-sweep` job ("Seed the notification sweep task") seeds it with a `curl`
+(`--max-time 120`) carrying the secret and an identity token minted by impersonating the runtime
+account, healing a broken chain; it fails only when the route is unreachable or the route reports
+`"booked":"failed"`. If the token cannot be minted (the grant below is missing) it warns and exits
+0: the `sweep-heal` job heals the chain within the hour. No new GCP setup; about 2,976 wake-ups a month, expected to
 cost up to about $1/month past the free tier.
 
-Manual alerting for the sweep (an owner account, Cloud Monitoring; not created by CI): the queue has
-`maxAttempts=1`, so two dropped deliveries in a row end the chain until the next deploy.
+The sweep chain also has a healer: the `sweep-heal` Cloud Scheduler job (hourly, only reconciled
+when `TASKS_BACKEND=cloud`) POSTs `/sweep`, which re-books the next ticks by name, so a broken chain
+heals within the hour instead of at the next deploy. Optional extra alerting (an owner account,
+Cloud Monitoring; not created by CI):
 
 - A log-based metric on `jsonPayload.event="sweep_reschedule_failed"` (backend service), with an
   alert on any occurrence.
@@ -1058,12 +1098,22 @@ gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$RUN
   --role=roles/cloudtasks.enqueuer --condition=None
 gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_ID \
   --member="serviceAccount:$RUNTIME" --role=roles/iam.serviceAccountUser
+
+# Deploy SA: attach the runtime SA to the oidc Scheduler jobs (actAs), and mint a token as it
+# for the sweep seed. The backend verifies the token's email is exactly $RUNTIME.
+gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_ID \
+  --member="serviceAccount:$DEPLOYER" --role=roles/iam.serviceAccountUser
+gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_ID \
+  --member="serviceAccount:$DEPLOYER" --role=roles/iam.serviceAccountTokenCreator
 ```
 
 If Cloud Tasks answers its deliveries with 401, grant the Cloud Tasks service agent
 (`service-<project-number>@gcp-sa-cloudtasks.iam.gserviceaccount.com`)
 `roles/iam.serviceAccountTokenCreator` on `$RUNTIME`; projects created before the service-agent role
-covered OIDC need it.
+covered OIDC need it. The same applies to Cloud Scheduler: if the `oidc` jobs log
+`UNAUTHENTICATED`, grant the Cloud Scheduler service agent
+(`service-<project-number>@gcp-sa-cloudscheduler.iam.gserviceaccount.com`)
+`roles/iam.serviceAccountTokenCreator` on `$RUNTIME`.
 
 GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
 echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable

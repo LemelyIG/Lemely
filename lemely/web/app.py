@@ -244,6 +244,7 @@ def create_app() -> FastAPI:
     app.include_router(practice.router)
     app.include_router(practice_hub.router)
     app.include_router(flashcards.router)
+    app.include_router(flashcards.worker_router)
     app.include_router(study_plan.router)
     app.include_router(leaderboard.router)
     app.include_router(xp.router)
@@ -287,8 +288,10 @@ def create_app() -> FastAPI:
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
     tasks_settings = get_settings().tasks
-    if tasks_settings.serve_worker_routes or tasks_settings.serve_task_routes:
-        app.include_router(internal_tasks.router)
+    if tasks_settings.serve_worker_routes:
+        app.include_router(internal_tasks.worker_router)
+    if tasks_settings.serve_task_routes:
+        app.include_router(internal_tasks.backend_router)
     app.include_router(paper_result.router)
 
     @app.exception_handler(AccessRestrictedError)

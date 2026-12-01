@@ -193,7 +193,7 @@ def test_an_enqueue_failure_leaves_the_call_successful_and_logged(
 
 
 def _worker(worker_app_factory: Callable[..., TestClient], service: _FakeService) -> TestClient:
-    client = worker_app_factory(worker=True, secret="s")
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
     client.app.dependency_overrides[get_flashcard_service] = lambda: service  # type: ignore[union-attr]
     return client
 
@@ -348,7 +348,7 @@ def test_a_duplicate_delivery_runs_the_real_claim_once_and_the_deck_becomes_read
 ) -> None:
     service, generator, student = _real(pg_sessionmaker)
     enqueuer = _RecordingEnqueuer()
-    client = worker_app_factory(worker=True, secret="s")
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
     app = client.app
     app.dependency_overrides[get_auth_context] = lambda: AuthContext(  # type: ignore[union-attr]
         user_id=str(student), role=Role.student.value
@@ -413,14 +413,41 @@ def _paths(client: TestClient) -> set[str]:
     return walk(client.app)
 
 
-def test_the_old_scheduler_route_is_not_registered_and_the_task_route_is(
+def test_the_task_route_is_on_the_backend_and_the_scheduler_route_stays(
     worker_app_factory: Callable[..., TestClient],
 ) -> None:
     worker = _paths(worker_app_factory(worker=True, secret="s"))
-    api = _paths(worker_app_factory(worker=False, secret="s"))
-    assert "/api/internal/flashcards/generate" not in worker | api
-    assert TASK_PATH in worker
-    assert TASK_PATH not in api
+    api = _paths(worker_app_factory(worker=False, secret="s", backend_routes=True))
+    assert "/api/internal/flashcards/generate" in worker | api  # kept until cloud everywhere
+    assert TASK_PATH in api
+    assert TASK_PATH not in worker
+
+
+class _SpyInline(InlineEnqueuer):
+    def __init__(self) -> None:
+        super().__init__()
+        self.specs: list[TaskSpec] = []
+
+    def enqueue(self, spec: TaskSpec) -> bool:
+        self.specs.append(spec)
+        return True
+
+
+@pytest.mark.parametrize("path", ["generate", "retry"])
+def test_the_inline_backend_leaves_generation_to_the_scheduler(
+    api_client: Callable[[_FakeService, _RecordingEnqueuer], TestClient], path: str
+) -> None:
+    """backend=inline behaves as before: no daemon thread, the scheduler job picks the deck up."""
+    inline = _SpyInline()
+    client = api_client(_FakeService(), inline)  # type: ignore[arg-type]
+    if path == "generate":
+        assert client.post("/api/student/flashcards/decks/generate", json=BODY).status_code == 201
+    else:
+        assert (
+            client.post(f"/api/student/flashcards/decks/{DECK_ID}/generation/retry").status_code
+            == 200
+        )
+    assert inline.specs == []
 
 
 def test_serve_task_routes_mounts_the_task_route_on_the_backend(

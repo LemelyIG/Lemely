@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from google.oauth2 import id_token
 
 from lemely.web.app import create_app
 from lemely.web.deps import get_settings, get_task_enqueuer
@@ -15,7 +16,9 @@ from lemely.web.routers.internal_tasks import next_quarter_hour
 from lemely.web.tasks import TaskEnqueueError, TaskSpec
 
 PATH = "/api/internal/tasks/sweep"
-SECRET = {"X-Cron-Secret": "s"}
+SECRET = {"X-Cron-Secret": "s", "Authorization": "Bearer task-token"}
+_AUDIENCE = "https://backend.run.app"
+_INVOKER = "runtime@project.iam.gserviceaccount.com"
 NOW = datetime(2026, 11, 30, 10, 7, 30, tzinfo=UTC)
 
 
@@ -55,6 +58,12 @@ class _Enqueuer:
         return fresh
 
 
+def _verify_token(token: str, request: object, audience: str) -> dict[str, object]:
+    """Stand in for Google's verification: accept only a token minted for this backend."""
+    assert audience == _AUDIENCE
+    return {"iss": "https://accounts.google.com", "email": _INVOKER, "email_verified": True}
+
+
 class _Clock:
     @staticmethod
     def now(tz: object = None) -> datetime:
@@ -70,6 +79,9 @@ def client_for(
     def build(sweeper: _Sweeper, enqueuer: _Enqueuer) -> TestClient:
         monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true")
         monkeypatch.setenv("LEMELY_TASKS__SECRET", "s")
+        monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _AUDIENCE)
+        monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+        monkeypatch.setattr(id_token, "verify_oauth2_token", _verify_token)
         get_settings.cache_clear()
         monkeypatch.setattr(internal_tasks, "get_sweeper", lambda: sweeper)
         app = create_app()
@@ -234,6 +246,7 @@ def _cloud_env(monkeypatch: pytest.MonkeyPatch, backend: str, routes: bool = Tru
     monkeypatch.setenv("LEMELY_TASKS__BACKEND", backend)
     monkeypatch.setenv("LEMELY_TASKS__PROJECT", "p")
     monkeypatch.setenv("LEMELY_TASKS__WORKER_URL", "https://w.example")
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", "https://b.example")
     monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", "sa@p.iam.gserviceaccount.com")
     monkeypatch.setenv("LEMELY_TASKS__SECRET", "s")
     get_settings.cache_clear()
@@ -260,3 +273,75 @@ def test_lifespan_starts_the_loop_unless_the_sweep_task_route_serves_it(
     finally:
         get_settings.cache_clear()
     assert bool(started) is starts
+
+
+class _StuckMarking:
+    def __init__(self, ids: list[str], error: Exception | None = None) -> None:
+        self.ids = ids
+        self.error = error
+
+    def stuck_submission_ids(self) -> list[str]:
+        if self.error:
+            raise self.error
+        return self.ids
+
+
+def _requeue_client(
+    monkeypatch: pytest.MonkeyPatch, marking: _StuckMarking, *, via_tasks: bool
+) -> tuple[TestClient, _Enqueuer]:
+    monkeypatch.setattr(internal_tasks, "datetime", _Clock)
+    monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true")
+    monkeypatch.setenv("LEMELY_TASKS__SECRET", "s")
+    monkeypatch.setenv("LEMELY_TASKS__MARKING_VIA_TASKS", "true" if via_tasks else "false")
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _AUDIENCE)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+    monkeypatch.setattr(id_token, "verify_oauth2_token", _verify_token)
+    get_settings.cache_clear()
+    monkeypatch.setattr(internal_tasks, "get_sweeper", lambda: _Sweeper())
+    monkeypatch.setattr(internal_tasks, "get_quiz_marking_service", lambda: marking)
+    enqueuer = _Enqueuer()
+    app = create_app()
+    app.dependency_overrides[get_task_enqueuer] = lambda: enqueuer
+    return TestClient(app), enqueuer
+
+
+SID = "11111111-2222-3333-4444-555555555555"
+
+
+def test_the_sweep_requeues_stuck_marking_under_a_tick_suffixed_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A lost job is re-enqueued; the claim makes a duplicate a no-op, the suffix frees the name."""
+    client, enqueuer = _requeue_client(monkeypatch, _StuckMarking([SID]), via_tasks=True)
+    try:
+        resp = client.post(PATH, headers=SECRET)
+    finally:
+        get_settings.cache_clear()
+    assert resp.status_code == 200
+    marking = [s for s in enqueuer.specs if s.path == "/api/internal/tasks/quiz-marking"]
+    assert [(s.name, s.target, dict(s.payload)) for s in marking] == [
+        (f"quiz-mark-{SID}-r20261130T1015", "worker", {"submissionId": SID})
+    ]
+
+
+def test_the_sweep_leaves_marking_alone_unless_marking_runs_on_tasks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, enqueuer = _requeue_client(monkeypatch, _StuckMarking([SID]), via_tasks=False)
+    try:
+        assert client.post(PATH, headers=SECRET).status_code == 200
+    finally:
+        get_settings.cache_clear()
+    assert all(s.path == PATH for s in enqueuer.specs)
+
+
+def test_a_failing_requeue_never_breaks_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _requeue_client(
+        monkeypatch, _StuckMarking([], error=RuntimeError("db down")), via_tasks=True
+    )
+    try:
+        resp = client.post(PATH, headers=SECRET)
+    finally:
+        get_settings.cache_clear()
+    assert resp.status_code == 200
+    assert resp.json()["outcome"] == "ran"

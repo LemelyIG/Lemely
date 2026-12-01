@@ -377,6 +377,78 @@ def test_the_committed_job_file_is_valid_and_starts_with_the_waitlist_digest() -
     assert len({j.id for j in jobs}) == len(jobs)
 
 
+def test_worker_related_scheduler_jobs_use_the_backend_oidc_identity() -> None:
+    jobs = rc.load_desired(ROOT / ".github/scheduler-jobs.json")
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin="https://backend.run.app",
+        oidc_service_account="runtime@p.iam.gserviceaccount.com",
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    for job in plan.create:
+        flags = rc._command("create", job, "p", "us-central1")
+        if job.job.id == "waitlist-digest":
+            assert job.uri.startswith("https://staging.lemelyig.com/")
+            assert all(not flag.startswith("--oidc-") for flag in flags)
+        else:
+            assert job.uri == "https://backend.run.app" + job.job.path
+            assert "--oidc-token-audience=https://backend.run.app" in flags
+            assert "--oidc-service-account-email=runtime@p.iam.gserviceaccount.com" in flags
+    assert {job.job.id for job in plan.create} >= {"flashcard-generation", "sweep-heal"}
+
+
+@pytest.mark.parametrize(
+    ("origin", "account"),
+    [(None, "runtime@p.iam.gserviceaccount.com"), ("https://backend.run.app", None), (None, None)],
+)
+def test_an_oidc_job_without_its_identity_is_skipped_never_created_unauthenticated(
+    origin: str | None, account: str | None
+) -> None:
+    jobs = rc.load_desired(ROOT / ".github/scheduler-jobs.json")
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin=origin,
+        oidc_service_account=account,
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    assert [job.job.id for job in plan.create] == ["waitlist-digest"]
+    assert sorted(plan.skipped) == [
+        "lemely-staging-flashcard-generation",
+        "lemely-staging-sweep-heal",
+    ]
+
+
+def test_an_oidc_audience_has_no_trailing_slash() -> None:
+    jobs = [job for job in rc.load_desired(ROOT / ".github/scheduler-jobs.json") if job.oidc]
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin="https://backend.run.app/",
+        oidc_service_account="runtime@p.iam.gserviceaccount.com",
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    flags = rc._command("update", plan.create[0], "p", "us-central1")
+    assert "--oidc-token-audience=https://backend.run.app" in flags
+
+
+def test_the_deploy_hands_the_reconcile_the_backend_identity() -> None:
+    start = DEPLOY.index("python3 scripts/scheduler_reconcile.py")
+    step = DEPLOY[start : start + 1400]
+    assert '--oidc-origin "' in step and '--oidc-service-account "' in step
+    # The service must know its own URL whatever the queue backend is: the legacy scheduler
+    # route verifies the token's audience against it.
+    line = next(x for x in DEPLOY.splitlines() if "LEMELY_TASKS__BACKEND_URL=" in x)
+    assert "TASKS_BACKEND" not in line
+
+
 def test_every_job_secret_is_mapped_into_the_reconcile_step_of_deploy_yml() -> None:
     start = DEPLOY.index("python3 scripts/scheduler_reconcile.py")
     step = DEPLOY[DEPLOY.rindex("      - name:", 0, start) : start]

@@ -57,10 +57,10 @@ from lemely.db.quiz_taking_repo import (
 from lemely.db.xp_repo import XpService
 from lemely.web.deps import (
     AuthContext,
+    get_marking_enqueuer,
     get_quiz_results_service,
     get_quiz_service,
     get_quiz_taking_service,
-    get_task_enqueuer,
     get_xp_service,
     require_role,
 )
@@ -457,21 +457,33 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
     )
 
 
+_ENQUEUE_ATTEMPTS = 3
+
+
 def _enqueue_quiz_marking(enqueuer: TaskEnqueuer, submission_id: uuid.UUID) -> None:
     """Hand marking to the task backend; a failure is logged and never fails the submit.
 
     The submit response must not wait on marking (``docs/quiz-model.md`` §4.2: a synchronous
     mark would put a multi-question Gemini round trip inside an HTTP request).
+
+    A transient enqueue error is retried in-request (the task name makes a repeat idempotent).
+    A submission whose enqueue still fails, or whose task is lost later, is recovered by the
+    sweep (``internal_tasks.sweep``), not left ``submitted`` forever.
     """
     spec = TaskSpec(
         name=f"quiz-mark-{submission_id}",
         path=QUIZ_MARKING_TASK_PATH,
         payload={"submissionId": str(submission_id)},
     )
-    try:
-        enqueuer.enqueue(spec)
-    except TaskEnqueueError:
-        log.exception("quiz_marking_enqueue_failed", submission_id=str(submission_id))
+    for attempt in range(_ENQUEUE_ATTEMPTS):
+        try:
+            enqueuer.enqueue(spec)
+        except TaskEnqueueError:
+            if attempt + 1 < _ENQUEUE_ATTEMPTS:
+                continue
+            # Still ``submitted`` and unclaimed: the sweep re-enqueues it once it is old enough.
+            log.exception("quiz_marking_enqueue_failed", submission_id=str(submission_id))
+        return
 
 
 # ---------------------------------------------------------------------------
@@ -845,7 +857,7 @@ def submit_student_quiz(
     assignment_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[QuizTakingService, Depends(get_quiz_taking_service)],
-    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_marking_enqueuer)],
     xp_service: Annotated[XpService, Depends(get_xp_service)],
 ) -> SubmitQuizResponseDTO:
     """Submit: ``status=submitted``, then enqueue marking as a task.

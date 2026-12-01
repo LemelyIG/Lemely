@@ -333,6 +333,37 @@ _call_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
 )
 
 
+#: A check run before every billed provider request (``_call_once``,
+#: ``_call_code_execution_once``); None outside :func:`paid_call_guard`. Quiz marking sets one
+#: that raises once its claim was taken over, so a superseded run stops before paying again.
+#: A ContextVar, so it follows the run into threads started under ``copy_context().run``.
+_paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvars.ContextVar(
+    "lemely_paid_call_guard", default=None
+)
+
+
+@contextlib.contextmanager
+def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
+    """Run ``check`` before each billed request made inside the block; its exception aborts it.
+
+    The check runs after the response cache is consulted (a cache hit costs nothing) and before
+    the provider is called, once per request, retries included. It is not a transient error,
+    so the retry policy never swallows it.
+    """
+    token = _paid_call_guard.set(check)
+    try:
+        yield
+    finally:
+        _paid_call_guard.reset(token)
+
+
+def run_paid_call_guard() -> None:
+    """Run the active :func:`paid_call_guard` check, if any (a no-op outside one)."""
+    check = _paid_call_guard.get()
+    if check is not None:
+        check()
+
+
 def _remaining_call_seconds() -> float | None:
     deadline = _call_deadline.get()
     if deadline is None:
@@ -2595,6 +2626,7 @@ class GeminiClient:
             image_uploads=image_uploads,
             shared_prefix=shared_prefix,
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,
@@ -2643,6 +2675,7 @@ class GeminiClient:
             response_schema=None,
             tool=CodeExecution(),
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,

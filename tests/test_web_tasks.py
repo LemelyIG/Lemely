@@ -273,3 +273,32 @@ def test_schedule_time_is_sent_as_rfc3339_utc_and_omitted_when_unset() -> None:
     assert same["scheduleTime"] == "2026-11-30T10:15:00Z"
     _, plain = _post(TaskSpec(name="n", path="/p", payload={}), _settings())
     assert "scheduleTime" not in plain
+
+
+def test_a_serving_backend_needs_its_own_url() -> None:
+    """The backend books flashcard and sweep tasks to itself; a missing URL must fail at boot."""
+    s = _settings()
+    assert "backend_url" not in tasks.missing_cloud_settings(s)
+    serving = s.model_copy(update={"serve_task_routes": True})
+    assert tasks.missing_cloud_settings(serving) == ["backend_url"]
+    done = serving.model_copy(update={"backend_url": "https://b.example"})
+    assert tasks.missing_cloud_settings(done) == []
+
+
+def test_the_inline_name_memory_is_bounded() -> None:
+    tasks.register_inline_handler("/api/internal/tasks/test-only", lambda _p: None)
+    enq = InlineEnqueuer(max_names=3)
+    for n in range(10):
+        assert enq.enqueue(
+            TaskSpec(name=f"n-{n}", path="/api/internal/tasks/test-only", payload={})
+        )
+    assert len(enq._seen) == 3
+    assert (
+        enq.enqueue(TaskSpec(name="n-9", path="/api/internal/tasks/test-only", payload={})) is False
+    )
+
+
+def test_the_cloud_tasks_call_has_a_short_timeout() -> None:
+    """Enqueue runs inside the submit request, so a slow API must not hold the student for 10 s."""
+    enq = CloudTasksEnqueuer(_settings(), token=lambda: "t")
+    assert enq._client.timeout.read <= 3.0

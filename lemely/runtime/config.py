@@ -1313,6 +1313,9 @@ class TasksSettings(BaseModel):
     wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on,
     except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
     (``POST /sweep``) and the in-process loop is off.
+    ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
+    leaves marking on a thread in the API process. The backend routes check the secret and a
+    verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
     Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
     ``secret`` in ``lemely.toml``.
     """
@@ -1496,6 +1499,7 @@ class Settings(BaseSettings):
     email: EmailSettings = EmailSettings()
     tutoring: TutoringSettings = TutoringSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
+    flashcard_worker_secret: OptionalSecret = None
     tasks: TasksSettings = TasksSettings()
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()

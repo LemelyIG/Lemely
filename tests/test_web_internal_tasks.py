@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-from starlette.requests import Request
 
 
 def test_backend_service_has_no_worker_routes(worker_app_factory) -> None:
@@ -30,35 +29,126 @@ def test_worker_accepts_the_secret(worker_app_factory) -> None:
     assert r.json() == {"outcome": "ok"}
 
 
-def _request(retry: str | None) -> Request:
-    headers = [] if retry is None else [(b"x-cloudtasks-taskretrycount", retry.encode())]
-    return Request({"type": "http", "headers": headers})
+def _paths(client) -> set[str]:
+    found: set[str] = set()
+
+    def walk(routes) -> None:
+        for r in routes:
+            inner = getattr(r, "original_router", None)
+            if inner is not None:
+                walk(inner.routes)
+            path = getattr(r, "path", "")
+            if path.startswith("/api/internal/tasks"):
+                found.add(path)
+
+    walk(client.app.routes)
+    return found
+
+
+def test_the_worker_serves_only_marking_and_ping(worker_app_factory) -> None:
+    assert _paths(worker_app_factory(worker=True, secret="s")) == {
+        "/api/internal/tasks/ping",
+        "/api/internal/tasks/quiz-marking",
+    }
+
+
+def test_the_backend_never_serves_marking(worker_app_factory) -> None:
+    paths = _paths(worker_app_factory(worker=False, secret="s", backend_routes=True))
+    assert paths == {
+        "/api/internal/tasks/ping",
+        "/api/internal/tasks/flashcards/generate",
+        "/api/internal/tasks/sweep",
+    }
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
+    resp = client.post(
+        "/api/internal/tasks/quiz-marking",
+        headers={"X-Cron-Secret": "s"},
+        json={"submissionId": "11111111-2222-3333-4444-555555555555"},
+    )
+    assert resp.status_code == 404
+
+
+_BACKEND_AUDIENCE = "https://backend.run.app"
+_INVOKER = "scheduler@project.iam.gserviceaccount.com"
+_PING = "/api/internal/tasks/ping"
+
+
+def test_public_task_routes_reject_secret_without_oidc(worker_app_factory, monkeypatch) -> None:
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _BACKEND_AUDIENCE)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
+    for path in (_PING, "/api/internal/tasks/flashcards/generate", "/api/internal/tasks/sweep"):
+        assert client.post(path, headers={"X-Cron-Secret": "s"}).status_code == 403
 
 
 @pytest.mark.parametrize(
-    ("raw", "expected"),
+    ("claims", "status"),
     [
-        (None, 0),
-        ("0", 0),
-        ("3", 3),
-        ("abc", 0),
-        ("-1", 0),
-        ("", 0),
-        ("1.5", 0),
-        (" 2", 0),
-        ("\u00b2", 0),
+        ({}, 200),
+        ({"email": "other@project.iam.gserviceaccount.com"}, 403),
+        ({"email_verified": False}, 403),
+        ({"email_verified": "true"}, 403),
+        ({"iss": "https://example.test"}, 403),
     ],
 )
-def test_delivery_count_is_safe(raw: str | None, expected: int) -> None:
-    from lemely.web.routers.internal_tasks import delivery_count
+def test_backend_checks_oidc_audience_issuer_and_caller(
+    worker_app_factory, monkeypatch, claims: dict[str, object], status: int
+) -> None:
+    from google.oauth2 import id_token
 
-    assert delivery_count(_request(raw)) == expected
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _BACKEND_AUDIENCE)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
+    seen = []
+
+    def verify(token: str, request: object, audience: str) -> dict[str, object]:
+        seen.append((token, audience))
+        return {
+            "iss": "https://accounts.google.com",
+            "email": _INVOKER,
+            "email_verified": True,
+            **claims,
+        }
+
+    monkeypatch.setattr(id_token, "verify_oauth2_token", verify)
+    response = client.post(
+        _PING, headers={"X-Cron-Secret": "s", "Authorization": "Bearer test-token"}
+    )
+    assert seen == [("test-token", _BACKEND_AUDIENCE)]
+    assert response.status_code == status
 
 
-def test_delivery_count_survives_an_oversized_number() -> None:
-    from lemely.web.routers.internal_tasks import delivery_count
+def test_backend_rejects_token_when_verification_fails(worker_app_factory, monkeypatch) -> None:
+    from google.oauth2 import id_token
 
-    assert delivery_count(_request("9" * 5000)) == 0
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _BACKEND_AUDIENCE)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+    client = worker_app_factory(worker=False, secret="s", backend_routes=True)
+
+    def invalid_token(*args: object, **kwargs: object) -> None:
+        raise ValueError("token is not for this audience")
+
+    monkeypatch.setattr(id_token, "verify_oauth2_token", invalid_token)
+    assert (
+        client.post(
+            _PING, headers={"X-Cron-Secret": "s", "Authorization": "Bearer invalid"}
+        ).status_code
+        == 403
+    )
+
+
+def test_legacy_flashcard_cron_requires_oidc_even_when_inline(
+    worker_app_factory, monkeypatch
+) -> None:
+    monkeypatch.setenv("LEMELY_FLASHCARD_WORKER_SECRET", "s")
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", _BACKEND_AUDIENCE)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", _INVOKER)
+    client = worker_app_factory(worker=False, secret=None)
+    # Also prove the guard runs before any dependency that constructs a service.
+    assert (
+        client.post("/api/internal/flashcards/generate", headers={"X-Cron-Secret": "s"}).status_code
+        == 403
+    )
 
 
 def test_default_app_has_no_internal_task_path(worker_app_factory) -> None:

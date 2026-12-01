@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import uuid
 from contextlib import contextmanager
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -21,6 +22,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 from lemely.db.attempt_repo import AttemptRepository
+from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import QuizSubmissionStatus
 from lemely.db.models.quizzes import QuizSubmission
 from lemely.db.quiz_marking_repo import QuizMarkingService
@@ -28,6 +30,8 @@ from lemely.runtime.config import DatabaseSettings
 from tests.test_quiz_marking_repo import (  # noqa: F401  (fixtures are used by name)
     _assigned_quiz,
     _enroll,
+    _gemini_client_and_mock,
+    _mock_marker_response,
     _never_called_gemini_client,
     _submit_with_answer,
     attempt_repo,
@@ -183,3 +187,175 @@ def test_migration_0062_round_trip() -> None:
         assert _claim_column(engine) == ("timestamp with time zone", "YES")
         command.downgrade(cfg, "0061_flashcard_generation")
         assert _claim_column(engine) is None
+
+
+def _age(
+    sessionmaker_: sessionmaker[Session],
+    submission_id: uuid.UUID,
+    *,
+    submitted: timedelta | None = None,
+    claimed: timedelta | None = None,
+) -> None:
+    """Move a submission's timestamps into the past by the given amounts (DB clock)."""
+    values: dict[str, object] = {}
+    if submitted is not None:
+        values["submitted_at"] = sa.func.now() - submitted
+    if claimed is not None:
+        values["marking_claimed_at"] = sa.func.now() - claimed
+    with sessionmaker_.begin() as session:
+        session.execute(
+            sa.update(QuizSubmission).where(QuizSubmission.id == submission_id).values(**values)
+        )
+
+
+def test_a_claim_whose_run_died_is_reclaimable_after_the_deadline(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    submitted_submission_id: uuid.UUID,
+) -> None:
+    assert quiz_marking_service.claim_marking(submitted_submission_id) is True
+    _age(pg_sessionmaker, submitted_submission_id, claimed=timedelta(minutes=5))
+    assert quiz_marking_service.claim_marking(submitted_submission_id) is False
+    _age(pg_sessionmaker, submitted_submission_id, claimed=timedelta(hours=2))
+    assert quiz_marking_service.claim_marking(submitted_submission_id) is True
+    assert quiz_marking_service.claim_marking(submitted_submission_id) is False  # fresh again
+
+
+def test_stuck_submissions_are_unclaimed_old_ones_and_dead_claims(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    submitted_submission_id: uuid.UUID,
+) -> None:
+    sid = str(submitted_submission_id)
+    _age(pg_sessionmaker, submitted_submission_id, submitted=timedelta(minutes=2))
+    assert quiz_marking_service.stuck_submission_ids() == []  # too recent to be lost
+    _age(pg_sessionmaker, submitted_submission_id, submitted=timedelta(minutes=30))
+    assert quiz_marking_service.stuck_submission_ids() == [sid]
+    assert quiz_marking_service.claim_marking(submitted_submission_id) is True
+    assert quiz_marking_service.stuck_submission_ids() == []  # a live claim is working
+    _age(pg_sessionmaker, submitted_submission_id, claimed=timedelta(hours=2))
+    assert quiz_marking_service.stuck_submission_ids() == [sid]
+
+
+def test_a_marked_submission_is_never_stuck(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    marked_submission_id: uuid.UUID,
+) -> None:
+    _age(
+        pg_sessionmaker,
+        marked_submission_id,
+        submitted=timedelta(days=1),
+        claimed=timedelta(days=1),
+    )
+    assert quiz_marking_service.stuck_submission_ids() == []
+
+
+# ---------------------------------------------------------------------------
+# Fencing: the claim's marking_claimed_at is the run's token (user decision 2026-12-01).
+# A run that lost it stops before its next paid call and writes nothing.
+# ---------------------------------------------------------------------------
+
+
+def _take_over(sm: sessionmaker[Session], service: QuizMarkingService, sid: uuid.UUID) -> object:
+    """Age the live claim past the lease and let a newer delivery take the job."""
+    _age(sm, sid, claimed=timedelta(hours=2))
+    newer = service.acquire_marking_claim(sid)
+    assert newer is not None
+    return newer
+
+
+def _claimed_at(sm: sessionmaker[Session], sid: uuid.UUID) -> object:
+    with sm() as session:
+        row = session.get(QuizSubmission, sid)
+        assert row is not None
+        return row.marking_claimed_at
+
+
+def test_the_claim_token_is_the_stored_claim_and_holds_until_a_takeover(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    submitted_submission_id: uuid.UUID,
+) -> None:
+    token = quiz_marking_service.acquire_marking_claim(submitted_submission_id)
+    assert token is not None
+    assert token == _claimed_at(pg_sessionmaker, submitted_submission_id)
+    assert quiz_marking_service.acquire_marking_claim(submitted_submission_id) is None
+    assert quiz_marking_service.holds_claim(submitted_submission_id, token) is True
+    newer = _take_over(pg_sessionmaker, quiz_marking_service, submitted_submission_id)
+    assert newer != token
+    assert quiz_marking_service.holds_claim(submitted_submission_id, token) is False
+    assert quiz_marking_service.holds_claim(submitted_submission_id, newer) is True  # type: ignore[arg-type]
+
+
+def test_the_claim_holder_marks(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    submitted_submission_id: uuid.UUID,
+) -> None:
+    token = quiz_marking_service.acquire_marking_claim(submitted_submission_id)
+    assert token is not None
+    result = quiz_marking_service.mark_submission(submitted_submission_id, claim=token)
+    assert result.status == QuizSubmissionStatus.marked
+    assert result.claim_lost is False
+    with pg_sessionmaker() as session:
+        row = session.get(QuizSubmission, submitted_submission_id)
+        assert row is not None
+        assert row.status == QuizSubmissionStatus.marked
+        assert row.attempt_id == result.attempt_id
+
+
+def test_a_superseded_run_writes_no_result(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    quiz_marking_service: QuizMarkingService,
+    submitted_submission_id: uuid.UUID,
+) -> None:
+    stale = quiz_marking_service.acquire_marking_claim(submitted_submission_id)
+    assert stale is not None
+    newer = _take_over(pg_sessionmaker, quiz_marking_service, submitted_submission_id)
+    result = quiz_marking_service.mark_submission(submitted_submission_id, claim=stale)
+    assert result.claim_lost is True
+    with pg_sessionmaker() as session:
+        row = session.get(QuizSubmission, submitted_submission_id)
+        assert row is not None
+        assert row.status == QuizSubmissionStatus.submitted
+        assert row.attempt_id is None
+        assert row.marking_error is None
+        assert row.marking_claimed_at == newer
+        assert session.scalars(sa.select(Attempt)).all() == []
+
+
+def test_a_run_taken_over_mid_marking_makes_no_further_paid_call(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    attempt_repo: AttemptRepository,  # noqa: F811
+    quiz_service: QuizService,  # noqa: F811
+    class_service: ClassService,  # noqa: F811
+    taking_service: QuizTakingService,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    _teacher, class_id, assignment_id = _assigned_quiz(
+        quiz_service, class_service, pg_sessionmaker, mark_scheme_points=["names the force"]
+    )
+    student = _enroll(pg_sessionmaker, class_id)
+    sid = _submit_with_answer(taking_service, student, assignment_id, answer_text="gravity")
+    client, mock_genai = _gemini_client_and_mock(tmp_path, [_mock_marker_response(3, 0.95)])
+    service = QuizMarkingService(pg_sessionmaker, attempt_repo, client)
+    stale = service.acquire_marking_claim(sid)
+    assert stale is not None
+
+    real_holds = service.holds_claim
+    checks = 0
+
+    def holds_then_lose(submission_id: object, claim: object) -> bool:
+        nonlocal checks
+        checks += 1
+        if checks == 2:  # after the start check, before the first paid call
+            _take_over(pg_sessionmaker, service, sid)
+        return real_holds(submission_id, claim)  # type: ignore[arg-type]
+
+    service.holds_claim = holds_then_lose  # type: ignore[method-assign]
+    result = service.mark_submission(sid, claim=stale)
+    assert result.claim_lost is True
+    mock_genai.models.generate_content.assert_not_called()
+    with pg_sessionmaker() as session:
+        assert session.scalars(sa.select(Attempt)).all() == []

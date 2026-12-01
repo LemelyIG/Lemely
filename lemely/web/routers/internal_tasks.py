@@ -1,10 +1,19 @@
-"""Cloud Tasks handlers, mounted only on the lemely-worker service.
+"""Cloud Tasks handlers, split by the service that serves them.
 
-Every route here: (1) is reached only through Cloud Run IAM (the worker service is
-``--no-allow-unauthenticated``; the task carries an OIDC token), (2) checks ``X-Cron-Secret``,
-(3) claims its job in the database before any paid call, and (4) answers 200 whatever the job's
-outcome (the outcome is recorded on the job's own row). A non-2xx answer makes Cloud Tasks
-retry, which is only safe for a delivery that never reached the claim.
+``worker_router`` (``tasks.serve_worker_routes``) is mounted only on the lemely-worker service:
+``ping`` and ``quiz-marking``. That service is ``--no-allow-unauthenticated``, so Cloud Run IAM
+checks the task's OIDC token first and the ``X-Cron-Secret`` header is the second check.
+
+``backend_router`` (``tasks.serve_task_routes``) is mounted on the public API service:
+``ping``, ``flashcards/generate`` and ``sweep``. That service is ``--allow-unauthenticated``, so
+Cloud Run IAM checks nothing there and the app does: the ``X-Cron-Secret`` header and then a
+verified OIDC token for ``tasks.backend_url`` from ``tasks.invoker_service_account``. The secret
+rides in every task's headers, so anyone who can list project tasks can read it; it is never
+enough alone. Marking (the one expensive, memory-heavy route) is never served on it.
+
+Every handler claims its job in the database before any paid call, and answers 200 whatever
+the job's outcome (the outcome is recorded on the job's own row). A non-2xx answer makes Cloud
+Tasks retry, which is safe for a delivery that never reached the claim and a no-op after it.
 """
 
 from __future__ import annotations
@@ -14,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Annotated, Final
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, params
 
 from lemely.db.flashcard_repo import (
     FlashcardService,  # noqa: TC001 - FastAPI resolves it at runtime
@@ -22,7 +31,7 @@ from lemely.db.flashcard_repo import (
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
-from lemely.web.cron_auth import require_cron_secret
+from lemely.web.cron_auth import require_cron_oidc, require_cron_secret
 from lemely.web.deps import (
     get_flashcard_service,
     get_quiz_marking_service,
@@ -31,7 +40,6 @@ from lemely.web.deps import (
     get_task_enqueuer,
 )
 from lemely.web.tasks import (
-    TASK_RETRY_HEADER,
     TaskEnqueueError,
     TaskEnqueuer,
     TaskSpec,
@@ -48,10 +56,6 @@ FLASHCARD_GENERATION_TASK_PATH: Final = "/api/internal/tasks/flashcards/generate
 SWEEP_TASK_PATH: Final = "/api/internal/tasks/sweep"
 _SWEEP_INTERVAL: Final = timedelta(minutes=15)
 
-# Cloud Tasks retries a handful of times; a longer number is junk, and int() on thousands of
-# digits raises.
-_MAX_RETRY_DIGITS = 6
-
 
 def require_task_secret(
     settings: Annotated[Settings, Depends(get_settings)],
@@ -61,38 +65,58 @@ def require_task_secret(
     require_cron_secret(settings.tasks.secret, x_cron_secret)
 
 
-def delivery_count(request: Request) -> int:
-    """How many times Cloud Tasks has retried this task; 0 when absent or not a plain number."""
-    raw = request.headers.get(TASK_RETRY_HEADER, "0")
-    if len(raw) > _MAX_RETRY_DIGITS or not (raw.isascii() and raw.isdigit()):
-        return 0
-    return int(raw)
+def require_backend_caller(
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_cron_secret: Annotated[str | None, Header()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
+    """Gate a route the public backend serves: the task secret, then a verified OIDC token.
+
+    The secret travels in every task's headers, so on its own it proves nothing about the
+    caller. The token must be a signed Google ID token for this backend's URL from the
+    configured invoker service account (Cloud Tasks and Cloud Scheduler both send one). Unset
+    ``backend_url`` or ``invoker_service_account`` hides the routes (fail closed, 404).
+    """
+    require_cron_secret(settings.tasks.secret, x_cron_secret)
+    require_cron_oidc(
+        authorization,
+        audience=settings.tasks.backend_url,
+        service_account=settings.tasks.invoker_service_account,
+    )
 
 
-router = APIRouter(
-    prefix="/api/internal/tasks",
-    include_in_schema=False,
-    dependencies=[Depends(require_task_secret)],
-)
+def _make_router(guard: params.Depends) -> APIRouter:
+    return APIRouter(prefix="/api/internal/tasks", include_in_schema=False, dependencies=[guard])
 
 
-@router.post("/ping")
+worker_router = _make_router(Depends(require_task_secret))
+backend_router = _make_router(Depends(require_backend_caller))
+
+
+@worker_router.post("/ping")
+@backend_router.post("/ping")
 def ping() -> dict[str, str]:
-    """Health route for deploy smoke checks."""
+    """Health route for deploy smoke checks (each service answers for itself)."""
     return {"outcome": "ok"}
 
 
 def run_quiz_marking(submission_id: str, marking_service: QuizMarkingService) -> str:
-    """Claim a quiz submission, then mark it: ``"ran"``, or ``"skipped"`` when already claimed."""
+    """Claim a quiz submission, then mark it under that claim.
+
+    ``"ran"``; ``"skipped"`` when a live claim is held elsewhere; ``"superseded"`` when this
+    run's claim lapsed and a newer delivery took the job mid-run (this run stopped before its
+    next paid call and wrote nothing; the newer run owns the result).
+    """
     # DS10: scope this run's bus events to the submission, so marking's per-question progress
     # events reach no other student's open stream or teacher's live tracker.
     token = current_run_id.set(f"quiz:{submission_id}")
     try:
-        if not marking_service.claim_marking(submission_id):
+        claim = marking_service.acquire_marking_claim(submission_id)
+        if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
-        marking_service.mark_submission(submission_id)
-        return "ran"
+        result = marking_service.mark_submission(submission_id, claim=claim)
+        return "superseded" if result.claim_lost else "ran"
     finally:
         current_run_id.reset(token)
 
@@ -112,7 +136,7 @@ def _run_quiz_marking_outcome(submission_id: str, marking_service: QuizMarkingSe
     return "failed"
 
 
-@router.post("/quiz-marking")
+@worker_router.post("/quiz-marking")
 def quiz_marking(
     body: dict[str, str],
     marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
@@ -150,7 +174,7 @@ def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -
         return "failed"
 
 
-@router.post("/flashcards/generate")
+@backend_router.post("/flashcards/generate")
 def flashcards_generate(
     body: dict[str, str],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
@@ -196,8 +220,37 @@ def _book_sweep_tick(enqueuer: TaskEnqueuer, tick: datetime) -> str:
     return "created" if created else "exists"
 
 
-@router.post("/sweep")
-def sweep(enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)]) -> dict[str, str]:
+def _requeue_stuck_marking(enqueuer: TaskEnqueuer, tick: datetime) -> None:
+    """Re-enqueue quiz marking whose job was lost; every failure is logged, never raised.
+
+    The original task name (``quiz-mark-<id>``) stays unavailable in Cloud Tasks for a while, so
+    the retry is named per sweep tick. A duplicate is harmless: the worker's claim lets one
+    delivery mark and makes the others skip.
+    """
+    try:
+        stuck = get_quiz_marking_service().stuck_submission_ids()
+    except Exception:
+        log.exception("quiz_marking_requeue_scan_failed")
+        return
+    for submission_id in stuck:
+        spec = TaskSpec(
+            name=f"quiz-mark-{submission_id}-r{tick:%Y%m%dT%H%M}",
+            path=QUIZ_MARKING_TASK_PATH,
+            payload={"submissionId": submission_id},
+        )
+        try:
+            enqueuer.enqueue(spec)
+        except TaskEnqueueError:
+            log.exception("quiz_marking_requeue_failed", submission_id=submission_id)
+    if stuck:
+        log.warning("quiz_marking_requeued", count=len(stuck))
+
+
+@backend_router.post("/sweep")
+def sweep(
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, str]:
     """Run one notification pass, and book the next two quarter hours.
 
     Two ticks are booked on every run, before the pass, so one dropped delivery, one failed
@@ -207,11 +260,15 @@ def sweep(enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)]) -> dict
     Tasks refuses the name, and every job is idempotent. The sweeper is resolved only after
     booking, so a sweeper or database failure cannot pre-empt it. Always 200, as for the other
     routes; ``booked`` is ``failed`` only when neither tick was booked.
+
+    With ``marking_via_tasks`` the pass also re-enqueues quiz marking whose task was lost.
     """
     tick = next_quarter_hour(datetime.now(UTC))
     results = [_book_sweep_tick(enqueuer, tick), _book_sweep_tick(enqueuer, tick + _SWEEP_INTERVAL)]
     booked = "created" if "created" in results else "exists" if "exists" in results else "failed"
     name = f"sweep-{tick:%Y%m%dT%H%M}"
+    if settings.tasks.marking_via_tasks:
+        _requeue_stuck_marking(enqueuer, tick)
     try:
         get_sweeper().sweep_once()
     except Exception:

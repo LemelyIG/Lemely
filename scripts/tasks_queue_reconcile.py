@@ -7,8 +7,8 @@ exists, so changed settings reach Cloud Tasks on the next deploy. Queues are nev
 other ``describe`` failure fails the run.
 
 ``maxConcurrentDispatches`` is capped at :data:`MAX_CONCURRENT_DISPATCHES`, the worker's
-max-instances x concurrency: more would make Cloud Run answer 429 and, with ``maxAttempts`` 1,
-the task would be dropped. A file asking for more is refused with exit code 2.
+max-instances x concurrency: more would make Cloud Run answer 429 and burn the task's attempts.
+A file asking for more is refused with exit code 2.
 """
 
 from __future__ import annotations

@@ -6,6 +6,8 @@ import contextvars
 import queue
 import threading
 import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 from lemely.runtime.events import EventBus, EventType, current_run_id
 
@@ -172,11 +174,12 @@ def test_quiz_marking_sets_its_run_id() -> None:
     seen: list[str | None] = []
 
     class _RecordingMarkingService:
-        def claim_marking(self, sid: str) -> bool:
-            return True
+        def acquire_marking_claim(self, sid: str) -> datetime:
+            return datetime.now(UTC)
 
-        def mark_submission(self, sid: str) -> None:
+        def mark_submission(self, sid: str, *, claim: datetime) -> object:
             seen.append(current_run_id.get())
+            return SimpleNamespace(claim_lost=False)
 
     before = current_run_id.get()
     outcome = run_quiz_marking(submission_id, _RecordingMarkingService())  # type: ignore[arg-type]

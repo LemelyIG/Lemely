@@ -730,6 +730,8 @@ def migrated_sessionmaker_with_downgrade() -> Iterator[
 def worker_app_factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
     """Build the app as the API service (``worker=False``) or the worker (``worker=True``).
 
+    ``backend_routes=True`` also mounts the backend-service task routes (flashcards, sweep).
+
     Mounting is decided inside ``create_app()``, so the env is set and the cached settings
     cleared before each build.
     """
@@ -738,8 +740,9 @@ def worker_app_factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[...
     from lemely.web.app import create_app
     from lemely.web.deps import get_settings
 
-    def build(*, worker: bool, secret: str | None) -> TestClient:
+    def build(*, worker: bool, secret: str | None, backend_routes: bool = False) -> TestClient:
         monkeypatch.setenv("LEMELY_TASKS__SERVE_WORKER_ROUTES", "true" if worker else "false")
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true" if backend_routes else "false")
         if secret is None:
             monkeypatch.delenv("LEMELY_TASKS__SECRET", raising=False)
         else:

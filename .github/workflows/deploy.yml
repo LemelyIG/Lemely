@@ -241,6 +241,10 @@ jobs:
       # Read inside this environment-bound job: a job-level `if` runs before the
       # environment is bound and would not see an environment-scoped variable.
       tasks_backend: ${{ vars.TASKS_BACKEND }}
+      # What the backend verifies a task's OIDC token against (LEMELY_TASKS__BACKEND_URL),
+      # and the account it must be signed as (LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT).
+      backend_audience: ${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}
+      invoker_service_account: lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
       revision: ${{ steps.serving.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
@@ -362,6 +366,7 @@ jobs:
             LEMELY_WAITLIST__TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}
             LEMELY_WAITLIST__TURNSTILE_SITE_KEY=${{ secrets.TURNSTILE_SITE_KEY }}
             LEMELY_WAITLIST__DIGEST_SECRET=${{ secrets.WAITLIST_DIGEST_SECRET }}
+            LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}
             LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
             LEMELY_TASKS__SERVE_WORKER_ROUTES=true
             LEMELY_TASKS__SECRET=${{ secrets.TASKS_SECRET }}
@@ -651,13 +656,14 @@ jobs:
             LEMELY_WAITLIST__TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}
             LEMELY_WAITLIST__TURNSTILE_SITE_KEY=${{ secrets.TURNSTILE_SITE_KEY }}
             LEMELY_WAITLIST__DIGEST_SECRET=${{ secrets.WAITLIST_DIGEST_SECRET }}
+            LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}
             LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
             LEMELY_TASKS__BACKEND=${{ vars.TASKS_BACKEND == 'cloud' && 'cloud' || 'inline' }}
             LEMELY_TASKS__SECRET=${{ vars.TASKS_BACKEND == 'cloud' && secrets.TASKS_SECRET || '' }}
             LEMELY_TASKS__PROJECT=${{ vars.GCP_PROJECT_ID }}
             LEMELY_TASKS__QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-worker
             LEMELY_TASKS__FLASHCARDS_QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-flashcards
-            LEMELY_TASKS__BACKEND_URL=${{ vars.TASKS_BACKEND == 'cloud' && format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) || '' }}
+            LEMELY_TASKS__BACKEND_URL=${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}
             LEMELY_TASKS__SERVE_TASK_ROUTES=${{ vars.TASKS_BACKEND == 'cloud' && 'true' || 'false' }}
             LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
             LEMELY_TASKS__WORKER_URL=${{ vars.TASKS_BACKEND == 'cloud' && steps.worker-url.outputs.url || '' }}
@@ -841,12 +847,21 @@ jobs:
       - name: Reconcile Cloud Scheduler jobs
         env:
           WAITLIST_DIGEST_SECRET: ${{ secrets.WAITLIST_DIGEST_SECRET }}
+          FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
         run: |
+          # The sweep-heal job needs the Cloud Tasks backend: elsewhere its route is not
+          # mounted, so an empty secret makes the reconcile skip it (and never delete it).
+          if [ "${{ vars.TASKS_BACKEND }}" != "cloud" ]; then
+            export TASKS_SECRET=""
+          fi
           python3 scripts/scheduler_reconcile.py \
             --environment "${{ needs.resolve-env.outputs.environment }}" \
             --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
-            --location us-central1
+            --location us-central1 \
+            --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \
+            --oidc-service-account "lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
 
   # Runs in parallel with deploy-backend (both need `migrate` and the quick
   # `edge-secret` job, nothing else), so the SPA build and Worker deploy overlap
@@ -1045,7 +1060,8 @@ jobs:
   # quarter hours under fixed names, so a second seed (or a retry) is harmless and a broken
   # chain heals on every deploy. Its own job, after smoke-test and needed by nothing, so a
   # failure here reddens the run but can never skip smoke-test or indexnow. Runs only when
-  # the backend deployed. The backend is public, so only the shared secret is needed. Fails
+  # the backend deployed. The backend is public, so the call carries the shared secret and an
+# identity token minted as the invoker account (see the step). Fails
   # when the route cannot be reached, answers an error, or `booked` is not created/exists.
   # Retries only connect errors, TLS handshake errors (curl 35) and 5xx: a timeout (curl 28) may have run the pass, so it
   # fails at once instead of repeating it.
@@ -1055,16 +1071,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ needs.resolve-env.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation, to mint the backend identity token
     steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
       - name: Seed the notification sweep task
         timeout-minutes: 14
         env:
           TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
           BACKEND_URL: ${{ needs.deploy-backend.outputs.url }}
+          AUDIENCE: ${{ needs.deploy-backend.outputs.backend_audience }}
+          INVOKER: ${{ needs.deploy-backend.outputs.invoker_service_account }}
         run: |
           set -uo pipefail
           set +x
           echo "::add-mask::$TASKS_SECRET"
+          # The backend refuses the secret alone: it also verifies a Google ID token for its
+          # own URL signed as the invoker account. The deploy account mints one by
+          # impersonating that account (roles/iam.serviceAccountTokenCreator on it, one-time
+          # setup in docs/ci-cd.md). Without the grant this is a warning, not a failure: the
+          # sweep-heal Scheduler job (which signs as that account itself) re-books the chain
+          # within the hour.
+          if ! IDENTITY_TOKEN="$(gcloud auth print-identity-token --impersonate-service-account="$INVOKER" --audiences="$AUDIENCE" --include-email 2>/dev/null)" || [ -z "$IDENTITY_TOKEN" ]; then
+            echo "::warning::could not mint an identity token as $INVOKER; grant the deploy account roles/iam.serviceAccountTokenCreator on it (docs/ci-cd.md). The sweep-heal Scheduler job re-books the chain within the hour."
+            exit 0
+          fi
+          echo "::add-mask::$IDENTITY_TOKEN"
           BODY="$(mktemp)"
           CODE=000
           RC=0
@@ -1072,6 +1111,7 @@ jobs:
             RC=0
             CODE="$(curl --silent --show-error --connect-timeout 10 --max-time 120 --output "$BODY" --write-out '%{http_code}' -X POST \
               -H "X-Cron-Secret: $TASKS_SECRET" \
+              -H "Authorization: Bearer $IDENTITY_TOKEN" \
               "$BACKEND_URL/api/internal/tasks/sweep")" || RC=$?
             if [ "$RC" -eq 28 ]; then
               echo "::error::sweep seed timed out (curl 28); not retrying, the pass may have run"

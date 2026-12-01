@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextvars
 import re
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -32,7 +33,6 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 
-TASK_RETRY_HEADER: Final = "X-CloudTasks-TaskRetryCount"
 SECRET_HEADER: Final = "X-Cron-Secret"  # noqa: S105 - a header name
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,500}$")
 _API: Final = "https://cloudtasks.googleapis.com/v2"
@@ -85,8 +85,11 @@ class InlineEnqueuer:
     ``backend="inline"`` it inherits today's CPU throttling, which is why deploys set ``cloud``.
     """
 
-    def __init__(self) -> None:
-        self._seen: set[str] = set()
+    def __init__(self, max_names: int = 10_000) -> None:
+        # Bounded (oldest name forgotten first): a long-lived process sees one name per
+        # submission and deck, and a repeat is only ever sent within moments of the first.
+        self._seen: OrderedDict[str, None] = OrderedDict()
+        self._max_names = max_names
         self._lock = threading.Lock()
 
     def enqueue(self, spec: TaskSpec) -> bool:
@@ -95,8 +98,11 @@ class InlineEnqueuer:
             if handler is None:
                 raise TaskEnqueueError(f"no inline handler for {spec.path}")
             if spec.name in self._seen:
+                self._seen.move_to_end(spec.name)
                 return False
-            self._seen.add(spec.name)
+            self._seen[spec.name] = None
+            while len(self._seen) > self._max_names:
+                self._seen.popitem(last=False)
         ctx = contextvars.copy_context()
 
         def run() -> None:
@@ -136,11 +142,11 @@ class _CredentialToken:
 
 def missing_cloud_settings(settings: TasksSettings) -> list[str]:
     """Names of the fields ``backend="cloud"`` needs that are not set (empty when complete)."""
-    return [
-        n
-        for n in ("project", "worker_url", "invoker_service_account", "secret")
-        if not getattr(settings, n)
-    ]
+    required = ["project", "worker_url", "invoker_service_account", "secret"]
+    if settings.serve_task_routes:
+        # This service books flashcard and sweep tasks to itself, so it must know its own URL.
+        required.append("backend_url")
+    return [n for n in required if not getattr(settings, n)]
 
 
 class CloudTasksEnqueuer:
@@ -158,7 +164,7 @@ class CloudTasksEnqueuer:
             raise ValueError(f"[tasks] backend=cloud needs: {', '.join(missing)}")
         self._s = settings
         self._token = token if token is not None else _CredentialToken()
-        self._client = httpx.Client(transport=transport, timeout=10.0)
+        self._client = httpx.Client(transport=transport, timeout=3.0)
 
     def close(self) -> None:
         """Release the pooled HTTP connections."""

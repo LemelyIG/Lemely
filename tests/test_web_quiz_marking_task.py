@@ -6,6 +6,8 @@ No database and no Gemini: the taking, marking and XP services are fakes.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
@@ -64,13 +66,15 @@ class _FakeMarking:
         self._error = error
         self.marked: list[str] = []
 
-    def claim_marking(self, submission_id: str) -> bool:
-        return self._claim
+    def acquire_marking_claim(self, submission_id: str) -> datetime | None:
+        return datetime.now(UTC) if self._claim else None
 
-    def mark_submission(self, submission_id: str) -> None:
+    def mark_submission(self, submission_id: str, *, claim: datetime | None = None) -> object:
+        assert claim is not None, "the handler must mark under the claim it won"
         self.marked.append(submission_id)
         if self._error is not None:
             raise self._error
+        return SimpleNamespace(claim_lost=False)
 
 
 @pytest.fixture
@@ -177,3 +181,82 @@ def test_handler_requires_the_secret(worker_app_factory: Callable[..., TestClien
     )
     assert resp.status_code == 403
     assert marking.marked == []
+
+
+class _FlakyEnqueuer(_RecordingEnqueuer):
+    """Fails the first ``failures`` calls, then succeeds."""
+
+    def __init__(self, failures: int) -> None:
+        super().__init__()
+        self._failures = failures
+
+    def enqueue(self, spec: TaskSpec) -> bool:
+        self.specs.append(spec)
+        if len(self.specs) <= self._failures:
+            raise TaskEnqueueError("transient")
+        return True
+
+
+def test_submit_retries_a_transient_enqueue_failure(
+    submit_client: Callable[[_RecordingEnqueuer], TestClient],
+) -> None:
+    """The name makes a repeat idempotent, so one blip must not lose the marking job."""
+    enqueuer = _FlakyEnqueuer(failures=1)
+    with capture_logs() as logs:
+        resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+    assert resp.status_code == 200
+    assert len(enqueuer.specs) == 2
+    assert enqueuer.specs[0] == enqueuer.specs[1]
+    assert not any(e["event"] == "quiz_marking_enqueue_failed" for e in logs)
+
+
+def test_submit_gives_up_after_a_bounded_number_of_attempts(
+    submit_client: Callable[[_RecordingEnqueuer], TestClient],
+) -> None:
+    enqueuer = _RecordingEnqueuer(TaskEnqueueError("down"))
+    resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+    assert resp.status_code == 200
+    assert len(enqueuer.specs) == 3
+
+
+def _cloud_tasks(marking_via_tasks: bool) -> object:
+    from lemely.runtime.config import TasksSettings
+    from lemely.web.tasks import CloudTasksEnqueuer
+
+    return CloudTasksEnqueuer(
+        TasksSettings(
+            backend="cloud",
+            secret="s",  # type: ignore[arg-type]
+            project="p",
+            worker_url="https://w.example",
+            invoker_service_account="sa@p.iam.gserviceaccount.com",
+            marking_via_tasks=marking_via_tasks,
+        ),
+        token=lambda: "t",
+    )
+
+
+@pytest.mark.parametrize(("flag", "goes_to_cloud"), [(False, False), (True, True)])
+def test_marking_goes_to_the_worker_queue_only_when_marking_via_tasks_is_set(
+    flag: bool, goes_to_cloud: bool
+) -> None:
+    """``backend=cloud`` alone moves flashcards and the sweep, never marking (the kill switch)."""
+    from types import SimpleNamespace
+
+    from lemely.web.deps import get_marking_enqueuer
+    from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer
+
+    cloud = _cloud_tasks(flag)
+    settings = SimpleNamespace(tasks=SimpleNamespace(marking_via_tasks=flag))
+    chosen = get_marking_enqueuer(settings, cloud)  # type: ignore[arg-type]
+    assert isinstance(chosen, CloudTasksEnqueuer if goes_to_cloud else InlineEnqueuer)
+
+
+def test_a_fake_enqueuer_is_passed_through_untouched() -> None:
+    from types import SimpleNamespace
+
+    from lemely.web.deps import get_marking_enqueuer
+
+    fake = _RecordingEnqueuer()
+    settings = SimpleNamespace(tasks=SimpleNamespace(marking_via_tasks=False))
+    assert get_marking_enqueuer(settings, fake) is fake  # type: ignore[arg-type]

@@ -22,6 +22,10 @@ name. An empty or missing value skips that job with a ``::warning::`` and leaves
 alone (a missing secret must not destroy a job). A value that could break gcloud's
 ``KEY=VALUE,...`` header syntax fails the run. Secret values are never printed.
 
+**OIDC.** A job marked ``"oidc": true`` calls the backend's own origin (``--oidc-origin``) and
+carries a Google ID token for it, signed as ``--oidc-service-account``: the backend's task routes
+refuse the secret alone. With either flag unset such a job is skipped like an empty secret.
+
 The plan is pure (:func:`plan`) so it is tested without gcloud; :func:`apply` runs it through an
 injectable command runner.
 """
@@ -73,6 +77,8 @@ class DesiredJob:
     path: str
     secret: str
     description: str
+    #: Call the backend's own origin with a Google ID token (``--oidc-*``), not the public host.
+    oidc: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +89,9 @@ class PlannedJob:
     job: DesiredJob
     uri: str
     secret_value: str = field(repr=False)
+    #: The ID-token audience and signing service account, for an ``oidc`` job.
+    oidc_audience: str | None = None
+    oidc_service_account: str | None = None
 
     @property
     def description(self) -> str:
@@ -118,6 +127,9 @@ def load_desired(path: Path) -> list[DesiredJob]:
         path_ = str(raw["path"])
         if not path_.startswith("/"):
             raise ReconcileError(f"job {job_id!r}: path must start with '/'")
+        oidc = raw.get("oidc", False)
+        if not isinstance(oidc, bool):
+            raise ReconcileError(f"job {job_id!r}: oidc must be true or false")
         secret = str(raw["secret"])
         if not _ENV_NAME_RE.match(secret):
             raise ReconcileError(f"job {job_id!r}: secret name {secret!r} is not an env-var name")
@@ -130,6 +142,7 @@ def load_desired(path: Path) -> list[DesiredJob]:
                 path=path_,
                 secret=secret,
                 description=str(raw.get("description", "")),
+                oidc=oidc,
             )
         )
     return jobs
@@ -158,8 +171,15 @@ def plan(
     environment: str,
     host: str,
     secrets: Mapping[str, str],
+    oidc_origin: str | None = None,
+    oidc_service_account: str | None = None,
 ) -> Plan:
-    """Compare desired with actual for one environment. Pure: no gcloud, no I/O."""
+    """Compare desired with actual for one environment. Pure: no gcloud, no I/O.
+
+    An ``oidc`` job calls ``oidc_origin`` (the backend's own URL, also the token audience) as
+    ``oidc_service_account``; the backend refuses a task route without that token. With either
+    unset the job is skipped and left as it is, never created without its identity.
+    """
     if environment not in ENVIRONMENTS:
         raise ReconcileError(f"unknown environment {environment!r}")
     by_name = {_short(str(a.get("name", ""))): a for a in actual}
@@ -175,7 +195,7 @@ def plan(
         if existing is not None and not is_managed(existing, environment):
             conflicts.append(name)
             continue
-        if not value:
+        if not value or (job.oidc and not (oidc_origin and oidc_service_account)):
             skipped.append(name)
             continue
         if not _SECRET_VALUE_RE.match(value):
@@ -183,7 +203,13 @@ def plan(
                 f"the secret {job.secret} has characters that break gcloud's header syntax; "
                 "use letters, digits and _ . ~ + / : = @ -"
             )
-        planned = PlannedJob(name, job, host.rstrip("/") + job.path, value)
+        if job.oidc:
+            audience = (oidc_origin or "").rstrip("/")
+            planned = PlannedJob(
+                name, job, audience + job.path, value, audience, oidc_service_account
+            )
+        else:
+            planned = PlannedJob(name, job, host.rstrip("/") + job.path, value)
         (update if existing is not None else create).append(planned)
     delete = sorted(
         _short(str(a["name"]))
@@ -200,6 +226,14 @@ def _when(planned: PlannedJob) -> str:
 def _command(verb: str, planned: PlannedJob, project: str, location: str) -> list[str]:
     job = planned.job
     header_flag = "--headers" if verb == "create" else "--update-headers"
+    oidc = (
+        [
+            f"--oidc-service-account-email={planned.oidc_service_account}",
+            f"--oidc-token-audience={planned.oidc_audience}",
+        ]
+        if job.oidc
+        else []
+    )
     return [
         "gcloud",
         "scheduler",
@@ -215,6 +249,7 @@ def _command(verb: str, planned: PlannedJob, project: str, location: str) -> lis
         f"--http-method={job.method}",
         f"--description={planned.description}",
         f"{header_flag}={SECRET_HEADER}={planned.secret_value}",
+        *oidc,
         *RETRY_FLAGS,
         "--quiet",
     ]
@@ -235,7 +270,10 @@ def apply(
             raise ReconcileError(f"{' '.join(command[:6])} failed:\n{detail.strip()}")
 
     for name in the_plan.skipped:
-        log(f"::warning::Skipping {name}: its secret is empty, so the job is left as it is.")
+        log(
+            f"::warning::Skipping {name}: its secret is empty or its OIDC identity is not "
+            "configured, so the job is left as it is."
+        )
     for planned in the_plan.create:
         log(f"create {planned.name} ({_when(planned)}) -> {planned.uri}")
         execute(_command("create", planned, project, location))
@@ -276,6 +314,8 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
     parser.add_argument("--host", required=True, help="public origin, e.g. https://lemelyig.com")
     parser.add_argument("--project", required=True)
     parser.add_argument("--location", default="us-central1")
+    parser.add_argument("--oidc-origin", default="", help="backend origin for `oidc` jobs")
+    parser.add_argument("--oidc-service-account", default="", help="invoker service account email")
     parser.add_argument("--jobs-file", type=Path, default=Path(".github/scheduler-jobs.json"))
     parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
     args = parser.parse_args(argv)
@@ -287,6 +327,8 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
             environment=args.environment,
             host=args.host,
             secrets=os.environ,
+            oidc_origin=args.oidc_origin or None,
+            oidc_service_account=args.oidc_service_account or None,
         )
         if the_plan.conflicts:
             raise ReconcileError(

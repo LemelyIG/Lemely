@@ -1,0 +1,115 @@
+"""A deploy with ``TASKS_BACKEND`` unset must keep working exactly as before.
+
+Static guards over the committed deploy config (``.github/*.json``, ``deploy.yml``), and the
+legacy flashcard scheduler route, which stays until an environment runs ``TASKS_BACKEND=cloud``.
+No database and no network.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+import pytest
+from pydantic import SecretStr
+
+from lemely.web.deps import get_flashcard_service, get_settings
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPLOY = (ROOT / ".github/workflows/deploy.yml").read_text()
+JOBS = {j["id"]: j for j in json.loads((ROOT / ".github/scheduler-jobs.json").read_text())["jobs"]}
+QUEUES = {
+    q["id"]: q for q in json.loads((ROOT / ".github/tasks-queues.json").read_text())["queues"]
+}
+LEGACY_PATH = "/api/internal/flashcards/generate"
+
+
+def test_the_flashcard_scheduler_job_is_kept() -> None:
+    job = JOBS["flashcard-generation"]
+    assert job["path"] == LEGACY_PATH
+    assert job["secret"] == "FLASHCARD_WORKER_SECRET"
+    assert job["schedule"] == "* * * * *"
+
+
+def test_deploy_still_passes_the_flashcard_secret_to_the_service_and_the_reconcile() -> None:
+    line = "LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}"
+    assert DEPLOY.count(line) == 2  # backend and worker env blocks
+    reconcile = DEPLOY[DEPLOY.index("Reconcile Cloud Scheduler jobs") :]
+    assert "FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}" in reconcile[:600]
+
+
+class _Service:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def run_generation(self, deck_id: object = None) -> bool:
+        self.calls += 1
+        return True
+
+
+def test_the_legacy_scheduler_route_needs_the_secret_and_an_oidc_token_and_runs_a_batch(
+    worker_app_factory: Callable[..., TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from google.oauth2 import id_token
+
+    audience, invoker = "https://backend.run.app", "runtime@p.iam.gserviceaccount.com"
+    client = worker_app_factory(worker=False, secret=None)
+    service = _Service()
+    client.app.dependency_overrides[get_flashcard_service] = lambda: service  # type: ignore[union-attr]
+    client.app.dependency_overrides[get_settings] = lambda: SimpleNamespace(  # type: ignore[union-attr]
+        flashcard_worker_secret=SecretStr("s3cret"),
+        tasks=SimpleNamespace(backend_url=audience + "/", invoker_service_account=invoker),
+    )
+    monkeypatch.setattr(
+        id_token,
+        "verify_oauth2_token",
+        lambda token, request, audience: {
+            "iss": "accounts.google.com",
+            "email": invoker,
+            "email_verified": True,
+        },
+    )
+    assert client.post(LEGACY_PATH).status_code == 403
+    assert client.post(LEGACY_PATH, headers={"x-cron-secret": "wrong"}).status_code == 403
+    # The secret alone is not enough.
+    assert client.post(LEGACY_PATH, headers={"x-cron-secret": "s3cret"}).status_code == 403
+    assert service.calls == 0
+    ok = client.post(LEGACY_PATH, headers={"x-cron-secret": "s3cret", "authorization": "Bearer t"})
+    assert ok.status_code == 200
+    assert ok.json() == {"claimed": 4}
+
+
+@pytest.mark.parametrize("queue", ["worker", "flashcards"])
+def test_queues_retry_a_delivery_that_never_reached_its_claim(queue: str) -> None:
+    """Every handler claims before any paid call, so a retry is a no-op skip, never a double."""
+    assert QUEUES[queue]["maxAttempts"] >= 5
+
+
+def test_a_scheduler_job_heals_the_sweep_chain_only_when_cloud_serves_it() -> None:
+    job = JOBS["sweep-heal"]
+    assert job["path"] == "/api/internal/tasks/sweep"
+    assert job["secret"] == "TASKS_SECRET"
+    reconcile = DEPLOY[DEPLOY.index("Reconcile Cloud Scheduler jobs") :]
+    window = reconcile[:1200]
+    assert "TASKS_SECRET: ${{ secrets.TASKS_SECRET }}" in window
+    assert 'if [ "${{ vars.TASKS_BACKEND }}" != "cloud" ]; then' in window
+    assert 'export TASKS_SECRET=""' in window
+
+
+def test_the_sweep_seed_sends_an_identity_token_for_the_backend_audience() -> None:
+    """The backend refuses the secret alone, so the seed must mint a token as the invoker."""
+    seed = DEPLOY[DEPLOY.index("  seed-sweep:") :]
+    assert "id-token: write" in seed[:700]
+    assert '--impersonate-service-account="$INVOKER"' in seed
+    assert '--audiences="$AUDIENCE"' in seed
+    assert "Authorization: Bearer $IDENTITY_TOKEN" in seed
+    start = DEPLOY.index("  deploy-backend:")
+    outputs = DEPLOY[start : DEPLOY.index("    steps:", start)]
+    assert "backend_audience:" in outputs and "invoker_service_account:" in outputs
