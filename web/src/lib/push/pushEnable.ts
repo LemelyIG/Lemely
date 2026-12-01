@@ -13,6 +13,8 @@
  * device (D5.15 §2). Do not widen that include to this directory.
  */
 
+import { isAdminHost } from "@/lib/adminEnv"
+
 /** The browser's own three-valued permission, restated so this module needs no DOM lib. */
 export type PushPermission = "default" | "granted" | "denied"
 
@@ -127,9 +129,14 @@ export function subscribePayloadFrom(json: unknown): PushSubscribePayload | null
   return { endpoint: record.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }
 }
 
-/** Whether this browser can do push at all. Both halves are required. */
+/**
+ * Whether this browser can do push at all. Both halves are required. Never on
+ * the admin host: it registers no service worker, so a subscription would wait
+ * for one forever.
+ */
 export function pushSupported(): boolean {
   return (
+    !isAdminHost() &&
     typeof navigator !== "undefined" &&
     "serviceWorker" in navigator &&
     typeof window !== "undefined" &&

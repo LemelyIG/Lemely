@@ -21,6 +21,8 @@
  * network failure, all look identical to the caller: nothing happens.
  */
 
+import { apiBase } from "@/lib/adminEnv"
+
 /** Mirrors the backend's three-way discriminant on `POST /api/client-errors`
  * (agent C, this PR). `render` is a caught `componentDidCatch`; `unhandled`
  * is `window.onerror`; `rejection` is an unhandled promise rejection. */
@@ -416,7 +418,7 @@ export function reportClientError(input: {
     // request rejected outright rather than sent. Accepted: the throttle
     // above already caps the burst at 5, and a rejected report fails the
     // same silent way a network failure does below.
-    fetch("/api/client-errors", {
+    fetch(`${apiBase()}/client-errors`, {
       method: "POST",
       keepalive: true,
       headers: { "Content-Type": "application/json" },

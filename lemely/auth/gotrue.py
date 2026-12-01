@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import httpx
 
-from lemely.runtime.errors import AuthError, ExternalServiceError
+from lemely.runtime.errors import AuthError, AuthUnavailableError, ExternalServiceError
 
 if TYPE_CHECKING:
     from lemely.runtime.config import Settings
@@ -112,7 +112,7 @@ class HttpGoTrueBackend:
     def _anon_key(self) -> str:
         key = self._settings.supabase.anon_key
         if key is None:
-            raise AuthError("Supabase anon key is not configured.")
+            raise AuthUnavailableError("Supabase anon key is not configured.")
         return key.get_secret_value()
 
     def admin_create_user(
@@ -163,9 +163,11 @@ class HttpGoTrueBackend:
         except httpx.HTTPError as exc:
             raise ExternalServiceError(f"GoTrue password-grant request failed: {exc}") from exc
         if response.status_code >= 400:
-            raise AuthError(
-                f"GoTrue password-grant failed ({response.status_code}): {response.text}"
-            )
+            # GoTrue returns 400 for bad credentials. Treat 401/403, such as a gateway
+            # rejecting our API key, as upstream authorization failures.
+            unavailable = response.status_code in (401, 403, 429) or response.status_code >= 500
+            error = AuthUnavailableError if unavailable else AuthError
+            raise error(f"GoTrue password-grant failed ({response.status_code}): {response.text}")
         body = cast("dict[str, Any]", response.json())
         try:
             return GoTrueToken(

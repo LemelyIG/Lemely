@@ -2,6 +2,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { RouterProvider } from "react-router-dom"
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
+import { isAdminHost } from "./lib/adminEnv"
 import { queryClient } from "./lib/queryClient"
 import { persister } from "./lib/offline/queryPersister"
 import { shouldPersistQuery } from "./lib/offline/persistAllowlist"
@@ -20,14 +21,18 @@ import { ThemeSync } from "./components/theme-sync"
 import { TimezoneSync } from "./components/timezone-sync"
 import { UpdateToast } from "./components/UpdateToast"
 import { ToastProvider } from "./components/ui/toast"
+import { AdminRoot } from "./portals/admin/environment/AdminRoot"
 import "./index.css"
 
 // The page half of the push handshake (D5.15 §2). Registered once at startup,
 // before the app renders: a push can arrive at any moment a tab is open, and a
 // listener installed inside a screen would only answer while that screen
 // happened to be mounted. Without this every push falls back to the generic
-// notification even with the app open.
-registerPushClientBridge()
+// notification even with the app open. Not on the admin host, which has no
+// service worker and no push.
+if (!isAdminHost()) {
+  registerPushClientBridge()
+}
 
 // Any API call refused with 403 `access_restricted` (`lib/api.ts` reports it from every transport).
 // - `unverified`: an allowed address whose inbox is not proven yet. Not a cut-off: send them to
@@ -59,23 +64,27 @@ const comingSoonMounted = () =>
   })
 /** One cut-off chain at a time: repeated refusals while one is in flight must not start another. */
 let cutoffInFlight = false
-setAccessRestrictedHandler(({ reason }) => {
-  if (reason === "unverified") {
-    if (!router.state.location.pathname.startsWith("/verify-email")) {
-      void router.navigate("/verify-email", { replace: true })
+// Not on the admin host: it would end the active environment's session for a refusal that came from
+// the other one. The 403 still reaches the screen as an `ApiError`.
+if (!isAdminHost()) {
+  setAccessRestrictedHandler(({ reason }) => {
+    if (reason === "unverified") {
+      if (!router.state.location.pathname.startsWith("/verify-email")) {
+        void router.navigate("/verify-email", { replace: true })
+      }
+      return
     }
-    return
-  }
-  if (cutoffInFlight) return
-  cutoffInFlight = true
-  void router
-    .navigate("/coming-soon", { replace: true })
-    .then(comingSoonMounted)
-    .then(() => endSession())
-    .finally(() => {
-      cutoffInFlight = false
-    })
-})
+    if (cutoffInFlight) return
+    cutoffInFlight = true
+    void router
+      .navigate("/coming-soon", { replace: true })
+      .then(comingSoonMounted)
+      .then(() => endSession())
+      .finally(() => {
+        cutoffInFlight = false
+      })
+  })
+}
 
 // The page half of the widget handshake — same "call once, before the app
 // renders" shape as registerPushClientBridge above, for the same reason: the
@@ -83,7 +92,9 @@ setAccessRestrictedHandler(({ reason }) => {
 // a listener installed inside a screen would only answer while that screen
 // happened to be mounted. See lib/widget/widgetClientBridge.ts and
 // sw/widgetBridge.ts for the full handshake and its known freshness limit.
-registerWidgetClientBridge()
+if (!isAdminHost()) {
+  registerWidgetClientBridge()
+}
 
 // A6 review fix (MEDIUM 4): was registered inside CorrectPaper.tsx, which
 // unmounts on navigation and orphans the launchQueue consumer for any
@@ -91,7 +102,9 @@ registerWidgetClientBridge()
 // `installFileHandlerBridge`'s own doc (src/lib/sharedScan.ts) for the
 // full reasoning — same "call once, before the app renders" shape as
 // `registerPushClientBridge`/`installStaleChunkReload` above and below.
-installFileHandlerBridge()
+if (!isAdminHost()) {
+  installFileHandlerBridge()
+}
 
 /*
  * PR 1B (client error reporting): the two failure classes `ErrorBoundary`
@@ -139,66 +152,76 @@ installStaleChunkReload({
   reload: () => window.location.reload(),
 })
 
+const app = (
+  <AuthProvider>
+    <ToastProvider>
+      {/* Mounted once, above the router, so both of its effects (the
+          offline→online query refetch + "Reconnected" toast, and the
+          post-reload "Updated" toast) run for the app's whole lifetime
+          rather than only while some particular screen is mounted. */}
+      <RecoveryEffects />
+      {/* Applies the resolved theme (and keeps "System" tracking the OS
+          live) for the app's whole lifetime, not only while the settings
+          screen that also calls `useTheme()` happens to be mounted. See
+          the component for the full reasoning. */}
+      <ThemeSync />
+      {/* Sends the device zone once per session, so every civil-date
+          calculation for this reader runs where they actually are. See
+          the component for why it lives here and not in a screen. */}
+      <TimezoneSync />
+      {/* Asks for notification permission once per signed-in browser.
+          Push was previously reachable only from one settings screen, so
+          a reader who never opened it was never asked and never received
+          a push. Mounted here rather than in a screen for the same reason
+          `TimezoneSync` is: it must run wherever the reader lands. */}
+      {!isAdminHost() && <PushAutoEnable />}
+      {/* Packet A7: same "renders nothing, fires a toast" shape as the
+          three effects above — mounted here so a service-worker update
+          is noticed and offered regardless of which screen is open.
+          This is also what registers the worker, so the admin host,
+          which must never be served from a cache, skips it. */}
+      {!isAdminHost() && <UpdateToast />}
+      <RouterProvider router={router} />
+    </ToastProvider>
+  </AuthProvider>
+)
+
+/*
+ * Task 10 (B6b): `PersistQueryClientProvider` wraps the same
+ * `queryClient` `QueryClientProvider` used, and behaves identically to
+ * it for every reader — the persisted-cache machinery only activates on
+ * `restoreClient`'s hydrate-then-drop-stale-data behaviour. `maxAge`
+ * (24h) matches `uploadQueue.ts`'s own abandon window, so nothing
+ * persisted here outlives the point the offline queue itself would give
+ * up. `buster: currentBuildId()` means a deploy invalidates the whole
+ * persisted cache rather than rehydrating a shape an older build wrote —
+ * the same build-id guard `lib/staleChunk.ts` already uses for chunk
+ * URLs. `shouldDehydrateQuery` (`shouldPersistQuery`, `lib/offline/
+ * persistAllowlist.ts` — its own header has the full reasoning,
+ * including the status-check fix this needed) is the one line that
+ * matters most: an allowlist AND a "finished successfully" check, so
+ * grades, an active marking run and the review queue are never written
+ * to IndexedDB at all, not merely excluded on read, and a query still
+ * mid-fetch when a persist fires never corrupts the next restore.
+ */
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {/*
-     * Task 10 (B6b): `PersistQueryClientProvider` wraps the same
-     * `queryClient` `QueryClientProvider` used, and behaves identically to
-     * it for every reader — the persisted-cache machinery only activates on
-     * `restoreClient`'s hydrate-then-drop-stale-data behaviour. `maxAge`
-     * (24h) matches `uploadQueue.ts`'s own abandon window, so nothing
-     * persisted here outlives the point the offline queue itself would give
-     * up. `buster: currentBuildId()` means a deploy invalidates the whole
-     * persisted cache rather than rehydrating a shape an older build wrote —
-     * the same build-id guard `lib/staleChunk.ts` already uses for chunk
-     * URLs. `shouldDehydrateQuery` (`shouldPersistQuery`, `lib/offline/
-     * persistAllowlist.ts` — its own header has the full reasoning,
-     * including the status-check fix this needed) is the one line that
-     * matters most: an allowlist AND a "finished successfully" check, so
-     * grades, an active marking run and the review queue are never written
-     * to IndexedDB at all, not merely excluded on read, and a query still
-     * mid-fetch when a persist fires never corrupts the next restore.
-     */}
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister,
-        maxAge: 24 * 60 * 60 * 1000,
-        buster: currentBuildId(),
-        dehydrateOptions: {
-          shouldDehydrateQuery: shouldPersistQuery,
-        },
-      }}
-    >
-      <AuthProvider>
-        <ToastProvider>
-          {/* Mounted once, above the router, so both of its effects (the
-              offline→online query refetch + "Reconnected" toast, and the
-              post-reload "Updated" toast) run for the app's whole lifetime
-              rather than only while some particular screen is mounted. */}
-          <RecoveryEffects />
-          {/* Applies the resolved theme (and keeps "System" tracking the OS
-              live) for the app's whole lifetime, not only while the settings
-              screen that also calls `useTheme()` happens to be mounted. See
-              the component for the full reasoning. */}
-          <ThemeSync />
-          {/* Sends the device zone once per session, so every civil-date
-              calculation for this reader runs where they actually are. See
-              the component for why it lives here and not in a screen. */}
-          <TimezoneSync />
-          {/* Asks for notification permission once per signed-in browser.
-              Push was previously reachable only from one settings screen, so
-              a reader who never opened it was never asked and never received
-              a push. Mounted here rather than in a screen for the same reason
-              `TimezoneSync` is: it must run wherever the reader lands. */}
-          <PushAutoEnable />
-          {/* Packet A7: same "renders nothing, fires a toast" shape as the
-              three effects above — mounted here so a service-worker update
-              is noticed and offered regardless of which screen is open. */}
-          <UpdateToast />
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </AuthProvider>
-    </PersistQueryClientProvider>
+    {isAdminHost() ? (
+      <AdminRoot>{app}</AdminRoot>
+    ) : (
+      <PersistQueryClientProvider
+        client={queryClient}
+        persistOptions={{
+          persister,
+          maxAge: 24 * 60 * 60 * 1000,
+          buster: currentBuildId(),
+          dehydrateOptions: {
+            shouldDehydrateQuery: shouldPersistQuery,
+          },
+        }}
+      >
+        {app}
+      </PersistQueryClientProvider>
+    )}
   </StrictMode>,
 )

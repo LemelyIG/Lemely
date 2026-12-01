@@ -419,6 +419,6 @@ def test_wrangler_run_worker_first_lists_tutors_paths() -> None:
     assert assets["binding"] == binding
     assert assets["not_found_handling"] == "single-page-application"
     # No deploy target replaces the top-level assets block.
-    assert sorted(config["env"]) == ["production", "staging"]
+    assert sorted(config["env"]) == ["admin", "production", "staging"]
     for name, target in config["env"].items():
         assert "assets" not in target, f"env.{name} overrides assets"

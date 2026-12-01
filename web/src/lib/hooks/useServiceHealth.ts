@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { apiBase } from "@/lib/adminEnv"
 
 /*
  * PR 2 part A2 · the live status row `service-trouble` shows.
@@ -54,7 +55,7 @@ export function useServiceHealth(): ServiceHealth {
     let cancelled = false
 
     const check = (): void => {
-      fetch("/api/health")
+      fetch(`${apiBase()}/health`)
         .then((res) => {
           if (cancelled) return
           setOk(res.ok)
