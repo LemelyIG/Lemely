@@ -1255,19 +1255,23 @@ class TutoringSettings(BaseModel):
 
     ``email_daily_cap`` bounds the tutoring-email outbox job: once this many
     tutoring mails were sent in the last 24 hours, further pending rows are
-    marked ``skipped`` rather than sent. The default of 60 sits below Resend's
-    100/day free quota, which account mail (:class:`EmailSettings`) shares, so
-    a burst of bookings can never starve a verification or reset mail.
+    marked ``skipped`` rather than sent. A skipped row is final: it is not retried.
 
     ``parent_instant_email_daily_cap`` is the same bound for the parents' instant emails (a new
     marked paper, a message from a teacher, something to look at), counted on their own: only
     instant mails count against it, and they never count against ``email_daily_cap``, so a busy
     day of parent mail cannot drop a booking mail, nor the reverse.
+
+    The defaults are 35 each: 70 of Resend's 100/day free quota, which account mail
+    (:class:`EmailSettings`: sign-up and reset) and the contact form share. That leaves 30 a day
+    as a reserve for them. It is a reserve, not a guarantee: the contact form's own daily limit
+    draws on the same quota, and a provider refusal marks a row ``failed``, which is not retried
+    either.
     """
 
     model_config = ConfigDict(extra="forbid")
-    email_daily_cap: int = Field(default=60, ge=0)
-    parent_instant_email_daily_cap: int = Field(default=60, ge=0)
+    email_daily_cap: int = Field(default=35, ge=0)
+    parent_instant_email_daily_cap: int = Field(default=35, ge=0)
 
 
 class EdgeSettings(BaseModel):

@@ -91,7 +91,8 @@ def doctor_lines(settings: Settings) -> list[str]:
         return [f"WARNING: {MOCK_WARNING}"]
     return [
         "Tutoring email delivery: provider configured "
-        f"(daily cap {settings.tutoring.email_daily_cap})"
+        f"(daily caps: tutoring {settings.tutoring.email_daily_cap}, "
+        f"parents' instant {settings.tutoring.parent_instant_email_daily_cap})"
     ]
 
 
@@ -101,7 +102,7 @@ def _deliver_one(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
-    instant_daily_cap: int = 60,
+    instant_daily_cap: int = 35,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus | None:
     """Claim and finish one row in the caller's transaction. ``None`` when nothing is pending.
@@ -143,7 +144,7 @@ def _decide_and_send(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
-    instant_daily_cap: int = 60,
+    instant_daily_cap: int = 35,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus:
     """Decide the claimed ``row``'s outcome, send it if it is due, and mark it."""
@@ -239,7 +240,7 @@ def deliver_tutoring_email(
     daily_cap: int,
     now: Callable[[], datetime],
     batch: int = 20,
-    instant_daily_cap: int = 60,
+    instant_daily_cap: int = 35,
     unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> int:
     """Deliver up to ``batch`` pending rows, one transaction each. Returns rows handled.

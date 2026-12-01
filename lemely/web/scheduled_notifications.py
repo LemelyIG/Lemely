@@ -509,9 +509,9 @@ class Sweeper:
     #: optional-collaborator pattern as ``storage``/``bucket`` above, so a sweeper built
     #: without one keeps exactly the pre-tutoring job set.
     email_provider: TransactionalEmailProvider | None = None
-    email_daily_cap: int = 60
+    email_daily_cap: int = 35
     #: The parents' instant emails count against this budget, not ``email_daily_cap`` (L11).
-    parent_instant_email_daily_cap: int = 60
+    parent_instant_email_daily_cap: int = 35
     #: Builds the opt-out link a parent instant email ends with (lane L11). ``None`` sends none.
     email_unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None
 

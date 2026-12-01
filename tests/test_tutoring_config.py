@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 
 import pytest
@@ -9,14 +10,64 @@ from pydantic import ValidationError
 
 from lemely.io.storage_local import LocalFileStorageBackend
 from lemely.runtime.config import Settings, StorageSettings, TutoringSettings
+from lemely.web import tutoring_email
+from lemely.web.scheduled_notifications import Sweeper
 
-_EXAMPLE = Path(__file__).resolve().parent.parent / "lemely.toml.example"
+_ROOT = Path(__file__).resolve().parent.parent
+_EXAMPLE = _ROOT / "lemely.toml.example"
+_DATA_HANDLING = _ROOT / "web" / "src" / "portals" / "marketing" / "dataHandling.ts"
+
+#: Resend's free tier, shared by tutoring mail, parents' instant mail, account mail (sign-up,
+#: reset) and the contact form.
+_RESEND_FREE_PER_DAY = 100
 
 
 def test_tutoring_defaults() -> None:
-    assert TutoringSettings().email_daily_cap == 60
-    assert TutoringSettings().parent_instant_email_daily_cap == 60
-    assert Settings().tutoring.email_daily_cap == 60
+    assert TutoringSettings().email_daily_cap == 35
+    assert TutoringSettings().parent_instant_email_daily_cap == 35
+    assert Settings().tutoring.email_daily_cap == 35
+    assert Settings().tutoring.parent_instant_email_daily_cap == 35
+
+
+def test_the_two_caps_together_stay_below_the_provider_quota_with_a_reserve() -> None:
+    tutoring = TutoringSettings()
+    total = tutoring.email_daily_cap + tutoring.parent_instant_email_daily_cap
+    assert total < _RESEND_FREE_PER_DAY
+    assert _RESEND_FREE_PER_DAY - total >= 30
+
+
+def test_the_cap_docstring_promises_a_reserve_not_a_guarantee() -> None:
+    """The caps leave a reserve; the contact form can use it, so nothing is guaranteed."""
+    doc = TutoringSettings.__doc__ or ""
+    assert "never starve" not in doc
+    assert "reserve" in doc
+    assert "not a guarantee" in doc
+    assert "not retried" in doc
+
+
+def test_the_public_data_handling_page_states_the_tutoring_cap() -> None:
+    """The page says how many tutoring emails go out a day: the number the setting defaults to."""
+    copy = _DATA_HANDLING.read_text(encoding="utf-8")
+    assert f"at most {TutoringSettings().email_daily_cap} a day are sent" in copy
+
+
+def test_every_layer_that_defaults_a_cap_uses_the_settings_default() -> None:
+    """The sweeper and the delivery functions carry their own defaults; none may drift."""
+    tutoring = TutoringSettings()
+    sweeper = inspect.signature(Sweeper).parameters
+    assert sweeper["email_daily_cap"].default == tutoring.email_daily_cap
+    assert (
+        sweeper["parent_instant_email_daily_cap"].default == tutoring.parent_instant_email_daily_cap
+    )
+    defaults = [
+        parameter.default
+        for _, function in inspect.getmembers(tutoring_email, inspect.isfunction)
+        if function.__module__ == tutoring_email.__name__
+        for name, parameter in inspect.signature(function).parameters.items()
+        if name == "instant_daily_cap" and parameter.default is not inspect.Parameter.empty
+    ]
+    assert defaults, "no function in tutoring_email defaults instant_daily_cap any more"
+    assert set(defaults) == {tutoring.parent_instant_email_daily_cap}
 
 
 def test_storage_evidence_defaults() -> None:
@@ -104,7 +155,7 @@ def test_gcs_project_number_must_be_a_positive_number(bad: str) -> None:
 def test_example_file_contains_new_keys() -> None:
     text = _EXAMPLE.read_text(encoding="utf-8")
     assert "[tutoring]" in text
-    assert "email_daily_cap = 60" in text
-    assert "parent_instant_email_daily_cap = 60" in text
+    assert "email_daily_cap = 35" in text
+    assert "parent_instant_email_daily_cap = 35" in text
     assert 'tutor_evidence_bucket = "lemely-tutor-evidence"' in text
     assert "tutor_evidence_signed_url_ttl_seconds = 300" in text
