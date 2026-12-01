@@ -146,11 +146,28 @@ export function MarkPapers() {
     }
   }
 
+  // One send at a time: a second tap while the pages are being put into one PDF, or while the upload runs, must not
+  // upload the same pages again. The ref stops taps that land before the next render; the state disables the button.
+  const sendingPages = useRef(false)
+  const [sendingNow, setSendingNow] = useState(false)
   async function sendCapture() {
+    if (sendingPages.current) return
+    sendingPages.current = true
+    setSendingNow(true)
+    try {
+      await sendCaptureOnce()
+    } finally {
+      sendingPages.current = false
+      setSendingNow(false)
+    }
+  }
+
+  async function sendCaptureOnce() {
+    const sent = capture.pages
     let file: File
     try {
       const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-      const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+      const blobs = await Promise.all(sent.map((p) => fetch(p.url).then((r) => r.blob())))
       file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
     } catch {
       toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or remove the last page.", variant: "error" })
@@ -159,9 +176,13 @@ export function MarkPapers() {
     const key = randomUuid()
     setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
     await sendOne(file, key, pageCrops(capture))
-    capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
-    dispatch({ type: "reset" })
-    setPhoneStep("start")
+    // Drop and free only the pages that were sent: the teacher may have taken more while the upload ran.
+    const sentIds = new Set(sent.map((p) => p.id))
+    const now = pagesRef.current
+    for (const p of [...sent, ...now.filter((n) => sentIds.has(n.id))]) { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }
+    for (const id of sentIds) dispatch({ type: "remove", id })
+    const keptMore = now.some((p) => !sentIds.has(p.id))
+    setPhoneStep((s) => (s === "pages" || s === "crop" ? (keptMore ? "pages" : "start") : s))
   }
 
   async function onPhotos(picked: File[]) {
@@ -210,6 +231,7 @@ export function MarkPapers() {
         onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
         onNext={() => void sendCapture()}
         nextLabel="Send for marking"
+        busy={sendingNow}
       />
     )
   } else if (step === "crop" && cropPage) {

@@ -13,7 +13,7 @@ import { PHONE_PAGE_HEIGHT, btnPrimary } from "./styles"
 export const PAGES_GRID_ID = "scan-pages-grid"
 
 /** "Your pages": the captured pages as a grid, the first problem with a one-tap fix, and the way on. */
-export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNext, nextLabel = "Next: check paper" }: {
+export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNext, nextLabel = "Next: check paper", busy = false }: {
   capture: CaptureState
   onBack: () => void
   onEdit: (pageId: string) => void
@@ -22,6 +22,8 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
   onAddPage: () => void
   onNext: () => void
   nextLabel?: string
+  /** The way on is already running: the button waits (its disabled look) until it is done. */
+  busy?: boolean
 }) {
   const problem = firstProblem(capture)
   const touch = useCameraAllowed()
@@ -80,7 +82,7 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
         </ul>
       </div>
       <div className="grid gap-2 bg-surface px-4 pb-[calc(26px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_14px_-10px_var(--color-surface)] tablet:shadow-none">
-        <button type="button" className={btnPrimary} onClick={onNext} disabled={!canSendPages(capture)}>{nextLabel}</button>
+        <button type="button" className={btnPrimary} onClick={onNext} disabled={busy || !canSendPages(capture)}>{nextLabel}</button>
       </div>
     </div>
   )
