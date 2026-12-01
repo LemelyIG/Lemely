@@ -457,7 +457,7 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
     )
 
 
-_ENQUEUE_ATTEMPTS = 3
+_ENQUEUE_ATTEMPTS = 2
 
 
 def _enqueue_quiz_marking(enqueuer: TaskEnqueuer, submission_id: uuid.UUID) -> None:

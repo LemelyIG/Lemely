@@ -279,8 +279,14 @@ class _StuckMarking:
     def __init__(self, ids: list[str], error: Exception | None = None) -> None:
         self.ids = ids
         self.error = error
+        self.steps: list[str] = []
+
+    def expire_abandoned(self) -> int:
+        self.steps.append("expire")
+        return 0
 
     def stuck_submission_ids(self) -> list[str]:
+        self.steps.append("scan")
         if self.error:
             raise self.error
         return self.ids
@@ -345,3 +351,65 @@ def test_a_failing_requeue_never_breaks_the_sweep(monkeypatch: pytest.MonkeyPatc
         get_settings.cache_clear()
     assert resp.status_code == 200
     assert resp.json()["outcome"] == "ran"
+
+
+def test_the_sweep_ends_abandoned_jobs_before_it_requeues(monkeypatch: pytest.MonkeyPatch) -> None:
+    marking = _StuckMarking([SID])
+    client, _ = _requeue_client(monkeypatch, marking, via_tasks=True)
+    try:
+        client.post(PATH, headers=SECRET)
+    finally:
+        get_settings.cache_clear()
+    assert marking.steps == ["expire", "scan"]
+
+
+def test_a_failing_expiry_never_breaks_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Broken(_StuckMarking):
+        def expire_abandoned(self) -> int:
+            raise RuntimeError("db down")
+
+    client, _ = _requeue_client(monkeypatch, _Broken([SID]), via_tasks=True)
+    try:
+        assert client.post(PATH, headers=SECRET).json()["outcome"] == "ran"
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("pass_error", [None, RuntimeError("bug")])
+def test_marking_is_requeued_after_the_notification_pass_even_a_failed_one(
+    monkeypatch: pytest.MonkeyPatch, pass_error: Exception | None
+) -> None:
+    marking = _StuckMarking([SID])
+    client, enqueuer = _requeue_client(monkeypatch, marking, via_tasks=True)
+
+    class _Pass(_Sweeper):
+        def sweep_once(self) -> None:
+            marking.steps.append("pass")
+            super().sweep_once()
+
+    monkeypatch.setattr(internal_tasks, "get_sweeper", lambda: _Pass(pass_error))
+    try:
+        assert client.post(PATH, headers=SECRET).status_code == 200
+    finally:
+        get_settings.cache_clear()
+    assert marking.steps == ["pass", "expire", "scan"]
+    assert any(s.path == "/api/internal/tasks/quiz-marking" for s in enqueuer.specs)
+
+
+def test_the_requeue_gives_up_once_the_queue_api_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fifty slow failures in a row would outlast the caller's timeout; the next tick retries."""
+    ids = [f"11111111-2222-3333-4444-{i:012d}" for i in range(50)]
+    client, enqueuer = _requeue_client(monkeypatch, _StuckMarking(ids), via_tasks=True)
+    tried: list[str] = []
+
+    def down(spec: TaskSpec) -> bool:
+        if spec.path != PATH:
+            tried.append(spec.name)
+        raise TaskEnqueueError("down")
+
+    monkeypatch.setattr(enqueuer, "enqueue", down)
+    try:
+        assert client.post(PATH, headers=SECRET).status_code == 200
+    finally:
+        get_settings.cache_clear()
+    assert len(tried) == 3

@@ -45,7 +45,13 @@ from lemely.io.llm.request import (
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
-from lemely.runtime.errors import CostCeilingError, ExternalServiceError, ParseError
+from lemely.runtime.errors import (
+    CostCeilingError,
+    ExternalServiceError,
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+)
 from lemely.runtime.events import EventType, bus
 
 if TYPE_CHECKING:
@@ -344,17 +350,44 @@ _paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvar
 
 @contextlib.contextmanager
 def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
-    """Run ``check`` before each billed request made inside the block; its exception aborts it.
+    """Run ``check`` before each billed request made inside the block; its failure ends the block.
 
     The check runs after the response cache is consulted (a cache hit costs nothing) and before
     the provider is called, once per request, retries included. It is not a transient error,
     so the retry policy never swallows it.
+
+    A failure always leaves as a :class:`~lemely.runtime.errors.RunStopError`: the check's own,
+    or :class:`~lemely.runtime.errors.PaidCallGuardError` in place of anything else (a database
+    error, whose text must not reach a review reason or an event). The first failure is kept:
+    later requests re-raise it without running the check again, and the block raises it on exit
+    even if code inside absorbed or replaced it, so no result computed around it can be used.
     """
-    token = _paid_call_guard.set(check)
+    stop: RunStopError | None = None
+
+    def guarded() -> None:
+        nonlocal stop
+        if stop is None:
+            try:
+                check()
+            except RunStopError as exc:
+                stop = exc
+            except Exception as exc:
+                stop = PaidCallGuardError("The check before a paid model call failed")
+                stop.__cause__ = exc
+        if stop is not None:
+            raise stop
+
+    token = _paid_call_guard.set(guarded)
     try:
         yield
+    except Exception:
+        if stop is not None:
+            raise stop from stop.__cause__
+        raise
     finally:
         _paid_call_guard.reset(token)
+    if stop is not None:
+        raise stop
 
 
 def run_paid_call_guard() -> None:

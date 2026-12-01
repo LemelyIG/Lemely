@@ -75,7 +75,10 @@ def test_worker_serves_task_routes_and_does_not_sweep() -> None:
     }
     backend = _env(_backend_step())
     assert {k: v for k, v in _env(_worker_step()).items() if k not in worker_only} == {
-        k: v for k, v in backend.items() if not k.startswith("LEMELY_TASKS__")
+        k: v
+        for k, v in backend.items()
+        # The worker serves no flashcard route, so it does not hold that route's secret.
+        if not k.startswith("LEMELY_TASKS__") and k != "LEMELY_FLASHCARD_WORKER_SECRET"
     }
 
 

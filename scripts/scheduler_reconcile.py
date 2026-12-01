@@ -26,6 +26,11 @@ alone (a missing secret must not destroy a job). A value that could break gcloud
 carries a Google ID token for it, signed as ``--oidc-service-account``: the backend's task routes
 refuse the secret alone. With either flag unset such a job is skipped like an empty secret.
 
+**Before traffic moves** (``--identity-only``). A new revision refuses a job that has no token, and
+the revision before it ignores one, so the deploy first gives every *existing* ``oidc`` job its URI
+and identity, and nothing else: no create, no delete, and the secret header stays as it is (a
+rotated secret would be refused by the revision still serving).
+
 The plan is pure (:func:`plan`) so it is tested without gcloud; :func:`apply` runs it through an
 injectable command runner.
 """
@@ -219,21 +224,88 @@ def plan(
     return Plan(create, update, delete, skipped, conflicts)
 
 
+def plan_identity(
+    desired: Sequence[DesiredJob],
+    actual: Sequence[Mapping[str, object]],
+    *,
+    environment: str,
+    oidc_origin: str,
+    oidc_service_account: str,
+) -> list[PlannedJob]:
+    """The existing ``oidc`` jobs, with the identity to give them (their secret is not read)."""
+    if not (oidc_origin and oidc_service_account):
+        raise ReconcileError("--identity-only needs --oidc-origin and --oidc-service-account")
+    jobs = [job for job in desired if job.oidc]
+    # No job's secret is read here; plan() only needs a non-empty value to plan an update.
+    unread = {job.secret: "unread" for job in jobs}
+    the_plan = plan(
+        jobs,
+        actual,
+        environment=environment,
+        host="",
+        secrets=unread,
+        oidc_origin=oidc_origin,
+        oidc_service_account=oidc_service_account,
+    )
+    _refuse_conflicts(the_plan)
+    return the_plan.update
+
+
+def _refuse_conflicts(the_plan: Plan) -> None:
+    if the_plan.conflicts:
+        raise ReconcileError(
+            "these jobs exist without the lemely-deploy ownership marker, so they will not "
+            f"be overwritten: {', '.join(the_plan.conflicts)}. Delete or rename them."
+        )
+
+
 def _when(planned: PlannedJob) -> str:
     return f"{planned.job.schedule} {planned.job.time_zone}"
+
+
+def _identity_flags(planned: PlannedJob) -> list[str]:
+    return [
+        f"--oidc-service-account-email={planned.oidc_service_account}",
+        f"--oidc-token-audience={planned.oidc_audience}",
+    ]
+
+
+def _identity_command(planned: PlannedJob, project: str, location: str) -> list[str]:
+    return [
+        "gcloud",
+        "scheduler",
+        "jobs",
+        "update",
+        "http",
+        planned.name,
+        f"--project={project}",
+        f"--location={location}",
+        f"--uri={planned.uri}",
+        *_identity_flags(planned),
+        "--quiet",
+    ]
+
+
+def apply_identity(
+    jobs: Sequence[PlannedJob],
+    *,
+    project: str,
+    location: str,
+    run: Runner,
+    log: Callable[[str], None] = print,
+) -> None:
+    """Give ``jobs`` their identity; any failing command raises."""
+    for planned in jobs:
+        log(f"identity {planned.name} -> {planned.uri}")
+        result = run(_identity_command(planned, project, location))
+        if result.returncode != 0:
+            raise ReconcileError(f"identity update of {planned.name} failed:\n{result.stderr}")
 
 
 def _command(verb: str, planned: PlannedJob, project: str, location: str) -> list[str]:
     job = planned.job
     header_flag = "--headers" if verb == "create" else "--update-headers"
-    oidc = (
-        [
-            f"--oidc-service-account-email={planned.oidc_service_account}",
-            f"--oidc-token-audience={planned.oidc_audience}",
-        ]
-        if job.oidc
-        else []
-    )
+    oidc = _identity_flags(planned) if job.oidc else []
     return [
         "gcloud",
         "scheduler",
@@ -317,24 +389,39 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
     parser.add_argument("--oidc-origin", default="", help="backend origin for `oidc` jobs")
     parser.add_argument("--oidc-service-account", default="", help="invoker service account email")
     parser.add_argument("--jobs-file", type=Path, default=Path(".github/scheduler-jobs.json"))
+    parser.add_argument(
+        "--identity-only",
+        action="store_true",
+        help="only give existing `oidc` jobs their URI and identity (run before traffic moves)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="print the plan, change nothing")
     args = parser.parse_args(argv)
     try:
         desired = load_desired(args.jobs_file)
+        actual = list_actual(args.project, args.location, run)
+        if args.identity_only:
+            jobs = plan_identity(
+                desired,
+                actual,
+                environment=args.environment,
+                oidc_origin=args.oidc_origin,
+                oidc_service_account=args.oidc_service_account,
+            )
+            if args.dry_run:
+                print(f"identity={[p.name for p in jobs]}")
+            else:
+                apply_identity(jobs, project=args.project, location=args.location, run=run)
+            return 0
         the_plan = plan(
             desired,
-            list_actual(args.project, args.location, run),
+            actual,
             environment=args.environment,
             host=args.host,
             secrets=os.environ,
             oidc_origin=args.oidc_origin or None,
             oidc_service_account=args.oidc_service_account or None,
         )
-        if the_plan.conflicts:
-            raise ReconcileError(
-                "these jobs exist without the lemely-deploy ownership marker, so they will not "
-                f"be overwritten: {', '.join(the_plan.conflicts)}. Delete or rename them."
-            )
+        _refuse_conflicts(the_plan)
         if args.dry_run:
             created = [p.name for p in the_plan.create]
             updated = [p.name for p in the_plan.update]

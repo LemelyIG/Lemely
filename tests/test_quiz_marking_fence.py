@@ -83,7 +83,7 @@ def test_a_failing_guard_stops_the_provider_call(tmp_path: Path) -> None:
     def lost() -> None:
         raise MarkingClaimLostError("taken over")
 
-    with paid_call_guard(lost), pytest.raises(MarkingClaimLostError):
+    with pytest.raises(MarkingClaimLostError), paid_call_guard(lost):
         _ask(client)
     mock_genai.models.generate_content.assert_not_called()
 

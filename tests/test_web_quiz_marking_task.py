@@ -216,7 +216,7 @@ def test_submit_gives_up_after_a_bounded_number_of_attempts(
     enqueuer = _RecordingEnqueuer(TaskEnqueueError("down"))
     resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
     assert resp.status_code == 200
-    assert len(enqueuer.specs) == 3
+    assert len(enqueuer.specs) == 2
 
 
 def _cloud_tasks(marking_via_tasks: bool) -> object:

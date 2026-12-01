@@ -55,6 +55,8 @@ QUIZ_MARKING_TASK_PATH: Final = "/api/internal/tasks/quiz-marking"
 FLASHCARD_GENERATION_TASK_PATH: Final = "/api/internal/tasks/flashcards/generate"
 SWEEP_TASK_PATH: Final = "/api/internal/tasks/sweep"
 _SWEEP_INTERVAL: Final = timedelta(minutes=15)
+#: Failed re-enqueues in a row after which the queue API counts as down until the next tick.
+_REQUEUE_FAILURE_LIMIT: Final = 3
 
 
 def require_task_secret(
@@ -100,12 +102,18 @@ def ping() -> dict[str, str]:
     return {"outcome": "ok"}
 
 
-def run_quiz_marking(submission_id: str, marking_service: QuizMarkingService) -> str:
+def run_quiz_marking(
+    submission_id: str, marking_service: QuizMarkingService, *, recoverable: bool = True
+) -> str:
     """Claim a quiz submission, then mark it under that claim.
 
     ``"ran"``; ``"skipped"`` when a live claim is held elsewhere; ``"superseded"`` when this
     run's claim lapsed and a newer delivery took the job mid-run (this run stopped before its
     next paid call and wrote nothing; the newer run owns the result).
+
+    A run that raises wrote nothing. With ``recoverable`` its claim is left to lapse, and the
+    sweep re-queues it; without (inline marking, which no sweep covers) the stop is recorded on
+    the row.
     """
     # DS10: scope this run's bus events to the submission, so marking's per-question progress
     # events reach no other student's open stream or teacher's live tracker.
@@ -115,20 +123,30 @@ def run_quiz_marking(submission_id: str, marking_service: QuizMarkingService) ->
         if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
-        result = marking_service.mark_submission(submission_id, claim=claim)
+        try:
+            result = marking_service.mark_submission(submission_id, claim=claim)
+        except Exception:
+            if not recoverable:
+                try:
+                    marking_service.record_interrupted(submission_id, claim)
+                except Exception:
+                    log.exception("quiz_marking_stop_not_recorded", submission_id=submission_id)
+            raise
         return "superseded" if result.claim_lost else "ran"
     finally:
         current_run_id.reset(token)
 
 
-def _run_quiz_marking_outcome(submission_id: str, marking_service: QuizMarkingService) -> str:
+def _run_quiz_marking_outcome(
+    submission_id: str, marking_service: QuizMarkingService, *, recoverable: bool = True
+) -> str:
     """:func:`run_quiz_marking`, with a failure turned into ``"failed"`` (the answer stays 200).
 
     ``mark_submission`` records its own marking failures on the row; these clauses are the net
     for state races (``QuizMarkingError``) and genuine bugs.
     """
     try:
-        return run_quiz_marking(submission_id, marking_service)
+        return run_quiz_marking(submission_id, marking_service, recoverable=recoverable)
     except QuizMarkingError as exc:
         log.warning("quiz_marking_trigger_rejected", submission_id=submission_id, error=str(exc))
     except Exception:
@@ -151,7 +169,9 @@ def quiz_marking(
 
 
 def _run_inline(payload: Payload) -> None:
-    _run_quiz_marking_outcome(str(payload["submissionId"]), get_quiz_marking_service())
+    _run_quiz_marking_outcome(
+        str(payload["submissionId"]), get_quiz_marking_service(), recoverable=False
+    )
 
 
 register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)
@@ -221,17 +241,23 @@ def _book_sweep_tick(enqueuer: TaskEnqueuer, tick: datetime) -> str:
 
 
 def _requeue_stuck_marking(enqueuer: TaskEnqueuer, tick: datetime) -> None:
-    """Re-enqueue quiz marking whose job was lost; every failure is logged, never raised.
+    """End abandoned quiz-marking jobs, then re-enqueue those whose job was lost.
 
+    Every failure is logged, never raised. A job past the recovery window gets a
+    ``marking_error`` instead of another paid run (``quiz_marking_repo.RECOVERY_WINDOW``).
     The original task name (``quiz-mark-<id>``) stays unavailable in Cloud Tasks for a while, so
     the retry is named per sweep tick. A duplicate is harmless: the worker's claim lets one
     delivery mark and makes the others skip.
     """
     try:
-        stuck = get_quiz_marking_service().stuck_submission_ids()
+        marking = get_quiz_marking_service()
+        if expired := marking.expire_abandoned():
+            log.warning("quiz_marking_abandoned", count=expired)
+        stuck = marking.stuck_submission_ids()
     except Exception:
         log.exception("quiz_marking_requeue_scan_failed")
         return
+    queued = failures = 0
     for submission_id in stuck:
         spec = TaskSpec(
             name=f"quiz-mark-{submission_id}-r{tick:%Y%m%dT%H%M}",
@@ -242,8 +268,14 @@ def _requeue_stuck_marking(enqueuer: TaskEnqueuer, tick: datetime) -> None:
             enqueuer.enqueue(spec)
         except TaskEnqueueError:
             log.exception("quiz_marking_requeue_failed", submission_id=submission_id)
-    if stuck:
-        log.warning("quiz_marking_requeued", count=len(stuck))
+            failures += 1
+            if failures == _REQUEUE_FAILURE_LIMIT:
+                break
+        else:
+            queued += 1
+            failures = 0
+    if queued:
+        log.warning("quiz_marking_requeued", count=queued)
 
 
 @backend_router.post("/sweep")
@@ -261,17 +293,19 @@ def sweep(
     booking, so a sweeper or database failure cannot pre-empt it. Always 200, as for the other
     routes; ``booked`` is ``failed`` only when neither tick was booked.
 
-    With ``marking_via_tasks`` the pass also re-enqueues quiz marking whose task was lost.
+    With ``marking_via_tasks`` it then re-enqueues quiz marking whose task was lost, after the
+    pass (a slow queue API must not delay notifications) and even if the pass failed.
     """
     tick = next_quarter_hour(datetime.now(UTC))
     results = [_book_sweep_tick(enqueuer, tick), _book_sweep_tick(enqueuer, tick + _SWEEP_INTERVAL)]
     booked = "created" if "created" in results else "exists" if "exists" in results else "failed"
     name = f"sweep-{tick:%Y%m%dT%H%M}"
-    if settings.tasks.marking_via_tasks:
-        _requeue_stuck_marking(enqueuer, tick)
+    outcome = "ran"
     try:
         get_sweeper().sweep_once()
     except Exception:
         log.exception("sweep_pass_failed")
-        return {"outcome": "failed", "next": name, "booked": booked}
-    return {"outcome": "ran", "next": name, "booked": booked}
+        outcome = "failed"
+    if settings.tasks.marking_via_tasks:
+        _requeue_stuck_marking(enqueuer, tick)
+    return {"outcome": outcome, "next": name, "booked": booked}

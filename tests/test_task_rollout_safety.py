@@ -40,7 +40,7 @@ def test_the_flashcard_scheduler_job_is_kept() -> None:
 
 def test_deploy_still_passes_the_flashcard_secret_to_the_service_and_the_reconcile() -> None:
     line = "LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}"
-    assert DEPLOY.count(line) == 2  # backend and worker env blocks
+    assert DEPLOY.count(line) == 1  # the backend only: the worker cannot serve that route
     reconcile = DEPLOY[DEPLOY.index("Reconcile Cloud Scheduler jobs") :]
     assert "FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}" in reconcile[:600]
 
@@ -103,13 +103,27 @@ def test_a_scheduler_job_heals_the_sweep_chain_only_when_cloud_serves_it() -> No
     assert 'export TASKS_SECRET=""' in window
 
 
-def test_the_sweep_seed_sends_an_identity_token_for_the_backend_audience() -> None:
-    """The backend refuses the secret alone, so the seed must mint a token as the invoker."""
-    seed = DEPLOY[DEPLOY.index("  seed-sweep:") :]
-    assert "id-token: write" in seed[:700]
-    assert '--impersonate-service-account="$INVOKER"' in seed
-    assert '--audiences="$AUDIENCE"' in seed
-    assert "Authorization: Bearer $IDENTITY_TOKEN" in seed
-    start = DEPLOY.index("  deploy-backend:")
-    outputs = DEPLOY[start : DEPLOY.index("    steps:", start)]
-    assert "backend_audience:" in outputs and "invoker_service_account:" in outputs
+def test_the_sweep_seed_runs_the_healer_job_and_mints_nothing() -> None:
+    """The Scheduler job already holds the secret and the identity: no impersonation grant."""
+    start = DEPLOY.index("  seed-sweep:")
+    seed = DEPLOY[start:]
+    assert "gcloud scheduler jobs run" in seed and "sweep-heal" in seed
+    assert "secrets." not in seed
+    for gone in ("impersonate-service-account", "print-identity-token", "backend_audience"):
+        assert gone not in seed
+    # A missing grant is a warning (the hourly healer covers it); anything else is an error.
+    assert "PERMISSION_DENIED" in seed and "::warning::" in seed and "exit 1" in seed
+    outputs = DEPLOY[DEPLOY.index("  deploy-backend:") :]
+    outputs = outputs[: outputs.index("    steps:")]
+    assert "backend_audience:" not in outputs and "invoker_service_account:" not in outputs
+
+
+def test_the_deploy_account_is_asked_for_no_impersonation_role() -> None:
+    docs = (ROOT / "docs/ci-cd.md").read_text()
+    setup = docs[docs.index("### Cloud Tasks worker") : docs.index("### IndexNow after")]
+    commands = [c for c in setup.replace("\\\n", " ").splitlines() if "add-iam-policy" in c]
+    assert commands
+    for command in commands:
+        if "serviceAccount:$DEPLOYER" in command:
+            assert "iam.serviceAccount" not in command.split("--role=")[1]
+    assert "cloudscheduler.jobs.run" in docs
