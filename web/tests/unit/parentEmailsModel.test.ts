@@ -112,4 +112,10 @@ describe("right-away rows", () => {
       "Something to look at",
     ])
   })
+
+  it("asks for the teacher-message opt-in in the words of what is sent", () => {
+    const teacher = RIGHT_AWAY.find((r) => r.kind === "teacher_message")
+    expect(teacher?.sub).toBe("When a teacher posts to your child's class")
+    expect(teacher?.sub).not.toContain("about your child")
+  })
 })

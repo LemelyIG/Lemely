@@ -199,3 +199,28 @@ def test_a_token_for_a_deleted_user_is_a_204_not_a_500(
     token = unsubscribe_token(uuid.uuid4(), "look_at", _secret(settings))
 
     assert client.post(PATH, json={"token": token}).status_code == 204
+
+
+def test_only_a_foreign_key_violation_is_a_204_any_other_integrity_error_is_a_failure(
+    client: TestClient,
+    settings: Settings,  # noqa: F811
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A later constraint must not turn a failed opt-out into a 204 the parent believes."""
+    from sqlalchemy.exc import IntegrityError
+
+    class _UniqueViolation(Exception):
+        sqlstate = "23505"
+
+    class _Broken(ParentInstantEmailService):
+        def set_flag(self, parent_id: uuid.UUID | str, kind: str, enabled: bool) -> None:
+            raise IntegrityError("INSERT", {}, _UniqueViolation())
+
+    app = client.app
+    app.dependency_overrides[get_parent_instant_email_service] = lambda: _Broken(  # type: ignore[attr-defined]
+        pg_sessionmaker
+    )
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    token = unsubscribe_token(parent, "look_at", _secret(settings))
+
+    assert client.post(PATH, json={"token": token}).status_code == 500

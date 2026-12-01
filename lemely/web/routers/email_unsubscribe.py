@@ -16,7 +16,6 @@ credential: it names one parent and one kind (:mod:`lemely.web.unsubscribe_token
 
 from __future__ import annotations
 
-import contextlib
 import time
 from functools import lru_cache
 from typing import Annotated
@@ -33,6 +32,9 @@ from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.unsubscribe_token import verify_unsubscribe_token
 
 router = APIRouter(prefix="/api")
+
+#: SQLSTATE of a foreign-key violation: the parent's row is gone.
+_FOREIGN_KEY_VIOLATION = "23503"
 
 #: The one body every refusal carries.
 INVALID_DETAIL = "This link is not valid."
@@ -92,9 +94,13 @@ async def unsubscribe(
     if verified is None:
         raise HTTPException(status_code=400, detail=INVALID_DETAIL)
     parent_id, kind = verified
-    # A valid token for a user who has since been deleted: nothing left to switch off.
-    with contextlib.suppress(IntegrityError):
+    try:
         await run_in_threadpool(flags.set_flag, parent_id, kind, False)
+    except IntegrityError as exc:
+        # A valid token for a user who has since been deleted: nothing left to switch off. That
+        # is the foreign key and nothing else; any other constraint is a failed opt-out.
+        if getattr(exc.orig, "sqlstate", None) != _FOREIGN_KEY_VIOLATION:
+            raise
     return Response(status_code=204)
 
 

@@ -43,9 +43,9 @@ from lemely.db.email_outbox_repo import (
     PLACEHOLDER_EMAIL_DOMAIN,
     claim_next_pending_in_session,
     count_sent_since_in_session,
+    first_linked_child_in_session,
     lock_daily_cap_in_session,
     mark_in_session,
-    parent_linked_in_session,
     recipient_in_session,
     template_enabled_in_session,
 )
@@ -56,10 +56,11 @@ from lemely.io.notify_email import (
     scrub_error,
     validate_context,
 )
+from lemely.web.parent_instant_emails import child_display_name
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -174,11 +175,23 @@ def _decide_and_send(
     if not template_enabled_in_session(session, row.recipient_user_id, row.template):
         # Switched off since the row was written (R2): the user asked not to be told.
         return finish(EmailOutboxStatus.skipped, "preference_off")
-    if template_class.instant_kind is not None and not parent_linked_in_session(
-        session, row.recipient_user_id, row.context.get("child_id")
-    ):
-        # Unlinked since the row was written: the mail names a child this parent no longer sees.
-        return finish(EmailOutboxStatus.skipped, "unlinked")
+    mail_context: Mapping[str, object] = row.context
+    if template_class.instant_kind is not None:
+        # The mail names a child, so that child must still be one this parent sees. A message to a
+        # class reaches a parent once for all their children in it: if the named one has been
+        # unlinked, the mail names another that is still linked, and is skipped only when none is.
+        named = row.context.get("child_id")
+        audience = row.context.get("audience_child_ids")
+        candidates = [named, *(audience if isinstance(audience, list) else [])]
+        child = first_linked_child_in_session(session, row.recipient_user_id, candidates)
+        if child is None:
+            return finish(EmailOutboxStatus.skipped, "unlinked")
+        if str(child) != str(named):
+            mail_context = {
+                **row.context,
+                "child_id": str(child),
+                "child_name": child_display_name(session, child),
+            }
 
     # Only an instant (parent opt-in) mail carries an unsubscribe link, so a provider that has not
     # learned the argument keeps working for every other template.
@@ -191,7 +204,7 @@ def _decide_and_send(
     if not provider.delivers_out_of_band:
         # Nothing leaves the building, so say so (SC-6). The provider only logs id and template.
         try:
-            provider.send(address, row.template, row.context, outbox_id=row.id, **extra)
+            provider.send(address, row.template, mail_context, outbox_id=row.id, **extra)
         except Exception as exc:
             return finish(
                 EmailOutboxStatus.failed,
@@ -206,7 +219,7 @@ def _decide_and_send(
     if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:
         return finish(EmailOutboxStatus.skipped, "daily_cap")
     try:
-        context = validate_context(row.template, row.context)
+        context = validate_context(row.template, mail_context)
     except InvalidEmailContext:
         return finish(EmailOutboxStatus.failed, "invalid_context")
     try:

@@ -97,6 +97,8 @@ class EmailContext(BaseModel, abc.ABC):
     #: The parent instant-email kind that gates this template, or ``None``. A template with a
     #: kind is gated by that opt-in flag alone, and its mail ends with an unsubscribe line.
     instant_kind: ClassVar[str | None] = None
+    #: The closing line before the unsubscribe footer: where to look, and what is there.
+    notice: ClassVar[str] = _NOTICE
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
@@ -420,7 +422,7 @@ class _ParentInstantSubject(_ParentInstant, abc.ABC):
         return value
 
     def detail(self) -> str | None:
-        return f"Open Lemely to see {_possessive(self.child_name)} {self.subject_name} paper."
+        return f"It is {_possessive(self.child_name)} {self.subject_name} paper."
 
     def path(self) -> str:
         return f"/parent/children/{self.child_id}"
@@ -459,15 +461,22 @@ class TeacherMessageForChild(_ParentInstant):
     button: ClassVar[str] = "Open Lemely"
     instant_kind: ClassVar[str | None] = "teacher_message"
 
+    #: The parent's inbox shows the title of the post and nothing else, so the closing line says
+    #: that, rather than promising the message itself.
+    notice: ClassVar[str] = "Open Lemely to see the title of the post."
+
     #: Where the post went. A post to a class or a school is not about one child, so the mail
     #: says only that it reached the child's class or school.
     audience: Literal["class", "school"] = "class"
+    #: Every child of this parent in the audience (ids only, ``child_id`` first). The send-time
+    #: link check passes while any of them is still linked, and names the first that is.
+    audience_child_ids: tuple[uuid.UUID, ...] = ()
 
     def lead(self) -> str:
         return "There is a message from a teacher."
 
     def detail(self) -> str | None:
-        return f"It went to {_possessive(self.child_name)} {self.audience}. Open Lemely to see it."
+        return f"It went to {_possessive(self.child_name)} {self.audience}."
 
     def path(self) -> str:
         return "/parent/notifications"
@@ -583,7 +592,7 @@ def render_email(
         '<p style="margin:0 0 24px;font-size:13px;line-height:1.5;word-break:break-all;">'
         f'<a href="{safe_link}" style="color:#2563eb;">{safe_link}</a></p>'
         '<p style="margin:0;font-size:13px;line-height:1.5;color:#52606d;">'
-        f"{html.escape(_NOTICE)}</p>"
+        f"{html.escape(parsed.notice)}</p>"
         f"{unsubscribe_html}"
         "</div></body></html>"
     )
@@ -591,7 +600,7 @@ def render_email(
     unsubscribe_text = (
         "" if unsubscribe_url is None else f"\n{_UNSUBSCRIBE_LINE}\n{unsubscribe_url}\n"
     )
-    text_body = f"{subject}\n\n{lead}\n\n{detail_text}{link}\n\n{_NOTICE}\n{unsubscribe_text}"
+    text_body = f"{subject}\n\n{lead}\n\n{detail_text}{link}\n\n{parsed.notice}\n{unsubscribe_text}"
     return subject, html_body, text_body
 
 

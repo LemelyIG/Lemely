@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from lemely.io.history_store import HistoryStore
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
-ALLOWED_KEYS = {"child_name", "subject_name", "child_id", "audience"}
+ALLOWED_KEYS = {"child_name", "subject_name", "child_id", "audience", "audience_child_ids"}
 
 
 def _history(student: uuid.UUID, records: list[PaperRecord]) -> StudentHistory:
@@ -267,7 +267,9 @@ def test_stored_context_holds_no_marks_grade_or_message_text(
     }
     for row in rows:
         assert set(row.context) <= ALLOWED_KEYS
-        text_values = [str(v) for k, v in row.context.items() if k != "child_id"]
+        text_values = [
+            str(v) for k, v in row.context.items() if k not in {"child_id", "audience_child_ids"}
+        ]
         assert not any(ch.isdigit() for value in text_values for ch in value)  # no mark
         assert "B" not in text_values  # no grade
     marked = next(r for r in rows if r.template == "child_paper_marked")
@@ -542,7 +544,8 @@ def test_a_teacher_message_emails_each_linked_parent_once_per_announcement(
     assert row.recipient_user_id == parent
     assert row.dedupe_key == f"tm:{parent}:{announcement}"
     assert row.template == "teacher_message_for_child"
-    assert set(row.context) == {"child_id", "child_name", "audience"}
+    assert set(row.context) == {"child_id", "child_name", "audience", "audience_child_ids"}
+    assert row.context["audience_child_ids"] == [str(child_a), str(child_b)]
 
 
 def test_the_marking_hook_finds_the_stored_paper_and_its_three_predecessors(
@@ -887,3 +890,395 @@ def test_instant_mails_stop_at_their_own_cap_and_tutoring_at_its_own(
     by_key = {r.dedupe_key: r for r in _rows(pg_sessionmaker, parent)}
     assert by_key["instant:2"].last_error == "daily_cap"
     assert by_key["tutoring:2"].last_error == "daily_cap"
+
+
+# --- F5 re-review fixes ----------------------------------------------------------------------
+
+
+def _add_attempt(
+    sm: sessionmaker[Session], user: uuid.UUID, upload: uuid.UUID, attempt: str
+) -> None:
+    """Another marking (a re-mark) of an existing upload."""
+    with sm.begin() as session:
+        session.add(
+            Attempt(
+                id=uuid.UUID(attempt),
+                user_id=user,
+                upload_id=upload,
+                awarded_marks=1,
+                maximum_marks=2,
+                percentage=50.0,
+                recorded_at=NOW,
+            )
+        )
+
+
+def _three_papers(sm: sessionmaker[Session], child: uuid.UUID, pct: float) -> list[PaperRecord]:
+    """Three grade-bearing papers, each its own stored upload."""
+    papers = []
+    for _ in range(3):
+        attempt = str(uuid.uuid4())
+        _seed_upload(sm, child, [attempt])
+        papers.append(_p(child, pct, attempt=attempt))
+    return papers
+
+
+def test_three_markings_of_three_distinct_papers_still_fire_look_at(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "look_at")
+    previous = _three_papers(pg_sessionmaker, child, 80)
+    attempt = str(uuid.uuid4())
+    upload = _seed_upload(pg_sessionmaker, child, [attempt])
+
+    assert _run(pg_sessionmaker, child, _p(child, 60, attempt=attempt), previous, upload_id=upload)
+    assert [r.template for r in _rows(pg_sessionmaker, parent)] == ["child_needs_attention"]
+
+
+def test_re_marks_of_one_other_paper_count_once_in_the_look_at_history(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """One paper marked three times is one previous paper, not three."""
+    parent, child = _family(pg_sessionmaker, "look_at")
+    other = [str(uuid.uuid4()) for _ in range(3)]
+    _seed_upload(pg_sessionmaker, child, other)
+    previous = [_p(child, 80, attempt=a) for a in other]
+    attempt = str(uuid.uuid4())
+    upload = _seed_upload(pg_sessionmaker, child, [attempt])
+
+    written = _run(
+        pg_sessionmaker, child, _p(child, 60, attempt=attempt), previous, upload_id=upload
+    )
+
+    assert written == 0
+    assert _rows(pg_sessionmaker, parent) == []
+
+
+def test_a_re_mark_after_midnight_does_not_resend_look_at(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "look_at")
+    previous = _three_papers(pg_sessionmaker, child, 80)
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    upload = _seed_upload(pg_sessionmaker, child, [first])
+    first_record = _p(child, 40, attempt=first)
+    assert _run(pg_sessionmaker, child, first_record, previous, upload_id=upload) == 1
+
+    _add_attempt(pg_sessionmaker, child, upload, second)
+    tomorrow = datetime(2026, 12, 1, 0, 5, tzinfo=UTC)
+    written = _run(
+        pg_sessionmaker,
+        child,
+        _p(child, 30, attempt=second),
+        [*previous, first_record],
+        now=tomorrow,
+        upload_id=upload,
+    )
+
+    assert written == 0
+    assert len(_rows(pg_sessionmaker, parent)) == 1
+
+
+def _second_parent(sm: sessionmaker[Session], child: uuid.UUID, *kinds: str) -> uuid.UUID:
+    parent = _seed_user(sm, Role.parent)
+    _link(sm, parent_id=parent, child_id=child)
+    for kind in kinds:
+        ParentInstantEmailService(sm).set_flag(parent, kind, True)
+    return parent
+
+
+def test_a_parent_of_the_same_child_who_did_not_opt_in_gets_neither_mail_nor_notice(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "teacher_message")
+    quiet = _second_parent(pg_sessionmaker, child)
+    other_child = _seed_user(pg_sessionmaker, Role.student, display_name="Omar")
+    elsewhere = _second_parent(pg_sessionmaker, other_child, "teacher_message")
+    announcement = uuid.uuid4()
+
+    assert _announce(pg_sessionmaker, [child], announcement=announcement) == 1
+
+    assert [r.recipient_user_id for r in _rows(pg_sessionmaker)] == [parent]
+    assert _notices(pg_sessionmaker, quiet) == []
+    assert _notices(pg_sessionmaker, elsewhere) == []
+    (notice,) = _notices(pg_sessionmaker, parent)
+    assert notice.title == "New announcement"  # type: ignore[attr-defined]
+    assert notice.body == "Sports day"  # type: ignore[attr-defined]
+    assert notice.payload == {  # type: ignore[attr-defined]
+        "announcementId": str(announcement),
+        "studentId": str(child),
+    }
+
+
+class _Audience:
+    """Stands in for ``AnnouncementService``: the fixed audience, and the session factory."""
+
+    def __init__(self, sm: sessionmaker[Session], students: list[uuid.UUID]) -> None:
+        self.sessionmaker = sm
+        self._students = students
+
+    def student_recipients(self, row: object) -> list[uuid.UUID]:
+        return list(self._students)
+
+
+@pytest.mark.parametrize(("class_id", "audience"), [(uuid.uuid4(), "class"), (None, "school")])
+def test_the_announcement_fanout_reaches_the_parents_with_the_title_and_the_audience(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    class_id: uuid.UUID | None,
+    audience: str,
+) -> None:
+    from lemely.db.announcement_repo import AnnouncementRow
+    from lemely.web.scheduled_notifications import notify_announcement_audience
+
+    parent, child = _family(pg_sessionmaker, "teacher_message")
+    announcement = uuid.uuid4()
+    row = AnnouncementRow(
+        announcement_id=announcement,
+        author_id=uuid.uuid4(),
+        school_id=None,
+        class_id=class_id,
+        title="Sports day",
+        body="Bring a hat and lunch money for the trip.",
+        publish_at=None,
+        created_at=NOW,
+    )
+    notifications = NotificationService(
+        pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
+    )
+
+    ran = notify_announcement_audience(
+        _Audience(pg_sessionmaker, [child]),  # type: ignore[arg-type]
+        notifications,
+        RecordingPushTransport(),
+        [row],
+    )
+
+    assert ran
+    (mail,) = _rows(pg_sessionmaker, parent)
+    assert mail.context["audience"] == audience
+    assert mail.dedupe_key == f"tm:{parent}:{announcement}"
+    (notice,) = _notices(pg_sessionmaker, parent)
+    assert notice.body == "Sports day"  # type: ignore[attr-defined]
+    assert notice.payload["announcementId"] == str(announcement)  # type: ignore[attr-defined]
+    assert notice.payload["studentId"] == str(child)  # type: ignore[attr-defined]
+
+
+def test_a_parent_unlinked_from_the_named_child_still_gets_the_mail_for_a_linked_one(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child_a = _family(pg_sessionmaker, "teacher_message")
+    child_b = _seed_user(pg_sessionmaker, Role.student, display_name="Omar")
+    _link(pg_sessionmaker, parent_id=parent, child_id=child_b)
+    _verify(pg_sessionmaker, parent)
+    assert _announce(pg_sessionmaker, [child_a, child_b]) == 1
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.delete(ParentChildLink).where(
+                ParentChildLink.parent_id == parent, ParentChildLink.child_id == child_a
+            )
+        )
+    provider = _Contexts()
+
+    _deliver(pg_sessionmaker, provider)
+
+    (row,) = _rows(pg_sessionmaker, parent)
+    assert row.status is EmailOutboxStatus.sent
+    (context,) = provider.contexts
+    assert (context["child_id"], context["child_name"]) == (str(child_b), "Omar")
+
+
+def test_a_parent_unlinked_from_every_child_in_the_audience_gets_no_mail(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "teacher_message")
+    _verify(pg_sessionmaker, parent)
+    _announce(pg_sessionmaker, [child])
+    with pg_sessionmaker.begin() as session:
+        session.execute(sa.delete(ParentChildLink).where(ParentChildLink.parent_id == parent))
+    provider = _Recording()
+
+    _deliver(pg_sessionmaker, provider)
+
+    (row,) = _rows(pg_sessionmaker, parent)
+    assert (row.status, row.last_error) == (EmailOutboxStatus.skipped, "unlinked")
+    assert provider.calls == []
+
+
+def test_a_parent_linked_only_to_another_child_is_not_mailed_about_this_one(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, "paper_marked")
+    other = _seed_user(pg_sessionmaker, Role.student, display_name="Omar")
+    _link(pg_sessionmaker, parent_id=parent, child_id=other)
+    _verify(pg_sessionmaker, parent)
+    with pg_sessionmaker.begin() as session:
+        session.add(_instant_row(parent, uuid.uuid4(), "instant:stranger-child"))
+    provider = _Recording()
+
+    _deliver(pg_sessionmaker, provider)
+
+    (row,) = _rows(pg_sessionmaker, parent)
+    assert (row.status, row.last_error) == (EmailOutboxStatus.skipped, "unlinked")
+
+
+def test_a_gate_failure_for_one_parent_costs_that_parent_only(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    broken, child_a = _family(pg_sessionmaker, "teacher_message")
+    fine, child_b = _family(pg_sessionmaker, "teacher_message")
+    real = parent_instant_emails.template_enabled_in_session
+
+    def flaky(session: Session, parent: uuid.UUID, template: str) -> bool:
+        if parent == broken:
+            raise RuntimeError("gate read failed")
+        return real(session, parent, template)
+
+    monkeypatch.setattr(parent_instant_emails, "template_enabled_in_session", flaky)
+
+    _announce(pg_sessionmaker, [child_a, child_b])
+
+    assert [r.recipient_user_id for r in _rows(pg_sessionmaker)] == [fine]
+    assert _notices(pg_sessionmaker, broken) == []
+    assert len(_notices(pg_sessionmaker, fine)) == 1
+
+
+class _Contexts(_Recording):
+    """A recording provider that also keeps the context each mail was rendered from."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.contexts: list[Mapping[str, object]] = []
+
+    def send(
+        self,
+        to: str,
+        template: str,
+        context: Mapping[str, object],
+        *,
+        outbox_id: uuid.UUID | None = None,
+        **extra: object,
+    ) -> None:
+        self.contexts.append(dict(context))
+        super().send(to, template, context, outbox_id=outbox_id, **extra)
+
+
+def _cap_scenario(
+    sm: sessionmaker[Session],
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """Tutoring at its cap of 1, instant two under its cap of 3, one pending row of each."""
+    parent, child = _family(sm, "paper_marked")
+    _verify(sm, parent)
+    _seed_sent(sm, parent, "parent_linked", 1)
+    _seed_sent(sm, parent, "child_paper_marked", 2)
+    with sm.begin() as session:
+        session.add(_instant_row(parent, child, "instant:cap"))
+        session.add(
+            EmailOutbox(
+                recipient_user_id=parent,
+                template="parent_linked",
+                context={"event_id": str(uuid.uuid4())},
+                dedupe_key="tutoring:cap",
+            )
+        )
+    return parent, child
+
+
+def _cap_outcomes(sm: sessionmaker[Session], parent: uuid.UUID) -> dict[str, str | None]:
+    return {
+        r.dedupe_key: r.last_error
+        for r in _rows(sm, parent)
+        if r.dedupe_key in {"instant:cap", "tutoring:cap"}
+    }
+
+
+def test_delivery_applies_the_tutoring_cap_to_tutoring_and_the_instant_cap_to_instant(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent, _ = _cap_scenario(pg_sessionmaker)
+
+    deliver_tutoring_email(
+        sessionmaker=pg_sessionmaker,
+        provider=_Recording(),
+        daily_cap=1,
+        instant_daily_cap=3,
+        now=lambda: NOW,
+    )
+
+    assert _cap_outcomes(pg_sessionmaker, parent) == {
+        "instant:cap": None,
+        "tutoring:cap": "daily_cap",
+    }
+
+
+def test_the_sweeper_hands_each_cap_to_its_own_kind_of_mail(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    from lemely.db.announcement_repo import AnnouncementService
+    from lemely.db.class_repo import ClassService
+    from lemely.runtime.config import NotificationsSettings
+    from lemely.web.scheduled_notifications import Sweeper
+
+    parent, _ = _cap_scenario(pg_sessionmaker)
+    sweeper = Sweeper(
+        sessionmaker=pg_sessionmaker,
+        announcements=AnnouncementService(pg_sessionmaker, ClassService(pg_sessionmaker)),
+        notifications=NotificationService(
+            pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
+        ),
+        transport=RecordingPushTransport(),
+        settings=NotificationsSettings(),
+        now=lambda: NOW,
+        email_provider=_Recording(),
+        email_daily_cap=1,
+        parent_instant_email_daily_cap=3,
+    )
+
+    sweeper.sweep_once()
+
+    assert _cap_outcomes(pg_sessionmaker, parent) == {
+        "instant:cap": None,
+        "tutoring:cap": "daily_cap",
+    }
+
+
+def test_the_app_builds_its_sweeper_with_both_configured_caps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lemely.runtime.config import Settings
+    from lemely.web import deps
+
+    configured = Settings.model_validate(
+        {"tutoring": {"email_daily_cap": 7, "parent_instant_email_daily_cap": 11}}
+    )
+    monkeypatch.setattr(deps, "get_settings", lambda: configured)
+    deps.get_sweeper.cache_clear()
+    try:
+        sweeper = deps.get_sweeper()
+    finally:
+        deps.get_sweeper.cache_clear()
+
+    assert (sweeper.email_daily_cap, sweeper.parent_instant_email_daily_cap) == (7, 11)
+
+
+def test_the_teacher_message_mail_points_at_the_title_and_says_so_once() -> None:
+    context = {"child_id": str(uuid.uuid4()), "child_name": "Sara", "audience": "class"}
+    _, html_body, text_body = render_email(
+        "teacher_message_for_child", context, app_base_url="https://app.example"
+    )
+    for body in (html_body, text_body):
+        assert body.count("Open Lemely to see") == 1
+        assert "title" in body
+        assert "see it." not in body
+        assert "see the details" not in body
+
+
+def test_the_paper_mails_say_open_lemely_to_see_only_once() -> None:
+    context = {"child_id": str(uuid.uuid4()), "child_name": "Sara", "subject_name": "Physics"}
+    for template in ("child_paper_marked", "child_needs_attention"):
+        _, html_body, text_body = render_email(
+            template, context, app_base_url="https://app.example"
+        )
+        assert html_body.count("Open Lemely to see") == 1
+        assert text_body.count("Open Lemely to see") == 1
+        assert "Sara\u2019s Physics paper" in text_body

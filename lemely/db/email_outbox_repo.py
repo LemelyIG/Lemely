@@ -33,7 +33,7 @@ from lemely.db.parent_instant_email_repo import INSTANT_KINDS, instant_enabled_i
 from lemely.io.notify_email import EMAIL_TEMPLATES, validate_context
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from datetime import datetime
 
     from sqlalchemy.orm import Session
@@ -280,6 +280,20 @@ def parent_linked_in_session(session: Session, parent_id: uuid.UUID, child_id: o
     )
 
 
+def first_linked_child_in_session(
+    session: Session, parent_id: uuid.UUID, child_ids: Iterable[object]
+) -> uuid.UUID | None:
+    """The first of ``child_ids`` that ``parent_id`` is linked to now (a bad id is skipped)."""
+    for candidate in child_ids:
+        try:
+            child = candidate if isinstance(candidate, uuid.UUID) else uuid.UUID(str(candidate))
+        except ValueError:
+            continue
+        if parent_linked_in_session(session, parent_id, child):
+            return child
+    return None
+
+
 def mark_in_session(
     session: Session,
     outbox_id: uuid.UUID,
@@ -318,6 +332,7 @@ __all__ = [
     "count_sent_since_in_session",
     "enqueue_in_session",
     "enqueue_parent_instant_in_session",
+    "first_linked_child_in_session",
     "instant_template_names",
     "lock_daily_cap_in_session",
     "mark_in_session",

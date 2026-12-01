@@ -93,6 +93,7 @@ describe("the four states", () => {
   it("words the empty state for each role, and the error state once for both", () => {
     expect(TEACHER_INBOX_EMPTY.body).toContain("a student you teach")
     expect(PARENT_INBOX_EMPTY.body).toContain("your child")
+    expect(PARENT_INBOX_EMPTY.body).toContain("teacher")
     expect(STAFF_INBOX_ERROR.heading).toBe("Notifications could not be loaded")
   })
 })

@@ -203,7 +203,7 @@ review_rate_last_merged = 0.4838
 [database]
 # Full SQLAlchemy URL. Default targets the local Supabase Postgres
 # (`supabase start`). Override via LEMELY_DATABASE__URL in production.
-url = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_none_l11f5"
+url = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres"
 echo = false
 pool_size = 5
 max_overflow = 10
