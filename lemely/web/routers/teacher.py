@@ -178,6 +178,7 @@ from lemely.web.schemas_teacher import (
     StudentRowDTO,
     UploadResponseDTO,
 )
+from lemely.web.services.cover_link import fail_cover_read, read_and_match, record_unread
 from lemely.web.services.marking_progress import parse_page_crops
 from lemely.web.upload_utils import (
     SANDBOX_FAILED_DETAIL,
@@ -599,17 +600,35 @@ def _run_grading_job(
                 # match the parsed-scheme corpus, but a paper with an attached
                 # scheme marks fine without it. A failure here must not cost the
                 # teacher their marks, so it is warned about and stepped over.
-                if metadata is None and _detection_available(settings):
+                #
+                # A batch paper whose cover has not been read yet is linked to a
+                # student in the same single call that detects its exam
+                # (`read_and_match`); that call never raises and logs no name, so
+                # its failures are recorded on the paper (`read_failed`), not here.
+                linking = row.batch_id is not None and row.link_state is None
+                detection = _detection_available(settings)
+                if linking and not detection:
+                    record_unread(paper_id, repo)
+                elif detection and (linking or metadata is None):
                     try:
-                        metadata = ScanMetadataExtractor(gemini_client)(scan_path)
-                        repo.set_metadata(paper_id, metadata)
+                        extractor = ScanMetadataExtractor(gemini_client)
+                        if linking:
+                            metadata = read_and_match(
+                                paper_id, scan_path, repo=repo, extractor=extractor, known=metadata
+                            )
+                        else:
+                            metadata = extractor(scan_path)
+                            repo.set_metadata(paper_id, metadata)
                     except Exception as exc:
-                        log.exception("teacher_detection_failed", paper_id=str(paper_id))
-                        bus.publish(
-                            EventType.WARNING,
-                            paper_id=str(paper_id),
-                            message=f"Could not read this scan's exam details: {exc}",
-                        )
+                        if linking:
+                            fail_cover_read(paper_id, repo, exc)
+                        else:
+                            log.exception("teacher_detection_failed", paper_id=str(paper_id))
+                            bus.publish(
+                                EventType.WARNING,
+                                paper_id=str(paper_id),
+                                message=f"Could not read this scan's exam details: {exc}",
+                            )
 
                 repo.set_stage(paper_id, "scheme")
                 scheme = row.mark_scheme or resolve_mark_scheme(
@@ -1336,8 +1355,9 @@ def grading_queue(
             rows.append(
                 QueueRowDTO(
                     paperId=str(row.id),
-                    # `student_id` is always null today (D1.12), so a
-                    # queue row is named for its paper, same as the grid.
+                    # A paper's `student_id` is set only by a cover match or the
+                    # teacher's own choice, and only for a batch paper, so a
+                    # queue row is still named for its paper, same as the grid.
                     name=_paper_label(row),
                     questionId=question.question_id,
                     topic=question.topic,
