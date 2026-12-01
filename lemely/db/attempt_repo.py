@@ -913,12 +913,12 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
         .execution_options(**{INCLUDE_DELETED: True})
     ).all()
     closed: set[uuid.UUID] = set()
-    if any(row[5] for row in rows):
+    if any(row[5] or row[6] for row in rows):
+        # One rule for both cases, so the list agrees with the submit gate: every row of a
+        # flagged question id is closed, paper or no paper.
         flags = released_integrity_flags(session, attempt_id)
         if flags is not None:
             closed = {row[0] for row in rows if row[1] in flags}
-    elif any(row[6] for row in rows):
-        closed = {row[0] for row in rows if has_integrity_finding(row[2])}
     doubted = {
         rid: (reason, answer, source.value)
         for rid, _question_id, reason, answer, source, _paper, _shape in rows

@@ -20,7 +20,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from lemely.core.schemas import has_integrity_finding, student_safe_review_reason
-from lemely.db.attempt_repo import AttemptRepository
+from lemely.db.attempt_repo import (
+    AttemptRepository,
+    self_review_withheld,
+    self_review_withheld_ids,
+)
 from lemely.db.class_repo import ClassService
 from lemely.db.models.attempts import QuestionResult
 from lemely.db.models.enums import ReviewReason, ReviewStatus, UploadStatus
@@ -29,14 +33,17 @@ from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.users import User
 from lemely.db.review_repo import ReviewService
+from lemely.db.teacher_paper_repo import _stored_report
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.deps import get_review_service
-from tests.cover_link_fixtures import seed_world
-from tests.marking_fixtures import pg_sessionmaker, seed_upload  # noqa: F401
+from tests.cover_link_fixtures import repo_for, seed_world
+from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper, seed_upload  # noqa: F401
+from tests.test_released_attempt import RUN_STARTED, _batch
 from tests.test_released_self_review import (  # noqa: F401
     FLAGGED,
     OTHER,
     _boundaries,
+    _flagged_question,
     _offered,
     _refused,
     _released_copy,
@@ -130,6 +137,49 @@ def test_a_mixed_reason_stays_closed_after_a_purge(
 
     assert _offered(sm, w.amira, attempt)[FLAGGED] is False
     _refused(sm, w.amira, attempt)
+
+
+@pytest.mark.parametrize("purged", [False, True])
+def test_a_repeated_question_id_is_closed_alike_in_the_list_and_the_submit(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    purged: bool,
+) -> None:
+    """A paper may repeat a question id. Flagged once, both rows are closed, paper or not."""
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    report = _report(
+        [_flagged_question(), _question(FLAGGED, matched=["p1"], maximum=2), _low(OTHER)]  # type: ignore[list-item]
+    )
+    paper = seed_teacher_paper(
+        sm,
+        w.t1,
+        batch_id=_batch(sm, w.t1, released=True),
+        student_id=w.amira,
+        status=UploadStatus.complete,
+        link_state="confirmed",
+        report_json=_stored_report(report),
+        mark_scheme_json=_scheme().model_dump(mode="json"),
+        run_started_at=RUN_STARTED,
+    )
+    attempt = repo_for(sm).sync_released_attempt(paper, AttemptRepository(sm))
+    assert attempt is not None
+    if purged:
+        _purge(sm, w.t1)
+        assert _paper_rows(sm) == 0
+
+    with sm() as session:
+        twins = list(
+            session.scalars(
+                select(QuestionResult).where(
+                    QuestionResult.attempt_id == attempt, QuestionResult.question_id == FLAGGED
+                )
+            )
+        )
+        assert len(twins) == 2
+        listed = self_review_withheld_ids(session, attempt)
+        for twin in twins:
+            assert twin.id in listed, "the list offers a question the submit refuses"
+            assert self_review_withheld(twin)
 
 
 def test_an_unflagged_copy_is_still_offered_after_a_purge(
@@ -261,22 +311,54 @@ def test_a_challenge_on_a_students_own_upload_keeps_its_wording(
     assert "plagiarism (score 0.94)" in detail.json()["reviewReason"]
 
 
-def test_non_challenge_item_on_copy_keeps_its_wording(
+def _with_reason(sm: sessionmaker[Session], item: uuid.UUID, reason: ReviewReason) -> None:
+    with sm.begin() as session:
+        session.execute(
+            sa.update(ReviewQueueItem).where(ReviewQueueItem.id == item).values(reason=reason)
+        )
+
+
+def test_unjudged_evidence_on_a_released_copy_shows_no_integrity_wording(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     review_client: TestClient,
 ) -> None:
+    """Both kinds of row a student opens are stripped alike, in the detail and the list."""
     sm = pg_sessionmaker
     w = seed_world(sm)
     attempt = _released_copy_two_flagged(sm, w)
     item = _challenge(sm, attempt, "1")
-    with sm.begin() as session:
-        session.execute(
-            sa.update(ReviewQueueItem)
-            .where(ReviewQueueItem.id == item)
-            .values(reason=ReviewReason.student_evidence_unjudged)
-        )
+    _with_reason(sm, item, ReviewReason.student_evidence_unjudged)
     _as(review_client, w.t1)
+
     detail = review_client.get(f"/api/teacher/review/{item}")
+    listing = review_client.get("/api/teacher/review")
+
+    assert detail.status_code == 200, detail.text
+    assert listing.status_code == 200, listing.text
+    for text in (detail.text, listing.text):
+        assert "plagiar" not in text.lower()
+        assert "0.94" not in text
+    assert detail.json()["reviewReason"] is None
+
+
+@pytest.mark.parametrize(
+    "reason", [ReviewReason.plagiarism_flag, ReviewReason.low_confidence, ReviewReason.manual]
+)
+def test_a_marker_row_on_an_upload_less_attempt_keeps_its_wording(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    review_client: TestClient,
+    reason: ReviewReason,
+) -> None:
+    """Only the rows a student opens are stripped. The marker's own rows read as stored."""
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    attempt = _released_copy_two_flagged(sm, w)
+    item = _challenge(sm, attempt, "1")
+    _with_reason(sm, item, reason)
+    _as(review_client, w.t1)
+
+    detail = review_client.get(f"/api/teacher/review/{item}")
+
     assert detail.status_code == 200, detail.text
     assert "plagiarism (score 0.94)" in detail.json()["reviewReason"]
 

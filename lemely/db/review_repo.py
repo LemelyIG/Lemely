@@ -1456,6 +1456,13 @@ def boundaries_for(
         )
 
 
+#: The two kinds of row a student opens on their own attempt. On a released teacher copy their
+#: ``review_reason`` is shown without integrity wording; the marker's own kinds read as stored.
+_STUDENT_OPENED_REASONS = frozenset(
+    {ReviewReason.student_challenge, ReviewReason.student_evidence_unjudged}
+)
+
+
 def _to_row(
     item: ReviewQueueItem,
     attempt: Attempt,
@@ -1493,7 +1500,7 @@ def _to_row(
         confidence_score=qr.confidence_score if qr is not None else None,
         review_reason=(
             released_copy_reason(attempt, qr.review_reason)
-            if qr is not None and item.reason == ReviewReason.student_challenge
+            if qr is not None and item.reason in _STUDENT_OPENED_REASONS
             else qr.review_reason
             if qr is not None
             else None
