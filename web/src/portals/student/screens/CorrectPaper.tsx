@@ -191,6 +191,10 @@ export function CorrectPaper() {
   const pagesRef = useRef(capture.pages)
   pagesRef.current = capture.pages
   useEffect(() => () => pagesRef.current.forEach((p) => { revokeUnlessStashed(p.url); revokeUnlessStashed(p.originalUrl) }), [])
+  // The screen going away (Back to another screen, a link, sign-out) drops a shot still encoding: it would land in a
+  // reducer nobody reads and leave its image URLs alive after the revoke above has run. A camera unmounting alone
+  // (the pointer flip) never reaches this, so that page is kept.
+  useEffect(() => () => { shotGen.current += 1 }, [])
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file

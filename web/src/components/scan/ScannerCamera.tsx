@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject } from "react"
+import { useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react"
 import type * as Scanner from "@/lib/scanner"
 import type { Quad } from "@/lib/scanner"
 import { canFinishCapture, captureHint, countLabel, type CaptureAction, type CaptureState } from "@/lib/scan/captureModel"
@@ -25,8 +25,9 @@ export interface ScannerCameraProps {
   onClose: () => void
   onOpenUploadSheet: () => void
   /** A shot-invalidation counter the owner can bump when it takes the camera away without Close (Back from the
-   * file route). The owner outlives the camera, so a shot still encoding would otherwise land in a live reducer. */
-  shotGen?: MutableRefObject<number>
+   * file route), and when the owner itself unmounts. The owner outlives the camera, so a shot still encoding would
+   * otherwise land in a live reducer; and once the owner is gone it would leave its image URLs alive. */
+  shotGen?: RefObject<number>
 }
 
 function useLandscape(): boolean {
@@ -128,7 +129,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     const video = videoRef.current
     if (!video?.videoWidth || capturingRef.current) return
     capturingRef.current = true
-    const shotGen = closeGen.current
+    const shotAt = closeGen.current
     const canvas = document.createElement("canvas")
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
@@ -165,7 +166,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
       }
       canvas.toBlob((blob) => {
         capturingRef.current = false
-        if (!blob || shotGen !== closeGen.current) {
+        if (!blob || shotAt !== closeGen.current) {
           URL.revokeObjectURL(originalUrl)
           return
         }
