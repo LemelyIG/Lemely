@@ -144,16 +144,35 @@ test("a photo finishing after the pointer flips to fine uploads exactly once", a
   expect(posts.length).toBe(1)
 })
 
-test("a photo finishing after the camera was closed adds no page", async ({ browser }) => {
-  const page = await open(browser, "touch", "teacher", "/teacher/upload")
-  await page.context().grantPermissions(["camera"])
+// Holds every canvas.toBlob until released, and counts what is held and what has been delivered, so a test can
+// prove a shot is in flight before it leaves, and that the late callback really ran after it.
+async function holdBlobs(page: Page): Promise<{ held: () => Promise<number>; delivered: () => Promise<number>; release: () => Promise<void> }> {
   await page.evaluate(() => {
     const real = HTMLCanvasElement.prototype.toBlob
     const held: (() => void)[] = []
     let open = false
-    ;(window as unknown as { __release: () => void }).__release = () => { open = true; held.splice(0).forEach((f) => f()) }
-    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (open) real.call(this, cb, type, q); else held.push(() => real.call(this, cb, type, q)) }
+    let delivered = 0
+    const w = window as unknown as { __release: () => void; __held: () => number; __delivered: () => number }
+    w.__release = () => { open = true; held.splice(0).forEach((f) => f()) }
+    w.__held = () => held.length
+    w.__delivered = () => delivered
+    HTMLCanvasElement.prototype.toBlob = function (cb, type, q) {
+      const done: BlobCallback = (b) => { delivered += 1; cb(b) }
+      if (open) real.call(this, done, type, q)
+      else held.push(() => real.call(this, done, type, q))
+    }
   })
+  return {
+    held: () => page.evaluate(() => (window as unknown as { __held: () => number }).__held()),
+    delivered: () => page.evaluate(() => (window as unknown as { __delivered: () => number }).__delivered()),
+    release: () => page.evaluate(() => (window as unknown as { __release: () => void }).__release()),
+  }
+}
+
+test("a photo finishing after the camera was closed adds no page", async ({ browser }) => {
+  const page = await open(browser, "touch", "teacher", "/teacher/upload")
+  await page.context().grantPermissions(["camera"])
+  const blobs = await holdBlobs(page)
   await page.getByRole("button", { name: /scan a paper/i }).click()
   const turnOn = page.getByRole("button", { name: /turn on camera/i })
   if (await turnOn.isVisible().catch(() => false)) await turnOn.click()
@@ -161,12 +180,43 @@ test("a photo finishing after the camera was closed adds no page", async ({ brow
   await expect(take).toBeVisible({ timeout: 15000 })
   await page.waitForTimeout(1500)
   await take.click()
+  await expect.poll(blobs.held).toBe(1) // the shot is in flight when Close is tapped
   await page.getByRole("button", { name: "Close" }).click()
   await expect(page.getByRole("heading", { name: "Mark papers" })).toBeVisible()
-  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await blobs.release()
+  await expect.poll(blobs.delivered).toBeGreaterThanOrEqual(2) // the late encode really finished
   await page.waitForTimeout(500)
   await expect(page.getByText(/ready to send/i)).toHaveCount(0)
 })
+
+// The owner of the capture survives on the file route, so a shot that finishes after Close or Back lands in a live
+// reducer: only the camera's own guard keeps it out. Hold the shot, prove it is in flight, leave, then release it.
+for (const leave of ["Close", "Back"] as const) {
+  test(`a photo in flight when ${leave} returns to Add your paper adds no page and leaves the tray empty`, async ({ browser }) => {
+    const page = await open(browser, "touch", "student", "/student/correct?source=file")
+    await page.context().grantPermissions(["camera"])
+    const blobs = await holdBlobs(page)
+    await page.getByRole("link", { name: /^scan a paper$/i }).click()
+    await page.getByRole("button", { name: /turn on camera/i }).click()
+    const take = page.getByRole("button", { name: "Take photo" })
+    await expect(take).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(1500)
+    await take.click()
+    await expect.poll(blobs.held).toBe(1) // in flight, not yet delivered
+    expect(await blobs.delivered()).toBe(0)
+    if (leave === "Close") await page.getByRole("button", { name: "Close" }).click()
+    else await page.goBack()
+    await expect(page.getByText("Add your paper").first()).toBeVisible()
+    await expect(take).toHaveCount(0)
+    await expect(page).toHaveURL(/source=file/)
+    await blobs.release()
+    await expect.poll(blobs.delivered).toBeGreaterThanOrEqual(2) // both encode stages ran after leaving
+    await page.waitForTimeout(500)
+    await expect(page.getByRole("button", { name: /review pages/i })).toHaveCount(0)
+    await expect(page.getByText(/ready to send/i)).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toHaveCount(0)
+  })
+}
 
 test("a fine pointer that becomes touch returns to the camera", async ({ browser }) => {
   const page = await open(browser, "desktop", "student", "/student/correct")

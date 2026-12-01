@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, useState, type Dispatch } from "react"
+import { useEffect, useReducer, useRef, useState, type Dispatch, type MutableRefObject } from "react"
 import type * as Scanner from "@/lib/scanner"
 import type { Quad } from "@/lib/scanner"
 import { canFinishCapture, captureHint, countLabel, type CaptureAction, type CaptureState } from "@/lib/scan/captureModel"
@@ -24,6 +24,9 @@ export interface ScannerCameraProps {
   onDone: () => void
   onClose: () => void
   onOpenUploadSheet: () => void
+  /** A shot-invalidation counter the owner can bump when it takes the camera away without Close (Back from the
+   * file route). The owner outlives the camera, so a shot still encoding would otherwise land in a live reducer. */
+  shotGen?: MutableRefObject<number>
 }
 
 function useLandscape(): boolean {
@@ -39,7 +42,7 @@ function useLandscape(): boolean {
   return on
 }
 
-export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet }: ScannerCameraProps) {
+export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, onOpenUploadSheet, shotGen }: ScannerCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const polygonRef = useRef<SVGPolygonElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -96,8 +99,10 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   // A capture still encoding when the student closes the camera must not add a page nobody asked for. Only a
   // real close counts: the camera unmounting because the pointer changed keeps the page (the pages grid shows it).
   // A generation counter, not a flag: Close invalidates only the shots taken before it, so a camera that
-  // stays mounted (nothing to go back to) still keeps the next photo.
-  const closeGen = useRef(0)
+  // stays mounted (nothing to go back to) still keeps the next photo. The owner may hold the counter, to
+  // invalidate on Back too: the camera is gone by then and cannot see it.
+  const ownGen = useRef(0)
+  const closeGen = shotGen ?? ownGen
   const close = (): void => {
     closeGen.current += 1
     onClose()

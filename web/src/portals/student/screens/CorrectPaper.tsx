@@ -153,12 +153,17 @@ export function CorrectPaper() {
 
   // Scan in the tab bar after "Upload a PDF instead" (?source=file) opens the camera again.
   const wantedFile = useRef(wantsFile)
+  const shotGen = useRef(0)
   useEffect(() => {
     if (wantedFile.current === wantsFile) return
     wantedFile.current = wantsFile
     if (camera && !wantsFile) send({ type: "camera_back" })
     // Back or Close from the camera onto the file route: the camera stops and "Add your paper" returns, pages kept.
-    if (wantsFile && flow.step === "camera") send({ type: "open_upload" })
+    // A shot still encoding is dropped: this owner outlives the camera, and the pointer-flip path never comes through here.
+    if (wantsFile && flow.step === "camera") {
+      shotGen.current += 1
+      send({ type: "open_upload" })
+    }
   }, [wantsFile, camera]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // K34: a run already going → follow it on the board, never re-POST. A lost run is not going: staying here lets the student scan again.
@@ -347,6 +352,7 @@ export function CorrectPaper() {
           onDone={() => send({ type: "capture_done" })}
           onClose={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/student", { replace: true }))}
           onOpenUploadSheet={() => setSheetOpen(true)}
+          shotGen={shotGen}
         />
       )
       break
