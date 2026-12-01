@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -51,11 +52,13 @@ from lemely.db.models.enums import (
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import (
+    ReleasedAttemptRetryError,
     batch_holds_student,
     lock_paper_chain,
-    reinstate_attempt,
     retire_attempt,
-    sync_released_attempt_in,
+    retry_on_abort,
+    sync_keeping_the_marking,
+    withdraw_released_attempt_in,
 )
 from lemely.db.review_repo import console_paper_label
 from lemely.db.session import INCLUDE_DELETED
@@ -65,6 +68,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+
+log = structlog.get_logger(__name__)
 
 #: The outcomes that mean a teacher looked at an integrity finding (R4).
 #: ``withdrawn`` is deliberately absent (R4a): it is set by a student's own
@@ -614,12 +619,21 @@ class TeacherPaperDeletionService:
     """Soft-deletes a teacher's own grading-console paper, or restores it (R2, §2.2).
 
     The student flow's shape, less what a console paper does not have: no
-    attempt, so nothing to cascade or keep in step; no integrity hold, because
-    ``student_id`` is always NULL and D8 protects evidence *about a student*;
-    and the owner is ``uploaded_by``. A school admin who can see a teacher's
-    paper still cannot delete it — it is the uploader's.
+    integrity hold (a paper in a released batch can carry the linked student's
+    attempt, but D8 protects evidence the student's own upload produced), and
+    the owner is ``uploaded_by``. A school admin who can see a teacher's paper
+    still cannot delete it — it is the uploader's.
 
-    **Lock order: the ``teacher_papers`` row, then its review items.**
+    A paper in a released batch has a student-visible attempt written by
+    :func:`~lemely.db.released_attempt.sync_released_attempt_in`. Delete retires
+    it at the paper's ``deleted_at`` and restore reinstates exactly that one,
+    in the same transaction as the paper write. Restore refuses with
+    :class:`PaperRestoreConflictError` when another live paper in the batch has
+    taken the student meanwhile.
+
+    **Lock order: the batch row, the ``teacher_papers`` row, then the attempt
+    and the console review items.** The released attempt's own open items (a student's
+    challenge, unjudged evidence) are withdrawn with it and reopened by a restore.
     :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.finish` takes
     the same row lock before it writes a report or queues items, and so does a
     teacher closing a console item
@@ -649,7 +663,12 @@ class TeacherPaperDeletionService:
         if owner is None or parsed_id is None:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
+        # A deadlock with a student's own delete is retried as a whole: it releases the locks.
+        return retry_on_abort(lambda: self._delete_once(owner, parsed_id, now))
 
+    def _delete_once(
+        self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime
+    ) -> DeletedTeacherPaper:
         with self._sessionmaker.begin() as session:
             paper = self._lock_paper(session, parsed_id)
             if paper.uploaded_by != owner or paper.deleted_at is not None:
@@ -685,7 +704,8 @@ class TeacherPaperDeletionService:
 
         Reopens precisely the review items that deletion withdrew, matched on
         ``withdrawn_at`` equal to the paper's ``deleted_at``, keeping their ids
-        and ``created_at``.
+        and ``created_at``. A student copy that fails to write is logged and left for
+        :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.sync_released_attempt`.
 
         Raises:
             PaperNotFoundError: no deleted console paper with this id was
@@ -699,6 +719,22 @@ class TeacherPaperDeletionService:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
 
+        try:
+            copy_failed = retry_on_abort(
+                lambda: self._restore_once(owner, parsed_id, now, sync=True)
+            )
+        except ReleasedAttemptRetryError:
+            # Out of tries: restore the paper and leave the student's copy for a retry.
+            copy_failed = retry_on_abort(
+                lambda: self._restore_once(owner, parsed_id, now, sync=False)
+            )
+        if copy_failed:
+            log.error("released_attempt_sync_failed", paper_id=str(parsed_id))
+
+    def _restore_once(
+        self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime, *, sync: bool
+    ) -> bool:
+        """One restore transaction; ``True`` if the student's copy could not be written."""
         with self._sessionmaker.begin() as session:
             paper = self._lock_paper(session, parsed_id)
             instant = paper.deleted_at
@@ -727,10 +763,15 @@ class TeacherPaperDeletionService:
                 .values(status=ReviewStatus.open, withdrawn_at=None),
                 execution_options={"synchronize_session": False},
             )
-            if paper.result_attempt_id is not None and paper.batch_id is not None:
-                reinstate_attempt(session, paper.result_attempt_id, instant)
-            # The batch may have been released while the paper was deleted.
-            sync_released_attempt_in(session, paper, self._attempts)
+            if not sync:
+                if paper.batch_id is not None:
+                    withdraw_released_attempt_in(session, paper)
+                return paper.batch_id is not None
+            # The batch may have been released while the paper was deleted. A copy that cannot
+            # be written must not make the restore impossible (purge would then remove the
+            # teacher's marking), so it rolls back alone and the paper comes back without it.
+            # The retired attempt is reinstated inside that same savepoint.
+            return sync_keeping_the_marking(session, paper, self._attempts, reinstate_at=instant)
 
     def list_deleted(self, user_id: str) -> list[DeletedTeacherPaper]:
         """This teacher's still-restorable console deletions, newest first.

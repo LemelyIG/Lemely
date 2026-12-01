@@ -58,6 +58,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -75,9 +76,13 @@ from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.users import User
 from lemely.db.released_attempt import (
+    ReleasedAttemptRetryError,
     batch_holds_student,
     lock_paper_chain,
+    retry_on_abort,
+    sync_keeping_the_marking,
     sync_released_attempt_in,
+    withdraw_released_attempt_in,
 )
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.uploader_scope import uploader_visible
@@ -119,6 +124,9 @@ class TeacherPaperDeletedError(Exception):
     Raised by :meth:`TeacherPaperRepository.finish` rather than writing a report
     and review items onto a row the teacher can no longer see (design §13).
     """
+
+
+log = structlog.get_logger(__name__)
 
 
 class ResultsLinkError(Exception):
@@ -496,10 +504,26 @@ class TeacherPaperRepository:
         a second run beside it. Both write the same paper; the last ``finish``
         wins. That is benign, and stated so nobody is surprised by it.
 
+        The student's copy of a released paper is written in a savepoint. If that fails the
+        teacher's report and ``complete`` status still commit, the old attempt is retired and
+        the pointer cleared (never stale marks), a fixed-text line naming only the paper is
+        logged, and :meth:`sync_released_attempt` can be retried. A deadlock or serialization
+        abort is retried as a whole transaction a few times (that releases the batch and paper
+        locks), and the last tries write the report without the student's copy.
+
         Raises:
             TeacherPaperDeletedError: the paper was deleted or purged while
                 this run was in flight; nothing was written.
         """
+        try:
+            copy_failed = retry_on_abort(lambda: self._finish_once(paper_id, report, sync=True))
+        except ReleasedAttemptRetryError:
+            # Out of tries: keep the report and leave the student's copy for a retry.
+            copy_failed = retry_on_abort(lambda: self._finish_once(paper_id, report, sync=False))
+        if copy_failed:
+            log.error("released_attempt_sync_failed", paper_id=str(paper_id))
+
+    def _finish_once(self, paper_id: uuid.UUID, report: AccuracyReport, *, sync: bool) -> bool:
         with self._sm.begin() as session:
             paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None or paper.deleted_at is not None:
@@ -528,11 +552,14 @@ class TeacherPaperRepository:
             )
             for item in _review_items_for(paper_id, report):
                 session.add(item)
-            # A regrade replaces the student's attempt (and a first run of a paper in a
-            # released batch creates it) in this same transaction.
+            # A finished run always replaces the student's attempt (and a first run of a paper
+            # in a released batch creates it) in this same transaction.
             session.flush()
             session.refresh(paper)
-            sync_released_attempt_in(session, paper, self._attempts())
+            if not sync:
+                withdraw_released_attempt_in(session, paper)
+                return True
+            return sync_keeping_the_marking(session, paper, self._attempts(), replace=True)
 
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.
@@ -544,6 +571,8 @@ class TeacherPaperRepository:
             klass = session.get(SchoolClass, class_id)
             if row is None or klass is None or klass.teacher_id != row.uploaded_by:
                 raise ResultsLinkError(f"paper {paper_id} cannot link to class {class_id}")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
         self._update(
             paper_id,
             result_class_id=class_id,
@@ -563,6 +592,8 @@ class TeacherPaperRepository:
             row = self._lock_live_paper(session, paper_id)
             if row is None:
                 raise ResultsLinkError(f"paper {paper_id} does not exist")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
             if not _enrolled_in_uploaders_classes(
                 session, row.uploaded_by, {student_id}, lock=True
             ):
@@ -645,6 +676,9 @@ class TeacherPaperRepository:
         and stored as ``weak`` if another live paper in the batch already holds the student;
         the returned state tells the caller which.
         """
+        return retry_on_abort(lambda: self._record_match_once(paper_id, outcome))
+
+    def _record_match_once(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
         with self._sm.begin() as session:
             row = self._lock_live_paper(session, paper_id)
             if row is None or row.batch_id is None:
@@ -675,6 +709,11 @@ class TeacherPaperRepository:
                     self._write_match(session, paper_id, state, student_id, candidates)
             else:
                 self._write_match(session, paper_id, state, student_id, candidates)
+            # A demotion retires the student's attempt and a late auto match creates it, in
+            # this same transaction.
+            session.flush()
+            session.refresh(row)
+            sync_released_attempt_in(session, row, self._attempts())
             return state
 
     @staticmethod
@@ -722,6 +761,13 @@ class TeacherPaperRepository:
         index ``uq_teacher_papers_batch_student`` is the backstop for the one-paper-per-student
         rule: a clash it reports is raised as :class:`BatchStudentTakenError`.
         """
+        return retry_on_abort(
+            lambda: self._set_student_once(paper_id, actor_id=actor_id, student_id=student_id)
+        )
+
+    def _set_student_once(
+        self, paper_id: uuid.UUID, *, actor_id: uuid.UUID, student_id: uuid.UUID | None
+    ) -> TeacherPaperRow:
         with self._sm.begin() as session:
             row = self._lock_live_paper(session, paper_id, actor_id=actor_id)
             if row is None:
@@ -785,9 +831,17 @@ class TeacherPaperRepository:
 
         In one transaction, with the batch then the paper locked (deleted or not), create the
         attempt when the batch is released and the paper is complete, linked and live, replace
-        one that no longer matches (another student, or a regrade), and retire one that is no
-        longer wanted. ``None`` when no attempt is wanted, or the paper is gone. Idempotent.
+        one that belongs to another student, and retire one that is no longer wanted. A paper
+        that is processing or failed keeps the same student's live attempt, a regrade replaces
+        it only through :meth:`finish`, and a deleted paper is left alone. ``None`` when no
+        attempt is wanted, or the paper is gone. Idempotent. This is also the retry for a
+        student copy that :meth:`finish` or a restore could not write.
         """
+        return retry_on_abort(lambda: self._sync_released_attempt_once(paper_id, attempts))
+
+    def _sync_released_attempt_once(
+        self, paper_id: uuid.UUID, attempts: AttemptRepository
+    ) -> uuid.UUID | None:
         with self._sm.begin() as session:
             paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None:

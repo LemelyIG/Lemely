@@ -19,6 +19,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
+from lemely.core.cover_match import MatchOutcome
+from lemely.core.schemas import AccuracyReport, CorrectionResult
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.class_repo import ClassService
@@ -30,6 +32,7 @@ from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.users import ParentChildLink
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.released_attempt import ReleasedAttemptSyncError
 from lemely.db.session import INCLUDE_DELETED
 from lemely.db.student_profile_repo import StudentProfileService
 from lemely.db.teacher_paper_repo import (
@@ -95,6 +98,20 @@ def _release(sm: sessionmaker[Session], batch: uuid.UUID, owner: uuid.UUID) -> N
         assert row is not None
         row.released_at = datetime.now(UTC)
         row.released_by = owner
+
+
+def _report_scoring(second: int, *, answer: str | None = None) -> AccuracyReport:
+    """The shared report with its second question marked ``second`` out of 2."""
+    base = _report()
+    first, other = base.correction.questions
+    changes: dict[str, object] = {"awarded_marks": second}
+    if answer is not None:
+        changes["student_answer"] = answer
+    questions = [first, other.model_copy(update=changes)]
+    correction = CorrectionResult(metadata=base.correction.metadata, questions=questions)
+    return AccuracyReport(
+        correction=correction, weaknesses=base.weaknesses, grade_prediction=base.grade_prediction
+    )
 
 
 def _paper(
@@ -288,7 +305,8 @@ def test_a_sync_does_not_make_a_dead_run_look_alive(
             .where(TeacherPaper.id == paper)
             .values(status=UploadStatus.processing, updated_at=RUN_STARTED)
         )
-    assert repo.sync_released_attempt(paper, attempts) is None  # not complete: retired
+    # Not complete: the last released result stays, and the sync does not touch the liveness stamp.
+    assert repo.sync_released_attempt(paper, attempts) is not None
     assert _row(sm, paper).updated_at == RUN_STARTED
 
 
@@ -317,12 +335,15 @@ def test_relinking_after_release_moves_the_attempt_to_the_new_student(
     w = seed_world(sm)
     repo = repo_for(sm)
     parent = _parent_of(sm, w.amira)
+    omar_parent = _parent_of(sm, w.omar)
     paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
     amira_attempt = repo.sync_released_attempt(paper, attempts)
     assert amira_attempt is not None
     assert _parent_sees(client, parent, w.amira) == 1
+    assert _parent_sees(client, omar_parent, w.omar) == 0
 
     repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
+    assert _parent_sees(client, omar_parent, w.omar) == 1
 
     assert _history_len(sm, w.amira) == 0
     assert _parent_sees(client, parent, w.amira) == 0
@@ -337,14 +358,18 @@ def test_relinking_after_release_moves_the_attempt_to_the_new_student(
 def test_declining_after_release_retires_the_attempt_and_clears_the_pointer(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     attempts: AttemptRepository,
+    client: TestClient,
 ) -> None:
     sm = pg_sessionmaker
     w = seed_world(sm)
     repo = repo_for(sm)
+    parent = _parent_of(sm, w.amira)
     paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
     assert repo.sync_released_attempt(paper, attempts) is not None
+    assert _parent_sees(client, parent, w.amira) == 1
 
     repo.set_student(paper, actor_id=w.t1, student_id=None)
+    assert _parent_sees(client, parent, w.amira) == 0
 
     assert _history_len(sm, w.amira) == 0
     assert len(_attempts_of(sm, w.amira)) == 1  # retired, not deleted
@@ -410,10 +435,11 @@ def test_a_regrade_replaces_the_attempt_in_the_finish_transaction(
     assert repo.claim_run(paper)  # a regrade starts: new run time, status processing
     # While it runs the student still sees the previous result: the pointer is kept.
     assert _row(sm, paper).result_attempt_id == old
-    repo.finish(paper, _report())
+    repo.finish(paper, _report_scoring(2))
 
     live = _attempts_of(sm, w.amira, deleted=False)
     assert len(live) == 1 and live[0].id != old
+    assert live[0].awarded_marks == 3  # the new report's marks, not the old report's 1
     assert [a.id for a in _attempts_of(sm, w.amira, deleted=True)] == [old]
     assert _row(sm, paper).result_attempt_id == live[0].id
     assert live[0].recorded_at > RUN_STARTED
@@ -442,7 +468,7 @@ def test_a_failed_persist_rolls_back_the_link_and_the_old_attempt(
         raise RuntimeError("database fault after the insert")
 
     monkeypatch.setattr(AttemptRepository, "_persist_in", fail_after_writing)
-    with pytest.raises(RuntimeError, match="database fault"):
+    with pytest.raises(ReleasedAttemptSyncError):
         repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
 
     after = _row(sm, paper)
@@ -540,7 +566,11 @@ def test_a_release_writes_no_credit_usage_receipt_notification_or_outbox_row(
     before = _money_and_notice_counts(sm)
     assert repo.sync_released_attempt(paper, attempts) is not None
     repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
-    TeacherPaperDeletionService(sm).delete(str(w.t1), str(paper))
+    repo.finish(paper, _report_scoring(2))
+    service = TeacherPaperDeletionService(sm)
+    service.delete(str(w.t1), str(paper))
+    service.restore(str(w.t1), str(paper))
+    repo.record_match(paper, MatchOutcome("weak", None, (), 0.0, 0.0))
     assert _money_and_notice_counts(sm) == before
 
 
@@ -559,7 +589,9 @@ def _paper_is_unlocked(sm: sessionmaker[Session], paper: uuid.UUID) -> bool:
         return True
 
 
-@pytest.mark.parametrize("op", ["sync", "finish", "delete", "restore", "set_student"])
+@pytest.mark.parametrize(
+    "op", ["sync", "finish", "delete", "restore", "set_student", "record_match"]
+)
 def test_every_released_attempt_writer_locks_the_batch_before_the_paper(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     attempts: AttemptRepository,
@@ -571,6 +603,10 @@ def test_every_released_attempt_writer_locks_the_batch_before_the_paper(
     batch = _batch(sm, w.t1, released=True)
     paper = _paper(sm, w.t1, batch, student=w.amira)
     assert repo.sync_released_attempt(paper, attempts) is not None
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper).where(TeacherPaper.id == paper).values(link_state="auto")
+        )
     service = TeacherPaperDeletionService(sm)
     if op == "restore":
         service.delete(str(w.t1), str(paper))
@@ -580,6 +616,9 @@ def test_every_released_attempt_writer_locks_the_batch_before_the_paper(
         "delete": lambda: service.delete(str(w.t1), str(paper)),
         "restore": lambda: service.restore(str(w.t1), str(paper)),
         "set_student": lambda: repo.set_student(paper, actor_id=w.t1, student_id=w.omar),
+        "record_match": lambda: repo.record_match(
+            paper, MatchOutcome("weak", None, ((w.amira, 0.9),), 0.9, 0.0)
+        ),
     }
     errors: list[BaseException] = []
 

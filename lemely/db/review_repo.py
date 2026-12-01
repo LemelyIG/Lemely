@@ -135,6 +135,7 @@ from lemely.db.models.enums import (
 )
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.released_attempt import released_copy_reason
 from lemely.db.teacher_paper_repo import teacher_paper_visible
 from lemely.io.grade_boundaries import GradeBoundaryStore
 
@@ -567,7 +568,8 @@ class ReviewService:
                 unshared_from = _unshared_from(session, student_classes)
                 for item, attempt, qr in session.execute(stmt).all():
                     # R3/R8: a read filter, never a status write — `withdrawn`
-                    # means only "the student deleted it". The item leaves
+                    # means the item left the queue with its deleted paper
+                    # or attempt, not that anyone closed it. The item leaves
                     # this caller's queue once its paper is unshared from
                     # *every* one of their classes that rosters the student
                     # (the one class, when `class_id` narrows the listing);
@@ -757,7 +759,7 @@ class ReviewService:
             matched_point_ids=list(qr.matched_point_ids) if qr is not None else [],
             feedback=qr.feedback if qr is not None else None,
             marker_source=qr.marker_source.value if qr is not None else None,
-            review_reason=qr.review_reason if qr is not None else None,
+            review_reason=row.review_reason,
             is_overridden=qr.is_overridden if qr is not None else False,
             teacher_awarded_marks=qr.teacher_awarded_marks if qr is not None else None,
             teacher_note=qr.teacher_note if qr is not None else None,
@@ -1489,7 +1491,13 @@ def _to_row(
         ai_awarded_marks=qr.awarded_marks if qr is not None else None,
         maximum_marks=qr.maximum_marks if qr is not None else None,
         confidence_score=qr.confidence_score if qr is not None else None,
-        review_reason=qr.review_reason if qr is not None else None,
+        review_reason=(
+            released_copy_reason(attempt, qr.review_reason)
+            if qr is not None and item.reason == ReviewReason.student_challenge
+            else qr.review_reason
+            if qr is not None
+            else None
+        ),
     )
 
 

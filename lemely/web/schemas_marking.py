@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from lemely.web.schemas import ApiModel
+
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
 StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
 SessionMonthLiteral = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
@@ -52,7 +54,7 @@ class DetectResultDTO(BaseModel):
     schemeSource: Literal["own", "official", "none", "unknown"]
 
 
-class PaperChoiceDTO(BaseModel):
+class PaperChoiceDTO(ApiModel):
     subjectCode: str = Field(pattern=r"^\d{4}$")
     paperNumber: int = Field(ge=1, le=9)
     variant: int = Field(ge=1, le=9)

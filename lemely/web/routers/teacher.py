@@ -625,10 +625,11 @@ def _run_grading_job(
                 ensure_binding_allows_marking(extracted)
 
                 repo.set_stage(paper_id, "mark")
-                # `student_id=None`/`history_store=None`: a console upload is never
-                # attributed to a student account (D1.12 — `TeacherPaper.student_id`
-                # is always null today), so there is nobody to record a history
-                # entry for. The marks live on this row and are served from it.
+                # `student_id=None`/`history_store=None`: grading never writes a
+                # history entry itself. The marks live on this row. A paper in a
+                # released batch with a linked student gets its student-visible
+                # attempt from `finish` (`sync_released_attempt_in`), in the same
+                # transaction.
                 # integrity_settings: the operator's [integrity], as the student
                 # upload already passes (#259).
                 report = grade_paper(
@@ -1086,19 +1087,16 @@ def _raise_for_deletion(exc: PaperDeletionError) -> NoReturn:
     The 404 body is fixed at ``"No such paper"`` for not-yours and not-found
     alike, so a foreign teacher's paper answers exactly as an unknown one
     would — the same non-leak rule Task 8's student routes follow. There is
-    no D8 hold here (a console paper carries no student-facing integrity
-    finding), so :class:`PaperNotRestorableError` — the retention window has
-    closed — is the only other outcome, a 410.
+    no D8 hold here. :class:`PaperNotRestorableError` (the retention window
+    has closed) is a 410. :class:`PaperRestoreConflictError` (another paper in
+    the batch has taken the student) falls to the final 409.
     """
     if isinstance(exc, PaperNotFoundError):
         raise HTTPException(status_code=404, detail="No such paper") from exc
     if isinstance(exc, PaperNotRestorableError):
         raise HTTPException(status_code=410, detail=str(exc)) from exc
-    # Defensive only: `TeacherPaperDeletionService` raises no third subclass
-    # today (unlike the student flow, which also has `PaperNotDeletableError`
-    # for D8's hold). Kept so this function stays total over
-    # `PaperDeletionError` rather than falling through unhandled if a future
-    # subclass is added and this mapper is not updated alongside it.
+    # Live: a restore blocked by `PaperRestoreConflictError` lands here. It also
+    # keeps this function total over `PaperDeletionError` if a subclass is added.
     raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
