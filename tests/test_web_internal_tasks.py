@@ -165,6 +165,8 @@ def test_deployed_inline_marking_via_tasks_refuses_to_start(
     worker_app_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("K_SERVICE", "lemely-api")
+    # Deployed startup checks the JWT secret before task flags (origin/develop).
+    monkeypatch.setenv("LEMELY_SUPABASE__JWT_SECRET", "unit-test-only-" + "k" * 48)
     monkeypatch.setenv("LEMELY_TASKS__BACKEND", "inline")
     monkeypatch.setenv("LEMELY_TASKS__MARKING_VIA_TASKS", "true")
     client = worker_app_factory(worker=False, secret="s")

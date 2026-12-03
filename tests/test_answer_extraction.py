@@ -12,6 +12,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
@@ -2423,9 +2424,19 @@ class ConcurrentRereadTests(unittest.TestCase):
         extractor = self._extractor(
             _boxed_answers(5), reread_concurrency=1, reread_budget_seconds=0.05
         )
+        # Deterministic clock so thread-pool startup on a busy runner cannot burn
+        # the 50 ms budget before item 0 enters its deadline check.
+        now = 100.0
+        clock_lock = threading.Lock()
+
+        def _monotonic() -> float:
+            with clock_lock:
+                return now
 
         def _slow(answer, pages, *, extra_cache_key):  # type: ignore[no-untyped-def]
-            time.sleep(0.2)
+            nonlocal now
+            with clock_lock:
+                now += 0.2
             return self._reread_ok(answer, pages, extra_cache_key=extra_cache_key)
 
         extractor._rereader.reread = MagicMock(side_effect=_slow)  # type: ignore[method-assign]
@@ -2436,7 +2447,8 @@ class ConcurrentRereadTests(unittest.TestCase):
 
         bus.subscribe(EventType.REREAD_BUDGET_EXHAUSTED, _spy)
         try:
-            result = extractor(scan_path=self.scan, mark_scheme=_minimal_mcq_mark_scheme())
+            with patch("lemely.io.answer_extraction.time", SimpleNamespace(monotonic=_monotonic)):
+                result = extractor(scan_path=self.scan, mark_scheme=_minimal_mcq_mark_scheme())
         finally:
             bus.unsubscribe(EventType.REREAD_BUDGET_EXHAUSTED, _spy)
 
