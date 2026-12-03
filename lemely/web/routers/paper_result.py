@@ -85,6 +85,7 @@ def _raise_for(exc: PaperResultError, role: str) -> NoReturn:
             raise HTTPException(
                 status_code=404,
                 detail={"code": CHILD_NOT_FOUND_CODE, "message": CHILD_NOT_FOUND_MESSAGE},
+                headers=NO_STORE_HEADERS,
             ) from exc
         raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL) from exc
     if isinstance(exc, ChallengeRefusedError):
@@ -203,14 +204,20 @@ def _percent(value: float) -> int:
 @router.get("/{attempt_id}/result", response_model=PaperResultDTO)
 def get_paper_result(
     attempt_id: str,
+    response: Response,
     auth: Annotated[AuthContext, Depends(require_role(Role.student, Role.parent))],
     service: Annotated[PaperResultService, Depends(get_paper_result_service)],
 ) -> PaperResultDTO:
-    """The S1 result of one attempt, for its student or a linked parent."""
+    """The S1 result of one attempt, for its student or a linked parent.
+
+    A parent reads a child's result, so no cache keeps it (every status, the 404 included).
+    """
     try:
         view = service.get_result(auth.user_id, auth.role, attempt_id)
     except PaperResultError as exc:
         _raise_for(exc, auth.role)
+    if auth.role == Role.parent.value:
+        response.headers.update(NO_STORE_HEADERS)
     return _dto(view)
 
 
