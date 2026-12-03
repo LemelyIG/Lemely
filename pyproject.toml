@@ -11,7 +11,7 @@ requires-python = ">=3.12,<3.15"
 license = { text = "Proprietary" }
 authors = [{ name = "Yassin Diab", email = "lemelyig@gmail.com" }]
 dependencies = [
-  "pydantic>=2.11.10,<2.13",
+  "pydantic>=2.12,<2.13",
   "pydantic-settings>=2.4,<3",
   "click>=8.3,<9",
   "rich>=15,<16",

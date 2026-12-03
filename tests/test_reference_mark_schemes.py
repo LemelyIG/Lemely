@@ -7,12 +7,14 @@ the write itself, so a teacher upload racing a publish keeps the teacher's row.
 
 from __future__ import annotations
 
+import inspect
 import json
 import threading
 import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -419,6 +421,20 @@ def test_metadata_identity_must_equal_the_key(sm: sessionmaker[Session]) -> None
         assert _errors(s, [_upsert(other)]) == ["scheme"]
 
 
+def test_the_pydantic_floor_has_model_validate_extra() -> None:
+    """``rules`` passes ``extra="forbid"`` to ``model_validate``, which pydantic added in 2.12:
+    on 2.11 every scheme would raise ``TypeError``. Installed and declared floors both hold it."""
+    import tomllib
+
+    import pydantic
+
+    deps = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text("utf-8"))
+    (spec,) = [d for d in deps["project"]["dependencies"] if d.startswith("pydantic>")]
+    floor = tuple(int(n) for n in spec.split(">=")[1].split(",")[0].split(".")[:2])
+    assert floor >= (2, 12), spec
+    assert "extra" in inspect.signature(pydantic.BaseModel.model_validate).parameters
+
+
 def test_maximum_mark_must_equal_metadata(sm: sessionmaker[Session]) -> None:
     with sm() as s:
         assert _errors(s, [_upsert(row(maximumMark=5))]) == ["maximumMark"]
@@ -428,6 +444,16 @@ def test_maximum_mark_must_equal_syllabus_total(sm: sessionmaker[Session]) -> No
     with sm() as s:
         # Paper 1 totals 4 marks in the syllabus; a consistent 2-mark scheme is still refused.
         assert _errors(s, [_upsert(row(marks=1))]) == ["maximumMark"]
+
+
+def test_a_maximum_mark_written_as_text_meets_the_syllabus_check_too(
+    sm: sessionmaker[Session],
+) -> None:
+    """``"2.0"`` passes the scheme's own (lax) check as 2; the total check must read it so."""
+    textual = row(marks=1)
+    textual["scheme"]["metadata"]["maximum_mark"] = "2.0"
+    with sm() as s:
+        assert _errors(s, [_upsert(textual)]) == ["maximumMark"]
 
 
 def test_unknown_syllabus_paper_warns(sm: sessionmaker[Session]) -> None:

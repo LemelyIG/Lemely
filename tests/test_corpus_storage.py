@@ -362,6 +362,90 @@ def test_promote_without_a_budget_keeps_the_per_call_timeout(gcs: _FakeGcs) -> N
     assert _seconds(rewrite.timeout) == 60.0
 
 
+class _Clock:
+    """``storage_gcs.time`` stand-in: time moves only when a test (or a sleep) moves it."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    from lemely.io import storage_gcs
+
+    fake = _Clock()
+    monkeypatch.setattr(storage_gcs, "time", fake)
+    return fake
+
+
+def _dest_lookups(gcs: _FakeGcs) -> list[_Request]:
+    return [r for r in gcs.log if r.method == "GET" and r.path.endswith(_DEST.replace("/", "%2F"))]
+
+
+@pytest.mark.parametrize("status", [403, 412])
+def test_a_late_conflict_lookup_gets_only_what_is_left(
+    gcs: _FakeGcs, clock: _Clock, status: int
+) -> None:
+    """A 403/412 near the deadline: the destination lookup is bounded by what is left."""
+    gcs.overwrite_status = status
+    gcs.put(_UPLOADS, _SRC, _PDF)
+    gcs.put(_CORPUS, _DEST, _PDF)
+    gcs.before_rewrite = lambda: clock.sleep(9.5)
+    assert _gcs_store(gcs).promote(_SRC, _DEST, generation=11, timeout=10.0) is False
+    (lookup,) = _dest_lookups(gcs)
+    assert 0 < _seconds(lookup.timeout) <= 0.5
+
+
+@pytest.mark.parametrize("status", [403, 412])
+def test_a_conflict_past_the_deadline_is_not_looked_up(
+    gcs: _FakeGcs, clock: _Clock, status: int
+) -> None:
+    gcs.overwrite_status = status
+    gcs.put(_UPLOADS, _SRC, _PDF)
+    gcs.put(_CORPUS, _DEST, _PDF)
+    gcs.before_rewrite = lambda: clock.sleep(10.5)
+    with pytest.raises(ExternalServiceError, match="did not finish"):
+        _gcs_store(gcs).promote(_SRC, _DEST, generation=11, timeout=10.0)
+    assert not _dest_lookups(gcs)
+
+
+def test_the_bucket_checks_count_against_the_promote_budget(gcs: _FakeGcs) -> None:
+    gcs.put(_UPLOADS, _SRC, _PDF)
+    assert _gcs_store(gcs).promote(_SRC, _DEST, generation=11, timeout=5.0) is True
+    checks = [
+        r for r in gcs.log if r.path.rstrip("/").endswith((f"/b/{_CORPUS}", f"/b/{_UPLOADS}"))
+    ]
+    assert len(checks) == 2
+    assert all(0 < _seconds(r.timeout) <= 5.0 for r in checks)
+
+
+def test_each_retried_rewrite_gets_only_what_is_left(gcs: _FakeGcs, clock: _Clock) -> None:
+    """The SDK's retry reuses the first attempt's timeout; a budgeted promote may not."""
+    gcs.rewrite_unavailable = True
+    gcs.put(_UPLOADS, _SRC, _PDF)
+    started = clock.now
+
+    def slow() -> None:
+        clock.sleep(0.3)
+
+    gcs.before_rewrite = slow
+    with pytest.raises(ExternalServiceError):
+        _gcs_store(gcs).promote(_SRC, _DEST, generation=11, timeout=1.0)
+    rewrites = [r for r in gcs.log if "rewriteTo" in r.path]
+    timeouts = [_seconds(r.timeout) for r in rewrites]
+    assert len(timeouts) >= 2
+    assert timeouts == sorted(timeouts, reverse=True)
+    assert timeouts[0] <= 1.0
+    assert timeouts[1] < timeouts[0]
+    assert clock.now - started <= 1.0 + 0.3  # the last attempt started inside the budget
+
+
 def _seconds(timeout: Any) -> float:
     """``requests`` timeouts may be one number or a (connect, read) pair."""
     return float(max(timeout) if isinstance(timeout, tuple) else timeout)

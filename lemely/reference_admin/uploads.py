@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -61,7 +62,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session, sessionmaker
 
-    from lemely.io.storage import CorpusStore
+    from lemely.io.storage import CorpusArea, CorpusStore
     from lemely.reference_admin.types import JsonDict
 
 __all__ = [
@@ -499,25 +500,63 @@ def _record(
 # -- finalize: the work --------------------------------------------------------------
 
 
-def _within[T](deadline: float, call: Callable[[], T]) -> T:
-    """``call()`` in a daemon thread, abandoned with :class:`_Overrun` at ``deadline``."""
-    outcome: list[object] = []
-    failure: list[BaseException] = []
+class _Steps:
+    """One finalize's deadline, and the threads its blocking steps run in.
 
-    def run() -> None:
-        try:
-            outcome.append(call())
-        except BaseException as exc:  # handed to the caller's thread
-            failure.append(exc)
+    A step still running at the deadline is abandoned with :class:`_Overrun`, not
+    stopped: a storage call in flight or a database transaction cannot be cancelled.
+    :meth:`hand_over` therefore leaves the process slot and the scratch directory
+    with such a step until it returns.
+    """
 
-    worker = threading.Thread(target=run, name="corpus-finalize-step", daemon=True)
-    worker.start()
-    worker.join(max(deadline - time.monotonic(), 0.0))
-    if worker.is_alive():
-        raise _Overrun
-    if failure:
-        raise failure[0]
-    return outcome[0]  # type: ignore[return-value]
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline
+        self._threads: list[threading.Thread] = []
+
+    def left(self) -> float:
+        return self.deadline - time.monotonic()
+
+    def run[T](self, call: Callable[[], T]) -> T:
+        """``call()`` in a daemon thread, abandoned with :class:`_Overrun` at the deadline."""
+        outcome: list[object] = []
+        failure: list[BaseException] = []
+
+        def run() -> None:
+            try:
+                outcome.append(call())
+            except BaseException as exc:  # handed to the caller's thread
+                failure.append(exc)
+
+        worker = threading.Thread(target=run, name="corpus-finalize-step", daemon=True)
+        self._threads.append(worker)
+        worker.start()
+        worker.join(max(self.left(), 0.0))
+        if worker.is_alive():
+            raise _Overrun
+        if failure:
+            raise failure[0]
+        return outcome[0]  # type: ignore[return-value]
+
+    def hand_over(self, scratch: Path) -> None:
+        """Remove ``scratch`` and release the slot once every step has returned.
+
+        At once when none is running; otherwise from a thread that waits for them,
+        so the request still answers at its budget and the next finalize waits for
+        the slot as it would for any other.
+        """
+        running = [t for t in self._threads if t.is_alive()]
+
+        def finish() -> None:
+            for step in running:
+                step.join()
+            shutil.rmtree(scratch, ignore_errors=True)
+            _FINALIZE_LOCK.release()
+
+        if not running:
+            finish()
+            return
+        log.warning("corpus_upload_step_outlived_budget", steps=len(running))
+        threading.Thread(target=finish, name="corpus-finalize-hand-over", daemon=True).start()
 
 
 class _Reject(Exception):
@@ -537,68 +576,79 @@ class _Conflict(Exception):
     """A different object already holds the content address."""
 
 
-def _same_object(store: CorpusStore, claim: _Claim, deadline: float) -> bool:
+def _download(
+    store: CorpusStore, path: str, target: str, *, generation: int, size: int, area: CorpusArea
+) -> str:
+    """Read one generation into ``target``, opened and closed by the step that writes it."""
+    with open(target, "wb") as dest:
+        return store.download_to(path, dest, generation=generation, max_bytes=size, area=area)
+
+
+def _same_object(store: CorpusStore, claim: _Claim, steps: _Steps) -> bool:
     """Whether the corpus object at the address is these bytes: size, then a re-hash."""
     dest = object_path(claim.sha256)
-    existing = _within(deadline, lambda: store.stat(dest, area="corpus"))
+    existing = steps.run(lambda: store.stat(dest, area="corpus"))
     if existing is None:
         raise StorageObjectNotFoundError(dest)  # cannot happen: nothing deletes there
     if existing.size != claim.size:
         return False
-    with open(os.devnull, "wb") as sink:
-        try:
-            digest = _within(
-                deadline,
-                lambda: store.download_to(
-                    dest, sink, generation=existing.generation, max_bytes=claim.size, area="corpus"
-                ),
+    try:
+        digest = steps.run(
+            lambda: _download(
+                store,
+                dest,
+                os.devnull,
+                generation=existing.generation,
+                size=claim.size,
+                area="corpus",
             )
-        except CorpusObjectTooLargeError:
-            return False
+        )
+    except CorpusObjectTooLargeError:
+        return False
     return digest == claim.sha256
 
 
 def _work(
-    store: CorpusStore, claim: _Claim, deadline: float, scratch: Path
+    store: CorpusStore, claim: _Claim, steps: _Steps, scratch: Path
 ) -> tuple[int, int | None]:
     """Stat, read, check and promote; ``(generation, pages)``. Raises what decides the outcome."""
-    stat = _within(deadline, lambda: store.stat(claim.path))
+    stat = steps.run(lambda: store.stat(claim.path))
     if stat is None:
         raise _Missing
     if stat.size != claim.size:
         raise _Reject("size_mismatch", stat.generation)
     local = scratch / "upload"
-    with local.open("wb") as dest:
-        try:
-            digest = _within(
-                deadline,
-                lambda: store.download_to(
-                    claim.path, dest, generation=stat.generation, max_bytes=claim.size
-                ),
+    try:
+        digest = steps.run(
+            lambda: _download(
+                store,
+                claim.path,
+                str(local),
+                generation=stat.generation,
+                size=claim.size,
+                area="uploads",
             )
-        except CorpusObjectTooLargeError:
-            raise _Reject("size_mismatch", stat.generation) from None
+        )
+    except CorpusObjectTooLargeError:
+        raise _Reject("size_mismatch", stat.generation) from None
     if digest != claim.sha256:
         raise _Reject("hash_mismatch", stat.generation)
-    remaining = deadline - time.monotonic()
-    timeout = min(VERIFY_TIMEOUT_SECONDS, remaining)
+    timeout = min(VERIFY_TIMEOUT_SECONDS, steps.left())
     if timeout <= 0:
         raise _Overrun
     try:
-        facts = _within(
-            deadline,
-            lambda: verify_file(local, content_type=claim.content_type, timeout=timeout),
+        facts = steps.run(
+            lambda: verify_file(local, content_type=claim.content_type, timeout=timeout)
         )
     except CorpusFileRejected as exc:
         raise _Reject(exc.code, stat.generation) from None
     dest_path = object_path(claim.sha256)
-    left = deadline - time.monotonic()
+    left = steps.left()
     if left <= 0:
         raise _Overrun
-    if not _within(
-        deadline,
+    if not steps.run(
         lambda: store.promote(claim.path, dest_path, generation=stat.generation, timeout=left),
-    ) and not _same_object(store, claim, deadline):
+    ) and not _same_object(store, claim, steps):
         raise _Conflict
     return stat.generation, facts.pages
 
@@ -630,24 +680,29 @@ def finalize_upload(
     other bytes hold the address; nothing is deleted. 503 ``busy_retry``: storage,
     the worker or the budget failed; the attempt is ``open`` again.
     """
-    deadline = time.monotonic() + FINALIZE_BUDGET_SECONDS
+    steps = _Steps(time.monotonic() + FINALIZE_BUDGET_SECONDS)
     body = FinalizeBody(kind, paper, source_url)
     _check_body(body)
     settled = _answer_or_claim(sm, upload_id, admin_id, body, claim=False)
     if settled is not None:
         assert isinstance(settled, dict)  # noqa: S101 -- claim=False never claims
         return settled
-    wait = min(PROCESS_LOCK_WAIT_SECONDS, max(deadline - time.monotonic(), 0.0))
+    wait = min(PROCESS_LOCK_WAIT_SECONDS, max(steps.left(), 0.0))
     if not _FINALIZE_LOCK.acquire(timeout=wait):
         raise _busy(409)
+    try:
+        scratch = Path(tempfile.mkdtemp(prefix="lemely-corpus-"))
+    except BaseException:
+        _FINALIZE_LOCK.release()
+        raise
     try:
         claimed = _answer_or_claim(sm, upload_id, admin_id, body, claim=True)
         if not isinstance(claimed, _Claim):
             assert claimed is not None  # noqa: S101 -- claim=True claims or answers
             return claimed
-        return _finalize_claimed(sm, store, upload_id, claimed, deadline, body)
+        return _finalize_claimed(sm, store, upload_id, claimed, steps, body, scratch)
     finally:
-        _FINALIZE_LOCK.release()
+        steps.hand_over(scratch)  # releases the slot, now or once its steps return
 
 
 def _finalize_claimed(
@@ -655,50 +710,49 @@ def _finalize_claimed(
     store: CorpusStore,
     upload_id: uuid.UUID,
     claim: _Claim,
-    deadline: float,
+    steps: _Steps,
     body: FinalizeBody,
+    scratch: Path,
 ) -> JsonDict:
-    with tempfile.TemporaryDirectory(prefix="lemely-corpus-") as scratch:
-        try:
-            generation, pages = _work(store, claim, deadline, Path(scratch))
-            draft = _within(
-                deadline,
-                lambda: _record(
-                    sm, upload_id, claim.lease, generation=generation, pages=pages, body=body
-                ),
-            )
-        except _Reject as exc:
-            if not _fenced(
-                sm, upload_id, claim.lease, status="rejected", error=exc.code, lease_until=None
-            ):
-                raise _busy(409) from None
-            _discard(store, claim, exc.generation)
-            raise _rejection(exc.code) from None
-        except _LeaseLost:
+    try:
+        generation, pages = _work(store, claim, steps, scratch)
+        draft = steps.run(
+            lambda: _record(
+                sm, upload_id, claim.lease, generation=generation, pages=pages, body=body
+            ),
+        )
+    except _Reject as exc:
+        if not _fenced(
+            sm, upload_id, claim.lease, status="rejected", error=exc.code, lease_until=None
+        ):
             raise _busy(409) from None
-        except _Missing:
-            _release(sm, upload_id, claim.lease)
-            raise AdminError("upload_incomplete", 409) from None
-        except _Conflict:
-            _release(sm, upload_id, claim.lease)
-            log.warning("corpus_upload_object_conflict", upload_id=str(upload_id))
-            raise AdminError("object_conflict", 409) from None
-        except (
-            _Overrun,
-            ExternalServiceError,
-            StorageObjectNotFoundError,
-            SandboxFailure,
-            OperationalError,
-            OSError,
-        ) as exc:
-            _release(sm, upload_id, claim.lease)
-            log.warning("corpus_upload_retry", error_type=type(exc).__name__)
-            raise _busy() from None
-        except AdminError:
-            raise  # a refused draft: the attempt stays verified
-        except Exception as exc:  # unforeseen: retryable, and its text may name storage
-            _release(sm, upload_id, claim.lease)
-            log.error("corpus_upload_unexpected", error_type=type(exc).__name__)
-            raise _busy() from None
+        _discard(store, claim, exc.generation)
+        raise _rejection(exc.code) from None
+    except _LeaseLost:
+        raise _busy(409) from None
+    except _Missing:
+        _release(sm, upload_id, claim.lease)
+        raise AdminError("upload_incomplete", 409) from None
+    except _Conflict:
+        _release(sm, upload_id, claim.lease)
+        log.warning("corpus_upload_object_conflict", upload_id=str(upload_id))
+        raise AdminError("object_conflict", 409) from None
+    except (
+        _Overrun,
+        ExternalServiceError,
+        StorageObjectNotFoundError,
+        SandboxFailure,
+        OperationalError,
+        OSError,
+    ) as exc:
+        _release(sm, upload_id, claim.lease)
+        log.warning("corpus_upload_retry", error_type=type(exc).__name__)
+        raise _busy() from None
+    except AdminError:
+        raise  # a refused draft: the attempt stays verified
+    except Exception as exc:  # unforeseen: retryable, and its text may name storage
+        _release(sm, upload_id, claim.lease)
+        log.error("corpus_upload_unexpected", error_type=type(exc).__name__)
+        raise _busy() from None
     _discard(store, claim, generation)
     return draft

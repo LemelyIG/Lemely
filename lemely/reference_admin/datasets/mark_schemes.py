@@ -365,10 +365,9 @@ class MarkSchemesDataset(TableDataset):
         for index, _kind, _change, model in parsed:
             if not isinstance(model, MarkSchemePayload):
                 continue
-            metadata = model.scheme.get("metadata")
-            try:
-                stated = int(metadata["maximum_mark"])  # type: ignore[arg-type,call-overload,index]
-            except (KeyError, TypeError, ValueError):
+            try:  # read as ``rules`` reads it, so ``"2.0"`` is 2 here too
+                stated = SchemeModel.model_validate(model.scheme).metadata.maximum_mark
+            except ValidationError:
                 continue  # ``rules`` reports the scheme
             if stated == model.maximum_mark:  # otherwise ``rules`` reports the mismatch
                 checked.append((index, model))

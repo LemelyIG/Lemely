@@ -241,6 +241,28 @@ def test_duplicate_key_in_the_file_is_a_row_issue(
         assert audit_rows(s) == []
 
 
+def test_a_duplicate_key_stays_an_error_when_one_copy_matches_live(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    """The live row's copy must not downgrade the duplicate: the other copy would be staged."""
+    _insert_date(sm, "11")
+    content = _csv([exam_date(examDate="2025-05-03"), exam_date()])
+    with sm() as s:
+        preview = preview_import(s, dataset=DATES, format="csv", content=content)
+    assert (1, "key", "error") in [(i.row, i.field, i.level) for i in preview.issues]
+    with sm() as s, s.begin(), pytest.raises(AdminError) as caught:
+        commit_import(
+            s,
+            dataset=DATES,
+            format="csv",
+            content=content,
+            preview_sha256=preview.preview_sha256,
+            admin_id=admin,
+        )
+    assert (caught.value.code, caught.value.status) == ("invalid", 422)
+    assert _drafts(sm) == []
+
+
 def test_pending_draft_on_a_key_is_a_row_issue(sm: sessionmaker[Session], admin: uuid.UUID) -> None:
     with sm.begin() as s:
         save_draft(

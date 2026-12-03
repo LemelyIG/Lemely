@@ -574,8 +574,13 @@ def get_row(
         raise invalid([Issue(None, f.field, f.message, f.level) for f in findings])
     with sessions() as s:
         live = kind.fetch(s, natural, lock=False)
-        if live is None:
-            raise AdminError("not_found", 404)
+        if live is None:  # a row staged but not published yet: its draft is all there is
+            normal = kind.key_of(natural)
+            staged = _pending_draft(s, ds.id, key_id(normal))
+            if staged is None:
+                raise AdminError("not_found", 404)
+            row = Row(key_id(normal), normal, None, None, None, None, staged, None)
+            return _json(row_dto(row, draft=_drafted(staged, None, row)))
         normal = kind.key_of(live.state.row)
 
         kid = key_id(normal)

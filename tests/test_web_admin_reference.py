@@ -33,7 +33,7 @@ from lemely.web import create_app
 from lemely.web.deps import get_device_registry, get_settings, get_user_mirror
 from lemely.web.routers import admin_reference
 from tests.auth_fakes import FakeDeviceRegistry, FakeUserMirror
-from tests.reference_admin_db import admin, engine, sm
+from tests.reference_admin_db import admin, ds, engine, sm
 from tests.test_reference_corpus_rows import SHA, FakeCorpusStore, _upload
 from tests.test_reference_corpus_rows import row as corpus_row
 from tests.test_reference_datasets import component, exam_date, option, paper, subject, topic
@@ -479,6 +479,28 @@ def test_rows_list_omits_mark_scheme_payload(web: _Web, sm: sessionmaker[Session
         ]
         == edited["scheme"]
     )
+
+
+def test_a_staged_new_mark_scheme_can_be_reopened(web: _Web, sm: sessionmaker[Session]) -> None:
+    """No live row yet: the one full read returns the pending draft, scheme included."""
+    _physics(sm)
+    new = scheme_row()
+    key = ds("mark_schemes").key(new)
+    res = web.post(
+        "/mark_schemes/drafts",
+        {"op": "upsert", "key": key, "payload": new, "baseSha256": None, "origin": "admin"},
+    )
+    assert res.status_code == 201, res.text
+    full = web.get("/mark_schemes/row", key=json.dumps(key))
+    assert full.status_code == 200, full.text
+    body = full.json()
+    assert set(body) == ROW_FIELDS
+    assert (body["row"], body["rowSha256"], body["updatedAt"]) == (None, None, None)
+    assert body["draft"]["payload"]["scheme"] == new["scheme"]
+    assert body["draft"]["stale"] is False
+    other = scheme_row(variant=2)
+    missing = web.get("/mark_schemes/row", key=json.dumps(ds("mark_schemes").key(other)))
+    assert (missing.status_code, _code(missing)) == (404, "not_found")
 
 
 def test_row_endpoint_refusals(web: _Web) -> None:

@@ -339,6 +339,31 @@ ensure_corpus_retention() {
   fi
 }
 
+# Uploads are deleted by discard and by a two-day lifecycle rule; a retention policy
+# would block both, so an uploads bucket must have none. This script never shortens a
+# policy, so it stops and names the fix.
+ensure_no_uploads_retention() {
+  local bucket="$1" period locked
+  period="$(gcloud storage buckets describe "gs://$bucket" --raw --format='value(retentionPolicy.retentionPeriod)')"
+  locked="$(gcloud storage buckets describe "gs://$bucket" --raw --format='value(retentionPolicy.isLocked)')"
+  if ! [[ "${period:-0}" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: cannot read the retention period of gs://$bucket (got '$period')." >&2
+    exit 1
+  fi
+  if [ "${period:-0}" -eq 0 ]; then
+    return
+  fi
+  echo "ERROR: gs://$bucket has a retention policy of ${period}s. Unverified uploads must be" >&2
+  echo "deleted after two days and on discard, which retention blocks." >&2
+  if [ -n "$locked" ] && [ "$(printf '%s' "$locked" | tr '[:upper:]' '[:lower:]')" != "false" ]; then
+    echo "The policy is locked and cannot be removed: use another uploads bucket." >&2
+  else
+    echo "If this bucket holds nothing that needs it, remove the policy, then re-run this script:" >&2
+    echo "  gcloud storage buckets update gs://$bucket --clear-retention-period" >&2
+  fi
+  exit 1
+}
+
 grant_on_bucket() {
   echo "== $3 on gs://$1 for ${2%%@*} =="
   gcloud storage buckets add-iam-policy-binding "gs://$1" \
@@ -365,6 +390,7 @@ for CORPUS_ENV in staging production; do
 
   # Unverified uploads: deleted after two days.
   ensure_owned_private_bucket "$CORPUS_UPLOADS_BUCKET"
+  ensure_no_uploads_retention "$CORPUS_UPLOADS_BUCKET"
   gcloud storage buckets update "gs://$CORPUS_UPLOADS_BUCKET" \
     --lifecycle-file="$(dirname "$0")/gcs-corpus-uploads-lifecycle.json"
   # Browsers upload in staging only; production never accepts one.

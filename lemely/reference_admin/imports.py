@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -206,11 +207,12 @@ def preview_import(
         indices.append(index)
 
     unique = {key_id(c.key): c.key for c in changes}
+    copies = Counter(key_id(c.key) for c in changes)
     live = ds.state(session, list(unique.values()), lock=False)
     for finding in ds.validate(session, changes):
         original = indices[finding.row] if finding.row is not None else None
         level = finding.level
-        if finding.row is not None and _unchanged(changes[finding.row], live):
+        if finding.row is not None and _unchanged(changes[finding.row], live, copies):
             # Rows the import leaves as they are stage nothing: an exported
             # legacy row today's rules refuse does not block the round trip.
             level = "warning"
@@ -253,9 +255,19 @@ def preview_import(
     return ImportPreview(digest, counts, rows, issues)
 
 
-def _unchanged(change: Change, live: Mapping[str, RowState]) -> bool:
-    state = live.get(key_id(change.key))
-    return state is not None and canonical_json(state.row) == canonical_json(change.payload)
+def _unchanged(change: Change, live: Mapping[str, RowState], copies: Counter[str]) -> bool:
+    """Whether ``change`` leaves its row as it is.
+
+    A key the file names twice never does: the other copy would be staged, so its
+    findings keep their level.
+    """
+    kid = key_id(change.key)
+    state = live.get(kid)
+    return (
+        copies[kid] == 1
+        and state is not None
+        and canonical_json(state.row) == canonical_json(change.payload)
+    )
 
 
 def commit_import(

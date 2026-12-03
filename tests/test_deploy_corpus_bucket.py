@@ -539,10 +539,43 @@ def test_an_unreadable_retention_policy_is_not_read_as_none(gcp: _Gcp) -> None:
 
 def test_retention_is_never_locked_or_cleared() -> None:
     text = (_SCRIPTS / "gcp-bootstrap.sh").read_text(encoding="utf-8")
-    commands = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    # Comments and printed advice (an uploads bucket's fix is shown, never run) are not commands.
+    commands = "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith(("#", "echo "))
+    )
     assert "lock-retention" not in commands
     assert "clear-retention" not in commands
     assert len(re.findall(r"--retention-period", commands)) == 1
+
+
+@pytest.mark.parametrize("env", _ENVS)
+@pytest.mark.parametrize("locked", [False, True])
+def test_an_uploads_bucket_with_retention_stops_the_script(
+    gcp: _Gcp, env: str, locked: bool
+) -> None:
+    """Retention would block both discard and the two-day lifecycle rule. The script never
+    shortens a policy, so it stops before the uploads bucket gets either, and says why."""
+    assert gcp.run().returncode == 0
+    policy = {"retentionPeriod": str(_YEAR_SECONDS), "isLocked": str(locked).lower()}
+    gcp.state["buckets"][_uploads(env)]["retentionPolicy"] = policy
+    process = gcp.run()
+    assert process.returncode != 0
+    assert f"gs://{_uploads(env)} has a retention policy of {_YEAR_SECONDS}s" in process.stderr
+    assert not gcp.on(_uploads(env), "add-iam-policy-binding")
+    assert not any(f.startswith("--lifecycle-file") for f in gcp.flags(_uploads(env), "update"))
+    assert not any(f.startswith("--retention-period") for f in gcp.flags(_uploads(env), "update"))
+    removal = f"gcloud storage buckets update gs://{_uploads(env)} --clear-retention-period"
+    assert (removal in process.stderr) is not locked
+    assert gcp.state["buckets"][_uploads(env)]["retentionPolicy"] == policy
+
+
+def test_an_unreadable_uploads_retention_stops_the_script(gcp: _Gcp) -> None:
+    assert gcp.run().returncode == 0
+    gcp.state["buckets"][_uploads("staging")]["retentionPolicy"] = {"retentionPeriod": "soon"}
+    process = gcp.run()
+    assert process.returncode != 0
+    assert f"cannot read the retention period of gs://{_uploads('staging')}" in process.stderr
+    assert not gcp.on(_uploads("staging"), "add-iam-policy-binding")
 
 
 def test_lifecycle_is_only_on_the_uploads_bucket(gcp: _Gcp) -> None:
@@ -658,6 +691,7 @@ def test_deploy_checks_both_buckets_are_private_and_ours(
         "FAKE_BUCKET_JSON": json.dumps(resource),
         "FAKE_CURL_ARGS": str(curl_args),
     }
+    env.update(_other_buckets(step))
     if curl_fails:
         env["FAKE_CURL_FAIL"] = "1"
 
@@ -688,3 +722,62 @@ def test_deploy_refuses_one_bucket_for_both(tmp_path: Path) -> None:
     process, _ = _run_step(step, env, tmp_path)
     assert process.returncode != 0
     assert "same" in process.stdout + process.stderr
+
+
+_OTHER_VARS = (
+    "LEMELY_STORAGE__BUCKET",
+    "LEMELY_STORAGE__AVATAR_BUCKET",
+    "LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET",
+)
+
+
+def _other_buckets(step: dict[str, Any]) -> dict[str, str]:
+    """The scans, avatar and evidence names the check compares against, all distinct."""
+    env_vars = _deploy_env_vars()
+    by_value = {v: k for k, v in step["env"].items()}
+    return {by_value[env_vars[var]]: f"other-{n}" for n, var in enumerate(_OTHER_VARS)}
+
+
+@pytest.mark.parametrize("other", _OTHER_VARS)
+@pytest.mark.parametrize("corpus_side", [True, False])
+def test_deploy_refuses_a_corpus_bucket_another_store_uses(
+    tmp_path: Path, other: str, corpus_side: bool
+) -> None:
+    """The backend refuses a corpus bucket named like the scans, avatar or evidence bucket
+    (trimmed, case-folded); the deploy check must refuse it first, though the bucket is
+    private and ours."""
+    _, step, corpus_env, uploads_env, number_env = _check_step()
+    env_vars = _deploy_env_vars()
+    by_value = {v: k for k, v in step["env"].items()}
+    assert all(env_vars[var] in by_value for var in _OTHER_VARS), "the step lacks a bucket name"
+    taken = "shared-bucket"
+    env = {
+        "PATH": f"{_fake_gcloud_and_curl(tmp_path)}{os.pathsep}{os.environ['PATH']}",
+        corpus_env: "corpus-a",
+        uploads_env: "corpus-b",
+        number_env: _NUMBER,
+        "FAKE_BUCKET_JSON": json.dumps(_PRIVATE_AND_OURS),
+        "FAKE_CURL_ARGS": str(tmp_path / "curl_args"),
+    }
+    env.update(_other_buckets(step))
+    env[by_value[env_vars[other]]] = taken
+    env[corpus_env if corpus_side else uploads_env] = taken.upper()
+    process, _ = _run_step(step, env, tmp_path)
+    assert process.returncode != 0
+    assert taken.upper() in process.stdout + process.stderr
+    assert not (tmp_path / "curl_args").exists()
+
+
+def test_deploy_accepts_distinct_corpus_buckets(tmp_path: Path) -> None:
+    _, step, corpus_env, uploads_env, number_env = _check_step()
+    env = {
+        "PATH": f"{_fake_gcloud_and_curl(tmp_path)}{os.pathsep}{os.environ['PATH']}",
+        corpus_env: "corpus-a",
+        uploads_env: "corpus-b",
+        number_env: _NUMBER,
+        "FAKE_BUCKET_JSON": json.dumps(_PRIVATE_AND_OURS),
+        "FAKE_CURL_ARGS": str(tmp_path / "curl_args"),
+    }
+    env.update(_other_buckets(step))
+    process, _ = _run_step(step, env, tmp_path)
+    assert process.returncode == 0, process.stdout + process.stderr

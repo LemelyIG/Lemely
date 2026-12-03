@@ -59,11 +59,12 @@ from google.api_core.exceptions import (
     NotFound,
     PreconditionFailed,
 )
+from google.api_core.retry import if_transient_error
 from google.auth.exceptions import DefaultCredentialsError, GoogleAuthError
 from google.cloud import storage
 from google.cloud.storage.constants import PUBLIC_ACCESS_PREVENTION_ENFORCED
 from google.cloud.storage.exceptions import DataCorruption
-from google.cloud.storage.retry import DEFAULT_RETRY, DEFAULT_RETRY_IF_GENERATION_SPECIFIED
+from google.cloud.storage.retry import DEFAULT_RETRY_IF_GENERATION_SPECIFIED
 from urllib3.exceptions import HTTPError
 
 from lemely.io.storage import (
@@ -92,6 +93,19 @@ _REWRITE_TIMEOUT_SECONDS = 60.0
 # A 100 MiB copy within one region takes one call; this only bounds a server that
 # never says done.
 _MAX_REWRITE_CALLS = 100
+#: A budgeted promote's own retry of a transient failure: first pause, doubling to the cap.
+_RETRY_FIRST_PAUSE_SECONDS = 0.25
+_RETRY_MAX_PAUSE_SECONDS = 4.0
+
+
+def _left(stop: float | None, cap: float) -> float:
+    """The timeout for a call: ``cap``, or less when ``stop`` is near; none past it."""
+    if stop is None:
+        return cap
+    left = stop - time.monotonic()
+    if left <= 0:
+        raise ExternalServiceError("Corpus promote did not finish.")
+    return min(cap, left)
 
 
 def placeholder_evidence_bucket_refusal(bucket: str) -> str | None:
@@ -148,7 +162,14 @@ class _PrivateBucket:
             )
         return None
 
-    def require(self, client: Callable[[], Any], bucket: str, project_number: int | None) -> None:
+    def require(
+        self,
+        client: Callable[[], Any],
+        bucket: str,
+        project_number: int | None,
+        *,
+        timeout: float = _TRANSFER_TIMEOUT_SECONDS,
+    ) -> None:
         """Raise :class:`ExternalServiceError` unless ``bucket`` is private and ours.
 
         Refuses at once, without a read, when the bucket is a placeholder default or no
@@ -162,7 +183,7 @@ class _PrivateBucket:
         if offline is not None:
             raise ExternalServiceError(offline)
         try:
-            metadata = client().get_bucket(bucket, timeout=_TRANSFER_TIMEOUT_SECONDS)
+            metadata = client().get_bucket(bucket, timeout=timeout)
         except NotFound as exc:
             raise ExternalServiceError(
                 f"The {self.label} {bucket} does not exist. "
@@ -596,13 +617,19 @@ class GcsCorpusStore:
         if refusal is not None:
             raise ExternalServiceError(refusal)
 
-    def _bucket(self, area: CorpusArea) -> Any:
-        """The bucket, once it has been shown to be private, ours and separate."""
+    def _bucket(self, area: CorpusArea, *, stop: float | None = None) -> Any:
+        """The bucket, once it has been shown to be private, ours and separate.
+
+        With ``stop`` (``time.monotonic()``), a first-use check gets only what is left.
+        """
         name = self._names[area]
         if area not in self._checked:
             self._refuse_shared()
+            timeout = _left(stop, _TRANSFER_TIMEOUT_SECONDS)
             with _corpus_errors("bucket check"):
-                _CORPUS_CHECKS[area].require(self._gcs._client, name, self._project_number)
+                _CORPUS_CHECKS[area].require(
+                    self._gcs._client, name, self._project_number, timeout=timeout
+                )
             self._checked.add(area)
         return self._gcs._client().bucket(name)
 
@@ -626,9 +653,12 @@ class GcsCorpusStore:
 
     def stat(self, path: str, *, area: CorpusArea = "uploads") -> ObjectStat | None:
         """Read the live object's generation, size and CRC32C."""
+        return self._stat(path, area, _TRANSFER_TIMEOUT_SECONDS)
+
+    def _stat(self, path: str, area: CorpusArea, timeout: float) -> ObjectStat | None:
         bucket = self._bucket(area)
         with _corpus_errors("stat"):
-            blob = bucket.get_blob(require_object_key(path), timeout=_TRANSFER_TIMEOUT_SECONDS)
+            blob = bucket.get_blob(require_object_key(path), timeout=timeout)
         if blob is None:
             return None
         return ObjectStat(generation=blob.generation, size=blob.size, crc32c=blob.crc32c)
@@ -659,39 +689,47 @@ class GcsCorpusStore:
         GCS does not document which is judged first), and 412 is also what a
         replaced source gives, so either is settled by looking for the destination.
         The stored type is inert on purpose; ``signed_read`` sets the real one.
-        With ``timeout``, no call or retry outlives it: a finalize abandoned at its
-        budget leaves no copy running on.
+        With ``timeout``, one deadline from entry covers the first-use bucket checks,
+        every rewrite attempt and the conflict lookup: each call is given only what is
+        left, and none starts after it. Retries are then this loop's own, since the
+        SDK's reuse the first attempt's timeout. A call in flight cannot be cancelled,
+        so its timeout is the bound; the finalize keeps its slot until it returns.
         """
-        source = self._bucket("uploads").blob(require_object_key(src), generation=generation)
-        target = self._bucket("corpus").blob(require_object_key(dest))
+        stop = None if timeout is None else time.monotonic() + timeout
+        source = self._bucket("uploads", stop=stop).blob(
+            require_object_key(src), generation=generation
+        )
+        target = self._bucket("corpus", stop=stop).blob(require_object_key(dest))
         target.content_type = "application/octet-stream"
         token: str | None = None
-        stop = None if timeout is None else time.monotonic() + timeout
+        pause = _RETRY_FIRST_PAUSE_SECONDS
         with _corpus_errors("promote"):
             for _ in range(_MAX_REWRITE_CALLS):
-                left = _REWRITE_TIMEOUT_SECONDS if stop is None else stop - time.monotonic()
-                if left <= 0:
-                    break
+                left = _left(stop, _REWRITE_TIMEOUT_SECONDS)
                 try:
                     token, _, _ = target.rewrite(
                         source,
                         token=token,
                         if_generation_match=0,
                         if_source_generation_match=generation,
-                        timeout=min(_REWRITE_TIMEOUT_SECONDS, left),
-                        # Generation-matched, so retried by default; bounded by what is left.
-                        retry=DEFAULT_RETRY_IF_GENERATION_SPECIFIED
-                        if stop is None
-                        else DEFAULT_RETRY.with_timeout(left),
+                        timeout=left,
+                        # Generation-matched, so the SDK retries it when unbudgeted.
+                        retry=DEFAULT_RETRY_IF_GENERATION_SPECIFIED if stop is None else None,
                     )
                 except (PreconditionFailed, Forbidden) as exc:
-                    if self.stat(dest, area="corpus") is not None:
+                    if self._stat(dest, "corpus", _left(stop, _TRANSFER_TIMEOUT_SECONDS)):
                         return False
                     if isinstance(exc, PreconditionFailed):
                         raise StorageObjectNotFoundError(
                             "Corpus promote: the upload changed after it was verified."
                         ) from exc
                     raise
+                except Exception as exc:
+                    if stop is None or not if_transient_error(exc):
+                        raise
+                    time.sleep(min(pause, max(stop - time.monotonic(), 0.0)))
+                    pause = min(pause * 2, _RETRY_MAX_PAUSE_SECONDS)
+                    continue
                 if token is None:
                     return True
         raise ExternalServiceError("Corpus promote did not finish.")

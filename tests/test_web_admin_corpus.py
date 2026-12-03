@@ -122,6 +122,15 @@ class HookStore(FakeCorpusStore):
         return None if found is None else found[1]
 
 
+@pytest.fixture(autouse=True)
+def _finalize_slot_free() -> Iterator[None]:
+    """A test whose step outlives the budget keeps the slot until the step returns
+    (by design); the next test starts once it has."""
+    yield
+    if uploads._FINALIZE_LOCK.acquire(timeout=30):
+        uploads._FINALIZE_LOCK.release()
+
+
 @pytest.fixture
 def store(monkeypatch: pytest.MonkeyPatch, in_process_sandbox: None) -> HookStore:  # noqa: F811
     fake = HookStore()
@@ -577,6 +586,58 @@ def test_the_budget_returns_the_attempt_to_open(
     assert (error.status, error.code) == (503, "busy_retry")
     stored = row(sm, upload_id)
     assert (stored["status"], stored["lease_until"]) == ("open", None)
+
+
+def test_an_abandoned_step_keeps_the_slot_and_its_scratch_until_it_exits(
+    monkeypatch: pytest.MonkeyPatch,
+    sm: sessionmaker[Session],  # noqa: F811
+    store: HookStore,
+    admin: uuid.UUID,
+) -> None:
+    """At the budget the request answers 503, but a download in flight cannot be stopped:
+    the process slot and the file it writes stay with it until it returns."""
+    first = start(sm, store, admin)
+    second = start(sm, store, admin)
+    monkeypatch.setattr(uploads, "FINALIZE_BUDGET_SECONDS", 0.5)
+    monkeypatch.setattr(uploads, "PROCESS_LOCK_WAIT_SECONDS", 0.05)
+    go, done = threading.Event(), threading.Event()
+    outcome: list[object] = []
+    real = store.download_to
+
+    def held(path: str, dest: BinaryIO, **kwargs: Any) -> str:
+        go.wait(10)
+        try:
+            digest = real(path, dest, **kwargs)
+            dest.flush()
+            outcome.append((digest, Path(dest.name).stat().st_size))
+            return digest
+        except BaseException as exc:
+            outcome.append(exc)
+            raise
+        finally:
+            outcome.append(Path(dest.name).parent)
+            done.set()
+
+    monkeypatch.setattr(store, "download_to", held)
+    try:
+        error = refused(lambda: finalize(sm, store, admin, first))
+        assert (error.status, error.code) == (503, "busy_retry")
+        busy = refused(lambda: finalize(sm, store, admin, second))
+        assert (busy.status, busy.code) == (409, "busy_retry")
+    finally:
+        go.set()
+        assert done.wait(10)
+    assert outcome[0] == (GOOD_SHA, len(GOOD))
+    scratch = outcome[1]
+    assert isinstance(scratch, Path)
+    for _ in range(500):  # the slot and the scratch go once the step has returned
+        if not uploads._FINALIZE_LOCK.locked() and not scratch.exists():
+            break
+        time.sleep(0.01)
+    assert not uploads._FINALIZE_LOCK.locked()
+    assert not scratch.exists()
+    monkeypatch.setattr(uploads, "FINALIZE_BUDGET_SECONDS", 30.0)
+    assert finalize(sm, store, admin, second)["uploadId"] == str(second)
 
 
 # -- finalize: rejections --------------------------------------------------------
@@ -1053,6 +1114,52 @@ def test_writes_are_judged_auth_then_role_then_environment_before_the_body(
     assert production.client.post(url, content=b"not json", headers=student).status_code == 403
     response = production.client.post(url, content=b"x" * 100_000, headers=production.bearer(admin))
     assert (response.status_code, response.json()) == (409, {"detail": {"code": "edit_in_staging"}})
+
+
+class ReceiveSpy:
+    """ASGI wrapper that counts the request body bytes the app pulled through ``receive``."""
+
+    def __init__(self, app: Any) -> None:
+        self.app, self.read = app, 0
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        async def spied() -> Any:
+            message = await receive()
+            if message["type"] == "http.request":
+                self.read += len(message.get("body", b""))
+            return message
+
+        await self.app(scope, spied, send)
+
+
+def _writes(upload_id: uuid.UUID) -> list[tuple[str, str]]:
+    return [
+        ("POST", f"{PREFIX}/corpus_files/uploads"),
+        ("POST", f"{PREFIX}/corpus_files/uploads/{upload_id}/finalize"),
+        ("PUT", f"{PREFIX}/corpus_files/uploads/{upload_id}/content"),
+    ]
+
+
+def test_a_refused_write_never_reads_its_body(production: Http, admin: uuid.UUID) -> None:
+    """401, 403 and 409 edit_in_staging are decided before a byte of the body is read."""
+    spy = ReceiveSpy(production.client.app)
+    client = TestClient(spy)
+    student = production.bearer(uuid.uuid4(), Role.student)
+    platform_admin = production.bearer(admin)
+    for method, url in _writes(uuid.uuid4()):
+        for headers, status in (({}, 401), (student, 403), (platform_admin, 409)):
+            response = client.request(method, url, content=b"x" * 100_000, headers=headers)
+            assert response.status_code == status, (method, url, response.text)
+            assert spy.read == 0, (method, url, status)
+
+
+def test_the_spy_sees_an_allowed_write_read_its_body(staging: Http, admin: uuid.UUID) -> None:
+    spy = ReceiveSpy(staging.client.app)
+    response = TestClient(spy).post(
+        f"{PREFIX}/corpus_files/uploads", json=_create_body(), headers=staging.bearer(admin)
+    )
+    assert response.status_code == 201, response.text
+    assert spy.read > 0
 
 
 def test_upload_put_finalize_over_http(

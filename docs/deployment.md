@@ -228,7 +228,12 @@ host and accept the [CORS work in §4](#4-when-you-actually-do-need-cors).
    storage admin/objectAdmin/objectUser, or any other role (custom ones included)
    whose permissions contain `storage.objects.delete` or cannot be read. Only direct
    grants are visible to it: grants through groups, folders or the organization are
-   the owner's to check.
+   the owner's to check. An uploads bucket must have no retention policy (it would
+   block discard and the two-day lifecycle rule): the script stops at one, printing
+   the `--clear-retention-period` command for an unlocked policy and asking for
+   another bucket when the policy is locked. It never removes the policy itself.
+   `deploy.yml` refuses a corpus bucket named like the scans, avatar or evidence
+   bucket before it reads any bucket.
 
    Browser upload resume is unproven until tried in staging: start a large upload
    at `https://admin.lemelyig.com`, cut the network, and confirm the page reads the
