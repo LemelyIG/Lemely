@@ -69,6 +69,7 @@ from lemely.db.student_profile_repo import StudentProfileService
 from lemely.db.study_plan_repo import StudyPlanService
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.threshold_repo import ThresholdService
+from lemely.db.upload_batch_repo import UploadBatchRepository
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.db.xp_repo import UserZoneReader, XpService
 from lemely.io.evidence_judge import GeminiEvidenceJudge
@@ -169,6 +170,12 @@ def get_teacher_paper_repo() -> TeacherPaperRepository:
         get_sessionmaker(settings),
         stale_after=timedelta(seconds=settings.grading.stale_run_after_seconds),
     )
+
+
+@lru_cache(maxsize=1)
+def get_upload_batch_repo() -> UploadBatchRepository:
+    """Return the process-wide :class:`UploadBatchRepository` singleton (cover linking)."""
+    return UploadBatchRepository(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)

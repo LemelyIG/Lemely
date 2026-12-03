@@ -503,4 +503,5 @@ def test_stream_frames_carry_no_unexpected_keys() -> None:
         "paper",
         "error",
         "missingPages",
+        "link",
     }

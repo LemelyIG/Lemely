@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Literal
 
@@ -35,6 +36,31 @@ class PaperFoundDTO(BaseModel):
     code: str  # "0580/42"
 
 
+LinkStateLiteral = Literal[
+    "reading",
+    "auto",
+    "confirmed",
+    "declined",
+    "weak",
+    "no_match",
+    "no_name",
+    "no_roster",
+    "read_failed",
+]
+
+
+class LinkedStudentDTO(BaseModel):
+    studentId: str
+    displayName: str
+
+
+class LinkDTO(BaseModel):
+    """Which student a batch paper is linked to; ``student`` only while they are in a class."""
+
+    state: LinkStateLiteral
+    student: LinkedStudentDTO | None = None
+
+
 class MarkingProgressDTO(BaseModel):
     paperId: str
     status: Literal["pending", "processing", "complete", "failed"]
@@ -47,6 +73,7 @@ class MarkingProgressDTO(BaseModel):
     paper: PaperFoundDTO | None
     error: str | None
     missingPages: list[int]
+    link: LinkDTO | None = None  # the uploader's own batch paper only
 
 
 class DetectResultDTO(BaseModel):
@@ -101,7 +128,67 @@ class RecentUploadDTO(BaseModel):
     namesNeedYou: int | None  # L12 fills this for class sets
     uploaderName: str | None = None  # set only on a colleague's paper, for a school admin
     results: UploadResultsDTO | None = None  # the uploader's own marked paper only
+    batchId: str | None = None  # None only for a paper uploaded before batches
+    link: LinkDTO | None = None  # a single-paper batch, for the uploader only
+    released: bool | None = None  # the uploader's own batch only
+    notShown: bool = False  # a released, linked, finished paper the student cannot see yet
 
 
 class RecentUploadsDTO(BaseModel):
     uploads: list[RecentUploadDTO]
+
+
+class StudentOptionDTO(BaseModel):
+    studentId: str
+    displayName: str
+    className: str
+    suggested: bool
+
+
+class StudentOptionsDTO(BaseModel):
+    """A paper's link and the roster to choose from: suggestions first, then the rest by name."""
+
+    link: LinkDTO
+    options: list[StudentOptionDTO]
+
+
+class SetStudentBody(ApiModel):
+    """The teacher's choice: a student, or ``null`` to decline linking."""
+
+    studentId: str | None
+
+    @field_validator("studentId")
+    @classmethod
+    def _is_a_uuid(cls, value: str | None) -> str | None:
+        if value is not None:
+            uuid.UUID(value)  # a malformed id is a 422
+        return value
+
+
+class BatchCreatedDTO(BaseModel):
+    batchId: str
+
+
+class BatchPaperDTO(BaseModel):
+    paperId: str
+    status: Literal["pending", "processing", "complete", "failed"]
+    link: LinkDTO | None
+    released: bool  # the student can see this paper's marking
+    notShown: bool  # it should be visible but the copy was never written
+
+
+class ClassResultDTO(BaseModel):
+    classId: str
+    className: str
+    examKey: str
+    papers: int
+
+
+class BatchDTO(BaseModel):
+    batchId: str
+    released: bool
+    releasedAt: str | None
+    papers: list[BatchPaperDTO]
+    namesNeedYou: int
+    readyToRelease: int
+    classResults: list[ClassResultDTO]  # [] until the batch results arrive, and while unreleased

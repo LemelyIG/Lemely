@@ -28,7 +28,7 @@ from lemely.db.history_repo import parse_user_id
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
-from lemely.db.teacher_paper_repo import TeacherPaperRepository
+from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
 from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
 from lemely.io.gemini import GeminiClient, script_cost_scope
 from lemely.io.rasterise import looks_like_pdf
@@ -61,6 +61,7 @@ from lemely.web.routers.student import (
 from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
 from lemely.web.schemas_marking import (
     DetectResultDTO,
+    LinkDTO,
     MarkingProgressDTO,
     PaperChoiceDTO,
     PaperFoundDTO,
@@ -73,10 +74,9 @@ from lemely.web.services.marking_progress import (
     get_marking_progress_repo,
     pdf_filename,
     progress_event_stream,
-    recent_upload_dto,
     scan_bytes_as_pdf,
-    upload_results_link,
 )
+from lemely.web.services.upload_batches import effective_link, recent_group_dto
 from lemely.web.sse import SSE_HEADERS
 from lemely.web.upload_utils import (
     MAX_UPLOAD_BYTES,
@@ -114,6 +114,7 @@ class ResolvedPaper:
     teacher_stage: str | None
     counter: tuple[int, int] | None
     no_scheme: bool
+    link: LinkDTO | None = None  # the uploader's own batch paper only
 
 
 def _not_found(paper_id: str) -> HTTPException:
@@ -158,7 +159,8 @@ def resolve_paper(
         target = uuid.UUID(paper_id)
     except ValueError:
         raise _not_found(paper_id) from None
-    row = teacher_repo.get_visible(target, viewer_id=parse_user_id(auth.user_id), viewer_role=role)
+    viewer = parse_user_id(auth.user_id)
+    row = teacher_repo.get_visible(target, viewer_id=viewer, viewer_role=role)
     if row is None:
         raise _not_found(paper_id)
     metadata = row.metadata or (row.report.correction.metadata if row.report else None)
@@ -184,7 +186,22 @@ def resolve_paper(
         teacher_stage=stage,
         counter=row.progress,
         no_scheme=row.error == NO_SCHEME_MESSAGE,
+        link=_batch_link(row, viewer, teacher_repo),
     )
+
+
+def _batch_link(
+    row: TeacherPaperRow, viewer: uuid.UUID, repo: TeacherPaperRepository
+) -> LinkDTO | None:
+    """The uploader's view of a batch paper's link. The roster is read only to name a student."""
+    if row.batch_id is None or row.uploaded_by != viewer:
+        return None
+    roster = (
+        {s.student_id: s for s in repo.roster_with_classes(viewer)}
+        if row.student_id is not None
+        else {}
+    )
+    return effective_link(row, roster)
 
 
 def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFoundDTO:
@@ -224,6 +241,8 @@ def _load_progress(
     )
     if paper.no_scheme:
         dto = dto.model_copy(update={"stage": "no_scheme"})
+    if paper.link is not None:
+        dto = dto.model_copy(update={"link": paper.link})
     return dto
 
 
@@ -552,29 +571,32 @@ def recent_uploads(
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> RecentUploadsDTO:
-    """The teacher's latest uploads with their marking state (DS11 visibility, newest first)."""
-    rows = repo.list_visible(
-        viewer_id=parse_user_id(auth.user_id), viewer_role=Role(auth.role), limit=limit
-    )
+    """The teacher's latest uploads, one row per batch (DS11 visibility, newest first)."""
+    viewer = parse_user_id(auth.user_id)
+    groups = repo.recent_groups(viewer_id=viewer, viewer_role=Role(auth.role), limit=limit)
+    rows = [r for g in groups for r in g.papers]
     # Platform admins can see papers but cannot access the review queue.
     open_items = (
         {}
         if Role(auth.role) is Role.platform_admin
         else repo.open_review_counts([r.id for r in rows])
     )
-    viewer = parse_user_id(auth.user_id)
     names = repo.uploader_names({r.uploaded_by for r in rows if r.uploaded_by != viewer})
     taught = repo.classes_taught_by(
         viewer, {r.result_class_id for r in rows if r.result_class_id and r.uploaded_by == viewer}
     )
+    own_batches = any(r.uploaded_by == viewer and r.batch_id is not None for r in rows)
+    roster = {s.student_id: s for s in repo.roster_with_classes(viewer)} if own_batches else {}
     return RecentUploadsDTO(
         uploads=[
-            recent_upload_dto(
-                r,
-                open_items.get(r.id, 0),
-                names.get(r.uploaded_by),
-                upload_results_link(r, taught) if r.uploaded_by == viewer else None,
+            recent_group_dto(
+                g,
+                open_reviews=open_items,
+                uploader_name=names.get(g.papers[0].uploaded_by),
+                is_uploader=g.papers[0].uploaded_by == viewer,
+                roster=roster,
+                taught_classes=taught,
             )
-            for r in rows
+            for g in groups
         ]
     )

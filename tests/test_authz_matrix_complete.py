@@ -343,7 +343,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (51) ────────────────────
+    # ── STAFF (58) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
@@ -374,6 +374,18 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # background against the repository, so there is no separate SSE
     # extract/grade step to gate here.
     ("POST", "/api/papers/{paper_id}/regrade"): STAFF,
+    # Bulk upload and cover linking (redesign L6, cover-linking Task 7). Role half
+    # only. Ownership is object-level (tests/test_bulk_upload_authz.py): another
+    # teacher's batch or paper is a 404, a school_admin of the uploader's school
+    # may read a batch but never change one, and a platform_admin is refused (403)
+    # on every one except creating a batch of their own.
+    ("POST", "/api/papers/batches"): STAFF,
+    ("GET", "/api/papers/batches/{batch_id}"): STAFF,
+    ("POST", "/api/papers/batches/{batch_id}/release"): STAFF,
+    ("GET", "/api/papers/{paper_id}/student-options"): STAFF,
+    ("PUT", "/api/papers/{paper_id}/student"): STAFF,
+    ("POST", "/api/papers/{paper_id}/cover/retry"): STAFF,
+    ("POST", "/api/papers/{paper_id}/show"): STAFF,
     ("POST", "/api/quizzes/generate"): STAFF,
     ("GET", "/api/quizzes/pools"): STAFF,
     ("POST", "/api/quizzes/preview"): STAFF,

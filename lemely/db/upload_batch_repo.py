@@ -62,12 +62,25 @@ class UploadBatchRepository:
         """Bind to a ``sessionmaker``."""
         self._sm = session_factory
 
-    def create(self, *, uploaded_by: uuid.UUID, scheme_storage_path: str | None) -> uuid.UUID:
-        """Insert an unreleased batch and return its id."""
+    def create(
+        self,
+        *,
+        uploaded_by: uuid.UUID,
+        scheme_storage_path: str | None,
+        batch_id: uuid.UUID | None = None,
+    ) -> uuid.UUID:
+        """Insert an unreleased batch and return its id.
+
+        ``batch_id`` lets a caller that has already stored the batch's mark scheme under a key
+        built from the id (the key must exist before the row that names it) insert the row under
+        that id.
+        """
         with self._sm.begin() as session:
             batch = TeacherUploadBatch(
                 uploaded_by=uploaded_by, scheme_storage_path=scheme_storage_path
             )
+            if batch_id is not None:
+                batch.id = batch_id
             session.add(batch)
             session.flush()
             return batch.id

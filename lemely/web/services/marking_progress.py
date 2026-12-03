@@ -347,12 +347,20 @@ def pdf_filename(metadata: ExamMetadata | None) -> str:
 
 
 def upload_results_link(
-    row: TeacherPaperRow, taught_classes: set[uuid.UUID]
+    row: TeacherPaperRow,
+    taught_classes: set[uuid.UUID],
+    *,
+    released: bool = True,
+    taught_students: set[uuid.UUID] | None = None,
 ) -> UploadResultsDTO | None:
     """The results target of a marked upload, or ``None``.
 
     The caller passes the classes the viewer runs and only for the viewer's own upload: a link
     to a class they do not teach would 404 on the results page, so it is never offered.
+
+    A paper in a bulk-upload batch links to its student's attempt only once the batch is
+    released, the attempt exists, and the student is still in one of the viewer's classes
+    (``taught_students``); the student's page would be a 404 otherwise.
     """
     if row.status is not UploadStatus.complete:
         return None
@@ -367,6 +375,10 @@ def upload_results_link(
             attemptId=None,
         )
     if row.student_id is not None and row.result_attempt_id is not None:
+        if row.batch_id is not None and (
+            not released or row.student_id not in (taught_students or set())
+        ):
+            return None
         return UploadResultsDTO(
             kind="student_paper",
             classId=None,

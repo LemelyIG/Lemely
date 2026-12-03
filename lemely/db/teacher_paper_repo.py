@@ -52,6 +52,7 @@ and ``student_id`` as plain FK columns.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
@@ -73,6 +74,7 @@ from lemely.db.models.enums import (
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.users import User
 from lemely.db.released_attempt import (
     ReleasedAttemptRetryError,
@@ -86,10 +88,10 @@ from lemely.db.released_attempt import (
     withdraw_released_attempt_in,
 )
 from lemely.db.review_queue_rules import review_reasons_for
+from lemely.db.upload_batch_repo import BatchNotFoundError, BatchReleasedError
 from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
-    import uuid
     from collections.abc import Collection, Iterator
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -314,6 +316,24 @@ class TeacherPaperRow:
     link_candidates: list[object] | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class UploadGroup:
+    """One recent-uploads row: a batch's live papers (or a legacy paper with no batch)."""
+
+    batch_id: uuid.UUID | None
+    released: bool
+    papers: tuple[TeacherPaperRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RosterStudent:
+    """A student in a teacher's classes, with the first class (by name) they sit in."""
+
+    student_id: uuid.UUID
+    display_name: str
+    class_name: str
+
+
 def _review_items_for(paper_id: uuid.UUID, report: AccuracyReport) -> Iterator[ReviewQueueItem]:
     """Yield one open review row per flagged question of a console-graded paper.
 
@@ -471,6 +491,65 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return set(session.scalars(stmt))
 
+    def list_batch(self, batch_id: uuid.UUID) -> list[TeacherPaperRow]:
+        """The live papers of a batch, oldest first. No visibility filter: authorize first."""
+        stmt = (
+            select(TeacherPaper)
+            .where(TeacherPaper.batch_id == batch_id, TeacherPaper.deleted_at.is_(None))
+            .order_by(TeacherPaper.created_at, TeacherPaper.id)
+        )
+        with self._sm() as session:
+            return [self._snapshot(r) for r in session.scalars(stmt)]
+
+    def recent_groups(
+        self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int
+    ) -> list[UploadGroup]:
+        """The newest ``limit`` uploads the viewer may see, one per batch, newest first.
+
+        A paper with no batch is a group of its own. A group's age is its newest live paper;
+        ``id`` breaks a tie. Deleted papers belong to no group (the predicate is explicit).
+        """
+        group = sa.func.coalesce(TeacherPaper.batch_id, TeacherPaper.id)
+        visible = [TeacherPaper.deleted_at.is_(None), self._visible(viewer_id, viewer_role)]
+        newest = sa.func.max(TeacherPaper.created_at)
+        top = (
+            select(group.label("gid"))
+            .where(*visible)
+            .group_by(group)
+            .order_by(newest.desc(), group.desc())
+            .limit(limit)
+        )
+        with self._sm() as session:
+            order = list(session.scalars(top))
+            if not order:
+                return []
+            rows = session.scalars(
+                select(TeacherPaper)
+                .where(group.in_(order), *visible)
+                .order_by(TeacherPaper.created_at, TeacherPaper.id)
+            )
+            papers: dict[uuid.UUID, list[TeacherPaperRow]] = {gid: [] for gid in order}
+            for row in rows:
+                papers[row.batch_id or row.id].append(self._snapshot(row))
+            released = set(
+                session.scalars(
+                    select(TeacherUploadBatch.id).where(
+                        TeacherUploadBatch.id.in_(order),
+                        TeacherUploadBatch.released_at.is_not(None),
+                    )
+                )
+            )
+        # A group whose papers were all deleted between the two statements has none left: skip it.
+        return [
+            UploadGroup(
+                batch_id=None if papers[gid][0].batch_id is None else gid,
+                released=gid in released,
+                papers=tuple(papers[gid]),
+            )
+            for gid in order
+            if papers[gid]
+        ]
+
     # -- lifecycle ------------------------------------------------------------
 
     def create(
@@ -483,13 +562,41 @@ class TeacherPaperRepository:
         original_filename: str | None,
         content_type: str | None,
         byte_size: int | None,
+        batch_id: uuid.UUID | None = None,
+        own_batch: bool = False,
     ) -> uuid.UUID:
-        """Insert a ``pending`` row under the caller-generated ``paper_id``."""
+        """Insert a ``pending`` row under the caller-generated ``paper_id``.
+
+        With a ``batch_id`` the batch row is locked ``FOR SHARE`` first: it must be the
+        uploader's and still open, and the retention purge (which locks it ``FOR UPDATE``)
+        cannot remove it, or the scheme it names, under this insert. ``own_batch=True`` (and no
+        ``batch_id``) puts the paper in a new batch of its own, inserted in the same
+        transaction, so a single upload is a batch of one and never leaves an empty batch.
+
+        Raises:
+            BatchNotFoundError: no such batch, or it is not the uploader's.
+            BatchReleasedError: the batch is released, so it takes no more papers.
+        """
         with self._sm.begin() as session:
+            if batch_id is None and own_batch:
+                batch_id = uuid.uuid4()
+                session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
+                session.flush()
+            elif batch_id is not None:
+                batch = session.scalars(
+                    select(TeacherUploadBatch)
+                    .where(TeacherUploadBatch.id == batch_id)
+                    .with_for_update(read=True)
+                ).one_or_none()
+                if batch is None or batch.uploaded_by != uploaded_by:
+                    raise BatchNotFoundError(str(batch_id))
+                if batch.released_at is not None:
+                    raise BatchReleasedError(str(batch_id))
             session.add(
                 TeacherPaper(
                     id=paper_id,
                     uploaded_by=uploaded_by,
+                    batch_id=batch_id,
                     storage_path=storage_path,
                     scheme_storage_path=scheme_storage_path,
                     original_filename=original_filename,
@@ -703,6 +810,24 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return [RosterCandidate(sid, name) for sid, name in session.execute(stmt)]
 
+    def roster_with_classes(self, teacher_id: uuid.UUID) -> list[RosterStudent]:
+        """The teacher's students once each, with the first class (by name) they are in.
+
+        Sorted by name (the email when a student has none), then id. Never school-wide.
+        """
+        stmt = (
+            select(User.id, User.display_name, User.email, SchoolClass.name)
+            .join(ClassEnrollment, ClassEnrollment.student_id == User.id)
+            .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+            .where(SchoolClass.teacher_id == teacher_id)
+            .order_by(SchoolClass.name, SchoolClass.id)
+        )
+        first: dict[uuid.UUID, RosterStudent] = {}
+        with self._sm() as session:
+            for sid, name, email, class_name in session.execute(stmt):
+                first.setdefault(sid, RosterStudent(sid, name or email, class_name))
+        return sorted(first.values(), key=lambda s: (s.display_name.casefold(), s.student_id))
+
     def students_taught_by(
         self, teacher_id: uuid.UUID, student_ids: Collection[uuid.UUID]
     ) -> set[uuid.UUID]:
@@ -794,6 +919,26 @@ class TeacherPaperRepository:
                 .values(link_state="read_failed")
             )
 
+    def reset_cover_read(self, paper_id: uuid.UUID, *, actor_id: uuid.UUID) -> bool:
+        """Re-open a failed cover read; ``True`` iff this call did (one conditional ``UPDATE``).
+
+        Only the uploader's live batch paper whose read failed. A second caller finds the
+        state already cleared and gets ``False``, so one failure is retried once.
+        """
+        with self._sm.begin() as session:
+            result = session.execute(
+                sa.update(TeacherPaper)
+                .where(
+                    TeacherPaper.id == paper_id,
+                    TeacherPaper.uploaded_by == actor_id,
+                    TeacherPaper.batch_id.is_not(None),
+                    TeacherPaper.deleted_at.is_(None),
+                    TeacherPaper.link_state == "read_failed",
+                )
+                .values(link_state=None)
+            )
+            return _rowcount(result) == 1
+
     def set_student(
         self, paper_id: uuid.UUID, *, actor_id: uuid.UUID, student_id: uuid.UUID | None
     ) -> TeacherPaperRow:
@@ -880,7 +1025,7 @@ class TeacherPaperRepository:
         return batch_has_student(session, paper_id, batch_id, student_id)
 
     def sync_released_attempt(
-        self, paper_id: uuid.UUID, attempts: AttemptRepository
+        self, paper_id: uuid.UUID, attempts: AttemptRepository | None = None
     ) -> uuid.UUID | None:
         """Bring the paper's student-visible attempt in line with its state; return its id.
 
@@ -892,7 +1037,8 @@ class TeacherPaperRepository:
         attempt is wanted, or the paper is gone. Idempotent. This is also the retry for a
         student copy that :meth:`finish` or a restore could not write.
         """
-        return retry_on_abort(lambda: self._sync_released_attempt_once(paper_id, attempts))
+        writer = self._attempts() if attempts is None else attempts
+        return retry_on_abort(lambda: self._sync_released_attempt_once(paper_id, writer))
 
     def _sync_released_attempt_once(
         self, paper_id: uuid.UUID, attempts: AttemptRepository
@@ -973,9 +1119,11 @@ class TeacherPaperRepository:
 __all__ = [
     "BatchStudentTakenError",
     "ResultsLinkError",
+    "RosterStudent",
     "StudentNotInClassesError",
     "TeacherPaperDeletedError",
     "TeacherPaperRepository",
     "TeacherPaperRow",
+    "UploadGroup",
     "teacher_paper_visible",
 ]
