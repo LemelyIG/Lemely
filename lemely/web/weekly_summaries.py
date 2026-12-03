@@ -84,8 +84,14 @@ def validate_weekly_updates(
     profiles: StudentProfileService,
     history: HistoryStoreProtocol,
 ) -> list[tuple[uuid.UUID, str, bool]]:
-    """Check every update (422/404) without writing; return the rows to store."""
+    """Check every update (422/404) without writing; return the rows to store.
+
+    A ``(child, subject)`` named twice is a 422, whatever either copy says: which one the parent
+    meant is unknowable, and one statement cannot write the same row twice. The pair is compared
+    on the child's resolved id, so two spellings of one id count as the same child.
+    """
     checked: list[tuple[uuid.UUID, str, bool]] = []
+    seen: set[tuple[uuid.UUID, str]] = set()
     subjects_by_child: dict[uuid.UUID, set[str]] = {}
     for update in updates:
         try:
@@ -105,6 +111,13 @@ def validate_weekly_updates(
                 status_code=422,
                 detail=f"{update.subjectCode} is not one of this child's subjects.",
             )
+        pair = (child.child_id, update.subjectCode)
+        if pair in seen:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{update.subjectCode} is listed more than once for this child.",
+            )
+        seen.add(pair)
         checked.append((child.child_id, update.subjectCode, update.enabled))
     return checked
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from io import BytesIO
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
@@ -94,6 +94,9 @@ from lemely.web.schemas_student_profile import (
 )
 from lemely.web.upload_utils import check_upload_cap
 from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/me")
 log = structlog.get_logger(__name__)
@@ -200,8 +203,14 @@ class _WeeklyDeps:
             history=self._history,
         )
 
-    def store(self, parent_id: str, checked: list[tuple[uuid.UUID, str, bool]]) -> None:
-        self._flags.set_flags(parent_id, checked)
+    def store(
+        self,
+        parent_id: str,
+        checked: list[tuple[uuid.UUID, str, bool]],
+        *,
+        session: Session,
+    ) -> None:
+        self._flags.set_flags(parent_id, checked, session=session)
 
 
 _INSTANT_EMAIL_ROLES = frozenset({Role.parent.value})
@@ -355,97 +364,101 @@ def put_notification_preferences(
     checked_instant = (
         _checked_instant(payload.instantEmails or []) if "instantEmails" in provided else None
     )
-    # Atomic: the weekly flags are validated before any write, and stored only
-    # after the preference row (whose 422s are raised inside ``service.set``)
-    # has been accepted, so a rejected PUT leaves nothing behind.
+    # Atomic: every flag is validated before any write, and the preference row, the weekly flags
+    # and the instant flags are written in ONE transaction, so a 422 from ``service.set`` or a
+    # failure in any later write leaves nothing behind.
     checked_weekly = (
         weekly.validate(auth.user_id, payload.weeklySummaries or [])
         if "weeklySummaries" in provided
         else None
     )
 
-    try:
-        row = service.set(
-            auth.user_id,
-            grade_ready=(
-                _required_bool(payload.gradeReady, field="gradeReady")
-                if "gradeReady" in provided
-                else UNSET
-            ),
-            announcement=(
-                _required_bool(payload.announcement, field="announcement")
-                if "announcement" in provided
-                else UNSET
-            ),
-            streak_warning=(
-                _required_bool(payload.streakWarning, field="streakWarning")
-                if "streakWarning" in provided
-                else UNSET
-            ),
-            study_plan_reminder=(
-                _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
-                if "studyPlanReminder" in provided
-                else UNSET
-            ),
-            at_risk_alert=(
-                _required_bool(payload.atRiskAlert, field="atRiskAlert")
-                if "atRiskAlert" in provided
-                else UNSET
-            ),
-            review_withdrawn=(
-                _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
-                if "reviewWithdrawn" in provided
-                else UNSET
-            ),
-            booking_request=(
-                _required_bool(payload.bookingRequest, field="bookingRequest")
-                if "bookingRequest" in provided
-                else UNSET
-            ),
-            booking_update=(
-                _required_bool(payload.bookingUpdate, field="bookingUpdate")
-                if "bookingUpdate" in provided
-                else UNSET
-            ),
-            booking_note=(
-                _required_bool(payload.bookingNote, field="bookingNote")
-                if "bookingNote" in provided
-                else UNSET
-            ),
-            tutor_access=(
-                _required_bool(payload.tutorAccess, field="tutorAccess")
-                if "tutorAccess" in provided
-                else UNSET
-            ),
-            tutor_review=(
-                _required_bool(payload.tutorReview, field="tutorReview")
-                if "tutorReview" in provided
-                else UNSET
-            ),
-            tutor_listing=(
-                _required_bool(payload.tutorListing, field="tutorListing")
-                if "tutorListing" in provided
-                else UNSET
-            ),
-            parent_link=(
-                _required_bool(payload.parentLink, field="parentLink")
-                if "parentLink" in provided
-                else UNSET
-            ),
-            tutoring_report=(
-                _required_bool(payload.tutoringReport, field="tutoringReport")
-                if "tutoringReport" in provided
-                else UNSET
-            ),
-            quiet_hours_start=payload.quietHoursStart if "quietHoursStart" in provided else UNSET,
-            quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if checked_weekly is not None:
-        weekly.store(auth.user_id, checked_weekly)
-    for kind, enabled in checked_instant or []:
-        instant.set_flag(auth.user_id, kind, enabled)
+    with service.transaction() as session:
+        try:
+            row = service.set(
+                auth.user_id,
+                grade_ready=(
+                    _required_bool(payload.gradeReady, field="gradeReady")
+                    if "gradeReady" in provided
+                    else UNSET
+                ),
+                announcement=(
+                    _required_bool(payload.announcement, field="announcement")
+                    if "announcement" in provided
+                    else UNSET
+                ),
+                streak_warning=(
+                    _required_bool(payload.streakWarning, field="streakWarning")
+                    if "streakWarning" in provided
+                    else UNSET
+                ),
+                study_plan_reminder=(
+                    _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
+                    if "studyPlanReminder" in provided
+                    else UNSET
+                ),
+                at_risk_alert=(
+                    _required_bool(payload.atRiskAlert, field="atRiskAlert")
+                    if "atRiskAlert" in provided
+                    else UNSET
+                ),
+                review_withdrawn=(
+                    _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
+                    if "reviewWithdrawn" in provided
+                    else UNSET
+                ),
+                booking_request=(
+                    _required_bool(payload.bookingRequest, field="bookingRequest")
+                    if "bookingRequest" in provided
+                    else UNSET
+                ),
+                booking_update=(
+                    _required_bool(payload.bookingUpdate, field="bookingUpdate")
+                    if "bookingUpdate" in provided
+                    else UNSET
+                ),
+                booking_note=(
+                    _required_bool(payload.bookingNote, field="bookingNote")
+                    if "bookingNote" in provided
+                    else UNSET
+                ),
+                tutor_access=(
+                    _required_bool(payload.tutorAccess, field="tutorAccess")
+                    if "tutorAccess" in provided
+                    else UNSET
+                ),
+                tutor_review=(
+                    _required_bool(payload.tutorReview, field="tutorReview")
+                    if "tutorReview" in provided
+                    else UNSET
+                ),
+                tutor_listing=(
+                    _required_bool(payload.tutorListing, field="tutorListing")
+                    if "tutorListing" in provided
+                    else UNSET
+                ),
+                parent_link=(
+                    _required_bool(payload.parentLink, field="parentLink")
+                    if "parentLink" in provided
+                    else UNSET
+                ),
+                tutoring_report=(
+                    _required_bool(payload.tutoringReport, field="tutoringReport")
+                    if "tutoringReport" in provided
+                    else UNSET
+                ),
+                quiet_hours_start=payload.quietHoursStart
+                if "quietHoursStart" in provided
+                else UNSET,
+                quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
+                session=session,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if checked_weekly is not None:
+            weekly.store(auth.user_id, checked_weekly, session=session)
+        for kind, enabled in checked_instant or []:
+            instant.set_flag(auth.user_id, kind, enabled, session=session)
     return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 

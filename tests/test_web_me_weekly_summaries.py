@@ -276,3 +276,149 @@ def test_a_422_from_quiet_hours_leaves_the_weekly_flags_unchanged(
     )
     assert res.status_code == 422
     assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {}
+
+
+def _weekly(child: uuid.UUID | str, code: str, enabled: bool) -> dict[str, object]:
+    return {"childId": str(child), "subjectCode": code, "enabled": enabled}
+
+
+def _nothing_was_stored(sm: sessionmaker[Session], parent: uuid.UUID) -> None:
+    assert NotificationPreferencesService(sm).get(parent).grade_ready is True
+    assert ParentWeeklyEmailService(sm).flags_for(parent) == {}
+    assert ParentInstantEmailService(sm).flags_for(parent) == {}
+
+
+def test_a_repeated_child_and_subject_is_422_and_stores_nothing(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "gradeReady": False,
+            "weeklySummaries": [_weekly(child, "0580", False), _weekly(child, "0580", True)],
+        },
+    )
+    assert res.status_code == 422
+    _nothing_was_stored(pg_sessionmaker, parent)
+
+
+def test_a_repeat_spelled_with_a_different_case_is_still_a_repeat(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "gradeReady": False,
+            "weeklySummaries": [
+                _weekly(str(child).lower(), "0580", False),
+                _weekly(str(child).upper(), "0580", False),
+            ],
+        },
+    )
+    assert res.status_code == 422
+    _nothing_was_stored(pg_sessionmaker, parent)
+
+
+def test_the_same_subject_for_two_children_is_not_a_repeat(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    """Non-vacuity: the rejection is about the pair, not about a subject appearing twice."""
+    parent, child = _family(pg_sessionmaker, history_store)
+    sibling = _seed_user(pg_sessionmaker, Role.student, display_name="Lina")
+    _link(pg_sessionmaker, parent_id=parent, child_id=sibling)
+    history_store.append(str(sibling), _paper(student_id=sibling, subject_code="0580"))
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={"weeklySummaries": [_weekly(child, "0580", False), _weekly(sibling, "0580", False)]},
+    )
+    assert res.status_code == 200
+    assert len(ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent)) == 2
+
+
+def test_a_failed_weekly_write_rolls_the_ordinary_preferences_back(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    real = ParentWeeklyEmailService.set_flags
+
+    def write_then_fail(self: ParentWeeklyEmailService, *args: object, **kwargs: object) -> None:
+        real(self, *args, **kwargs)  # type: ignore[arg-type]
+        raise RuntimeError("the weekly write failed after it had written")
+
+    monkeypatch.setattr(ParentWeeklyEmailService, "set_flags", write_then_fail)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={"gradeReady": False, "weeklySummaries": [_weekly(child, "0580", False)]},
+    )
+    assert res.status_code == 500
+    _nothing_was_stored(pg_sessionmaker, parent)
+
+
+def test_a_failed_instant_write_rolls_back_everything_before_it(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parent, child = _family(pg_sessionmaker, history_store)
+    real = ParentInstantEmailService.set_flag
+
+    def fail_on_the_second(
+        self: ParentInstantEmailService, parent_id: object, kind: str, *args: object, **kw: object
+    ) -> None:
+        real(self, parent_id, kind, *args, **kw)  # type: ignore[arg-type]
+        if kind == "look_at":
+            raise RuntimeError("the second instant write failed")
+
+    monkeypatch.setattr(ParentInstantEmailService, "set_flag", fail_on_the_second)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "gradeReady": False,
+            "weeklySummaries": [_weekly(child, "0580", False)],
+            "instantEmails": [
+                {"kind": "paper_marked", "enabled": True},
+                {"kind": "look_at", "enabled": True},
+            ],
+        },
+    )
+    assert res.status_code == 500
+    _nothing_was_stored(pg_sessionmaker, parent)
+
+
+def test_a_clean_put_stores_the_preferences_weekly_and_instant_flags_together(
+    me_client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    history_store: HistoryStore,  # noqa: F811
+) -> None:
+    """Non-vacuity for the rollback tests: without a failure everything is stored."""
+    parent, child = _family(pg_sessionmaker, history_store)
+    _auth_as(me_client, parent, Role.parent)
+    res = me_client.put(
+        PATH,
+        json={
+            "gradeReady": False,
+            "weeklySummaries": [_weekly(child, "0580", False)],
+            "instantEmails": [{"kind": "paper_marked", "enabled": True}],
+        },
+    )
+    assert res.status_code == 200
+    assert NotificationPreferencesService(pg_sessionmaker).get(parent).grade_ready is False
+    assert ParentWeeklyEmailService(pg_sessionmaker).flags_for(parent) == {(child, "0580"): False}
+    assert ParentInstantEmailService(pg_sessionmaker).flags_for(parent) == {"paper_marked": True}
