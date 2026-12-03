@@ -430,7 +430,9 @@ class QuizMarkingService:
             # marked again, and flagged questions go to review. Empty for
             # teacher quizzes and placement tests. Only a genuinely checked
             # row whose checked text equals the submitted answer is reusable;
-            # a stale 'checking' or failed row falls through to marking.
+            # a stale 'checking' or failed row, or a 'checked' row that stores
+            # the marker's failure fallback (no marker scored it), falls through
+            # to marking.
             practice_states = {}
             if quiz.kind == QuizKind.practice:
                 practice_states = {
@@ -447,6 +449,7 @@ class QuizMarkingService:
                 if q.id in practice_states
                 and practice_states[q.id].check_status == PracticeCheckStatus.checked
                 and practice_states[q.id].corrected is not None
+                and not practice_states[q.id].holds_unscored_result()
                 and (practice_states[q.id].checked_answer_text or "")
                 == (
                     answers_by_question[q.id].answer_text or ""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import select
@@ -22,6 +23,8 @@ from lemely.db.models.quizzes import QuizAnswer
 from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.quiz_marking_repo import STUDENT_FLAG_REVIEW_REASON, QuizMarkingService
 from lemely.db.quiz_taking_repo import QuizTakingService
+from lemely.io import correction_ai
+from lemely.runtime.errors import ExternalServiceError
 from tests import practice_run_fixtures as _fixtures
 from tests.practice_run_fixtures import fake_correction, seed_practice_set
 
@@ -236,3 +239,73 @@ def test_a_failed_or_stale_check_is_marked_fresh(
 
     assert result.status == QuizSubmissionStatus.marked
     assert seen == [[seeded.typed_ref]]
+
+
+def _fresh_marker(
+    seeded: SeededSet, monkeypatch: pytest.MonkeyPatch, awarded: int
+) -> list[list[str]]:
+    """Patch submit-time marking to give the typed question ``awarded``/3; record each call."""
+    seen: list[list[str]] = []
+
+    def _fresh(**kwargs: Any) -> Any:
+        seen.append([q.id for q in kwargs["mark_scheme"].questions])
+        return fake_correction(seeded.typed_ref, awarded, 3)
+
+    monkeypatch.setattr(quiz_marking_repo, "correct_paper", _fresh)
+    return seen
+
+
+def _marks(sm: sessionmaker[Session], attempt_id: Any) -> tuple[int, int]:
+    with sm() as session:
+        attempt = session.get(Attempt, attempt_id)
+        assert attempt is not None
+        return attempt.awarded_marks, attempt.maximum_marks
+
+
+def test_a_transient_marker_failure_at_check_time_is_marked_fresh_at_submit(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker))
+    taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
+    mcq_checker = PracticeRunService(pg_sessionmaker, gemini_client=None)
+    mcq_checker.perform_check(
+        mcq_checker.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
+    )
+    taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9")
+    # The precheck's marker call fails; correct_paper turns that into a 0-mark fallback.
+    with monkeypatch.context() as failing:
+        failing.setattr(
+            correction_ai.AICorrector,
+            "mark_question",
+            MagicMock(side_effect=ExternalServiceError("injected marker transport failure")),
+        )
+        checker = PracticeRunService(pg_sessionmaker, gemini_client=MagicMock())
+        checker.perform_check(
+            checker.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+        )
+    seen = _fresh_marker(seeded, monkeypatch, awarded=3)
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
+    assert seen == [[seeded.typed_ref]]
+    assert _marks(pg_sessionmaker, result.attempt_id) == (4, 4)
+
+
+def test_a_persisted_fallback_check_is_marked_fresh_at_submit(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _check_both(pg_sessionmaker, seeded, monkeypatch)
+    # A row an earlier build stored as `checked` from the failure fallback.
+    with pg_sessionmaker() as session, session.begin():
+        for state in session.scalars(select(PracticeQuestionState)).all():
+            if state.checked_answer_text == "9":
+                state.awarded_marks = 0
+                state.corrected = _fixtures.fallback_corrected(seeded.typed_ref, 3)
+    seen = _fresh_marker(seeded, monkeypatch, awarded=3)
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
+    assert seen == [[seeded.typed_ref]]
+    assert _marks(pg_sessionmaker, result.attempt_id) == (4, 4)

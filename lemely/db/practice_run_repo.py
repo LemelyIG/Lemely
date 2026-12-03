@@ -41,7 +41,7 @@ from lemely.core.practice_run import (
     mastery_ratio,
     resume_index,
 )
-from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers
+from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers, marker_scored
 from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
 from lemely.db.models.engagement import XpEvent
 from lemely.db.models.enums import (
@@ -427,7 +427,12 @@ class PracticeRunService:
                 .with_for_update()
             ).first()
             is_mcq = qq.question_type == "mcq"
-            if state is not None and state.check_status in _LOCKED and not state.is_stale(now):
+            if (
+                state is not None
+                and state.check_status in _LOCKED
+                and not state.is_stale(now)
+                and not state.holds_unscored_result()
+            ):
                 return CheckJob(state_id=state.id, start=False, is_mcq=is_mcq, started_at=now)
             if not is_mcq and state is not None and state.check_attempts >= CHECK_ATTEMPT_LIMIT:
                 raise PracticeRunLimitError("check_limit_reached")
@@ -504,6 +509,13 @@ class PracticeRunService:
                     expects_pages=False,
                 )
             corrected = correction.questions[0]
+            if not marker_scored(corrected.marker_source):
+                # correct_paper absorbs a per-question marker failure into a 0-mark
+                # row nothing scored and returns normally. That is a failed check,
+                # not a result the final submit may reuse.
+                error = corrected.review_reason or "the marker returned no result"
+                corrected = None
+                log.warning("practice_check_unscored", state_id=str(state_id), error=error)
         except Exception as exc:
             error = str(exc)
             log.warning("practice_check_failed", state_id=str(state_id), error=error)
@@ -674,7 +686,7 @@ def _owns_check(row: PracticeQuestionState, started_at: datetime | None) -> bool
 
 
 def _effective_status(state: PracticeQuestionState, now: datetime) -> PracticeCheckStatus | None:
-    if state.is_stale(now):
+    if state.is_stale(now) or state.holds_unscored_result():
         return PracticeCheckStatus.failed
     return state.check_status
 

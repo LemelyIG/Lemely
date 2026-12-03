@@ -6,6 +6,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -25,6 +26,8 @@ from lemely.db.practice_run_repo import (
     PracticeRunValidationError,
 )
 from lemely.db.quiz_taking_repo import QuizTakingService
+from lemely.io import correction_ai
+from lemely.runtime.errors import ExternalServiceError
 from tests import practice_run_fixtures as _fixtures
 from tests.practice_run_fixtures import (
     TYPED_POINTS,
@@ -167,6 +170,98 @@ def test_a_marker_failure_marks_the_check_failed_and_it_can_be_restarted(
 
     again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
     assert again.start and again.state_id == job.state_id
+
+
+def test_a_marker_transport_failure_fallback_is_a_failed_check_not_a_checked_one(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # correct_paper swallows a per-question marker failure into a 0-mark
+    # "AI marking failed" row and returns normally. That is not a check.
+    seeded = seed_practice_set(pg_sessionmaker)
+    monkeypatch.setattr(
+        correction_ai.AICorrector,
+        "mark_question",
+        MagicMock(side_effect=ExternalServiceError("injected marker transport failure")),
+    )
+    service = PracticeRunService(pg_sessionmaker, gemini_client=MagicMock())
+    _taking(pg_sessionmaker).save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.22"
+    )
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    service.perform_check(job)
+
+    check = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert check is not None and check.status == "failed" and check.failed
+    assert check.awarded_marks is None
+    assert (check.combo, check.won_marks) == (0, 0)
+    with pg_sessionmaker() as session:
+        row = session.get(PracticeQuestionState, job.state_id)
+        assert row is not None
+        assert row.corrected is None and row.awarded_marks is None and row.checked_at is None
+        assert row.check_error is not None
+        assert "injected marker transport failure" in row.check_error
+    again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert again.start
+
+
+def _persist_fallback_check(
+    sm: sessionmaker[Session], seeded: _fixtures.SeededSet, answer_text: str
+) -> uuid.UUID:
+    """A row an earlier build stored as ``checked`` from the marker's 0-mark fallback."""
+    _taking(sm).save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text=answer_text
+    )
+    job = _service(sm).begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    with sm() as session, session.begin():
+        row = session.get(PracticeQuestionState, job.state_id)
+        assert row is not None
+        row.check_status = PracticeCheckStatus.checked
+        row.awarded_marks = 0
+        row.corrected = _fixtures.fallback_corrected(seeded.typed_ref, 3)
+        row.checked_at = datetime.now(UTC)
+    return job.state_id
+
+
+def test_a_persisted_fallback_check_reads_as_failed_and_does_not_count(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    _persist_fallback_check(pg_sessionmaker, seeded, "9.22")
+    service = _service(pg_sessionmaker)
+
+    check = service.get_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert check is not None and check.status == "failed" and check.failed
+    assert check.awarded_marks is None
+    assert (check.combo, check.best_combo, check.won_marks) == (0, 0, 0)
+
+
+def test_a_persisted_fallback_check_can_be_restarted_and_its_answer_edited(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    state_id = _persist_fallback_check(pg_sessionmaker, seeded, "9.22")
+    service = _service(pg_sessionmaker)
+
+    # The answer is not locked by a result that was never a mark.
+    _taking(pg_sessionmaker).save_answer(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.2"
+    )
+    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    assert job.start and job.state_id == state_id
+
+
+def test_begin_check_restarts_a_persisted_fallback_check_without_a_fresh_save(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    # save_answer would retire the row. begin_check alone must not reuse it.
+    seeded = seed_practice_set(pg_sessionmaker)
+    state_id = _persist_fallback_check(pg_sessionmaker, seeded, "9.22")
+
+    job = _service(pg_sessionmaker).begin_check(
+        seeded.student_id, seeded.assignment_id, seeded.typed_ref
+    )
+    assert job.start
+    assert job.state_id == state_id
 
 
 def test_a_second_begin_while_checked_does_not_restart(

@@ -528,7 +528,7 @@ class QuizTakingService:
                     .with_for_update()
                 ).first()
                 if check is not None:
-                    if check.is_stale(now):
+                    if check.is_stale(now) or check.holds_unscored_result():
                         check.retire_check()
                     elif check.check_status in (
                         PracticeCheckStatus.checked,

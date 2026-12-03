@@ -156,6 +156,20 @@ def seed_practice_set(sm: sessionmaker[Session]) -> SeededSet:
     )
 
 
+def fallback_corrected(question_id: str, maximum: int) -> dict[str, object]:
+    """The stored JSON of the marker's failure fallback: 0 marks, nothing was scored."""
+    return CorrectedQuestion(
+        question_id=question_id,
+        awarded_marks=0,
+        maximum_marks=maximum,
+        confidence=ConfidenceBand.LOW,
+        confidence_score=0.0,
+        needs_teacher_review=True,
+        review_reason="AI marking failed: injected marker transport failure",
+        marker_source="missing",
+    ).model_dump(mode="json")
+
+
 def fake_correction(
     question_id: str,
     awarded: int,

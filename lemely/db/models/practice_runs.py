@@ -23,6 +23,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from lemely.core.schemas import marker_scored
 from lemely.db.base import Base
 from lemely.db.models.enums import TimestampMixin
 
@@ -87,6 +88,19 @@ class PracticeQuestionState(TimestampMixin, Base):
         return self.check_status == PracticeCheckStatus.checking and (
             self.check_started_at is None or now - self.check_started_at > CHECK_STALE_AFTER
         )
+
+    def holds_unscored_result(self) -> bool:
+        """Whether a ``checked`` row stores the marker's failure fallback, not a mark.
+
+        ``correct_paper`` turns a per-question marker failure into a 0-mark row
+        no marker scored and returns normally. Builds that stored that row as
+        ``checked`` left it behind. It must never count as a check: it reads as
+        ``failed``, unlocks the answer, and the final submit marks the question fresh.
+        """
+        if self.check_status != PracticeCheckStatus.checked or not self.corrected:
+            return False
+        source = self.corrected.get("marker_source")
+        return isinstance(source, str) and not marker_scored(source)
 
     def retire_check(self) -> None:
         """Release an expired lease so its worker cannot write back."""
