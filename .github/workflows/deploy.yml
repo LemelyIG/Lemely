@@ -445,7 +445,9 @@ jobs:
       # The deploy account calls the worker's ping route with that token and the shared
       # secret, proving IAM, the secret and the mounted routes in one request. The secret
       # is masked and tracing stays off, so it never reaches the log. A 401/403 is retried
-      # for up to about 60 s because a new run.invoker binding takes a moment to propagate.
+      # (6 attempts, 10 s apart) because a new run.invoker binding takes a moment to propagate.
+      # Each attempt stops after 30 s however the connection behaves, so the step ends within
+      # 4 minutes at the very worst.
       - name: Smoke the Cloud Tasks worker
         if: ${{ vars.TASKS_BACKEND == 'cloud' }}
         env:
@@ -459,6 +461,7 @@ jobs:
           echo "::add-mask::$ID_TOKEN"
           for ATTEMPT in 1 2 3 4 5 6; do
             CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST \
+              --connect-timeout 10 --max-time 30 \
               -H "Authorization: Bearer $ID_TOKEN" \
               -H "X-Cron-Secret: $TASKS_SECRET" \
               "$WORKER_URL/api/internal/tasks/ping" || true)"
@@ -469,7 +472,7 @@ jobs:
             esac
             sleep 10
           done
-          echo "::error::worker ping still failing after 60 s (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
+          echo "::error::worker ping still failing after 6 attempts (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
           exit 1
 
       # The new revision answers 403 to a flashcard job without an identity token; the revision

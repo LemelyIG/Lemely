@@ -163,6 +163,30 @@ def test_409_with_unparseable_body_is_an_error() -> None:
         enq.enqueue(TaskSpec(name="n", path="/p", payload={}))
 
 
+def test_inline_thread_start_failure_does_not_burn_the_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No thread, no handler run: the caller sees an enqueue error and a retry can still run."""
+    done = threading.Event()
+    spec = TaskSpec(name="no-thread", path="/api/internal/tasks/no-thread", payload={})
+    tasks.register_inline_handler(spec.path, lambda payload: done.set())
+    enq = InlineEnqueuer()
+    real_start = threading.Thread.start
+
+    def refuse(self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with pytest.raises(TaskEnqueueError) as raised:
+        enq.enqueue(spec)
+    assert isinstance(raised.value.__cause__, RuntimeError)
+    assert not done.is_set()
+    monkeypatch.setattr(threading.Thread, "start", real_start)
+    assert enq.enqueue(spec) is True
+    assert done.wait(5)
+    assert enq.enqueue(spec) is False  # started now, so the name stays reserved
+
+
 def test_inline_missing_handler_does_not_burn_the_name() -> None:
     enq = InlineEnqueuer()
     spec = TaskSpec(name="late", path="/api/internal/tasks/late-only", payload={})

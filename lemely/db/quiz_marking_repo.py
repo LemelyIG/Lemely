@@ -215,7 +215,8 @@ class QuizMarkingService:
         claim taken and gets ``None``. A claim older than :data:`CLAIM_EXPIRES_AFTER` counts as
         lapsed (the request deadline is 30 minutes), so a newer delivery can take it; the same
         conditional UPDATE lets exactly one taker win. Only a run that died is taken over: never
-        one that recorded a ``marking_error``, and never past :data:`RECOVERY_WINDOW`.
+        one that recorded a ``marking_error`` (an unclaimed job abandoned by
+        :meth:`expire_abandoned` included), and never past :data:`RECOVERY_WINDOW`.
 
         ``restart`` is a person asking again: any age, and a recorded error is cleared. It still
         never takes over a live run, and automatic recovery does not resume past the window.
@@ -235,12 +236,16 @@ class QuizMarkingService:
                 QuizSubmission.submitted_at >= _recovery_cutoff(),
             )
         )
+        unclaimed: sa.ColumnElement[bool] = QuizSubmission.marking_claimed_at.is_(None)
+        if not restart:
+            # An abandoned job has a recorded error and no claim; only a restart may take it.
+            unclaimed = sa.and_(unclaimed, QuizSubmission.marking_error.is_(None))
         stmt = (
             sa.update(QuizSubmission)
             .where(
                 QuizSubmission.id == _as_uuid(submission_id),
                 QuizSubmission.status == QuizSubmissionStatus.submitted,
-                sa.or_(QuizSubmission.marking_claimed_at.is_(None), takeover),
+                sa.or_(unclaimed, takeover),
             )
             .values(
                 marking_claimed_at=sa.func.now(), **({"marking_error": None} if restart else {})

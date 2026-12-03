@@ -144,9 +144,10 @@ def _smoke_run(*, curl_codes: list[str], tmp: Path) -> tuple[int, int]:
     fake.mkdir()
     (fake / "curl").write_text(
         f"#!/bin/sh\nn=$(($(cat {counter}) + 1)); echo $n > {counter}\n"
+        f'echo "$@" >> {tmp / "argv"}\n'
         f'c=$(sed -n "${{n}}p" {codes}); printf "%s" "${{c:-503}}"\n'
     )
-    (fake / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    (fake / "sleep").write_text(f'#!/bin/sh\necho "$1" >> {tmp / "sleeps"}\n')
     for f in fake.iterdir():
         f.chmod(0o755)
     env = {
@@ -169,6 +170,25 @@ def test_smoke_retry_window_is_bounded(tmp_path: Path) -> None:
     code, calls = _smoke_run(curl_codes=["403"] * 50, tmp=tmp_path)
     assert code != 0
     assert 2 <= calls <= 10
+
+
+def test_each_smoke_attempt_is_bounded_and_so_is_the_whole_retry_budget(tmp_path: Path) -> None:
+    """A stalled connection must not outlast its attempt, or the six-attempt loop bounds nothing."""
+    code, calls = _smoke_run(curl_codes=["000"] * 50, tmp=tmp_path)
+    assert code != 0
+    argv = (tmp_path / "argv").read_text().splitlines()
+    assert len(argv) == calls
+    spent = 0
+    for line in argv:
+        args = line.split()
+        assert "--connect-timeout" in args
+        assert "--max-time" in args
+        connect = int(args[args.index("--connect-timeout") + 1])
+        total = int(args[args.index("--max-time") + 1])
+        assert 0 < connect <= total
+        spent += total
+    spent += sum(int(n) for n in (tmp_path / "sleeps").read_text().split())
+    assert spent <= 300  # five minutes at the very worst, a stalled connection every time
 
 
 def test_smoke_fails_fast_on_a_non_auth_error(tmp_path: Path) -> None:

@@ -604,6 +604,7 @@ these directly in GitHub — nothing here needs to be typed anywhere else.
 | `EDGE_ORIGIN_SECRET_PREVIOUS` | Env secret (staging + production) — optional, only while rotating | The value being rotated out: the backend still accepts it, the Worker never sends it. Leave unset otherwise. |
 | `TURNSTILE_SECRET_KEY` / `TURNSTILE_SITE_KEY` | Env secret (staging + production) — optional | Cloudflare dashboard → Turnstile → add a widget for `lemelyig.com` / `staging.lemelyig.com`. The site key is public, the secret key is not. Unset, the waitlist skips the bot check. |
 | `WAITLIST_DIGEST_SECRET` | Env secret (staging + production) — optional | A random string. The backend's digest endpoint and the Cloud Scheduler job's `X-Cron-Secret` header both use it. Unset, the endpoint answers 404 and the scheduler job is skipped with a warning. |
+| `FLASHCARD_WORKER_SECRET` | Env secret (staging + production) — **required** while `TASKS_BACKEND` is unset (`inline`, the default); kept as a safety net under `cloud` | A random string (`openssl rand -hex 32`). The flashcard writer endpoint (`POST /api/internal/flashcards/generate`) and its every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_FLASHCARD_WORKER_SECRET`. Create it in GitHub for both environments before the first deploy. Unset, the endpoint answers 404, the reconcile skips the scheduler job with a warning, and under `inline` AI decks are never written and time out. |
 
 **No new secret or variable for GCS.** The upload bucket and the runtime service
 account `deploy.yml` deploys as are both just names `deploy.yml` derives itself from
@@ -1077,6 +1078,11 @@ Set `MARKING_VIA_TASKS=true` for the first time at least 2 hours after a revisio
 held all traffic: marking threads of an older revision hold no claim, so a recent submission could
 otherwise be marked twice.
 
+Turning `MARKING_VIA_TASKS` off again sends new submissions back to a thread and stops the sweep's
+requeue and its ending of lost jobs (both run only while it is set). A submission still unmarked at
+that moment gets no automatic recovery, so let the worker queue empty first; anything left is
+restarted by hand with `scripts/retry_quiz_marking.py`.
+
 The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
 column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so
 a run can outlive its claim and a newer delivery take the job. Every run therefore checks it still
@@ -1156,6 +1162,10 @@ secret is missing.
 Going back from `cloud` to `inline` leaves the `sweep-heal` job in place (the reconcile skips it, it
 never deletes a skipped job), so it logs an hourly 404. Pause it by hand:
 `gcloud scheduler jobs pause lemely-<environment>-sweep-heal --location=us-central1`.
+
+Going back to `cloud` does not resume it: the reconcile updates a job but never changes its state,
+and no deploy step resumes one. After that deploy, resume it by hand:
+`gcloud scheduler jobs resume lemely-<environment>-sweep-heal --location=us-central1`.
 
 Before going live: the worker uses the same database URL as the backend with up to 3 more
 instances, so check the pool size times (backend + worker max instances) against Supabase's

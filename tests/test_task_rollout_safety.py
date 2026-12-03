@@ -45,6 +45,23 @@ def test_deploy_still_passes_the_flashcard_secret_to_the_service_and_the_reconci
     assert "FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}" in reconcile[:600]
 
 
+def test_the_checklist_tells_an_operator_to_create_the_flashcard_secret() -> None:
+    """The default (`inline`) deploy needs it; the reconcile skips a job with an empty secret."""
+    docs = (ROOT / "docs/ci-cd.md").read_text()
+    rows = [r for r in docs.splitlines() if r.startswith("| `FLASHCARD_WORKER_SECRET`")]
+    assert len(rows) == 1
+    assert "Env secret (staging + production)" in rows[0]
+    assert "LEMELY_FLASHCARD_WORKER_SECRET" in rows[0]
+    assert LEGACY_PATH in rows[0]
+
+
+def test_the_docs_pair_pausing_the_sweep_healer_with_resuming_it() -> None:
+    """The reconcile never changes a job's state, so a job paused by hand stays paused."""
+    docs = (ROOT / "docs/ci-cd.md").read_text()
+    assert "gcloud scheduler jobs pause lemely-<environment>-sweep-heal" in docs
+    assert "gcloud scheduler jobs resume lemely-<environment>-sweep-heal" in docs
+
+
 class _Service:
     def __init__(self) -> None:
         self.calls = 0

@@ -353,8 +353,9 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
     """Run ``check`` before each billed request made inside the block; its failure ends the block.
 
     The check runs after the response cache is consulted (a cache hit costs nothing) and before
-    the provider is called, once per request, retries included. It is not a transient error,
-    so the retry policy never swallows it.
+    the provider is called, once per request, retries included. A request that makes an explicit
+    prefix cache first checks again before the cache is created and before the generation after
+    it. It is not a transient error, so the retry policy never swallows it.
 
     A failure always leaves as a :class:`~lemely.runtime.errors.RunStopError`: the check's own,
     or :class:`~lemely.runtime.errors.PaidCallGuardError` in place of anything else (a database
@@ -2387,6 +2388,10 @@ class GeminiClient:
             from google.genai import types
 
             self._check_cost_ceiling()
+            # A cache is billed on creation and may be made well after the request's own check
+            # (another call can hold this lock for the length of its creation). Outside the try
+            # below on purpose: a stop is the run's, never "the creation failed".
+            run_paid_call_guard()
             try:
                 cache = self._client.caches.create(
                     model=model,

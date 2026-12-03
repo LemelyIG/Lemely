@@ -26,7 +26,12 @@ from sqlalchemy.sql.elements import (
 from sqlalchemy.sql.schema import Column
 
 from lemely.db.models.enums import QuizSubmissionStatus
-from lemely.db.quiz_marking_repo import CLAIM_EXPIRES_AFTER, RECOVERY_WINDOW, QuizMarkingService
+from lemely.db.quiz_marking_repo import (
+    CLAIM_EXPIRES_AFTER,
+    MARKING_ABANDONED,
+    RECOVERY_WINDOW,
+    QuizMarkingService,
+)
 
 SUBMITTED = QuizSubmissionStatus.submitted
 START = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -200,6 +205,20 @@ def test_a_late_first_delivery_still_marks() -> None:
     assert _service(database).acquire_marking_claim(row["id"]) is not None
 
 
+def test_a_late_delivery_for_an_abandoned_job_does_not_run() -> None:
+    """Expiry records an error on a never-claimed row; the task that then arrives must not mark."""
+    row = _row()
+    database = _Database(row)
+    service = _service(database)
+    database.now = START + RECOVERY_WINDOW + timedelta(minutes=1)
+    assert service.expire_abandoned() == 1
+    assert row["marking_error"] == MARKING_ABANDONED
+    assert row["marking_claimed_at"] is None
+    assert service.acquire_marking_claim(row["id"]) is None
+    assert service.claim_marking(row["id"]) is False
+    assert row["marking_claimed_at"] is None
+
+
 def test_a_live_run_is_not_expired_under_it() -> None:
     row = _row(START - timedelta(hours=5), marking_claimed_at=START)
     database = _Database(row)
@@ -217,6 +236,7 @@ def test_a_live_run_is_not_expired_under_it() -> None:
         {"marking_claimed_at": START, "marking_error": "cost ceiling"},
         {"marking_claimed_at": START - timedelta(hours=9), "marking_error": "expired"},
         {"marking_claimed_at": START - timedelta(hours=9)},
+        {"marking_error": MARKING_ABANDONED},  # abandoned before any claim: nothing to take over
         {},
     ],
 )

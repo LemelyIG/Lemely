@@ -111,7 +111,13 @@ class InlineEnqueuer:
             except Exception:
                 log.exception("inline_task_failed", task=spec.name)
 
-        threading.Thread(target=run, name=f"task-{spec.name}", daemon=True).start()
+        try:
+            threading.Thread(target=run, name=f"task-{spec.name}", daemon=True).start()
+        except Exception as exc:
+            # No thread means no handler ran: free the name so a retry can still run it.
+            with self._lock:
+                self._seen.pop(spec.name, None)
+            raise TaskEnqueueError(f"inline task could not start: {spec.name}") from exc
         return True
 
 

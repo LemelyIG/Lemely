@@ -513,6 +513,12 @@ def test_a_job_past_the_window_is_ended_not_retried(
         assert row is not None
         assert row.marking_error == MARKING_ABANDONED
         assert row.status == QuizSubmissionStatus.submitted
+    # A task delivered after the job was ended (never claimed, error recorded) must not mark it.
+    assert quiz_marking_service.acquire_marking_claim(submitted_submission_id) is None
+    assert (
+        quiz_marking_service.acquire_marking_claim(submitted_submission_id, restart=True)
+        is not None
+    )
 
 
 def test_a_live_run_past_the_window_is_not_ended(
