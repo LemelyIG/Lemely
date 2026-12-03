@@ -222,7 +222,13 @@ host and accept the [CORS work in §4](#4-when-you-actually-do-need-cors).
    pair on its advisory `corpus_storage` line. The script never shortens, removes or
    locks the corpus retention policy, and stops at a corpus bucket that another
    project owns, whose locked policy is too short, or on which the runtime account
-   holds a role that can delete or overwrite (it names the binding to remove).
+   holds a role that can delete or overwrite (it names the binding to remove). It
+   also reads the project's IAM policy and stops, naming the removal command, when
+   a runtime account holds a project role that can delete objects: owner, editor,
+   storage admin/objectAdmin/objectUser, or any other role (custom ones included)
+   whose permissions contain `storage.objects.delete` or cannot be read. Only direct
+   grants are visible to it: grants through groups, folders or the organization are
+   the owner's to check.
 
    Browser upload resume is unproven until tried in staging: start a large upload
    at `https://admin.lemelyig.com`, cut the network, and confirm the page reads the

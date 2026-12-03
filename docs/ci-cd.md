@@ -110,6 +110,9 @@ For each of `staging` and `production` the script also creates, idempotently:
   `Content-Type`, `Content-Range`, `Range`) and `<project-id>-corpus-<env>` for
   verified files (one-year unlocked retention, no lifecycle or CORS, runtime
   `objectCreator` + `objectViewer` only, so it can neither delete nor overwrite).
+  The bootstrap refuses to continue while a runtime account holds a delete-capable
+  role on that bucket or, directly, on the project; group, folder and organization
+  grants it cannot see, so the project owner checks those.
   `deploy.yml` sets `LEMELY_ENVIRONMENT` to the environment it deploys and checks
   both buckets after the rollout; only staging writes reference data, and
   staging's database URL must never point at production.

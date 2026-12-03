@@ -87,6 +87,20 @@ elif args[:3] == ["storage", "buckets", "get-iam-policy"]:
         sys.exit("unexpected get-iam-policy form")
     for role, member in bucket.get("bindings", []):
         print(role + "\t" + member)
+elif args[:2] == ["projects", "get-iam-policy"]:
+    if args[2] != "{project}" or state.get("project_iam_fails"):
+        sys.exit("cannot read the project policy")
+    if "--flatten=bindings[].members" not in args or fmt != "value(bindings.role,bindings.members)":
+        sys.exit("unexpected get-iam-policy form")
+    for role, member in state.get("project_bindings", []):
+        print(role + "\t" + member)
+elif args[:3] == ["iam", "roles", "describe"]:
+    scope = next((a for a in args if a.startswith(("--project=", "--organization="))), "")
+    kind, _, where = scope.removeprefix("--").partition("=")
+    name = args[3] if not scope else kind + "s/" + where + "/roles/" + args[3]
+    if fmt != "value(includedPermissions)" or name not in state.get("roles", {{}}):
+        sys.exit("role not found or not readable")
+    print(";".join(state["roles"][name]))
 elif args[:3] == ["storage", "buckets", "create"]:
     name = args[3].removeprefix("gs://")
     if name in state["taken"] or name in state["buckets"]:
@@ -111,7 +125,8 @@ class _Gcp:
         self._bin.mkdir()
         gcloud = self._bin / "gcloud"
         gcloud.write_text(
-            _FAKE_GCLOUD.format(python=sys.executable, number=_NUMBER), encoding="utf-8"
+            _FAKE_GCLOUD.format(python=sys.executable, number=_NUMBER, project=_PROJECT),
+            encoding="utf-8",
         )
         gcloud.chmod(0o755)
         self._log = tmp_path / "log"
@@ -316,6 +331,116 @@ def test_an_unreadable_corpus_policy_stops_before_any_change(gcp: _Gcp) -> None:
     assert process.returncode != 0
     assert _changed_nothing(gcp), gcp.calls
     assert "IAM policy" in process.stderr
+
+
+# Project-level grants reach every bucket. Roles a project grant could carry that delete
+# objects: the predefined ones are named, custom (and any other) roles are resolved.
+_PROJECT_DELETE_ROLES = (
+    "roles/storage.admin",
+    "roles/storage.objectAdmin",
+    "roles/storage.objectUser",
+    "roles/editor",
+    "roles/owner",
+)
+_CUSTOM_ROLES = {
+    f"projects/{_PROJECT}/roles/cleaner": ["storage.objects.get", "storage.objects.delete"],
+    "organizations/1234567/roles/janitor": ["storage.objects.delete"],
+    f"projects/{_PROJECT}/roles/reader": ["storage.objects.get", "storage.objects.list"],
+    "roles/cloudsql.client": ["cloudsql.instances.connect", "cloudsql.instances.get"],
+    "roles/storage.objectViewer": ["storage.objects.get", "storage.objects.list"],
+}
+
+
+def _granted_nothing(gcp: _Gcp) -> bool:
+    """No role was granted and nothing was created: the project check runs first."""
+    return not any(
+        verb in call for call in gcp.calls for verb in ("add-iam-policy-binding", "create")
+    )
+
+
+def _stopped_on_project_role(
+    process: subprocess.CompletedProcess[str], gcp: _Gcp, member: str, role: str
+) -> None:
+    assert process.returncode != 0
+    assert _granted_nothing(gcp), gcp.calls
+    assert f"{member} holds {role} on project {_PROJECT}" in process.stderr
+    removal = (
+        f"gcloud projects remove-iam-policy-binding {_PROJECT} --member={member} "
+        f"--role={role} --all"
+    )
+    assert removal in process.stderr
+    assert "groups, folders or the organization" in process.stderr
+
+
+@pytest.mark.parametrize("env", _ENVS)
+@pytest.mark.parametrize("role", _PROJECT_DELETE_ROLES)
+def test_a_project_role_that_can_delete_exam_files_stops_the_script(
+    gcp: _Gcp, env: str, role: str
+) -> None:
+    """A project grant reaches the corpus bucket too; its own policy does not show it."""
+    assert gcp.run().returncode == 0
+    member = _runtime_member(gcp, env)
+    gcp.state["project_bindings"] = [["roles/cloudsql.client", member], [role, member]]
+    gcp.state["roles"] = _CUSTOM_ROLES
+    _stopped_on_project_role(gcp.run(), gcp, member, role)
+
+
+@pytest.mark.parametrize(
+    "role", [f"projects/{_PROJECT}/roles/cleaner", "organizations/1234567/roles/janitor"]
+)
+def test_a_custom_project_role_with_delete_stops_the_script(gcp: _Gcp, role: str) -> None:
+    assert gcp.run().returncode == 0
+    member = _runtime_member(gcp, "production")
+    gcp.state["project_bindings"] = [[role, member]]
+    gcp.state["roles"] = _CUSTOM_ROLES
+    process = gcp.run()
+    _stopped_on_project_role(process, gcp, member, role)
+    assert "storage.objects.delete" in process.stderr
+
+
+def test_a_project_role_whose_permissions_cannot_be_read_stops_the_script(gcp: _Gcp) -> None:
+    """Unknown is not harmless: a role that cannot be described is refused."""
+    assert gcp.run().returncode == 0
+    member = _runtime_member(gcp, "staging")
+    gcp.state["project_bindings"] = [[f"projects/{_PROJECT}/roles/hidden", member]]
+    gcp.state["roles"] = _CUSTOM_ROLES
+    process = gcp.run()
+    assert process.returncode != 0
+    assert _granted_nothing(gcp), gcp.calls
+    assert f"cannot read the permissions of projects/{_PROJECT}/roles/hidden" in process.stderr
+
+
+def test_an_unreadable_project_policy_stops_the_script(gcp: _Gcp) -> None:
+    assert gcp.run().returncode == 0
+    gcp.state["project_iam_fails"] = True
+    process = gcp.run()
+    assert process.returncode != 0
+    assert _granted_nothing(gcp), gcp.calls
+    assert f"cannot read the IAM policy of project {_PROJECT}" in process.stderr
+
+
+def test_harmless_project_roles_do_not_stop_the_script(gcp: _Gcp) -> None:
+    """No false alarm: roles without delete, and delete roles held by someone else."""
+    assert gcp.run().returncode == 0
+    gcp.state["roles"] = _CUSTOM_ROLES
+    gcp.state["project_bindings"] = [
+        ["roles/editor", "user:owner@example.com"],
+        ["roles/storage.admin", "group:ops@example.com"],
+    ]
+    for env in _ENVS:
+        member = _runtime_member(gcp, env)
+        gcp.state["project_bindings"] += [
+            ["roles/cloudsql.client", member],
+            ["roles/storage.objectViewer", member],
+            [f"projects/{_PROJECT}/roles/reader", member],
+            ["roles/storage.admin", member + ".other"],
+        ]
+    process = gcp.run()
+    assert process.returncode == 0, process.stderr
+    assert any(c[:2] == ["projects", "get-iam-policy"] for c in gcp.calls)
+    described = {c[3] for c in gcp.calls if c[:3] == ["iam", "roles", "describe"]}
+    assert described == {"roles/cloudsql.client", "roles/storage.objectViewer", "reader"}
+    assert "groups, folders or the organization" in process.stdout
 
 
 @pytest.mark.parametrize("env", _ENVS)

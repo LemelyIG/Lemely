@@ -84,6 +84,62 @@ gcloud services enable \
   iam.googleapis.com \
   --quiet
 
+# The same check on the project's own policy: a project grant reaches the corpus bucket
+# too, and the bucket's policy does not show it. Predefined roles known to delete objects
+# are named; any other role is resolved to its permissions, and one that cannot be read
+# stops the script. Only direct grants to the runtime accounts are visible here.
+CORPUS_INHERITED_NOTE="Grants through groups, folders or the organization are not checked here; the project owner must check those."
+PROJECT_DELETE_ROLES="roles/owner roles/editor roles/storage.admin roles/storage.objectAdmin roles/storage.objectUser roles/storage.legacyBucketWriter roles/storage.legacyBucketOwner"
+role_permissions() {
+  local scope
+  case "$1" in
+    projects/*/roles/*)
+      scope="${1#projects/}"
+      gcloud iam roles describe "${1##*/}" --project="${scope%%/roles/*}" --format='value(includedPermissions)'
+      ;;
+    organizations/*/roles/*)
+      scope="${1#organizations/}"
+      gcloud iam roles describe "${1##*/}" --organization="${scope%%/roles/*}" --format='value(includedPermissions)'
+      ;;
+    *) gcloud iam roles describe "$1" --format='value(includedPermissions)' ;;
+  esac
+}
+echo "== Project roles of the runtime accounts that could delete exam files =="
+echo "   $CORPUS_INHERITED_NOTE"
+if ! PROJECT_BINDINGS="$(gcloud projects get-iam-policy "$PROJECT_ID" \
+  --flatten='bindings[].members' --format='value(bindings.role,bindings.members)')"; then
+  echo "ERROR: cannot read the IAM policy of project $PROJECT_ID. Nothing was granted." >&2
+  exit 1
+fi
+PROJECT_STRAY_ROLE=""
+while IFS=$'\t' read -r role member; do
+  case "$member" in
+    "serviceAccount:$(corpus_runtime_sa staging)" | "serviceAccount:$(corpus_runtime_sa production)") ;;
+    *) continue ;;
+  esac
+  why=""
+  if [[ " $PROJECT_DELETE_ROLES " == *" $role "* ]]; then
+    why="which lets it delete or overwrite verified exam files in the corpus bucket"
+  elif ! permissions="$(role_permissions "$role")"; then
+    echo "ERROR: cannot read the permissions of $role, which $member holds on project $PROJECT_ID." >&2
+    echo "Check that it cannot delete storage objects, then re-run this script." >&2
+    PROJECT_STRAY_ROLE=1
+    continue
+  elif [[ ";$permissions;" == *";storage.objects.delete;"* ]]; then
+    why="which includes storage.objects.delete and so lets it delete verified exam files in the corpus bucket"
+  fi
+  if [ -n "$why" ]; then
+    echo "ERROR: $member holds $role on project $PROJECT_ID, $why." >&2
+    echo "Remove that binding, then re-run this script:" >&2
+    echo "  gcloud projects remove-iam-policy-binding $PROJECT_ID --member=$member --role=$role --all" >&2
+    PROJECT_STRAY_ROLE=1
+  fi
+done <<<"$PROJECT_BINDINGS"
+if [ -n "$PROJECT_STRAY_ROLE" ]; then
+  echo "ERROR: nothing was granted. $CORPUS_INHERITED_NOTE" >&2
+  exit 1
+fi
+
 echo "== Artifact Registry repo '$AR_REPO' in $REGION =="
 if ! gcloud artifacts repositories describe "$AR_REPO" --location="$REGION" >/dev/null 2>&1; then
   gcloud artifacts repositories create "$AR_REPO" \
