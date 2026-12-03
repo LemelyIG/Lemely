@@ -379,9 +379,9 @@ describe("401 replay", () => {
     })
     expect(fetchMock).toHaveBeenCalledTimes(1) // one refresh attempt, no retry loop
     expect(FakeXHR.instances).toHaveLength(1) // never replayed with no renewed token
-    // Forced session loss clears cached reads and the queued scan bytes (H1/H2).
+    // Forced session loss clears cached reads (H1), never the owner-bound queued papers.
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).toHaveBeenCalledTimes(1)
+    expect(clearUploadQueueMock).not.toHaveBeenCalled()
   })
 })
 

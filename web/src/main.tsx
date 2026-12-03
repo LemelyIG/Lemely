@@ -40,8 +40,8 @@ if (!isAdminHost()) {
 //   the verify-email flow, whose endpoints still work for them, and keep the session.
 // - otherwise: this session is no longer allowed in. Navigate first, end the session once the
 //   coming-soon screen is on the page: ending it earlier lets `RequireAuth` (still mounted)
-//   redirect to `/login` and win. `endSession` is the sign-out path, so the persisted query cache
-//   and offline queue go too, and the theme flips to light the moment the session is gone.
+//   redirect to `/login` and win. `endSession` clears the persisted query cache and the theme flips
+//   to light the moment the session is gone; the student's queued papers stay, bound to them.
 /** Resolves once the coming-soon screen is on the page, i.e. once `RequireAuth` has unmounted and can
  * no longer react to the session going away. `requestAnimationFrame` is paused in a hidden tab, so a
  * plain timeout is the fallback: after 1s the session ends regardless. */

@@ -117,19 +117,12 @@ export async function removeQueued(
   await store.del(keyFor(id))
 }
 
-/** Delete one student's papers, for their confirmed sign-out. Another
- * student's papers, and papers with no recorded owner, are left alone. */
+/** Delete one student's papers, for their confirmed sign-out: the only
+ * deletion of queued papers a session end may cause. Another student's
+ * papers, and papers with no recorded owner, are left alone. */
 export async function clearUploadQueue(ownerId: string, store: UploadQueueAdapter = defaultStore): Promise<void> {
   const owned = (await listQueuedUploads(store)).filter((entry) => entry.ownerId === ownerId)
   await Promise.all(owned.map((entry) => removeQueued(entry.id, store)))
-}
-
-/** Delete every queued paper, whoever scanned it. A session ending on a device is the
- * moment the raw scan bytes must not outlive the reader (H2); a sign-out the student
- * confirmed has already offered them their unsent papers. */
-export async function clearAllUploads(store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const all = await listQueuedUploads(store)
-  await Promise.all(all.map((entry) => removeQueued(entry.id, store)))
 }
 
 /** True for an entry this student is shown as failed: their own, once it has

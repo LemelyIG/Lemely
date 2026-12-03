@@ -99,8 +99,11 @@ export function DeviceSettingsSection() {
     setRowNotice(null)
     revoke.mutate(deviceId, {
       onSuccess: (result) => {
-        // Signing out the device you are using signs this browser out; the hook
-        // does that, since this callback is dropped once the screen unmounts.
+        // Only a row the list showed as another device reaches here (this device's own
+        // row asks first, below). If the server says it was this one after all, its
+        // token is dead and the hook ends the session, since this callback is dropped
+        // once the screen unmounts. That end keeps the student's queued papers: only
+        // the confirmed sign-out below may delete them.
         if (result.wasCurrent) return
         // A 200 that removed nothing. Not an error, and not a success worth
         // staying silent about — see the module note and `DEVICE_ALREADY_GONE`.

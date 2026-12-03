@@ -62,15 +62,12 @@ describe("CorrectPaper.tsx — offline enqueue and queued banner", () => {
   })
 })
 
-describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () => {
+describe("AuthContext.tsx — sign-out ends the session completely (H1)", () => {
   const source = read("src/lib/auth/AuthContext.tsx")
 
-  // H1/H2 (security review): `logout` used to call `clearSession()` plus its
-  // own direct `clearUploadQueue()` — the offline upload queue's clearing
-  // duplicated here, and the persisted query cache never cleared at all.
-  // `endSession` (`auth/storage.ts`) now owns both, alongside
-  // `RequireAuth.tsx`'s stranded-session redirect and `api.ts`'s refused
-  // silent refresh — see `endSession`'s own doc comment for the full guard.
+  // H1 (security review): `endSession` (`auth/storage.ts`) owns the session and persisted query cache
+  // teardown for `logout`, `RequireAuth.tsx`'s stranded-session redirect and `api.ts`'s refused silent
+  // refresh. It keeps the queued papers: the only deletion is the confirmed one in `logout` below.
   // The decision itself is tested in `signOut.test.ts`. These pin that every sign-out goes through it.
   it("runs every sign-out through deliberateSignOut, with the real queue behind it", () => {
     expect(source).toMatch(/return await deliberateSignOut\(\{/)
@@ -109,12 +106,13 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () 
   })
 })
 
-describe("storage.ts — endSession clears every session-scoped cache (H1/H2)", () => {
+describe("storage.ts — endSession clears the session-scoped query caches (H1) and keeps the papers", () => {
   const source = read("src/lib/auth/storage.ts")
 
-  it("wires its default caches to the real query client, persister and upload queue", () => {
+  it("wires its default caches to the real query client and persister, and not to the upload queue", () => {
     expect(source).toMatch(/queryClientFor\(env\)\.clear\(\)/)
     expect(source).toMatch(/persister\.removeClient\(\)/)
-    expect(source).not.toMatch(/import\s*\{[^}]*clearUploadQueue/)
+    // Owner-bound papers outlive every session end the student did not choose; see sessionKeepsPapers.test.ts.
+    expect(source).not.toMatch(/offline\/uploadQueue/)
   })
 })

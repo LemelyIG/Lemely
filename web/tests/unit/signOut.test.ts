@@ -106,6 +106,26 @@ describe("deliberateSignOut", () => {
     expect(await ids()).toEqual(["a-failed", "a-waiting", "b-waiting", "legacy"])
   })
 
+  it("removes the confirmed papers and resolves true when the work before the sign-out already ended the session", async () => {
+    // Revoking this device ends the session itself (`useRevokeDevice`) before this resolves.
+    const beforeEnd = async () => {
+      owner = undefined
+    }
+    expect(await run(async () => true, beforeEnd)).toBe(true)
+    expect(await ids()).toEqual(["b-waiting", "legacy"])
+    // Nothing left to end: the session is already gone.
+    expect(end).not.toHaveBeenCalled()
+  })
+
+  it("stops, removing nothing, when a different account signed in during the work before the sign-out", async () => {
+    const beforeEnd = async () => {
+      owner = "b"
+    }
+    expect(await run(async () => true, beforeEnd)).toBe(false)
+    expect(end).not.toHaveBeenCalled()
+    expect(await ids()).toEqual(["a-failed", "a-waiting", "b-waiting", "legacy"])
+  })
+
   it("keeps the papers and the session when the work before the sign-out fails", async () => {
     const beforeEnd = async () => {
       throw new Error("revoke failed")
