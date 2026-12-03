@@ -435,6 +435,82 @@ def test_two_jobs_of_one_batch_that_read_the_same_student_at_once_never_leave_ei
         assert [_link(repo, p) for p in papers] == [("weak", None), ("weak", None)]
 
 
+# -- three or more covers of one student (re-review I1) ---------------------------------------
+
+
+@pytest.mark.parametrize("released", [False, True])
+@pytest.mark.parametrize("papers", [3, 5])
+def test_every_cover_of_one_student_stays_weak_however_many_papers_read_it(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    papers: int,
+    released: bool,
+) -> None:
+    """One at a time: once two are demoted, nobody holds Omar, yet a third must not take him.
+
+    Three covers read as Omar mean at least two are wrong, and the third has no better claim
+    than the first two. In a released batch Omar must end with nobody's marks.
+    """
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.teacher, released=released)
+    ids = [_paper(sm, w.teacher, batch) for _ in range(papers)]
+
+    for paper in ids:
+        run_job(sm, repo, paper, monkeypatch, extractor=FakeExtractor(OMAR))
+
+    assert [_link(repo, p) for p in ids] == [("weak", None)] * papers
+    for paper in ids:
+        row = repo.get(paper)
+        assert row is not None
+        assert row.status is UploadStatus.complete
+        assert row.link_candidates is not None
+        assert row.link_candidates[0]["studentId"] == str(w.student[OMAR])  # type: ignore[index]
+    assert _attempts_of(sm, w.student[OMAR]) == []
+
+
+@pytest.mark.parametrize("papers", [3, 5])
+def test_three_or_more_jobs_of_one_batch_that_read_one_student_at_once_leave_none_auto(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    papers: int,
+) -> None:
+    """N threads, every snapshot taken before any write: the first stores ``auto``, the second
+    demotes it, and each later one finds nobody holding Omar and must still store ``weak``."""
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    real = repo.batch_outcomes
+    all_have_read = threading.Barrier(papers, timeout=30)
+
+    def snapshot_then_wait(batch_id: uuid.UUID) -> list[tuple[uuid.UUID, MatchOutcome]]:
+        snapshot = real(batch_id)
+        all_have_read.wait()
+        return snapshot
+
+    monkeypatch.setattr(repo, "batch_outcomes", snapshot_then_wait)
+    failures: list[BaseException] = []
+
+    def job(paper: uuid.UUID) -> None:
+        extractor: Any = FakeExtractor(OMAR)
+        try:
+            read_and_match(paper, Path("scan.pdf"), repo=repo, extractor=extractor, known=EXAM)
+        except BaseException as exc:
+            failures.append(exc)
+
+    for _round in range(6):
+        batch = _batch(sm, w.teacher)
+        ids = [_paper(sm, w.teacher, batch) for _ in range(papers)]
+        threads = [threading.Thread(target=job, args=(p,)) for p in ids]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+        assert not failures
+        assert [_link(repo, p) for p in ids] == [("weak", None)] * papers
+
+
 def test_a_confirmed_holder_is_never_demoted_by_a_late_auto_match(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:

@@ -417,6 +417,79 @@ def test_two_racing_matches_for_one_student_leave_neither_auto(
     assert [r.student_id for r in (repo.get(p1), repo.get(p2)) if r is not None] == [None, None]
 
 
+def _weak_paper(
+    sm: sessionmaker[Session],
+    owner: uuid.UUID,
+    batch: uuid.UUID,
+    *candidates: tuple[uuid.UUID, float],
+    deleted: bool = False,
+) -> uuid.UUID:
+    """A paper left ``weak`` with these candidates, best first (as ``record_match`` stores them)."""
+    return seed_teacher_paper(
+        sm,
+        owner,
+        batch_id=batch,
+        link_state="weak",
+        link_candidates=[{"studentId": str(sid), "score": score} for sid, score in candidates],
+        deleted_at=datetime.now(UTC) if deleted else None,
+    )
+
+
+def test_a_weak_paper_blocks_an_auto_match_only_when_it_names_that_student_first_and_confidently(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A third cover of one student finds nobody holding them, only the weak papers they left.
+
+    Those claim the student when their top candidate is that student at ``CONFIDENT`` or more.
+    An unclear read, a read that names someone else first, and a deleted paper claim nothing.
+    """
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    own = w.t1
+
+    def stored_for_new_paper(
+        *sibling_candidates: tuple[uuid.UUID, float], deleted: bool = False
+    ) -> str | None:
+        batch = _batch(sm, own)
+        _weak_paper(sm, own, batch, *sibling_candidates, deleted=deleted)
+        return repo.record_match(_paper(sm, own, batch), _auto(w.omar))
+
+    assert stored_for_new_paper((w.omar, 0.95), (w.amira, 0.7)) == "weak"
+    assert stored_for_new_paper((w.omar, 0.90)) == "weak"  # exactly CONFIDENT still claims
+    assert stored_for_new_paper((w.omar, 0.75), (w.amira, 0.7)) == "auto"  # not confident
+    assert stored_for_new_paper((w.amira, 0.97), (w.omar, 0.95)) == "auto"  # Omar is second
+    assert stored_for_new_paper((w.amira, 0.95)) == "auto"  # it names someone else
+    assert stored_for_new_paper((w.omar, 0.95), deleted=True) == "auto"  # the paper is gone
+    assert stored_for_new_paper() == "auto"  # a batch with nothing weak
+
+
+def test_the_teacher_can_still_confirm_a_student_that_weak_papers_claim(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A weak claim only stops a background match; the teacher's own choice is never refused."""
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.t1)
+    _weak_paper(sm, w.t1, batch, (w.omar, 0.95))
+    _weak_paper(sm, w.t1, batch, (w.omar, 0.95))
+    paper = _paper(sm, w.t1, batch)
+    row = repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
+    assert (row.student_id, row.link_state) == (w.omar, "confirmed")
+
+
+def test_a_weak_claim_in_another_batch_does_not_block(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    _weak_paper(sm, w.t1, _batch(sm, w.t1), (w.omar, 0.95))
+    paper = _paper(sm, w.t1, _batch(sm, w.t1))
+    assert repo.record_match(paper, _auto(w.omar)) == "auto"
+
+
 def test_the_unique_index_is_a_backstop_for_both_writers(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,

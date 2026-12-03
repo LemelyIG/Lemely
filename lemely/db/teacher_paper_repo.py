@@ -62,7 +62,7 @@ import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
-from lemely.core.cover_match import MatchOutcome, RosterCandidate, assign_batch
+from lemely.core.cover_match import CONFIDENT, MatchOutcome, RosterCandidate, assign_batch
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, ExamMetadata
 from lemely.db.models.attempts import Attempt
@@ -674,10 +674,12 @@ class TeacherPaperRepository:
         ``declined`` always stand, and nothing is promoted back to ``auto``.
         The batch, then the paper, are locked in the same order as :meth:`set_student`.
         An auto match is re-checked against the uploader's classes in the same transaction,
-        and stored as ``weak`` if another live paper in the batch already holds the student;
-        the returned state tells the caller which. In that case a holder that is itself only
-        ``auto`` is demoted to ``weak`` in the same transaction (a ``confirmed`` one never is),
-        so two papers that read as one student are never left with one of them linked.
+        and stored as ``weak`` if another live paper in the batch already holds the student, or
+        is itself ``weak`` with that student first at a confident score (see
+        :meth:`_claimed_by_weak_paper`); the returned state tells the caller which. A holder that
+        is itself only ``auto`` is demoted to ``weak`` in the same transaction (a ``confirmed``
+        one never is), so any number of papers that read as one student are never left with one
+        of them linked: the first two end ``weak``, and each later one finds the claim they left.
         """
         return retry_on_abort(lambda: self._record_match_once(paper_id, outcome))
 
@@ -695,7 +697,9 @@ class TeacherPaperRepository:
                     session, row.uploaded_by, {student_id}, lock=True
                 ):
                     raise StudentNotInClassesError(str(paper_id))
-                if self._held_in_batch(session, paper_id, row.batch_id, student_id):
+                if self._held_in_batch(
+                    session, paper_id, row.batch_id, student_id
+                ) or self._claimed_by_weak_paper(session, paper_id, row.batch_id, student_id):
                     state, contested, student_id = "weak", student_id, None
             else:
                 student_id = None
@@ -865,6 +869,39 @@ class TeacherPaperRepository:
     ) -> bool:
         """Does another live paper in the batch already hold ``student_id``?"""
         return batch_holds_student(session, paper_id, batch_id, student_id)
+
+    @staticmethod
+    def _claimed_by_weak_paper(
+        session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+    ) -> bool:
+        """Does another live ``weak`` paper in the batch name ``student_id`` first, confidently?
+
+        Two covers that read as one student are both made ``weak``, and then nobody holds the
+        student, so a third cover that reads the same student would otherwise find the student
+        free and take them. A paper left ``weak`` with the student first and a score of at least
+        ``CONFIDENT`` is that earlier read (or one just as strong) and counts as a claim. A
+        ``weak`` paper whose top score is lower is an honestly unclear read and claims nothing.
+        Only a background ``auto`` match asks; the teacher's own choice (:meth:`set_student`)
+        uses :meth:`_held_in_batch` alone. The caller holds the batch lock, so every writer of
+        a paper's link in the batch waits and this reads a settled state; it locks no row.
+        """
+        if batch_id is None:
+            return False
+        first = "0"  # the top candidate: candidates are stored best first
+        stmt = select(TeacherPaper.id).where(
+            TeacherPaper.batch_id == batch_id,
+            TeacherPaper.id != paper_id,
+            TeacherPaper.deleted_at.is_(None),
+            TeacherPaper.link_state == "weak",
+            sa.func.jsonb_extract_path_text(TeacherPaper.link_candidates, first, "studentId")
+            == str(student_id),
+            sa.cast(
+                sa.func.jsonb_extract_path_text(TeacherPaper.link_candidates, first, "score"),
+                sa.Float,
+            )
+            >= CONFIDENT,
+        )
+        return session.scalars(stmt.limit(1)).first() is not None
 
     def sync_released_attempt(
         self, paper_id: uuid.UUID, attempts: AttemptRepository
