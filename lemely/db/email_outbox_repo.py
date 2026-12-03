@@ -83,12 +83,18 @@ def _preference_is_on(session: Session, user_id: uuid.UUID, field: str) -> bool:
     """Read ``field`` from the user's stored preferences, or the documented default.
 
     A direct read in the caller's session: :class:`NotificationPreferencesService` opens its
-    own session, which would not share the caller's transaction or connection.
+    own session, which would not share the caller's transaction or connection. It is a query, not
+    ``session.get``: the sweeper reads this twice in one session (before and after it takes its
+    locks), and the identity map would answer the second read from the first one's row.
     """
-    row = session.get(NotificationPreference, user_id)
-    if row is None:
+    stored = session.execute(
+        sa.select(getattr(NotificationPreference, field)).where(
+            NotificationPreference.user_id == user_id
+        )
+    ).one_or_none()
+    if stored is None:
         return bool(getattr(DEFAULTS, field))
-    return bool(getattr(row, field))
+    return bool(stored[0])
 
 
 def template_enabled_in_session(session: Session, user_id: uuid.UUID, template: str) -> bool:

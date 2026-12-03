@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Final
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.models.parent_prefs import ParentInstantEmailPref
+from lemely.db.write_scope import write_scope
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -46,18 +48,30 @@ class ParentInstantEmailService:
             ).all()
         return {kind: enabled for kind, enabled in rows}
 
-    def set_flag(self, parent_id: uuid.UUID | str, kind: str, enabled: bool) -> None:
-        """Upsert one flag; an unknown ``kind`` raises ``ValueError``."""
+    def set_flag(
+        self,
+        parent_id: uuid.UUID | str,
+        kind: str,
+        enabled: bool,
+        *,
+        session: Session | None = None,
+    ) -> None:
+        """Upsert one flag; an unknown ``kind`` raises ``ValueError``.
+
+        Inside ``session`` when given (the caller owns the commit), else in its own transaction.
+        Takes the parent's consent lock first, so a mail already past its consent check finishes
+        sending before this change lands (:mod:`lemely.db.consent_lock`).
+        """
         _check_kind(kind)
-        statement = insert(ParentInstantEmailPref).values(
-            parent_id=_as_uuid(parent_id), kind=kind, enabled=enabled
-        )
+        pid = _as_uuid(parent_id)
+        statement = insert(ParentInstantEmailPref).values(parent_id=pid, kind=kind, enabled=enabled)
         statement = statement.on_conflict_do_update(
             index_elements=["parent_id", "kind"],
             set_={"enabled": statement.excluded.enabled, "updated_at": func.now()},
         )
-        with self._sessionmaker.begin() as session:
-            session.execute(statement)
+        with write_scope(self._sessionmaker, session) as target:
+            lock_recipient_consent_in_session(target, pid)
+            target.execute(statement)
 
 
 def instant_enabled_in_session(session: Session, parent_id: uuid.UUID | str, kind: str) -> bool:

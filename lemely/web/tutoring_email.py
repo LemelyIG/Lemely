@@ -18,7 +18,11 @@ Per tick, at most ``batch`` rows are handled, **each in its own transaction**:
    ``[tutoring] parent_instant_email_daily_cap``, and only instant rows are counted for it, so
    neither budget can use up the other's; an instant mail also needs its parent still linked to
    the child (``skipped``, ``unlinked``);
-3. send, and mark ``sent`` or ``failed`` with ``attempts = 1``. A ``skipped`` row keeps
+3. for a real provider, hold the daily-cap lock and then the recipient's consent lock
+   (:mod:`lemely.db.consent_lock`) until the transaction ends, and decide consent and link
+   **again** under them, so an opt-out or unlink committed up to that moment is honoured and one
+   attempted during the send waits for it;
+4. send, and mark ``sent`` or ``failed`` with ``attempts = 1``. A ``skipped`` row keeps
    ``attempts = 0``: it was never handed to the provider.
 
 Any unexpected exception while one claimed row is handled marks **that row** ``failed``
@@ -39,6 +43,7 @@ from typing import TYPE_CHECKING, Final, Literal
 
 import structlog
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.email_outbox_repo import (
     PLACEHOLDER_EMAIL_DOMAIN,
     claim_next_pending_in_session,
@@ -66,7 +71,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.db.email_outbox_repo import OutboxRow
-    from lemely.io.notify_email import TransactionalEmailProvider
+    from lemely.io.notify_email import EmailContext, TransactionalEmailProvider
     from lemely.runtime.config import Settings
 
 log = structlog.get_logger(__name__)
@@ -137,6 +142,37 @@ def _deliver_one(
         return EmailOutboxStatus.failed
 
 
+def _consent_decision(
+    session: Session, row: OutboxRow, template_class: type[EmailContext]
+) -> tuple[str | None, Mapping[str, object]]:
+    """Why ``row`` must not be mailed (``None`` when it may be) and the context to mail it with.
+
+    Read fresh on every call: the recipient may have switched the type off (R2), or a parent may
+    have been unlinked, since the row was written or since the last call.
+    """
+    if not template_enabled_in_session(session, row.recipient_user_id, row.template):
+        # Switched off since the row was written (R2): the user asked not to be told.
+        return "preference_off", row.context
+    if template_class.instant_kind is None:
+        return None, row.context
+    # The mail names a child, so that child must still be one this parent sees. A message to a
+    # class reaches a parent once for all their children in it: if the named one has been
+    # unlinked, the mail names another that is still linked, and is skipped only when none is.
+    named = row.context.get("child_id")
+    audience = row.context.get("audience_child_ids")
+    candidates = [named, *(audience if isinstance(audience, list) else [])]
+    child = first_linked_child_in_session(session, row.recipient_user_id, candidates)
+    if child is None:
+        return "unlinked", row.context
+    if str(child) == str(named):
+        return None, row.context
+    return None, {
+        **row.context,
+        "child_id": str(child),
+        "child_name": child_display_name(session, child),
+    }
+
+
 def _decide_and_send(
     session: Session,
     row: OutboxRow,
@@ -173,26 +209,10 @@ def _decide_and_send(
         return finish(EmailOutboxStatus.skipped, "placeholder_address")
     if not recipient.email_verified:
         return finish(EmailOutboxStatus.skipped, "unverified_recipient")
-    if not template_enabled_in_session(session, row.recipient_user_id, row.template):
-        # Switched off since the row was written (R2): the user asked not to be told.
-        return finish(EmailOutboxStatus.skipped, "preference_off")
-    mail_context: Mapping[str, object] = row.context
-    if template_class.instant_kind is not None:
-        # The mail names a child, so that child must still be one this parent sees. A message to a
-        # class reaches a parent once for all their children in it: if the named one has been
-        # unlinked, the mail names another that is still linked, and is skipped only when none is.
-        named = row.context.get("child_id")
-        audience = row.context.get("audience_child_ids")
-        candidates = [named, *(audience if isinstance(audience, list) else [])]
-        child = first_linked_child_in_session(session, row.recipient_user_id, candidates)
-        if child is None:
-            return finish(EmailOutboxStatus.skipped, "unlinked")
-        if str(child) != str(named):
-            mail_context = {
-                **row.context,
-                "child_id": str(child),
-                "child_name": child_display_name(session, child),
-            }
+    # A first, lock-free decision: a row that is already off or unlinked never waits for a lock.
+    skip, mail_context = _consent_decision(session, row, template_class)
+    if skip is not None:
+        return finish(EmailOutboxStatus.skipped, skip)
 
     # Only an instant (parent opt-in) mail carries an unsubscribe link, so a provider that has not
     # learned the argument keeps working for every other template.
@@ -215,6 +235,13 @@ def _decide_and_send(
 
     # Held until this transaction ends, i.e. until the send below is marked and so counted (R3).
     lock_daily_cap_in_session(session)
+    # Then the recipient's consent lock, held to the same end: a preference, opt-in flag or link
+    # change waits for the handoff instead of landing during it. The decision above was made
+    # without it, so it is made again now that no change can slip in before the send.
+    lock_recipient_consent_in_session(session, row.recipient_user_id)
+    skip, mail_context = _consent_decision(session, row, template_class)
+    if skip is not None:
+        return finish(EmailOutboxStatus.skipped, skip)
     is_instant = template_class.instant_kind is not None
     cap = instant_daily_cap if is_instant else daily_cap
     if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:

@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import delete, insert, select
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.email_outbox_repo import enqueue_in_session
 from lemely.db.models import ParentChildLink, User
 from lemely.db.models.enums import ParentLinkEvent
@@ -367,10 +368,15 @@ class ParentLinkService:
         or complete holds the link ``FOR SHARE`` (step 4) and then inserts rows
         that reference the child; under ``FOR UPDATE`` here that insert would
         wait for this unlink while this unlink waits for its link: a deadlock.
+
+        The unlinked parent's consent lock is taken before either (it is a writer's first lock,
+        :mod:`lemely.db.consent_lock`), so a mail the sweeper has already decided to send to this
+        parent finishes sending first, and one it has not decided on yet sees the link gone.
         """
         student_uuid = _as_uuid(student_id)
         parent_uuid = _as_uuid(parent_id)
         with self._sessionmaker() as session, session.begin():
+            lock_recipient_consent_in_session(session, parent_uuid)
             session.execute(
                 select(User.id).where(User.id == student_uuid).with_for_update(key_share=True)
             )
