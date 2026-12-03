@@ -52,7 +52,6 @@ and ``student_id`` as plain FK columns.
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
@@ -62,7 +61,7 @@ import structlog
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
-from lemely.core.cover_match import CONFIDENT, MatchOutcome, RosterCandidate, assign_batch
+from lemely.core.cover_match import MatchOutcome, RosterCandidate, demoted_to_weak
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, ExamMetadata
 from lemely.db.models.attempts import Attempt
@@ -77,9 +76,11 @@ from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.users import User
 from lemely.db.released_attempt import (
     ReleasedAttemptRetryError,
+    batch_has_student,
     batch_holds_student,
     lock_paper_chain,
     retry_on_abort,
+    stored_candidates,
     sync_keeping_the_marking,
     sync_released_attempt_in,
     withdraw_released_attempt_in,
@@ -88,6 +89,7 @@ from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import Collection, Iterator
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -156,10 +158,7 @@ _MATCH_STATES = frozenset({"auto", "weak", "no_match", "no_name", "no_roster"})
 
 def _stored_outcome(row: TeacherPaper) -> MatchOutcome:
     """The match a paper's row holds, as the pure matcher sees it (no margin is stored)."""
-    candidates = tuple(
-        (uuid.UUID(str(c["studentId"])), float(c["score"]))  # type: ignore[index]
-        for c in (row.link_candidates or [])
-    )
+    candidates = stored_candidates(row.link_candidates)
     best = max((score for _, score in candidates), default=0.0)
     return MatchOutcome(
         row.link_state,  # type: ignore[arg-type]
@@ -172,6 +171,66 @@ def _stored_outcome(row: TeacherPaper) -> MatchOutcome:
 
 def _candidates_json(outcome: MatchOutcome) -> list[dict[str, object]]:
     return [{"studentId": str(sid), "score": score} for sid, score in outcome.candidates]
+
+
+def _write_match(
+    session: Session,
+    paper_id: uuid.UUID,
+    state: str,
+    student_id: uuid.UUID | None,
+    candidates: list[dict[str, object]],
+) -> None:
+    writable = [TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"]
+    if state == "weak":
+        writable.append(TeacherPaper.link_state == "auto")
+    session.execute(
+        sa.update(TeacherPaper)
+        .where(
+            TeacherPaper.id == paper_id,
+            TeacherPaper.deleted_at.is_(None),
+            or_(*writable),
+        )
+        .values(link_state=state, student_id=student_id, link_candidates=candidates)
+    )
+
+
+def demote_auto_holders(
+    session: Session,
+    paper_id: uuid.UUID,
+    batch_id: uuid.UUID | None,
+    student_id: uuid.UUID,
+    attempts: AttemptRepository,
+) -> None:
+    """Make ``weak`` any other paper in the batch that holds ``auto`` the student ``student_id``.
+
+    Two covers that read as one student mean one of them is wrong, and nothing here can say
+    which. When a paper that reads as the student has just been stored ``weak`` (a cover that
+    lost to a holder, or a restored paper that is itself a claim), a holder that is only an
+    ``auto`` match must not stay linked either: it is demoted with the same conditional write,
+    its student stays first in its candidates, and its attempt is retired in this transaction.
+    A ``confirmed`` holder is the teacher's choice and is never touched. The caller has locked
+    the batch row, so every other writer of the batch waits.
+    """
+    stmt = (
+        select(TeacherPaper.id)
+        .where(
+            TeacherPaper.batch_id == batch_id,
+            TeacherPaper.student_id == student_id,
+            TeacherPaper.link_state == "auto",
+            TeacherPaper.id != paper_id,
+            TeacherPaper.deleted_at.is_(None),
+        )
+        .order_by(TeacherPaper.id)
+    )
+    for holder_id in session.scalars(stmt).all():
+        holder = lock_paper_chain(session, holder_id)
+        if holder is None or holder.link_state != "auto":
+            continue
+        demoted = demoted_to_weak(_stored_outcome(holder))
+        _write_match(session, holder_id, "weak", None, _candidates_json(demoted))
+        session.flush()
+        session.refresh(holder)
+        sync_released_attempt_in(session, holder, attempts)
 
 
 _BATCH_STUDENT_INDEX = "uq_teacher_papers_batch_student"
@@ -674,12 +733,12 @@ class TeacherPaperRepository:
         ``declined`` always stand, and nothing is promoted back to ``auto``.
         The batch, then the paper, are locked in the same order as :meth:`set_student`.
         An auto match is re-checked against the uploader's classes in the same transaction,
-        and stored as ``weak`` if another live paper in the batch already holds the student, or
-        is itself ``weak`` with that student first at a confident score (see
-        :meth:`_claimed_by_weak_paper`); the returned state tells the caller which. A holder that
-        is itself only ``auto`` is demoted to ``weak`` in the same transaction (a ``confirmed``
-        one never is), so any number of papers that read as one student are never left with one
-        of them linked: the first two end ``weak``, and each later one finds the claim they left.
+        and stored as ``weak`` if another live paper in the batch already holds the student or
+        claims them (:func:`~lemely.db.released_attempt.batch_has_student`, the one rule a
+        restore applies too); the returned state tells the caller which. A holder that is itself
+        only ``auto`` is demoted to ``weak`` in the same transaction (a ``confirmed`` one never
+        is), so any number of papers that read as one student are never left with one of them
+        linked: the first two end ``weak``, and each later one finds the claim they left.
         """
         return retry_on_abort(lambda: self._record_match_once(paper_id, outcome))
 
@@ -697,9 +756,7 @@ class TeacherPaperRepository:
                     session, row.uploaded_by, {student_id}, lock=True
                 ):
                     raise StudentNotInClassesError(str(paper_id))
-                if self._held_in_batch(
-                    session, paper_id, row.batch_id, student_id
-                ) or self._claimed_by_weak_paper(session, paper_id, row.batch_id, student_id):
+                if self._taken_in_batch(session, paper_id, row.batch_id, student_id):
                     state, contested, student_id = "weak", student_id, None
             else:
                 student_id = None
@@ -707,81 +764,22 @@ class TeacherPaperRepository:
             if student_id is not None:
                 try:
                     with session.begin_nested():
-                        self._write_match(session, paper_id, state, student_id, candidates)
+                        _write_match(session, paper_id, state, student_id, candidates)
                 except IntegrityError as exc:
                     if not is_batch_student_clash(exc):
                         raise
                     state, contested, student_id = "weak", student_id, None
-                    self._write_match(session, paper_id, state, student_id, candidates)
+                    _write_match(session, paper_id, state, student_id, candidates)
             else:
-                self._write_match(session, paper_id, state, student_id, candidates)
+                _write_match(session, paper_id, state, student_id, candidates)
             if contested is not None:
-                self._demote_auto_holders(session, paper_id, row.batch_id, outcome)
+                demote_auto_holders(session, paper_id, row.batch_id, contested, self._attempts())
             # A demotion retires the student's attempt and a late auto match creates it, in
             # this same transaction.
             session.flush()
             session.refresh(row)
             sync_released_attempt_in(session, row, self._attempts())
             return state
-
-    def _demote_auto_holders(
-        self,
-        session: Session,
-        paper_id: uuid.UUID,
-        batch_id: uuid.UUID | None,
-        outcome: MatchOutcome,
-    ) -> None:
-        """Make ``weak`` any other paper that holds ``auto`` the student ``outcome`` also read.
-
-        Two covers that read as one student mean one of them is wrong, and nothing here can say
-        which. The caller's own paper was just stored ``weak`` because another live paper holds
-        the student; if that holder is only an ``auto`` match (its job ran on another instance,
-        after this one read the batch), it must not stay linked either, so it is demoted with
-        the same conditional write and its attempt is retired in this transaction. A
-        ``confirmed`` holder is the teacher's choice and is never touched. The batch row is
-        already locked, so every other writer of the batch waits.
-        """
-        stmt = (
-            select(TeacherPaper.id)
-            .where(
-                TeacherPaper.batch_id == batch_id,
-                TeacherPaper.student_id == outcome.student_id,
-                TeacherPaper.link_state == "auto",
-                TeacherPaper.id != paper_id,
-                TeacherPaper.deleted_at.is_(None),
-            )
-            .order_by(TeacherPaper.id)
-        )
-        for holder_id in session.scalars(stmt).all():
-            holder = lock_paper_chain(session, holder_id)
-            if holder is None or holder.link_state != "auto":
-                continue
-            demoted = assign_batch([_stored_outcome(holder), outcome])[0]
-            self._write_match(session, holder_id, "weak", None, _candidates_json(demoted))
-            session.flush()
-            session.refresh(holder)
-            sync_released_attempt_in(session, holder, self._attempts())
-
-    @staticmethod
-    def _write_match(
-        session: Session,
-        paper_id: uuid.UUID,
-        state: str,
-        student_id: uuid.UUID | None,
-        candidates: list[dict[str, object]],
-    ) -> None:
-        writable = [TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"]
-        if state == "weak":
-            writable.append(TeacherPaper.link_state == "auto")
-        session.execute(
-            sa.update(TeacherPaper)
-            .where(
-                TeacherPaper.id == paper_id,
-                TeacherPaper.deleted_at.is_(None),
-                or_(*writable),
-            )
-            .values(link_state=state, student_id=student_id, link_candidates=candidates)
-        )
 
     def mark_read_failed(self, paper_id: uuid.UUID) -> None:
         """Note that the cover could not be read; only a paper not yet read."""
@@ -871,37 +869,15 @@ class TeacherPaperRepository:
         return batch_holds_student(session, paper_id, batch_id, student_id)
 
     @staticmethod
-    def _claimed_by_weak_paper(
+    def _taken_in_batch(
         session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
     ) -> bool:
-        """Does another live ``weak`` paper in the batch name ``student_id`` first, confidently?
+        """Is ``student_id`` held or claimed by another live paper in the batch?
 
-        Two covers that read as one student are both made ``weak``, and then nobody holds the
-        student, so a third cover that reads the same student would otherwise find the student
-        free and take them. A paper left ``weak`` with the student first and a score of at least
-        ``CONFIDENT`` is that earlier read (or one just as strong) and counts as a claim. A
-        ``weak`` paper whose top score is lower is an honestly unclear read and claims nothing.
-        Only a background ``auto`` match asks; the teacher's own choice (:meth:`set_student`)
-        uses :meth:`_held_in_batch` alone. The caller holds the batch lock, so every writer of
-        a paper's link in the batch waits and this reads a settled state; it locks no row.
+        Asked only of a background ``auto`` match; the teacher's own choice
+        (:meth:`set_student`) uses :meth:`_held_in_batch` alone, so a weak claim never refuses it.
         """
-        if batch_id is None:
-            return False
-        first = "0"  # the top candidate: candidates are stored best first
-        stmt = select(TeacherPaper.id).where(
-            TeacherPaper.batch_id == batch_id,
-            TeacherPaper.id != paper_id,
-            TeacherPaper.deleted_at.is_(None),
-            TeacherPaper.link_state == "weak",
-            sa.func.jsonb_extract_path_text(TeacherPaper.link_candidates, first, "studentId")
-            == str(student_id),
-            sa.cast(
-                sa.func.jsonb_extract_path_text(TeacherPaper.link_candidates, first, "score"),
-                sa.Float,
-            )
-            >= CONFIDENT,
-        )
-        return session.scalars(stmt.limit(1)).first() is not None
+        return batch_has_student(session, paper_id, batch_id, student_id)
 
     def sync_released_attempt(
         self, paper_id: uuid.UUID, attempts: AttemptRepository

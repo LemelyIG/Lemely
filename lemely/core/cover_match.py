@@ -102,6 +102,11 @@ def name_score(read: str, roster_name: str) -> float:
     return _score_tokens(normalise_tokens(read), normalise_tokens(roster_name))
 
 
+def _reads_as_auto(best: float, margin: float) -> bool:
+    """Is a read this strong and this clear enough to link without asking the teacher?"""
+    return best >= CONFIDENT and margin >= MARGIN
+
+
 def decide(read_name: str | None, roster: Sequence[RosterCandidate]) -> MatchOutcome:
     if not roster:
         return MatchOutcome("no_roster", None, (), 0.0, 0.0)
@@ -122,11 +127,41 @@ def decide(read_name: str | None, roster: Sequence[RosterCandidate]) -> MatchOut
     margin = round(best - second, 4)
     top = tuple((sid, sc) for sc, _, sid in scored if sc >= SUGGEST)[:MAX_CANDIDATES]
 
-    if best >= CONFIDENT and margin >= MARGIN:
+    if _reads_as_auto(best, margin):
         return MatchOutcome("auto", scored[0][2], top, best, margin)
     if best >= SUGGEST:
         return MatchOutcome("weak", None, top, best, margin)
     return MatchOutcome("no_match", None, (), best, margin)
+
+
+def claimed_student(
+    state: str | None, candidates: Sequence[tuple[uuid.UUID, float]]
+) -> uuid.UUID | None:
+    """The student a stored read still claims, or ``None``.
+
+    Two covers that read as one student are both stored ``weak``, with that student kept first
+    in the candidates: the paper no longer holds the student, but the read is as strong as the
+    one that made it ``auto`` and says they are probably that student's. That is the claim: the
+    top candidate is at ``CONFIDENT`` or more, with a ``MARGIN`` over the next one (``decide``'s
+    own rule, so a read ``decide`` would not call ``auto`` claims nothing). The list is stored
+    best first and only holds scores of ``SUGGEST`` or more, so a missing second counts as 0.
+    Only a ``weak`` read claims: an ``auto`` or ``confirmed`` paper holds its student instead.
+    """
+    if state != "weak" or not candidates:
+        return None
+    first_id, best = candidates[0]
+    second = candidates[1][1] if len(candidates) > 1 else 0.0
+    return first_id if _reads_as_auto(best, round(best - second, 4)) else None
+
+
+def demoted_to_weak(outcome: MatchOutcome) -> MatchOutcome:
+    """The ``weak`` form of an ``auto`` outcome: no student linked, that student still first."""
+    sid = outcome.student_id
+    if sid is None:
+        return replace(outcome, state="weak")
+    rest = tuple(c for c in outcome.candidates if c[0] != sid)
+    first = next((c for c in outcome.candidates if c[0] == sid), (sid, outcome.best))
+    return replace(outcome, state="weak", student_id=None, candidates=(first, *rest))
 
 
 def assign_batch(outcomes: Sequence[MatchOutcome]) -> list[MatchOutcome]:
@@ -135,13 +170,9 @@ def assign_batch(outcomes: Sequence[MatchOutcome]) -> list[MatchOutcome]:
         if o.state == "auto" and o.student_id is not None:
             counts[o.student_id] = counts.get(o.student_id, 0) + 1
 
-    result: list[MatchOutcome] = []
-    for o in outcomes:
-        sid = o.student_id
-        if o.state == "auto" and sid is not None and counts[sid] > 1:
-            rest = tuple(c for c in o.candidates if c[0] != sid)
-            first = next((c for c in o.candidates if c[0] == sid), (sid, o.best))
-            result.append(replace(o, state="weak", student_id=None, candidates=(first, *rest)))
-        else:
-            result.append(o)
-    return result
+    return [
+        demoted_to_weak(o)
+        if o.state == "auto" and o.student_id is not None and counts[o.student_id] > 1
+        else o
+        for o in outcomes
+    ]

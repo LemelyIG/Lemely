@@ -158,7 +158,7 @@ def test_a_clash_fallback_in_record_match_writes_no_attempt(
     second = _unread(sm, w.t1, batch)
     # Hide the holder from the pre-check so the unique index fires inside the savepoint.
     monkeypatch.setattr(
-        TeacherPaperRepository, "_held_in_batch", staticmethod(lambda *a, **k: False)
+        TeacherPaperRepository, "_taken_in_batch", staticmethod(lambda *a, **k: False)
     )
 
     state = repo.record_match(second, MatchOutcome("auto", w.amira, ((w.amira, 0.9),), 0.9, 0.0))

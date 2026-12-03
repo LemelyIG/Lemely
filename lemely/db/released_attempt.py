@@ -44,6 +44,7 @@ exactly that one, the same equality
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -51,6 +52,7 @@ import sqlalchemy as sa
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
+from lemely.core.cover_match import claimed_student
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, student_safe_review_reason
 from lemely.db.models.attempts import Attempt
@@ -61,7 +63,6 @@ from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.session import INCLUDE_DELETED
 
 if TYPE_CHECKING:
-    import uuid
     from collections.abc import Callable
 
     from sqlalchemy import Row
@@ -111,6 +112,55 @@ def batch_holds_student(
         TeacherPaper.deleted_at.is_(None),
     )
     return session.scalars(stmt.limit(1)).first() is not None
+
+
+def stored_candidates(raw: list[object] | None) -> tuple[tuple[uuid.UUID, float], ...]:
+    """A paper's stored ``link_candidates`` as the matcher sees them, best first."""
+    return tuple(
+        (uuid.UUID(str(c["studentId"])), float(c["score"]))  # type: ignore[index]
+        for c in (raw or [])
+    )
+
+
+def batch_claims_student(
+    session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+) -> bool:
+    """Does another live ``weak`` paper in the batch still claim ``student_id``?
+
+    A claim is what :func:`~lemely.core.cover_match.claimed_student` says it is. Two covers that
+    read as one student are both left ``weak``, so nobody holds the student any more; a third
+    cover of them must still find the claim the first two left.
+    """
+    if batch_id is None:
+        return False
+    stmt = select(TeacherPaper.link_candidates).where(
+        TeacherPaper.batch_id == batch_id,
+        TeacherPaper.id != paper_id,
+        TeacherPaper.deleted_at.is_(None),
+        TeacherPaper.link_state == "weak",
+    )
+    return any(
+        claimed_student("weak", stored_candidates(raw)) == student_id
+        for raw in session.scalars(stmt)
+    )
+
+
+def batch_has_student(
+    session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+) -> bool:
+    """Is ``student_id`` held or claimed by another live paper in the batch?
+
+    The one rule for an ``auto`` link: a paper may stay or become ``auto`` for a student only if
+    this is false. The marking job (``record_match``) and a restore both ask it, with the batch
+    row already locked, so every writer of a paper's link in the batch waits and this reads a
+    settled state. It takes no lock of its own.
+
+    *Held* is another live paper linked to the student (``auto`` or ``confirmed``); *claimed* is
+    another live ``weak`` paper that still reads as the student (:func:`batch_claims_student`).
+    """
+    return batch_holds_student(session, paper_id, batch_id, student_id) or batch_claims_student(
+        session, paper_id, batch_id, student_id
+    )
 
 
 SYNC_FAILED = "The student's result could not be saved."
@@ -441,6 +491,8 @@ __all__ = [
     "SYNC_FAILED",
     "ReleasedAttemptRetryError",
     "ReleasedAttemptSyncError",
+    "batch_claims_student",
+    "batch_has_student",
     "batch_holds_student",
     "has_released_copy_shape",
     "lock_paper_chain",
@@ -448,6 +500,7 @@ __all__ = [
     "released_copy_reason",
     "retire_attempt",
     "retry_on_abort",
+    "stored_candidates",
     "sync_keeping_the_marking",
     "sync_released_attempt_in",
     "withdraw_released_attempt_in",

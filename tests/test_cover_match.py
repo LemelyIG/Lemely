@@ -118,6 +118,22 @@ def test_assign_batch_demotes_duplicate_autos() -> None:
     assert b not in {sid for r in result for sid, _ in r.candidates}
 
 
+def test_a_stored_weak_read_claims_its_student_only_when_it_would_have_been_auto() -> None:
+    """The claim is ``decide``'s auto rule applied to a stored candidate list, best first."""
+    from lemely.core.cover_match import claimed_student
+
+    omar, amira = uuid.uuid4(), uuid.uuid4()
+    assert claimed_student("weak", ((omar, 0.95), (amira, 0.7))) == omar
+    assert claimed_student("weak", ((omar, CONFIDENT),)) == omar  # exactly CONFIDENT, no second
+    assert claimed_student("weak", ((omar, 0.95), (amira, 0.85))) == omar  # exactly MARGIN
+    assert claimed_student("weak", ((omar, 0.95), (amira, 0.86))) is None  # a close second
+    assert claimed_student("weak", ((omar, 0.95), (amira, 0.95))) is None  # a tie
+    assert claimed_student("weak", ((omar, 0.89), (amira, 0.5))) is None  # not confident
+    assert claimed_student("weak", ()) is None
+    for state in ("auto", "confirmed", "no_match", "read_failed", None):
+        assert claimed_student(state, ((omar, 0.95),)) is None  # only a weak read is a claim
+
+
 def test_normalise_treats_arabic_comma_as_separator() -> None:
     assert normalise_tokens("حسن، أحمد") == ("حسن", "احمد")
     assert normalise_tokens("حسن،أحمد") == ("حسن", "احمد")

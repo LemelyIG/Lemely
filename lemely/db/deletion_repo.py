@@ -34,6 +34,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.cover_match import claimed_student
 from lemely.core.deletion import (
     integrity_hold_until,
     is_within_restore_window,
@@ -53,16 +54,22 @@ from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import (
     ReleasedAttemptRetryError,
+    batch_has_student,
     batch_holds_student,
     lock_paper_chain,
     retire_attempt,
     retry_on_abort,
+    stored_candidates,
     sync_keeping_the_marking,
     withdraw_released_attempt_in,
 )
 from lemely.db.review_repo import console_paper_label
 from lemely.db.session import INCLUDE_DELETED
-from lemely.db.teacher_paper_repo import BatchStudentTakenError, is_batch_student_clash
+from lemely.db.teacher_paper_repo import (
+    BatchStudentTakenError,
+    demote_auto_holders,
+    is_batch_student_clash,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -704,7 +711,9 @@ class TeacherPaperDeletionService:
 
         Reopens precisely the review items that deletion withdrew, matched on
         ``withdrawn_at`` equal to the paper's ``deleted_at``, keeping their ids
-        and ``created_at``. A student copy that fails to write is logged and left for
+        and ``created_at``. A paper's cover link is checked as the marking job checks it
+        (:meth:`_apply_cover_link_rule`), so a restore never leaves two papers that read as one
+        student linked. A student copy that fails to write is logged and left for
         :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.sync_released_attempt`.
 
         Raises:
@@ -746,6 +755,7 @@ class TeacherPaperDeletionService:
                 session, paper.id, paper.batch_id, paper.student_id
             ):
                 raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE)
+            self._apply_cover_link_rule(session, paper)
             paper.deleted_at = None
             try:
                 session.flush()
@@ -772,6 +782,33 @@ class TeacherPaperDeletionService:
             # teacher's marking), so it rolls back alone and the paper comes back without it.
             # The retired attempt is reinstated inside that same savepoint.
             return sync_keeping_the_marking(session, paper, self._attempts, reinstate_at=instant)
+
+    def _apply_cover_link_rule(self, session: Session, paper: TeacherPaper) -> None:
+        """Bring the paper back under the rule the marking job applies to a cover.
+
+        A paper may stay or become ``auto`` for a student only if no other live paper in its
+        batch holds that student or claims them (:func:`batch_has_student`, the same call
+        ``record_match`` makes). The batch row is locked, so the batch cannot change underneath.
+        A holder was refused before this runs, so what is left to find is a claim:
+
+        - an ``auto`` paper that a live ``weak`` paper claims comes back ``weak`` with its
+          candidates kept, so no student gets its marks;
+        - a ``weak`` paper that is itself a claim (:func:`claimed_student`) comes back next to
+          an ``auto`` holder of that student; both read as one student, so the holder is
+          demoted too, and its student copy retired. A ``confirmed`` holder is the teacher's
+          choice and stays.
+
+        A ``confirmed`` paper keeps its student, as the teacher's own choice does in
+        ``set_student``: only a holder can refuse it.
+        """
+        student_id = paper.student_id
+        if paper.link_state == "auto" and student_id is not None:
+            if batch_has_student(session, paper.id, paper.batch_id, student_id):
+                paper.link_state, paper.student_id = "weak", None
+            return
+        claimed = claimed_student(paper.link_state, stored_candidates(paper.link_candidates))
+        if claimed is not None:
+            demote_auto_holders(session, paper.id, paper.batch_id, claimed, self._attempts)
 
     def list_deleted(self, user_id: str) -> list[DeletedTeacherPaper]:
         """This teacher's still-restorable console deletions, newest first.

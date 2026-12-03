@@ -462,6 +462,53 @@ def test_a_weak_paper_blocks_an_auto_match_only_when_it_names_that_student_first
     assert stored_for_new_paper((w.amira, 0.95)) == "auto"  # it names someone else
     assert stored_for_new_paper((w.omar, 0.95), deleted=True) == "auto"  # the paper is gone
     assert stored_for_new_paper() == "auto"  # a batch with nothing weak
+    # The read must also have been clear: a close second candidate is an honestly unclear read.
+    assert stored_for_new_paper((w.omar, 0.95), (w.amira, 0.85)) == "weak"  # exactly MARGIN claims
+    assert stored_for_new_paper((w.omar, 0.95), (w.amira, 0.86)) == "auto"  # just under: no claim
+    assert stored_for_new_paper((w.omar, 0.95), (w.amira, 0.95)) == "auto"  # a tie: no claim
+
+
+@pytest.mark.parametrize("state", ["declined", "no_match", "no_name"])
+def test_only_a_weak_paper_claims_a_student_whatever_candidates_another_state_keeps(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    state: str,
+) -> None:
+    """A teacher who declined a weak paper left its candidates in place; it claims nothing."""
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.t1)
+    seed_teacher_paper(
+        sm,
+        w.t1,
+        batch_id=batch,
+        link_state=state,
+        link_candidates=[{"studentId": str(w.omar), "score": 0.95}],
+    )
+    assert repo.record_match(_paper(sm, w.t1, batch), _auto(w.omar)) == "auto"
+
+
+@pytest.mark.parametrize("unclear_first", [True, False])
+def test_an_unclear_weak_read_and_an_auto_read_of_one_student_end_the_same_in_either_order(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    unclear_first: bool,
+) -> None:
+    """A weak read with a close second candidate is not a second cover of the student.
+
+    It claims nothing, so the auto read stays linked whichever job stores first.
+    """
+    sm = pg_sessionmaker
+    w = seed_world(sm)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.t1)
+    unclear, clear = _paper(sm, w.t1, batch), _paper(sm, w.t1, batch)
+    weak = MatchOutcome("weak", None, ((w.omar, 0.95), (w.amira, 0.90)), 0.95, 0.05)
+    writes = [(unclear, weak), (clear, _auto(w.omar))]
+    for paper, outcome in writes if unclear_first else reversed(writes):
+        repo.record_match(paper, outcome)
+    rows = {p: repo.get(p) for p in (unclear, clear)}
+    assert (rows[clear].student_id, rows[clear].link_state) == (w.omar, "auto")  # type: ignore[union-attr]
+    assert (rows[unclear].student_id, rows[unclear].link_state) == (None, "weak")  # type: ignore[union-attr]
 
 
 def test_the_teacher_can_still_confirm_a_student_that_weak_papers_claim(
@@ -500,7 +547,9 @@ def test_the_unique_index_is_a_backstop_for_both_writers(
     p1, p2, p3 = (_paper(sm, w.t1, batch) for _ in range(3))
     repo = repo_for(sm)
     repo.set_student(p1, actor_id=w.t1, student_id=w.amira)
+    # Hide the holder from both writers' pre-checks, so only the unique index can refuse.
     monkeypatch.setattr(TeacherPaperRepository, "_held_in_batch", staticmethod(lambda *a: False))
+    monkeypatch.setattr(TeacherPaperRepository, "_taken_in_batch", staticmethod(lambda *a: False))
     with pytest.raises(BatchStudentTakenError):
         repo.set_student(p2, actor_id=w.t1, student_id=w.amira)
     assert repo.record_match(p3, _auto(w.amira)) == "weak"
