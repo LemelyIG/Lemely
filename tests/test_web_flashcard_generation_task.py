@@ -53,6 +53,11 @@ ATTEMPT_ID = uuid.UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 RETRY_ATTEMPT_ID = uuid.UUID("99999999-8888-7777-6666-555555555555")
 TASK_PATH = "/api/internal/tasks/flashcards/generate"
 SECRET = {"X-Cron-Secret": "s"}
+BACKEND_URL = "https://backend.example.run.app"
+INVOKER = "invoker@project.iam.gserviceaccount.com"
+OIDC_TOKEN = "task-oidc-token"
+#: What Cloud Tasks sends: the shared secret and a Google ID token (the backend is public).
+CALLER = {**SECRET, "Authorization": f"Bearer {OIDC_TOKEN}"}
 BODY = {"subjectCode": "0625", "origin": "topic", "topic": "1 Motion", "count": 5}
 
 
@@ -192,6 +197,23 @@ def test_an_enqueue_failure_leaves_the_call_successful_and_logged(
     assert any(e["event"] == "flashcard_generation_enqueue_failed" for e in logs)
 
 
+def _verify_oidc(token: str, request: object, audience: str) -> dict[str, object]:
+    """Stand in for Google's verifier: accept only the task token minted for this backend."""
+    if token != OIDC_TOKEN or audience != BACKEND_URL:
+        raise ValueError("not a token for this backend")
+    return {"iss": "https://accounts.google.com", "email": INVOKER, "email_verified": True}
+
+
+@pytest.fixture(autouse=True)
+def _backend_oidc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The backend verifies a Google ID token on every task route; configure it and stub Google."""
+    from google.oauth2 import id_token
+
+    monkeypatch.setenv("LEMELY_TASKS__BACKEND_URL", BACKEND_URL)
+    monkeypatch.setenv("LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT", INVOKER)
+    monkeypatch.setattr(id_token, "verify_oauth2_token", _verify_oidc)
+
+
 def _worker(worker_app_factory: Callable[..., TestClient], service: _FakeService) -> TestClient:
     client = worker_app_factory(worker=False, secret="s", backend_routes=True)
     client.app.dependency_overrides[get_flashcard_service] = lambda: service  # type: ignore[union-attr]
@@ -203,7 +225,7 @@ def test_an_unexpected_error_answers_200_failed(
 ) -> None:
     service = _FakeService(error=RuntimeError("bug"))
     resp = _worker(worker_app_factory, service).post(
-        TASK_PATH, headers=SECRET, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
+        TASK_PATH, headers=CALLER, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
     )
     assert resp.status_code == 200
     assert resp.json() == {"outcome": "failed"}
@@ -222,7 +244,7 @@ def test_the_handler_rejects_a_bad_payload(
     worker_app_factory: Callable[..., TestClient], body: dict[str, str]
 ) -> None:
     service = _FakeService()
-    resp = _worker(worker_app_factory, service).post(TASK_PATH, headers=SECRET, json=body)
+    resp = _worker(worker_app_factory, service).post(TASK_PATH, headers=CALLER, json=body)
     assert resp.status_code == 422
     assert service.run_args == []
 
@@ -233,6 +255,26 @@ def test_the_handler_requires_the_secret(
     service = _FakeService()
     resp = _worker(worker_app_factory, service).post(
         TASK_PATH, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
+    )
+    assert resp.status_code == 403
+    assert service.run_args == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param(SECRET, id="secret-only"),
+        pytest.param({**SECRET, "Authorization": "Bearer someone-elses"}, id="token-not-for-us"),
+        pytest.param({**SECRET, "Authorization": OIDC_TOKEN}, id="not-a-bearer"),
+    ],
+)
+def test_the_handler_requires_a_verified_oidc_token_as_well_as_the_secret(
+    worker_app_factory: Callable[..., TestClient], headers: dict[str, str]
+) -> None:
+    """The secret rides in every task's headers, so it is never enough on the public backend."""
+    service = _FakeService()
+    resp = _worker(worker_app_factory, service).post(
+        TASK_PATH, headers=headers, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
     )
     assert resp.status_code == 403
     assert service.run_args == []
@@ -359,8 +401,8 @@ def test_a_duplicate_delivery_runs_the_real_claim_once_and_the_deck_becomes_read
     created = client.post("/api/student/flashcards/decks/generate", json=FAILED_BODY)
     assert created.status_code == 201
     [spec] = enqueuer.specs
-    first = client.post(TASK_PATH, headers=SECRET, json=dict(spec.payload))
-    second = client.post(TASK_PATH, headers=SECRET, json=dict(spec.payload))
+    first = client.post(TASK_PATH, headers=CALLER, json=dict(spec.payload))
+    second = client.post(TASK_PATH, headers=CALLER, json=dict(spec.payload))
 
     assert (first.status_code, first.json()) == (200, {"outcome": "ran"})
     assert (second.status_code, second.json()) == (200, {"outcome": "skipped"})

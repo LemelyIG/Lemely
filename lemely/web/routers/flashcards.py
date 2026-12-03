@@ -45,7 +45,7 @@ from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import Settings
-from lemely.web.cron_auth import require_cron_oidc, require_cron_secret
+from lemely.web.cron_auth import require_cron_oidc, require_cron_secret, scheduler_bearer
 from lemely.web.deps import (
     AuthContext,
     get_flashcard_service,
@@ -94,13 +94,13 @@ log = structlog.get_logger(__name__)
 
 def _require_scheduler_caller(
     settings: Annotated[Settings, Depends(get_settings)],
+    bearer: Annotated[str | None, Depends(scheduler_bearer)],
     x_cron_secret: Annotated[str | None, Header()] = None,
-    authorization: Annotated[str | None, Header()] = None,
 ) -> None:
     """Gate the legacy scheduler route before a rejected call constructs the service."""
     require_cron_secret(settings.flashcard_worker_secret, x_cron_secret)
     require_cron_oidc(
-        authorization,
+        bearer,
         audience=settings.tasks.backend_url,
         service_account=settings.tasks.invoker_service_account,
     )

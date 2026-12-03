@@ -31,7 +31,7 @@ from lemely.db.flashcard_repo import (
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
-from lemely.web.cron_auth import require_cron_oidc, require_cron_secret
+from lemely.web.cron_auth import require_cron_oidc, require_cron_secret, scheduler_bearer
 from lemely.web.deps import (
     get_flashcard_service,
     get_quiz_marking_service,
@@ -69,8 +69,8 @@ def require_task_secret(
 
 def require_backend_caller(
     settings: Annotated[Settings, Depends(get_settings)],
+    bearer: Annotated[str | None, Depends(scheduler_bearer)],
     x_cron_secret: Annotated[str | None, Header()] = None,
-    authorization: Annotated[str | None, Header()] = None,
 ) -> None:
     """Gate a route the public backend serves: the task secret, then a verified OIDC token.
 
@@ -81,7 +81,7 @@ def require_backend_caller(
     """
     require_cron_secret(settings.tasks.secret, x_cron_secret)
     require_cron_oidc(
-        authorization,
+        bearer,
         audience=settings.tasks.backend_url,
         service_account=settings.tasks.invoker_service_account,
     )

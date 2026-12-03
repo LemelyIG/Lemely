@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import hmac
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import structlog
-from fastapi import HTTPException
+from fastapi import Header, HTTPException
 from google.auth import exceptions as google_auth_errors
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
@@ -33,6 +33,17 @@ def require_cron_secret(configured: SecretStr | None, presented: str | None) -> 
         or not hmac.compare_digest(presented.encode(), expected.encode())
     ):
         raise HTTPException(status_code=403, detail="Forbidden")
+
+
+def scheduler_bearer(authorization: Annotated[str | None, Header()] = None) -> str | None:
+    """The raw ``Authorization`` header, to hand to :func:`require_cron_oidc` and nothing else.
+
+    A scheduled route declares ``Depends(scheduler_bearer)`` rather than its own ``Authorization``
+    parameter, so this module is the only place outside the user-token dependency
+    (``lemely.web.deps``) that reads that header. What it verifies is a Google ID token for the
+    invoker service account; it never decodes one of Lemely's own user tokens.
+    """
+    return authorization
 
 
 def _refused(reason: str, **context: object) -> HTTPException:

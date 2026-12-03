@@ -249,7 +249,11 @@ def test_integrity_hold_is_409_with_a_date_and_no_reason(
     assert response.status_code == 409
     body = response.json()
     assert body["detail"] == "This paper can't be deleted yet."
-    assert body["deletableFrom"].startswith(f"{datetime.now(UTC).year}-")
+    # The hold lasts RETENTION_DAYS from the flag. Not "this calendar year": from December the
+    # end of the hold falls in January.
+    deletable_from = datetime.fromisoformat(body["deletableFrom"])
+    expected = datetime.now(UTC) + timedelta(days=RETENTION_DAYS)
+    assert abs(deletable_from - expected) < timedelta(hours=1)
 
 
 def test_the_409_body_leaks_no_integrity_language(client: TestClient, flagged_attempt: str) -> None:

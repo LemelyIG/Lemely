@@ -665,6 +665,10 @@ _BYPASS_PATTERN = re.compile(
     r"|\bauthorization\s*:\s*(?:Annotated|str)",
     re.IGNORECASE,
 )
+_SCHEDULER_OIDC_MODULE = "lemely/web/cron_auth.py"
+_USER_TOKEN_DECODE = re.compile(
+    r"\bdecode_token\(|\bHTTPBearer\(|\bjwt\.decode\(|\bdecode_refresh_token\(", re.IGNORECASE
+)
 
 
 def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
@@ -673,6 +677,9 @@ def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
         "lemely/auth/__init__.py",
         "lemely/auth/service.py",  # redeems refresh tokens at /api/auth/refresh (own gate)
         "lemely/web/deps.py",
+        # Reads Authorization only to verify a Google ID token for the scheduler's service
+        # account (never one of our user tokens); pinned by the next test.
+        _SCHEDULER_OIDC_MODULE,
     }
     pattern = _BYPASS_PATTERN
     offenders = sorted(
@@ -684,6 +691,17 @@ def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
     assert offenders == [], (
         f"a second bearer-token decode path bypasses the access gate: {offenders}"
     )
+
+
+def test_the_scheduler_oidc_module_reads_the_header_but_never_decodes_a_user_token() -> None:
+    """The one allowlisted reader of ``Authorization`` outside ``deps`` may not decode a user token.
+
+    It may carry the header to Google's verifier; it may not call any of Lemely's token decoders,
+    which would turn a scheduler route into a second user-login path around the access gate.
+    """
+    source = (_PACKAGE.parent / _SCHEDULER_OIDC_MODULE).read_text(encoding="utf-8")
+    assert _USER_TOKEN_DECODE.search(source) is None
+    assert "verify_oauth2_token(" in source
 
 
 # ── No dev links while restricted (M1) ───────────────────────────────────────
