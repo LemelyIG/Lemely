@@ -108,6 +108,24 @@ jobs:
       - name: Review-rate gate
         run: python scripts/check_review_rate_gate.py
 
+  # D1-G1. `deploy.yml` runs only `alembic upgrade head`, so a pull request that
+  # deletes or rewrites a revision that already shipped would leave every later
+  # deploy failing at `migrate`. This is a pipeline job, not just a pytest file,
+  # so reverting a feature cannot revert its own guard. `fetch-depth: 0` is
+  # required: the script fails closed on a shallow checkout. On a pull request
+  # the checkout is the test merge into the target, which is what it should judge.
+  migration-revisions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: No merged migration revision was deleted or rewritten
+        run: python scripts/check_migration_revisions.py
+
   pre-commit:
     runs-on: ubuntu-latest
     steps:
