@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast"
 import { activeEnv } from "@/lib/adminEnv"
 import type { JsonObject } from "@/lib/adminReference"
 import { uploadCorpusFile } from "@/lib/corpusUpload"
-import { CORPUS_KINDS, EnvironmentMovedError, MOVED, needsChoice, parsePaperCode, planFiles, readyToUpload, sendable, notUploadedMessage, stoppedMessage, uploadFailureIssues, uploadFailureMessage, uploadPlanIn, uploadRetryable, withoutPaper, withPaper, type PlanItem } from "./draftModel"
+import { addToPlan, CORPUS_KINDS, EnvironmentMovedError, MOVED, needsChoice, parsePaperCode, planFiles, readyToUpload, sendable, notUploadedMessage, stoppedMessage, uploadFailureIssues, uploadFailureMessage, uploadPlanIn, uploadRetryable, withoutPaper, withPaper, type PlanItem } from "./draftModel"
 import { keyLabel } from "./referenceModel"
 import { ReferenceMenu } from "./ReferenceMenu"
 import { SheetFrame } from "./SheetFrame"
@@ -194,18 +194,15 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
   const guard = useUnsaved(sending || reading || pending.length > 0, stopSending)
   useEffect(() => () => stop.current?.abort(), [])
 
+  // A second choice joins the files already waiting; a cancelled picker changes nothing.
   const choose = async (files: File[]) => {
+    if (files.length === 0) return
     setReadError(null)
-    setProgress({})
-    if (files.length === 0) {
-      setItems([])
-      return
-    }
     setReading(true)
     try {
-      setItems(await planFiles(files))
+      const added = await planFiles(files)
+      setItems((now) => addToPlan(now, added))
     } catch (err) {
-      setItems([])
       setReadError(uploadFailureMessage(err))
     } finally {
       setReading(false)

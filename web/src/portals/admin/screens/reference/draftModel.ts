@@ -534,6 +534,24 @@ export async function planFiles(files: readonly File[], read: ReadZip = readZip)
   return items
 }
 
+const planKey = ({ file }: PlanItem) => `${file.name}\u0000${file.size}`
+
+/**
+ * Another choice of files joins the plan waiting to be sent instead of
+ * replacing it, so nothing the admin picked or settled is dropped. A file
+ * already in the plan (same name and size) is not added again.
+ */
+export function addToPlan(current: readonly PlanItem[], added: readonly PlanItem[]): PlanItem[] {
+  const seen = new Set(current.map(planKey))
+  const plan = [...current]
+  for (const item of added) {
+    if (seen.has(planKey(item))) continue
+    seen.add(planKey(item))
+    plan.push(item)
+  }
+  return plan
+}
+
 /** The files that will be sent: everything not kept back. */
 export function sendable(items: readonly PlanItem[]): PlanItem[] {
   return items.filter((item) => item.refusal === null)

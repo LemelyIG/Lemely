@@ -259,6 +259,22 @@ describe("publishing", () => {
 })
 
 describe("the upload plan", () => {
+  it("adds a second choice of files to the waiting plan instead of replacing it", async () => {
+    const first = await model.planFiles([file("9001_s24_qp_12.pdf"), file("notes.pdf")])
+    const settled = first.map((item) => (item.file.name === "notes.pdf" ? model.withoutPaper(item) : item))
+    const more = await model.planFiles([file("9002_w24_qp_31.pdf"), file("notes.pdf")])
+    const plan = model.addToPlan(settled, more)
+    expect(plan.map((item) => item.file.name)).toEqual(["9001_s24_qp_12.pdf", "notes.pdf", "9002_w24_qp_31.pdf"])
+    // What the admin already settled stays settled.
+    expect(plan[1]).toBe(settled[1])
+    expect(model.addToPlan(plan, [])).toEqual(plan)
+  })
+
+  it("adds a file once even when it comes twice in one choice", async () => {
+    const twice = await model.planFiles([file("9001_s24_qp_12.pdf"), file("9001_s24_qp_12.pdf")])
+    expect(model.addToPlan([], twice)).toHaveLength(1)
+  })
+
   const file = (name: string, size = 10) => new File([new Uint8Array(size)], name)
 
   it("matches papers from Cambridge names and asks about the rest", async () => {
