@@ -92,6 +92,10 @@ jobs:
     environment: ${{ needs.resolve-env.outputs.environment }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history, not the default depth 1: the revision guard below reads
+          # first-parent history and fails closed on a shallow checkout.
+          fetch-depth: 0
 
       # The new revision carries SWEEP_JOBS_SECRET and answers 503 on the sweep route without it,
       # and Cloud Run has no min instances, so nothing else would ever run the billing sweeps.
@@ -122,6 +126,15 @@ jobs:
       # imports fastapi or gradio, so the web/ui extras would only slow it
       # down for nothing.
       - run: pip install -e ".[db]"
+
+      # D1-G1. Runs for every trigger, push and workflow_dispatch alike, and
+      # compares with no previous commit (a dispatch has none; a failed push
+      # would already have broken one). A revision that shipped and is now
+      # deleted or rewritten would leave the database at a revision the code
+      # no longer knows, and every deploy after this one would fail below.
+      # Read-only: no database connection.
+      - name: Revision guard (no merged revision deleted or rewritten)
+        run: python scripts/check_migration_revisions.py
 
       - name: Alembic upgrade head
         env:
