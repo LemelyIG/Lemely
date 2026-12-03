@@ -23,6 +23,7 @@ import { skipReason, splitPicked } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { photoToPage } from "@/lib/scan/photoPage"
+import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
 import { addPageTarget, teacherStep } from "@/lib/scan/stepRules"
 import { readSharedScan } from "@/lib/sharedScan"
 import { IMAGE_ACCEPT, SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
@@ -43,6 +44,9 @@ export function MarkPapers() {
   const [scheme, setScheme] = useState<File | null>(null)
   const [phoneStep, setPhoneStep] = useState<"start" | "camera" | "pages" | "crop">("start")
   const [cropId, setCropId] = useState<string | null>(null)
+  // Read when an upload ends, long after the tap that started it: the crop screen may have been opened since.
+  const cropIdRef = useRef(cropId)
+  cropIdRef.current = cropId
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
   const schemeInput = useRef<HTMLInputElement>(null)
   // Pickers the screens open from a tap: files for the camera screen's "Choose a file or photos", photos for "Add page" without a camera.
@@ -127,6 +131,8 @@ export function MarkPapers() {
   // URLs alive after the revoke above has run. A camera unmounting alone (the pointer flip) never reaches this.
   const shotGen = useRef(0)
   useEffect(() => () => { shotGen.current += 1 }, [])
+  // A page that leaves the stack (Remove, Delete, a retake, a re-crop, a send) frees its previews.
+  useReleaseDroppedPages(capture.pages)
 
   function onAction(row: RecentRow) {
     switch (row.action?.kind) {
@@ -176,13 +182,13 @@ export function MarkPapers() {
     const key = randomUuid()
     setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
     await sendOne(file, key, pageCrops(capture))
-    // Drop and free only the pages that were sent: the teacher may have taken more while the upload ran.
+    // Drop only the pages that were sent (their previews are freed as they leave the stack): the teacher may have taken more while the upload ran.
     const sentIds = new Set(sent.map((p) => p.id))
-    const now = pagesRef.current
-    for (const p of [...sent, ...now.filter((n) => sentIds.has(n.id))]) { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) }
     for (const id of sentIds) dispatch({ type: "remove", id })
-    const keptMore = now.some((p) => !sentIds.has(p.id))
-    setPhoneStep((s) => (s === "pages" || s === "crop" ? (keptMore ? "pages" : "start") : s))
+    const keptMore = pagesRef.current.some((p) => !sentIds.has(p.id))
+    // The crop screen of a page that survived stays open; any other crop or pages screen goes to the pages that were kept, or to the start.
+    const cropKept = cropIdRef.current !== null && !sentIds.has(cropIdRef.current)
+    setPhoneStep((s) => (s === "pages" || (s === "crop" && !cropKept) ? (keptMore ? "pages" : "start") : s))
   }
 
   async function onPhotos(picked: File[]) {
@@ -191,7 +197,13 @@ export function MarkPapers() {
     const left = [...skipped, ...usable.filter((f) => !images.includes(f)).map((f) => ({ name: f.name, reason: "only photos can be added here" }))]
     if (left.length > 0) toast({ title: left.length === 1 ? "A file was skipped" : `${left.length} files were skipped`, description: `${left[0].name}: ${left[0].reason}.`, variant: "error" })
     if (images.length === 0) return
-    for (const file of images) dispatch({ type: "captured", page: await photoToPage(file) })
+    // The screen going away while a photo is read leaves its url with no owner: free it and read no more.
+    const readAt = shotGen.current
+    for (const file of images) {
+      const page = await photoToPage(file)
+      if (readAt !== shotGen.current) { URL.revokeObjectURL(page.url); URL.revokeObjectURL(page.originalUrl); return }
+      dispatch({ type: "captured", page })
+    }
     setPhoneStep("pages")
   }
 

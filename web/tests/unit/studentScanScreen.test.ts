@@ -12,7 +12,9 @@ import { installPointer, type PointerDom } from "./support/pointerDom"
  */
 const h = vi.hoisted(() => ({
   upload: vi.fn(async () => ({ paperId: "paper-1" })),
-  photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: "blob:p", originalUrl: "blob:p", sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
+  photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: `blob:${file.name}`, originalUrl: `blob:${file.name}`, sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
+  crops: 0,
+  shots: 0,
 }))
 const quiet = vi.hoisted(() => ({ mutate: () => undefined, isPending: false, isError: false, error: null, refetch: () => undefined }))
 vi.mock("@/lib/markingApi", () => ({ uploadStudentScan: h.upload, fetchMarkingPdf: async () => "blob:pdf" }))
@@ -28,7 +30,7 @@ vi.mock("@/lib/sharedScan", () => ({ readSharedScan: async () => null }))
 vi.mock("@/lib/scan/photoPage", () => ({ photoToPage: h.photoToPage }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => undefined }) }))
 vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: async () => new File(["%PDF"], "scan.pdf", { type: "application/pdf" }) }))
-vi.mock("@/lib/scan/thumbHandoff", () => ({ stashThumbs: () => undefined, revokeUnlessStashed: () => undefined }))
+vi.mock("@/lib/scan/thumbHandoff", () => ({ stashThumbs: () => undefined, revokeUnlessStashed: (url: string) => URL.revokeObjectURL(url) }))
 vi.mock("@/components/scan/UploadSheet", () => ({ UploadSheet: () => null }))
 vi.mock("@/components/scan/ChangePaperSheet", () => ({ ChangePaperSheet: () => null }))
 vi.mock("@/components/scan/MarkingStates", () => ({ MarkingStates: () => null }))
@@ -38,17 +40,26 @@ vi.mock("@/components/scan/ScannerCamera", async () => {
   return {
     ScannerCamera: (p: { dispatch: (a: unknown) => void; onDone: () => void }) =>
       e("div", null, e("p", null, "camera screen"),
-        e("button", { onClick: () => p.dispatch({ type: "captured", page: { id: "shot", url: "blob:s", originalUrl: "blob:s", sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null } }) }, "Capture page"),
+        e("button", { onClick: () => p.dispatch({ type: "captured", page: { id: "shot", url: `blob:s${++h.shots}`, originalUrl: `blob:s${h.shots}`, sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null } }) }, "Capture page"),
         e("button", { onClick: p.onDone }, "Done")),
   }
 })
 vi.mock("@/components/scan/PagesReview", async () => {
   const { createElement: e } = await import("react")
   return {
-    PagesReview: (p: { capture: { pages: { id: string }[] }; onBack: () => void; onAddPage: () => void; onRemove: (id: string) => void; onNext: () => void }) =>
+    PagesReview: (p: { capture: { pages: { id: string }[] }; onBack: () => void; onAddPage: () => void; onRemove: (id: string) => void; onEdit: (id: string) => void; onNext: () => void }) =>
       e("div", null, e("p", null, `pages screen: ${p.capture.pages.length}`),
         e("button", { onClick: p.onBack }, "Back"), e("button", { onClick: p.onAddPage }, "Add page"), e("button", { onClick: p.onNext }, "Send"),
+        e("button", { onClick: () => p.onEdit(p.capture.pages[0].id) }, "Edit first"),
         e("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first")),
+  }
+})
+// Each save hands back a fresh url, as the real crop does.
+vi.mock("@/components/scan/FixCrop", async () => {
+  const { createElement: e } = await import("react")
+  return {
+    FixCrop: (p: { page: { id: string }; onSave: (crop: unknown, url: string) => void; onDelete: () => void; onRetake: () => void }) =>
+      e("div", null, e("p", null, `crop screen: ${p.page.id}`), e("button", { onClick: () => p.onSave({ page: 1, corners: [], rotation: 0 }, `blob:crop-${++h.crops}`) }, "Save crop"), e("button", { onClick: p.onDelete }, "Delete page"), e("button", { onClick: p.onRetake }, "Retake page")),
   }
 })
 vi.mock("@/components/scan/DropZone", async () => {
@@ -71,8 +82,8 @@ let dom: FakeDom
 let pointer: PointerDom
 beforeAll(() => { dom = installFakeDom() })
 afterAll(() => dom.restore())
-beforeEach(() => { vi.clearAllMocks() })
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => { vi.clearAllMocks(); h.crops = 0; h.shots = 0 })
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 let go: (to: string) => Promise<void> = async () => undefined
 function Where() {
@@ -213,6 +224,82 @@ describe("the check after sending", () => {
     expect(s.text("check screen, add pages: true")).toBe(true)
     await s.press("Add missing pages")
     expect(s.text("pages screen: 1")).toBe(true)
+    await s.view.unmount()
+  })
+})
+
+describe("Photos still being read when the screen goes away", () => {
+  it("frees the page it makes", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await open(false)
+    let release = () => {}
+    h.photoToPage.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve({ id: "late", url: "blob:late", originalUrl: "blob:late", sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })
+    }))
+    await s.press("Pick a photo")
+    await s.view.unmount()
+    release()
+    await s.settle()
+    expect(revoke).toHaveBeenCalledWith("blob:late")
+  })
+})
+
+describe("Previews of pages that leave the stack", () => {
+  async function onPages() {
+    const s = await open(false)
+    await s.press("Pick a photo")
+    await s.settle()
+    expect(s.text("pages screen: 1")).toBe(true)
+    return s
+  }
+
+  it("Remove frees the page's previews", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPages()
+    await s.press("Remove first")
+    expect(s.text("pages screen: 0")).toBe(true)
+    expect(revoke).toHaveBeenCalledWith("blob:page.png")
+    await s.view.unmount()
+  })
+
+  it("Delete on the crop screen frees the page's previews", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPages()
+    await s.press("Edit first")
+    expect(s.text("crop screen: page-page.png")).toBe(true)
+    await s.press("Delete page")
+    expect(s.text("pages screen: 0")).toBe(true)
+    expect(revoke).toHaveBeenCalledWith("blob:page.png")
+    await s.view.unmount()
+  })
+
+  it("a re-crop frees the cut copy it replaces and keeps the photo it is cut from", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPages()
+    await s.press("Edit first")
+    await s.press("Save crop")
+    await s.press("Edit first")
+    await s.press("Save crop")
+    expect(revoke).toHaveBeenCalledWith("blob:crop-1")
+    expect(revoke).not.toHaveBeenCalledWith("blob:crop-2")
+    expect(revoke).not.toHaveBeenCalledWith("blob:page.png")
+    await s.view.unmount()
+    expect(revoke).toHaveBeenCalledWith("blob:crop-2")
+    expect(revoke).toHaveBeenCalledWith("blob:page.png")
+  })
+
+  it("a retake frees the page it replaces", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await open(true)
+    await s.press("Capture page")
+    await s.press("Done")
+    await s.press("Edit first")
+    await s.press("Retake page")
+    expect(s.text("camera screen")).toBe(true)
+    expect(revoke).not.toHaveBeenCalled()
+    await s.press("Capture page")
+    expect(revoke).toHaveBeenCalledWith("blob:s1")
+    expect(revoke).not.toHaveBeenCalledWith("blob:s2")
     await s.view.unmount()
   })
 })

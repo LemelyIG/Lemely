@@ -36,6 +36,10 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   // Escape is handled on the overlay, so focus has to start inside it.
   useEffect(() => { rootRef.current?.focus() }, [])
 
+  // Back, Delete, or the owner going away while a crop is being cut drops it: a url made after that has no owner to free it.
+  const closeGen = useRef(0)
+  useEffect(() => () => { closeGen.current += 1 }, [])
+
   useEffect(() => {
     const el = stageRef.current
     if (!el) return
@@ -61,9 +65,12 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
   async function save() {
     setSaving(true)
     setFailed(false)
+    const savedAt = closeGen.current
     try {
       const crop = toPageCrop(pageNo, fractions as Corners, 1, 1, rotation)
-      onSave(crop, await warpCrop(page, crop))
+      const cut = await warpCrop(page, crop)
+      if (savedAt !== closeGen.current) return
+      onSave(crop, URL.createObjectURL(cut))
     } catch {
       setFailed(true)
     } finally {
@@ -141,7 +148,7 @@ export function FixCrop({ page, pageNo, onSave, onRetake, onDelete, onBack }: {
 }
 
 /** Re-warp the original photo to the saved corners, then rotate. Same homography as capture. */
-async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<string> {
+async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<Blob> {
   const scanner = await import("@/lib/scanner")
   const img = new Image()
   img.src = page.originalUrl
@@ -161,6 +168,5 @@ async function warpCrop(page: CapturedPage, crop: PageCrop): Promise<string> {
   octx.translate(out.width / 2, out.height / 2)
   octx.rotate((crop.rotation * Math.PI) / 180)
   octx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2)
-  const blob = await new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.92))
-  return URL.createObjectURL(blob)
+  return new Promise<Blob>((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.92))
 }
