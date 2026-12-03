@@ -438,7 +438,10 @@ def test_publish_checks_objects_before_it_takes_the_exclusive_lock(
                 probe.execute(
                     sa.text(
                         "SELECT count(*) > 0 FROM pg_locks WHERE locktype = 'advisory' "
-                        "AND mode = 'ExclusiveLock' AND granted"
+                        "AND mode = 'ExclusiveLock' AND granted "
+                        # Only this test's database: other test databases share the server.
+                        "AND database = (SELECT oid FROM pg_database "
+                        "WHERE datname = current_database())"
                     )
                 ).scalar_one()
             )
