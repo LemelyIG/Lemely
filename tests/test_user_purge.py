@@ -38,6 +38,7 @@ from lemely.db.user_purge import (
     plan_purge,
 )
 from lemely.runtime.config import Settings
+from tests.ambient_database import without_ambient_database_url
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -53,7 +54,10 @@ STAGING_REF = "respcqftujbbyvsbkibk"
 
 
 def _settings(**sections: dict[str, object]) -> Settings:
-    return Settings.model_validate(sections)
+    # The sections are the target under test; the session's ambient database URL must not
+    # override them (the environment outranks explicit Settings values).
+    with without_ambient_database_url():
+        return Settings.model_validate(sections)
 
 
 # ── Environment classification (pure, no database) ───────────────────────────

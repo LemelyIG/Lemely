@@ -8,17 +8,21 @@ run left them behind. The session now points the ambient URL at its own throwawa
 
 from __future__ import annotations
 
+import os
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 from lemely.db.session import get_sessionmaker
-from lemely.runtime.config import load_settings
+from lemely.runtime.config import DatabaseSettings, Settings, load_settings
+from lemely.runtime.example_toml import render_example_toml
 from tests.ambient_database import (
     IsolationError,
     create_throwaway_database,
     is_shared_dev_database,
+    without_ambient_database_url,
 )
 
 _SHARED = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres"
@@ -77,3 +81,46 @@ def test_a_server_that_cannot_host_a_throwaway_database_is_refused_with_a_clear_
     closed_port = "postgresql+psycopg://postgres:postgres@127.0.0.1:1/postgres"
     with pytest.raises(IsolationError, match="LEMELY_DATABASE__URL"):
         create_throwaway_database(closed_port)
+
+
+# The ambient URL lives in the environment, and the environment outranks explicit ``Settings``
+# values, so a test that pins its own database must build its ``Settings`` with it hidden.
+
+_AMBIENT = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_test_ambient"
+_EXPLICIT = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_test_explicit"
+
+
+def test_the_ambient_url_outranks_an_explicit_settings_url_unless_it_is_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LEMELY_DATABASE__URL", _AMBIENT)
+    sections = {"database": {"url": _EXPLICIT}}
+    assert Settings.model_validate(sections).database.url == _AMBIENT
+    with without_ambient_database_url():
+        assert Settings.model_validate(sections).database.url == _EXPLICIT
+
+
+def test_the_ambient_url_is_back_after_the_block_even_when_it_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LEMELY_DATABASE__URL", _AMBIENT)
+    with pytest.raises(RuntimeError), without_ambient_database_url():
+        assert "LEMELY_DATABASE__URL" not in os.environ
+        raise RuntimeError
+    assert os.environ["LEMELY_DATABASE__URL"] == _AMBIENT
+
+
+def test_hiding_the_ambient_url_leaves_an_unset_one_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LEMELY_DATABASE__URL", raising=False)
+    with without_ambient_database_url():
+        pass
+    assert "LEMELY_DATABASE__URL" not in os.environ
+
+
+def test_the_example_toml_names_the_shipped_database_url_whatever_the_environment_says(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LEMELY_DATABASE__URL", _AMBIENT)
+    text = render_example_toml()
+    assert f'url = "{DatabaseSettings().url}"' in text.splitlines()
+    assert "lemely_test_ambient" not in text

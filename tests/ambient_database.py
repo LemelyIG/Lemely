@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import os
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 SHARED_DEV_DATABASE = "postgres"
 _URL_ENV = "LEMELY_DATABASE__URL"
@@ -82,6 +87,25 @@ def migrate_to_head(url: str) -> None:
         else:
             os.environ[_URL_ENV] = previous
         raise
+
+
+@contextmanager
+def without_ambient_database_url() -> Iterator[None]:
+    """Hide the session's ``LEMELY_DATABASE__URL`` while a ``Settings`` is being built.
+
+    ``Settings`` ranks the environment *above* explicit keyword arguments (``env > .env > init``
+    in ``Settings.settings_customise_sources``), so with the session's ambient URL exported a
+    ``Settings(database={"url": ...})`` or ``Settings.model_validate(...)`` silently loses its
+    own URL to the throwaway database. A test that pins the database through ``Settings`` builds
+    it inside this block; the ambient URL is back the moment the block exits, so everything else
+    in the test still lands on the session's database and never on the shared one.
+    """
+    previous = os.environ.pop(_URL_ENV, None)
+    try:
+        yield
+    finally:
+        if previous is not None:
+            os.environ[_URL_ENV] = previous
 
 
 def drop_database(base_url: str, name: str) -> None:
