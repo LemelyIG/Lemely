@@ -56,11 +56,16 @@ export function countsAsAttempt(error: unknown): boolean {
 
 /** After 24h or 5 counted attempts an entry stops being retried on its own:
  * a scan from three days ago is not one the student still wants silently
- * uploaded and marked without them there to see it. It is never deleted for
- * that. It stays, shown as failed, until the student sends it again or
- * removes it. */
+ * uploaded and marked without them there to see it. That alone never deletes
+ * it. It stays, shown as failed, until the student sends it again or removes
+ * it, or until it reaches `UNSENT_RETENTION_MS`. */
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000
 const MAX_ATTEMPTS = 5
+
+/** How long a paper that was never sent is kept on the device: 7 days, counted from
+ * when it was queued or the student last sent it again, whichever is later. After
+ * that it is deleted on its own, whoever owns it. */
+export const UNSENT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
 /** True once an entry has stopped retrying on its own. The 24h runs from the
  * student's last "Try again" when there was one, so a retried old paper gets
@@ -69,11 +74,13 @@ export function isFailedUpload(entry: QueuedUpload, now: number): boolean {
   return entry.attempts >= MAX_ATTEMPTS || now - (entry.retriedAt ?? entry.createdAt) > MAX_QUEUE_AGE_MS
 }
 
-/** True for a paper with no recorded owner that is more than 24h old. Only an
- * ownerless paper ever expires: it belongs to nobody who can be shown it, so it
- * is the one kind that is deleted for age. An owned paper never is. */
-export function isExpiredOwnerless(entry: QueuedUpload, now: number): boolean {
-  return entry.ownerId === undefined && now - entry.createdAt > MAX_QUEUE_AGE_MS
+/** True for a paper that is due to be deleted for age. An owned paper is kept for
+ * `UNSENT_RETENTION_MS` from the later of queueing and the student's last "Try again",
+ * so one inside that window is never deleted, failed or not. A paper with no recorded
+ * owner belongs to nobody who can be shown it, so it goes after 24h. */
+export function isExpiredUpload(entry: QueuedUpload, now: number): boolean {
+  if (entry.ownerId === undefined) return now - entry.createdAt > MAX_QUEUE_AGE_MS
+  return now - Math.max(entry.createdAt, entry.retriedAt ?? 0) > UNSENT_RETENTION_MS
 }
 
 export type QueueAction = "upload" | "correct" | "failed"

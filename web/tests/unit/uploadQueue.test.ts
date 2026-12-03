@@ -3,15 +3,15 @@ import { resolve } from "node:path"
 import type { UseStore } from "idb-keyval"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  clearUploadQueue,
   drainUploadQueue,
   enqueueUpload,
-  expireOwnerlessUploads,
+  expireStaleUploads,
   listQueuedUploads,
   markUploaded,
   rearmFailedUploads,
   removeFailedUploads,
   removeQueued,
+  removeUnsentUploads,
   type QueuedUpload,
   type UploadQueueAdapter,
 } from "@/lib/offline/uploadQueue"
@@ -54,6 +54,38 @@ const failWith = (status: number) => async (): Promise<{ paperId: string }> => {
   throw withStatus(status)
 }
 
+/**
+ * A fake IndexedDB object store over `store`, so `expireStaleUploads` can be driven without
+ * `indexedDB`. Requests run in the order they were made and the transaction completes only after
+ * all of them have, as a real one does.
+ */
+function fakeObjectStore(store: UploadQueueAdapter) {
+  const get = vi.fn((key: string) => request(store.get(key)))
+  const transaction: { oncomplete?: () => void } = {}
+  const pending: Array<Promise<unknown>> = []
+  function request<T>(work: Promise<T>) {
+    const result: { result?: T; onsuccess?: () => void } = {}
+    pending.push(work.then((value) => {
+      result.result = value
+      result.onsuccess?.()
+    }))
+    return result
+  }
+  const useStore = vi.fn(async (mode: IDBTransactionMode, run: (objectStore: IDBObjectStore) => unknown) => {
+    expect(mode).toBe("readwrite")
+    const done = run({
+      transaction,
+      getAllKeys: () => request(store.keys()),
+      get,
+      delete: (key: string) => request(store.del(key)),
+    } as unknown as IDBObjectStore)
+    for (const work of pending) await work
+    transaction.oncomplete?.()
+    return await done
+  })
+  return { useStore: useStore as unknown as UseStore, calls: useStore, get }
+}
+
 describe("uploadQueue store", () => {
   let store: UploadQueueAdapter
 
@@ -93,18 +125,25 @@ describe("uploadQueue store", () => {
     expect(await listQueuedUploads(store)).toEqual([])
   })
 
-  it("sign-out removes only the confirmed owner's entries", async () => {
+  it("sign-out removes only the confirmed owner's counted entries", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await enqueueUpload({ ...baseEntry("b"), ownerId: "b" }, store)
-    await clearUploadQueue("a", store)
+    await removeUnsentUploads("a", ["a", "b"], store)
     expect((await listQueuedUploads(store)).map(({ id }) => id)).toEqual(["b"])
   })
 
-  it("clears this owner's queued entries, leaving unrelated keys alone", async () => {
+  it("sign-out leaves an owned paper that was not counted, such as one queued after the question opened", async () => {
+    await enqueueUpload(baseEntry("counted"), store)
+    await enqueueUpload(baseEntry("late"), store)
+    await removeUnsentUploads("a", ["counted"], store)
+    expect((await listQueuedUploads(store)).map(({ id }) => id)).toEqual(["late"])
+  })
+
+  it("removes the counted entries, leaving unrelated keys alone", async () => {
     await enqueueUpload(baseEntry("a"), store)
     await enqueueUpload(baseEntry("b"), store)
     await store.set("unrelated-key", "keep-me")
-    await clearUploadQueue("a", store)
+    await removeUnsentUploads("a", ["a", "b", "ghost"], store)
     expect(await listQueuedUploads(store)).toEqual([])
     expect(await store.get("unrelated-key")).toBe("keep-me")
   })
@@ -412,38 +451,15 @@ describe("papers saved before owners were recorded", () => {
     const now = Date.now()
     await legacy("expired", now - day - 1)
     await legacy("at-limit", now - day)
-    await enqueueUpload({ ...baseEntry("owned-old"), ownerId: "b", createdAt: now - 10 * day }, store)
+    await enqueueUpload({ ...baseEntry("owned-in-window"), ownerId: "b", createdAt: now - 6 * day }, store)
     await store.set("other-cache", { createdAt: now - 10 * day })
-    const get = vi.fn((key: string) => request(store.get(key)))
-    const transaction: { oncomplete?: () => void } = {}
-    // Complete the synthetic transaction only after all queued requests run.
-    const pending: Array<Promise<unknown>> = []
-    function request<T>(work: Promise<T>) {
-      const result: { result?: T; onsuccess?: () => void } = {}
-      pending.push(work.then((value) => {
-        result.result = value
-        result.onsuccess?.()
-      }))
-      return result
-    }
-    const useStore = vi.fn(async (mode: IDBTransactionMode, run: (objectStore: IDBObjectStore) => unknown) => {
-      expect(mode).toBe("readwrite")
-      const done = run({
-        transaction,
-        getAllKeys: () => request(store.keys()),
-        get,
-        delete: (key: string) => request(store.del(key)),
-      } as unknown as IDBObjectStore)
-      for (const work of pending) await work
-      transaction.oncomplete?.()
-      return await done
-    })
+    const fake = fakeObjectStore(store)
     const before = (await listQueuedUploads(store)).filter(({ id }) => id !== "expired")
 
-    await expireOwnerlessUploads(now, useStore as UseStore)
+    await expireStaleUploads(now, fake.useStore)
 
-    expect(useStore).toHaveBeenCalledTimes(1)
-    expect(get).not.toHaveBeenCalledWith("other-cache")
+    expect(fake.calls).toHaveBeenCalledTimes(1)
+    expect(fake.get).not.toHaveBeenCalledWith("other-cache")
     expect(await store.get("other-cache")).toEqual({ createdAt: now - 10 * day })
     expect(await listQueuedUploads(store)).toEqual(before)
     expect(await drainAs("a")).toEqual([])
@@ -461,7 +477,7 @@ describe("papers saved before owners were recorded", () => {
   })
 
   it("is left alone by a sign-out", async () => {
-    await clearUploadQueue("a", store)
+    await removeUnsentUploads("a", ["legacy"], store)
     expect((await listQueuedUploads(store)).map((e) => e.id)).toEqual(["legacy"])
   })
 
@@ -469,6 +485,50 @@ describe("papers saved before owners were recorded", () => {
     const main = readFileSync(resolve(__dirname, "../../src/main.tsx"), "utf8")
     expect(main).toMatch(/^createRoot\(.*\)\.render\(/m)
     expect(main).not.toContain("getSession")
-    expect(main).toMatch(/^void expireOwnerlessUploads\(Date\.now\(\)\)\.catch\(/m)
+    expect(main).toMatch(/^void expireStaleUploads\(Date\.now\(\)\)\.catch\(/m)
+  })
+})
+
+describe("an owned paper that was never sent", () => {
+  const day = 24 * 60 * 60 * 1000
+  let store: UploadQueueAdapter
+  const now = Date.now()
+  const owned = (id: string, ownerId: string, extra: Partial<QueuedUpload> = {}) =>
+    store.set(`lemely-upload:${id}`, { ...baseEntry(id), ownerId, attempts: 0, status: "queued", ...extra })
+  const remaining = async () => (await listQueuedUploads(store)).map(({ id }) => id).sort()
+
+  beforeEach(() => {
+    store = memoryStore()
+  })
+
+  it("is deleted 7 days after it was queued, for any owner, in the same single transaction", async () => {
+    await owned("a-old", "a", { createdAt: now - 7 * day - 1 })
+    await owned("b-old", "b", { createdAt: now - 30 * day, attempts: 5 })
+    await owned("a-uploaded", "a", { createdAt: now - 8 * day, status: "uploaded", paperId: "p1" })
+    await owned("a-at-limit", "a", { createdAt: now - 7 * day })
+    await owned("b-in-window", "b", { createdAt: now - 6 * day })
+    await owned("a-new", "a", { createdAt: now })
+    await store.set("other-cache", { createdAt: now - 30 * day })
+    const fake = fakeObjectStore(store)
+
+    await expireStaleUploads(now, fake.useStore)
+
+    expect(fake.calls).toHaveBeenCalledTimes(1)
+    expect(await remaining()).toEqual(["a-at-limit", "a-new", "b-in-window"])
+    expect(await store.get("other-cache")).toEqual({ createdAt: now - 30 * day })
+  })
+
+  it("is counted from the student's last Try again", async () => {
+    await owned("a-retried-recently", "a", { createdAt: now - 20 * day, retriedAt: now - 2 * day })
+    await owned("a-retried-long-ago", "a", { createdAt: now - 20 * day, retriedAt: now - 8 * day })
+    await expireStaleUploads(now, fakeObjectStore(store).useStore)
+    expect(await remaining()).toEqual(["a-retried-recently"])
+  })
+
+  it("is never deleted inside the window just for having failed", async () => {
+    await owned("a-capped", "a", { createdAt: now - 3 * day, attempts: 5 })
+    await owned("a-late", "a", { createdAt: now - 3 * day })
+    await expireStaleUploads(now, fakeObjectStore(store).useStore)
+    expect(await remaining()).toEqual(["a-capped", "a-late"])
   })
 })

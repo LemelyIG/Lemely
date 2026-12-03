@@ -8,7 +8,7 @@ import { persister } from "./lib/offline/queryPersister"
 import { shouldPersistQuery } from "./lib/offline/persistAllowlist"
 import { AuthProvider } from "./lib/auth/AuthContext"
 import { endSession } from "./lib/auth/storage"
-import { expireOwnerlessUploads } from "./lib/offline/uploadQueue"
+import { expireStaleUploads } from "./lib/offline/uploadQueue"
 import { setAccessRestrictedHandler } from "@/lib/access-api"
 import { router } from "./App"
 import { registerPushClientBridge } from "./lib/push/pushClientBridge"
@@ -228,4 +228,4 @@ createRoot(document.getElementById("root")!).render(
 )
 
 // Storage failure must not block rendering. The next boot tries expiry again.
-void expireOwnerlessUploads(Date.now()).catch(() => {})
+void expireStaleUploads(Date.now()).catch(() => {})

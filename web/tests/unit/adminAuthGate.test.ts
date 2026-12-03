@@ -8,13 +8,9 @@ import type { Session } from "@/lib/auth/storage"
 import { stripComments } from "./support/jsxSource"
 import { stubHost } from "./support/adminHost"
 
-// Both reach browser APIs this Node suite does not have.
+// The persister reaches browser APIs this Node suite does not have.
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => Promise.resolve() },
-}))
-vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => Promise.resolve(),
-  clearAllUploads: () => Promise.resolve(),
 }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => "", dismiss: () => {} }) }))
 

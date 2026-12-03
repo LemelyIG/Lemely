@@ -219,7 +219,7 @@ describe("settings sign-outs revoke nothing until the student has agreed", () =>
     h.logout.mockImplementation((beforeEnd) =>
       deliberateSignOut({
         currentOwner: () => "a",
-        unsentCount: async () => 1,
+        unsentIds: async () => ["a-paper"],
         confirm: () =>
           new Promise<boolean>((resolve) => {
             asked = true

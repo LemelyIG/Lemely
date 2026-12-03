@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { deliberateSignOut } from "@/lib/auth/signOut"
 import {
-  clearUploadQueue,
   enqueueUpload,
   listQueuedUploads,
+  removeUnsentUploads,
   type QueuedUpload,
   type UploadQueueAdapter,
 } from "@/lib/offline/uploadQueue"
@@ -46,13 +46,15 @@ describe("deliberateSignOut", () => {
   })
 
   const ids = async () => (await listQueuedUploads(store)).map((entry) => entry.id).sort()
+  const unsentIdsOf = async (ownerId: string) =>
+    (await listQueuedUploads(store)).filter((entry) => entry.ownerId === ownerId).map((entry) => entry.id)
   const run = (confirm: (count: number) => Promise<boolean>, beforeEnd?: () => Promise<void>) =>
     deliberateSignOut({
       currentOwner: () => owner,
-      unsentCount: async (ownerId) => (await listQueuedUploads(store)).filter((entry) => entry.ownerId === ownerId).length,
+      unsentIds: unsentIdsOf,
       confirm,
       beforeEnd,
-      removePapers: (ownerId) => clearUploadQueue(ownerId, store),
+      removePapers: (ownerId, counted) => removeUnsentUploads(ownerId, counted, store),
       end,
     })
 
@@ -85,6 +87,16 @@ describe("deliberateSignOut", () => {
     expect(await run(async () => true)).toBe(true)
     expect(end).toHaveBeenCalledTimes(1)
     expect(await ids()).toEqual(["b-waiting", "legacy"])
+  })
+
+  it("removes only the papers it counted: one queued from another tab while the question was open survives", async () => {
+    const confirm = vi.fn(async () => {
+      await enqueueUpload(paper("a-late", "a"), store)
+      return true
+    })
+    expect(await run(confirm)).toBe(true)
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(2)
+    expect(await ids()).toEqual(["a-late", "b-waiting", "legacy"])
   })
 
   it("does not ask a student with no unsent papers, even when others have some", async () => {
@@ -126,6 +138,24 @@ describe("deliberateSignOut", () => {
     expect(await ids()).toEqual(["a-failed", "a-waiting", "b-waiting", "legacy"])
   })
 
+  it("stops without ending the session when a different account signed in while the papers were being removed", async () => {
+    const signedOut = await deliberateSignOut({
+      currentOwner: () => owner,
+      unsentIds: unsentIdsOf,
+      confirm: async () => true,
+      removePapers: async (ownerId, counted) => {
+        await removeUnsentUploads(ownerId, counted, store)
+        // Another tab signs in as B while A's papers are being deleted.
+        owner = "b"
+      },
+      end,
+    })
+    expect(signedOut).toBe(false)
+    expect(end).not.toHaveBeenCalled()
+    // Only A's papers went: B's, and the paper with no owner, are untouched.
+    expect(await ids()).toEqual(["b-waiting", "legacy"])
+  })
+
   it("keeps the papers and the session when the work before the sign-out fails", async () => {
     const beforeEnd = async () => {
       throw new Error("revoke failed")
@@ -139,11 +169,11 @@ describe("deliberateSignOut", () => {
     const confirm = vi.fn(async () => true)
     const signedOut = await deliberateSignOut({
       currentOwner: () => owner,
-      unsentCount: async () => {
+      unsentIds: async () => {
         throw new Error("idb down")
       },
       confirm,
-      removePapers: (ownerId) => clearUploadQueue(ownerId, store),
+      removePapers: (ownerId, counted) => removeUnsentUploads(ownerId, counted, store),
       end,
     })
     expect(signedOut).toBe(true)

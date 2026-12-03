@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ApiError } from "@/lib/api"
-import { countsAsAttempt, isFailedUpload, nextQueueAction, shouldQueueUpload } from "@/lib/offline/queueDecision"
+import { countsAsAttempt, isExpiredUpload, isFailedUpload, nextQueueAction, shouldQueueUpload } from "@/lib/offline/queueDecision"
 import type { QueuedUpload } from "@/lib/offline/uploadQueue"
 
 /**
@@ -105,6 +105,42 @@ describe("isFailedUpload", () => {
   it("is true at the attempt cap or past the age limit", () => {
     expect(isFailedUpload(entry({ attempts: 5 }), 1000)).toBe(true)
     expect(isFailedUpload(entry({ createdAt: 0 }), DAY_MS + 1)).toBe(true)
+  })
+})
+
+describe("an unsent paper expires", () => {
+  const week = 7 * DAY_MS
+
+  it("7 days after it was queued, whoever owns it, and not a moment before", () => {
+    for (const ownerId of ["a", "b"]) {
+      const owned = entry({ ownerId, createdAt: 1000 })
+      expect(isExpiredUpload(owned, 1000 + week)).toBe(false)
+      expect(isExpiredUpload(owned, 1000 + week + 1)).toBe(true)
+    }
+  })
+
+  it("stays through the window after it has failed, so the student can still send it again", () => {
+    const failed = entry({ ownerId: "a", createdAt: 0, attempts: 5 })
+    expect(isFailedUpload(failed, 2 * DAY_MS)).toBe(true)
+    expect(isExpiredUpload(failed, 6 * DAY_MS)).toBe(false)
+  })
+
+  it("counts the 7 days from the student's last Try again", () => {
+    const retried = entry({ ownerId: "a", createdAt: 0, retriedAt: 5 * DAY_MS })
+    expect(isExpiredUpload(retried, 8 * DAY_MS)).toBe(false)
+    expect(isExpiredUpload(retried, 12 * DAY_MS)).toBe(false)
+    expect(isExpiredUpload(retried, 12 * DAY_MS + 1)).toBe(true)
+  })
+
+  it("counts from whichever is later of queueing and Try again", () => {
+    const odd = entry({ ownerId: "a", createdAt: 5 * DAY_MS, retriedAt: 1 * DAY_MS })
+    expect(isExpiredUpload(odd, 12 * DAY_MS)).toBe(false)
+    expect(isExpiredUpload(odd, 12 * DAY_MS + 1)).toBe(true)
+  })
+
+  it("still after 24h when no owner was ever recorded", () => {
+    expect(isExpiredUpload(entry({ createdAt: 0 }), DAY_MS)).toBe(false)
+    expect(isExpiredUpload(entry({ createdAt: 0 }), DAY_MS + 1)).toBe(true)
   })
 })
 

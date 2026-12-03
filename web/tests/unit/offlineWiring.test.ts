@@ -72,7 +72,7 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1)", () => 
   it("runs every sign-out through deliberateSignOut, with the real queue behind it", () => {
     expect(source).toMatch(/return await deliberateSignOut\(\{/)
     expect(source).toContain("entry.ownerId === ownerId")
-    expect(source).toContain("removePapers: (ownerId) => clearUploadQueue(ownerId)")
+    expect(source).toContain("removePapers: (ownerId, ids) => removeUnsentUploads(ownerId, ids)")
     expect(source).toContain("end: () => endAllSessions()")
   })
 
@@ -102,7 +102,7 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1)", () => 
   it.each(["src/main.tsx", "src/lib/auth/RequireAuth.tsx", "src/lib/api.ts"])('%s ends access without deleting owned papers', (file) => {
     const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
     expect(code).toMatch(/endSession\(/)
-    expect(code).not.toMatch(/clearUploadQueue|logout\(/)
+    expect(code).not.toMatch(/removeUnsentUploads|logout\(/)
   })
 })
 

@@ -15,10 +15,26 @@ const removeClientMock = vi.fn().mockResolvedValue(undefined)
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => removeClientMock() },
 }))
-const clearUploadQueueMock = vi.fn().mockResolvedValue(undefined)
-vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearAllUploads: () => clearUploadQueueMock(),
-}))
+// Every export of the queue that deletes papers reports here, found by name from the real module,
+// so a renamed or added one cannot leave the "keeps the papers" assertions watching nothing.
+const deletedPapersMock = vi.fn()
+vi.mock("@/lib/offline/uploadQueue", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/offline/uploadQueue")>()
+  const watched = Object.entries(real).filter(([name, value]) => typeof value === "function" && /^(remove|clear|expire)/.test(name))
+  if (watched.length === 0) throw new Error("uploadQueue has no deleting export left to watch")
+  return {
+    ...real,
+    ...Object.fromEntries(
+      watched.map(([name]) => [
+        name,
+        (...args: unknown[]) => {
+          deletedPapersMock(name, ...args)
+          return Promise.resolve()
+        },
+      ]),
+    ),
+  }
+})
 
 /*
  * PR 4 of the loading/error-screens programme — `uploadWithProgress()`.
@@ -202,7 +218,7 @@ beforeEach(() => {
   FakeXHR.instances = []
   vi.stubGlobal("XMLHttpRequest", FakeXHR as unknown as typeof XMLHttpRequest)
   removeClientMock.mockClear()
-  clearUploadQueueMock.mockClear()
+  deletedPapersMock.mockClear()
 })
 
 afterEach(() => {
@@ -381,7 +397,7 @@ describe("401 replay", () => {
     expect(FakeXHR.instances).toHaveLength(1) // never replayed with no renewed token
     // Forced session loss clears cached reads (H1), never the owner-bound queued papers.
     expect(removeClientMock).toHaveBeenCalledTimes(1)
-    expect(clearUploadQueueMock).not.toHaveBeenCalled()
+    expect(deletedPapersMock).not.toHaveBeenCalled()
   })
 })
 

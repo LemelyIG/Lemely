@@ -12,7 +12,7 @@ import { Icon } from "./scanIcons"
  * student shell mounts, and mounting it is what drains the queue from any page.
  *
  * Two strips. Waiting papers send on their own, so that one is a polite `role="status"` with one
- * nudge. A paper that has stopped retrying is never deleted for it: it gets its own
+ * nudge. A paper that has stopped retrying is not deleted for it: it gets its own
  * `role="alert"` strip, where the student sends it again or removes it. The scan screen lists its
  * own waiting uploads, so `hideWaiting` drops that strip there; a failed paper shows on every
  * page, because nothing else does.

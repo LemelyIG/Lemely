@@ -3,7 +3,7 @@ import { useMutation, type UseMutationResult } from "@tanstack/react-query"
 import { activeEnv } from "@/lib/adminEnv"
 import { request } from "@/lib/api"
 import { deliberateSignOut } from "@/lib/auth/signOut"
-import { clearUploadQueue, listQueuedUploads } from "@/lib/offline/uploadQueue"
+import { listQueuedUploads, removeUnsentUploads } from "@/lib/offline/uploadQueue"
 import type {
   LoginRequest,
   ParentSignupBody,
@@ -323,13 +323,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       return await deliberateSignOut({
         currentOwner: () => getSession()?.userId,
-        unsentCount: async (ownerId) => (await listQueuedUploads()).filter((entry) => entry.ownerId === ownerId).length,
+        unsentIds: async (ownerId) => (await listQueuedUploads()).filter((entry) => entry.ownerId === ownerId).map((entry) => entry.id),
         confirm: (count) =>
           new Promise<boolean>((answer) => setSignOutPrompt({ count, open: true, answer })).finally(() =>
             setSignOutPrompt((asked) => asked && { ...asked, open: false }),
           ),
         beforeEnd,
-        removePapers: (ownerId) => clearUploadQueue(ownerId),
+        removePapers: (ownerId, ids) => removeUnsentUploads(ownerId, ids),
         // `endAllSessions` clears every session on this host (both admin environments) and their cached reads.
         // `subscribeToSession` above mirrors that into state.
         end: () => endAllSessions(),

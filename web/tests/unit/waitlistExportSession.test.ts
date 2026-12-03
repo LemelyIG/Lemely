@@ -10,10 +10,6 @@ import { stubHost, type StubbedHost } from "./support/adminHost"
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => Promise.resolve() },
 }))
-vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => Promise.resolve(),
-  clearAllUploads: () => Promise.resolve(),
-}))
 
 const sessionOf = (userId: string) => ({
   accessToken: `${userId}-access`,

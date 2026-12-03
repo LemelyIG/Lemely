@@ -1,5 +1,5 @@
 import { createStore, del, get, keys, promisifyRequest, set, type UseStore } from "idb-keyval"
-import { countsAsAttempt, isExpiredOwnerless, isFailedUpload, nextQueueAction } from "@/lib/offline/queueDecision"
+import { countsAsAttempt, isExpiredUpload, isFailedUpload, nextQueueAction } from "@/lib/offline/queueDecision"
 
 /*
  * Task 10 (B6b) — the offline upload queue's own storage and drain logic.
@@ -28,7 +28,8 @@ import { countsAsAttempt, isExpiredOwnerless, isFailedUpload, nextQueueAction } 
  * signed in. */
 export interface QueuedUpload {
   /** The student who queued this paper. Papers saved before owners were
-   * recorded stay hidden and cannot be claimed or sent. They expire after 24h. */
+   * recorded stay hidden and cannot be claimed or sent. They expire after 24h. An
+   * owned paper that was never sent is deleted after `UNSENT_RETENTION_MS`. */
   ownerId?: string
   id: string
   idempotencyKey: string
@@ -67,7 +68,7 @@ const defaultStore: UploadQueueAdapter = {
 }
 
 /** Every entry lives under its own `idb-keyval` key, prefixed so
- * `listQueuedUploads`/`clearUploadQueue` can enumerate just this store's own
+ * `listQueuedUploads` can enumerate just this store's own
  * rows out of a shared IndexedDB database without touching anything else a
  * caller might keep there (`queryPersister.ts`'s persisted query cache
  * included). */
@@ -117,12 +118,22 @@ export async function removeQueued(
   await store.del(keyFor(id))
 }
 
-/** Delete one student's papers, for their confirmed sign-out: the only
- * deletion of queued papers a session end may cause. Another student's
- * papers, and papers with no recorded owner, are left alone. */
-export async function clearUploadQueue(ownerId: string, store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const owned = (await listQueuedUploads(store)).filter((entry) => entry.ownerId === ownerId)
-  await Promise.all(owned.map((entry) => removeQueued(entry.id, store)))
+/** Delete the papers a student agreed to lose by signing out: the only
+ * deletion of queued papers a session end may cause. Only the ids the question
+ * counted, so a paper queued from another tab after it opened survives, and only
+ * while it is still this student's. Another student's papers, and papers with no
+ * recorded owner, are left alone. */
+export async function removeUnsentUploads(
+  ownerId: string,
+  ids: readonly string[],
+  store: UploadQueueAdapter = defaultStore,
+): Promise<void> {
+  await Promise.all(
+    ids.map(async (id) => {
+      const entry = await store.get<QueuedUpload>(keyFor(id))
+      if (entry?.ownerId === ownerId) await removeQueued(id, store)
+    }),
+  )
 }
 
 /** True for an entry this student is shown as failed: their own, once it has
@@ -138,9 +149,10 @@ export async function rearmFailedUploads(ownerId: string, now: number, store: Up
   await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
 }
 
-/** Ownership cannot be inferred from the current session. Only expire scans
- * with no owner, testing and deleting in the same IndexedDB transaction. */
-export async function expireOwnerlessUploads(
+/** Delete the papers that are due to go for age (`isExpiredUpload`), whoever
+ * owns them. Ownership cannot be inferred from the current session, so each paper
+ * is tested and deleted in the same IndexedDB transaction. */
+export async function expireStaleUploads(
   now: number,
   // Open the same object store used by idb-keyval's default operations above.
   withStore: UseStore = createStore("keyval-store", "keyval"),
@@ -153,7 +165,7 @@ export async function expireOwnerlessUploads(
         const request = store.get(key)
         request.onsuccess = () => {
           const entry = request.result as QueuedUpload | undefined
-          if (entry && isExpiredOwnerless(entry, now)) store.delete(key)
+          if (entry && isExpiredUpload(entry, now)) store.delete(key)
         }
       }
     }
@@ -206,7 +218,7 @@ export interface DrainUploadQueueDeps {
  * and `attempts` goes up only when the server itself turned the paper down
  * (`countsAsAttempt`) and the connection was still there. An entry is removed
  * on success and never otherwise: one that has failed for good stays in the
- * store for the student to send again or remove.
+ * store for the student to send again or remove, until `expireStaleUploads` deletes it.
  */
 export async function drainUploadQueue(
   deps: DrainUploadQueueDeps,
