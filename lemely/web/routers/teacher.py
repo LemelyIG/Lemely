@@ -523,6 +523,12 @@ NO_SCHEME_MESSAGE = (
     "Attach one on upload, or add it under Mark schemes and re-run."
 )
 
+#: The only failure text a crashed marking run stores on its paper, and the only text a failed
+#: exam-only read puts on the bus. Fixed on purpose: the text of an exception can carry the
+#: parameters of the statement that failed, and those hold the student's answers.
+GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
+DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
+
 
 def _run_grading_job(
     paper_id: uuid.UUID,
@@ -623,11 +629,15 @@ def _run_grading_job(
                         if linking:
                             fail_cover_read(paper_id, repo, exc)
                         else:
-                            log.exception("teacher_detection_failed", paper_id=str(paper_id))
+                            log.error(
+                                "teacher_detection_failed",
+                                paper_id=str(paper_id),
+                                error_type=type(exc).__name__,
+                            )
                             bus.publish(
                                 EventType.WARNING,
                                 paper_id=str(paper_id),
-                                message=f"Could not read this scan's exam details: {exc}",
+                                message=DETECTION_FAILED_MESSAGE,
                             )
 
                 repo.set_stage(paper_id, "scheme")
@@ -682,11 +692,14 @@ def _run_grading_job(
         repo.fail(paper_id, TEACHER_BINDING_HELD_MESSAGE)
     except Exception as exc:
         # Marking is a long Gemini/parser call chain and can genuinely fail.
-        # Recording it as a terminal state with the reason attached is the
-        # whole difference between a console that explains itself and one
-        # that shows "Queued" until someone reads the server log.
-        log.exception("teacher_grade_failed", paper_id=str(paper_id))
-        repo.fail(paper_id, f"Grading failed: {exc}")
+        # Recording it as a terminal state is the whole difference between a
+        # console that says so and one that shows "Queued" until someone reads
+        # the server log. Only the exception's type is logged and a fixed
+        # sentence stored: `str(exc)` and a traceback both print the
+        # parameters of a failed `report_json` write, which hold the student's
+        # answers (a dropped connection or a bad value reaches here).
+        log.error("teacher_grade_failed", paper_id=str(paper_id), error_type=type(exc).__name__)
+        repo.fail(paper_id, GRADING_FAILED_MESSAGE)
     finally:
         # Unsubscribe first, so nothing else can be queued behind the stop flag.
         bus.unsubscribe_queue(progress_queue)

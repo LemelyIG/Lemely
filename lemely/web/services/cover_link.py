@@ -133,6 +133,8 @@ def _match(
         margin=round(outcome.margin, 2),
         roster_size=len(roster),
     )
+    if stored != assigned[-1].state:
+        return  # this paper's outcome was not stored, so it is no ground to rewrite another's
     for (sibling_id, before), after in zip(siblings, assigned[:-1], strict=True):
         if after.state != before.state:
             repo.record_match(sibling_id, after)

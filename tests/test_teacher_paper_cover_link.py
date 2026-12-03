@@ -398,7 +398,7 @@ def test_a_match_racing_a_confirm_ends_with_one_holder_and_no_database_error(
     assert len(holders) == 1
 
 
-def test_two_racing_matches_for_one_student_demote_the_loser(
+def test_two_racing_matches_for_one_student_leave_neither_auto(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     sm = pg_sessionmaker
@@ -411,8 +411,10 @@ def test_two_racing_matches_for_one_student_demote_the_loser(
         lambda: repo.record_match(p2, _auto(w.amira)),
     )
     assert errors == [None, None]
+    # Two covers read as one student, so one is wrong and nothing says which: neither stays linked.
     states = sorted(r.link_state or "" for r in (repo.get(p1), repo.get(p2)) if r is not None)
-    assert states == ["auto", "weak"]
+    assert states == ["weak", "weak"]
+    assert [r.student_id for r in (repo.get(p1), repo.get(p2)) if r is not None] == [None, None]
 
 
 def test_the_unique_index_is_a_backstop_for_both_writers(

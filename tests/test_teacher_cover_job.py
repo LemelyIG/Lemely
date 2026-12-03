@@ -7,6 +7,7 @@ storage and grader. The privacy test uses the real reader over a fake model clie
 from __future__ import annotations
 
 import queue
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -16,7 +17,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import structlog.testing
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
+from lemely.core.cover_match import MatchOutcome
 from lemely.core.schemas import AccuracyReport, ExamMetadata
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import Role, UploadStatus
@@ -139,6 +142,8 @@ class FakeExtractor:
 
     def __call__(self, _scan_path: Path) -> ExamMetadata:
         self.exam_only += 1
+        if self.error is not None:
+            raise self.error
         assert self.metadata is not None
         return self.metadata
 
@@ -329,6 +334,154 @@ def test_two_covers_that_read_as_one_student_both_end_weak_with_that_student_fir
         assert row.status is UploadStatus.complete
         assert row.link_candidates is not None
         assert row.link_candidates[0]["studentId"] == str(w.student[OMAR])  # type: ignore[index]
+
+
+# -- two jobs of one batch at once (review I1) ------------------------------------------------
+
+
+def _after_the_next_snapshot(
+    repo: TeacherPaperRepository, monkeypatch: pytest.MonkeyPatch, action: Callable[[], object]
+) -> None:
+    """Run ``action`` once, right after the next read of a batch's siblings.
+
+    The job that made the read keeps what it saw, so ``action`` is another instance's whole
+    write landing between this job's read of its siblings and its own write.
+    """
+    real, fired = repo.batch_outcomes, []
+
+    def snapshot_then(batch_id: uuid.UUID) -> list[tuple[uuid.UUID, MatchOutcome]]:
+        snapshot = real(batch_id)
+        if not fired:
+            fired.append(True)
+            action()
+        return snapshot
+
+    monkeypatch.setattr(repo, "batch_outcomes", snapshot_then)
+
+
+@pytest.mark.parametrize("released", [False, True])
+def test_a_cover_that_lands_while_its_sibling_is_being_matched_leaves_neither_auto(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    released: bool,
+) -> None:
+    """Two instances, one batch: the late job read its siblings before the other was written.
+
+    Its snapshot is stale (the other paper looks unread), so it computes ``auto`` for the same
+    student. The write must still end with both papers ``weak``, and a student who was already
+    given the other paper's attempt must lose it.
+    """
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.teacher, released=released)
+    early, late = _paper(sm, w.teacher, batch), _paper(sm, w.teacher, batch)
+    seen: list[int] = []
+
+    def early_instance_finishes_the_whole_paper() -> None:
+        run_job(sm, repo, early, monkeypatch, extractor=FakeExtractor(OMAR))
+        seen.append(len(_attempts_of(sm, w.student[OMAR])))
+
+    _after_the_next_snapshot(repo, monkeypatch, early_instance_finishes_the_whole_paper)
+
+    run_job(sm, repo, late, monkeypatch, extractor=FakeExtractor(OMAR))
+
+    assert seen == [1 if released else 0], "the early paper was not auto-linked when it landed"
+    for paper in (early, late):
+        assert _link(repo, paper) == ("weak", None)
+        row = repo.get(paper)
+        assert row is not None
+        assert row.status is UploadStatus.complete
+        assert row.link_candidates is not None
+        assert row.link_candidates[0]["studentId"] == str(w.student[OMAR])  # type: ignore[index]
+    assert _attempts_of(sm, w.student[OMAR]) == []
+
+
+def test_two_jobs_of_one_batch_that_read_the_same_student_at_once_never_leave_either_auto(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two threads, both snapshots taken before either writes, so the write order is the OS's."""
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    real = repo.batch_outcomes
+    both_have_read = threading.Barrier(2, timeout=30)
+
+    def snapshot_then_wait(batch_id: uuid.UUID) -> list[tuple[uuid.UUID, MatchOutcome]]:
+        snapshot = real(batch_id)
+        both_have_read.wait()
+        return snapshot
+
+    monkeypatch.setattr(repo, "batch_outcomes", snapshot_then_wait)
+    failures: list[BaseException] = []
+
+    def job(paper: uuid.UUID) -> None:
+        extractor: Any = FakeExtractor(OMAR)
+        try:
+            read_and_match(paper, Path("scan.pdf"), repo=repo, extractor=extractor, known=EXAM)
+        except BaseException as exc:
+            failures.append(exc)
+
+    for _round in range(6):
+        batch = _batch(sm, w.teacher)
+        papers = [_paper(sm, w.teacher, batch), _paper(sm, w.teacher, batch)]
+        threads = [threading.Thread(target=job, args=(p,)) for p in papers]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+        assert not failures
+        assert [_link(repo, p) for p in papers] == [("weak", None), ("weak", None)]
+
+
+def test_a_confirmed_holder_is_never_demoted_by_a_late_auto_match(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.teacher)
+    chosen, late = _paper(sm, w.teacher, batch), _paper(sm, w.teacher, batch)
+    omar = w.student[OMAR]
+    repo.set_student(chosen, actor_id=w.teacher, student_id=omar)
+
+    stored = repo.record_match(late, MatchOutcome("auto", omar, ((omar, 1.0),), 1.0, 1.0))
+
+    assert stored == "weak"
+    assert _link(repo, chosen) == ("confirmed", omar)
+    assert _link(repo, late) == ("weak", None)
+
+
+def test_a_match_that_was_not_stored_does_not_rewrite_another_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The teacher chose for this paper during the read, so its outcome is discarded.
+
+    Its outcome (``Omar`` again) is no ground to demote the sibling that holds ``Omar``.
+    """
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    batch = _batch(sm, w.teacher)
+    holder, chosen = _paper(sm, w.teacher, batch), _paper(sm, w.teacher, batch)
+    run_job(sm, repo, holder, monkeypatch, extractor=FakeExtractor(OMAR))
+    assert _link(repo, holder) == ("auto", w.student[OMAR])
+
+    def teacher_confirms_amira() -> None:
+        repo.set_student(chosen, actor_id=w.teacher, student_id=w.student[AMIRA])
+
+    run_job(
+        sm,
+        repo,
+        chosen,
+        monkeypatch,
+        extractor=FakeExtractor(OMAR, before=teacher_confirms_amira),
+    )
+
+    assert _link(repo, chosen) == ("confirmed", w.student[AMIRA])
+    assert _link(repo, holder) == ("auto", w.student[OMAR])
 
 
 # -- the read ---------------------------------------------------------------------------------
@@ -667,3 +820,100 @@ def test_a_failing_student_copy_sync_cannot_turn_the_kept_report_into_a_failure(
     assert row.error is None
     assert row.report is not None
     assert len(_attempts_of(sm, w.student[AMIRA])) == 1
+
+
+# -- a failed run keeps the student's answers out of the log and the row (review I2) ----------
+
+PLANTED = "zebra-answer-4271"
+
+
+def _failures_of_the_finish() -> list[Exception]:
+    return [
+        OperationalError(
+            "UPDATE teacher_papers SET report_json=%(report_json)s WHERE id=%(id)s",
+            {"report_json": f"Q1 the student wrote {PLANTED}", "id": "x"},
+            Exception("server closed the connection unexpectedly"),
+        ),
+        RuntimeError(f"the reply quoted {PLANTED}"),
+    ]
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_a_failed_run_logs_the_error_type_and_stores_no_exception_text(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    which: int,
+) -> None:
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA, OMAR)
+    repo = repo_for(sm)
+    paper = _paper(sm, w.teacher, _batch(sm, w.teacher))
+    boom = _failures_of_the_finish()[which]
+
+    def broken_finish(*_a: object, **_k: object) -> None:
+        raise boom
+
+    monkeypatch.setattr(TeacherPaperRepository, "finish", broken_finish)
+    events = bus.subscribe_queue()
+    try:
+        with structlog.testing.capture_logs() as logs:
+            run_job(sm, repo, paper, monkeypatch, extractor=FakeExtractor(NAME))
+    finally:
+        bus.unsubscribe_queue(events)
+    seen = []
+    while True:
+        try:
+            seen.append(events.get_nowait())
+        except queue.Empty:
+            break
+
+    row = repo.get(paper)
+    assert row is not None
+    assert row.status is UploadStatus.failed
+    assert row.error is not None
+    assert PLANTED not in row.error
+    assert row.error == teacher_router.GRADING_FAILED_MESSAGE
+    assert PLANTED not in " ".join(str(e) for e in logs), "a log line carries the answers"
+    assert PLANTED not in " ".join(repr(e) for e in seen if e is not None)
+    failed = [e for e in logs if e["event"] == "teacher_grade_failed"]
+    assert len(failed) == 1
+    assert failed[0]["error_type"] == type(boom).__name__
+    assert not failed[0].get("exc_info"), "a traceback prints the statement parameters"
+
+
+def test_a_failed_exam_only_read_logs_the_error_type_and_tells_the_bus_a_fixed_sentence(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A paper outside a batch keeps the exam-only read; its failure is as quiet as the rest."""
+    sm = pg_sessionmaker
+    w = _teaching(sm, AMIRA)
+    repo = repo_for(sm)
+    paper = _paper(sm, w.teacher, None)
+    extractor = FakeExtractor(error=ParseError(f"the reply quoted {PLANTED}"))
+    events = bus.subscribe_queue()
+    try:
+        with structlog.testing.capture_logs() as logs:
+            run_job(sm, repo, paper, monkeypatch, extractor=extractor)
+    finally:
+        bus.unsubscribe_queue(events)
+    seen = []
+    while True:
+        try:
+            seen.append(events.get_nowait())
+        except queue.Empty:
+            break
+
+    assert PLANTED not in " ".join(str(e) for e in logs)
+    assert PLANTED not in " ".join(repr(e) for e in seen if e is not None)
+    failed = [e for e in logs if e["event"] == "teacher_detection_failed"]
+    assert len(failed) == 1
+    assert failed[0]["error_type"] == "ParseError"
+    assert not failed[0].get("exc_info")
+    warnings = [
+        e.payload.get("message") for e in seen if e is not None and e.type is EventType.WARNING
+    ]
+    assert warnings == [teacher_router.DETECTION_FAILED_MESSAGE]
+    row = repo.get(paper)
+    assert row is not None
+    assert row.status is UploadStatus.complete
