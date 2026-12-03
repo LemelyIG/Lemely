@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/api"
 import type { InstantEmailKind, NotificationPreferences } from "@/lib/notificationPrefs"
 import { settingsSaveFailureMessage } from "@/lib/settingsOutcome"
 
-export const WEEKLY_SUB = "Sundays · grade, topics, papers"
+export const WEEKLY_SUB = "Not sent yet · grade, topics, papers"
 
 export const RIGHT_AWAY: readonly { kind: InstantEmailKind; label: string; sub: string }[] = [
   { kind: "paper_marked", label: "A new paper is marked", sub: "Within a few minutes of marking" },

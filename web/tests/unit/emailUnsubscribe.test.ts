@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   UNSUBSCRIBE_COPY,
   UNSUBSCRIBE_PATH,
+  focusesHeading,
   hasToken,
   readToken,
   stateForStatus,
@@ -56,6 +57,15 @@ describe("email unsubscribe model", () => {
       throw new TypeError("offline")
     }) as unknown as typeof fetch
     expect(await submitUnsubscribe("tok", fetchImpl)).toBe("failed")
+  })
+
+  it("moves focus to the heading once a press has an answer, never on arrival or while working", () => {
+    expect(focusesHeading("invalid", false)).toBe(false) // arriving on a bad link: the skip link stays first
+    expect(focusesHeading("confirm", false)).toBe(false)
+    expect(focusesHeading("working", true)).toBe(false) // the button is disabled; the answer is not in yet
+    for (const answer of ["done", "invalid", "rate", "failed"] as const) {
+      expect(focusesHeading(answer, true)).toBe(true)
+    }
   })
 
   it("has short public copy in every state: no dashes, no exclamation, no technical words", () => {

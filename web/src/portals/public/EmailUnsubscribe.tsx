@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S3 R4 V3 */
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { CheckCircle, EnvelopeSimple, LinkBreak, WarningCircle } from "@phosphor-icons/react"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { SkipLink, MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { cn } from "@/lib/utils"
 import {
   UNSUBSCRIBE_COPY,
+  focusesHeading,
   hasToken,
   readToken,
   submitUnsubscribe,
@@ -34,6 +35,14 @@ const TILE: Record<UnsubscribeState, { tone: string; Icon: typeof EnvelopeSimple
 export function EmailUnsubscribe() {
   const [token] = useState(() => readToken(window.location.search))
   const [state, setState] = useState<UnsubscribeState>(hasToken(token) ? "confirm" : "invalid")
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const pressed = useRef(false)
+
+  // The pressed button is disabled and then replaced, which drops focus to the page: bring it to the
+  // answer, and let the heading say it (so the live region below is not also read).
+  useEffect(() => {
+    if (focusesHeading(state, pressed.current)) headingRef.current?.focus()
+  }, [state])
 
   // This page is for one reader holding one link: keep it out of search results.
   useEffect(() => {
@@ -46,6 +55,7 @@ export function EmailUnsubscribe() {
   }, [])
 
   async function turnOff() {
+    pressed.current = true
     setState("working")
     setState(await submitUnsubscribe(token))
   }
@@ -69,8 +79,10 @@ export function EmailUnsubscribe() {
           <Icon size={40} weight="duotone" />
         </span>
 
-        <div className="flex flex-col gap-2" aria-live="polite">
-          <h1 className="text-display-md text-balance text-on-surface">{copy.title}</h1>
+        <div className="flex flex-col gap-2">
+          <h1 ref={headingRef} tabIndex={-1} className="text-display-md text-balance text-on-surface focus:outline-none">
+            {copy.title}
+          </h1>
           <p className="text-body-md text-pretty text-on-surface-variant">{copy.body}</p>
         </div>
 

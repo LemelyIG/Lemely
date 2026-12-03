@@ -80,7 +80,7 @@ describe("Emails screen states", () => {
   })
   it("empty: a first-run line when there are no subjects", () => {
     state.q = { status: "success", refetch: () => {}, data: { ...base, weeklySummaries: [] } as NotificationPreferences }
-    expect(render()).toContain("Weekly summaries start once your child has a subject on Lemely")
+    expect(render()).toContain("Weekly email choices appear here once your child has a subject on Lemely")
   })
 })
 
@@ -113,7 +113,7 @@ describe("Emails screen: a child who is not linked any more", () => {
   it("keeps it when that was the only child, beside the first-run line", () => {
     const out = draw([], weeklyChildUnlinkedNotice("Omar"))
     expect(out).toContain("Omar isn&#x27;t linked to your account")
-    expect(out).toContain("Weekly summaries start once your child has a subject on Lemely")
+    expect(out).toContain("Weekly email choices appear here once your child has a subject on Lemely")
   })
 
   it("draws no notice when there is nothing to say", () => {

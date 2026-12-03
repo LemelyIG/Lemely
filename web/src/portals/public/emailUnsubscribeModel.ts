@@ -64,6 +64,15 @@ export async function submitUnsubscribe(
   return next === 'confirm' || next === 'working' ? 'failed' : next
 }
 
+/**
+ * Whether the heading takes focus after this state. A press disables the button and then swaps it
+ * for a link or a retry, so focus would fall to the page; the heading is where the answer is read.
+ * Never on arrival (the skip link stays first) and never while the request is out.
+ */
+export function focusesHeading(state: UnsubscribeState, pressed: boolean): boolean {
+  return pressed && state !== 'confirm' && state !== 'working'
+}
+
 export interface UnsubscribeCopy {
   title: string
   body: string

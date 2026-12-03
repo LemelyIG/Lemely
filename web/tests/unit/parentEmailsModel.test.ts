@@ -53,6 +53,10 @@ describe("emailsView", () => {
     ])
     expect(view.weekly?.[0].rows[0]).toMatchObject({ key: "c1::0580", childId: "c1", subjectCode: "0580", sub: WEEKLY_SUB })
   })
+  it("promises no delivery day or schedule while the weekly sender is not built", () => {
+    expect(WEEKLY_SUB).toBe("Not sent yet · grade, topics, papers")
+    expect(WEEKLY_SUB).not.toMatch(/sunday|every|each|weekly/i)
+  })
   it("hides weekly for a role without it and keeps an empty list as empty", () => {
     expect(emailsView(prefs({ weeklySummaries: null })).weekly).toBeNull()
     expect(emailsView(prefs({ weeklySummaries: [] })).weekly).toEqual([])
