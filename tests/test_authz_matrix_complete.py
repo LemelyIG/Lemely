@@ -205,14 +205,11 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # unshared state visible again. Same guard, same reasoning — the two
     # roles that manage a class, never platform_admin.
     ("GET", "/api/classes/{class_id}/papers"): TEACHER_OR_SCHOOL_ADMIN,
-    # ── PARENT (13) ────────────────────
+    # ── PARENT (11) ────────────────────
     ("GET", "/api/parent/children"): PARENT,
     ("GET", "/api/parent/children/{child_id}"): PARENT,
     ("GET", "/api/parent/children/{child_id}/subjects/{code}"): PARENT,
     ("GET", "/api/parent/children/{child_id}/weaknesses"): PARENT,
-    # L11: read-only paper result and its per-question rows, link-scoped.
-    ("GET", "/api/parent/children/{child_id}/papers/{paper_id}"): PARENT,
-    ("GET", "/api/parent/children/{child_id}/attempts/{attempt_id}/questions"): PARENT,
     # Tutoring PA1-PA5 (SPEC §c.1): the child link is checked on every call (O7);
     # cancel and complete only for the parent who requested the booking (O8).
     ("GET", "/api/parent/children/{child_id}/bookings"): PARENT,

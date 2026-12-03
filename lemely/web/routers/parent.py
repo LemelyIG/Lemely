@@ -60,7 +60,6 @@ from lemely.db.child_topic_activity_repo import ChildTopicActivityReader, TopicA
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
-from lemely.db.self_review_repo import SelfReviewError, SelfReviewService
 from lemely.db.student_profile_repo import StudentProfileService, SubjectEnrolmentRow
 from lemely.io.det.profiles import get_profile
 from lemely.io.grade_boundaries import GradeBoundaryStore
@@ -70,14 +69,10 @@ from lemely.web.deps import (
     get_class_service,
     get_history_store,
     get_parent_link_service,
-    get_self_review_service,
     get_student_profile_service,
     require_role,
 )
 from lemely.web.errors import NOT_FOUND_DETAIL
-from lemely.web.result_dto import build_result_dto
-from lemely.web.routers.student_self_review import _question_dto, _raise_for
-from lemely.web.schemas import QuestionResultDTO
 from lemely.web.schemas_parent import (
     ChildActivityDTO,
     ChildClassDTO,
@@ -100,7 +95,6 @@ from lemely.web.schemas_parent import (
     TopicPaperLossDTO,
     WeakTopicDTO,
 )
-from lemely.web.schemas_student import ResultDTO
 from lemely.web.tutoring_http import TutoringRoute
 
 if TYPE_CHECKING:
@@ -582,19 +576,17 @@ def parent_child_subject(
     if not records:
         raise HTTPException(status_code=404, detail=f"No papers for subject {code}")
 
-    # ``resultId`` is the record's index in the child's FULL history, the same
-    # addressing ``GET /student/result/{id}`` uses, so it must be taken before
-    # the subject and grade-bearing filters drop anything.
+    # Newest first. ``attemptId`` addresses the paper's read-only result
+    # (``GET /api/attempts/{attemptId}/result``), which is where a parent opens it.
     papers = [
         SubjectPaperDTO(
             paperId=_paper_id(r),
-            resultId=str(i),
             marks=f"{r.awarded_marks}/{r.maximum_marks}",
             grade=r.grade,
             recordedAt=r.recorded_at,
             attemptId=r.attempt_id,
         )
-        for i, r in reversed(list(enumerate(history.records)))
+        for r in reversed(history.records)
         if r.metadata.subject_code == code and is_grade_bearing(r)
     ]
     subject_history = StudentHistory(student_id=history.student_id, records=subject_records)
@@ -626,68 +618,6 @@ def parent_child_subject(
             subject_code=code,
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# Paper result and per-question rows (L11) · read-only.
-# ---------------------------------------------------------------------------
-
-
-def _result_index(value: str) -> int:
-    """A record index, or the fixed 404 for anything that is not a non-negative integer."""
-    try:
-        index = int(value)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=f"No paper {value}") from exc
-    if index < 0:
-        raise HTTPException(status_code=404, detail=f"No paper {value}")
-    return index
-
-
-@router.get("/children/{child_id}/papers/{paper_id}", response_model=ResultDTO)
-def parent_child_paper(
-    child_id: str,
-    paper_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
-    parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
-) -> ResultDTO:
-    """A linked child's paper result, read-only.
-
-    The link check runs first; the history read then uses ``child.child_id``
-    from :func:`_authorized_child`, never the path value or the caller. A quiz
-    record is not grade-bearing (D3.9), so it 404s exactly like a missing index.
-    """
-    child = _authorized_child(parent_link_service, auth, child_id)
-    index = _result_index(paper_id)
-    records = history_store.load(str(child.child_id)).records
-    if index >= len(records) or not grade_bearing([records[index]]):
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
-    return build_result_dto(records[index])
-
-
-@router.get(
-    "/children/{child_id}/attempts/{attempt_id}/questions",
-    response_model=list[QuestionResultDTO],
-)
-def parent_child_attempt_questions(
-    child_id: str,
-    attempt_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
-    parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    service: Annotated[SelfReviewService, Depends(get_self_review_service)],
-) -> list[QuestionResultDTO]:
-    """The per-question rows of one of a linked child's attempts.
-
-    ``SelfReviewService.list_questions`` checks the attempt belongs to the id
-    passed, so another student's attempt is the same fixed 404 as a missing one.
-    """
-    child = _authorized_child(parent_link_service, auth, child_id)
-    try:
-        rows = service.list_questions(child.child_id, attempt_id)
-    except SelfReviewError as exc:
-        _raise_for(exc)
-    return [_question_dto(row) for row in rows]
 
 
 # ---------------------------------------------------------------------------
