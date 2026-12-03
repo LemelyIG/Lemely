@@ -14,7 +14,7 @@ import { adminLoadFailureMessage, adminMutationFailureMessage } from "@/lib/admi
 import { listDrafts, referenceErrorCode, type DraftListing } from "@/lib/adminReference"
 import { ArmButton } from "./ArmButton"
 import { ChangeFields } from "./ChangesetSheet"
-import { discardIn, initialSelection, newRequestId, nextRequestId, NO_ANSWER, outcomeOf, publishIn, publishProblem, publishRefs, selectable, settlePublish, unansweredPublish, type PublishBody } from "./draftModel"
+import { discardIn, initialSelection, newRequestId, nextRequestId, NO_ANSWER, outcomeOf, publishIn, publishProblem, publishRefs, selectable, settlePublish, showsPublishControls, unansweredPublish, type PublishBody } from "./draftModel"
 import { changedFields, DATASET_LABEL, isDataset, keyLabel } from "./referenceModel"
 import { SheetFrame } from "./SheetFrame"
 
@@ -168,7 +168,7 @@ export function ReviewSheet({ onClose }: { onClose: () => void }) {
       title="Review changes"
       description="Pick the drafts to publish to staging. Production doesn't change."
       footer={
-        drafts.data && (rows.length > 0 || uncertain) ? (
+        showsPublishControls({ loaded: drafts.data !== undefined, drafts: rows.length, uncertain }) ? (
           <>
             {problem ? (
               <div role="alert" className="flex flex-col gap-2 rounded-inner bg-error-container p-3.5 text-body-sm text-on-error-container">

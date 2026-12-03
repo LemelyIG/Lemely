@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/components/ui/toast"
 import { activeEnv, type AdminEnv } from "@/lib/adminEnv"
 import { adminLoadFailureMessage, adminMutationFailureMessage } from "@/lib/adminOutcome"
-import { getReferenceRow, listReferenceRows, saveDraft, type DatasetId, type ReferenceRow, type RowQuery } from "@/lib/adminReference"
+import { getReferenceRow, listReferenceRows, saveDraft, type DatasetId, type ReferenceRow, type RowQuery, type SaveDraftBody } from "@/lib/adminReference"
 import { cn } from "@/lib/utils"
 import { ArmButton } from "./ArmButton"
 import { ConflictNotice } from "./ConflictNotice"
@@ -31,6 +31,7 @@ import {
   saveRequest,
   typed,
   type EditorField,
+  type LostSave,
   type EditSession,
 } from "./draftModel"
 import { DATASET_LABEL, keyLabel, referenceKeys } from "./referenceModel"
@@ -125,14 +126,17 @@ function Editor({ dataset, start, latest, env, onClose, onReload }: EditorProps)
   const session = refreshed(opened, latest)
   const dirty = isDirty(session)
   const errors = fieldErrors(session)
-  // The last save that got no answer: a draft_exists after it means it landed.
-  const lost = useRef<unknown>(null)
+  // The last save that got no answer, and what it sent: a draft_exists holding exactly that means it landed.
+  const lost = useRef<LostSave | null>(null)
+  // What the save on its way sent.
+  const sent = useRef<SaveDraftBody | null>(null)
   // Set once the admin left with a write still on its way: what it says then is a toast, never this sheet or another.
   const left = useRef(false)
   const save = useMutation({
     mutationFn: (op: "upsert" | "delete") => {
       const request = saveRequest(session, op)
       if (request === null) throw new EnvironmentMovedError()
+      sent.current = request.body
       return saveDraft(request.dataset, request.body, request.options)
     },
     onSuccess: (_draft, op) => {
@@ -148,7 +152,7 @@ function Editor({ dataset, start, latest, env, onClose, onReload }: EditorProps)
         onReload()
         return
       }
-      lost.current = outcomeOf(err) === "uncertain" ? err : null
+      lost.current = outcomeOf(err) === "uncertain" && sent.current !== null ? { err, body: sent.current } : null
       setOpened((current) => ({ ...current, conflict: conflictFrom(err) }))
     },
   })

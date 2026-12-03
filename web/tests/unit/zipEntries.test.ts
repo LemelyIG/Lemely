@@ -1,6 +1,6 @@
 import { crc32, deflateRawSync } from "node:zlib"
 import { describe, expect, it } from "vitest"
-import { isArchive, readZipEntries, ZIP_LIMITS, ZipRefusedError, type ZipLimits, type ZipRefusal } from "@/lib/zipEntries"
+import { isArchive, readZipEntries, ZIP_LIMITS, ZipMember, ZipRefusedError, type ZipLimits, type ZipRefusal } from "@/lib/zipEntries"
 
 const FLAG_ENCRYPTED = 1
 const FLAG_DESCRIPTOR = 1 << 3
@@ -312,6 +312,37 @@ describe("readZipEntries", () => {
         { name: "e\u0301.pdf", data: "y", flags: FLAG_UTF8 },
       ]),
     ).toBe("duplicate_name")
+  })
+
+  /** Info-ZIP Unicode Path (0x7075): readers that follow APPNOTE 4.6.9 show this name instead. */
+  const unicodePath = (legacy: string, utf8: string) => {
+    const name = Buffer.from(utf8, "utf8")
+    const field = Buffer.alloc(4 + 5 + name.length)
+    field.writeUInt16LE(0x7075, 0)
+    field.writeUInt16LE(5 + name.length, 2)
+    field.writeUInt8(1, 4)
+    field.writeUInt32LE(crc32(Buffer.from(legacy, "utf8")), 5)
+    name.copy(field, 9)
+    return field
+  }
+
+  it("refuses a Unicode Path field that names another file than the entry's own name", async () => {
+    expect(await refusal([{ name: "9001_s24_qp_12.pdf", data: "x", extra: unicodePath("9001_s24_qp_12.pdf", "9001_w24_qp_12.pdf") }])).toBe("malformed")
+    expect(await refusal([{ name: "a.pdf", data: "x", local: { extra: unicodePath("a.pdf", "b.pdf") } }])).toBe("malformed")
+    expect(await refusal([{ name: "a.pdf", data: "x", extra: Buffer.from([0x75, 0x70, 2, 0, 1, 0]) }])).toBe("malformed")
+  })
+
+  it("accepts a Unicode Path field that agrees with the name", async () => {
+    expect(await readAll([{ name: "é.pdf", data: "x", flags: FLAG_UTF8, extra: unicodePath("é.pdf", "é.pdf") }])).toEqual([["é.pdf", "x"]])
+  })
+
+  it("hands each file out under its own name, keeping the path it had in the archive", async () => {
+    const names: [string, string][] = []
+    for await (const file of readZipEntries(asFile(buildZip([{ name: "original/notes.pdf", data: "a" }, { name: "corrected/notes.pdf", data: "b" }])), ZIP_LIMITS)) {
+      expect(file).toBeInstanceOf(ZipMember)
+      names.push([file.name, file.path])
+    }
+    expect(names).toEqual([["notes.pdf", "original/notes.pdf"], ["notes.pdf", "corrected/notes.pdf"]])
   })
 
   it("refuses symlinks, other special files and directories holding data", async () => {

@@ -289,15 +289,20 @@ function HistoryView({ page, change, writable }: { page: number; change: Change;
       query={result}
       skeleton={<div className="px-4 pb-4"><ListSkeleton rows={4} /></div>}
       error={{ heading: "We couldn't load the history", body: adminLoadFailureMessage }}
-      isEmpty={(data) => data.rows.length === 0}
+      isEmpty={(data) => data.total === 0}
       empty={<EmptyState kicker={null} heading="No changes yet" body="Changes that reach students are listed here." />}
     >
-      {(data) => (
-        <>
-          <HistoryList changesets={data.rows} writable={writable} />
-          <Pager page={page} total={data.total} noun="entries" onPage={(next) => change({ page: next }, "move")} />
-        </>
-      )}
+      {(data) =>
+        data.rows.length > 0 ? (
+          <>
+            <HistoryList changesets={data.rows} writable={writable} />
+            <Pager page={page} total={data.total} noun="entries" onPage={(next) => change({ page: next }, "move")} />
+          </>
+        ) : (
+          // Past the last page: the history is there, just not on this page.
+          <EmptyState kicker={null} heading="Nothing on this page" body="There are fewer entries than this page number." action={{ label: "First page", onClick: () => change({ page: 1 }, "move") }} />
+        )
+      }
     </Kept>
   )
 }

@@ -567,12 +567,32 @@ export interface FieldChange {
 
 const MAX_VALUE = 160
 
-function shown(value: JsonValue | undefined): string | null {
+/** How far before the first difference a cut value starts, so the change has some context. */
+const LEAD = 40
+
+function fullText(value: JsonValue | undefined): string | null {
   if (value === undefined) return null
   if (value === null || value === "") return "Empty"
   if (typeof value === "boolean") return value ? "Yes" : "No"
-  const full = typeof value === "object" ? JSON.stringify(value) : String(value)
-  return full.length > MAX_VALUE ? `${full.slice(0, MAX_VALUE)}…` : full
+  return typeof value === "object" ? JSON.stringify(value) : String(value)
+}
+
+/** A long value cut to the stretch from just before `from`, marked where it was cut. */
+function cut(full: string | null, from: number): string | null {
+  if (full === null || full.length <= MAX_VALUE) return full
+  const start = Math.min(Math.max(0, from - LEAD), full.length - (MAX_VALUE - 1))
+  const head = start > 0 ? "…" : ""
+  const room = MAX_VALUE - head.length
+  return start + room >= full.length ? `${head}${full.slice(start)}` : `${head}${full.slice(start, start + room - 1)}…`
+}
+
+/** Both sides of a change, each cut around where they first differ, so a cut never hides the change. */
+function shownPair(before: JsonValue | undefined, after: JsonValue | undefined): [string | null, string | null] {
+  const old = fullText(before)
+  const now = fullText(after)
+  let from = 0
+  if (old !== null && now !== null) while (from < old.length && from < now.length && old[from] === now[from]) from += 1
+  return [cut(old, from), cut(now, from)]
 }
 
 const words = (field: string) => field.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`)
@@ -595,7 +615,10 @@ export function changedFields({ before, after }: ChangeRow): FieldChange[] {
   const now = flat(after?.row)
   return [...new Set([...old.keys(), ...now.keys()])]
     .filter((field) => JSON.stringify(old.get(field)) !== JSON.stringify(now.get(field)))
-    .map((field) => ({ field, before: shown(old.get(field)), after: shown(now.get(field)) }))
+    .map((field) => {
+      const [before, after] = shownPair(old.get(field), now.get(field))
+      return { field, before, after }
+    })
 }
 
 /** A row by its key alone, which a removed row still has. */

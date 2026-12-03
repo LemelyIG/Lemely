@@ -20,7 +20,7 @@ import { adminMutationFailureMessage } from "@/lib/adminOutcome"
 import { ApiError } from "@/lib/api"
 import { parseCorpusFilename, type CorpusKind } from "@/lib/corpusFilename"
 import { corpusContentType, CorpusUploadError } from "@/lib/corpusUpload"
-import { isArchive, readZipEntries, ZIP_LIMITS, ZipRefusedError } from "@/lib/zipEntries"
+import { isArchive, readZipEntries, ZIP_LIMITS, ZipMember, ZipRefusedError } from "@/lib/zipEntries"
 import { canEdit, canWrite, linkTarget, rowGone } from "./referenceModel"
 
 /*
@@ -261,6 +261,8 @@ export function fieldErrors(session: EditSession): Record<string, string> {
 function payloadOf(session: EditSession): JsonObject {
   const payload: JsonObject = structuredClone(session.start)
   for (const field of session.fields) {
+    // An untouched field stays as stored: parsing it back could turn null into false or "5" into 5.
+    if (session.values[field.name] === session.initial[field.name]) continue
     const value = parsed(field, session.values[field.name] ?? "")
     const [head, tail] = splitName(field.name)
     if (tail === null) payload[head] = value
@@ -396,8 +398,33 @@ export function nextRequestId(current: string, err: unknown): string {
 }
 
 /** A save with no answer, then draft_exists: the first one landed. */
-export function savedEarlier(previous: unknown, err: unknown): boolean {
-  return previous !== null && outcomeOf(previous) === "uncertain" && referenceErrorDetail(err)?.code === "draft_exists"
+/** A save that got no answer, and what it sent. */
+export interface LostSave {
+  err: unknown
+  body: SaveDraftBody
+}
+
+/** One text per value, whatever order the keys came in. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/**
+ * Whether a draft_exists after a save that got no answer is that save, landed.
+ * Only when the pending draft holds exactly what was sent: another admin's
+ * draft is never reported as this one's.
+ */
+export function savedEarlier(previous: LostSave | null, err: unknown): boolean {
+  if (previous === null || outcomeOf(previous.err) !== "uncertain") return false
+  const detail = referenceErrorDetail(err)
+  const draft = detail?.code === "draft_exists" ? detail.draft : null
+  if (draft === null || typeof draft !== "object" || Array.isArray(draft)) return false
+  const { op, payload } = draft as Record<string, unknown>
+  return op === previous.body.op && canonical(payload) === canonical(previous.body.payload)
 }
 
 export interface Problem {
@@ -475,6 +502,8 @@ export interface PlanItem {
   file: File
   /** The bulk ZIP this file came out of. */
   from: string | null
+  /** What the admin reads: the path inside the ZIP, or the file's name. Two folders may hold files of one name. */
+  label: string
   kind: CorpusKind
   paper: PaperRef | null
   /** The admin said this file belongs to no paper. */
@@ -505,7 +534,8 @@ function planItem(file: File, from: string | null, refusal: PlanRefusal | null =
         }
       : null
   planCount += 1
-  return { id: `plan-${planCount}`, file, from, kind: guess?.kind ?? "other", paper, noPaper: false, refusal }
+  const label = file instanceof ZipMember ? file.path : file.name
+  return { id: `plan-${planCount}`, file, from, label, kind: guess?.kind ?? "other", paper, noPaper: false, refusal }
 }
 
 async function refusalOf(file: File): Promise<PlanRefusal | null> {
@@ -534,7 +564,7 @@ export async function planFiles(files: readonly File[], read: ReadZip = readZip)
   return items
 }
 
-const planKey = ({ file }: PlanItem) => `${file.name}\u0000${file.size}`
+const planKey = ({ label, file }: PlanItem) => `${label}\u0000${file.size}`
 
 /**
  * Another choice of files joins the plan waiting to be sent instead of
@@ -584,6 +614,17 @@ export function withoutPaper(item: PlanItem): PlanItem {
 
 export function withPaper(item: PlanItem, paper: PaperRef): PlanItem {
   return { ...item, paper, noPaper: false }
+}
+
+/** What the paper box says, as it is typed: until it reads as a paper, the file has none and waits for one. */
+export function typedPaper(item: PlanItem, text: string): PlanItem {
+  const paper = parsePaperCode(text)
+  return paper === null ? { ...item, paper: null, noPaper: false } : withPaper(item, paper)
+}
+
+/** The panel closes by itself only when every file chosen went up; a file kept back keeps its reason on screen. */
+export function closesAfterUpload(items: readonly PlanItem[], done: number, sent: number): boolean {
+  return done > 0 && done === sent && sendable(items).length === items.length
 }
 
 export class UnsettledPlanError extends Error {
@@ -785,4 +826,9 @@ export function settlePublish(client: QueryClient, body: PublishBody, err: unkno
   } else {
     client.removeQueries({ queryKey: UNANSWERED_KEY, exact: true })
   }
+}
+
+/** The publish controls: always while an attempt is unanswered, so it can be sent again; otherwise once drafts are there. */
+export function showsPublishControls({ loaded, drafts, uncertain }: { loaded: boolean; drafts: number; uncertain: boolean }): boolean {
+  return uncertain || (loaded && drafts > 0)
 }

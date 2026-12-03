@@ -49,6 +49,16 @@ export type ZipRefusal =
   | "too_large"
   | "too_compressed"
 
+/** A file out of a ZIP: named as the file itself, with the path it had in the archive beside it. */
+export class ZipMember extends File {
+  readonly path: string
+
+  constructor(parts: BlobPart[], name: string, path: string) {
+    super(parts, name)
+    this.path = path
+  }
+}
+
 export class ZipRefusedError extends Error {
   readonly code: ZipRefusal
   /** The entry at fault, when there is one and its name could be read. */
@@ -80,6 +90,8 @@ const MAX_COMMENT = 0xffff
 const ZIP64_LOCATOR_SIGNATURE = 0x07064b50
 const ZIP64_LOCATOR_LENGTH = 20
 const ZIP64_EXTRA = 0x0001
+/** Info-ZIP Unicode Path: some readers show its name instead of the entry's. */
+const UNICODE_PATH_EXTRA = 0x7075
 const CENTRAL_SIGNATURE = 0x02014b50
 const CENTRAL_LENGTH = 46
 const LOCAL_SIGNATURE = 0x04034b50
@@ -190,9 +202,23 @@ function checkExtra(view: DataView<ArrayBuffer>, start: number, length: number, 
     const id = view.getUint16(at, true)
     const fieldLength = view.getUint16(at + 2, true)
     if (id === ZIP64_EXTRA) throw new ZipRefusedError("zip64", name)
+    if (id === UNICODE_PATH_EXTRA) checkUnicodePath(view, at + 4, fieldLength, name)
     at += 4 + fieldLength
     if (at > end) throw new ZipRefusedError("malformed", name)
   }
+}
+
+/** A Unicode Path field may only repeat the entry's own name, or two readers would name the file differently. */
+function checkUnicodePath(view: DataView<ArrayBuffer>, start: number, length: number, name: string): void {
+  // One version byte (1), the old name's CRC-32, then the name in UTF-8.
+  if (length < 5 || start + length > view.byteLength || view.getUint8(start) !== 1) throw new ZipRefusedError("malformed", name)
+  let unicode: string
+  try {
+    unicode = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(new Uint8Array(view.buffer, view.byteOffset + start + 5, length - 5))
+  } catch {
+    throw new ZipRefusedError("malformed", name)
+  }
+  if (unicode !== name) throw new ZipRefusedError("malformed", name)
 }
 
 function decodeName(raw: Uint8Array): string {
@@ -364,7 +390,7 @@ function rangeStream(file: Blob, start: number, end: number): ReadableStream<Uin
   )
 }
 
-async function readEntry(file: Blob, entry: ZipEntry, dataStart: number): Promise<File> {
+async function readEntry(file: Blob, entry: ZipEntry, dataStart: number): Promise<ZipMember> {
   const source = rangeStream(file, dataStart, dataStart + entry.compressedSize)
   const stream = entry.method === DEFLATED ? source.pipeThrough(new DecompressionStream("deflate-raw")) : source
   const reader = stream.getReader()
@@ -391,7 +417,7 @@ async function readEntry(file: Blob, entry: ZipEntry, dataStart: number): Promis
   }
   if (produced !== entry.size || (crc ^ -1) >>> 0 !== entry.crc) throw new ZipRefusedError("corrupt", entry.name)
 
-  return new File(parts, entry.name.slice(entry.name.lastIndexOf("/") + 1))
+  return new ZipMember(parts, entry.name.slice(entry.name.lastIndexOf("/") + 1), entry.name)
 }
 
 /**
@@ -412,7 +438,7 @@ export async function isArchive(file: File): Promise<boolean> {
  * @throws {ZipRefusedError} before the first file for anything the headers show;
  * at the file itself for bad data, so earlier files may already be out.
  */
-export async function* readZipEntries(file: File, limits: ZipLimits): AsyncGenerator<File> {
+export async function* readZipEntries(file: File, limits: ZipLimits): AsyncGenerator<ZipMember> {
   const directory = await findDirectory(file, limits)
   const entries = await readDirectory(file, directory, limits)
   const dataStarts = await locateEntries(file, entries, directory.offset)

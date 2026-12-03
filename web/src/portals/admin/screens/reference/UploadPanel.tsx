@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/toast"
 import { activeEnv } from "@/lib/adminEnv"
 import type { JsonObject } from "@/lib/adminReference"
 import { uploadCorpusFile } from "@/lib/corpusUpload"
-import { addToPlan, CORPUS_KINDS, EnvironmentMovedError, MOVED, needsChoice, parsePaperCode, planFiles, readyToUpload, sendable, notUploadedMessage, stoppedMessage, uploadFailureIssues, uploadFailureMessage, uploadPlanIn, uploadRetryable, withoutPaper, withPaper, type PlanItem } from "./draftModel"
+import { addToPlan, closesAfterUpload, CORPUS_KINDS, EnvironmentMovedError, MOVED, needsChoice, parsePaperCode, planFiles, readyToUpload, sendable, notUploadedMessage, stoppedMessage, uploadFailureIssues, uploadFailureMessage, uploadPlanIn, uploadRetryable, typedPaper, withoutPaper, type PlanItem } from "./draftModel"
 import { keyLabel } from "./referenceModel"
 import { ReferenceMenu } from "./ReferenceMenu"
 import { SheetFrame } from "./SheetFrame"
@@ -40,7 +40,7 @@ function PaperField({ item, disabled, onChange }: { item: PlanItem; disabled: bo
         <span className="font-mono text-dense tabular-nums text-on-surface">{item.noPaper ? "No paper" : paperText(item)}</span>
         <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setEditing(true)}>
           {item.noPaper ? "Add a paper" : "Change"}
-          <span className="sr-only"> the paper for {item.file.name}</span>
+          <span className="sr-only"> the paper for {item.label}</span>
         </Button>
       </div>
     )
@@ -48,8 +48,8 @@ function PaperField({ item, disabled, onChange }: { item: PlanItem; disabled: bo
   return (
     <div className="flex flex-wrap items-start gap-2">
       <Input
-        label={`Paper for ${item.file.name}`}
-        aria-label={`Paper for ${item.file.name}`}
+        label={`Paper for ${item.label}`}
+        aria-label={`Paper for ${item.label}`}
         labelClassName="sr-only"
         wrapperClassName="w-44 gap-0"
         className="min-h-9 py-1.5 font-mono pointer-coarse:min-h-11"
@@ -59,8 +59,8 @@ function PaperField({ item, disabled, onChange }: { item: PlanItem; disabled: bo
         error={typedWrong ? "Type it like 9702/42 s24" : undefined}
         onChange={(event) => {
           setText(event.target.value)
-          const paper = parsePaperCode(event.target.value)
-          if (paper !== null) onChange(withPaper(item, paper))
+          // Text that is not a paper leaves the file with none, so Confirm waits instead of sending the last good one.
+          onChange(typedPaper(item, event.target.value))
         }}
         onBlur={() => {
           if (parsePaperCode(text) !== null) setEditing(false)
@@ -126,7 +126,7 @@ export function PlanList({ items, progress, disabled, onChange }: PlanListProps)
         return (
           <li key={item.id} className="flex flex-col gap-2 rounded-inner bg-surface-container p-3.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1 break-all font-mono text-dense-lg font-bold text-on-surface">{item.file.name}</span>
+              <span className="min-w-0 flex-1 break-all font-mono text-dense-lg font-bold text-on-surface">{item.label}</span>
               <span className="font-mono text-dense-sm tabular-nums text-on-surface-variant">{formatFileSize(item.file.size)}</span>
             </div>
             {item.from !== null ? <p className="m-0 text-dense-sm text-on-surface-variant">From {item.from}</p> : null}
@@ -249,7 +249,7 @@ export function UploadPanel({ onClose }: { onClose: () => void }) {
       void client.invalidateQueries({ queryKey: ["admin", "reference"] })
       toast({ title: done === 1 ? "1 file uploaded as a draft" : `${done} files uploaded as drafts`, description: "Nothing is live until they're reviewed and published." })
     }
-    if (done > 0 && done === queue.length) onClose()
+    if (closesAfterUpload(items, done, queue.length)) onClose()
     // What happened is the next thing to read: the confirm button may now be gone or renamed.
     else requestAnimationFrame(() => status.current?.focus())
   }

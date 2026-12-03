@@ -41,16 +41,30 @@ const CSP = "Content-Security-Policy"
 const ADMIN_PATTERN = "https://admin.lemelyig.com/*"
 const GCS_UPLOAD = "https://storage.googleapis.com/upload/"
 
-/** Directive name to its sources. A repeated directive would be ignored by browsers, so it fails here. */
-function directives(policy: string): Map<string, string> {
-  const entries = policy.split(";").map((part) => {
+/**
+ * Directive name to its sources. Names are case-insensitive, and a browser keeps
+ * the first of a repeated directive and ignores the rest, so a repeat fails here.
+ */
+function directiveEntries(policy: string): (readonly [string, string])[] {
+  return policy.split(";").map((part) => {
     const text = part.trim()
     const space = text.indexOf(" ")
-    return [text.slice(0, space), text.slice(space + 1)] as const
+    return [text.slice(0, space).toLowerCase(), text.slice(space + 1)] as const
   })
+}
+
+function directives(policy: string): Map<string, string> {
+  const entries = directiveEntries(policy)
   expect(new Set(entries.map(([name]) => name)).size).toBe(entries.length)
   return new Map(entries)
 }
+
+describe("reading a policy", () => {
+  it("treats directive names as the browser does, whatever their case", () => {
+    const entries = directiveEntries("CONNECT-SRC 'self'; connect-src 'self' https://storage.googleapis.com/upload/")
+    expect(new Set(entries.map(([name]) => name)).size).toBe(1)
+  })
+})
 
 /*
  * Admins upload exam files straight from the browser to Google Cloud Storage,

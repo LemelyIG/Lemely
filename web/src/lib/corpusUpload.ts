@@ -312,6 +312,9 @@ async function run(file: File, contentType: string, binding: Binding, options: C
   binding.check()
   if (upload.status === "upload") {
     await sendBytes(upload.uploadId, upload.uploadUrl, contentType, file, binding, options)
+  } else {
+    // Every byte is already stored: from here a stop may still leave a draft behind.
+    options.onProgress?.(file.size, file.size)
   }
   const { kind, paper, sourceUrl } = options
   return finalize(upload.uploadId, { kind, paper, sourceUrl }, binding)

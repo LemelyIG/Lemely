@@ -91,11 +91,13 @@ interface Setup {
   pendingDrafts?: number
   /** A background refetch failed: the last answer is still held. */
   refetchFailed?: "summary" | "rows"
+  /** The history page as the server answered it. */
+  history?: { rows: unknown[]; total: number }
 }
 
 let askedCoverage = false
 
-async function render({ env = "staging", writable = env === "staging", search = "", fail, pending, rows = ROWS, total = rows.length, summaryEnv = env, pendingDrafts = 2, refetchFailed }: Setup = {}) {
+async function render({ env = "staging", writable = env === "staging", search = "", fail, pending, rows = ROWS, total = rows.length, summaryEnv = env, pendingDrafts = 2, refetchFailed, history = { rows: CHANGESETS, total: 2 } }: Setup = {}) {
   adminEnv.setAdminEnv(env)
   const { ReferenceData } = await import("@/portals/admin/screens/reference/ReferenceData")
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, staleTime: Infinity } } })
@@ -114,7 +116,7 @@ async function render({ env = "staging", writable = env === "staging", search = 
     seed("rows", referenceKeys.rows(state.dataset, rowQuery(state)), { rows, total, page: state.page })
     if (state.dataset !== "catalogue") seed("coverage", referenceKeys.coverage(state.dataset), COVERAGE)
   }
-  seed("history", referenceKeys.changesets(state.page), { rows: CHANGESETS, total: 2, page: 1 })
+  seed("history", referenceKeys.changesets(state.page), { ...history, page: state.page })
   const html = renderToStaticMarkup(
     createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [`/platform/reference?${search}`] }, createElement(ReferenceData))),
   )
@@ -406,6 +408,14 @@ describe("history", () => {
     ).replace(/<[^>]+>/g, " ")
     for (const words of ["0580/22 · s24", "thresholds A", "46", "47", "Changed", "Added", "Removed"]) expect(html).toContain(words)
     expect(html).not.toContain("70")
+  })
+
+  it("past the last page, says so and offers the first page instead of claiming there is no history", async () => {
+    const html = await render({ search: "view=history&page=4", history: { rows: [], total: 2 } })
+    expect(html).not.toContain("No changes yet")
+    expect(html).toContain("Nothing on this page")
+    expect(html).toMatch(/<button[^>]*>[^<]*First page/)
+    expect(await render({ search: "view=history", history: { rows: [], total: 0 } })).toContain("No changes yet")
   })
 
   it("fails in words", async () => {

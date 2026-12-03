@@ -7,7 +7,8 @@ const STORAGE_ORIGIN = "https://storage.googleapis.com"
 export function corpusLinkTarget(raw: unknown): string | null {
   if (typeof raw !== "string" || !URL.canParse(raw)) return null
   const url = new URL(raw)
-  return url.origin === STORAGE_ORIGIN && url.username === "" && url.password === "" ? url.href : null
+  // A blob: address reports the origin it was made in, so the scheme is checked too.
+  return url.protocol === "https:" && url.origin === STORAGE_ORIGIN && url.username === "" && url.password === "" ? url.href : null
 }
 
 /**

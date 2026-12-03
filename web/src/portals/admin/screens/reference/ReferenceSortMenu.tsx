@@ -16,6 +16,7 @@ export function ReferenceSortMenu({ dataset, sort, dir, onChange }: Sort & { dat
       value={current ? `${current.label}, ${dir === "asc" ? "ascending" : "descending"}` : undefined}
       icon={<ArrowsDownUp size={16} aria-hidden className="flex-none" />}
       active={current !== undefined}
+      groupLabels={["Sort by", "Direction"]}
       groups={[
         [
           { id: "default", label: "Default order", checked: current === undefined, onSelect: () => onChange({ sort: null, dir: "asc" }) },

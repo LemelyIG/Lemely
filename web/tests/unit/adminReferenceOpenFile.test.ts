@@ -55,6 +55,11 @@ afterEach(() => {
 })
 
 describe("corpusLinkTarget", () => {
+  it("refuses a blob: address even though its origin reads as storage", () => {
+    expect(new URL("blob:https://storage.googleapis.com/0b6f").origin).toBe("https://storage.googleapis.com")
+    expect(open.corpusLinkTarget("blob:https://storage.googleapis.com/0b6f")).toBeNull()
+  })
+
   it("accepts a signed link on the bucket's host", () => {
     expect(open.corpusLinkTarget(SIGNED)).toBe(SIGNED)
   })

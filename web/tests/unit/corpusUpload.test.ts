@@ -128,6 +128,13 @@ describe("uploadCorpusFile", () => {
     expect(finalizes()[0].url).toBe(`${ROOT}/up-2/finalize`)
   })
 
+  it("says every byte is there when the file is already stored, so a stop during finalize may still save it", async () => {
+    onCreate = () => json(201, { status: "exists", uploadId: "up-2" })
+    const progress: [number, number][] = []
+    await uploads.uploadCorpusFile(file(), { ...META, onProgress: (sent, total) => progress.push([sent, total]) })
+    expect(progress).toEqual([[10, 10]])
+  })
+
   it.each([
     ["a.pdf", "application/pdf"],
     ["A.PDF", "application/pdf"],

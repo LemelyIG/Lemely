@@ -27,12 +27,17 @@ interface ReferenceMenuProps {
   busy?: boolean
   /** Groups, with a rule between them. */
   groups: readonly (readonly MenuItem[])[]
+  /**
+   * Names for the groups, in order. Each group is its own set of choices, so
+   * checking one item never unchecks an item of another group.
+   */
+  groupLabels?: readonly string[]
   className?: string
 }
 
 const EDGE = 8
 
-export function ReferenceMenu({ label, value, icon, active = false, iconOnly = false, disabled, busy, groups, className }: ReferenceMenuProps) {
+export function ReferenceMenu({ label, value, icon, active = false, iconOnly = false, disabled, busy, groups, groupLabels, className }: ReferenceMenuProps) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -80,7 +85,7 @@ export function ReferenceMenu({ label, value, icon, active = false, iconOnly = f
     all[next]?.focus()
   }
 
-  const shown = groups.filter((group) => group.length > 0)
+  const shown = groups.flatMap((group, index) => (group.length > 0 ? [{ items: group, name: groupLabels?.[index] }] : []))
   return (
     <div ref={wrap} className={cn("relative flex flex-none", className)}>
       <button
@@ -122,8 +127,14 @@ export function ReferenceMenu({ label, value, icon, active = false, iconOnly = f
           onKeyDown={onMenuKey}
           className="lm-ref-menu absolute start-0 top-[calc(100%+6px)] z-dropdown max-h-80 w-max min-w-48 max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-button p-1.5"
         >
-          {shown.map((group, index) => (
-            <div key={group[0].id} role="none" className={index > 0 ? "mt-1.5 border-t border-outline-variant pt-1.5" : undefined}>
+          {shown.map(({ items: group, name }, index) => (
+            <div
+              key={group[0].id}
+              // Separate groups are separate sets of choices to a screen reader too.
+              role={shown.length > 1 ? "group" : "none"}
+              aria-label={shown.length > 1 ? name : undefined}
+              className={index > 0 ? "mt-1.5 border-t border-outline-variant pt-1.5" : undefined}
+            >
               {group.map((item) => (
                 <button
                   key={item.id}

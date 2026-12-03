@@ -43,9 +43,13 @@ describe("click again", () => {
   it("resets on blur", () => {
     const { arm, fire } = setup()
     arm.press(fire)
+    // Past the settle window, so only reset() can stop the next press firing.
+    vi.advanceTimersByTime(ARM_SETTLE_MS)
     arm.reset()
+    expect(arm.armed()).toBe(false)
     arm.press(fire)
     expect(fire).not.toHaveBeenCalled()
+    expect(arm.armed()).toBe(true)
   })
 
   it("resets when the selection changes", () => {

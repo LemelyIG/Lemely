@@ -9,11 +9,13 @@ let model: typeof import("@/portals/admin/screens/reference/draftModel")
 let adminEnv: typeof import("@/lib/adminEnv")
 // From the same module instance the model uses: stubHost resets the registry.
 let ApiError: typeof import("@/lib/api").ApiError
+let ZipMember: typeof import("@/lib/zipEntries").ZipMember
 
 beforeEach(async () => {
   stubHost("admin.lemelyig.com")
   adminEnv = await import("@/lib/adminEnv")
   ;({ ApiError } = await import("@/lib/api"))
+  ;({ ZipMember } = await import("@/lib/zipEntries"))
   model = await import("@/portals/admin/screens/reference/draftModel")
 })
 afterEach(() => {
@@ -122,6 +124,12 @@ describe("the editor", () => {
     })
     expect(model.isDirty(session)).toBe(true)
     expect(model.isDirty(model.typed(model.typed(session, "thresholds.A", "37"), "sourceUrl", "https://example.org/sample.pdf"))).toBe(false)
+  })
+
+  it("leaves every field the admin did not touch exactly as it was", () => {
+    const start = { ...LIVE, verified: null, sourceUrl: " https://example.org/sample.pdf ", maxMark: "56" }
+    const session = model.typed(model.openSession("grade_boundaries", row({ row: start }), "staging"), "thresholds.A", "38")
+    expect(model.saveBody(session, "upsert").payload).toEqual({ ...start, thresholds: { "A*": 44, A: 38 } })
   })
 
   it("asks to remove with the row's key and base, and no payload", () => {
@@ -268,6 +276,40 @@ describe("the upload plan", () => {
     // What the admin already settled stays settled.
     expect(plan[1]).toBe(settled[1])
     expect(model.addToPlan(plan, [])).toEqual(plan)
+  })
+
+  it("forgets the paper while the typed code is not a paper, so nothing waits on an old one", async () => {
+    const [notes] = await model.planFiles([file("notes.pdf")])
+    const set = model.typedPaper(notes, "9001/12 s24")
+    expect(set.paper).toMatchObject({ subjectCode: "9001", paperNumber: 1, paperVariant: 2 })
+    expect(model.readyToUpload([set])).toBe(true)
+    const wrong = model.typedPaper(set, "9001/12 s24x")
+    expect(wrong).toMatchObject({ paper: null, noPaper: false })
+    expect(model.readyToUpload([wrong])).toBe(false)
+    expect(model.typedPaper(wrong, "")).toMatchObject({ paper: null, noPaper: false })
+    expect(model.readyToUpload([model.typedPaper(wrong, "9002/31 w24")])).toBe(true)
+  })
+
+  it("keeps files from different folders of one ZIP apart, and shows each one's path", async () => {
+    const read = async function* () {
+      yield new ZipMember([new Uint8Array(10)], "notes.pdf", "original/notes.pdf")
+      yield new ZipMember([new Uint8Array(10)], "notes.pdf", "corrected/notes.pdf")
+    }
+    const items = model.addToPlan([], await model.planFiles([file("batch.zip")], read))
+    expect(items.map((item) => item.label)).toEqual(["original/notes.pdf", "corrected/notes.pdf"])
+    // The file itself keeps its own name: that is what is uploaded.
+    expect(items.map((item) => item.file.name)).toEqual(["notes.pdf", "notes.pdf"])
+    expect((await model.planFiles([file("notes.pdf")]))[0].label).toBe("notes.pdf")
+  })
+
+  it("closes after uploading only when every chosen file went up", async () => {
+    const items = await model.planFiles([file("9001_s24_qp_12.pdf"), file("inner.zip.pdf")])
+    const kept = [items[0], { ...items[1], refusal: "archive" as const }]
+    expect(model.closesAfterUpload(items, 2, 2)).toBe(true)
+    expect(model.closesAfterUpload(items, 1, 2)).toBe(false)
+    expect(model.closesAfterUpload(items, 0, 0)).toBe(false)
+    // A file kept back keeps the panel open, so its reason stays readable.
+    expect(model.closesAfterUpload(kept, 1, 1)).toBe(false)
   })
 
   it("adds a file once even when it comes twice in one choice", async () => {
@@ -456,7 +498,7 @@ describe("why a file did not upload", () => {
 describe("writes stay in the environment they began in", () => {
   let calls: string[]
   const signedIn = { accessToken: "synthetic.token", refreshToken: null, userId: "u1", role: "platform_admin" }
-  const item = () => ({ id: "p1", file: new File(["x"], "9001_s24_qp_12.pdf"), from: null, kind: "question_paper" as const, paper: null, noPaper: true, refusal: null })
+  const item = () => ({ id: "p1", file: new File(["x"], "9001_s24_qp_12.pdf"), from: null, label: "9001_s24_qp_12.pdf", kind: "question_paper" as const, paper: null, noPaper: true, refusal: null })
   let upload: ReturnType<typeof vi.fn<() => Promise<string>>>
   beforeEach(async () => {
     calls = []
@@ -503,14 +545,38 @@ describe("writes stay in the environment they began in", () => {
   })
 })
 
+describe("the review's publish controls", () => {
+  it("offer to try an unanswered publish again even when the drafts did not load", () => {
+    expect(model.showsPublishControls({ loaded: false, drafts: 0, uncertain: true })).toBe(true)
+    expect(model.showsPublishControls({ loaded: false, drafts: 0, uncertain: false })).toBe(false)
+    expect(model.showsPublishControls({ loaded: true, drafts: 0, uncertain: false })).toBe(false)
+    expect(model.showsPublishControls({ loaded: true, drafts: 2, uncertain: false })).toBe(true)
+  })
+})
+
 describe("after a save that got no answer", () => {
-  it("reads draft_exists as the earlier save having landed", () => {
-    const lost = apiError(0)
-    const exists = apiError(409, { code: "draft_exists", draft: null })
-    expect(model.savedEarlier(lost, exists)).toBe(true)
-    expect(model.savedEarlier(null, exists)).toBe(false)
-    expect(model.savedEarlier(apiError(422, { code: "invalid", issues: [] }), exists)).toBe(false)
+  const body = { op: "upsert" as const, key: KEY, payload: { ...LIVE, maxMark: 60 }, baseSha256: HASH, origin: "admin" as const }
+  const pending = (over: Record<string, unknown> = {}) => ({ id: "d1", op: "upsert", revision: 1, payload: { ...LIVE, maxMark: 60 }, ...over })
+
+  it("reads draft_exists as the earlier save having landed only when the draft holds what was sent", () => {
+    const lost = { err: apiError(0), body }
+    // Key order is the server's own; the values are what count.
+    const reordered = { maxMark: 60, ...KEY, thresholds: { A: 37, "A*": 44 }, verified: false, sourceUrl: "https://example.org/sample.pdf" }
+    expect(model.savedEarlier(lost, apiError(409, { code: "draft_exists", draft: pending({ payload: reordered }) }))).toBe(true)
+    expect(model.savedEarlier(null, apiError(409, { code: "draft_exists", draft: pending() }))).toBe(false)
+    expect(model.savedEarlier({ err: apiError(422, { code: "invalid", issues: [] }), body }, apiError(409, { code: "draft_exists", draft: pending() }))).toBe(false)
     expect(model.savedEarlier(lost, apiError(409, { code: "row_changed", current: null }))).toBe(false)
+  })
+
+  it("never claims another admin's draft as this one's", () => {
+    const lost = { err: apiError(0), body }
+    expect(model.savedEarlier(lost, apiError(409, { code: "draft_exists", draft: null }))).toBe(false)
+    expect(model.savedEarlier(lost, apiError(409, { code: "draft_exists" }))).toBe(false)
+    expect(model.savedEarlier(lost, apiError(409, { code: "draft_exists", draft: pending({ payload: { ...LIVE, maxMark: 61 } }) }))).toBe(false)
+    expect(model.savedEarlier(lost, apiError(409, { code: "draft_exists", draft: pending({ op: "delete", payload: null }) }))).toBe(false)
+    expect(model.savedEarlier({ err: apiError(0), body: { ...body, op: "delete" as const, payload: undefined } }, apiError(409, { code: "draft_exists", draft: pending({ op: "delete", payload: null }) }))).toBe(true)
+    // A removal is not the save of a row, even where both carry no values.
+    expect(model.savedEarlier({ err: apiError(0), body: { ...body, op: "delete" as const, payload: undefined } }, apiError(409, { code: "draft_exists", draft: pending({ payload: null }) }))).toBe(false)
   })
 })
 

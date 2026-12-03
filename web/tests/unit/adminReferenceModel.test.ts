@@ -464,6 +464,15 @@ describe("history", () => {
     expect(field.after!.length).toBeLessThanOrEqual(161)
   })
 
+  it("cuts a long value around where it changed, so before and after never read the same", () => {
+    const [field] = changedFields(change({ note: `${"x".repeat(160)}A${"y".repeat(300)}` }, { note: `${"x".repeat(160)}B${"y".repeat(300)}` }))
+    expect(field.before).not.toBe(field.after)
+    expect(field.before).toContain("xA")
+    expect(field.after).toContain("xB")
+    expect(field.before!.startsWith("…")).toBe(true)
+    expect(Math.max(field.before!.length, field.after!.length)).toBeLessThanOrEqual(161)
+  })
+
   it("names a row by its key", () => {
     expect(keyLabel(change(null, {}).key)).toBe("0580/22 · s24")
     expect(keyLabel({ sha256: "ab".repeat(32) })).toBe("File abababababab")
