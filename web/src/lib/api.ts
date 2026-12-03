@@ -1,6 +1,7 @@
 import type { ActivityEvent } from "./types"
+import { activeEnv, apiBase, resolveEnv, type AdminEnv } from "./adminEnv"
 import { reportAccessRestricted } from "./accessRestricted"
-import { endSession, getSession, markSessionExpired, setSession } from "./auth/storage"
+import { endSession, getSession, markSessionExpired, sessionGeneration, setSession } from "./auth/storage"
 import { isTokenExpired } from "./auth/jwt"
 import { parseRetryAfter } from "./routeError"
 
@@ -14,7 +15,38 @@ import { parseRetryAfter } from "./routeError"
  * streamActivity(), which parses the `data:` lines of an EventSourceResponse.
  */
 
-const BASE = "/api"
+/*
+ * Admin environments (`adminEnv.ts`). Each exported transport fixes its
+ * environment and the sign-in it acts for once, synchronously, before any
+ * `await`, and every later step (token, refresh, replay, URL) is handed that
+ * value. Reading either again part-way would let a switch send one backend's
+ * token to the other, or let one account's write go out as the next account's.
+ */
+
+interface Bound {
+  /** `null` off the admin host. */
+  env: AdminEnv | null
+  /** Constant off the admin host, where a call is never stale. */
+  generation: string
+}
+
+function bind(requested?: AdminEnv): Bound {
+  const env = resolveEnv(requested)
+  return { env, generation: sessionGeneration(env) }
+}
+
+/** Whether the sign-in this call was made for is still the one in force. */
+function isCurrent({ env, generation }: Bound): boolean {
+  return generation === sessionGeneration(env)
+}
+
+/** A refusal speaks for the app only while its account and environment are the ones in use. */
+function reportRefusal(bound: Bound, status: number, detail: unknown, body: unknown): void {
+  if (isCurrent(bound) && bound.env === activeEnv()) reportAccessRestricted(status, detail, body)
+}
+
+/** `RequestInit` plus the admin environment to use instead of the active one. */
+export type ApiInit = RequestInit & { env?: AdminEnv }
 
 export class ApiError extends Error {
   status: number
@@ -67,13 +99,13 @@ export class ApiError extends Error {
   }
 }
 
-/** Build the base headers for a request: JSON content-type + bearer token
- * (when a session is persisted), ahead of any caller-supplied headers so a
+/** Build the base headers for a request: JSON content-type + the bearer token
+ * it is given (never one it looks up itself, see `ApiInit` above), ahead of any caller-supplied headers so a
  * caller can still override either if it ever needs to. Skips the JSON
  * content-type for a `FormData` body — the browser must set its own
  * multipart boundary, so a caller uploading a file (e.g. `uploadScan` in
  * `lib/hooks/useStudentApi.ts`) can pass a `FormData` body straight through. */
-function authHeaders(isFormData = false, token = getSession()?.accessToken): HeadersInit {
+function authHeaders(isFormData: boolean, token: string | undefined): HeadersInit {
   return {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -97,14 +129,14 @@ function authHeaders(isFormData = false, token = getSession()?.accessToken): Hea
 const AUTH_PATH = "/auth/"
 
 /**
- * The refresh currently in flight, shared by every caller that wants one.
+ * The refresh currently in flight per environment and sign-in, shared by every caller that wants one.
  *
  * Single-flight matters: on the first load after a session goes stale, a dozen
  * queries fire at once and all get 401s. Without this they would each POST
  * their own refresh, and the server would be answering a thundering herd for
  * one user opening one page.
  */
-let refreshInFlight: Promise<RefreshOutcome> | null = null
+const refreshInFlight = new Map<string, Promise<string | null>>()
 
 /** Shape of `/auth/refresh`'s reply — the same DTO every sign-in returns. */
 interface RefreshedSession {
@@ -114,86 +146,71 @@ interface RefreshedSession {
   role: string
 }
 
-/**
- * Why a refresh ended, which is not the same question as whether we got a token.
- *
- * `refused` and `unavailable` both leave the caller without one, but only the
- * first means the session is over: the server looked at the refresh token and
- * said no. A request that never arrived says nothing about the session, and
- * signing someone out over a dropped connection would lose their place for no
- * reason — so the two must not collapse into a single `null`.
- */
-type RefreshOutcome =
-  | { status: "renewed"; accessToken: string }
-  | { status: "refused" }
-  | { status: "unavailable" }
-
-async function performRefresh(): Promise<RefreshOutcome> {
-  const session = getSession()
-  // Nothing to redeem. Unrecoverable, but there is no server verdict behind it,
-  // so it is the caller's 401 — not this — that ends the session.
-  if (!session?.refreshToken) return { status: "unavailable" }
+async function performRefresh(bound: Bound): Promise<string | null> {
+  const { env } = bound
+  const session = getSession(env)
+  if (!session?.refreshToken) return null
+  // Storage is shared across tabs. A delayed response may only affect the sign-in
+  // it refreshed, including when the browser has signed out since. Not compared
+  // by access token: another tab renewing the same sign-in is not a new one.
+  const stillOurs = () => isCurrent(bound) && getSession(env)?.refreshToken === session.refreshToken
   let res: Response
   try {
-    res = await fetch(`${BASE}${AUTH_PATH}refresh`, {
+    res = await fetch(`${apiBase(env)}${AUTH_PATH}refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: session.refreshToken }),
     })
   } catch {
-    return { status: "unavailable" }
+    return null
   }
-  if (res.status === 401) return { status: "refused" }
+  if (res.status === 401 && stillOurs()) {
+    void endSession(undefined, env)
+    markSessionExpired(session.role, env)
+  }
   if (res.status === 403) {
-    // The allow-list refused this account (see `accessRestricted.ts`); the handler ends the session.
     const parsed = parseErrorBody(res.status, res.statusText, await res.clone().text().catch(() => ""))
-    reportAccessRestricted(res.status, parsed.detail, parsed.body)
-    return { status: "unavailable" }
+    if (stillOurs()) reportRefusal(bound, res.status, parsed.detail, parsed.body)
   }
-  if (!res.ok) return { status: "unavailable" }
+  if (!res.ok) return null
   const body = (await res.json()) as RefreshedSession
-  setSession({
-    accessToken: body.accessToken,
-    // The backend does not rotate refresh tokens, but it does echo one back;
-    // keep ours if it ever answers without one rather than losing the session.
-    refreshToken: body.refreshToken ?? session.refreshToken,
-    userId: body.userId,
-    role: body.role,
-  })
-  return { status: "renewed", accessToken: body.accessToken }
+  if (!stillOurs()) return null
+  setSession(
+    {
+      accessToken: body.accessToken,
+      // The backend does not rotate refresh tokens, but it does echo one back;
+      // keep ours if it ever answers without one rather than losing the session.
+      refreshToken: body.refreshToken ?? session.refreshToken,
+      userId: body.userId,
+      role: body.role,
+    },
+    env,
+  )
+  return body.accessToken
 }
 
 /**
- * Renew the access token, at most once concurrently.
+ * Renew the bound sign-in's access token, at most once concurrently.
  *
- * Resolves to the new token, or `null` when we still don't have one. If the
+ * Resolves to the new token, or `null` when we still don't have one, which
+ * includes when that sign-in is over: its successor's token is not ours to send. If the
  * server actively refused, the session is cleared and flagged as expired here,
  * so `AuthContext` hears about it and `RequireAuth` moves the user to the
  * session-ended screen, which offers the sign-in for their role and carries
  * the page they were on, instead of leaving them inside a dead portal.
  */
-async function refreshSession(): Promise<string | null> {
-  refreshInFlight ??= performRefresh().finally(() => {
-    refreshInFlight = null
-  })
-  const outcome = await refreshInFlight
-  if (outcome.status === "renewed") return outcome.accessToken
-  if (outcome.status === "refused") {
-    // Read the role before clearing: `SessionEnded` carries it forward so
-    // `loginPathForRole` resolves the right sign-in screen for whichever
-    // role this reader was, and only the dying session still knows which
-    // one that is once it's cleared.
-    //
-    // `endSession`, not the bare `clearSession` this used to call directly
-    // (H1/H2, security review): a refused refresh is a session ending just
-    // as completely as a deliberate sign-out, so it must drop the persisted
-    // query cache and the offline upload queue too, not just the session
-    // object — see `endSession`'s own doc comment (`auth/storage.ts`).
-    const role = getSession()?.role
-    void endSession()
-    markSessionExpired(role)
+async function refreshSession(bound: Bound): Promise<string | null> {
+  if (!isCurrent(bound)) return null
+  const key = JSON.stringify([bound.env, bound.generation])
+  let inFlight = refreshInFlight.get(key)
+  if (!inFlight) {
+    inFlight = performRefresh(bound).finally(() => {
+      refreshInFlight.delete(key)
+    })
+    refreshInFlight.set(key, inFlight)
   }
-  return null
+  const token = await inFlight
+  return isCurrent(bound) ? token : null
 }
 
 /**
@@ -203,11 +220,12 @@ async function refreshSession(): Promise<string | null> {
  * screenful of requests that are all certain to fail before any of them
  * recovers.
  */
-async function tokenForRequest(): Promise<string | undefined> {
-  const session = getSession()
+async function tokenForRequest(bound: Bound): Promise<string | undefined> {
+  if (!isCurrent(bound)) return undefined
+  const session = getSession(bound.env)
   if (!session) return undefined
   if (session.refreshToken && isTokenExpired(session.accessToken)) {
-    return (await refreshSession()) ?? undefined
+    return (await refreshSession(bound)) ?? undefined
   }
   return session.accessToken
 }
@@ -264,9 +282,11 @@ export function parseErrorBody(
 
 export async function request<T>(
   path: string,
-  init?: RequestInit,
+  { env: requestedEnv, ...init }: ApiInit = {},
   fallback?: T,
 ): Promise<T> {
+  const bound = bind(requestedEnv)
+  const { env } = bound
   try {
     const isAuthCall = path.startsWith(AUTH_PATH)
     // `...init` FIRST, then headers. The other order — which this had — meant a
@@ -275,15 +295,15 @@ export async function request<T>(
     // `useNotificationPrefsApi` calls that set a `Content-Type` were going out
     // with no bearer token at all as a result.
     const send = (token: string | undefined): Promise<Response> =>
-      fetch(`${BASE}${path}`, {
+      fetch(`${apiBase(env)}${path}`, {
         ...init,
         headers: {
-          ...authHeaders(init?.body instanceof FormData, token),
-          ...init?.headers,
+          ...authHeaders(init.body instanceof FormData, token),
+          ...init.headers,
         },
       })
 
-    let res = await send(isAuthCall ? getSession()?.accessToken : await tokenForRequest())
+    let res = await send(isAuthCall ? getSession(env)?.accessToken : await tokenForRequest(bound))
     if (res.status === 401 && !isAuthCall) {
       // Not necessarily a stale token — a device signed out from another
       // browser lands here too — but the recovery is identical: ask for a new
@@ -294,7 +314,7 @@ export async function request<T>(
       // Safe to replay because every body this client sends is a JSON string or
       // a FormData, both of which fetch can read twice. A streaming body would
       // not be, and would need buffering here first.
-      const renewed = await refreshSession()
+      const renewed = await refreshSession(bound)
       if (renewed) res = await send(renewed)
     }
     if (!res.ok) {
@@ -315,7 +335,7 @@ export async function request<T>(
       const retryAfter = parseRetryAfter(res.headers.get("Retry-After"), new Date())
       // The sign-in/sign-up forms show this refusal inline; only other calls are a cut-off.
       // (Refresh is reported from `performRefresh`, which has its own check.)
-      if (!isAuthCall) reportAccessRestricted(res.status, detail, body)
+      if (!isAuthCall) reportRefusal(bound, res.status, detail, body)
       throw new ApiError(res.status, message, detail, retryAfter ?? undefined, body)
     }
     // A 204 (e.g. `DELETE /classes/{id}`) has no body — `res.json()` would
@@ -345,21 +365,23 @@ export async function request<T>(
  * the screen still showing a stale-session failure after every other panel had
  * quietly recovered.
  */
-export async function fetchBlobUrl(path: string, init?: RequestInit): Promise<string> {
+export async function fetchBlobUrl(path: string, { env: requestedEnv, ...init }: ApiInit = {}): Promise<string> {
+  const bound = bind(requestedEnv)
+  const { env } = bound
   const send = (token: string | undefined): Promise<Response> =>
-    fetch(`${BASE}${path}`, {
+    fetch(`${apiBase(env)}${path}`, {
       ...init,
-      headers: { ...authHeaders(false, token), ...init?.headers },
+      headers: { ...authHeaders(false, token), ...init.headers },
     })
 
-  let res = await send(await tokenForRequest())
+  let res = await send(await tokenForRequest(bound))
   if (res.status === 401) {
-    const renewed = await refreshSession()
+    const renewed = await refreshSession(bound)
     if (renewed) res = await send(renewed)
   }
   if (!res.ok) {
     const { detail, body } = parseErrorBody(res.status, res.statusText, await res.clone().text().catch(() => ""))
-    reportAccessRestricted(res.status, detail, body)
+    reportRefusal(bound, res.status, detail, body)
     throw new ApiError(res.status, `${res.status} ${res.statusText}`)
   }
   return URL.createObjectURL(await res.blob())
@@ -368,27 +390,32 @@ export async function fetchBlobUrl(path: string, init?: RequestInit): Promise<st
 /**
  * Consume an SSE job stream (POST + bearer works via fetch; native EventSource
  * cannot). Yields each parsed `data:` payload until a terminal [DONE] sentinel.
+ *
+ * A plain function around the generator: a generator body does not run until
+ * the first `next()`, so the call is bound here, when it is made.
  */
-export async function* streamActivity(
-  path: string,
-  init?: RequestInit,
-): AsyncGenerator<ActivityEvent> {
+export function streamActivity(path: string, { env, ...init }: ApiInit = {}): AsyncGenerator<ActivityEvent> {
+  return streamFrom(bind(env), path, init)
+}
+
+async function* streamFrom(bound: Bound, path: string, init: RequestInit): AsyncGenerator<ActivityEvent> {
+  const { env } = bound
   // Same ordering fix as `request()`: `...init` first so a caller's headers
   // merge with the auth header instead of replacing it.
   const open = (token: string | undefined): Promise<Response> =>
-    fetch(`${BASE}${path}`, {
+    fetch(`${apiBase(env)}${path}`, {
       method: "POST",
       ...init,
-      headers: { ...authHeaders(false, token), ...init?.headers },
+      headers: { ...authHeaders(false, token), ...init.headers },
     })
 
   // Job streams are the longest-running thing the app does, so they are the
   // most likely to be started on a token that has just gone stale — and a
   // failure here is silent (no body, generator ends, the screen just never
   // shows progress). Same recovery as `request()`.
-  let res = await open(await tokenForRequest())
+  let res = await open(await tokenForRequest(bound))
   if (res.status === 401) {
-    const renewed = await refreshSession()
+    const renewed = await refreshSession(bound)
     if (renewed) res = await open(renewed)
   }
   /*
@@ -410,7 +437,7 @@ export async function* streamActivity(
   if (!res.ok) {
     const { message, detail, body } = parseErrorBody(res.status, res.statusText, await res.clone().text().catch(() => ""))
     const retryAfter = parseRetryAfter(res.headers.get("Retry-After"), new Date())
-    reportAccessRestricted(res.status, detail, body)
+    reportRefusal(bound, res.status, detail, body)
     throw new ApiError(res.status, message, detail, retryAfter ?? undefined, body)
   }
   if (!res.body) return
@@ -474,6 +501,7 @@ interface XhrOutcome {
  * either transport.
  */
 function sendXhr(
+  env: AdminEnv | null,
   path: string,
   form: FormData,
   token: string | undefined,
@@ -490,7 +518,7 @@ function sendXhr(
     }
 
     const xhr = new XMLHttpRequest()
-    xhr.open("POST", `${BASE}${path}`)
+    xhr.open("POST", `${apiBase(env)}${path}`)
     // FormData body, so no `Content-Type` here — `authHeaders`'s `isFormData`
     // branch omits it and the browser sets its own multipart boundary. See
     // that function's doc comment; the rule is the same one `request()`
@@ -592,12 +620,14 @@ export async function uploadWithProgress<T>(
     onProgress?: (progress: UploadProgress) => void
     signal?: AbortSignal
     headers?: Record<string, string>
+    env?: AdminEnv
   },
 ): Promise<T> {
   const { onProgress, signal, headers } = options ?? {}
+  const bound = bind(options?.env)
 
   try {
-    return await uploadOnce<T>(path, form, onProgress, signal, headers)
+    return await uploadOnce<T>(bound, path, form, onProgress, signal, headers)
   } catch (err) {
     // The same normalisation `request()` does at its own catch, and for the
     // same reason: without it a 2xx whose body is not JSON — a captive portal
@@ -621,26 +651,28 @@ export async function uploadWithProgress<T>(
 /** One `uploadWithProgress` attempt, unwrapped — see its caller for why the
  * normalisation lives one frame out. */
 async function uploadOnce<T>(
+  bound: Bound,
   path: string,
   form: FormData,
   onProgress: ((progress: UploadProgress) => void) | undefined,
   signal: AbortSignal | undefined,
   headers: Record<string, string> | undefined,
 ): Promise<T> {
-  let result = await sendXhr(path, form, await tokenForRequest(), onProgress, signal, headers)
+  const { env } = bound
+  let result = await sendXhr(env, path, form, await tokenForRequest(bound), onProgress, signal, headers)
   if (result.status === 401) {
     // Same replay-once rule as `request()` (see its own comment): safe here
     // because a `FormData` body is fully buffered by the browser before
     // `xhr.send()` even starts uploading it, so sending it a second time on a
     // renewed token reads it from the same buffer rather than needing the
     // original `File`s to still be around.
-    const renewed = await refreshSession()
-    if (renewed) result = await sendXhr(path, form, renewed, onProgress, signal, headers)
+    const renewed = await refreshSession(bound)
+    if (renewed) result = await sendXhr(env, path, form, renewed, onProgress, signal, headers)
   }
   if (result.status < 200 || result.status >= 300) {
     const { message, detail, body } = parseErrorBody(result.status, result.statusText, result.text)
     const retryAfter = parseRetryAfter(result.getHeader("Retry-After"), new Date())
-    reportAccessRestricted(result.status, detail, body)
+    reportRefusal(bound, result.status, detail, body)
     throw new ApiError(result.status, message, detail, retryAfter ?? undefined, body)
   }
   // Same 204 special-case as `request()` — `JSON.parse("")` would throw.

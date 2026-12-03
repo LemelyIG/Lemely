@@ -592,6 +592,7 @@ def parent_child_subject(
             marks=f"{r.awarded_marks}/{r.maximum_marks}",
             grade=r.grade,
             recordedAt=r.recorded_at,
+            attemptId=r.attempt_id,
         )
         for i, r in reversed(list(enumerate(history.records)))
         if r.metadata.subject_code == code and is_grade_bearing(r)

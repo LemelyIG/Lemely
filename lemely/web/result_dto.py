@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
 
+from lemely.core.rounding import marks_for_percent, percent_of, round_half_up
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.schemas_student import IntegrityRowDTO, ResultDTO
 
@@ -53,7 +54,7 @@ def result_header_fields(metadata: ExamMetadata, awarded: int, maximum: int) -> 
     """
     boundaries, _ = GradeBoundaryStore().resolve(metadata)
     a_pct = boundaries.get("A")
-    a_marks = round((a_pct / 100.0) * maximum) if a_pct is not None else None
+    a_marks = marks_for_percent(a_pct, maximum) if a_pct is not None else None
     rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
     year = metadata.session_year
     return {
@@ -61,7 +62,7 @@ def result_header_fields(metadata: ExamMetadata, awarded: int, maximum: int) -> 
         "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
         "session": metadata.session_month + (f" {year}" if year else ""),
         "boundaryYear": str(year) if year else "",
-        "railLeft": round((awarded / maximum) * 100) if maximum else 0,
+        "railLeft": percent_of(awarded, maximum),
         "railFoot": rail_foot,
     }
 
@@ -117,7 +118,7 @@ def build_result_dto(record: PaperRecord) -> ResultDTO:
         summary="",
         awarded=record.awarded_marks,
         max=max_marks,
-        pct=round(record.percentage),
+        pct=round_half_up(record.percentage),
         grade=record.grade,
         boundaryYear=header["boundaryYear"],
         railLeft=header["railLeft"],

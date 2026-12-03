@@ -274,6 +274,22 @@ Repo → **Settings → Secrets and variables → Actions**:
   (all three printed by `gcp-bootstrap.sh`), `CLOUDFLARE_ACCOUNT_ID`.
 - **Secrets** tab (repo-level): `CLOUDFLARE_API_TOKEN`.
 
+### Admin console deployment
+
+`deploy-admin` runs after the production smoke test when the repository variable
+`ADMIN_CONSOLE_ENABLED` is `true`. It resolves both Cloud Run backends, checks the
+configured Access application through Cloudflare's API, deploys `lemely-web-admin`,
+and checks that the console and both API prefixes redirect to Access sign-in.
+
+| Repository variable | Value |
+| --- | --- |
+| `ADMIN_CONSOLE_ENABLED` | Set to `true` after configuring Cloudflare Access. |
+| `CLOUDFLARE_ACCESS_TEAM_DOMAIN` | Access team hostname, such as `example.cloudflareaccess.com`. |
+| `ADMIN_ACCESS_AUD` | Audience tag of the self-hosted Access application for `admin.lemelyig.com`. |
+
+The existing `CLOUDFLARE_API_TOKEN` also needs **Access: Apps and Policies Read**
+for the account when the console is enabled. See the [admin console rollout](deployment.md#36-admin-console).
+
 ## Configuring the deployed service
 
 The API reads its settings in this order: environment variables, then

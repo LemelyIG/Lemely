@@ -10,7 +10,9 @@
  * `request`, so they carry the platform admin's token.
  */
 
+import { activeEnv, subscribeAdminEnv } from '@/lib/adminEnv'
 import { fetchBlobUrl, request } from '@/lib/api'
+import { sessionGeneration } from '@/lib/auth/storage'
 
 // ---------------------------------------------------------------------------
 // Vocabularies
@@ -525,7 +527,27 @@ export function updateWaitlistApplicant(
 /**
  * The filtered set as CSV, fetched with the bearer token. Resolves to an object URL: point a
  * download link at it, then `URL.revokeObjectURL` it. Paging options are ignored (every row).
+ * `null` if, meanwhile, the admin console switched environment (even away and back) or its
+ * account changed or signed out: the file then belongs to no one on screen.
  */
-export function exportWaitlistCsv(query: WaitlistQuery = {}): Promise<string> {
-  return fetchBlobUrl(`/admin/waitlist/export.csv${queryString(query, ['page', 'pageSize'])}`)
+export async function exportWaitlistCsv(
+  query: WaitlistQuery = {},
+): Promise<{ url: string; filename: string } | null> {
+  const env = activeEnv()
+  const generation = sessionGeneration(env)
+  let switched = false
+  const unsubscribe = subscribeAdminEnv(() => {
+    switched = true
+  })
+  let url: string
+  try {
+    url = await fetchBlobUrl(`/admin/waitlist/export.csv${queryString(query, ['page', 'pageSize'])}`, { env: env ?? undefined })
+  } finally {
+    unsubscribe()
+  }
+  if (switched || activeEnv() !== env || sessionGeneration(env) !== generation) {
+    URL.revokeObjectURL(url)
+    return null
+  }
+  return { url, filename: env ? `lemely-waitlist-${env}.csv` : 'lemely-waitlist.csv' }
 }

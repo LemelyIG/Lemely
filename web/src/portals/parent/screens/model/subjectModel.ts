@@ -154,8 +154,8 @@ export interface PaperRowModel {
   grade: string
   title: string
   sub: string
-  /** The paper's own read-only result screen. */
-  href: string
+  /** The paper's own read-only result screen; absent for a paper with no attempt, which has no result to open. */
+  href?: string
 }
 
 export function paperRows(
@@ -167,7 +167,7 @@ export function paperRows(
     grade: p.grade,
     title: p.paperId,
     sub: `${p.marks} · ${monthLabel(p.recordedAt)}`,
-    href: parentPaperPath(d.childId, p.resultId),
+    href: p.attemptId ? parentPaperPath(d.childId, p.attemptId) : undefined,
   }))
   const folded = !expanded && all.length > PAPERS_FOLDED
   return {

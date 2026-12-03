@@ -7,6 +7,7 @@ import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { PanelSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
 import { useAuth } from "@/lib/auth/AuthContext"
+import { endSessionsFrom, signInsNow } from "@/lib/auth/storage"
 import { resetFailureMessage } from "@/lib/authOutcome"
 import { useDevices, useRevokeDevice } from "@/lib/hooks/useDeviceApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
@@ -108,7 +109,6 @@ function AccountDetailsSection() {
 }
 
 function SignOutEverywhereSection() {
-  const { logout } = useAuth()
   const devices = useDevices()
   const revoke = useRevokeDevice()
   const [confirming, setConfirming] = useState(false)
@@ -120,13 +120,16 @@ function SignOutEverywhereSection() {
     if (!list) return
     setPending(true)
     setError(null)
+    // Taken now, so an account signed in while this runs is not signed out by it.
+    const signIns = signInsNow()
     try {
       for (const deviceId of signOutOrder(list)) {
         await revoke.mutateAsync(deviceId)
       }
-      // This device's token is revoked by now (or it held no listed
-      // session); either way the local session goes too.
-      logout()
+      // This device's token is revoked by now, and the hook has signed this
+      // browser out (or it held no listed session); either way the local
+      // sessions go too, every environment's on the admin host.
+      await endSessionsFrom(signIns)
     } catch (err) {
       setError(settingsSaveFailureMessage(err))
       setPending(false)

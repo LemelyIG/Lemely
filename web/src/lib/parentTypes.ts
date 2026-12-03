@@ -220,8 +220,8 @@ export interface PaperSeries {
 
 export interface SubjectPaper {
   paperId: string
-  /** Addresses `GET /parent/children/{childId}/papers/{resultId}` (the read-only paper screen). */
-  resultId: string
+  /** The attempt behind this paper: the address of its read-only result. `null` for a file-store record, which has none. */
+  attemptId: string | null
   marks: string
   grade: string
   recordedAt: string

@@ -104,6 +104,26 @@ const SCANNED_FILES_CURATED = [
   // Phase 4, surface 2 — the correct-a-paper flow.
   "src/portals/student/screens/CorrectPaper.tsx",
   "src/portals/student/screens/PaperResult.tsx",
+  // Lane L7: S1 result
+  "src/portals/student/screens/result/AnswerCrop.tsx",
+  "src/portals/student/screens/result/ChallengeConfirm.tsx",
+  "src/portals/student/screens/result/ChallengeSheet.tsx",
+  "src/portals/student/screens/result/DeletePaperButton.tsx",
+  "src/portals/student/screens/result/FirstPaperNote.tsx",
+  "src/portals/student/screens/result/FullMarksNote.tsx",
+  "src/portals/student/screens/result/HoldButton.tsx",
+  "src/portals/student/screens/result/NextStepCard.tsx",
+  "src/portals/student/screens/result/NoDetailNote.tsx",
+  "src/portals/student/screens/result/PaperResultBody.tsx",
+  "src/portals/student/screens/result/ResultHero.tsx",
+  "src/portals/student/screens/result/ResultStates.tsx",
+  "src/portals/student/screens/result/ResultTitleRow.tsx",
+  "src/portals/student/screens/result/RevealFlight.tsx",
+  "src/portals/student/screens/result/RevealOverlay.tsx",
+  "src/portals/student/screens/result/SelfReviewSheet.tsx",
+  "src/portals/student/screens/result/WinRow.tsx",
+  "src/portals/student/screens/result/WinRows.tsx",
+  "src/portals/parent/screens/ChildPaperResult.tsx",
   // Phase 4, surface 3 — the study surfaces.
   "src/components/quiz/QuizTaker.tsx",
   // P6.2: in neither gate list until now, which is the recurring mechanism —
@@ -245,8 +265,10 @@ const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".t
 
 const FLASHCARD_FILES = globSync("src/portals/student/screens/flashcards/**/*.{ts,tsx,css}").sort()
 
+const ADMIN_ENV_FILES = globSync("src/portals/admin/environment/*.{ts,tsx}").sort()
+
 const SCANNED_FILES = [
-  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES]),
+  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES, ...ADMIN_ENV_FILES]),
 ]
 
 const CSS_PATH = "src/index.css"
@@ -381,7 +403,9 @@ function classTokens(source: string): string[] {
 
 describe("design-system utilities resolve", () => {
   const css = read(CSS_PATH)
-  const classes = literalClasses(css)
+  // The admin host keeps its `lm-admin-` classes in its own stylesheet.
+  const adminCss = read("src/portals/admin/environment/admin-env.css")
+  const classes = new Set([...literalClasses(css), ...literalClasses(adminCss)])
   const vars = declaredVars(css)
 
   /**

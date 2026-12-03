@@ -81,6 +81,14 @@ class AuthError(LemelyError):
     exit_code = 8
 
 
+class AuthUnavailableError(AuthError):
+    """The credential could not be checked: the auth service is unconfigured, throttled or failing.
+
+    Says nothing about the password. An :class:`AuthError` so that callers which do not tell the
+    two apart, login among them, behave exactly as before.
+    """
+
+
 class AccessRestrictedError(LemelyError):
     """The caller's email is not allowed in while access is restricted (``[access]``).
 

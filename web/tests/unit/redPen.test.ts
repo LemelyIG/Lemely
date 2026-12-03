@@ -57,14 +57,11 @@ describe("question-row.tsx", () => {
   })
 })
 
-describe("PaperResult.tsx", () => {
-  const source = sourceOf("src/portals/student/screens/PaperResult.tsx")
-
-  it("passes register= to QuestionRow, derived from markState", () => {
-    expect(source).toMatch(/register=\{markState\(q\) === "wrong" \? "red-pen" : "plain"\}/)
-  })
-
-  it("keeps the feedback panel on bg-surface-container-low (the register never touches it)", () => {
-    expect(source).toContain("bg-surface-container-low")
+/* Keep-list K28: S1 drops the red-pen register on purpose and frames each lost mark as an opportunity. */
+describe("result/WinRow.tsx", () => {
+  it("frames a loss as a win to take, with no red pen", () => {
+    const source = sourceOf("src/portals/student/screens/result/WinRow.tsx")
+    expect(source).not.toContain("lm-red-pen")
+    expect(source).toContain("`+${row.lost}`")
   })
 })

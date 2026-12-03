@@ -19,9 +19,9 @@ export function parentTopicsPath(childId: string, subjectCode?: string): string 
   return subjectCode ? `${base}?subject=${encodeURIComponent(subjectCode)}` : base
 }
 
-/** One marked paper, addressed by its result id (the record's place in the child's history). */
-export function parentPaperPath(childId: string, resultId: string): string {
-  return `${childBase(childId)}/papers/${encodeURIComponent(resultId)}`
+/** One marked paper's read-only result, addressed by its attempt id (`SubjectPaper.attemptId`). */
+export function parentPaperPath(childId: string, attemptId: string): string {
+  return `${childBase(childId)}/papers/${encodeURIComponent(attemptId)}`
 }
 
 export const PARENT_EMAILS_PATH = "/parent/emails"

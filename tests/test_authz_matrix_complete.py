@@ -138,13 +138,16 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (25) ────────────────────
+    # ── PLATFORM_ADMIN (26) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
     # the platform console is a different door rather than a wider one
     # (D1.6/D1.10).
     ("GET", "/api/admin/overview"): PLATFORM_ADMIN,
+    # Admin console re-auth. Also needs the stored role, which is row-level
+    # (tests/test_reauth.py) and invisible to this sweep.
+    ("POST", "/api/auth/reauth"): PLATFORM_ADMIN,
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,
@@ -283,7 +286,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/public/tutors"): PUBLIC,
     ("GET", "/api/public/tutors/{tutor_id}"): PUBLIC,
     ("GET", "/api/public/tutoring-areas"): PUBLIC,
-    # ── STUDENT_OR_PARENT (6) ────────────────────
+    # ── STUDENT_OR_PARENT (8) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -425,7 +428,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
     ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
-    # ── STUDENT (91) ────────────────────
+    # ── STUDENT (92) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -486,6 +489,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
+    ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
+    ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (
         "GET",

@@ -22,6 +22,9 @@ import {
 
 const calendar = (entries: { code: string; paper: number; dates: string[] }[]): StudentExamCalendar => ({
   availability: "available",
+  examLocation: "EG",
+  examLocationName: "Egypt",
+  examZone: "3",
   entries: entries.map((e) => ({
     subjectCode: e.code,
     sessionMonth: null,

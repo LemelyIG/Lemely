@@ -754,6 +754,8 @@ def _profile_to_dto(row: StudentProfileRow) -> StudentProfileDTO:
         schoolName=row.school_name,
         hasExternalLessons=row.has_external_lessons,
         weeklyStudyHours=row.weekly_study_hours,
+        examLocation=row.exam_location,
+        examZone=row.exam_zone,
         onboardingCompletedAt=row.onboarding_completed_at,
         leaderboardOptOut=row.leaderboard_opt_out,
     )
@@ -827,7 +829,9 @@ def patch_student_profile(
     field is left as-is, an explicit ``null`` clears it (every field here is
     skippable per S-02) -- except ``leaderboardOptOut``, which is not
     nullable on the model (D5.1 §9): an explicit ``null`` for it is a 422,
-    not a silent no-op or a coerced ``False``.
+    not a silent no-op or a coerced ``False``. ``examLocation`` is the same:
+    never null, and an unknown location is a 422. It sets the zone too;
+    ``examZone`` is derived and is not accepted as input.
     """
     provided = payload.model_fields_set
     leaderboard_opt_out: bool | _UnsetType = UNSET
@@ -838,6 +842,14 @@ def patch_student_profile(
                 detail="leaderboardOptOut cannot be null; omit it to leave unchanged",
             )
         leaderboard_opt_out = payload.leaderboardOptOut
+    exam_location: str | _UnsetType = UNSET
+    if "examLocation" in provided:
+        if payload.examLocation is None:
+            raise HTTPException(
+                status_code=422,
+                detail="examLocation cannot be null; omit it to leave unchanged",
+            )
+        exam_location = payload.examLocation
     try:
         row = service.update_profile(
             auth.user_id,
@@ -853,6 +865,7 @@ def patch_student_profile(
                 payload.weeklyStudyHours if "weeklyStudyHours" in provided else UNSET
             ),
             leaderboard_opt_out=leaderboard_opt_out,
+            exam_location=exam_location,
         )
     except StudentProfileValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -7,7 +7,6 @@ import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { EmptyState } from "@/components/ui/state-views"
 import { ListSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
-import { useAuth } from "@/lib/auth/AuthContext"
 import { deviceTitle, lastActiveLabel } from "@/lib/devices"
 import { useDevices, useRevokeDevice } from "@/lib/hooks/useDeviceApi"
 import {
@@ -84,7 +83,6 @@ import { SettingsCard, SettingsRow, SettingsSection, SettingsStatus } from "./Se
  * to know that fact to pass a static `intro` instead.
  */
 export function DeviceSettingsSection() {
-  const { logout } = useAuth()
   const devices = useDevices()
   const revoke = useRevokeDevice()
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -99,13 +97,9 @@ export function DeviceSettingsSection() {
     setRowNotice(null)
     revoke.mutate(deviceId, {
       onSuccess: (result) => {
-        // Signing out the device you are using invalidates this very token — the
-        // next request would 401. Clearing the session here turns that into an
-        // ordinary sign-out instead of a screen that mysteriously stops working.
-        if (result.wasCurrent) {
-          logout()
-          return
-        }
+        // Signing out the device you are using signs this browser out; the hook
+        // does that, since this callback is dropped once the screen unmounts.
+        if (result.wasCurrent) return
         // A 200 that removed nothing. Not an error, and not a success worth
         // staying silent about — see the module note and `DEVICE_ALREADY_GONE`.
         if (!result.removed) setRowNotice({ id: deviceId, message: DEVICE_ALREADY_GONE })

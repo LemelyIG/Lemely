@@ -1245,3 +1245,20 @@ def test_subject_papers_keep_their_result_ids_when_grade_bearing_returns_copies(
     papers = client.get(f"/api/parent/children/{child}/subjects/0625").json()["papers"]
 
     assert [(p["resultId"], p["grade"]) for p in papers] == [("2", "C"), ("0", "A")]
+
+
+def test_subject_papers_carry_the_attempt_id_for_the_result_link(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],
+    history_store: HistoryStore,
+) -> None:
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    student = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=student)
+    attempt_id = str(uuid.uuid4())
+    history_store.append(
+        str(student), _paper(student_id=student).model_copy(update={"attempt_id": attempt_id})
+    )
+    _auth_as(client, parent, Role.parent)
+    papers = client.get(f"/api/parent/children/{student}/subjects/0625").json()["papers"]
+    assert papers[0]["attemptId"] == attempt_id

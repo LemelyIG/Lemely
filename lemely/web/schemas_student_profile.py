@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime  # noqa: TC003 - pydantic needs the real type at runtime
 
+from lemely.db.exam_zones import ExamZone  # noqa: TC001 - pydantic needs it at runtime
 from lemely.web.schemas import ApiModel
 
 
@@ -53,6 +54,11 @@ class StudentProfileDTO(ApiModel):
     schoolName: str | None = None
     hasExternalLessons: bool | None = None
     weeklyStudyHours: int | None = None
+    examLocation: str
+    """Where the student sits exams: a key of ``GET /api/reference``'s
+    ``examLocations``. Egypt (``"EG"``) until the student changes it."""
+    examZone: ExamZone
+    """The Cambridge zone ``examLocation`` maps to; derived, never sent."""
     onboardingCompletedAt: datetime | None = None
     leaderboardOptOut: bool = False
     """D5.1 §9: ``True`` hides this student from every board, including one
@@ -83,6 +89,9 @@ class StudentProfileUpdateDTO(ApiModel):
     schoolName: str | None = None
     hasExternalLessons: bool | None = None
     weeklyStudyHours: int | None = None
+    examLocation: str | None = None
+    """Not nullable either: an explicit ``null`` is rejected, and an unknown
+    key is a 422. The zone is derived server-side and cannot be sent."""
     leaderboardOptOut: bool | None = None
     """Not nullable on the model (D5.1 §9), so unlike every other field on
     this DTO an explicit ``null`` here is rejected rather than clearing

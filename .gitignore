@@ -57,20 +57,8 @@ lemely.toml
 # Accuracy harness run output (timestamped, regenerable; .gitkeep stays tracked)
 tests/golden/results/*.json
 
-# Supervisor runtime logs + dedup state
+# Local build run logs
 BUILD/logs/
-BUILD/.supervisor_notify_state
-BUILD/.supervisor_reportmark
-BUILD/.supervisor_run
-BUILD/.supervisor_start
-BUILD/.supervisor_phase
-BUILD/.supervisor_blockmark
-BUILD/.supervisor_claude_pid
-BUILD/.supervisor_digest
-BUILD/.supervisor_shotmark
-# Runtime pause/stop flags — supervisor-owned, must never be committed
-BUILD/PAUSE
-BUILD/STOP
 
 # Scratch output for routine `./scripts/check.sh` UI-gate runs. Committed phase
 # baselines live in reports/phase-N/ and are only written when a re-baseline is

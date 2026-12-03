@@ -683,6 +683,20 @@ class DatabaseSettings(BaseModel):
     pool_timeout_seconds: int = Field(default=5, ge=1)
 
 
+DEFAULT_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"  # noqa: S105
+"""The published development JWT secret: right for a laptop, never for a deployed service."""
+
+
+def jwt_secret_problem(secret: str) -> str | None:
+    """Why ``secret`` must not sign tokens on a deployed service, or ``None``."""
+    stripped = secret.strip()
+    if stripped == DEFAULT_JWT_SECRET:
+        return "it is the published development default"
+    if len(stripped.encode()) < 32:
+        return "it is empty or shorter than 32 bytes"
+    return None
+
+
 class SupabaseSettings(BaseModel):
     """Supabase Auth (GoTrue) validation + admin settings.
 
@@ -697,7 +711,7 @@ class SupabaseSettings(BaseModel):
     # Base URL of the local Supabase API gateway (Kong).
     url: str = "http://127.0.0.1:54321"
     # Shared HS256 secret GoTrue signs local JWTs with (well-known local default).
-    jwt_secret: SecretStr = SecretStr("super-secret-jwt-token-with-at-least-32-characters-long")
+    jwt_secret: SecretStr = SecretStr(DEFAULT_JWT_SECRET)
     # Expected `aud` claim for user tokens.
     jwt_audience: str = "authenticated"
     # Public anon key (client-side). Populated from `supabase status` for local dev.

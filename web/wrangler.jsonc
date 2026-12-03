@@ -60,6 +60,25 @@
       "routes": [{ "pattern": "lemelyig.com", "custom_domain": true }],
       // Same warm-keeper as staging; see `scheduled` in worker/index.ts.
       "triggers": { "crons": ["*/5 * * * *"] }
+    },
+    // The admin console: the same SPA build behind its own entry point, which
+    // proxies to both backends (worker/admin.ts). Cloudflare Access protects
+    // admin.lemelyig.com only, so the Worker must answer on no other hostname:
+    // `workers_dev` and `preview_urls` stay off. CI overrides every var; see
+    // deploy.yml's deploy-admin job. While either ACCESS_* var is empty the
+    // Worker refuses every API request (worker/accessJwt.ts).
+    "admin": {
+      "name": "lemely-web-admin",
+      "main": "worker/admin.ts",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "STAGING_BACKEND_URL": "https://REPLACED-BY-CI-staging.invalid",
+        "PRODUCTION_BACKEND_URL": "https://REPLACED-BY-CI-production.invalid",
+        "ACCESS_TEAM_DOMAIN": "",
+        "ACCESS_AUD": ""
+      },
+      "routes": [{ "pattern": "admin.lemelyig.com", "custom_domain": true }]
     }
   }
 }

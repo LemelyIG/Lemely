@@ -20,7 +20,11 @@ from fastapi.responses import JSONResponse
 
 from lemely import __version__
 from lemely.io.model_table import configured_models
-from lemely.runtime.config import anthropic_key_missing_tags, log_marking_flags
+from lemely.runtime.config import (
+    anthropic_key_missing_tags,
+    jwt_secret_problem,
+    log_marking_flags,
+)
 from lemely.runtime.errors import AccessRestrictedError, EmptyGradeBoundaryStoreError
 from lemely.web.deps import access_restricted_detail, get_settings, get_sweeper
 from lemely.web.edge import BodyLimitMiddleware
@@ -47,6 +51,7 @@ from lemely.web.routers import (
     me,
     meta,
     notifications,
+    paper_result,
     parent,
     parent_bookings,
     parent_tutor_access,
@@ -132,6 +137,10 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ``TestClient(app)``, which is why every pre-existing test is unaffected.
     """
     settings = get_settings()
+    if os.environ.get("K_SERVICE"):
+        problem = jwt_secret_problem(settings.supabase.jwt_secret.get_secret_value())
+        if problem is not None:
+            raise RuntimeError(f"LEMELY_SUPABASE__JWT_SECRET: {problem}; refusing to start.")
     log_marking_flags(settings.grading.marking_options())
     if (
         settings.access.restricted
@@ -261,6 +270,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    app.include_router(paper_result.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

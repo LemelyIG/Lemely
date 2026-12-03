@@ -45,13 +45,24 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 from sqlalchemy import select
 
+from lemely.db.exam_zones import (
+    DEFAULT_EXAM_LOCATION,
+    DEFAULT_EXAM_ZONE,
+    EXAM_LOCATIONS,
+    EXAM_ZONES,
+    ExamZone,
+)
 from lemely.db.models.academic import ExamDate
 from lemely.db.models.enums import SessionMonth
-from lemely.db.models.profiles import StudentEnrolmentPaper, StudentSubjectEnrolment
+from lemely.db.models.profiles import (
+    StudentEnrolmentPaper,
+    StudentProfile,
+    StudentSubjectEnrolment,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -63,6 +74,15 @@ CalendarAvailability = Literal["available", "no_enrolment", "no_timetable"]
 
 #: Availability of one declared paper within that calendar.
 PaperAvailability = Literal["dated", "no_timetable", "no_session"]
+
+
+def validate_zone(zone: object) -> str:
+    """Return ``zone`` if it is an allowed value; never normalise or guess."""
+    if not isinstance(zone, str) or zone not in EXAM_ZONES:
+        raise ExamCalendarValidationError(
+            f"Zone must be one of {', '.join(EXAM_ZONES)}; got {zone!r}"
+        )
+    return zone
 
 
 class ExamCalendarError(Exception):
@@ -85,6 +105,9 @@ class TimetableEntry:
     exam_date: date
     starts_at_local: str | None = None
     duration_minutes: int | None = None
+    zone: str | None = None
+    """Optional zone stated inside the document; must agree with the zone the
+    caller ingests for, else the batch is refused."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +156,18 @@ class StudentExamCalendar:
 
     availability: CalendarAvailability
     entries: list[StudentExamEntry]
+    location: str
+    """The student's exam location key (:data:`~lemely.db.exam_zones.EXAM_LOCATIONS`)."""
+    location_name: str
+    """That location as a student reads it: ``"Egypt"``."""
+    zone: ExamZone
+    """The zone whose timetable ``entries`` were dated from."""
+
+
+class _Where(NamedTuple):
+    location: str
+    location_name: str
+    zone: ExamZone
 
 
 class ExamCalendarService:
@@ -151,7 +186,7 @@ class ExamCalendarService:
 
     # -- Ingestion --------------------------------------------------------------
 
-    def ingest(self, entries: Iterable[TimetableEntry], *, source: str) -> IngestResult:
+    def ingest(self, entries: Iterable[TimetableEntry], *, source: str, zone: str) -> IngestResult:
         """Upsert timetable rows, keyed on ``uq_exam_dates_variant``.
 
         ``source`` names the published document every one of these rows came
@@ -175,7 +210,14 @@ class ExamCalendarService:
         """
         if not source.strip():
             raise ExamCalendarValidationError("Every ingested exam date must name its source")
+        zone = validate_zone(zone)
         materialised = [_validated(entry) for entry in entries]
+        for entry in materialised:
+            if entry.zone is not None and entry.zone != zone:
+                raise ExamCalendarValidationError(
+                    f"Entry {entry.subject_code}/{entry.paper_variant} is zone "
+                    f"{entry.zone!r} but ingestion was requested for zone {zone!r}"
+                )
         _reject_internal_conflicts(materialised)
 
         inserted = updated = unchanged = 0
@@ -187,6 +229,7 @@ class ExamCalendarService:
                         ExamDate.session_month == entry.session_month,
                         ExamDate.session_year == entry.session_year,
                         ExamDate.paper_variant == entry.paper_variant,
+                        ExamDate.zone == zone,
                     )
                 )
                 if existing is None:
@@ -197,6 +240,7 @@ class ExamCalendarService:
                             session_year=entry.session_year,
                             paper_number=entry.paper_number,
                             paper_variant=entry.paper_variant,
+                            zone=zone,
                             exam_date=entry.exam_date,
                             starts_at_local=entry.starts_at_local,
                             duration_minutes=entry.duration_minutes,
@@ -245,6 +289,16 @@ class ExamCalendarService:
         student_uuid = _as_uuid(student_id)
 
         with self._sessionmaker() as session:
+            stored = session.execute(
+                select(StudentProfile.exam_location, StudentProfile.exam_zone).where(
+                    StudentProfile.user_id == student_uuid
+                )
+            ).one_or_none()
+            # No profile row yet means nobody chose otherwise: the default applies.
+            location, zone = stored or (DEFAULT_EXAM_LOCATION, DEFAULT_EXAM_ZONE)
+            known = EXAM_LOCATIONS.get(location)
+            where = _Where(location, known.label if known else location, cast("ExamZone", zone))
+
             declared = session.execute(
                 select(
                     StudentSubjectEnrolment.subject_code,
@@ -264,21 +318,22 @@ class ExamCalendarService:
             ).all()
 
             if not declared:
-                return StudentExamCalendar(availability="no_enrolment", entries=[])
+                return StudentExamCalendar("no_enrolment", [], *where)
 
             entries = [
-                self._entry_for(session, subject_code, month, year, paper_number)
+                self._entry_for(session, zone, subject_code, month, year, paper_number)
                 for subject_code, month, year, paper_number in declared
             ]
 
         availability: CalendarAvailability = (
             "available" if any(entry.dates for entry in entries) else "no_timetable"
         )
-        return StudentExamCalendar(availability=availability, entries=entries)
+        return StudentExamCalendar(availability, entries, *where)
 
     def _entry_for(
         self,
         session: Session,
+        zone: str,
         subject_code: str,
         session_month: SessionMonth | None,
         session_year: int | None,
@@ -301,6 +356,7 @@ class ExamCalendarService:
                 ExamDate.session_month == session_month,
                 ExamDate.session_year == session_year,
                 ExamDate.paper_number == paper_number,
+                ExamDate.zone == zone,
             )
             .order_by(ExamDate.exam_date, ExamDate.paper_variant)
         ).all()
@@ -374,6 +430,9 @@ def _entry_from_mapping(index: int, item: object) -> TimetableEntry:
     paper_number = _as_int(index, "paperNumber", required("paperNumber"))
     exam_date = _as_date(index, required("examDate"))
 
+    zone = item.get("zone")
+    if zone is not None:
+        zone = validate_zone(zone)
     starts_at_local = item.get("startsAtLocal")
     if starts_at_local is not None:
         starts_at_local = _as_str(index, "startsAtLocal", starts_at_local)
@@ -391,6 +450,7 @@ def _entry_from_mapping(index: int, item: object) -> TimetableEntry:
             exam_date=exam_date,
             starts_at_local=starts_at_local,
             duration_minutes=duration_minutes,
+            zone=zone,
         )
     )
 
@@ -499,4 +559,5 @@ __all__ = [
     "StudentExamEntry",
     "TimetableEntry",
     "parse_timetable_payload",
+    "validate_zone",
 ]

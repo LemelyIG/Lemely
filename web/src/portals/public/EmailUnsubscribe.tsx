@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E3 S3 R4 V3 */
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { CheckCircle, EnvelopeSimple, LinkBreak, WarningCircle } from "@phosphor-icons/react"
@@ -69,8 +70,8 @@ export function EmailUnsubscribe() {
         </span>
 
         <div className="flex flex-col gap-2" aria-live="polite">
-          <h1 className="text-display-md text-on-surface">{copy.title}</h1>
-          <p className="text-body-md text-on-surface-variant">{copy.body}</p>
+          <h1 className="text-display-md text-balance text-on-surface">{copy.title}</h1>
+          <p className="text-body-md text-pretty text-on-surface-variant">{copy.body}</p>
         </div>
 
         <div className="mt-2 flex w-full flex-col items-stretch justify-center gap-2 sm:w-auto sm:flex-row">
