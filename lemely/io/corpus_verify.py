@@ -244,24 +244,31 @@ def _says_nothing_about_the_file(exc: BaseException) -> bool:
 
 
 def check_pdf(path: str) -> FileFacts:
-    """The worker's PDF check: opened by path, not encrypted, 1-500 real pages, not rendered."""
-    import pymupdf
-
+    """The worker's PDF check: pre-scanned, not encrypted, 1-500 real pages, not rendered."""
     from lemely.io._scan_common import ScanRejectedError
+    from lemely.io.pdf_canonical import open_checked_pdf
 
-    Path(path).stat()  # a missing file is an OSError, never a refusal
+    data = Path(path).read_bytes()  # a missing file is an OSError, never a refusal
     try:
-        with pymupdf.open(path, filetype="pdf") as doc:  # type: ignore[no-untyped-call]
+        # The sanctioned opener pre-scans object streams before MuPDF repairs anything.
+        with open_checked_pdf(data) as doc:
             facts = _pdf_facts(doc)
     except CorpusFileRejected:
         raise
     except ScanRejectedError as exc:
-        code = "pdf_pages" if exc.reason == _PAGE_CAP else "pdf_unreadable"
+        if exc.reason == _PAGE_CAP:
+            code = "pdf_pages"
+        elif exc.reason.startswith("objstm_"):
+            # The pre-scan could not read an object stream: too complex to check.
+            code = "pdf_too_complex"
+        else:
+            code = "pdf_unreadable"
         raise CorpusFileRejected(code) from exc
     except Exception as exc:
         if _says_nothing_about_the_file(exc):
             raise
         raise CorpusFileRejected("pdf_unreadable") from exc
+    del data  # one copy in memory at a time: the raw scan reads the file again
     _judge_raw(Path(path))
     return facts
 
