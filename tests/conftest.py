@@ -394,8 +394,90 @@ def _disable_ambient_toml() -> Iterator[None]:
         config_module._discover_toml = original  # type: ignore[assignment]
 
 
+@pytest.fixture(scope="session")
+def _isolated_ambient_database() -> Iterator[None]:
+    """Give the session its own ambient database instead of the shared dev ``postgres``.
+
+    The ambient database is whatever ``load_settings().database.url`` resolves to. Left unset
+    it is the shared local dev ``postgres`` (and CI's service container), so anything that
+    seeds or writes through it -- ``_seed_ambient_grade_boundaries`` first of all -- wrote
+    into a database other work depends on, and a crashed run left its rows behind. When that
+    URL names ``postgres``, this creates a uniquely named ``lemely_test_*`` database on the
+    same server, migrates it to head, points ``LEMELY_DATABASE__URL`` at it for the session
+    (every ambient consumer, including subprocesses, follows), and drops it at the end. Each
+    xdist worker is its own process and gets its own database.
+
+    A URL naming any other database is an explicit operator choice and is left alone. An
+    unreachable server needs no isolation: the DB-backed tests skip on their own. A reachable
+    server that cannot host a throwaway database ends the run with a clear message rather than
+    falling back to the shared one.
+    """
+    import os as _os
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import OperationalError
+
+    from lemely.db.session import dispose_engine
+    from lemely.runtime.config import load_settings
+    from tests.ambient_database import (
+        IsolationError,
+        create_throwaway_database,
+        drop_database,
+        is_shared_dev_database,
+        migrate_to_head,
+    )
+
+    # `load_settings()`, not `DatabaseSettings()`: only the former honours LEMELY_DATABASE__URL.
+    base_url = load_settings().database.url
+    if not is_shared_dev_database(base_url):
+        yield
+        return
+
+    try:
+        probe = create_engine(make_url(base_url).set(database="postgres"))
+        with probe.connect():
+            pass
+        probe.dispose()
+    except OperationalError:
+        yield
+        return
+
+    previous_url = _os.environ.get("LEMELY_DATABASE__URL")
+    throwaway = None
+    try:
+        throwaway = create_throwaway_database(base_url)
+        migrate_to_head(throwaway.url)
+    except IsolationError as exc:
+        pytest.exit(str(exc), returncode=3)
+    except Exception:
+        if throwaway is not None:
+            drop_database(base_url, throwaway.name)
+        raise
+
+    def _reset_url_caches() -> None:
+        dispose_engine()
+        deps = sys.modules.get("lemely.web.deps")
+        if deps is not None:
+            deps.get_settings.cache_clear()
+
+    _reset_url_caches()
+    try:
+        yield
+    finally:
+        if previous_url is None:
+            _os.environ.pop("LEMELY_DATABASE__URL", None)
+        else:
+            _os.environ["LEMELY_DATABASE__URL"] = previous_url
+        _reset_url_caches()
+        try:
+            drop_database(base_url, throwaway.name)
+        except Exception as exc:
+            sys.stderr.write(f"could not drop throwaway database {throwaway.name}: {exc}\n")
+
+
 @pytest.fixture(scope="session", autouse=True)
-def _seed_ambient_grade_boundaries() -> Iterator[None]:
+def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator[None]:
     """Seed `component_thresholds` on the *ambient* database (once, session-wide).
 
     `GradeBoundaryStore()` (no sessionmaker argument -- used all over the web
@@ -414,10 +496,9 @@ def _seed_ambient_grade_boundaries() -> Iterator[None]:
     feature/backend-served-reference-data (component_thresholds' own migration)
     and every branch built on develop since.
 
-    **Run pytest with `LEMELY_DATABASE__URL` set to a throwaway `lemely_test_*`
-    database.** This fixture is autouse and writes to whatever database is
-    configured, which is the shared development `postgres` by default -- even for a
-    test file whose own tests are fully mocked.
+    This fixture is autouse and writes to the ambient database, so it depends on
+    `_isolated_ambient_database`: with the default URL the ambient database is the
+    session's own throwaway one, never the shared development `postgres`.
 
     The rows (`scripts/e2e_fixtures.py`'s `BOUNDARY_FIXTURE_ROWS`, shared with the
     Playwright database seed so the two cannot drift) are clearly-fake fixture data
