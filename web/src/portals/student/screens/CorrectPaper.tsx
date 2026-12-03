@@ -43,6 +43,7 @@ import { splitPicked } from "@/lib/scan/acceptFiles"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { photoToPage } from "@/lib/scan/photoPage"
+import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
 import { addPageTarget, cameraLostEvent, missingPagesTarget, visibleStep } from "@/lib/scan/stepRules"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
@@ -206,6 +207,8 @@ export function CorrectPaper() {
   // reducer nobody reads and leave its image URLs alive after the revoke above has run. A camera unmounting alone
   // (the pointer flip) never reaches this, so that page is kept.
   useEffect(() => () => { shotGen.current += 1 }, [])
+  // A page that leaves the stack (Remove, Delete, a retake, a re-crop) frees its previews.
+  useReleaseDroppedPages(capture.pages, revokeUnlessStashed)
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
@@ -281,7 +284,13 @@ export function CorrectPaper() {
     if (picked.some((f) => f.type === "application/pdf")) return setSheetError(MIXED)
     const { usable: files, skipped } = splitPicked(picked)
     if (files.length === 0) return setSheetError(skippedMessage(skipped))
-    for (const file of files) dispatch({ type: "captured", page: await photoToPage(file) })
+    // The screen going away while a photo is read leaves its url with no owner: free it and read no more.
+    const readAt = shotGen.current
+    for (const file of files) {
+      const page = await photoToPage(file)
+      if (readAt !== shotGen.current) { URL.revokeObjectURL(page.url); URL.revokeObjectURL(page.originalUrl); return }
+      dispatch({ type: "captured", page })
+    }
     setSheetOpen(false)
     focusAfterPick.current = true
     send({ type: "photos_chosen" })

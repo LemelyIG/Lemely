@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   assemble: vi.fn(async () => new File(["%PDF"], "scan.pdf", { type: "application/pdf" })),
   toast: vi.fn(),
   photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: `blob:${file.name}`, originalUrl: `blob:original-${file.name}`, sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
+  crops: 0,
 }))
 vi.mock("@/lib/markingApi", () => ({ uploadTeacherScan: h.upload }))
 vi.mock("@/lib/hooks/useMarkingApi", () => ({
@@ -38,8 +39,16 @@ vi.mock("@/components/scan/ScannerCamera", async () => {
 vi.mock("@/components/scan/PagesReview", async () => {
   const { createElement: h2 } = await import("react")
   return {
-    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void; onNext: () => void; busy?: boolean }) =>
-      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first"), h2("button", { onClick: p.onNext, "data-busy": p.busy ? "true" : undefined }, "Send for marking")),
+    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void; onEdit: (id: string) => void; onNext: () => void; busy?: boolean }) =>
+      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first"), h2("button", { onClick: () => p.onEdit(p.capture.pages.at(-1)!.id) }, "Edit last"), h2("button", { onClick: p.onNext, "data-busy": p.busy ? "true" : undefined }, "Send for marking")),
+  }
+})
+// Each save hands back a fresh url, as the real crop does.
+vi.mock("@/components/scan/FixCrop", async () => {
+  const { createElement: h2 } = await import("react")
+  return {
+    FixCrop: (p: { page: { id: string }; onSave: (crop: unknown, url: string) => void; onDelete: () => void; onBack: () => void }) =>
+      h2("div", null, h2("p", null, `crop screen: ${p.page.id}`), h2("button", { onClick: () => p.onSave({ page: 1, corners: [], rotation: 0 }, `blob:crop-${++h.crops}`) }, "Save crop"), h2("button", { onClick: p.onDelete }, "Delete page"), h2("button", { onClick: p.onBack }, "Back from crop")),
   }
 })
 vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: h.assemble }))
@@ -49,8 +58,8 @@ import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
 let dom: FakeDom
 beforeAll(() => { dom = installFakeDom() })
 afterAll(() => dom.restore())
-beforeEach(() => { vi.clearAllMocks() })
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => { vi.clearAllMocks(); h.crops = 0 })
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const pdf = new File(["%PDF"], "paper.pdf", { type: "application/pdf" })
 const png = (name = "page.png") => new File(["x"], name, { type: "image/png" })
@@ -158,24 +167,24 @@ describe("Add photos on a device with no camera", () => {
   })
 })
 
-describe("Send for marking from the pages screen", () => {
-  /** The next upload stays open until `finish` is called, so the screen can be used while it runs. */
-  function slowUpload() {
-    let finish = () => {}
-    h.upload.mockImplementationOnce(() => new Promise<Record<string, never>>((resolve) => { finish = () => resolve({}) }))
-    return { finish: async () => { finish(); await settle() } }
-  }
-  async function onPagesScreen() {
-    vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["x"]) }))
-    // Load the lazily imported PDF assembler once, so two sends racing its first import cannot fail on that alone.
-    await import("@/lib/pdf/assemblePages")
-    const s = await open(false)
-    await pickFiles(s.photosInput(), [png("a.png")])
-    await settle()
-    expect(s.text("pages screen: 1")).toBe(true)
-    return s
-  }
+/** The next upload stays open until `finish` is called, so the screen can be used while it runs. */
+function slowUpload() {
+  let finish = () => {}
+  h.upload.mockImplementationOnce(() => new Promise<Record<string, never>>((resolve) => { finish = () => resolve({}) }))
+  return { finish: async () => { finish(); await settle() } }
+}
+async function onPagesScreen(coarse = false) {
+  vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["x"]) }))
+  // Load the lazily imported PDF assembler once, so two sends racing its first import cannot fail on that alone.
+  await import("@/lib/pdf/assemblePages")
+  const s = await open(coarse)
+  await pickFiles(s.photosInput(), [png("a.png")])
+  await settle()
+  expect(s.text("pages screen: 1")).toBe(true)
+  return s
+}
 
+describe("Send for marking from the pages screen", () => {
   it("a second tap while the first upload runs does not upload again", async () => {
     const s = await onPagesScreen()
     const upload = slowUpload()
@@ -224,7 +233,6 @@ describe("Send for marking from the pages screen", () => {
     await s.view.unmount()
     // Leaving the screen frees what is still held.
     expect(revoke).toHaveBeenCalledWith("blob:b.png")
-    revoke.mockRestore()
   })
 
   it("the Send button is marked busy while the upload runs and is free again for pages taken meanwhile", async () => {
@@ -249,6 +257,149 @@ describe("Send for marking from the pages screen", () => {
     expect(h.upload).toHaveBeenCalledTimes(1)
     expect(s.text("pages screen")).toBe(false)
     expect(s.text("Mark papers")).toBe(true)
+    await s.view.unmount()
+  })
+})
+
+describe("Send for marking: what the screen shows when the upload ends", () => {
+  it("a camera opened during the upload stays open", async () => {
+    const s = await onPagesScreen(true)
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    await s.press("Add page")
+    expect(s.text("camera screen")).toBe(true)
+    await upload.finish()
+    expect(s.text("camera screen")).toBe(true)
+    await s.view.unmount()
+  })
+
+  it("the crop screen of a page taken during the upload stays open", async () => {
+    const s = await onPagesScreen()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    await pickFiles(s.photosInput(), [png("b.png")])
+    await settle()
+    await s.press("Edit last")
+    expect(s.text("crop screen: page-b.png")).toBe(true)
+    await upload.finish()
+    expect(s.text("crop screen: page-b.png")).toBe(true)
+    await s.view.unmount()
+  })
+
+  it("the crop screen of the page that was sent gives way to the pages taken meanwhile", async () => {
+    const s = await onPagesScreen()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    await s.press("Edit last")
+    expect(s.text("crop screen: page-a.png")).toBe(true)
+    await upload.finish()
+    expect(s.text("crop screen")).toBe(false)
+    expect(s.text("Mark papers")).toBe(true)
+    await s.view.unmount()
+  })
+})
+
+describe("Send for marking after a failure", () => {
+  it("a failed upload frees the Send button for the next pages", async () => {
+    const s = await onPagesScreen()
+    h.upload.mockRejectedValueOnce(Object.assign(new Error("offline"), { status: 0 }))
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    await pickFiles(s.photosInput(), [png("b.png")])
+    await settle()
+    expect(s.text("pages screen: 1")).toBe(true)
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(2)
+    await s.view.unmount()
+  })
+
+  it("a failed PDF assembly keeps the pages and frees the Send button for another try", async () => {
+    const s = await onPagesScreen()
+    h.assemble.mockRejectedValueOnce(new Error("pdf"))
+    await s.press("Send for marking")
+    await settle()
+    expect(h.toast).toHaveBeenCalledTimes(1)
+    expect(h.upload).not.toHaveBeenCalled()
+    expect(s.text("pages screen: 1")).toBe(true)
+    await s.press("Send for marking")
+    await settle()
+    expect(h.upload).toHaveBeenCalledTimes(1)
+    await s.view.unmount()
+  })
+})
+
+describe("Photos still being read when the screen goes away", () => {
+  it("frees the page it makes and reads no more of the batch", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await open(false)
+    let release = () => {}
+    h.photoToPage.mockImplementationOnce((file: File) => new Promise((resolve) => {
+      release = () => resolve({ id: "late", url: "blob:late", originalUrl: "blob:late", sourceWidth: 1, sourceHeight: file.size, quad: null, issue: null, edge: null, crop: null })
+    }))
+    await pickFiles(s.photosInput(), [png("late.png"), png("later.png")])
+    await s.view.unmount()
+    release()
+    await settle()
+    expect(revoke).toHaveBeenCalledWith("blob:late")
+    expect(h.photoToPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("Previews of pages that leave the stack", () => {
+  it("Remove frees the page's previews", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPagesScreen()
+    await s.press("Remove first")
+    expect(revoke).toHaveBeenCalledWith("blob:a.png")
+    expect(revoke).toHaveBeenCalledWith("blob:original-a.png")
+    await s.view.unmount()
+  })
+
+  it("Delete on the crop screen frees the page's previews", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPagesScreen()
+    await s.press("Edit last")
+    await s.press("Delete page")
+    expect(s.text("pages screen: 0")).toBe(true)
+    expect(revoke).toHaveBeenCalledWith("blob:a.png")
+    expect(revoke).toHaveBeenCalledWith("blob:original-a.png")
+    await s.view.unmount()
+  })
+
+  it("a re-crop frees the cut copy it replaces and keeps the photo it is cut from", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    h.photoToPage.mockImplementationOnce(async (file: File) => ({ id: `page-${file.name}`, url: "blob:same", originalUrl: "blob:same", sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null }))
+    const s = await onPagesScreen()
+    await s.press("Edit last")
+    await s.press("Save crop")
+    await s.press("Edit last")
+    await s.press("Save crop")
+    expect(revoke).toHaveBeenCalledWith("blob:crop-1")
+    expect(revoke).not.toHaveBeenCalledWith("blob:crop-2")
+    expect(revoke).not.toHaveBeenCalledWith("blob:same")
+    await s.view.unmount()
+    expect(revoke).toHaveBeenCalledWith("blob:crop-2")
+    expect(revoke).toHaveBeenCalledWith("blob:same")
+  })
+
+  it("a sent page re-cropped during its upload has its latest copy and its photo freed when the upload ends", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    const s = await onPagesScreen()
+    const upload = slowUpload()
+    await s.press("Send for marking")
+    await settle()
+    await s.press("Edit last")
+    await s.press("Save crop")
+    expect(revoke).toHaveBeenCalledWith("blob:a.png")
+    expect(revoke).not.toHaveBeenCalledWith("blob:crop-1")
+    await upload.finish()
+    expect(revoke).toHaveBeenCalledWith("blob:crop-1")
+    expect(revoke).toHaveBeenCalledWith("blob:original-a.png")
     await s.view.unmount()
   })
 })
