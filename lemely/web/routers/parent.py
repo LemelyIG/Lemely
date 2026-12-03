@@ -33,7 +33,6 @@ state (D3.5) is still never surfaced here; it is teacher-facing only.
 
 from __future__ import annotations
 
-import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated
 
@@ -56,6 +55,7 @@ from lemely.core.history import (
     is_paper,
 )
 from lemely.core.parent_topics import RankedTopic, rank_topics
+from lemely.core.rounding import marks_for_percent
 from lemely.db.child_topic_activity_repo import ChildTopicActivityReader, TopicActivity
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
@@ -373,7 +373,7 @@ def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | 
     threshold_pct = boundaries.get(next_grade)
     if threshold_pct is None or record.maximum_marks <= 0:
         return None
-    threshold_marks = math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+    threshold_marks = marks_for_percent(threshold_pct, record.maximum_marks)
     marks_needed = max(threshold_marks - record.awarded_marks, 0)
     summary = (
         f"{marks_needed} marks from a {next_grade}"
@@ -392,7 +392,7 @@ def _goal_line(record: PaperRecord, goal_grade: str) -> int | None:
     threshold_pct = boundaries.get(goal_grade)
     if threshold_pct is None or record.maximum_marks <= 0:
         return None
-    return math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+    return marks_for_percent(threshold_pct, record.maximum_marks)
 
 
 def _paper_series(records: list[PaperRecord], goal_grade: str) -> list[PaperSeriesDTO]:
