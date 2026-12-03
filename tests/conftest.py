@@ -498,7 +498,9 @@ def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator
 
     This fixture is autouse and writes to the ambient database, so it depends on
     `_isolated_ambient_database`: with the default URL the ambient database is the
-    session's own throwaway one, never the shared development `postgres`.
+    session's own throwaway one. When that fixture could not isolate (the server refused
+    its probe) the URL still names the shared development `postgres`, and this fixture
+    writes nothing rather than re-probe and seed it.
 
     The rows (`scripts/e2e_fixtures.py`'s `BOUNDARY_FIXTURE_ROWS`, shared with the
     Playwright database seed so the two cannot drift) are clearly-fake fixture data
@@ -542,8 +544,15 @@ def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator
     from lemely.db.models.thresholds import ComponentThreshold
     from lemely.db.session import get_sessionmaker
     from lemely.io.grade_boundaries import invalidate_reference_cache
-    from lemely.runtime.config import DatabaseSettings
+    from lemely.runtime.config import DatabaseSettings, load_settings
     from scripts.e2e_fixtures import BOUNDARY_FIXTURE_ROWS
+    from tests.ambient_database import is_shared_dev_database
+
+    # Not isolated (see above): the ambient URL is still the shared dev database. Writes go
+    # through `get_sessionmaker()`, which resolves from `load_settings()`, so check that URL.
+    if is_shared_dev_database(load_settings().database.url):
+        yield
+        return
 
     base_url = DatabaseSettings().url
     server_url = make_url(base_url).set(database="postgres")

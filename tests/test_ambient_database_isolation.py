@@ -18,10 +18,13 @@ from sqlalchemy.exc import OperationalError
 from lemely.db.session import get_sessionmaker
 from lemely.runtime.config import DatabaseSettings, Settings, load_settings
 from lemely.runtime.example_toml import render_example_toml
+from tests import conftest as suite_conftest
 from tests.ambient_database import (
     IsolationError,
     create_throwaway_database,
+    drop_database,
     is_shared_dev_database,
+    migrate_to_head,
     without_ambient_database_url,
 )
 
@@ -66,7 +69,14 @@ def test_the_grade_boundary_seed_lands_in_the_ambient_throwaway_database() -> No
     [
         (_SHARED, True),
         ("postgresql+psycopg://postgres:postgres@127.0.0.1:54322", True),
+        ("postgresql+psycopg://postgres:postgres@127.0.0.1:54322/", True),
         ("postgresql+psycopg://u:p@db.example.com:6543/postgres", True),
+        (_SHARED + "?dbname=postgres", True),
+        (
+            "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_test_abc?dbname=postgres",
+            True,
+        ),
+        (_SHARED + "?dbname=lemely_test_abc", False),
         ("postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_test_abc", False),
         ("postgresql+psycopg://postgres:postgres@127.0.0.1:54322/lemely_none_lane", False),
     ],
@@ -75,6 +85,49 @@ def test_only_the_default_postgres_database_counts_as_the_shared_dev_database(
     url: str, expected: bool
 ) -> None:
     assert is_shared_dev_database(url) is expected
+
+
+def test_a_query_level_dbname_cannot_steer_the_session_back_to_the_shared_database() -> None:
+    _require_reachable_server()
+    throwaway = create_throwaway_database(_SHARED + "?dbname=postgres")
+    try:
+        assert "dbname" not in make_url(throwaway.url).query
+        engine = sa.create_engine(throwaway.url)
+        try:
+            with engine.connect() as conn:
+                database = conn.execute(sa.text("select current_database()")).scalar_one()
+        finally:
+            engine.dispose()
+        assert database == throwaway.name
+    finally:
+        drop_database(_SHARED, throwaway.name)
+
+
+def test_a_password_with_reserved_characters_reaches_alembic_without_an_interpolation_error() -> (
+    None
+):
+    # An ``@`` in the password renders as ``%40``; ConfigParser would read that as interpolation.
+    # Nothing listens on port 1: reaching a connection error proves the URL was accepted.
+    unreachable = "postgresql+psycopg://postgres:p%40ss@127.0.0.1:1/lemely_test_unreachable"
+    with pytest.raises(OperationalError):
+        migrate_to_head(unreachable)
+
+
+def test_the_boundary_seeder_writes_nothing_while_the_ambient_url_is_still_the_shared_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _require_reachable_server()
+    monkeypatch.setenv("LEMELY_DATABASE__URL", _SHARED)
+
+    def _no_sessionmaker() -> object:
+        raise AssertionError("the seeder asked for a sessionmaker on the shared database")
+
+    monkeypatch.setattr("lemely.db.session.get_sessionmaker", _no_sessionmaker)
+    seed = suite_conftest._seed_ambient_grade_boundaries._get_wrapped_function()
+    session_scope = seed(None)
+    next(session_scope)
+    with pytest.raises(StopIteration):
+        next(session_scope)
 
 
 def test_a_server_that_cannot_host_a_throwaway_database_is_refused_with_a_clear_message() -> None:

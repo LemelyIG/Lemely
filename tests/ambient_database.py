@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
@@ -40,14 +40,31 @@ class ThrowawayDatabase:
     url: str  # rendered with the password, ready for ``LEMELY_DATABASE__URL``
 
 
+def _effective_database(url: URL) -> str | None:
+    """The database ``url`` connects to: a query-level ``dbname`` outranks the path."""
+    override = url.query.get("dbname")
+    if isinstance(override, tuple):
+        override = override[-1] if override else None
+    return override if override is not None else url.database
+
+
+def _on_database(url: str, database: str) -> URL:
+    """``url`` pointed at ``database``, with no query-level ``dbname`` left to override it."""
+    return make_url(url).difference_update_query(["dbname"]).set(database=database)
+
+
 def is_shared_dev_database(url: str) -> bool:
-    """True when ``url`` names the shared dev ``postgres`` database (or no database at all)."""
-    return make_url(url).database in (None, SHARED_DEV_DATABASE)
+    """True when ``url`` names the shared dev ``postgres`` database (or no database at all).
+
+    An empty path (``.../``) names no database, so the server falls back to the role's own
+    ``postgres``; a query-level ``dbname`` is what the driver connects to, so it decides.
+    """
+    return _effective_database(make_url(url)) in (None, "", SHARED_DEV_DATABASE)
 
 
 def create_throwaway_database(base_url: str) -> ThrowawayDatabase:
     """Create an empty, uniquely named database next to ``base_url``'s on the same server."""
-    server_url = make_url(base_url).set(database=SHARED_DEV_DATABASE)
+    server_url = _on_database(base_url, SHARED_DEV_DATABASE)
     name = f"lemely_test_{uuid.uuid4().hex[:12]}"
     admin = create_engine(server_url, isolation_level="AUTOCOMMIT")
     try:
@@ -62,7 +79,7 @@ def create_throwaway_database(base_url: str) -> ThrowawayDatabase:
         ) from exc
     finally:
         admin.dispose()
-    url = make_url(base_url).set(database=name).render_as_string(hide_password=False)
+    url = _on_database(base_url, name).render_as_string(hide_password=False)
     return ThrowawayDatabase(name=name, url=url)
 
 
@@ -79,7 +96,8 @@ def migrate_to_head(url: str) -> None:
     os.environ[_URL_ENV] = url
     try:
         cfg = Config("alembic.ini")
-        cfg.set_main_option("sqlalchemy.url", url)
+        # ConfigParser interpolation: a literal ``%`` (a percent-encoded password) must be doubled.
+        cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
         command.upgrade(cfg, "head")
     except Exception:
         if previous is None:
@@ -109,7 +127,7 @@ def without_ambient_database_url() -> Iterator[None]:
 
 
 def drop_database(base_url: str, name: str) -> None:
-    server_url = make_url(base_url).set(database=SHARED_DEV_DATABASE)
+    server_url = _on_database(base_url, SHARED_DEV_DATABASE)
     admin = create_engine(server_url, isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as conn:
