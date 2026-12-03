@@ -7,10 +7,13 @@ from functools import partial
 from typing import TYPE_CHECKING, Annotated
 
 import structlog
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from google.auth import exceptions as google_auth_errors
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
+
+from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
+from lemely.web.deps import get_settings
 
 if TYPE_CHECKING:
     from pydantic import SecretStr
@@ -33,17 +36,6 @@ def require_cron_secret(configured: SecretStr | None, presented: str | None) -> 
         or not hmac.compare_digest(presented.encode(), expected.encode())
     ):
         raise HTTPException(status_code=403, detail="Forbidden")
-
-
-def scheduler_bearer(authorization: Annotated[str | None, Header()] = None) -> str | None:
-    """The raw ``Authorization`` header, to hand to :func:`require_cron_oidc` and nothing else.
-
-    A scheduled route declares ``Depends(scheduler_bearer)`` rather than its own ``Authorization``
-    parameter, so this module is the only place outside the user-token dependency
-    (``lemely.web.deps``) that reads that header. What it verifies is a Google ID token for the
-    invoker service account; it never decodes one of Lemely's own user tokens.
-    """
-    return authorization
 
 
 def _refused(reason: str, **context: object) -> HTTPException:
@@ -87,3 +79,21 @@ def require_cron_oidc(
         or claims.get("email_verified") is not True
     ):
         raise _refused("wrong_caller", email=claims.get("email"), expected=service_account)
+
+
+def require_scheduler_oidc(
+    settings: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
+    """Refuse unless the caller sent a Google ID token for this backend from the invoker.
+
+    The one dependency that reads a scheduled route's ``Authorization`` header, and it returns
+    nothing: the raw bearer never leaves this module, so no route can decode it its own way. What
+    it verifies is a token for the invoker service account, never one of Lemely's user tokens.
+    Declare it after the route's secret check, so an unauthenticated caller costs no key fetch.
+    """
+    require_cron_oidc(
+        authorization,
+        audience=settings.tasks.backend_url,
+        service_account=settings.tasks.invoker_service_account,
+    )

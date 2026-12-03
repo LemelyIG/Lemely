@@ -249,12 +249,22 @@ def test_the_handler_rejects_a_bad_payload(
     assert service.run_args == []
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param({"Authorization": f"Bearer {OIDC_TOKEN}"}, id="no-secret"),
+        pytest.param(
+            {"X-Cron-Secret": "wrong", "Authorization": f"Bearer {OIDC_TOKEN}"}, id="wrong"
+        ),
+    ],
+)
 def test_the_handler_requires_the_secret(
-    worker_app_factory: Callable[..., TestClient],
+    worker_app_factory: Callable[..., TestClient], headers: dict[str, str]
 ) -> None:
+    """A valid OIDC token alone is not enough: the bearer passes here, so the secret refuses."""
     service = _FakeService()
     resp = _worker(worker_app_factory, service).post(
-        TASK_PATH, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
+        TASK_PATH, headers=headers, json={"deckId": str(DECK_ID), "attemptId": str(ATTEMPT_ID)}
     )
     assert resp.status_code == 403
     assert service.run_args == []

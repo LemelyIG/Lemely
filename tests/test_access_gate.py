@@ -12,6 +12,7 @@ proves no authenticated route can bypass the dependency.
 
 from __future__ import annotations
 
+import ast
 import random
 import re
 import uuid
@@ -702,6 +703,42 @@ def test_the_scheduler_oidc_module_reads_the_header_but_never_decodes_a_user_tok
     source = (_PACKAGE.parent / _SCHEDULER_OIDC_MODULE).read_text(encoding="utf-8")
     assert _USER_TOKEN_DECODE.search(source) is None
     assert "verify_oauth2_token(" in source
+
+
+#: What other modules may take from ``cron_auth``: a secret check and a verified-caller check,
+#: both of which return nothing. Neither hands out the ``Authorization`` header.
+_SCHEDULER_GUARDS = frozenset({"require_cron_secret", "require_scheduler_oidc"})
+
+
+def _cron_auth_imports(tree: ast.AST) -> list[str]:
+    """Every name a module takes from ``cron_auth``; importing the module itself counts as ``*``."""
+    taken: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if (node.module or "").rpartition(".")[2] == "cron_auth":
+                taken += [alias.name for alias in node.names]
+            taken += ["*" for alias in node.names if alias.name == "cron_auth"]
+        elif isinstance(node, ast.Import):
+            taken += ["*" for alias in node.names if alias.name.rpartition(".")[2] == "cron_auth"]
+    return taken
+
+
+def test_no_module_outside_cron_auth_can_get_the_raw_authorization_header() -> None:
+    """A scheduled route gets a verified caller or a 403; it never receives the caller's bearer.
+
+    ``cron_auth`` is allowed to read ``Authorization`` because it only hands it to Google's
+    verifier. If it also exported a dependency returning the header, any router could take the
+    raw bearer and decode it its own way, around the access gate, with the text scan above still
+    green. So the only things other modules may import from it are the two guards.
+    """
+    offenders = sorted(
+        f"{path.relative_to(_PACKAGE.parent).as_posix()}: {name}"
+        for path in _PACKAGE.rglob("*.py")
+        if path.relative_to(_PACKAGE.parent).as_posix() != _SCHEDULER_OIDC_MODULE
+        for name in _cron_auth_imports(ast.parse(path.read_text(encoding="utf-8")))
+        if name not in _SCHEDULER_GUARDS
+    )
+    assert offenders == [], f"the raw Authorization header leaves cron_auth.py: {offenders}"
 
 
 # ── No dev links while restricted (M1) ───────────────────────────────────────

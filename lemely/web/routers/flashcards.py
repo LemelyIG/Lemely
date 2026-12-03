@@ -45,7 +45,7 @@ from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import Settings
-from lemely.web.cron_auth import require_cron_oidc, require_cron_secret, scheduler_bearer
+from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
 from lemely.web.deps import (
     AuthContext,
     get_flashcard_service,
@@ -92,24 +92,19 @@ worker_router = APIRouter()
 log = structlog.get_logger(__name__)
 
 
-def _require_scheduler_caller(
+def _require_flashcard_secret(
     settings: Annotated[Settings, Depends(get_settings)],
-    bearer: Annotated[str | None, Depends(scheduler_bearer)],
     x_cron_secret: Annotated[str | None, Header()] = None,
 ) -> None:
-    """Gate the legacy scheduler route before a rejected call constructs the service."""
+    """Refuse unless the legacy scheduler call carried the flashcard worker secret."""
     require_cron_secret(settings.flashcard_worker_secret, x_cron_secret)
-    require_cron_oidc(
-        bearer,
-        audience=settings.tasks.backend_url,
-        service_account=settings.tasks.invoker_service_account,
-    )
 
 
 @worker_router.post(
     "/api/internal/flashcards/generate",
     include_in_schema=False,
-    dependencies=[Depends(_require_scheduler_caller)],
+    # Before a rejected call constructs the service: the secret, then a verified OIDC token.
+    dependencies=[Depends(_require_flashcard_secret), Depends(require_scheduler_oidc)],
 )
 async def process_generation_queue(
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],

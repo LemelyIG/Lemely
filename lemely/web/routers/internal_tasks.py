@@ -31,7 +31,7 @@ from lemely.db.flashcard_repo import (
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
-from lemely.web.cron_auth import require_cron_oidc, require_cron_secret, scheduler_bearer
+from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
 from lemely.web.deps import (
     get_flashcard_service,
     get_quiz_marking_service,
@@ -67,32 +67,18 @@ def require_task_secret(
     require_cron_secret(settings.tasks.secret, x_cron_secret)
 
 
-def require_backend_caller(
-    settings: Annotated[Settings, Depends(get_settings)],
-    bearer: Annotated[str | None, Depends(scheduler_bearer)],
-    x_cron_secret: Annotated[str | None, Header()] = None,
-) -> None:
-    """Gate a route the public backend serves: the task secret, then a verified OIDC token.
-
-    The secret travels in every task's headers, so on its own it proves nothing about the
-    caller. The token must be a signed Google ID token for this backend's URL from the
-    configured invoker service account (Cloud Tasks and Cloud Scheduler both send one). Unset
-    ``backend_url`` or ``invoker_service_account`` hides the routes (fail closed, 404).
-    """
-    require_cron_secret(settings.tasks.secret, x_cron_secret)
-    require_cron_oidc(
-        bearer,
-        audience=settings.tasks.backend_url,
-        service_account=settings.tasks.invoker_service_account,
-    )
-
-
-def _make_router(guard: params.Depends) -> APIRouter:
-    return APIRouter(prefix="/api/internal/tasks", include_in_schema=False, dependencies=[guard])
+def _make_router(*guards: params.Depends) -> APIRouter:
+    """A task router; FastAPI runs the guards in the order given, the first refusal wins."""
+    return APIRouter(prefix="/api/internal/tasks", include_in_schema=False, dependencies=[*guards])
 
 
 worker_router = _make_router(Depends(require_task_secret))
-backend_router = _make_router(Depends(require_backend_caller))
+# The public backend: the task secret, then a verified OIDC token. The secret travels in every
+# task's headers, so on its own it proves nothing about the caller. The token must be a signed
+# Google ID token for this backend's URL from the configured invoker service account (Cloud Tasks
+# and Cloud Scheduler both send one). Unset ``backend_url`` or ``invoker_service_account`` hides
+# the routes (fail closed, 404). The secret goes first so a stranger costs no key fetch.
+backend_router = _make_router(Depends(require_task_secret), Depends(require_scheduler_oidc))
 
 
 @worker_router.post("/ping")
