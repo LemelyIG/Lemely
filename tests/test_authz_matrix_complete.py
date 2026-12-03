@@ -138,13 +138,16 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (25) ────────────────────
+    # ── PLATFORM_ADMIN (26) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
     # the platform console is a different door rather than a wider one
     # (D1.6/D1.10).
     ("GET", "/api/admin/overview"): PLATFORM_ADMIN,
+    # Admin console re-auth. Also needs the stored role, which is row-level
+    # (tests/test_reauth.py) and invisible to this sweep.
+    ("POST", "/api/auth/reauth"): PLATFORM_ADMIN,
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,

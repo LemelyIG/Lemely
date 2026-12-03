@@ -810,6 +810,150 @@ jobs:
           fi
           exit 1
 
+  # The admin console's Worker (admin.lemelyig.com). It reaches both environments, so it ships
+  # with production only, after production is known to answer, and only once the owner has put
+  # Cloudflare Access on the hostname and set ADMIN_CONSOLE_ENABLED. That must be a REPO variable:
+  # a job's `if` is evaluated before its environment's variables exist.
+  deploy-admin:
+    needs: [resolve-env, smoke-test]
+    if: needs.resolve-env.outputs.environment == 'production' && vars.ADMIN_CONSOLE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # A build and one Worker deploy: minutes. Bounded so a hung step cannot hold a runner for hours.
+    timeout-minutes: 15
+    environment: ${{ needs.resolve-env.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The Worker proxies nothing until it can verify this Access application's tokens, so without
+      # both repo variables (or with a typo in one) there is nothing to deploy. The later steps use
+      # the checked values, never the variables.
+      - name: Check the Access settings
+        id: access
+        env:
+          TEAM_DOMAIN: ${{ vars.CLOUDFLARE_ACCESS_TEAM_DOMAIN }}
+          AUD: ${{ vars.ADMIN_ACCESS_AUD }}
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          if ! [[ "$TEAM_DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$ ]]; then
+            echo "::error::Repository variable CLOUDFLARE_ACCESS_TEAM_DOMAIN must be the Access team host, like name.cloudflareaccess.com."
+            exit 1
+          fi
+          if ! [[ "$AUD" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Repository variable ADMIN_ACCESS_AUD must be the Access application's 64-character audience tag."
+            exit 1
+          fi
+          if ! [[ "$ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] || [ -z "$API_TOKEN" ]; then
+            echo "::error::Cloudflare account ID and API token are required to check the Access application."
+            exit 1
+          fi
+          if ! apps="$(curl --fail --silent --show-error --max-time 20 \
+            --header "Authorization: Bearer $API_TOKEN" --get \
+            --data-urlencode 'domain=admin.lemelyig.com' \
+            --data-urlencode "aud=$AUD" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/access/apps")"; then
+            echo "::error::Cannot list Cloudflare Access applications. Check Access: Apps and Policies Read permission."
+            exit 1
+          fi
+          if ! jq -e --arg aud "$AUD" '
+            .success == true and any(.result[];
+              .type == "self_hosted" and .aud == $aud and
+              (.domain == "admin.lemelyig.com" or
+                ((.self_hosted_domains // []) | index("admin.lemelyig.com") != null)))
+          ' <<< "$apps" > /dev/null; then
+            echo "::error::ADMIN_ACCESS_AUD does not match a self-hosted Access application for admin.lemelyig.com."
+            exit 1
+          fi
+          echo "team_domain=$TEAM_DOMAIN" >> "$GITHUB_OUTPUT"
+          echo "aud=$AUD" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # Same canonical-URL rule as deploy-frontend, for both services, which must also differ:
+      # one shared URL would make the console's staging side write to production.
+      - name: Resolve both canonical backend URLs
+        id: backend-urls
+        run: |
+          set -euo pipefail
+          PREVIOUS=""
+          for SERVICE in lemely-backend-staging lemely-backend-production; do
+            URL="$(gcloud run services describe "$SERVICE" --region=us-central1 --format='value(status.url)')"
+            case "$URL" in
+              "") echo "::error::gcloud returned no status.url for $SERVICE."; exit 1 ;;
+              *---*) echo "::error::status.url for $SERVICE is a tag URL ($URL)."; exit 1 ;;
+            esac
+            if [ "$URL" = "$PREVIOUS" ]; then
+              echo "::error::staging and production resolve to the same backend ($URL)."
+              exit 1
+            fi
+            PREVIOUS="$URL"
+            echo "$SERVICE: $URL"
+            echo "${SERVICE#lemely-backend-}=$URL" >> "$GITHUB_OUTPUT"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build SPA
+        working-directory: web
+        run: npm run build -- --mode production
+
+      - name: Deploy admin Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: web
+          command: deploy --env admin --var STAGING_BACKEND_URL:${{ steps.backend-urls.outputs.staging }} --var PRODUCTION_BACKEND_URL:${{ steps.backend-urls.outputs.production }} --var ACCESS_TEAM_DOMAIN:${{ steps.access.outputs.team_domain }} --var ACCESS_AUD:${{ steps.access.outputs.aud }}
+
+      # Only the redirect to this team's Access login passes, on the console itself and on both API
+      # prefixes. Five minutes of waiting, as in "Frontend responds": a first deploy waits for an
+      # edge certificate. A 200 anywhere means the console is open to the internet, so it fails at
+      # once. A 403 is the Worker refusing by itself: safe, but Access is not proven to be on.
+      - name: Prove Cloudflare Access is on
+        env:
+          TEAM_DOMAIN: ${{ steps.access.outputs.team_domain }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 30); do
+            UNPROVEN=""
+            for URL_PATH in / /api/staging/health /api/production/health; do
+              RESULT="$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' "https://admin.lemelyig.com$URL_PATH" || true)"
+              if [ "${RESULT%% *}" = "200" ]; then
+                echo "::error::admin.lemelyig.com$URL_PATH answered 200 without a login: Cloudflare Access is NOT protecting the admin console. Turn Access on for this hostname or remove the Worker's custom domain now."
+                exit 1
+              fi
+              if [[ "$RESULT" != "302 https://$TEAM_DOMAIN/"* ]]; then
+                UNPROVEN="$URL_PATH (${RESULT%%\?*})"
+                echo "attempt $attempt: expected a 302 to $TEAM_DOMAIN, got $UNPROVEN"
+              fi
+            done
+            if [ -z "$UNPROVEN" ]; then
+              echo "admin.lemelyig.com redirects to the Cloudflare Access login."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::admin.lemelyig.com did not redirect to the Cloudflare Access login on every path (last: $UNPROVEN), so Cloudflare Access is not proven to be on."
+          exit 1
+
   # Production only, and only when the deploy changed what users get: tell IndexNow (Bing,
   # Yandex and others) which public URLs to recrawl. Best effort by construction: it needs the
   # frontend deploy AND the smoke test to have succeeded (so a failed deploy is never masked and

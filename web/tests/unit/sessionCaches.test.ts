@@ -54,7 +54,7 @@ describe("endSession", () => {
 
     endSession(caches)
 
-    expect(caches.clearQueries).toHaveBeenCalledTimes(1)
+    expect(caches.clearQueries).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it("removes the persisted IndexedDB query cache (H1)", () => {

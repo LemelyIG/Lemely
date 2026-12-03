@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Annotated
 import pytest
 from fastapi import Depends, FastAPI, Security
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from lemely.auth.cooldown import CooldownStore
 from lemely.auth.otp import OtpStore
@@ -195,7 +196,7 @@ class _Stack:
     def __init__(self, domains: list[str]) -> None:
         self.gotrue = FakeGoTrueBackend()
         self.mirror = FakeUserMirror()
-        self.devices = FakeDeviceRegistry()
+        self.devices = FakeDeviceRegistry(self.mirror)
         self.email = FakeEmailProvider()
         self.tokens = FakeAuthTokenService()
         self.sms = _RecordingSms()
@@ -719,7 +720,9 @@ def deployed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _startup(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("lemely.web.app.get_settings", lambda: settings)
+    supabase = settings.supabase.model_copy(update={"jwt_secret": SecretStr("k" * 48)})
+    strong = settings.model_copy(update={"supabase": supabase})
+    monkeypatch.setattr("lemely.web.app.get_settings", lambda: strong)
     with TestClient(create_app()):
         pass
 

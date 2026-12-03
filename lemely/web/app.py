@@ -20,7 +20,11 @@ from fastapi.responses import JSONResponse
 
 from lemely import __version__
 from lemely.io.model_table import configured_models
-from lemely.runtime.config import anthropic_key_missing_tags, log_marking_flags
+from lemely.runtime.config import (
+    anthropic_key_missing_tags,
+    jwt_secret_problem,
+    log_marking_flags,
+)
 from lemely.runtime.errors import AccessRestrictedError, EmptyGradeBoundaryStoreError
 from lemely.web.deps import access_restricted_detail, get_settings, get_sweeper
 from lemely.web.edge import BodyLimitMiddleware
@@ -132,6 +136,10 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ``TestClient(app)``, which is why every pre-existing test is unaffected.
     """
     settings = get_settings()
+    if os.environ.get("K_SERVICE"):
+        problem = jwt_secret_problem(settings.supabase.jwt_secret.get_secret_value())
+        if problem is not None:
+            raise RuntimeError(f"LEMELY_SUPABASE__JWT_SECRET: {problem}; refusing to start.")
     log_marking_flags(settings.grading.marking_options())
     if (
         settings.access.restricted

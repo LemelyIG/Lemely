@@ -13,7 +13,7 @@
 //
 //    The body is always `env.ASSETS.fetch(request)`, the SPA shell through
 //    wrangler.jsonc's `not_found_handling`; this module never builds HTML. The
-//    five security headers are set by index.ts's `applySecurityHeaders`, the
+//    five security headers are set by proxy.ts's `applySecurityHeaders`, the
 //    same helper the /api/* path uses, because Cloudflare does not apply
 //    `public/_headers` to responses a Worker produces.
 //

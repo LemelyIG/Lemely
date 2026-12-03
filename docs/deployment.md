@@ -155,8 +155,8 @@ field are ignored by pydantic-settings, so a typo'd *env var* is silent — chec
 > because the backend validates HS256 tokens against exactly this shared secret
 > (`config.py:171`). **A cloud deploy MUST set `LEMELY_SUPABASE__JWT_SECRET` to the
 > project's real secret** (Supabase dashboard → Settings → API → JWT Secret).
-> Nothing in the code refuses to boot with the default value, so no error will tell
-> you that you forgot.
+> When Cloud Run sets `K_SERVICE`, the backend refuses to start if the JWT secret
+> is the published default, empty, or shorter than 32 bytes.
 
 ---
 
@@ -348,6 +348,78 @@ alone here — see that doc's own notes on this gap). Until it is, treat this as
 manual one-time step per environment, same as creating the Storage bucket in §3.2.
 
 ---
+
+### 3.6 Admin console
+
+`admin.lemelyig.com` serves one console with separate staging and production
+sign-ins. Each tab starts on staging unless it already holds an environment
+choice. A production banner identifies the live environment.
+
+1. Confirm that staging and production use different `SUPABASE_JWT_SECRET`
+   values. Each must be at least 32 bytes and differ from the published local
+   Supabase secret. Cloud Run refuses to start with a missing or unsafe value.
+2. In Cloudflare Zero Trust, create a self-hosted Access application for
+   `admin.lemelyig.com` with an empty path. Use an eight-hour session and
+   HttpOnly cookies. Allow the named admins and require MFA where supported.
+   Keep broad allow and bypass policies off this application.
+3. Set the GitHub Actions repository variables `CLOUDFLARE_ACCESS_TEAM_DOMAIN`
+   (the team hostname without `https://`) and `ADMIN_ACCESS_AUD` (the Access
+   application's audience tag). Check that `admin.lemelyig.com` has no DNS
+   record. Cloudflare creates the record when Wrangler adds the custom domain.
+4. Give the existing `CLOUDFLARE_API_TOKEN` permission to create the Worker and
+   its route, plus account-level **Access: Apps and Policies Read**. Verify the
+   production deploy identity can describe both Cloud Run services.
+5. Set the repository variable `ADMIN_CONSOLE_ENABLED=true`, then run the
+   production deployment. In a private window, check that the console prompts
+   for Cloudflare Access sign-in. After signing in, check that each environment
+   accepts its own Lemely admin account. Reload the page if Access expires.
+
+For the first account in each environment, use the **Grant platform admin**
+workflow:
+
+1. Wait until the deploy that carries the grant's sign-in checks serves 100% of
+   traffic in that environment, and at least 5 minutes have passed since then.
+   An older revision still serving could let a session opened with the old
+   password through.
+2. Sign up a dedicated student or teacher account and verify its email. Leave
+   the phone field empty and do not add a second factor or another sign-in
+   method: the grant refuses an account with any way in other than email. Do
+   not finish onboarding or use the account; any data it owns makes the grant
+   refuse.
+3. Run the workflow with `dry_run` on. The run log reports the account's user
+   ID. Staging and production accounts have different IDs, so do a dry run in
+   each environment.
+4. Run it again with `dry_run` off and that ID in `expected_user_id`. A
+   production grant runs from `main` and waits for `production-gate` approval.
+   The approver should check the run summary: environment, mode and masked
+   address.
+5. The grant resets notification preferences and replaces the password. The
+   account owner then uses **Forgot password** to set a new one before signing
+   in to the console. Do not reset
+   the password while a grant is running. If a reset link was used in the last
+   15 minutes, the grant refuses: wait 15 minutes and run it again. Each reset
+   restarts that wait.
+
+A grant to the wrong account is serious. The existing `/api/admin` routes trust
+the role in the access token until it expires, up to an hour after sign-in.
+The re-authentication and elevated routes read the stored role on every
+request, so they stop at once. Changing the role in the database therefore does
+not end admin access straight away; signing out every session does.
+
+To take the role back, run the same workflow with `mode` set to `revoke`. This
+is the first step after a wrong grant. It follows the same rules as a grant:
+dry run first, `expected_user_id` on the real run, production only from `main`
+and only after `production-gate` approval, and a run summary for the approver.
+Set `revoke_to_role` to `student` or `teacher`. The role the account had before
+the grant is not stored, so the workflow refuses to guess.
+
+The revoke sets that role, signs out every session (refresh tokens included),
+cancels any unused reset or verification links and removes push subscriptions.
+Every request checks that its session is still live, so tokens from those
+sessions stop working straight away. Only a token minted without a session,
+which normal sign-in never issues, would last until it expires. The password is
+not changed. The workflow will not revoke the last platform admin in an
+environment unless `allow_last_admin` is on; grant another account first.
 
 ## 4. When you actually do need CORS
 

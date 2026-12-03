@@ -20,6 +20,7 @@ import {
   useUnsubscribeFromPush,
   useUpdateNotificationPreferences,
 } from "@/lib/hooks/useNotificationPrefsApi"
+import { isAdminHost } from "@/lib/adminEnv"
 import { usePushConfig } from "@/lib/hooks/useNotificationApi"
 import {
   currentPushPermission,
@@ -137,7 +138,9 @@ export function NotificationSettingsSection({
 } = {}) {
   const prefs = useNotificationPreferences()
   const update = useUpdateNotificationPreferences()
-  const pushConfig = usePushConfig()
+  // The admin host offers no push (`pushSupported`), so it never asks for keys.
+  const adminHost = isAdminHost()
+  const pushConfig = usePushConfig(!adminHost)
   const subscription = useBrowserPushSubscription(currentPushSubscription)
   const subscribe = useSubscribeToPush()
   const unsubscribe = useUnsubscribeFromPush()
@@ -371,53 +374,55 @@ export function NotificationSettingsSection({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection
-        title="This device"
-        description="Pop-up notifications on this device. Your inbox gets everything either way."
-      >
-        <SettingsCard>
-          <SettingsRow
-            label={copy.heading}
-            description={copy.body}
-            control={
-              pushState.kind === "prompt" ? (
-                <Button
-                  type="button"
-                  onClick={handleEnablePush}
-                  disabled={pushBusy || pushConfig.data?.publicKey == null}
-                >
-                  {pushBusy ? "Turning on…" : "Turn on for this device"}
-                </Button>
-              ) : pushState.kind === "enabled" ? (
-                <Button type="button" variant="secondary" onClick={handleDisablePush} disabled={pushBusy}>
-                  {pushBusy ? "Turning off…" : "Turn off for this device"}
-                </Button>
-              ) : null
-            }
-            status={
-              <>
-                {pushError ? <SettingsStatus tone="error">{pushError}</SettingsStatus> : null}
-              </>
-            }
-          />
-          {pushState.kind === "enabled" ? (
-            // Worded as a device check, not a delivery test: no route in this
-            // backend sends a test push, and on a build with no VAPID keys
-            // none could. What it proves is permission, the service worker and
-            // the operating system, the half that actually breaks.
+      {adminHost ? null : (
+        <SettingsSection
+          title="This device"
+          description="Pop-up notifications on this device. Your inbox gets everything either way."
+        >
+          <SettingsCard>
             <SettingsRow
-              label="Test notification"
-              description="Shown by this device itself. It does not check that the server can reach you."
+              label={copy.heading}
+              description={copy.body}
               control={
-                <Button type="button" variant="ghost" onClick={handleTestNotification}>
-                  Show a test notification
-                </Button>
+                pushState.kind === "prompt" ? (
+                  <Button
+                    type="button"
+                    onClick={handleEnablePush}
+                    disabled={pushBusy || pushConfig.data?.publicKey == null}
+                  >
+                    {pushBusy ? "Turning on…" : "Turn on for this device"}
+                  </Button>
+                ) : pushState.kind === "enabled" ? (
+                  <Button type="button" variant="secondary" onClick={handleDisablePush} disabled={pushBusy}>
+                    {pushBusy ? "Turning off…" : "Turn off for this device"}
+                  </Button>
+                ) : null
               }
-              status={testResult ? <SettingsStatus>{testResult}</SettingsStatus> : null}
+              status={
+                <>
+                  {pushError ? <SettingsStatus tone="error">{pushError}</SettingsStatus> : null}
+                </>
+              }
             />
-          ) : null}
-        </SettingsCard>
-      </SettingsSection>
+            {pushState.kind === "enabled" ? (
+              // Worded as a device check, not a delivery test: no route in this
+              // backend sends a test push, and on a build with no VAPID keys
+              // none could. What it proves is permission, the service worker and
+              // the operating system, the half that actually breaks.
+              <SettingsRow
+                label="Test notification"
+                description="Shown by this device itself. It does not check that the server can reach you."
+                control={
+                  <Button type="button" variant="ghost" onClick={handleTestNotification}>
+                    Show a test notification
+                  </Button>
+                }
+                status={testResult ? <SettingsStatus>{testResult}</SettingsStatus> : null}
+              />
+            ) : null}
+          </SettingsCard>
+        </SettingsSection>
+      )}
     </>
   )
 }
