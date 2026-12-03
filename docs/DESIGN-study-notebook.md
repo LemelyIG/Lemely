@@ -801,8 +801,9 @@ session, and `sw.ts`'s `Queue("lemely-uploads", { onSync })` — plain
 `Queue` with a custom `onSync`, not `workbox-background-sync`'s own replay
 plugin, because this flow needs the returned `paperId` back to call
 `/student/correct`, which the plugin's request-replay-and-discard shape
-cannot give it. An entry older than 24h or retried 5 times is dropped
-(`nextQueueAction`), never retried forever.
+cannot give it. An entry older than 24h or retried 5 times stops being retried
+and shows as failed (`nextQueueAction`), never retried forever. It is deleted
+7 days after it was queued or last retried (`expireStaleUploads`).
 
 The worker's own drain attempt is honest about a real limitation: it has no
 access to `localStorage`, so it cannot send the bearer token
