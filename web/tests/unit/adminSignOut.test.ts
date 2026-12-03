@@ -18,10 +18,6 @@ afterAll(() => dom.restore())
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => Promise.resolve() },
 }))
-vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => Promise.resolve(),
-  clearAllUploads: () => Promise.resolve(),
-}))
 
 vi.setConfig({ testTimeout: 30_000 })
 

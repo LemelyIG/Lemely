@@ -11,10 +11,6 @@ import { stubHost } from "./support/adminHost"
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => Promise.resolve() },
 }))
-vi.mock("@/lib/offline/uploadQueue", () => ({
-  clearUploadQueue: () => Promise.resolve(),
-  clearAllUploads: () => Promise.resolve(),
-}))
 
 type Env = "staging" | "production"
 
