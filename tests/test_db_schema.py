@@ -115,6 +115,15 @@ EXPECTED_TABLES = {
     "tutoring_blocks",
     "waitlist_applicants",
     "waitlist_digest_log",
+    # Admin audit (lemely/db/models/admin_audit.py, migration 0057).
+    "admin_audit_log",
+    # Reference admin (lemely/db/models/reference_admin.py, migration 0064).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -146,6 +155,15 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "tutor_access_audit",
     "tutor_evidence_uploads",
     "waitlist_digest_log",  # keyed by day; one row per claimed digest
+    "admin_audit_log",  # append-only (migration 0057)
+    # Migration 0064: change rows are append-only, ``reference_version`` is one counter, and the
+    # rest carry ``created_at`` only (a draft's edits are counted by ``revision``).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 

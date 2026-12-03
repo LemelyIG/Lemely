@@ -37,11 +37,16 @@ from lemely.db.session import get_sessionmaker
 from lemely.io.ciegt import ComponentRow, ciegt_page_url, fetch_rows, gt_pdf_url
 from lemely.io.grade_boundaries import invalidate_reference_cache
 from lemely.io.threshold_pdf import ParsedComponent, parse_threshold_pdf
+from lemely.reference_admin.canonical import key_id
+from lemely.reference_admin.guards import lock_reference, removed_by_admin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pydantic import JsonValue
+
     from lemely.db.models.enums import SessionMonth
+    from lemely.reference_admin.types import JsonDict
 
 logger = structlog.get_logger(__name__)
 
@@ -58,7 +63,11 @@ class IngestReport:
 
     components_written: int = 0
     components_verified: int = 0
+    components_protected: int = 0
+    components_removed: int = 0
     options_written: int = 0
+    options_protected: int = 0
+    options_removed: int = 0
     grades_dropped: int = 0
     documents_unreadable: int = 0
 
@@ -147,6 +156,31 @@ def _fetch_pdf(url: str) -> bytes | None:
         return None
 
 
+def _boundary_key(
+    kind: str, subject_code: str, month: SessionMonth, year: int, **rest: JsonValue
+) -> JsonDict:
+    """The console's key of one boundary row (D7)."""
+    return {
+        "kind": kind,
+        "board": "caie",
+        "subjectCode": subject_code,
+        "sessionMonth": month.value,
+        "sessionYear": year,
+        **rest,
+    }
+
+
+def _component_key(row: ComponentRow) -> JsonDict:
+    return _boundary_key(
+        "component",
+        row.subject_code,
+        row.session_month,
+        row.session_year,
+        paperNumber=row.paper_number,
+        paperVariant=row.paper_variant,
+    )
+
+
 def ingest(
     subject_codes: list[str],
     *,
@@ -174,11 +208,27 @@ def ingest(
                 report.documents_unreadable += 1
 
             with sessionmaker() as session, session.begin():  # type: ignore[union-attr]
+                # D19: hold the reference lock shared, so a publish is wholly
+                # before or after this transaction, and leave out the rows an
+                # admin removed.
+                lock_reference(session, shared=True)
+                option_keys = [
+                    _boundary_key(
+                        "option", subject_code, month, year, optionCode=option.option_code
+                    )
+                    for option in options
+                ]
+                removed = removed_by_admin(
+                    session,
+                    "grade_boundaries",
+                    [*map(_component_key, session_rows), *option_keys],
+                )
                 for row in session_rows:
+                    if key_id(_component_key(row)) in removed:
+                        report.components_removed += 1
+                        continue
                     thresholds, verified, max_mark = verify_row(row, parsed)
                     report.grades_dropped += len(row.thresholds) - len(thresholds)
-                    report.components_written += 1
-                    report.components_verified += int(verified)
                     # Only a verified row may cite the Cambridge PDF as its
                     # source -- that document is what substantiated it. An
                     # unverified row's numbers were never checked against it,
@@ -186,7 +236,11 @@ def ingest(
                     component_source_url = (
                         row.source_url if verified else ciegt_page_url(subject_code)
                     )
-                    session.execute(
+                    # D5: a row published through the admin console is never
+                    # overwritten. The predicate sits in ON CONFLICT so Postgres
+                    # evaluates it on the locked, latest row version: an ingest
+                    # that waited on a publish sees the admin's row and skips it.
+                    written = session.execute(
                         sa.dialects.postgresql.insert(ComponentThreshold)
                         .values(
                             board="caie",
@@ -208,11 +262,20 @@ def ingest(
                                 "max_mark": max_mark,
                                 "source_url": component_source_url,
                             },
+                            where=ComponentThreshold.admin_changeset_id.is_(None),
                         )
-                    )
-                for option in options:
-                    report.options_written += 1
-                    session.execute(
+                        .returning(ComponentThreshold.id)
+                    ).scalar_one_or_none()
+                    if written is not None:
+                        report.components_written += 1
+                        report.components_verified += int(verified)
+                    else:
+                        report.components_protected += 1
+                for option, option_key in zip(options, option_keys, strict=True):
+                    if key_id(option_key) in removed:
+                        report.options_removed += 1
+                        continue
+                    option_written = session.execute(
                         sa.dialects.postgresql.insert(OptionThreshold)
                         .values(
                             board="caie",
@@ -234,8 +297,14 @@ def ingest(
                                 "max_mark_after_weighting": option.max_mark_after_weighting,
                                 "parse_incomplete": option.parse_incomplete,
                             },
+                            where=OptionThreshold.admin_changeset_id.is_(None),
                         )
-                    )
+                        .returning(OptionThreshold.id)
+                    ).scalar_one_or_none()
+                    if option_written is not None:
+                        report.options_written += 1
+                    else:
+                        report.options_protected += 1
 
     invalidate_reference_cache()
     logger.info("threshold.ingest.done", **vars(report))
@@ -250,7 +319,11 @@ def main() -> int:
     print(
         f"components={report.components_written} verified={report.components_verified} "
         f"options={report.options_written} grades_dropped={report.grades_dropped} "
-        f"unreadable_documents={report.documents_unreadable}"
+        f"unreadable_documents={report.documents_unreadable} "
+        f"components_protected={report.components_protected} "
+        f"options_protected={report.options_protected} "
+        f"components_removed={report.components_removed} "
+        f"options_removed={report.options_removed}"
     )
     return 0
 

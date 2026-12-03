@@ -3,8 +3,8 @@
 # Workload Identity Federation (WIF), so GitHub Actions can deploy to Cloud
 # Run without ever holding a long-lived GCP service-account key, plus the
 # Artifact Registry repo the backend image gets pushed to. It also
-# provisions, per environment, the three private GCS buckets (uploads,
-# avatars, tutor evidence) and the runtime service account Cloud Run deploys
+# provisions, per environment, the private GCS buckets (uploads, avatars,
+# tutor evidence, corpus, corpus uploads) and the runtime service account Cloud Run deploys
 # as, and — optionally — the billing budget that is the only guard on Gemini
 # spend once the in-app cap is retired (spec DS3).
 #
@@ -38,6 +38,42 @@ AR_REPO="lemely"
 
 echo "== Project: $PROJECT_ID | Repo: $GITHUB_REPO | Region: $REGION =="
 gcloud config set project "$PROJECT_ID" --quiet
+
+# Stop before any change if a runtime account can already delete or overwrite verified
+# exam files on its corpus bucket. This script only adds roles, so it could never undo
+# such a grant itself; the owner removes it. A bucket that cannot be read yet is left to
+# the creation step below, which stops on a name it cannot create.
+corpus_runtime_sa() {
+  echo "lemely-backend-${1}@${PROJECT_ID}.iam.gserviceaccount.com"
+}
+CORPUS_DELETE_ROLES="roles/storage.objectAdmin roles/storage.objectUser roles/storage.legacyBucketWriter roles/storage.legacyBucketOwner roles/storage.admin"
+CORPUS_STRAY_ROLE=""
+for CORPUS_ENV in staging production; do
+  CORPUS_BUCKET="${PROJECT_ID}-corpus-${CORPUS_ENV}"
+  CORPUS_MEMBER="serviceAccount:$(corpus_runtime_sa "$CORPUS_ENV")"
+  echo "== Roles on gs://$CORPUS_BUCKET that could delete exam files =="
+  if ! gcloud storage buckets describe "gs://$CORPUS_BUCKET" >/dev/null 2>&1; then
+    echo "   not readable yet (new project?), nothing to check"
+    continue
+  fi
+  if ! CORPUS_BINDINGS="$(gcloud storage buckets get-iam-policy "gs://$CORPUS_BUCKET" \
+    --flatten='bindings[].members' --format='value(bindings.role,bindings.members)')"; then
+    echo "ERROR: cannot read the IAM policy of gs://$CORPUS_BUCKET. Nothing was changed." >&2
+    exit 1
+  fi
+  while IFS=$'\t' read -r role member; do
+    if [ "$member" = "$CORPUS_MEMBER" ] && [[ " $CORPUS_DELETE_ROLES " == *" $role "* ]]; then
+      echo "ERROR: $member holds $role on gs://$CORPUS_BUCKET, which lets it delete or overwrite" >&2
+      echo "verified exam files. Remove that binding, then re-run this script:" >&2
+      echo "  gcloud storage buckets remove-iam-policy-binding gs://$CORPUS_BUCKET --member=$member --role=$role" >&2
+      CORPUS_STRAY_ROLE=1
+    fi
+  done <<<"$CORPUS_BINDINGS"
+done
+if [ -n "$CORPUS_STRAY_ROLE" ]; then
+  echo "ERROR: nothing was changed." >&2
+  exit 1
+fi
 
 echo "== Enabling required APIs (safe to re-run) =="
 gcloud services enable \
@@ -191,6 +227,102 @@ for ENV in staging production; do
     --quiet >/dev/null
 done
 
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+
+# ---------------------------------------------------------------------------
+# Corpus buckets: verified exam files, and the browser uploads they come from.
+# Two buckets because a retention policy covers a whole bucket, so one bucket
+# could not both keep verified files and drop rejected uploads. deploy.yml
+# derives the same names (tests/test_deploy_corpus_bucket.py checks it).
+# ---------------------------------------------------------------------------
+CORPUS_RETENTION_SECONDS=31557600 # one year as GCS counts it (365.25 days)
+
+# Create the bucket private, or stop before changing one this project does not own.
+ensure_owned_private_bucket() {
+  local bucket="$1" owner
+  echo "== Bucket gs://$bucket (uniform access, no public access) =="
+  if ! gcloud storage buckets describe "gs://$bucket" >/dev/null 2>&1; then
+    if ! gcloud storage buckets create "gs://$bucket" --location="$REGION" \
+      --uniform-bucket-level-access --public-access-prevention; then
+      echo "ERROR: cannot read or create gs://$bucket. Bucket names are global: another project" >&2
+      echo "may own this name. Do not deploy; see docs/deployment.md section 5.10." >&2
+      exit 1
+    fi
+  else
+    echo "   already exists, skipping"
+  fi
+  owner="$(gcloud storage buckets describe "gs://$bucket" --raw --format='value(projectNumber)')"
+  if [ -z "$PROJECT_NUMBER" ] || [ "$owner" != "$PROJECT_NUMBER" ]; then
+    echo "ERROR: gs://$bucket belongs to project number '${owner:-unknown}', not this project's" >&2
+    echo "'$PROJECT_NUMBER'. Nothing on it was changed. Do not deploy; see docs/deployment.md section 5.10." >&2
+    exit 1
+  fi
+  gcloud storage buckets update "gs://$bucket" \
+    --uniform-bucket-level-access --public-access-prevention
+}
+
+# Set one year of retention if the bucket has less. Never shortens, removes or
+# locks a policy. A failed read stops the script (set -e): it is not "no policy".
+ensure_corpus_retention() {
+  local bucket="$1" period locked
+  echo "== One-year retention on gs://$bucket (unlocked) =="
+  period="$(gcloud storage buckets describe "gs://$bucket" --raw --format='value(retentionPolicy.retentionPeriod)')"
+  locked="$(gcloud storage buckets describe "gs://$bucket" --raw --format='value(retentionPolicy.isLocked)')"
+  if ! [[ "${period:-0}" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: cannot read the retention period of gs://$bucket (got '$period')." >&2
+    exit 1
+  fi
+  if [ "${period:-0}" -ge "$CORPUS_RETENTION_SECONDS" ]; then
+    echo "   already ${period}s, leaving it alone"
+  elif [ -n "$locked" ] && [ "$(printf '%s' "$locked" | tr '[:upper:]' '[:lower:]')" != "false" ]; then
+    echo "ERROR: gs://$bucket has a locked retention policy of ${period}s. Extending a locked policy" >&2
+    echo "cannot be undone, so this script does not do it." >&2
+    exit 1
+  else
+    gcloud storage buckets update "gs://$bucket" --retention-period="${CORPUS_RETENTION_SECONDS}s"
+  fi
+}
+
+grant_on_bucket() {
+  echo "== $3 on gs://$1 for ${2%%@*} =="
+  gcloud storage buckets add-iam-policy-binding "gs://$1" \
+    --member="serviceAccount:$2" --role="$3" --quiet >/dev/null
+}
+
+for CORPUS_ENV in staging production; do
+  CORPUS_BUCKET="${PROJECT_ID}-corpus-${CORPUS_ENV}"
+  CORPUS_UPLOADS_BUCKET="${PROJECT_ID}-corpus-uploads-${CORPUS_ENV}"
+  CORPUS_RUNTIME_SA="$(corpus_runtime_sa "$CORPUS_ENV")"
+
+  # Verified files. Retention comes before any grant. The runtime account can
+  # create and read but holds no storage.objects.delete here, so it can neither
+  # delete nor overwrite. No lifecycle rule, no CORS.
+  ensure_owned_private_bucket "$CORPUS_BUCKET"
+  ensure_corpus_retention "$CORPUS_BUCKET"
+  gcloud storage buckets update "gs://$CORPUS_BUCKET" --clear-lifecycle --clear-cors
+  # legacyBucketReader is the bucket settings check (storage.buckets.get), for
+  # the backend at first use and for deploy.yml after each rollout.
+  grant_on_bucket "$CORPUS_BUCKET" "$CORPUS_RUNTIME_SA" roles/storage.objectCreator
+  grant_on_bucket "$CORPUS_BUCKET" "$CORPUS_RUNTIME_SA" roles/storage.objectViewer
+  grant_on_bucket "$CORPUS_BUCKET" "$CORPUS_RUNTIME_SA" roles/storage.legacyBucketReader
+  grant_on_bucket "$CORPUS_BUCKET" "$SA_EMAIL" roles/storage.legacyBucketReader
+
+  # Unverified uploads: deleted after two days.
+  ensure_owned_private_bucket "$CORPUS_UPLOADS_BUCKET"
+  gcloud storage buckets update "gs://$CORPUS_UPLOADS_BUCKET" \
+    --lifecycle-file="$(dirname "$0")/gcs-corpus-uploads-lifecycle.json"
+  # Browsers upload in staging only; production never accepts one.
+  if [ "$CORPUS_ENV" = staging ]; then
+    gcloud storage buckets update "gs://$CORPUS_UPLOADS_BUCKET" \
+      --cors-file="$(dirname "$0")/gcs-corpus-uploads-cors.json"
+  else
+    gcloud storage buckets update "gs://$CORPUS_UPLOADS_BUCKET" --clear-cors
+  fi
+  grant_on_bucket "$CORPUS_UPLOADS_BUCKET" "$CORPUS_RUNTIME_SA" roles/storage.objectAdmin
+  grant_on_bucket "$CORPUS_UPLOADS_BUCKET" "$CORPUS_RUNTIME_SA" roles/storage.legacyBucketReader
+  grant_on_bucket "$CORPUS_UPLOADS_BUCKET" "$SA_EMAIL" roles/storage.legacyBucketReader
+done
+
 echo "== Billing budget (the only spend guard once the in-app cap is retired, DS3) =="
 BUDGET_NAME="lemely-${PROJECT_ID}"
 if [ -n "${BILLING_ACCOUNT_ID:-}" ] && [ -n "${BUDGET_USD:-}" ]; then
@@ -218,7 +350,6 @@ gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" \
   --quiet >/dev/null
 
 PROVIDER_NAME="$(gcloud iam workload-identity-pools providers describe "$PROVIDER_ID" --location=global --workload-identity-pool="$POOL_ID" --format='value(name)')"
-PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 
 cat <<EOF
 
@@ -242,7 +373,13 @@ to these names, no new GitHub variable needed):
   gs://${PROJECT_ID}-tutor-evidence-staging
   gs://${PROJECT_ID}-tutor-evidence-production
 
-The backend uses an evidence bucket only if it is owned by project number
+Corpus buckets (private; deploy.yml sets LEMELY_STORAGE__CORPUS_BUCKET and
+LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET to these names):
+
+  gs://${PROJECT_ID}-corpus-staging      gs://${PROJECT_ID}-corpus-uploads-staging
+  gs://${PROJECT_ID}-corpus-production   gs://${PROJECT_ID}-corpus-uploads-production
+
+The backend uses an evidence or corpus bucket only if it is owned by project number
 ${PROJECT_NUMBER}. deploy.yml reads that number from
 GCP_WORKLOAD_IDENTITY_PROVIDER, so confirm the value you set there starts with
 projects/${PROJECT_NUMBER}/ (no new variable is needed).
