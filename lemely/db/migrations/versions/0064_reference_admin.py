@@ -1,7 +1,7 @@
 """Reference-data admin console: changesets, drafts, corpus files, reference version.
 
 Revision ID: 0064_reference_admin
-Revises: 0063_merge_exam_zones
+Revises: 0062_quiz_marking_claim
 Create Date: 2026-11-30 00:00:00.000000
 
 Additive only:
@@ -60,7 +60,7 @@ from sqlalchemy.dialects import postgresql
 # revision identifiers, used by Alembic.
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
 revision: str = "0064_reference_admin"
-down_revision: str | Sequence[str] | None = "0063_merge_exam_zones"
+down_revision: str | Sequence[str] | None = "0062_quiz_marking_claim"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

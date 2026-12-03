@@ -241,6 +241,11 @@ async def _upload_content(
             if received > size:
                 raise _too_large()
             await run_in_threadpool(spool.write, chunk)
+        if received != size:
+            # Like an unfinished GCS session: nothing is stored, the PUT can be sent again.
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail={"code": "upload_incomplete"}
+            )
     except BaseException:
         spool.close()
         raise
@@ -276,7 +281,7 @@ def put_corpus_upload_content(
 
 
 def _spooled_size(content: tempfile.SpooledTemporaryFile[bytes]) -> int:
-    """How many bytes the spool holds (already bounded by the declared size)."""
+    """How many bytes the spool holds (exactly the declared size)."""
     here = content.tell()
     content.seek(0, 2)
     size = content.tell()

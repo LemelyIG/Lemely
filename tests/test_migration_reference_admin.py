@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 import_all_models()
 
 REVISION = "0064_reference_admin"
-DOWN_REVISION = "0063_merge_exam_zones"
+DOWN_REVISION = "0062_quiz_marking_claim"
 NEW_TABLES = {
     "reference_changesets",
     "reference_change_rows",

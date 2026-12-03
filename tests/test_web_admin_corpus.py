@@ -1289,6 +1289,25 @@ def test_put_is_bounded_by_the_declared_size(
     assert staging.client.put(url, content=GOOD, headers=headers).status_code == 409
 
 
+def test_a_short_put_stores_nothing_and_can_be_sent_again(
+    staging: Http,
+    sm: sessionmaker[Session],  # noqa: F811
+    store: HookStore,
+    admin: uuid.UUID,
+) -> None:
+    headers = staging.bearer(admin)
+    upload_id = staging.client.post(
+        f"{PREFIX}/corpus_files/uploads", json=_create_body(), headers=headers
+    ).json()["uploadId"]
+    url = f"{PREFIX}/corpus_files/uploads/{upload_id}/content"
+
+    short = staging.client.put(url, content=GOOD[:-1], headers=headers)
+    assert short.status_code == 409
+    assert short.json()["detail"]["code"] == "upload_incomplete"
+    assert store.upload(upload_id) is None
+    assert staging.client.put(url, content=GOOD, headers=headers).status_code == 204
+
+
 def test_put_is_404_on_gcs(
     monkeypatch: pytest.MonkeyPatch,
     sm: sessionmaker[Session],  # noqa: F811

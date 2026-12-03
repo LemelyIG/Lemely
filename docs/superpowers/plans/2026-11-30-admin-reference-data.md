@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - **[owner approved an early start]** Tasks 2–6, 8 and the pure files of Task 10 start from `origin/develop`. Tasks 1, 7, 9, 11, 12 and the rest of 10 wait until PR 1 (`feat/admin-environments`) is merged into this branch: they need `require_stored_platform_admin`, `adminEnv`, per-environment query clients and the admin Worker.
-- **Migration number is bound at start, not now.** `alembic heads` on the branch must print exactly one head; that head is `down_revision`. Today it is `0063_merge_exam_zones`, and open PRs #385/#386 add their own 0062–0064. Two heads: stop and merge them first. Re-check before merge.
+- **Migration number is bound at start, not now.** `alembic heads` on the branch must print exactly one head; that head is `down_revision`. Today it is `0062_quiz_marking_claim` (rebased 3 Dec; was `0063_merge_exam_zones`), and open PRs #385/#386 add their own 0062–0064. Two heads: stop and merge them first. Re-check before merge.
 - New worktree, branch `feat/admin-reference-data`. Signed commits by the controller once a phase passes its checks and review (owner approved); subagents do not commit. `pre-commit run --all-files` before each. `graphify query` before searching, `graphify update .` after code changes.
 - Python: `/home/sico/Code/Lemely/.venv/bin/python -m pytest --no-cov`, with the worktree on `PYTHONPATH`; first prove `import lemely` resolves there. Postgres tests use `migrated_sessionmaker` (`tests/conftest.py:592`).
 - Web, in `web/`: `npx tsc -b`, `npx oxlint`, `npx vitest run`. vitest has no DOM; use `createElement` + `renderToStaticMarkup`. New portal `.tsx` files need a Hallmark stamp scored from the finished file.
