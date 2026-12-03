@@ -1015,5 +1015,7 @@ def test_mark_submission_result_carries_no_marking_material() -> None:
     """Pinned structurally (D3.8's discipline): F1 adds no student-facing read
     of the marking result at all, so there is no field here for
     model_answer/mark_scheme_points/mcq_answer to leak into."""
-    names = {f.name for f in dataclasses.fields(MarkSubmissionResult)}
-    assert names == {"submission_id", "status", "attempt_id", "marking_error"}
+    fields = {f.name: f for f in dataclasses.fields(MarkSubmissionResult)}
+    # ``claim_lost`` is the one run-control flag: a bool saying the run was superseded.
+    assert set(fields) == {"submission_id", "status", "attempt_id", "marking_error", "claim_lost"}
+    assert fields["claim_lost"].type in (bool, "bool")

@@ -26,7 +26,7 @@ import_all_models()
 
 # The merged exam-zones head this migration chains from.
 REVISION = "0062_practice_question_states"
-DOWN_REVISION = "0063_merge_exam_zones"
+DOWN_REVISION = "0062_quiz_marking_claim"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"

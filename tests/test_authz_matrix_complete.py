@@ -138,13 +138,16 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (25) ────────────────────
+    # ── PLATFORM_ADMIN (26) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
     # the platform console is a different door rather than a wider one
     # (D1.6/D1.10).
     ("GET", "/api/admin/overview"): PLATFORM_ADMIN,
+    # Admin console re-auth. Also needs the stored role, which is row-level
+    # (tests/test_reauth.py) and invisible to this sweep.
+    ("POST", "/api/auth/reauth"): PLATFORM_ADMIN,
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,
@@ -542,6 +545,24 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/xp"): STUDENT,
 }
 
+WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Marking worker (lemely/web/routers/internal_tasks.py ``worker_router``): mounted only on
+    # the lemely-worker service (tasks.serve_worker_routes), behind Cloud Run IAM (OIDC) and the
+    # X-Cron-Secret header. Not user routes.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/quiz-marking"): PUBLIC,
+}
+
+BACKEND_TASK_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Backend task routes (``backend_router``, tasks.serve_task_routes): flashcard decks and the
+    # sweep chain. The backend is public, so the guard is in the app: the X-Cron-Secret header and a
+    # verified Google ID token (audience tasks.backend_url, caller tasks.invoker_service_account);
+    # marking is deliberately not served on it.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/flashcards/generate"): PUBLIC,
+    ("POST", "/api/internal/tasks/sweep"): PUBLIC,
+}
+
 
 def _flatten(router: object) -> list[APIRoute]:
     """Collect every ``APIRoute`` in the app.
@@ -651,6 +672,29 @@ def test_every_route_is_declared() -> None:
     assert declared - actual == set(), "stale authz declaration(s) for deleted route(s)"
 
 
+@pytest.mark.parametrize(
+    ("worker", "extra"), [(True, WORKER_EXPECTED), (False, BACKEND_TASK_EXPECTED)]
+)
+def test_task_service_routes_are_declared(
+    worker_app_factory, worker: bool, extra: dict[tuple[str, str], str | frozenset[str]]
+) -> None:
+    """Each task service adds exactly its own routes to the API's, with that guard."""
+    app = worker_app_factory(worker=worker, secret="s", backend_routes=not worker).app
+    routes = _flatten(app.router)
+    actual = {
+        (method, route.path)
+        for route in routes
+        for method in route.methods
+        if method not in {"HEAD", "OPTIONS"}
+    }
+    assert actual == set(EXPECTED) | set(extra)
+    for route in routes:
+        for method in route.methods:
+            key = (method, route.path)
+            if key in extra:
+                assert extra[key] == _wired_guard(route)
+
+
 # ── 2. The declared guard is the wired guard ──────────────────────────────────
 
 
@@ -753,7 +797,7 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # client-error sink + the three public tutoring routes (P1 directory, P2
     # card, P3 areas) + the landing page contact form + the five waitlist routes
     # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
-    # + the secret-guarded flashcard generation worker trigger.
+    # + the secret-guarded flashcard generation scheduler trigger.
     assert len(_NON_PUBLIC) == len(ROUTES) - 23
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9

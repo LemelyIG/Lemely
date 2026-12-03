@@ -1125,6 +1125,43 @@ def test_one_queued_attempt_is_claimed_by_exactly_one_worker_call(
     generator.generate.assert_called_once()
 
 
+def test_a_named_deck_claim_waits_for_a_reader_holding_the_row_lock(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    student = _seed_user(pg_sessionmaker)
+    generator = _mock_generator(
+        [GeneratedFlashcard(front="Q", back="A")], subject_code="0625", topic="1 Motion"
+    )
+    service = FlashcardService(pg_sessionmaker, generator, now=lambda: _FIXED_NOW)
+    deck = service.start_generation(
+        student, subject_code="0625", origin=DeckOrigin.topic, topic="1 Motion", count=3
+    )
+    locked = threading.Event()
+    release = threading.Event()
+
+    def reader() -> None:  # the student's status poll / get_deck: FOR UPDATE on the deck row
+        with pg_sessionmaker() as session, session.begin():
+            session.scalar(
+                select(FlashcardDeck.id).where(FlashcardDeck.id == deck.id).with_for_update()
+            )
+            locked.set()
+            release.wait(10)
+
+    thread = threading.Thread(target=reader)
+    thread.start()
+    try:
+        assert locked.wait(10)
+        # The unscoped claim skips the locked row; the named one must not.
+        assert service.run_generation() is False
+        threading.Timer(0.5, release.set).start()
+        assert service.run_generation(deck.id) is True
+    finally:
+        release.set()
+        thread.join(10)
+    generator.generate.assert_called_once()
+    assert service.generation_status(student, deck.id).status == DeckGenerationStatus.ready
+
+
 def test_a_queue_item_that_went_stale_unclaimed_is_never_run(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:

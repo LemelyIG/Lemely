@@ -242,10 +242,15 @@ export class FakeDocument extends FakeNode {
 
 export interface FakeDom {
   document: FakeDocument
-  restore: () => void
+  restore: () => Promise<void>
 }
 
 const GLOBALS = ["window", "document", "HTMLElement", "HTMLIFrameElement", "Node", "navigator"] as const
+
+// Capture the native timer before any test installs fake timers so teardown can
+// drain queued zero-delay macrotasks without hanging.
+const realSetTimeout = globalThis.setTimeout
+const activeUnmounts = new WeakMap<FakeDom, Set<() => Promise<void>>>()
 
 /** Puts a fresh fake document on `globalThis`. Call `restore()` when the file is done. */
 export function installFakeDom(): FakeDom {
@@ -275,9 +280,14 @@ export function installFakeDom(): FakeDom {
   set("Node", FakeNode)
   if (!g.navigator) set("navigator", { userAgent: "fake-dom" })
   set("IS_REACT_ACT_ENVIRONMENT", true)
-  return {
+  const unmounts = new Set<() => Promise<void>>()
+  const fakeDom: FakeDom = {
     document,
-    restore() {
+    async restore() {
+      for (const unmount of [...unmounts]) await unmount()
+      // Wait one macrotask turn so zero-delay callbacks queued before restore
+      // (e.g. TanStack Query's notifyManager) run while `window` still exists.
+      await new Promise<void>((resolve) => realSetTimeout(resolve, 0))
       for (const [name, descriptor] of previous) {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor)
         else delete g[name]
@@ -285,6 +295,8 @@ export function installFakeDom(): FakeDom {
       delete g.IS_REACT_ACT_ENVIRONMENT
     },
   }
+  activeUnmounts.set(fakeDom, unmounts)
+  return fakeDom
 }
 
 export interface Mounted {
@@ -305,12 +317,23 @@ export async function mount(dom: FakeDom, element: ReactElement): Promise<Mounte
     await act(async () => root.render(next))
   }
   await render(element)
+  let unmounted = false
+  const unmount = async () => {
+    if (unmounted) return
+    unmounted = true
+    activeUnmounts.get(dom)?.delete(unmount)
+    await act(async () => root.unmount())
+    // Drain zero-delay macrotasks scheduled while mounted (such as TanStack
+    // Query's notifyManager flush) before globals or fetch stubs are torn down.
+    await act(async () => {
+      await new Promise<void>((resolve) => realSetTimeout(resolve, 0))
+    })
+  }
+  activeUnmounts.get(dom)?.add(unmount)
   return {
     container,
     render,
-    unmount: async () => {
-      await act(async () => root.unmount())
-    },
+    unmount,
   }
 }
 

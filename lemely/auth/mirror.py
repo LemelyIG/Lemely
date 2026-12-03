@@ -15,6 +15,7 @@ import uuid
 from typing import TYPE_CHECKING, Protocol
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from lemely.db.models import User
 from lemely.db.models.enums import Role
@@ -46,10 +47,17 @@ class UserMirror(Protocol):
         ``terms_accepted_at`` (D7.11) is written only when the caller supplies
         one; ``None`` leaves an existing row's value untouched rather than
         clearing it, the same rule ``phone``/``display_name`` already follow.
-        That is what lets :meth:`~lemely.auth.service.AuthService.login`
-        re-mirror an already-consented user (it never passes this argument at
-        all) without ever erasing the consent timestamp
-        :meth:`~lemely.auth.service.AuthService.signup` recorded.
+
+        This writes ``role`` on an existing row, so a login must use :meth:`sync_login` instead.
+        """
+        ...
+
+    def sync_login(self, user_id: uuid.UUID, email: str) -> None:
+        """Mirror a login: sync the email, inserting a never-mirrored user as a ``student``.
+
+        **Never writes ``role`` on an existing row.** A login learns nothing about the role, and
+        writing back one it read earlier would undo a promotion or demotion committed since. Only
+        the email is touched (with the same ``email_verified_at`` reset as :meth:`upsert`).
         """
         ...
 
@@ -124,6 +132,13 @@ class UserMirror(Protocol):
         ...
 
 
+def _sync_email(user: User, email: str) -> None:
+    if user.email.lower() != email.lower():
+        # The stored verification proved the previous address.
+        user.email_verified_at = None
+    user.email = email
+
+
 class DbUserMirror:
     """Real :class:`UserMirror` writing through the application database."""
 
@@ -155,11 +170,7 @@ class DbUserMirror:
                     )
                 )
             else:
-                if user.email.lower() != email.lower():
-                    # GoTrue now says a different address than the one that was verified: the new
-                    # inbox is unproven, so the access gate must not carry the old proof over.
-                    user.email_verified_at = None
-                user.email = email
+                _sync_email(user, email)
                 user.role = role
                 if phone is not None:
                     user.phone = phone
@@ -167,6 +178,23 @@ class DbUserMirror:
                     user.display_name = display_name
                 if terms_accepted_at is not None:
                     user.terms_accepted_at = terms_accepted_at
+
+    def sync_login(self, user_id: uuid.UUID, email: str) -> None:
+        """Sync the login's email, or insert the row with the initial student role."""
+        with session_scope(self._settings) as session:
+            user = session.get(User, user_id, with_for_update=True)
+            if user is None:
+                # Two first logins can both find no row. Only the insert winner sets the role.
+                new = (
+                    insert(User)
+                    .values(id=user_id, email=email, role=Role.student)
+                    .on_conflict_do_nothing(index_elements=[User.id])
+                    .returning(User.id)
+                )
+                if session.scalar(new) is not None:
+                    return
+                user = session.get_one(User, user_id, with_for_update=True)
+            _sync_email(user, email)
 
     def get_by_id(self, user_id: uuid.UUID) -> User | None:
         """Return the mirrored user for ``user_id``, detached from the session."""

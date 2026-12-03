@@ -265,8 +265,10 @@ const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".t
 
 const FLASHCARD_FILES = globSync("src/portals/student/screens/flashcards/**/*.{ts,tsx,css}").sort()
 
+const ADMIN_ENV_FILES = globSync("src/portals/admin/environment/*.{ts,tsx}").sort()
+
 const SCANNED_FILES = [
-  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES]),
+  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES, ...ADMIN_ENV_FILES]),
 ]
 
 const CSS_PATH = "src/index.css"
@@ -401,7 +403,9 @@ function classTokens(source: string): string[] {
 
 describe("design-system utilities resolve", () => {
   const css = read(CSS_PATH)
-  const classes = literalClasses(css)
+  // The admin host keeps its `lm-admin-` classes in its own stylesheet.
+  const adminCss = read("src/portals/admin/environment/admin-env.css")
+  const classes = new Set([...literalClasses(css), ...literalClasses(adminCss)])
   const vars = declaredVars(css)
 
   /**

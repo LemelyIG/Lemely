@@ -1,10 +1,18 @@
-import { useEffect, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react"
 import { Navigate, useLocation } from "react-router-dom"
+import { RouteSkeleton } from "@/components/ui/route-skeleton"
+import { activeEnv } from "@/lib/adminEnv"
+import { adminGate } from "./adminGate"
 import { useAuth } from "./AuthContext"
 import { isTokenExpired } from "./jwt"
 import { endSession, markSessionExpired, peekSessionExpired, type Session } from "./storage"
 import { withNext } from "@/lib/nextPath"
 import { FullPageState } from "@/portals/misc/FullPageState"
+
+// Lazy: no other host ever renders it.
+const AdminSignIn = lazy(() =>
+  import("@/portals/admin/environment/AdminSignIn").then((m) => ({ default: m.AdminSignIn })),
+)
 
 /*
  * Role-gated route guard for the portal subtrees. Wraps a portal's root
@@ -30,6 +38,10 @@ import { FullPageState } from "@/portals/misc/FullPageState"
  * because this guard sits *outside* every portal layout (it wraps the whole
  * subtree, chrome included — see `routes.tsx`), so nothing has rendered a
  * `<SkipLink>`/`<main>` yet for this to collide with.
+ *
+ * On the admin host none of the above applies: there is one portal, its sign-in
+ * is inline (one per environment), and no public page to redirect to. `adminGate`
+ * decides.
  */
 
 /**
@@ -112,6 +124,8 @@ export function RequireAuth({
   children: ReactNode
 }) {
   const { session } = useAuth()
+  // Fixed at mount, like `AuthProvider`'s: a switch remounts this guard.
+  const [env] = useState(activeEnv)
   const location = useLocation()
   const currentPath = location.pathname + location.search
   // The role of a session that is present but no longer usable, or `null`
@@ -135,10 +149,21 @@ export function RequireAuth({
   // `endSession`'s own doc comment (`storage.ts`).
   useEffect(() => {
     if (strandedRole !== null) {
-      void endSession()
-      markSessionExpired(strandedRole)
+      void endSession(undefined, env)
+      markSessionExpired(strandedRole, env)
     }
-  }, [strandedRole])
+  }, [strandedRole, env])
+
+  if (env !== null) {
+    const gate = adminGate({ session, stranded: strandedRole !== null, allowedRoles })
+    if (gate === "allow") return children
+    if (gate === "elsewhere") return <Navigate to="/platform" replace />
+    return (
+      <Suspense fallback={<RouteSkeleton />}>
+        <AdminSignIn wrongRole={gate === "wrong-role"} />
+      </Suspense>
+    )
+  }
 
   // `strandedRole !== null` and `!session && peekSessionExpired()` both land
   // on the same screen for the same reason: either way, a session that was
@@ -146,7 +171,7 @@ export function RequireAuth({
   // that is a different — kinder — story than "you are not signed in",
   // which is what `!session` alone means for a reader who never had a
   // session this visit.
-  if (strandedRole !== null || (!session && peekSessionExpired())) {
+  if (strandedRole !== null || (!session && peekSessionExpired(env))) {
     return (
       <Navigate
         to={withNext("/session-ended", currentPath)}

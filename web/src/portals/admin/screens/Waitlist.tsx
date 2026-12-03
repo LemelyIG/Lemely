@@ -15,6 +15,7 @@ import {
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
+import { EnvPill } from "@/components/ui/env-pill"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Select } from "@/components/ui/select"
@@ -505,7 +506,10 @@ function ApplicantSheet({
               <Button variant="ghost" aria-label="Previous applicant" className="min-h-11 min-w-11" disabled={index === 0} onClick={() => onSelect(items[index - 1].id)}><CaretLeft size={18} /></Button>
               <Button variant="ghost" aria-label="Next applicant" className="min-h-11 min-w-11" disabled={index === items.length - 1} onClick={() => onSelect(items[index + 1].id)}><CaretRight size={18} /></Button>
             </div>
-            <span className="lw-mono text-[12px] text-on-surface-variant">{index + 1} of {items.length}</span>
+            <span className="flex items-center gap-2">
+              <span className="lw-mono text-[12px] text-on-surface-variant">{index + 1} of {items.length}</span>
+              <EnvPill />
+            </span>
             <Button variant="ghost" aria-label="Close applicant" className="min-h-11 min-w-11" onClick={() => onSelect(null)}><X size={18} /></Button>
           </div>
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
@@ -611,12 +615,13 @@ export function Waitlist() {
   async function exportCsv() {
     setExporting(true)
     try {
-      const url = await exportWaitlistCsv(query)
+      const file = await exportWaitlistCsv(query)
+      if (!file) return
       const a = document.createElement("a")
-      a.href = url
-      a.download = "lemely-waitlist.csv"
+      a.href = file.url
+      a.download = file.filename
       a.click()
-      URL.revokeObjectURL(url)
+      URL.revokeObjectURL(file.url)
       setActionError(null)
     } catch {
       setActionError("Couldn't export the CSV. Check your connection and try again.")
