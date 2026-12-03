@@ -45,6 +45,7 @@ from lemely.web.routers import (
     exam_calendar,
     flashcards,
     friends,
+    internal_tasks,
     invites,
     leaderboard,
     me,
@@ -91,6 +92,7 @@ from lemely.web.routers import (
     xp,
 )
 from lemely.web.scheduled_notifications import run_sweeper
+from lemely.web.tasks import missing_cloud_settings
 from lemely.web.tutoring_email import MOCK_WARNING, email_delivery_mode
 
 if TYPE_CHECKING:
@@ -162,9 +164,34 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "those calls will fail until it is configured",
             ", ".join(missing_claude),
         )
+    if (
+        os.environ.get("K_SERVICE")
+        and settings.tasks.backend == "inline"
+        and settings.tasks.marking_via_tasks
+    ):
+        raise RuntimeError(
+            "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
+            "refusing to start."
+        )
+    if settings.tasks.backend == "cloud":
+        # Fail at boot, not on the first marking request, when the deploy is misconfigured.
+        missing_tasks = missing_cloud_settings(settings.tasks)
+        if missing_tasks:
+            raise RuntimeError(
+                f"[tasks] backend=cloud needs: {', '.join(missing_tasks)}: refusing to start."
+            )
+    if settings.tasks.serve_worker_routes or settings.tasks.serve_task_routes:
+        log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
-    if settings.notifications.sweeper_enabled:
+    # The worker never sweeps: the API service already does, and two would race. With
+    # backend=cloud and the task routes served, the sweep is a self-rescheduling Cloud Task
+    # (POST /sweep), not this loop; a cloud backend without the route keeps the loop.
+    if (
+        settings.notifications.sweeper_enabled
+        and not settings.tasks.serve_worker_routes
+        and not (settings.tasks.backend == "cloud" and settings.tasks.serve_task_routes)
+    ):
         task = asyncio.create_task(
             run_sweeper(
                 get_sweeper(),
@@ -268,6 +295,11 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    tasks_settings = get_settings().tasks
+    if tasks_settings.serve_worker_routes:
+        app.include_router(internal_tasks.worker_router)
+    if tasks_settings.serve_task_routes:
+        app.include_router(internal_tasks.backend_router)
     app.include_router(paper_result.router)
 
     @app.exception_handler(AccessRestrictedError)

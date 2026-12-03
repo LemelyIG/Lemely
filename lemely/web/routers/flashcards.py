@@ -26,8 +26,10 @@ tested; only its HTTP rendering is flattened.
 from __future__ import annotations
 
 import asyncio
+import uuid
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
+import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
 from lemely.db.flashcard_repo import (
@@ -43,14 +45,16 @@ from lemely.db.models.enums import Role, XpSource
 from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import Settings
-from lemely.web.cron_auth import require_cron_secret
+from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
 from lemely.web.deps import (
     AuthContext,
     get_flashcard_service,
     get_settings,
+    get_task_enqueuer,
     get_xp_service,
     require_role,
 )
+from lemely.web.routers.internal_tasks import FLASHCARD_GENERATION_TASK_PATH
 from lemely.web.schemas_flashcards import (
     AddCardRequestDTO,
     CardDTO,
@@ -68,6 +72,7 @@ from lemely.web.schemas_flashcards import (
     ReviewResultDTO,
     WeakTopicDTO,
 )
+from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskEnqueuer, TaskSpec
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
@@ -84,27 +89,62 @@ router = APIRouter(
     prefix="/api/student/flashcards", dependencies=[Depends(require_role(Role.student))]
 )
 worker_router = APIRouter()
+log = structlog.get_logger(__name__)
 
 
-def _require_worker_secret(
+def _require_flashcard_secret(
     settings: Annotated[Settings, Depends(get_settings)],
     x_cron_secret: Annotated[str | None, Header()] = None,
 ) -> None:
-    """Gate the worker route; declared before the service so a refused call builds no client."""
+    """Refuse unless the legacy scheduler call carried the flashcard worker secret."""
     require_cron_secret(settings.flashcard_worker_secret, x_cron_secret)
 
 
 @worker_router.post(
     "/api/internal/flashcards/generate",
     include_in_schema=False,
-    dependencies=[Depends(_require_worker_secret)],
+    # Before a rejected call constructs the service: the secret, then a verified OIDC token.
+    dependencies=[Depends(_require_flashcard_secret), Depends(require_scheduler_oidc)],
 )
 async def process_generation_queue(
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
 ) -> dict[str, int]:
-    """Run a bounded batch in a scheduler request, with CPU available until it finishes."""
+    """Run a bounded batch in a scheduler request, with CPU available until it finishes.
+
+    The Cloud Scheduler job behind this route is the generation driver while ``TASKS_BACKEND``
+    is not ``cloud``, and stays a harmless safety net after: a deck's row-lock claim fences a
+    deck a Cloud Task already took. Retire it once every environment runs ``cloud``.
+    """
     claimed = await asyncio.gather(*(asyncio.to_thread(service.run_generation) for _ in range(4)))
     return {"claimed": sum(claimed)}
+
+
+def _enqueue_generation(
+    enqueuer: TaskEnqueuer, deck_id: uuid.UUID, attempt_id: uuid.UUID | None
+) -> None:
+    """Hand one deck attempt to the task backend; call only after its row is committed.
+
+    A failure is logged and never fails the request: the deck stays queued, the scheduler route
+    still picks it up, and the stale rule (``generation_started_at + GENERATION_STALE_AFTER``)
+    reports it as failed, retry enabled.
+    """
+    if isinstance(enqueuer, InlineEnqueuer):
+        # backend=inline is today's behaviour: the queued deck is picked up by the scheduler
+        # route above. A daemon thread here would run on throttled CPU and may be scaled in.
+        return
+    if attempt_id is None:
+        log.error("flashcard_generation_enqueue_failed", deck_id=str(deck_id), reason="no_attempt")
+        return
+    spec = TaskSpec(
+        name=f"flashcards-{deck_id}-{attempt_id}",
+        path=FLASHCARD_GENERATION_TASK_PATH,
+        payload={"deckId": str(deck_id), "attemptId": str(attempt_id)},
+        target="backend",
+    )
+    try:
+        enqueuer.enqueue(spec)
+    except TaskEnqueueError:
+        log.exception("flashcard_generation_enqueue_failed", deck_id=str(deck_id))
 
 
 def _raise_for(exc: FlashcardError) -> NoReturn:
@@ -296,6 +336,7 @@ def generate_deck(
     body: GenerateDeckRequestDTO,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
 ) -> GenerateDeckResponseDTO:
     """Create a writing deck and return after committing it to the generation queue."""
     try:
@@ -309,6 +350,7 @@ def generate_deck(
         )
     except FlashcardError as exc:
         _raise_for(exc)
+    _enqueue_generation(enqueuer, deck.id, deck.generation_attempt_id)
     return GenerateDeckResponseDTO(
         deck=_summary_to_dto(deck), requestedCount=body.count, generatedCount=0
     )
@@ -370,6 +412,7 @@ def retry_generation(
     deck_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
 ) -> GenerationStatusDTO:
     """Queue another attempt for a failed deck."""
     try:
@@ -378,6 +421,7 @@ def retry_generation(
         _raise_for(exc)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _enqueue_generation(enqueuer, state.deck_id, state.generation_attempt_id)
     return _generation_to_dto(state)
 
 

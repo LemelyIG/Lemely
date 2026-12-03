@@ -240,6 +240,12 @@ app, whichever host you pick:
   they live in process memory. Not a data-loss bug — the attempt is already
   committed — but a student watching the progress stream sees it stall.
 
+The Cloud Tasks worker is a second Cloud Run service (`lemely-worker-<env>`, same image) that
+runs queued background work. It is IAM-only: Cloud Tasks and the deploy smoke test call it with an
+identity token, and the Cloudflare Worker never does. Its request timeout is 1800 s, the Cloud Tasks
+maximum, with one request per instance. It exists only when `TASKS_BACKEND=cloud`; see
+`docs/ci-cd.md` ("Cloud Tasks worker").
+
 Deploy order: backend first (it must be healthy for the web image's healthcheck
 model to make sense), then web with `proxy_pass` pointed at the backend's internal
 address. `web/nginx.conf:20` hardcodes `http://backend:8000/api/` — the Compose

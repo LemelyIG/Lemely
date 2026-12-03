@@ -85,6 +85,7 @@ from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
 from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
+from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueuer
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
 
 if TYPE_CHECKING:
@@ -328,6 +329,36 @@ def get_auth_service() -> AuthService:
         email=get_email_provider(),
         tokens=get_auth_token_service(),
     )
+
+
+@lru_cache(maxsize=1)
+def get_inline_enqueuer() -> InlineEnqueuer:
+    """The process-wide thread-backed enqueuer, shared so its once-per-name memory is too."""
+    return InlineEnqueuer()
+
+
+@lru_cache(maxsize=1)
+def get_task_enqueuer() -> TaskEnqueuer:
+    """The process-wide background-task enqueuer (FastAPI dependency; override it in tests)."""
+    settings = get_settings()
+    if settings.tasks.backend == "cloud":
+        return CloudTasksEnqueuer(settings.tasks)
+    return get_inline_enqueuer()
+
+
+def get_marking_enqueuer(
+    settings: Annotated[Settings, Depends(get_settings)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+) -> TaskEnqueuer:
+    """Where quiz marking runs: the worker queue only when ``tasks.marking_via_tasks`` is set.
+
+    ``backend=cloud`` alone moves flashcards and the sweep, never marking, so marking can be
+    cut back to a thread (today's behaviour) without turning the whole backend off. Any
+    non-Cloud enqueuer (inline, a test fake) is used as given.
+    """
+    if isinstance(enqueuer, CloudTasksEnqueuer) and not settings.tasks.marking_via_tasks:
+        return get_inline_enqueuer()
+    return enqueuer
 
 
 @lru_cache(maxsize=1)

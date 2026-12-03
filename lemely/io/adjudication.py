@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from lemely.core.schemas import CorrectionResult, confidence_band_for_score
 from lemely.io.reread import REREAD_REVIEW_AGREEMENT_THRESHOLD, crop_and_upscale
-from lemely.runtime.errors import CostCeilingError
+from lemely.runtime.errors import RunStopError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -378,7 +378,7 @@ def adjudicate(
                 question_id=qid,
                 extra_cache_key=f"q={qid}:adjudicated",
             )
-        except CostCeilingError:
+        except RunStopError:
             raise
         except Exception as exc:
             # An optional refinement must not cost the paper: keep the first mark and
