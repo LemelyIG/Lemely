@@ -12,6 +12,7 @@ proves no authenticated route can bypass the dependency.
 
 from __future__ import annotations
 
+import ast
 import random
 import re
 import uuid
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING, Annotated
 import pytest
 from fastapi import Depends, FastAPI, Security
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from lemely.auth.cooldown import CooldownStore
 from lemely.auth.otp import OtpStore
@@ -195,7 +197,7 @@ class _Stack:
     def __init__(self, domains: list[str]) -> None:
         self.gotrue = FakeGoTrueBackend()
         self.mirror = FakeUserMirror()
-        self.devices = FakeDeviceRegistry()
+        self.devices = FakeDeviceRegistry(self.mirror)
         self.email = FakeEmailProvider()
         self.tokens = FakeAuthTokenService()
         self.sms = _RecordingSms()
@@ -665,6 +667,10 @@ _BYPASS_PATTERN = re.compile(
     r"|\bauthorization\s*:\s*(?:Annotated|str)",
     re.IGNORECASE,
 )
+_SCHEDULER_OIDC_MODULE = "lemely/web/cron_auth.py"
+_USER_TOKEN_DECODE = re.compile(
+    r"\bdecode_token\(|\bHTTPBearer\(|\bjwt\.decode\(|\bdecode_refresh_token\(", re.IGNORECASE
+)
 
 
 def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
@@ -673,6 +679,9 @@ def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
         "lemely/auth/__init__.py",
         "lemely/auth/service.py",  # redeems refresh tokens at /api/auth/refresh (own gate)
         "lemely/web/deps.py",
+        # Reads Authorization only to verify a Google ID token for the scheduler's service
+        # account (never one of our user tokens); pinned by the next test.
+        _SCHEDULER_OIDC_MODULE,
     }
     pattern = _BYPASS_PATTERN
     offenders = sorted(
@@ -684,6 +693,53 @@ def test_only_the_central_dependency_decodes_a_bearer_token() -> None:
     assert offenders == [], (
         f"a second bearer-token decode path bypasses the access gate: {offenders}"
     )
+
+
+def test_the_scheduler_oidc_module_reads_the_header_but_never_decodes_a_user_token() -> None:
+    """The one allowlisted reader of ``Authorization`` outside ``deps`` may not decode a user token.
+
+    It may carry the header to Google's verifier; it may not call any of Lemely's token decoders,
+    which would turn a scheduler route into a second user-login path around the access gate.
+    """
+    source = (_PACKAGE.parent / _SCHEDULER_OIDC_MODULE).read_text(encoding="utf-8")
+    assert _USER_TOKEN_DECODE.search(source) is None
+    assert "verify_oauth2_token(" in source
+
+
+#: What other modules may take from ``cron_auth``: a secret check and a verified-caller check,
+#: both of which return nothing. Neither hands out the ``Authorization`` header.
+_SCHEDULER_GUARDS = frozenset({"require_cron_secret", "require_scheduler_oidc"})
+
+
+def _cron_auth_imports(tree: ast.AST) -> list[str]:
+    """Every name a module takes from ``cron_auth``; importing the module itself counts as ``*``."""
+    taken: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if (node.module or "").rpartition(".")[2] == "cron_auth":
+                taken += [alias.name for alias in node.names]
+            taken += ["*" for alias in node.names if alias.name == "cron_auth"]
+        elif isinstance(node, ast.Import):
+            taken += ["*" for alias in node.names if alias.name.rpartition(".")[2] == "cron_auth"]
+    return taken
+
+
+def test_no_module_outside_cron_auth_can_get_the_raw_authorization_header() -> None:
+    """A scheduled route gets a verified caller or a 403; it never receives the caller's bearer.
+
+    ``cron_auth`` is allowed to read ``Authorization`` because it only hands it to Google's
+    verifier. If it also exported a dependency returning the header, any router could take the
+    raw bearer and decode it its own way, around the access gate, with the text scan above still
+    green. So the only things other modules may import from it are the two guards.
+    """
+    offenders = sorted(
+        f"{path.relative_to(_PACKAGE.parent).as_posix()}: {name}"
+        for path in _PACKAGE.rglob("*.py")
+        if path.relative_to(_PACKAGE.parent).as_posix() != _SCHEDULER_OIDC_MODULE
+        for name in _cron_auth_imports(ast.parse(path.read_text(encoding="utf-8")))
+        if name not in _SCHEDULER_GUARDS
+    )
+    assert offenders == [], f"the raw Authorization header leaves cron_auth.py: {offenders}"
 
 
 # ── No dev links while restricted (M1) ───────────────────────────────────────
@@ -719,7 +775,9 @@ def deployed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _startup(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("lemely.web.app.get_settings", lambda: settings)
+    supabase = settings.supabase.model_copy(update={"jwt_secret": SecretStr("k" * 48)})
+    strong = settings.model_copy(update={"supabase": supabase})
+    monkeypatch.setattr("lemely.web.app.get_settings", lambda: strong)
     with TestClient(create_app()):
         pass
 

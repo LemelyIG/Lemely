@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from lemely.db.models import Device, User
+from lemely.db.models.enums import Role
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -46,6 +47,10 @@ class DeviceError(Exception):
 
 class UnknownUserError(DeviceError):
     """No user row exists for the id a login tried to register a device against."""
+
+
+class AdminRegistrationRejectedError(DeviceError):
+    """The credential was not established for an already-privileged account."""
 
 
 class RefreshRejectedError(DeviceError):
@@ -121,6 +126,7 @@ class DeviceRegistry:
         device_label: str | None = None,
         allow_eviction: bool = True,
         evict_device_id: uuid.UUID | str | None = None,
+        allow_platform_admin: bool = False,
         now: datetime | None = None,
     ) -> DeviceRegistration:
         """Register (or refresh) a device for ``user_id`` and evict the oldest if needed.
@@ -148,18 +154,25 @@ class DeviceRegistry:
                 falling back to oldest-first) since the device list may have
                 changed between the 409 and the confirm. Anything beyond what
                 this one device covers still evicts oldest-first.
+            allow_platform_admin: The credential was verified for this user while already
+                privileged. Checked under the same user-row lock as the grant workflow.
             now: Injectable clock for deterministic tests.
 
         Raises:
             UnknownUserError: ``user_id`` has no ``public.users`` row.
+            AdminRegistrationRejectedError: The user is a platform admin and the credential
+                was not established for a platform-admin session.
             DeviceLimitReachedError: The cap is reached, this login needs a new
                 slot, and ``allow_eviction`` is ``False``. Nothing is written.
         """
         uid = _as_uuid(user_id)
         stamp = now or datetime.now(UTC)
         with self._sessionmaker() as session, session.begin():
-            if session.get(User, uid, with_for_update=True) is None:
+            user = session.get(User, uid, with_for_update=True)
+            if user is None:
                 raise UnknownUserError(f"Unknown user: {uid}")
+            if user.role is Role.platform_admin and not allow_platform_admin:
+                raise AdminRegistrationRejectedError("Sign in again with the account password")
 
             device = self._match_existing(session, uid, client_device_id)
             reused = device is not None
@@ -387,6 +400,7 @@ def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
 
 __all__ = [
     "MAX_DEVICES",
+    "AdminRegistrationRejectedError",
     "DeviceError",
     "DeviceLimitReachedError",
     "DeviceRegistration",

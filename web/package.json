@@ -28,7 +28,8 @@
     "check:installable": "node scripts/check_installability.mjs",
     "cf:dev": "wrangler dev",
     "cf:deploy:staging": "wrangler deploy --env staging",
-    "cf:deploy:production": "wrangler deploy --env production"
+    "cf:deploy:production": "wrangler deploy --env production",
+    "cf:deploy:admin": "wrangler deploy --env admin"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

@@ -99,12 +99,9 @@ export function DeviceSettingsSection() {
     setRowNotice(null)
     revoke.mutate(deviceId, {
       onSuccess: (result) => {
-        // A row that turned out to be this device after all: the token is dead
-        // either way, so this is a sign-out. It still asks before removing papers.
-        if (result.wasCurrent) {
-          void logout()
-          return
-        }
+        // Signing out the device you are using signs this browser out; the hook
+        // does that, since this callback is dropped once the screen unmounts.
+        if (result.wasCurrent) return
         // A 200 that removed nothing. Not an error, and not a success worth
         // staying silent about — see the module note and `DEVICE_ALREADY_GONE`.
         if (!result.removed) setRowNotice({ id: deviceId, message: DEVICE_ALREADY_GONE })

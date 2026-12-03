@@ -1,6 +1,11 @@
 name: Load reference data
 
+# Production is loaded only by a manual run, behind production-gate. A merge to
+# develop that changes reviewed exam dates loads them into staging.
 on:
+  push:
+    branches: [develop]
+    paths: ['exam-dates/**']
   workflow_dispatch:
     inputs:
       environment:
@@ -18,12 +23,16 @@ on:
         description: Load committed mark schemes
         type: boolean
         default: false
+      exam_dates:
+        description: Load reviewed exam dates
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: reference-data-${{ inputs.environment }}
+  group: reference-data-${{ inputs.environment || 'staging' }}
   cancel-in-progress: false
 
 jobs:
@@ -31,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment == 'production' && 'production-gate' || 'no-gate' }}
     steps:
-      - run: echo "Loading reference data for ${{ inputs.environment }}."
+      - run: echo "Loading reference data for ${{ inputs.environment || 'staging' }}."
 
   thresholds:
     needs: approve
@@ -102,3 +111,28 @@ jobs:
           if not count:
               raise SystemExit("No mark schemes found; inspect ingest output for skipped entries.")
           PY
+
+  exam-dates:
+    needs: approve
+    if: github.event_name == 'push' || inputs.exam_dates
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[db]"
+      - name: Validate every file before writing
+        run: scripts/load_exam_dates.sh --dry-run
+      - name: Configure database URL
+        env:
+          RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DB_URL_PSYCOPG="$(printf '%s' "$RAW_DB_URL" | sed -E 's#^postgresql://#postgresql+psycopg://#')"
+          echo "::add-mask::$DB_URL_PSYCOPG"
+          echo "LEMELY_DATABASE__URL=$DB_URL_PSYCOPG" >> "$GITHUB_ENV"
+      - name: Load exam dates
+        run: scripts/load_exam_dates.sh

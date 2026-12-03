@@ -60,12 +60,16 @@ vi.mock("idb-keyval", () => ({
 vi.mock("@/lib/auth/storage", () => ({
   getSession: () => (h.session.userId ? { userId: h.session.userId, role: "student" } : null),
   endSession: h.endSession,
+  endAllSessions: h.endSession,
   setSession: vi.fn(),
   getDeviceId: () => "device",
   subscribeToSession: () => () => {},
 }))
 vi.mock("@/lib/api", () => ({ request: vi.fn() }))
-vi.mock("@tanstack/react-query", () => ({ useMutation: () => ({}) }))
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useMutation: () => ({}),
+}))
 
 // The settings screens get the held-open sign-out below. The provider's own tests get the real hook.
 vi.mock("@/lib/auth/AuthContext", async (importActual) => {

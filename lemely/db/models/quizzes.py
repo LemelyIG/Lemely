@@ -444,6 +444,9 @@ class QuizSubmission(TimestampMixin, Base):
         nullable=True,
     )
     marking_error: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    marking_claimed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
 
     assignment: Mapped[QuizAssignment] = relationship(
         "QuizAssignment", back_populates="submissions"

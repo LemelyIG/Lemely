@@ -14,6 +14,8 @@ import { lockScroll } from "@/lib/scrollLock"
 import { useDialogHistory } from "@/lib/nav/useDialogHistory"
 import { useOverlayPhase } from "@/lib/overlayPhase"
 import { useNativeFrame } from "@/lib/useNativeFrame"
+import { EnvPill } from "@/components/ui/env-pill"
+import { activeEnv } from "@/lib/adminEnv"
 import { BottomSheetSurface } from "@/components/ui/bottom-sheet"
 import { useDialogFocus } from "@/components/ui/use-dialog-focus"
 
@@ -103,6 +105,7 @@ export function Modal({
   const { native, platform } = useNativeFrame()
   const titleId = useId()
   const descriptionId = useId()
+  const envId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
   // Packet B2b: `open` going false does not unmount the modal immediately —
@@ -152,7 +155,7 @@ export function Modal({
     role: "dialog" as const,
     "aria-modal": true as const,
     "aria-labelledby": titleId,
-    "aria-describedby": description ? descriptionId : undefined,
+    "aria-describedby": [description && descriptionId, activeEnv() && envId].filter(Boolean).join(" ") || undefined,
     tabIndex: -1,
     // `event.target === event.currentTarget`: React's synthetic
     // `onAnimationEnd` also hears animations bubbling from descendants, and
@@ -177,6 +180,7 @@ export function Modal({
             {description}
           </p>
         ) : null}
+        <EnvPill id={envId} className="mt-1 self-start" />
       </div>
       {hideCloseButton ? null : (
         <button
@@ -247,6 +251,7 @@ export function Modal({
                   {description}
                 </p>
               ) : null}
+              <EnvPill id={envId} className="mx-auto mb-2 block w-fit" />
               {children}
             </>
           ) : (

@@ -100,7 +100,7 @@ from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -232,6 +232,7 @@ class AttemptRepository:
         correction: CorrectionResult,
         weaknesses: WeaknessReport,
         recorded_at: str | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Persist a marked quiz submission (P3.5 chunk F1, ``docs/quiz-model.md`` §4).
 
@@ -257,6 +258,9 @@ class AttemptRepository:
                 the quiz's questions.
             weaknesses: The weakness summary for this submission.
             recorded_at: ISO timestamp for the attempt; defaults to now (UTC).
+            before_commit: Called with the session and the new attempt id inside the same
+                transaction, after every row is added. Quiz marking advances the submission
+                here under its claim token; raising rolls the attempt back with it.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
@@ -272,6 +276,7 @@ class AttemptRepository:
             origin=AttemptOrigin.quiz,
             upload_id=None,
             recorded_at=recorded_at,
+            before_commit=before_commit,
         )
 
     def question_result_ids(self, attempt_id: uuid.UUID) -> dict[str, uuid.UUID]:
@@ -313,6 +318,7 @@ class AttemptRepository:
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
         run_attempt: int | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Write one attempt in its own transaction; see :meth:`_persist_in`."""
         with self._sm.begin() as session:
@@ -327,6 +333,7 @@ class AttemptRepository:
                 recorded_at=recorded_at,
                 mark_scheme=mark_scheme,
                 run_attempt=run_attempt,
+                before_commit=before_commit,
             )
 
     def _persist_in(
@@ -343,6 +350,7 @@ class AttemptRepository:
         mark_scheme: MarkScheme | None = None,
         run_attempt: int | None = None,
         review_items: bool = True,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
 
@@ -509,6 +517,8 @@ class AttemptRepository:
                         reason=reason,
                     )
                 )
+        if before_commit is not None:
+            before_commit(session, attempt_id)
         return attempt_id
 
 

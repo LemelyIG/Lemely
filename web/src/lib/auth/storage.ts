@@ -6,7 +6,8 @@
  */
 
 import { randomUuid } from "@/lib/uuid"
-import { queryClient } from "@/lib/queryClient"
+import { ADMIN_ENVS, activeEnv, isAdminHost, resolveEnv, subscribeAdminEnv, type AdminEnv } from "@/lib/adminEnv"
+import { queryClientFor, replaceQueryClient } from "@/lib/queryClient"
 import { persister } from "@/lib/offline/queryPersister"
 import { clearAllUploads } from "@/lib/offline/uploadQueue"
 
@@ -38,15 +39,63 @@ export interface Session {
   role: string
 }
 
+/**
+ * One key per admin environment; the plain key everywhere else. There is no
+ * fallback between them: a token must only ever be read for the backend that
+ * minted it.
+ */
+function sessionKey(env?: AdminEnv | null): string {
+  const resolved = resolveEnv(env)
+  return resolved === null ? SESSION_KEY : `${SESSION_KEY}.${resolved}`
+}
+
+/** The environments a session can exist in on this host. */
+function sessionEnvs(): readonly (AdminEnv | null)[] {
+  return isAdminHost() ? ADMIN_ENVS : [null]
+}
+
 /** Read the persisted session, or `null` if absent or unparseable. */
-export function getSession(): Session | null {
-  const raw = localStorage.getItem(SESSION_KEY)
+export function getSession(env?: AdminEnv | null): Session | null {
+  return parseSession(localStorage.getItem(sessionKey(env)))
+}
+
+function parseSession(raw: string | null): Session | null {
   if (!raw) return null
   try {
     return JSON.parse(raw) as Session
   } catch {
     return null
   }
+}
+
+/** Holds a new value after each sign-out, so one can be noticed even if nobody was signed in. */
+function endedKey(env: AdminEnv): string {
+  return `${sessionKey(env)}.ended`
+}
+
+/**
+ * One sign-in's identity. Every sign-in mints a new refresh token and a refresh
+ * keeps it; a session without one cannot be refreshed, so its access token serves.
+ */
+function signInId(session: Session | null): string | null {
+  return session && (session.refreshToken ?? session.accessToken)
+}
+
+/**
+ * Which sign-in is in force in `env`, as a value to compare before and after a
+ * wait. It survives a token refresh and changes on any sign-in or sign-out, in
+ * this tab or another. Anything begun under a different value belongs to an
+ * account that has gone. Constant off the admin host.
+ */
+export function sessionGeneration(env?: AdminEnv | null): string {
+  const target = resolveEnv(env)
+  if (target === null) return ""
+  return JSON.stringify([localStorage.getItem(endedKey(target)), signInId(getSession(target))])
+}
+
+/** Whether anyone is signed in here, in any environment. */
+export function hasAnySession(): boolean {
+  return sessionEnvs().some((env) => getSession(env) !== null)
 }
 
 type SessionListener = (session: Session | null) => void
@@ -69,14 +118,19 @@ export function subscribeToSession(listener: SessionListener): () => void {
   }
 }
 
-function notify(session: Session | null): void {
+/** Listeners mirror the active environment, so a change in the other one is not theirs to hear. */
+function notify(session: Session | null, env: AdminEnv | null): void {
+  if (env !== activeEnv()) return
   for (const listener of listeners) listener(session)
 }
 
+subscribeAdminEnv(() => notify(getSession(), activeEnv()))
+
 /** Persist the session (JSON-serialized) for subsequent requests/reloads. */
-export function setSession(session: Session): void {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session))
-  notify(session)
+export function setSession(session: Session, env?: AdminEnv | null): void {
+  const target = resolveEnv(env)
+  localStorage.setItem(sessionKey(target), JSON.stringify(session))
+  notify(session, target)
 }
 
 /**
@@ -93,11 +147,18 @@ export function setSession(session: Session): void {
  * may have happened tabs or days earlier, describing a sign-out that this
  * reader chose themselves (SHOULD-FIX 4).
  */
-export function clearSession(): void {
-  localStorage.removeItem(SESSION_KEY)
-  notify(null)
-  expiredSignal = false
-  expiredRole = undefined
+export function clearSession(env?: AdminEnv | null): void {
+  const target = resolveEnv(env)
+  localStorage.removeItem(sessionKey(target))
+  if (target !== null) {
+    try {
+      localStorage.setItem(endedKey(target), randomUuid())
+    } catch {
+      // Storage is full or refused: the session itself is already gone.
+    }
+  }
+  notify(null, target)
+  expired.delete(target)
 }
 
 /**
@@ -109,7 +170,7 @@ export function clearSession(): void {
  * each of these guards against.
  */
 export interface SessionCaches {
-  clearQueries: () => void
+  clearQueries: (env: AdminEnv | null) => void
   // `unknown`, not `Promise<void>`: `persister.removeClient()`
   // (`Persister["removeClient"]` from `@tanstack/query-persist-client-core`)
   // is typed `Promisable<void>` (`void | PromiseLike<void>`), so the default
@@ -121,7 +182,10 @@ export interface SessionCaches {
 }
 
 const defaultSessionCaches: SessionCaches = {
-  clearQueries: () => queryClient.clear(),
+  clearQueries: (env) => {
+    queryClientFor(env).clear()
+    if (env !== null) replaceQueryClient(env)
+  },
   removePersistedQueries: () => persister.removeClient(),
   clearUploadQueue: () => clearAllUploads(),
 }
@@ -164,9 +228,10 @@ const defaultSessionCaches: SessionCaches = {
  * sign-in screen this function's own caller is about to render, and after
  * the next reader signs in on the same device.
  */
-export function endSession(caches: SessionCaches = defaultSessionCaches): Promise<void> {
-  clearSession()
-  caches.clearQueries()
+export function endSession(caches: SessionCaches = defaultSessionCaches, env?: AdminEnv | null): Promise<void> {
+  const target = resolveEnv(env)
+  clearSession(target)
+  caches.clearQueries(target)
   // Started here, synchronously, whether or not anyone waits. The returned
   // promise settles when both have, and never rejects: a caller that wants
   // to navigate only after the caches are gone (a sign-out click) can await
@@ -176,17 +241,62 @@ export function endSession(caches: SessionCaches = defaultSessionCaches): Promis
   return Promise.allSettled([removing, clearing]).then(() => undefined)
 }
 
+/** Which sign-in is in force in each environment of this host, on every host. */
+export type SignIns = ReadonlyMap<AdminEnv | null, string>
+
+function signInMark(env: AdminEnv | null): string {
+  return JSON.stringify([sessionGeneration(env), signInId(getSession(env))])
+}
+
+/** Taken when a sign-out is asked for and carried out after a wait (see `endSessionsFrom`). */
+export function signInsNow(): SignIns {
+  return new Map(sessionEnvs().map((env) => [env, signInMark(env)]))
+}
+
+/**
+ * Carry out a sign-out asked for when `taken` was read: end every session that
+ * is still that sign-in, or has ended meanwhile. An account signed in since then
+ * (here or in another tab) is someone's later word and stays.
+ */
+export function endSessionsFrom(taken: SignIns, caches: SessionCaches = defaultSessionCaches): Promise<void> {
+  const ending: (AdminEnv | null)[] = []
+  for (const env of sessionEnvs()) {
+    if (getSession(env) === null) {
+      // Already over: drop what it left on screen, but write no new end. Another
+      // tab may be signing in here, and a new end would refuse that sign-in.
+      caches.clearQueries(env)
+      expired.delete(env)
+    } else if (signInMark(env) === taken.get(env)) {
+      ending.push(env)
+    }
+  }
+  return endInOrder(ending, caches)
+}
+
+/** The active one last: its notification must find every session already gone. */
+function endInOrder(envs: readonly (AdminEnv | null)[], caches: SessionCaches): Promise<void> {
+  const ordered = [...envs].sort((a, b) => Number(a === activeEnv()) - Number(b === activeEnv()))
+  return Promise.all(ordered.map((env) => endSession(caches, env))).then(() => undefined)
+}
+
+/**
+ * Sign out everywhere on this host, now: both admin environments, or the one
+ * session elsewhere. Unlike `endSessionsFrom`, an environment with nobody in it
+ * is ended too, so a sign-in still in flight from before this is refused.
+ */
+export function endAllSessions(caches: SessionCaches = defaultSessionCaches): Promise<void> {
+  return endInOrder(sessionEnvs(), caches)
+}
+
 /*
  * Whether the session that just ended did so because it expired, rather than
  * because the user chose to sign out — the difference between "Signed out" and
  * "Your session expired, please sign in again", which is the whole point of
  * telling them. Deliberately in memory rather than storage: it describes this
  * navigation only, and a stale flag surfacing on a later visit would be a lie.
- */
-let expiredSignal = false
-
-/**
- * The role of the session that just expired, alongside `expiredSignal`.
+ * Keyed by environment: an entry means that environment's session expired.
+ *
+ * `role` is the role of the session that just expired.
  *
  * `undefined` either because nothing has expired, or because the caller did
  * not pass one — `role` is an optional parameter on `markSessionExpired` so
@@ -199,14 +309,13 @@ let expiredSignal = false
  * the only sign-in screen a reader can always use regardless of which role
  * they were.
  */
-let expiredRole: string | undefined
+const expired = new Map<AdminEnv | null, { role: string | undefined }>()
 
 /** Record that the session ended by expiry (called when a refresh is
  * refused, or when `RequireAuth` finds a stranded session on mount), and
  * which role it belonged to when the caller knows it. */
-export function markSessionExpired(role?: string): void {
-  expiredSignal = true
-  expiredRole = role
+export function markSessionExpired(role?: string, env?: AdminEnv | null): void {
+  expired.set(resolveEnv(env), { role })
 }
 
 /**
@@ -220,11 +329,8 @@ export function markSessionExpired(role?: string): void {
  * (below) whether or not a caller reads it first, so a `takeSessionExpired`
  * with no matching `peekExpiredRole` call still leaves nothing stale behind.
  */
-export function takeSessionExpired(): boolean {
-  const expired = expiredSignal
-  expiredSignal = false
-  expiredRole = undefined
-  return expired
+export function takeSessionExpired(env?: AdminEnv | null): boolean {
+  return expired.delete(resolveEnv(env))
 }
 
 /**
@@ -244,8 +350,8 @@ export function takeSessionExpired(): boolean {
  * lets `RequireAuth` route a dead session to `/session-ended` without
  * deciding, on its behalf, that the flag has been shown.
  */
-export function peekSessionExpired(): boolean {
-  return expiredSignal
+export function peekSessionExpired(env?: AdminEnv | null): boolean {
+  return expired.has(resolveEnv(env))
 }
 
 /**
@@ -256,9 +362,30 @@ export function peekSessionExpired(): boolean {
  * through `loginPathForRole` even though `useAuth()`'s own `session` is
  * already `null` by the time it renders. Called *before*
  * `takeSessionExpired` in that same mount, not after — `takeSessionExpired`
- * clears `expiredRole` together with the boolean flag (see its own doc
+ * clears the role together with the flag (see its own doc
  * comment), so a peek taken afterwards would always read `undefined`.
  */
-export function peekExpiredRole(): string | undefined {
-  return expiredRole
+export function peekExpiredRole(env?: AdminEnv | null): string | undefined {
+  return expired.get(resolveEnv(env))?.role
 }
+
+/**
+ * Another tab changed a session. If the account this tab was showing ended or
+ * was replaced, its data goes with it; a token refresh changes nothing else.
+ */
+function onOtherTab({ key, oldValue, newValue }: StorageEvent): void {
+  for (const env of ADMIN_ENVS) {
+    // A `null` key means all of localStorage was cleared.
+    if (key !== null && key !== sessionKey(env)) continue
+    const before = signInId(parseSession(oldValue))
+    if (key === null || (before !== null && before !== signInId(parseSession(newValue)))) {
+      defaultSessionCaches.clearQueries(env)
+    }
+    // Whatever had expired here, that tab has since signed in or out.
+    expired.delete(env)
+    // Read again: by now this tab may have signed someone else in.
+    notify(getSession(env), env)
+  }
+}
+
+if (isAdminHost() && typeof window !== "undefined") window.addEventListener("storage", onOtherTab)

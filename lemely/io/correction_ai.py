@@ -65,7 +65,7 @@ from lemely.io.prompts.correction_ai import (
 from lemely.io.reread import REREAD_REVIEW_AGREEMENT_THRESHOLD
 from lemely.io.validation import validate_mark_scheme
 from lemely.runtime.config import GeminiSettings, MarkingOptions
-from lemely.runtime.errors import ConfigError, CostCeilingError, LemelyError
+from lemely.runtime.errors import ConfigError, LemelyError, RunStopError
 from lemely.runtime.events import EventType, bus
 
 if TYPE_CHECKING:
@@ -879,7 +879,7 @@ class AICorrector:
                                 **prefix_kwargs,
                             ),
                         )
-                    except CostCeilingError:
+                    except RunStopError:
                         raise
                     except Exception as exc:
                         structlog.get_logger().warning(
@@ -1000,7 +1000,7 @@ class AICorrector:
                 result = self._escalate(
                     question, system_prompt, user_prompt, prefix_kwargs, confidence
                 )
-            except CostCeilingError:
+            except RunStopError:
                 raise
             except Exception as exc:
                 # Unlike the inline path (which fails the leaf), the paper completes with
@@ -2926,7 +2926,7 @@ def _maybe_apply_ecf_substitution(
             equivalence_gate=equivalence_gate,
             prior_values=prior_values,
         )
-    except CostCeilingError:
+    except RunStopError:
         raise
     except LemelyError as exc:
         # Post-review NIT fix: was `except Exception`, which also caught
@@ -3558,7 +3558,7 @@ def correct_paper(
                 reader_describes_drawings=reader_describes_drawings,
                 equivalence_gate=equivalence_gate,
             )
-        except CostCeilingError:
+        except RunStopError:
             # US-030: a per-run token/USD ceiling breach is a stop signal for
             # the whole run, not a per-question marking failure. The broad
             # `except Exception` below used to absorb it exactly like a model
@@ -3570,7 +3570,8 @@ def correct_paper(
             # caller could tell from real model failures. Must stay the FIRST
             # clause: `CostCeilingError` is a `LemelyError` and an
             # `ExternalServiceError`, so any broader handler placed above it
-            # silently reinstates the bug.
+            # silently reinstates the bug. A failed paid-call check (claim
+            # taken over, or unreadable) is the same kind of stop.
             raise
         except Exception as exc:
             # The detail (it can quote SQL, a connection string or a provider's request

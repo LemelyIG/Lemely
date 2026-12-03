@@ -45,7 +45,13 @@ from lemely.io.llm.request import (
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
-from lemely.runtime.errors import CostCeilingError, ExternalServiceError, ParseError
+from lemely.runtime.errors import (
+    CostCeilingError,
+    ExternalServiceError,
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+)
 from lemely.runtime.events import EventType, bus
 
 if TYPE_CHECKING:
@@ -331,6 +337,65 @@ _call_leaf_kind: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 _call_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
     "lemely_call_deadline", default=None
 )
+
+
+#: A check run before every billed provider request (``_call_once``,
+#: ``_call_code_execution_once``); None outside :func:`paid_call_guard`. Quiz marking sets one
+#: that raises once its claim was taken over, so a superseded run stops before paying again.
+#: A ContextVar, so it follows the run into threads started under ``copy_context().run``.
+_paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvars.ContextVar(
+    "lemely_paid_call_guard", default=None
+)
+
+
+@contextlib.contextmanager
+def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
+    """Run ``check`` before each billed request made inside the block; its failure ends the block.
+
+    The check runs after the response cache is consulted (a cache hit costs nothing) and before
+    the provider is called, once per request, retries included. A request that makes an explicit
+    prefix cache first checks again before the cache is created and before the generation after
+    it. It is not a transient error, so the retry policy never swallows it.
+
+    A failure always leaves as a :class:`~lemely.runtime.errors.RunStopError`: the check's own,
+    or :class:`~lemely.runtime.errors.PaidCallGuardError` in place of anything else (a database
+    error, whose text must not reach a review reason or an event). The first failure is kept:
+    later requests re-raise it without running the check again, and the block raises it on exit
+    even if code inside absorbed or replaced it, so no result computed around it can be used.
+    """
+    stop: RunStopError | None = None
+
+    def guarded() -> None:
+        nonlocal stop
+        if stop is None:
+            try:
+                check()
+            except RunStopError as exc:
+                stop = exc
+            except Exception as exc:
+                stop = PaidCallGuardError("The check before a paid model call failed")
+                stop.__cause__ = exc
+        if stop is not None:
+            raise stop
+
+    token = _paid_call_guard.set(guarded)
+    try:
+        yield
+    except Exception:
+        if stop is not None:
+            raise stop from stop.__cause__
+        raise
+    finally:
+        _paid_call_guard.reset(token)
+    if stop is not None:
+        raise stop
+
+
+def run_paid_call_guard() -> None:
+    """Run the active :func:`paid_call_guard` check, if any (a no-op outside one)."""
+    check = _paid_call_guard.get()
+    if check is not None:
+        check()
 
 
 def _remaining_call_seconds() -> float | None:
@@ -2373,6 +2438,10 @@ class GeminiClient:
             from google.genai import types
 
             self._check_cost_ceiling()
+            # A cache is billed on creation and may be made well after the request's own check
+            # (another call can hold this lock for the length of its creation). Outside the try
+            # below on purpose: a stop is the run's, never "the creation failed".
+            run_paid_call_guard()
             try:
                 cache = self._client.caches.create(
                     model=model,
@@ -2645,6 +2714,7 @@ class GeminiClient:
             image_uploads=image_uploads,
             shared_prefix=shared_prefix,
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,
@@ -2693,6 +2763,7 @@ class GeminiClient:
             response_schema=None,
             tool=CodeExecution(),
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,

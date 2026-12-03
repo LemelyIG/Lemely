@@ -45,7 +45,23 @@ class ExternalServiceError(LemelyError):
     exit_code = 7
 
 
-class CostCeilingError(ExternalServiceError):
+class RunStopError(LemelyError):
+    """The whole marking run must stop: never a failure of one call or one question.
+
+    A handler that absorbs per-call failures (``except Exception`` / ``except LemelyError`` around
+    a model call) re-raises this first. Absorbing it would turn a stop into fabricated zeros.
+    """
+
+
+class PaidCallGuardError(RunStopError):
+    """The check before a paid model call failed, so the call was not made and the run stops.
+
+    The message is generic on purpose: the cause can hold SQL and host names, and messages reach
+    review reasons, events and job rows. The cause is chained for the server log.
+    """
+
+
+class CostCeilingError(RunStopError, ExternalServiceError):
     """A per-run token or USD spend ceiling was exceeded.
 
     Distinct from a plain :class:`ExternalServiceError` (I1 review round 2,
@@ -79,6 +95,14 @@ class AuthError(LemelyError):
     """Authentication / authorization failure (bad credentials, OTP, token)."""
 
     exit_code = 8
+
+
+class AuthUnavailableError(AuthError):
+    """The credential could not be checked: the auth service is unconfigured, throttled or failing.
+
+    Says nothing about the password. An :class:`AuthError` so that callers which do not tell the
+    two apart, login among them, behave exactly as before.
+    """
 
 
 class AccessRestrictedError(LemelyError):

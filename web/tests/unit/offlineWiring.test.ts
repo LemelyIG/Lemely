@@ -76,7 +76,7 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () 
     expect(source).toMatch(/return await deliberateSignOut\(\{/)
     expect(source).toContain("entry.ownerId === ownerId")
     expect(source).toContain("removePapers: (ownerId) => clearUploadQueue(ownerId)")
-    expect(source).toContain("end: () => endSession()")
+    expect(source).toContain("end: () => endAllSessions()")
   })
 
   // AuthProvider sits outside the router and Modal needs one, so the confirm is mounted by the root route.
@@ -89,8 +89,8 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () 
     expect(confirm).toMatch(/onCancel=\{\(\) => signOutPrompt\?\.answer\(false\)\}/)
   })
 
-  it("calls endSession, not a bare clearSession", () => {
-    expect(source).toMatch(/endSession\(/)
+  it("calls endAllSessions, not a bare clearSession", () => {
+    expect(source).toMatch(/endAllSessions\(/)
     expect(source).not.toMatch(/clearSession\(/)
   })
 
@@ -104,7 +104,7 @@ describe("AuthContext.tsx — sign-out ends the session completely (H1/H2)", () 
 
   it.each(["src/main.tsx", "src/lib/auth/RequireAuth.tsx", "src/lib/api.ts"])('%s ends access without deleting owned papers', (file) => {
     const code = read(file).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
-    expect(code).toMatch(/endSession\(\)/)
+    expect(code).toMatch(/endSession\(/)
     expect(code).not.toMatch(/clearUploadQueue|logout\(/)
   })
 })
@@ -113,7 +113,7 @@ describe("storage.ts — endSession clears every session-scoped cache (H1/H2)", 
   const source = read("src/lib/auth/storage.ts")
 
   it("wires its default caches to the real query client, persister and upload queue", () => {
-    expect(source).toMatch(/queryClient\.clear\(\)/)
+    expect(source).toMatch(/queryClientFor\(env\)\.clear\(\)/)
     expect(source).toMatch(/persister\.removeClient\(\)/)
     expect(source).not.toMatch(/import\s*\{[^}]*clearUploadQueue/)
   })

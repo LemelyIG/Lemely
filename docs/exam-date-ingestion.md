@@ -1,6 +1,6 @@
 # Preparing exam dates
 
-Live ingestion is disabled. The exam calendar currently identifies a date by subject, session, year and variant, without the Cambridge administrative zone. The same variant can have different dates in different zones. Loading any zone would risk overwriting another or showing the wrong date. Dry runs are available for review only.
+Dates differ by Cambridge administrative zone, so every load names its zone and a student sees only the zone of their exam location. Reviewed files live in `exam-dates/<year>-<session>/`: one `zone-<zone>.json` per zone, `sources.json` mapping each zone to its official PDF, and a `README.md` recording coverage.
 
 ## Agent procedure
 
@@ -8,10 +8,10 @@ Live ingestion is disabled. The exam calendar currently identifies a date by sub
 2. For supported syllabuses 0580, 0606 and 0625, transcribe only explicitly published paper variants and dates. Check the document's session, year, zone and all fields against the original. Never infer missing dates, paper numbers or variants. Report uncertainties and conflicts for human review; omit uncertain rows.
 3. Keep one JSON list per source document in a reviewable repository file, alongside a coverage report listing every session, zone and subject checked, sources, counts, omissions and reasons. Mark coverage as partial whenever any expected document or row is missing or uncertain. Explicitly record when no source is published; never claim coverage solely because some rows exist.
 4. A reviewer compares each row and its provenance with the official document. For unclear extraction, manually correct the JSON from the source, or leave the row out and report the gap. Never substitute an estimate. Repeat review after any correction.
-5. Run the validation-only command below for each reviewed source. The URL must be the official document, not a search result. This checks format and conflicts within that file; it cannot establish the document's authenticity, completeness or cross-zone correctness. Review those independently.
+5. Run the dry run below for each reviewed source. The URL must be the official document, not a search result. It checks format and conflicts within that file; it cannot establish the document's authenticity, completeness or cross-zone correctness. Review those independently.
 
 ```sh
-python -m scripts.ingest_exam_dates --from-json path/to/records.json \
+python -m scripts.ingest_exam_dates --zone 3 --from-json path/to/zone-3.json \
   --source https://www.cambridgeinternational.org/Images/official-timetable.pdf --dry-run
 ```
 
@@ -21,8 +21,10 @@ A record uses the existing calendar payload format, for example the following **
 [{"subjectCode":"0580","sessionMonth":"may_june","sessionYear":2099,"paperNumber":2,"paperVariant":"21","examDate":"2099-05-01"}]
 ```
 
-Optional `durationMinutes` and `startsAtLocal` may be included only when explicitly supported by the document. Retain leading zeroes in subject codes and paper variants. Store the zone and document identity in the coverage report and filename: the current row schema does not accept zone.
+Optional `durationMinutes` and `startsAtLocal` may be included only when explicitly supported by the document. Retain leading zeroes in subject codes and paper variants. Set `zone` on each row so a file loaded under the wrong zone is rejected.
 
-## Before enabling writes
+## Loading
 
-Add zone to timetable entries, persisted exam dates and their unique key, ingestion conflict detection, and calendar query/API/UI selection. Establish how each student gets an authoritative zone and handle unknown zones without guessing. Migrate existing rows safely, resolve or quarantine rows of unknown zone, and test conflicting zone dates and idempotent re-ingestion. Only then connect reviewed records to the existing service and provide staging/production dispatch. Re-running a corrected file today remains validation-only.
+- **Staging:** merging a change under `exam-dates/` to `develop` runs the **Load reference data** workflow, which validates every file and then loads them. The exam-zone migration must already be deployed there.
+- **Production:** Actions → **Load reference data** → Run workflow, choose production, tick **Load reviewed exam dates**, then approve the production gate.
+- **Correcting a date:** edit the file from the source, review it again and reload. Loading updates existing rows. Removing a row from a file does not delete it from the database.

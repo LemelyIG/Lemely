@@ -118,6 +118,7 @@ def test_chain_is_linear_after_develop() -> None:
     expected = [
         REVISION,
         "0062_marking_progress",
+        "0062_quiz_marking_claim",
         "0063_merge_exam_zones",
     ]
     # Walk from the head down (single-parent steps) until REVISION is reached.

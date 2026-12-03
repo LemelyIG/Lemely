@@ -1,0 +1,160 @@
+/* The admin host's environment chrome. Scoped: every rule needs `data-admin-env`
+   (set on <html> only there) or an `lm-admin-` class (rendered only there).
+
+   A switch remounts the whole React tree, so an element's own transition would
+   never run. These two numbers live on <html>, which stays, and everything
+   below reads them. Production says where you are; it never changes the theme. */
+@property --admin-p {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --admin-thumb {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root[data-admin-env] {
+  --admin-danger: var(--md-error);
+  /* White in both themes: the fill under it stays dark enough (tested). */
+  --admin-on-danger: oklch(1 0 0);
+  --admin-p: 0;
+  --admin-thumb: 0;
+  transition: --admin-p 450ms var(--ease-expo), --admin-thumb 450ms var(--ease-spring);
+}
+:root[data-admin-env="production"] {
+  --admin-p: 1;
+  --admin-thumb: 1;
+}
+/* Dark `--md-error` is a light ink; this one carries white text. */
+:root[data-admin-env][data-theme="dark"] {
+  --admin-danger: oklch(0.52 0.19 25);
+}
+
+.lm-admin-tint {
+  --admin-tint: color-mix(in oklab, var(--admin-danger) calc(var(--admin-p) * 6%), transparent);
+  background-image: linear-gradient(var(--admin-tint), var(--admin-tint));
+}
+
+.lm-admin-frame {
+  position: relative;
+  box-shadow: inset 0 0 140px -60px color-mix(in oklab, var(--admin-danger) calc(var(--admin-p) * 60%), transparent);
+}
+/* Over the sticky chrome, which would otherwise cover the ring's edges. */
+.lm-admin-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-index-nav);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 calc(var(--admin-p) * 3px) var(--admin-danger);
+}
+
+.lm-admin-track {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--radius-inner);
+  background: var(--md-surface-container);
+  box-shadow:
+    inset 0 1px 2px color-mix(in oklab, var(--md-scrim) 24%, transparent),
+    inset 0 0 0 1px var(--md-outline-variant);
+}
+.lm-admin-thumb {
+  position: absolute;
+  inset-inline: 5px;
+  top: 5px;
+  height: 48px;
+  border-radius: 13px;
+  transform: translateY(calc(var(--admin-thumb) * 52px));
+  box-shadow:
+    0 1px 1px color-mix(in oklab, var(--md-scrim) 14%, transparent),
+    0 8px 22px -10px color-mix(in oklab, var(--md-scrim) 58%, transparent),
+    inset 0 0 0 calc(var(--admin-p) * 1.5px) var(--admin-danger),
+    0 0 0 calc(var(--admin-p) * 4px) color-mix(in oklab, var(--admin-danger) 16%, transparent);
+}
+.lm-admin-option {
+  position: relative;
+  height: 48px;
+  border-radius: 13px;
+}
+
+.lm-admin-led {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--md-outline);
+}
+.lm-admin-option[aria-checked="true"] .lm-admin-led[data-env="staging"] {
+  background: var(--md-success);
+}
+.lm-admin-option[aria-checked="true"] .lm-admin-led[data-env="production"] {
+  background: var(--admin-danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-admin-option[aria-checked="true"] .lm-admin-led[data-env="production"]::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border: 2px solid var(--admin-danger);
+    border-radius: 50%;
+    animation: lm-admin-ping 1.8s var(--ease-expo) infinite;
+  }
+}
+@keyframes lm-admin-ping {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.lm-admin-bar {
+  max-height: calc(var(--admin-p) * 320px);
+  overflow: hidden;
+}
+.lm-admin-stripe {
+  height: 8px;
+  background: repeating-linear-gradient(-45deg, var(--admin-danger) 0 12px, oklch(0.14 0.01 245) 12px 24px);
+  background-size: 34px 8px;
+}
+.lm-admin-message {
+  background: var(--admin-danger);
+  color: var(--admin-on-danger);
+}
+
+.lm-admin-back {
+  color: inherit;
+  outline-color: currentColor;
+  background: oklch(0 0 0 / 0.2);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.35);
+}
+.lm-admin-back:hover {
+  background: oklch(0 0 0 / 0.32);
+}
+
+.lm-admin-pill {
+  background: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+.lm-admin-pill[data-env="production"] {
+  background: var(--admin-danger);
+  color: var(--admin-on-danger);
+}
+
+.lm-admin-wave {
+  position: fixed;
+  z-index: var(--z-index-toast);
+  width: 320vmax;
+  height: 320vmax;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}

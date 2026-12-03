@@ -98,6 +98,86 @@ describe("shell-init.js: effective theme = signed in ? preference : light (execu
   })
 })
 
+/** Runs `shell-init.js` as a page on `hostname`, with the given local and session storage. */
+function runShellInitOn(
+  hostname: string,
+  opts: { local?: Record<string, string>; session?: Record<string, string>; sessionThrows?: boolean } = {},
+): Record<string, string> {
+  const dataset: Record<string, string> = {}
+  vm.runInNewContext(readFileSync(join(ROOT, "public/shell-init.js"), "utf8"), {
+    localStorage: { getItem: (k: string) => opts.local?.[k] ?? null },
+    sessionStorage: {
+      getItem: (k: string) => {
+        if (opts.sessionThrows) throw new Error("storage is disabled")
+        return opts.session?.[k] ?? null
+      },
+    },
+    window: { matchMedia: () => ({ matches: false }) },
+    location: { hostname, pathname: "/platform" },
+    document: {
+      documentElement: { dataset },
+      querySelector: () => null,
+      getElementById: () => ({ dataset: {} }),
+      addEventListener: () => {},
+    },
+  })
+  return dataset
+}
+
+describe("shell-init.js: admin environment (executed)", () => {
+  const SESSION = JSON.stringify({ accessToken: "a.b.c", refreshToken: null, userId: "u1", role: "platform_admin" })
+
+  it.each(["lemely.session.staging", "lemely.session.production"])("counts %s alone as signed in", (key) => {
+    const painted = runShellInitOn("admin.lemelyig.com", { local: { [key]: SESSION, "lemely.theme": "dark" } })
+    expect(painted.theme).toBe("dark")
+  })
+
+  // The app counts only the host's own sessions (`hasAnySession`); a first paint that
+  // counted any other would flash that theme and then drop it.
+  it.each([
+    ["admin.lemelyig.com", "lemely.session"],
+    ["admin.lemelyig.com", "lemely.session.staging.ended"],
+    ["lemelyig.com", "lemely.session.staging"],
+    ["lemelyig.com", "lemely.session.production"],
+  ])("on %s does not count %s", (hostname, key) => {
+    expect(runShellInitOn(hostname, { local: { [key]: SESSION, "lemely.theme": "dark" } }).theme).toBe("light")
+  })
+
+  it("still sees a live session beside an unparseable one", () => {
+    const local = { "lemely.session.staging": "not json", "lemely.session.production": SESSION, "lemely.theme": "dark" }
+    expect(runShellInitOn("admin.lemelyig.com", { local }).theme).toBe("dark")
+  })
+
+  it("paints the same theme in staging and production", () => {
+    const local = { "lemely.session.staging": SESSION, "lemely.theme": "light" }
+    for (const env of ["staging", "production"]) {
+      expect(runShellInitOn("admin.lemelyig.com", { local, session: { "lemely.admin.env": env } }).theme).toBe("light")
+    }
+  })
+
+  it.each([
+    ["production", "production"],
+    ["staging", "staging"],
+    ["../internal", "staging"],
+    [undefined, "staging"],
+  ])("reads the stored environment %s as %s on the admin host", (stored, painted) => {
+    const session: Record<string, string> = stored === undefined ? {} : { "lemely.admin.env": stored }
+    expect(runShellInitOn("admin.lemelyig.com", { session }).adminEnv).toBe(painted)
+  })
+
+  it("falls back to staging when sessionStorage throws, and still paints the theme", () => {
+    const painted = runShellInitOn("admin.lemelyig.com", { sessionThrows: true })
+    expect([painted.adminEnv, painted.theme]).toEqual(["staging", "light"])
+  })
+
+  it.each(["lemelyig.com", "staging.lemelyig.com", "localhost", "admin.lemelyig.com.evil.com"])(
+    "sets nothing on %s",
+    (host) => {
+      expect(runShellInitOn(host, { session: { "lemely.admin.env": "production" } })).not.toHaveProperty("adminEnv")
+    },
+  )
+})
+
 describe("index.html: theme-color meta carries both resolved-colour attributes", () => {
   const html = readFileSync(join(ROOT, "index.html"), "utf8")
 

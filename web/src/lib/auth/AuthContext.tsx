@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, type UseMutationResult } from "@tanstack/react-query"
+import { activeEnv } from "@/lib/adminEnv"
 import { request } from "@/lib/api"
 import { deliberateSignOut } from "@/lib/auth/signOut"
 import { clearUploadQueue, listQueuedUploads } from "@/lib/offline/uploadQueue"
@@ -20,9 +21,11 @@ import type {
 import {
   getDeviceId,
   getSession,
+  sessionGeneration,
   setSession,
-  endSession,
+  endAllSessions,
   subscribeToSession,
+  takeSessionExpired,
   type Session,
 } from "./storage"
 
@@ -164,25 +167,47 @@ function toSession(result: TokenResponse): Session {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSessionState] = useState<Session | null>(() => getSession())
+  // The environment this provider was mounted for (`null` off the admin host).
+  // A switch remounts the provider, so everything below is pinned to it: a
+  // sign-in that finishes after a switch is stored where it was requested.
+  const [env] = useState(activeEnv)
+  const [session, setSessionState] = useState<Session | null>(() => getSession(env))
 
   // `lib/api.ts` also writes the stored session — it swaps in a silently
   // refreshed access token, and clears the session outright when the server
   // refuses to refresh it. Neither can reach React state on its own, so without
   // this the context would still be holding a session the storage layer had
   // already thrown away, and `RequireAuth` would keep rendering the portal.
-  useEffect(() => subscribeToSession((next) => setSessionState(next)), [])
+  useEffect(() => {
+    const unsubscribe = subscribeToSession((next) => {
+      if (env === activeEnv()) setSessionState(next)
+    })
+    if (env !== null) {
+      // Another tab can change it between the first render and this effect.
+      const stored = getSession(env)
+      setSessionState((held) => (JSON.stringify(held) === JSON.stringify(stored) ? held : stored))
+    }
+    return unsubscribe
+  }, [env])
 
-  const applySession = (result: TokenResponse) => {
+  // Taken as a sign-in starts. If it has changed by the answer, someone signed
+  // out or in meanwhile (perhaps in another tab), and theirs is the later word.
+  const beginSignIn = () => sessionGeneration(env)
+
+  const applySession = (result: TokenResponse, _variables: unknown, generation: string) => {
+    if (generation !== sessionGeneration(env)) throw new Error("The session changed while signing in.")
     const next = toSession(result)
-    setSession(next)
-    setSessionState(next)
+    setSession(next, env)
+    // The admin host's inline sign-in only peeks at the expiry; this uses it up.
+    if (env !== null) takeSessionExpired(env)
+    if (env === activeEnv()) setSessionState(next)
   }
 
   const login = useMutation({
     mutationFn: ({ email, password, confirmDeviceEviction, deviceToSignOut }: LoginVariables) =>
       request<TokenResponse>("/auth/login", {
         method: "POST",
+        env: env ?? undefined,
         body: JSON.stringify({
           email,
           password,
@@ -191,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           deviceToSignOut,
         } satisfies LoginRequest),
       }),
+    onMutate: beginSignIn,
     onSuccess: applySession,
   })
 
@@ -198,6 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mutationFn: ({ email, password, role, acceptedTerms, displayName, phone }: SignupVariables) =>
       request<TokenResponse>("/auth/signup", {
         method: "POST",
+        env: env ?? undefined,
         body: JSON.stringify({
           email,
           password,
@@ -208,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           deviceId: getDeviceId(),
         } satisfies SignupRequest),
       }),
+    onMutate: beginSignIn,
     onSuccess: applySession,
   })
 
@@ -218,11 +246,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mutationFn: (variables: ParentSignupBody) =>
       request<TokenResponse>("/auth/parent/signup", {
         method: "POST",
+        env: env ?? undefined,
         body: JSON.stringify({
           ...variables,
           deviceId: getDeviceId(),
         } satisfies ParentSignupBody),
       }),
+    onMutate: beginSignIn,
     onSuccess: applySession,
   })
 
@@ -300,8 +330,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ),
         beforeEnd,
         removePapers: (ownerId) => clearUploadQueue(ownerId),
-        // `endSession` clears the session and its cached reads. `subscribeToSession` above mirrors that into state.
-        end: () => endSession(),
+        // `endAllSessions` clears every session on this host (both admin environments) and their cached reads.
+        // `subscribeToSession` above mirrors that into state.
+        end: () => endAllSessions(),
       })
     } finally {
       signingOut.current = false

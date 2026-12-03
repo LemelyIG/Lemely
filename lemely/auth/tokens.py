@@ -32,6 +32,12 @@ can present it instead of the (single-use, already-consumed) code. Same
 mechanism as the other two: its own audience (``lemely-email-proof``) and
 ``typ`` (``"email_proof"``) keep it out of every other token's validator, in
 both directions.
+
+The fourth kind is the elevated token (:func:`mint_elevated_token` /
+:func:`decode_elevated_token`): proof that a signed-in platform admin re-entered
+their password moments ago. It accompanies an access token, never replaces one,
+and is bound to that token's user and session. Its own audience
+(``lemely-elevated``) and ``typ`` (``"elevated"``) keep it apart from the others.
 """
 
 from __future__ import annotations
@@ -71,12 +77,18 @@ _EMAIL_PROOF_TYP = "email_proof"
 """Value of an email-proof token's ``typ`` claim, the same belt-and-braces
 signal :data:`_REFRESH_TYP` is for refresh tokens."""
 
+ELEVATED_TTL_SECONDS = 600
+"""How long an elevated token lasts. Fixed: there is no way to mint a longer one."""
+
+_ELEVATED_AUDIENCE = "lemely-elevated"
+_ELEVATED_TYP = "elevated"
+
 
 class TokenError(Exception):
-    """Raised by :func:`decode_email_proof_token` on any decode failure.
+    """Raised by the email-proof and elevated decoders on any decode failure.
 
     Deliberately this module's own exception rather than
-    :class:`~lemely.runtime.errors.AuthError`: an email-proof token is not a
+    :class:`~lemely.runtime.errors.AuthError`: neither token is a
     login credential (see the module docstring), so its failures are not an
     *authentication* failure in the sense every other ``AuthError`` site means
     — the caller (the parent-signup route, Task 5) decides what HTTP status
@@ -122,6 +134,14 @@ class EmailProofClaims:
 
     email: str
     invite_code: str
+
+
+@dataclass(frozen=True, slots=True)
+class ElevatedClaims:
+    """Decoded, validated claims from an elevated token: the user and session it is bound to."""
+
+    sub: str
+    session_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -452,15 +472,80 @@ def decode_email_proof_token(token: str, settings: Settings) -> EmailProofClaims
     return EmailProofClaims(email=str(email), invite_code=str(invite_code))
 
 
+def mint_elevated_token(
+    *,
+    user_id: uuid.UUID,
+    session_id: str,
+    settings: Settings,
+    now: datetime | None = None,
+) -> str:
+    """Mint the ten-minute proof that ``user_id`` just re-entered their password.
+
+    Args:
+        user_id: The admin whose password was checked (becomes ``sub``).
+        session_id: The ``devices`` row of the access token presented with the
+            password, so the proof is useless from any other session.
+        settings: Provides the shared ``jwt_secret``.
+        now: Injectable clock for deterministic tests (defaults to ``now(UTC)``).
+    """
+    issued = now or datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "session_id": session_id,
+        "aud": _ELEVATED_AUDIENCE,
+        "typ": _ELEVATED_TYP,
+        "iat": int(issued.timestamp()),
+        "exp": int((issued + timedelta(seconds=ELEVATED_TTL_SECONDS)).timestamp()),
+    }
+    secret = settings.supabase.jwt_secret.get_secret_value()
+    return jwt.encode(payload, secret, algorithm=_ALGORITHM)
+
+
+def decode_elevated_token(token: str, settings: Settings) -> ElevatedClaims:
+    """Verify an elevated token and return its typed :class:`ElevatedClaims`.
+
+    Whether the claims match the caller is the dependency's check, not this
+    function's (:func:`lemely.web.deps.require_elevated`).
+
+    Raises:
+        TokenError: The signature is invalid, the token is expired, it is another
+            kind of token, or a claim is missing or empty.
+    """
+    secret = settings.supabase.jwt_secret.get_secret_value()
+    try:
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[_ALGORITHM],
+            audience=_ELEVATED_AUDIENCE,
+            options={"require": ["exp", "iat", "aud", "typ", "sub", "session_id"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise TokenError(f"Invalid elevated token: {exc}") from exc
+
+    if payload.get("typ") != _ELEVATED_TYP:
+        raise TokenError("Invalid elevated token: not an elevated token")
+
+    sub = payload.get("sub")
+    session_id = payload.get("session_id")
+    if not isinstance(sub, str) or not sub or not isinstance(session_id, str) or not session_id:
+        raise TokenError("Invalid elevated token: missing required claim")
+    return ElevatedClaims(sub=sub, session_id=session_id)
+
+
 __all__ = [
+    "ELEVATED_TTL_SECONDS",
     "Claims",
+    "ElevatedClaims",
     "EmailProofClaims",
     "RefreshClaims",
     "TokenError",
+    "decode_elevated_token",
     "decode_email_proof_token",
     "decode_refresh_token",
     "decode_token",
     "mint_access_token",
+    "mint_elevated_token",
     "mint_email_proof_token",
     "mint_otp_token",
     "mint_refresh_token",
