@@ -1,9 +1,9 @@
 """The pytest session must never seed, or otherwise write to, the shared dev database.
 
 ``tests/conftest.py`` seeds ``component_thresholds`` on the *ambient* database (the one
-``load_settings().database.url`` resolves to). With ``LEMELY_DATABASE__URL`` unset that is the shared
-local dev ``postgres`` on port 54322, so every local run wrote fake rows into it and a crashed run
-left them behind. The session now points the ambient URL at its own throwaway database instead.
+``load_settings().database.url`` resolves to). With ``LEMELY_DATABASE__URL`` unset, that is the
+shared local dev ``postgres`` on port 54322. Every local run wrote fake rows into it, and a crashed
+run left them behind. The session now points the ambient URL at its own throwaway database.
 """
 
 from __future__ import annotations

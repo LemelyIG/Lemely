@@ -26,7 +26,7 @@ _URL_ENV = "LEMELY_DATABASE__URL"
 
 
 class IsolationError(RuntimeError):
-    """A throwaway database could not be set up; the session must not fall back to the shared one."""
+    """A throwaway database is unavailable and falling back to the shared one is unsafe."""
 
 
 @dataclass(frozen=True)
