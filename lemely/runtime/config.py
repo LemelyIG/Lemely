@@ -1324,6 +1324,43 @@ class WaitlistSettings(BaseModel):
     turnstile_site_key: OptionalCredential = None
 
 
+class TasksSettings(BaseModel):
+    """Background work run as Cloud Tasks requests on the ``lemely-worker`` service.
+
+    ``backend="inline"`` (the default, and the only mode for local dev and tests) runs a
+    job on a daemon thread in this process, which is today's behaviour. ``"cloud"`` creates
+    an HTTP task that Cloud Tasks delivers to ``worker_url`` with an OIDC token for
+    ``invoker_service_account`` and the ``X-Cron-Secret`` header set to ``secret``.
+    ``serve_worker_routes`` mounts ``/api/internal/tasks/*`` and is true only on the worker
+    service. ``serve_task_routes`` mounts the same secret-guarded routes on the backend, which
+    receives flashcard-deck tasks (``backend_url``, queue ``flashcards_queue``) so they never
+    wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on,
+    except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
+    (``POST /sweep``) and the in-process loop is off.
+    ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
+    leaves marking on a thread in the API process. The backend routes check the secret and a
+    verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
+    Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
+    ``secret`` in ``lemely.toml``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    backend: Literal["inline", "cloud"] = "inline"
+    secret: OptionalSecret = None
+    project: str | None = None
+    location: str = "us-central1"
+    queue: str = "lemely-local-worker"
+    worker_url: str | None = None
+    flashcards_queue: str = "lemely-local-flashcards"
+    backend_url: str | None = None
+    invoker_service_account: str | None = None
+    serve_worker_routes: bool = False
+    serve_task_routes: bool = False
+    marking_via_tasks: bool = False
+    # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
+    dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
+
+
 class AccessSettings(BaseModel):
     """Who may create or use an account while Lemely is not launched.
 
@@ -1487,6 +1524,7 @@ class Settings(BaseSettings):
     tutoring: TutoringSettings = TutoringSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
     flashcard_worker_secret: OptionalSecret = None
+    tasks: TasksSettings = TasksSettings()
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
     database: DatabaseSettings = DatabaseSettings()

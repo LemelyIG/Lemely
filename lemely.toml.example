@@ -4,12 +4,6 @@
 # Nested keys use double-underscore in env vars (e.g. LEMELY_GRADIO__PORT=9000).
 # All sections use extra='forbid'; unknown keys raise a validation error at startup.
 
-# Shared secret for POST /api/internal/flashcards/generate, the scheduled
-# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint
-# answers 404 and AI decks time out. NEVER put it in this file: deployed it is
-# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.
-# flashcard_worker_secret = "..."
-
 [gradio]
 host = "127.0.0.1"
 port = 7860
@@ -483,6 +477,13 @@ allowed_email_domains = []
 # the site key is public and is served to the page by GET /api/waitlist/config.
 # turnstile_secret_key = "..."
 # turnstile_site_key = "0x4AAAA..."
+
+[tasks]
+# Background work as Cloud Tasks requests on the lemely-worker service. "inline"
+# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.
+# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it
+# in this file.
+# backend = "inline"
 
 [edge]
 # Shared secret the Cloudflare Worker sends as X-Lemely-Edge-Secret. Where a route

@@ -64,12 +64,6 @@ def render_example_toml() -> str:
     s = Settings()
     lines: list[str] = [_HEADER.rstrip(), ""]
 
-    lines.append("# Shared secret for POST /api/internal/flashcards/generate, the scheduled")
-    lines.append("# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint")
-    lines.append("# answers 404 and AI decks time out. NEVER put it in this file: deployed it is")
-    lines.append("# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.")
-    lines.append('# flashcard_worker_secret = "..."')
-    lines.append("")
     lines.append("[gradio]")
     lines.append(f'host = "{s.gradio.host}"')
     lines.append(f"port = {s.gradio.port}")
@@ -637,6 +631,15 @@ def render_example_toml() -> str:
     lines.append("# the site key is public and is served to the page by GET /api/waitlist/config.")
     lines.append('# turnstile_secret_key = "..."')
     lines.append('# turnstile_site_key = "0x4AAAA..."')
+    lines.append("")
+    lines.append("[tasks]")
+    lines.append('# Background work as Cloud Tasks requests on the lemely-worker service. "inline"')
+    lines.append('# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.')
+    lines.append(
+        "# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it"
+    )
+    lines.append("# in this file.")
+    lines.append('# backend = "inline"')
     lines.append("")
 
     lines.append("[edge]")
