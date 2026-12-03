@@ -127,6 +127,29 @@ describe("a session that ends on its own keeps every student's papers", () => {
   })
 })
 
+describe("a stale device list", () => {
+  it("a row the list showed as another device, which the server says was this one, ends the session and keeps every paper", async () => {
+    storage.setSession(sessionOf("a"))
+    await show()
+    // DeviceSettings sends a non-current row straight to `revoke.mutate`, with no question.
+    const { queryClientFor } = await import("@/lib/queryClient")
+    queryClientFor(null).setQueryData(["me", "devices"], {
+      maxDevices: 3,
+      devices: [
+        { deviceId: "this", label: null, userAgent: null, lastActiveAt: "2026-11-30T00:00:00Z", isCurrent: false },
+        { deviceId: "phone", label: null, userAgent: null, lastActiveAt: "2026-11-29T00:00:00Z", isCurrent: true },
+      ],
+    })
+    await act(async () => {
+      await revoke.mutateAsync("this")
+    })
+    expect(calls.filter((call) => call.startsWith("DELETE"))).toHaveLength(1)
+    expect(storage.getSession()).toBeNull()
+    expect(auth.signOutPrompt).toBeNull()
+    expect(await ids()).toEqual(["a-paper", "b-paper"])
+  })
+})
+
 describe("a deliberate sign-out", () => {
   const answerPrompt = (signOut: boolean) =>
     act(async () => {
