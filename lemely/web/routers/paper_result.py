@@ -12,13 +12,12 @@ attempt ids). The challenge route is student-only.
 
 from __future__ import annotations
 
-import math
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lemely.core.history import GRADE_ORDER
-from lemely.core.rounding import round_half_up
+from lemely.core.rounding import marks_for_percent, round_half_up
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import SESSION_MONTH_LABELS, BoundarySource, Role, SessionMonth
 from lemely.db.paper_result_repo import (
@@ -106,8 +105,9 @@ def _next_grade(view: PaperResultView) -> tuple[str | None, int | None]:
     """The grade above this one and the marks still needed, from the boundary table.
 
     The same arithmetic as ``routers/parent.py::_grade_boundary_distance``
-    (``ceil`` of the threshold, clamped at zero). ``(None, None)`` when the
-    grade is the top one, unknown, or the metadata is incomplete.
+    (:func:`~lemely.core.rounding.marks_for_percent` of the threshold, clamped at zero), so a
+    parent reads one number on both screens. ``(None, None)`` when the grade is the top one,
+    unknown, or the metadata is incomplete.
     """
     if view.grade not in GRADE_ORDER or GRADE_ORDER.index(view.grade) == 0 or view.maximum <= 0:
         return None, None
@@ -133,7 +133,7 @@ def _next_grade(view: PaperResultView) -> tuple[str | None, int | None]:
     threshold = boundaries.get(next_grade)
     if threshold is None:
         return None, None
-    needed = max(math.ceil(threshold / 100.0 * view.maximum) - view.awarded, 0)
+    needed = max(marks_for_percent(threshold, view.maximum) - view.awarded, 0)
     return next_grade, needed
 
 

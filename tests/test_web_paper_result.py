@@ -267,6 +267,18 @@ def test_a_parent_result_is_never_stored_by_a_cache(
     assert resp.headers["cache-control"] == "private, no-store"
 
 
+def test_only_a_parent_result_200_carries_no_store(client: TestClient, world: World) -> None:
+    """The student's own 200 is left cacheable; the linked parent's is not."""
+    url = f"/api/attempts/{world.attempt}/result"
+    _as(client, world.users["owner"], ROLES["owner"])
+    student = client.get(url)
+    _as(client, world.users["linked_parent"], ROLES["linked_parent"])
+    parent = client.get(url)
+    assert (student.status_code, parent.status_code) == (200, 200)
+    assert "no-store" not in student.headers.get("cache-control", "")
+    assert parent.headers["cache-control"] == "private, no-store"
+
+
 def test_unauthenticated_is_401_on_both_reads(client: TestClient, world: World) -> None:
     client.app.dependency_overrides.pop(get_auth_context, None)  # type: ignore[union-attr]
     assert client.get(f"/api/attempts/{world.attempt}/result").status_code == 401
