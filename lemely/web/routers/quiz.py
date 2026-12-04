@@ -21,6 +21,7 @@ quizzes").
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
@@ -97,8 +98,6 @@ from lemely.web.tasks import TaskEnqueueError, TaskEnqueuer, TaskSpec
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
-    import uuid
-
     from lemely.core.difficulty import Band
 
 log = structlog.get_logger(__name__)
@@ -877,7 +876,8 @@ def submit_student_quiz(
     ever retried.
     """
     try:
-        result = service.submit(auth.user_id, assignment_id)
+        assignment_uuid = uuid.UUID(assignment_id)
+        result = service.submit(auth.user_id, assignment_uuid)
     except (QuizTakingNotFoundError, QuizTakingOwnershipError, QuizTakingValidationError) as exc:
         _raise_for_taking(exc)
     except ValueError as exc:
@@ -886,7 +886,7 @@ def submit_student_quiz(
         xp_service,
         user_id=auth.user_id,
         source=XpSource.quiz_completed,
-        dedupe_key=str(assignment_id),
+        dedupe_key=str(assignment_uuid),
         subject_code=result.subject_code,
         seam="quiz_completed",
     )

@@ -71,6 +71,7 @@ EXPECTED_TABLES = {
     "quiz_assignments",
     "quiz_submissions",
     "quiz_answers",
+    "practice_question_states",
     "student_profiles",
     "student_subject_enrolments",
     "student_enrolment_papers",

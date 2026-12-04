@@ -36,16 +36,19 @@ _SCAN_ROOTS = ("lemely", "scripts")
 # Gradio call site once read "_grade" here, but the call is inside the
 # nested `_run` closure defined within `_grade`), fails loudly instead of
 # the guard silently agreeing as long as the number of sites is unchanged.
-# 8 real callers (CLI, both web grading flows, quiz marking, the accuracy
-# harness, the cost-ladder real split, Gradio, and this accuracy script) plus one
-# internal forward -- `grade_paper` calling `correct_paper` -- makes 9.
+# 9 real callers (CLI, both web grading flows, quiz marking, the practice run's
+# per-question check, the accuracy harness, the cost-ladder real split, Gradio,
+# and this accuracy script) plus one internal forward -- `grade_paper` calling
+# `correct_paper` -- makes 10.
 _KNOWN_CALL_SITES = frozenset(
     {
         "lemely/accuracy/cost_ladder/real_split.py:mark_real_script",  # cost-ladder real split
         "lemely/accuracy/harness.py:measure_accuracy",  # accuracy harness caller
         "lemely/app/cli.py:correct_paper_cmd",  # CLI caller
         "lemely/app/gradio_app.py:_run",  # Gradio caller (nested inside _grade)
+        "lemely/db/practice_run_repo.py:perform_check",  # practice run per-question check
         "lemely/db/quiz_marking_repo.py:mark_submission",  # quiz marking caller
+        "lemely/db/quiz_marking_repo.py:_correct_with_reuse",  # practice run, unchecked only
         "lemely/web/routers/student.py:run",  # student paper upload caller
         "lemely/web/routers/teacher.py:_run_grading_job",  # teacher grading job caller
         "lemely/web/services/grading.py:grade_paper",  # internal forward to correct_paper
