@@ -31,13 +31,15 @@ function Thumb({ src }: { src: string | undefined }) {
  * button fixed to the foot so it stays in reach however long the batch is. Apart from the sheet so it renders
  * (and tests) without a portal.
  */
-export function BatchSheetBody({ batch, thumbs, titles, onRelease, onLinkAction, onTryAgain, chooserFor, problems }: {
+export function BatchSheetBody({ batch, thumbs, titles, onRelease, releaseHeld = false, onLinkAction, onTryAgain, chooserFor, problems }: {
   batch: Batch
   /** Browser-made previews by paper id, for the papers uploaded in this tab. */
   thumbs: Readonly<Record<string, string>>
   /** The names to show for the papers (the file names), by paper id. */
   titles: Readonly<Record<string, string>>
   onRelease: () => void
+  /** Files are still going up into this batch, so Release waits: a file that arrived after it would be refused. */
+  releaseHeld?: boolean
   onLinkAction: (paperId: string, kind: LinkActionKind) => void
   /** Write the student's copy of a paper again. */
   onTryAgain: (paperId: string) => void
@@ -88,9 +90,12 @@ export function BatchSheetBody({ batch, thumbs, titles, onRelease, onLinkAction,
             {BATCH_COPY.releasedNote}
           </p>
         ) : (
-          <button type="button" className={`${btnPrimary} w-full`} disabled={batch.readyToRelease === 0} onClick={onRelease}>
-            {BATCH_COPY.releaseToStudents}
-          </button>
+          <div className="grid gap-1.5">
+            <button type="button" className={`${btnPrimary} w-full`} disabled={batch.readyToRelease === 0 || releaseHeld} onClick={onRelease}>
+              {BATCH_COPY.releaseToStudents}
+            </button>
+            {releaseHeld ? <p role="status" className="text-center text-sm text-on-surface-variant">{BATCH_COPY.releaseHeld}</p> : null}
+          </div>
         )}
       </div>
     </div>
@@ -132,13 +137,15 @@ export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
 }
 
 /** The release confirm's words and buttons. Apart from the sheet so it renders (and tests) without a portal. */
-export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pending, error = false }: {
+export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pending, blocked = false, error = false }: {
   ready: number
   /** Papers still waiting for a name. */
   missing: number
   onConfirm: () => void
   onCancel: () => void
   pending: boolean
+  /** The count is not settled yet (the batch is loading) or files are still going up, so Release waits. */
+  blocked?: boolean
   error?: boolean
 }) {
   const copy = releaseConfirmCopy(ready, missing)
@@ -150,20 +157,21 @@ export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pendin
       {error ? <InlineAlert>{BATCH_COPY.releaseFailed}</InlineAlert> : null}
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className={btnOutline} disabled={pending} onClick={onCancel}>{copy.cancel}</button>
-        <button type="button" className={btnPrimary} disabled={pending} onClick={onConfirm}>{pending ? RELEASE_COPY.pending : copy.confirm}</button>
+        <button type="button" className={btnPrimary} disabled={pending || blocked || ready === 0} onClick={onConfirm}>{pending ? RELEASE_COPY.pending : copy.confirm}</button>
       </div>
     </>
   )
 }
 
 /** "Release 3 papers to students?" in a bottom sheet. The counts are the batch's own, so they match what is released. */
-export function ReleaseConfirmSheet({ open, onOpenChange, ready, missing, onConfirm, pending, error }: {
+export function ReleaseConfirmSheet({ open, onOpenChange, ready, missing, onConfirm, pending, blocked = false, error }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   ready: number
   missing: number
   onConfirm: () => void
   pending: boolean
+  blocked?: boolean
   error: boolean
 }) {
   const title = releaseConfirmCopy(ready, missing).title
@@ -172,7 +180,7 @@ export function ReleaseConfirmSheet({ open, onOpenChange, ready, missing, onConf
       <SheetContent side="bottom" className="mx-auto grid gap-3 rounded-t-sheet px-4 pb-[calc(28px+env(safe-area-inset-bottom))] pt-2.5 sm:max-w-[520px]">
         <SheetTitle className="sr-only">{title}</SheetTitle>
         <SheetDescription className="sr-only">Release the marked papers so students and their parents can see them.</SheetDescription>
-        <ReleaseConfirmBody ready={ready} missing={missing} onConfirm={onConfirm} onCancel={() => onOpenChange(false)} pending={pending} error={error} />
+        <ReleaseConfirmBody ready={ready} missing={missing} onConfirm={onConfirm} onCancel={() => onOpenChange(false)} pending={pending} blocked={blocked} error={error} />
       </SheetContent>
     </Sheet>
   )

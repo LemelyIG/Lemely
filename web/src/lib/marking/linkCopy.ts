@@ -37,6 +37,8 @@ export const BATCH_COPY = {
   sheetTitle: "Check names",
   sheetHint: "Only you can see these until you release them.",
   noPapers: "No papers in this upload yet.",
+  stillSending: "Still sending files",
+  releaseHeld: "Still sending files. You can release once they’re all in.",
   loadFailed: "We couldn’t load these papers.",
   nameNeedsYou: (n: number): string => `${n} ${n === 1 ? "name needs" : "names need"} you`,
   toReview: (n: number): string => `${n} to review`,

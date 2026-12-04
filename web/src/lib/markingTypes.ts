@@ -168,7 +168,7 @@ export interface RecentUpload {
   notShown?: boolean
   /** The uploader's released batch only. */
   classResults?: ClassResult[]
-  /** Papers ready to release. The server row does not carry it; the screen derives it when absent. */
+  /** Finished, linked papers ready to release. The uploader's own batch only; absent on a colleague's. */
   readyToRelease?: number | null
 }
 

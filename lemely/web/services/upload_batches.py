@@ -185,9 +185,9 @@ def recent_group_dto(
 ) -> RecentUploadDTO:
     """One recent-uploads row for a batch (or for a paper that has none).
 
-    The batch id is shown to every viewer. The link, release state, the "names need you"
-    count, the results target and the class results are the uploader's own: a school admin or
-    colleague reading a batch gets none of them.
+    The batch id is shown to every viewer. The link, release state, the "names need you" and
+    "ready to release" counts, the results target and the class results are the uploader's own:
+    a school admin or colleague reading a batch gets none of them.
     """
     rows = group.papers
     single = len(rows) == 1
@@ -213,10 +213,11 @@ def recent_group_dto(
     if not is_uploader:
         return base
     links = [effective_link(r, roster) for r in rows]
-    needs, _ready = _counts(rows, links)
+    needs, ready = _counts(rows, links)
     return base.model_copy(
         update={
             "namesNeedYou": needs,
+            "readyToRelease": ready,
             "released": group.released,
             "link": links[0] if single else None,
             "classResults": list(class_results) if group.released else [],

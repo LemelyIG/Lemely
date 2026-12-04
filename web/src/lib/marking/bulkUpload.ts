@@ -74,3 +74,40 @@ export async function runBulkUpload(input: BulkUploadInput): Promise<BulkUploadR
   await Promise.all(Array.from({ length: width }, worker))
   return { batchId: joined, failed }
 }
+
+/** A file that failed to go up, and where it was headed, so a retry goes to the right batch. */
+export interface FailedUpload {
+  key: string
+  /** The files that went up together in one run. They fail, and are retried, together. */
+  group: string
+  /** The batch the run opened or joined; null when it could not be opened. */
+  batchId: string | null
+  /** The batch was released (or is gone) since, so nothing more can join it. */
+  closed: boolean
+}
+
+/** Whether the server refused an upload because its batch is released (409) or gone (404). */
+export function isBatchClosed(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status
+  return status === 409 || status === 404
+}
+
+/**
+ * What one press of Retry sends: the failed file, with every file that failed alongside it and is headed the
+ * same way, into the batch it belonged to. A batch that could not be opened, or that was released since, is
+ * replaced by one new batch for the whole lot, never one per file. Null when `key` has not failed.
+ */
+export function retryPlan(failed: readonly FailedUpload[], key: string): { keys: string[]; batchId: string | null } | null {
+  const picked = failed.find((f) => f.key === key)
+  if (!picked) return null
+  const target = (f: FailedUpload): string | null => (f.closed ? null : f.batchId)
+  const batchId = target(picked)
+  return { keys: failed.filter((f) => f.group === picked.group && target(f) === batchId).map((f) => f.key), batchId }
+}
+
+/** The batches this tab is still sending files to, files waiting their turn included. */
+export function batchesBeingSent(files: readonly { state: string; batchId?: string }[]): Set<string> {
+  const sending = new Set<string>()
+  for (const f of files) if (f.state === "sending" && f.batchId) sending.add(f.batchId)
+  return sending
+}

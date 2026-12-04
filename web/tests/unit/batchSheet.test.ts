@@ -56,6 +56,12 @@ describe("BatchSheetBody", () => {
   it("holds Release to students when nothing is ready", () => {
     expect(body({ batch: batch({ readyToRelease: 0 }) })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Release to students<\/button>/)
   })
+  it("holds Release to students, and says why, while files are still going up", () => {
+    const html = body({ releaseHeld: true })
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Release to students<\/button>/)
+    expect(html).toContain("Still sending files. You can release once they’re all in.")
+    expect(body()).not.toContain("Still sending files")
+  })
   it("replaces the button with a calm note once released", () => {
     const html = body({ batch: batch({ released: true, releasedAt: "2026-12-04T10:00:00Z" }) })
     expect(html).not.toContain("Release to students</button>")
@@ -87,6 +93,17 @@ describe("ReleaseConfirmBody", () => {
   })
   it("holds both buttons while releasing", () => {
     expect(confirm({ pending: true })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Releasing/)
+  })
+  it("lets Release through when papers are ready and nothing is loading", () => {
+    expect(confirm()).toMatch(/<button(?![^>]*\sdisabled="")[^>]*>Release<\/button>/)
+  })
+  it("holds Release when no paper is ready, so an empty batch cannot be released", () => {
+    expect(confirm({ ready: 0 })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Release<\/button>/)
+    expect(confirm({ ready: 0 })).toMatch(/<button(?![^>]*\sdisabled="")[^>]*>Not yet<\/button>/)
+  })
+  it("holds Release while the batch loads or while files are still going up, but never Not yet", () => {
+    expect(confirm({ blocked: true })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Release<\/button>/)
+    expect(confirm({ blocked: true })).toMatch(/<button(?![^>]*\sdisabled="")[^>]*>Not yet<\/button>/)
   })
   it("shows the failure above the buttons", () => {
     expect(confirm({ error: true })).toContain("We couldn’t release these papers. Try again.")

@@ -206,7 +206,7 @@ export function relativeTime(iso: string, now: Date): string {
 }
 
 export type RecentRowAction = {
-  kind: "open" | "regrade" | "add_scheme" | "names" | "retry" | "release" | "show"
+  kind: "open" | "regrade" | "add_scheme" | "names" | "retry" | "release" | "show" | "show_batch"
   label: string
   tone: "tonal" | "outline" | "primary"
 }
@@ -311,6 +311,12 @@ export interface RecentRow {
   classResults?: ClassResult[]
 }
 
+/** A batch this tab is still sending files to cannot be released yet: a file that arrives after would be refused. */
+export function holdRelease(row: RecentRow, sending: ReadonlySet<string>): RecentRow {
+  if (row.action?.kind !== "release" || !row.batchId || !sending.has(row.batchId)) return row
+  return { ...row, status: { text: BATCH_COPY.stillSending, tone: "muted" }, action: null }
+}
+
 const REVIEW_QUEUE = "/teacher/review"
 
 /** The marking board for one uploaded paper. */
@@ -339,14 +345,6 @@ export function isLinked(link: PaperLink | null | undefined): boolean {
 /** Whether a link is one the teacher still has to settle. */
 export function needsName(link: PaperLink | null | undefined): boolean {
   return Boolean(link) && NEEDS_NAME.has(link!.state)
-}
-
-/** Papers ready to release: the server's count when the row has one, else worked out from the row. */
-export function readyToRelease(upload: RecentUpload): number {
-  if (upload.readyToRelease !== undefined && upload.readyToRelease !== null) return upload.readyToRelease
-  if (upload.kind !== "marked") return 0
-  if (upload.papers === 1) return isLinked(upload.link) ? 1 : 0
-  return Math.max(0, upload.papers - (upload.namesNeedYou ?? 0))
 }
 
 /** Where "Open" goes. "pick-class" means several classes hold the results, so ask which. */
@@ -397,7 +395,9 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
   if (upload.kind === "marked") {
     if (released) {
       if (upload.notShown) {
-        return row(batchSub(BATCH_COPY.released(upload.papers)), { text: LINK_COPY.notShown, tone: "bad" }, { kind: "show", label: LINK_COPY.tryAgain, tone: "tonal" }, extras)
+        // The row's paper is the batch's first, and any paper may be the one that is not shown, so a batch of several is retried whole.
+        const kind = single ? "show" : "show_batch"
+        return row(batchSub(BATCH_COPY.released(upload.papers)), { text: LINK_COPY.notShown, tone: "bad" }, { kind, label: LINK_COPY.tryAgain, tone: "tonal" }, extras)
       }
       const reached = classResults.length > 0 || upload.results?.kind === "student_paper"
       const sub = reached ? BATCH_COPY.released(upload.papers) : BATCH_COPY.noneLinked(upload.papers)
@@ -409,7 +409,7 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
     }
     const status = { text: "Marked", tone: "ok" as const }
     if (single && needsName(upload.link)) return row(markedSub, status, null, extras)
-    if (readyToRelease(upload) > 0) return row(markedSub, status, { kind: "release", label: BATCH_COPY.release, tone: "primary" }, extras)
+    if ((upload.readyToRelease ?? 0) > 0) return row(markedSub, status, { kind: "release", label: BATCH_COPY.release, tone: "primary" }, extras)
     return row(markedSub, status, { kind: "open", label: BATCH_COPY.open, tone: "outline" }, extras)
   }
 

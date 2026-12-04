@@ -38,13 +38,13 @@ export async function chooseStudent<S>(args: {
   }
 }
 
-/** A single-paper batch's row with its new link, and its names count worked out again. */
+/** A single-paper batch's row with its new link, and its names and ready counts worked out again. */
 export function patchRecentLink(list: RecentUploadList, paperId: string, link: PaperLink): RecentUploadList {
   return {
     ...list,
     uploads: list.uploads.map((u) =>
       u.paperId === paperId && u.batchId != null && u.papers === 1
-        ? { ...u, link, namesNeedYou: needsName(link) ? 1 : 0 }
+        ? { ...u, link, namesNeedYou: needsName(link) ? 1 : 0, readyToRelease: u.kind === "marked" && isLinked(link) ? 1 : 0 }
         : u,
     ),
   }

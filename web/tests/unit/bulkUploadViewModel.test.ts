@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest"
-import { runBulkUpload } from "@/lib/marking/bulkUpload"
+import { batchesBeingSent, isBatchClosed, retryPlan, runBulkUpload, type FailedUpload } from "@/lib/marking/bulkUpload"
 import { choiceProblem, chooseStudent, optimisticLink, patchBatchLink, patchRecentLink } from "@/lib/marking/linkChoice"
 import {
+  holdRelease,
   linkLine,
   linkLineText,
   movedToast,
   openTarget,
   recentRowFromUpload,
   releaseConfirmCopy,
+  type RecentRow,
 } from "@/lib/marking/viewModel"
 import type { Batch, PaperLink, RecentUpload, RecentUploadList, StudentOption, StudentOptions } from "@/lib/markingTypes"
 
@@ -131,12 +133,31 @@ describe("recentRowFromUpload for batches", () => {
     const row = recentRowFromUpload(up({ released: true, toReview: 3, classResults: [{ classId: "c1", className: "10B", examKey: "k", papers: 5 }] }), NOW)
     expect(row.chip).toEqual({ text: "3 to review", to: "/teacher/review" })
   })
-  it("derives a single paper's Release from its link when the row carries no count", () => {
-    const single = up({ papers: 1, link: link("auto", AMIRA) })
+  it("takes a single paper's Release from the server's count", () => {
+    const single = up({ papers: 1, link: link("auto", AMIRA), readyToRelease: 1 })
     expect(recentRowFromUpload(single, NOW).action).toMatchObject({ kind: "release" })
     expect(recentRowFromUpload(single, NOW).link?.text).toBe("Marked as Amira Hassan")
-    const unlinked = up({ papers: 1, link: link("declined") })
+    const unlinked = up({ papers: 1, link: link("declined"), readyToRelease: 0 })
     expect(recentRowFromUpload(unlinked, NOW).action).toMatchObject({ kind: "open" })
+  })
+  it("never works the ready count out from the row: a row with no count offers no Release", () => {
+    // 30 papers, no name needs the teacher (declined or no roster): the old derivation said 30 were ready.
+    const row = recentRowFromUpload(up({ papers: 30, done: 30, total: 30, namesNeedYou: 0 }), NOW)
+    expect(row.action).toMatchObject({ kind: "open" })
+    expect(recentRowFromUpload(up({ papers: 1, link: link("auto", AMIRA) }), NOW).action).toMatchObject({ kind: "open" })
+  })
+  it("reads the count the server sends on a recent row, the shape production uses", () => {
+    const wire = JSON.parse(
+      '{"paperId":"p0","title":"Class 10B","code":"0580/42","uploadedAt":"2026-12-04T11:58:00Z","papers":30,"kind":"marked","done":30,"total":30,"toReview":0,"namesNeedYou":0,"readyToRelease":0,"batchId":"b1","link":null,"released":false,"notShown":false,"classResults":[]}',
+    ) as RecentUpload
+    expect(recentRowFromUpload(wire, NOW).action).toMatchObject({ kind: "open" })
+    expect(recentRowFromUpload({ ...wire, readyToRelease: 28 }, NOW).action).toMatchObject({ kind: "release" })
+  })
+  it("offers Try again on a released batch of several papers as one retry of the whole batch", () => {
+    const row = recentRowFromUpload(up({ papers: 30, released: true, notShown: true }), NOW)
+    expect(row.status.text).toBe("Not shown to the student yet")
+    expect(row.action).toMatchObject({ kind: "show_batch", label: "Try again" })
+    expect(row.batchId).toBe("b1")
   })
   it("puts the name line on a single paper's row and no Check names action", () => {
     const row = recentRowFromUpload(up({ papers: 1, namesNeedYou: 1, link: link("weak") }), NOW)
@@ -257,6 +278,82 @@ describe("runBulkUpload", () => {
   })
 })
 
+describe("retrying failed uploads", () => {
+  const failed = (key: string, over: Partial<FailedUpload> = {}): FailedUpload => ({ key, group: "g1", batchId: "b1", closed: false, ...over })
+
+  it("knows a released or missing batch from any other failure", () => {
+    expect(isBatchClosed(Object.assign(new Error("released"), { status: 409 }))).toBe(true)
+    expect(isBatchClosed(Object.assign(new Error("gone"), { status: 404 }))).toBe(true)
+    expect(isBatchClosed(Object.assign(new Error("offline"), { status: 0 }))).toBe(false)
+    expect(isBatchClosed(Object.assign(new Error("server"), { status: 503 }))).toBe(false)
+    expect(isBatchClosed(new Error("no status"))).toBe(false)
+  })
+  it("retries a file into the batch it was part of, with the others that failed alongside it", () => {
+    const plan = retryPlan([failed("a"), failed("b"), failed("c", { group: "g2", batchId: "b2" })], "a")
+    expect(plan).toEqual({ keys: ["a", "b"], batchId: "b1" })
+  })
+  it("sends files into a new batch when theirs was released, since a released batch takes nothing more", () => {
+    const plan = retryPlan([failed("a", { closed: true }), failed("b", { closed: true })], "b")
+    expect(plan).toEqual({ keys: ["a", "b"], batchId: null })
+  })
+  it("keeps files that failed for another reason out of a new batch, and out of the closed ones' way", () => {
+    const rows = [failed("a", { closed: true }), failed("b")]
+    expect(retryPlan(rows, "a")).toEqual({ keys: ["a"], batchId: null })
+    expect(retryPlan(rows, "b")).toEqual({ keys: ["b"], batchId: "b1" })
+  })
+  it("retries every file of a batch that could not be opened into one new batch", () => {
+    const rows = ["a", "b", "c"].map((key) => failed(key, { batchId: null }))
+    expect(retryPlan(rows, "b")).toEqual({ keys: ["a", "b", "c"], batchId: null })
+  })
+  it("has no plan for a file that is not failed", () => {
+    expect(retryPlan([failed("a")], "z")).toBeNull()
+  })
+  it("opens one batch for thirty files whose first batch could not be opened, however the retry is pressed", async () => {
+    const files = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}`, file: new File(["%PDF"], `p${i}.pdf`) }))
+    const createBatch = vi.fn<() => Promise<{ batchId: string }>>()
+    createBatch.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ batchId: "b-new" })
+    const upload = vi.fn(async () => ({ paperId: "p" }))
+    const rows: FailedUpload[] = []
+    await runBulkUpload({ files, api: { createBatch, upload }, onFail: (key, error) => rows.push({ key, group: "g1", batchId: null, closed: isBatchClosed(error) }) })
+    expect(rows).toHaveLength(30)
+    const plan = retryPlan(rows, "k17")
+    expect(plan?.keys).toHaveLength(30)
+    await runBulkUpload({ files: files.filter((f) => plan?.keys.includes(f.key)), api: { createBatch, upload }, batchId: plan?.batchId ?? undefined })
+    expect(createBatch).toHaveBeenCalledTimes(2) // the failed open, then one open for all thirty
+    expect(upload).toHaveBeenCalledTimes(30)
+  })
+  it("lists the batches this tab is still sending files to, queued files included", () => {
+    const sending = batchesBeingSent([
+      { state: "sending", batchId: "b1" },
+      { state: "sent", batchId: "b2" },
+      { state: "failed", batchId: "b3" },
+      { state: "sending" }, // its batch is not open yet
+    ])
+    expect([...sending]).toEqual(["b1"])
+  })
+})
+
+describe("holding Release while files are still going up", () => {
+  const row = (over: Partial<RecentRow> = {}): RecentRow => ({
+    key: "p1", title: "Class 10B", sub: "3 papers", status: { text: "Marked", tone: "ok" },
+    action: { kind: "release", label: "Release", tone: "primary" }, paperId: "p1", batchId: "b1", paperCount: 3, ...over,
+  })
+  it("swaps Release for a calm status on a batch still being sent to", () => {
+    const held = holdRelease(row(), new Set(["b1"]))
+    expect(held.action).toBeNull()
+    expect(held.status).toEqual({ text: "Still sending files", tone: "muted" })
+  })
+  it("leaves every other row alone", () => {
+    const sending = new Set(["b1"])
+    const other = row({ batchId: "b2" })
+    expect(holdRelease(other, sending)).toBe(other)
+    const open = row({ action: { kind: "open", label: "Open", tone: "outline" } })
+    expect(holdRelease(open, sending)).toBe(open)
+    const plain = row()
+    expect(holdRelease(plain, new Set())).toBe(plain)
+  })
+})
+
 const OPTION: StudentOption = { studentId: "s-amira", displayName: "Amira Hassan", className: "10B", suggested: true }
 const RESULT: StudentOptions = { link: link("confirmed", AMIRA), options: [OPTION] }
 
@@ -321,6 +418,12 @@ describe("patching cached rows", () => {
     expect(next.uploads[0].link).toEqual(link("confirmed", AMIRA))
     expect(next.uploads[0].namesNeedYou).toBe(0)
     expect(next.uploads[1]).toBe(list.uploads[1])
+  })
+  it("recounts a single marked paper's ready count with its link, so Release follows the choice", () => {
+    expect(patchRecentLink(list, "p1", link("confirmed", AMIRA)).uploads[0].readyToRelease).toBe(1)
+    expect(patchRecentLink(list, "p1", link("declined")).uploads[0].readyToRelease).toBe(0)
+    const marking: RecentUploadList = { uploads: [up({ paperId: "p3", papers: 1, kind: "marking", link: link("reading") })] }
+    expect(patchRecentLink(marking, "p3", link("confirmed", AMIRA)).uploads[0].readyToRelease).toBe(0)
   })
   const batch: Batch = {
     batchId: "b1", released: false, releasedAt: null, namesNeedYou: 1, readyToRelease: 1, classResults: [],

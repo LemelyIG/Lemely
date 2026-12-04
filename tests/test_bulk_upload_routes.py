@@ -325,6 +325,27 @@ def test_the_batch_counts_say_what_needs_the_teacher(bulk: Bulk) -> None:  # noq
     assert len(body["papers"]) == 6
 
 
+def test_the_recent_row_carries_the_same_ready_count_as_the_batch(bulk: Bulk) -> None:  # noqa: F811
+    w = bulk.w
+    t1 = bulk.client(w.t1)
+    mixed = seed_batch(bulk.sm, w.t1)
+    seed_marked(bulk.sm, w.t1, mixed, link_state="confirmed", student=w.amira)
+    seed_marked(bulk.sm, w.t1, mixed, link_state="auto", student=w.omar)
+    seed_marked(bulk.sm, w.t1, mixed, link_state="declined")
+    seed_marked(bulk.sm, w.t1, mixed, link_state="no_roster")
+    # Nobody to name: declined and no_roster papers are not ready, so the row counts none.
+    nobody = seed_batch(bulk.sm, w.t1)
+    seed_marked(bulk.sm, w.t1, nobody, link_state="no_roster")
+    seed_marked(bulk.sm, w.t1, nobody, link_state="declined")
+    rows = {r["batchId"]: r for r in recent(t1, "?limit=50")}
+    assert rows[str(mixed)]["readyToRelease"] == 2
+    assert rows[str(nobody)]["readyToRelease"] == 0
+    for batch, row in rows.items():
+        assert (
+            row["readyToRelease"] == t1.get(f"/api/papers/batches/{batch}").json()["readyToRelease"]
+        )
+
+
 def test_a_paper_still_being_read_is_reading_not_needing_the_teacher(bulk: Bulk) -> None:  # noqa: F811
     t1 = bulk.client(bulk.w.t1)
     batch = make_batch(t1)
@@ -375,6 +396,7 @@ def test_a_school_admin_reads_a_batch_but_cannot_release_it_and_sees_no_links(bu
     assert row.get("released") is None
     assert row.get("results") is None
     assert row.get("namesNeedYou") is None
+    assert row.get("readyToRelease") is None
     assert row["uploaderName"] is not None
     with bulk.sm() as session:
         released_at = session.scalar(
