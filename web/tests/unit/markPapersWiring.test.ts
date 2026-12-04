@@ -35,7 +35,8 @@ describe("MarkPapers: Release is held while files go up", () => {
 
 describe("MarkPapers: release and its errors", () => {
   it("shows the release error line from the release mutation, so a 409 is not silent", () => {
-    expect(flat).toContain("error={release.isError}")
+    const sheet = flat.match(/<ReleaseConfirmSheet\b.*?\/>/)?.[0]
+    expect(sheet).toContain("error={release.isError ? releaseErrorCopy(release.error) : null}")
     expect(flat).toContain("const release = useReleaseBatch()")
   })
 
