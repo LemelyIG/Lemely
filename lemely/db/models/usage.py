@@ -423,9 +423,52 @@ def _install_append_only_trigger(
 event.listen(UsageEntry.__table__, "after_create", _install_append_only_trigger)
 
 
+# ---------------------------------------------------------------------------
+# Close-once trigger (billing option B). Migration 0064 runs the same two statements.
+# ---------------------------------------------------------------------------
+
+CLOSE_ONCE_FUNCTION_SQL = """
+CREATE OR REPLACE FUNCTION usage_jobs_close_once() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status <> 'open' AND (
+        NEW.status IS DISTINCT FROM OLD.status
+        OR NEW.reserved IS DISTINCT FROM OLD.reserved
+        OR NEW.charged IS DISTINCT FROM OLD.charged
+        OR NEW.debt_created IS DISTINCT FROM OLD.debt_created
+        OR NEW.actual_cost_usd IS DISTINCT FROM OLD.actual_cost_usd
+        OR NEW.settled_at IS DISTINCT FROM OLD.settled_at
+    ) THEN
+        RAISE EXCEPTION 'usage job % is closed (%): its outcome cannot change',
+            OLD.job_id, OLD.status;
+    END IF;
+    RETURN NEW;
+END;
+$$
+"""
+
+CLOSE_ONCE_TRIGGER_SQL = """
+CREATE TRIGGER trg_usage_jobs_close_once
+BEFORE UPDATE ON usage_jobs
+FOR EACH ROW EXECUTE FUNCTION usage_jobs_close_once()
+"""
+
+
+def _install_close_once_trigger(target: sa.Table, connection: sa.Connection, **_kw: object) -> None:
+    """A settled, released or expired job keeps its outcome: settle and release happen once."""
+    if connection.dialect.name == "postgresql":
+        connection.execute(sa.text(CLOSE_ONCE_FUNCTION_SQL))
+        connection.execute(sa.text(CLOSE_ONCE_TRIGGER_SQL))
+
+
+event.listen(UsageJob.__table__, "after_create", _install_close_once_trigger)
+
+
 __all__ = [
     "APPEND_ONLY_FUNCTION_SQL",
     "APPEND_ONLY_TRIGGER_SQL",
+    "CLOSE_ONCE_FUNCTION_SQL",
+    "CLOSE_ONCE_TRIGGER_SQL",
     "EstimatorInputKind",
     "GrantKind",
     "UsageDebt",

@@ -296,3 +296,58 @@ def test_a_generator_that_raises_after_spending_releases_and_charges_nothing(
     _work(client)
     (job,) = jobs_for(sm, student)
     assert (job.status, job.charged) == (UsageJobStatus.released, 0)
+
+
+# -- the legacy scheduler route meters exactly like the task route --------------
+
+
+class _RecordingGeneration:
+    """Records the ``metering`` each route hands ``run_generation``; claims nothing."""
+
+    def __init__(self) -> None:
+        self.metering: list[object] = []
+
+    def run_generation(
+        self,
+        deck_id: str | None = None,
+        *,
+        expected_attempt_id: uuid.UUID | None = None,
+        metering: object = None,
+    ) -> bool:
+        self.metering.append(metering)
+        return False
+
+
+@pytest.mark.parametrize("enforce", [True, False])
+def test_the_legacy_scheduler_route_meters_like_the_task_route(enforce: bool) -> None:
+    """``/api/internal/flashcards/generate`` (the Cloud Scheduler driver while
+    ``TASKS_BACKEND`` is not ``cloud``) is still called, so it stays; it must bill through
+    the same ``flashcard_generation_meter`` as ``/api/internal/tasks/flashcards/generate``."""
+    import asyncio
+    from functools import partial
+    from unittest.mock import MagicMock
+
+    from lemely.web.routers import flashcards as flashcards_router
+    from lemely.web.routers import internal_tasks
+    from lemely.web.usage import UsageMeter, flashcard_generation_meter
+
+    meter = UsageMeter(MagicMock(), enforce=enforce)
+    legacy, task = _RecordingGeneration(), _RecordingGeneration()
+    asyncio.run(flashcards_router.process_generation_queue(legacy, meter))  # type: ignore[arg-type]
+    internal_tasks._run_flashcard_generation_outcome(
+        str(uuid.uuid4()),
+        uuid.uuid4(),
+        task,  # type: ignore[arg-type]
+        meter,
+    )
+    assert len(legacy.metering) == 4  # one bounded batch of four claims
+    (via_task,) = task.metering
+    for via_legacy in legacy.metering:
+        if enforce:
+            assert isinstance(via_legacy, partial)
+            assert isinstance(via_task, partial)
+            assert (via_legacy.func, via_legacy.args) == (flashcard_generation_meter, (meter,))
+            assert (via_task.func, via_task.args) == (flashcard_generation_meter, (meter,))
+        else:
+            assert via_legacy is None
+            assert via_task is None

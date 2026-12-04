@@ -2,8 +2,10 @@
 
 Placement, practice and teacher-assigned quizzes all submit through
 ``POST /api/student/quizzes/{assignment_id}/submit``; marking runs on a fire-and-forget
-thread. The hold is placed in the request (so the 402 comes before the submission is
-accepted), and the thread settles on success and releases on every failure.
+thread. The budget is authorized in the request (so the 402 comes before the submission is
+accepted) and the hold is placed in the submit's own transaction. The run that holds the
+marking claim settles it with the marks and releases it with a recorded failure; a run that
+lost its claim leaves it for the newer run.
 """
 
 from __future__ import annotations
@@ -89,7 +91,12 @@ class _InlineThread:
 
 
 class _CostlyMarking:
-    """A marking double that spends 0.004 USD, then returns, records an error or raises."""
+    """A marking double that spends 0.004 USD, then returns, records an error or raises.
+
+    Like ``QuizMarkingService`` it closes the hold it is handed in the transaction that records
+    the outcome (settle with the marks, release with an error) and leaves it alone when its
+    claim was lost.
+    """
 
     def __init__(self, error: str | None = None, raises: Exception | None = None) -> None:
         self.error = error
@@ -97,24 +104,47 @@ class _CostlyMarking:
         self.raises = raises
         self.calls: list[uuid.UUID] = []
         self.failures: list[tuple[uuid.UUID, str]] = []
+        self.sessionmaker: sessionmaker[Session] | None = None
+
+    def _close(self, hold: MeteredJob | None, *, settle: bool) -> None:
+        if hold is None:
+            return
+        assert self.sessionmaker is not None
+        with self.sessionmaker.begin() as session:
+            if settle:
+                hold.settle_in(session)
+            else:
+                hold.release_in(session)
 
     def acquire_marking_claim(self, submission_id: str) -> datetime:
         return datetime.now(UTC)
 
-    def record_interrupted(self, submission_id: str, claim: datetime) -> None:
-        pass
+    def record_interrupted(
+        self, submission_id: str, claim: datetime, *, hold: MeteredJob | None = None
+    ) -> None:
+        self._close(hold, settle=False)
 
     def record_marking_failure(
-        self, submission_id: str, error_text: str, *, claim: datetime
+        self,
+        submission_id: str,
+        error_text: str,
+        *,
+        claim: datetime,
+        hold: MeteredJob | None = None,
     ) -> bool:
         self.failures.append((uuid.UUID(submission_id), error_text))
+        self._close(hold, settle=False)
         return True
 
-    def mark_submission(self, submission_id: str, *, claim: datetime) -> SimpleNamespace:
+    def mark_submission(
+        self, submission_id: str, *, claim: datetime, hold: MeteredJob | None = None
+    ) -> SimpleNamespace:
         self.calls.append(uuid.UUID(submission_id))
         record_llm_cost(Decimal("0.004"))
         if self.raises is not None:
             raise self.raises
+        if not self.claim_lost:
+            self._close(hold, settle=self.error is None)
         return SimpleNamespace(
             submission_id=submission_id, marking_error=self.error, claim_lost=self.claim_lost
         )
@@ -153,7 +183,9 @@ def ready(
 
 
 def _use_marking(client: TestClient, marking: _CostlyMarking) -> None:
-    client.app.dependency_overrides[get_quiz_marking_service] = lambda: marking  # type: ignore[attr-defined]
+    overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
+    overrides[get_quiz_marking_service] = lambda: marking
+    marking.sessionmaker = overrides[get_usage_meter]().sessionmaker
 
 
 def _submit(client: TestClient, assignment_id: str) -> Response:
@@ -351,7 +383,8 @@ def test_a_marking_thread_that_raises_is_released_and_charges_nothing(
     assert _remaining(sm, own) == 100
 
 
-def test_a_superseded_run_releases_without_charging(ready: Ready) -> None:
+def test_a_superseded_run_leaves_the_hold_to_the_newer_run(ready: Ready) -> None:
+    """Option B: the run that lost its claim neither settles nor releases (the newer run does)."""
     client, student, _, assignment_id, sm = ready
     own = give(sm, student, units=100)
     marking = _CostlyMarking()
@@ -359,8 +392,36 @@ def test_a_superseded_run_releases_without_charging(ready: Ready) -> None:
     _use_marking(client, marking)
     assert _submit(client, assignment_id).status_code == 200
     (job,) = jobs_for(sm, student)
-    assert (job.status, job.charged) == (UsageJobStatus.released, 0)
+    assert (job.status, job.charged) == (UsageJobStatus.open, 0)
     assert _remaining(sm, own) == 100
+
+
+def test_a_sweep_requeue_reattaches_to_the_submit_hold(
+    ready: Ready, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sweep re-enqueues with only ``submissionId``: the worker finds the hold again."""
+    client, student, _, assignment_id, sm = ready
+    own = give(sm, student, units=100)
+    marking = _CostlyMarking()
+    _use_marking(client, marking)
+    _QueuedThread.pending = []
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_QueuedThread))
+    assert _submit(client, assignment_id).status_code == 200  # this task is lost, never run
+    (held,) = jobs_for(sm, student)
+    with sm() as session:
+        submission_id = session.scalars(
+            select(QuizSubmission.id).where(QuizSubmission.student_id == student)
+        ).one()
+    outcome = internal_tasks.quiz_marking(
+        {"submissionId": str(submission_id)},
+        marking,  # type: ignore[arg-type]
+        enforcing_meter(sm),
+    )
+    assert outcome == {"outcome": "ran"}
+    assert [(j.job_id, j.status, j.charged) for j in jobs_for(sm, student)] == [
+        (held.job_id, UsageJobStatus.settled, 4)
+    ]
+    assert _remaining(sm, own) == 96
 
 
 def test_a_thread_that_cannot_start_releases_the_hold(
@@ -395,7 +456,8 @@ def test_a_resubmit_is_refused_and_charges_once(ready: Ready) -> None:
     assert _submit(client, assignment_id).status_code == 200
     assert _submit(client, assignment_id).status_code == 422
     jobs = jobs_for(sm, student)
-    assert [j.status for j in jobs] == [UsageJobStatus.settled, UsageJobStatus.released]
+    # The hold is placed in submit's own transaction, so a refused submit places none.
+    assert [j.status for j in jobs] == [UsageJobStatus.settled]
     assert sum(j.charged for j in jobs) == 4
     assert len(marking.calls) == 1
     assert _remaining(sm, own) == 96
@@ -412,7 +474,7 @@ def test_a_submit_before_opening_the_quiz_is_refused_and_holds_nothing(
     marking = _CostlyMarking()
     _use_marking(client, marking)
     assert _submit(client, other_assignment).status_code == 422
-    assert [j.status for j in jobs_for(sm, late)] == [UsageJobStatus.released]
+    assert jobs_for(sm, late) == []  # the hold is placed in submit's transaction, if at all
     assert _remaining(sm, own) == 100
     assert marking.calls == []
 

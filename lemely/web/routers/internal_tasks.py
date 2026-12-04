@@ -125,6 +125,12 @@ def run_quiz_marking(
     A run that raises wrote nothing. With ``recoverable`` its claim is left to lapse, and the
     sweep re-queues it; without (inline marking, which no sweep covers) the stop is recorded on
     the row.
+
+    Billing (option B, "hold survives"): the submission's one usage hold is found again from
+    ``hold_id`` or, without one, from the submission (:func:`marking_hold_id`), so a retry, a
+    redelivery, a takeover and a sweep re-queue all run under it. It is settled with the marks
+    and released with a recorded failure, in those claim-fenced transactions; a run that lost
+    its claim or raised leaves it for the run that owns the job next.
     """
     # DS10: scope this run's bus events to the submission, so marking's per-question progress
     # events reach no other student's open stream or teacher's live tracker.
@@ -134,6 +140,7 @@ def run_quiz_marking(
         if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
+        job: MeteredJob | None = None
         try:
             if meter is None or (not meter.enforcing and hold_id is None):
                 result = marking_service.mark_submission(submission_id, claim=claim)
@@ -153,12 +160,10 @@ def run_quiz_marking(
                         None, UsageGrantContext.exempt_for(request), uuid.UUID(submission_id)
                     )
                     if usage_exempt and hold_id is None
-                    else meter.queued_job(request, hold_id)
+                    else meter.marking_job(request, submission_id, hold_id)
                 )
-                with job.run():
-                    result = marking_service.mark_submission(submission_id, claim=claim)
-                    if result.marking_error is not None or result.claim_lost:
-                        job.abandon()
+                with job.run(fenced=True):
+                    result = marking_service.mark_submission(submission_id, claim=claim, hold=job)
         except (UsageBlocked, UsageUnavailable) as exc:
             if isinstance(exc, UsageBlocked):
                 log.warning(
@@ -170,21 +175,25 @@ def run_quiz_marking(
             else:
                 log.warning("quiz_marking_unavailable_before_start", submission_id=submission_id)
                 error = USAGE_UNAVAILABLE_MESSAGE
-            return (
-                "failed"
-                if marking_service.record_marking_failure(submission_id, error, claim=claim)
-                else "superseded"
+            recorded = marking_service.record_marking_failure(
+                submission_id, error, claim=claim, **_hold(job)
             )
+            return "failed" if recorded else "superseded"
         except Exception:
             if not recoverable:
                 try:
-                    marking_service.record_interrupted(submission_id, claim)
+                    marking_service.record_interrupted(submission_id, claim, **_hold(job))
                 except Exception:
                     log.exception("quiz_marking_stop_not_recorded", submission_id=submission_id)
             raise
         return "superseded" if result.claim_lost else "ran"
     finally:
         current_run_id.reset(token)
+
+
+def _hold(job: MeteredJob | None) -> dict[str, MeteredJob]:
+    """The ``hold`` keyword for a failure record: only when the run had a usage job."""
+    return {} if job is None else {"hold": job}
 
 
 def _run_quiz_marking_outcome(

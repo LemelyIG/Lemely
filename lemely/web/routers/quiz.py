@@ -22,6 +22,7 @@ quizzes").
 from __future__ import annotations
 
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import structlog
@@ -57,6 +58,7 @@ from lemely.db.quiz_taking_repo import (
     SubmitResultRow,
 )
 from lemely.db.usage_context_repo import quiz_assignment_target
+from lemely.db.usage_ledger_repo import InsufficientBalance
 from lemely.db.xp_repo import XpService
 from lemely.web.deps import (
     AuthContext,
@@ -99,11 +101,21 @@ from lemely.web.schemas_quiz import (
     UpdateQuizDraftRequestDTO,
 )
 from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskEnqueuer, TaskSpec
-from lemely.web.usage import UsageMeter, get_usage_meter, request_from_auth
+from lemely.web.usage import (
+    MeteredJob,
+    UsageBlocked,
+    UsageGrantContext,
+    UsageMeter,
+    get_usage_meter,
+    marking_hold_id,
+    request_from_auth,
+)
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
     import uuid
+
+    from sqlalchemy.orm import Session
 
     from lemely.core.difficulty import Band
 
@@ -469,6 +481,17 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
 
 
 _ENQUEUE_ATTEMPTS = 2
+
+
+def _place_marking_hold(
+    meter: UsageMeter,
+    ctx: UsageGrantContext,
+    placed: list[MeteredJob],
+    session: Session,
+    submission_id: uuid.UUID,
+) -> None:
+    """Reserve the submission's ``mark_quiz`` hold in the submit's own transaction."""
+    placed.append(meter.reserve(ctx, job_id=marking_hold_id(submission_id), session=session))
 
 
 def _enqueue_quiz_marking(
@@ -913,51 +936,60 @@ def submit_student_quiz(
     rejected above as 422) can never double-award even if this route were
     ever retried.
 
-    Billing spec §5.7: the ``mark_quiz`` hold is placed here, *before* the
+    Billing spec §5.7: the ``mark_quiz`` budget is authorized *before* the
     submission is recorded, so a blocked student gets the 402 with the
     submission still open and can keep answering. The subject and question
     count are read server-side from the caller's own assignment
     (:func:`~lemely.db.usage_context_repo.quiz_assignment_target`), which also
     covers placement, practice and teacher-assigned quizzes. An assignment the
     caller cannot see has no target, so no hold is placed and ``submit`` below
-    gives today's 404/403/422. A refused submit (a re-submit, an unopened or
-    closed quiz) releases its hold, so a quiz is charged at most once, on the
-    thread that marks it.
+    gives today's 404/403/422.
+
+    The hold itself is reserved inside the submit's transaction, under the
+    submission's stable :func:`~lemely.web.usage.marking_hold_id`: a refused
+    submit (a re-submit, an unopened or closed quiz) places none, a recorded
+    submit always has one, and every marking delivery (a sweep re-queue too)
+    finds it from the submission. A quiz is charged at most once, by the run
+    that saves its marks.
     """
     target = meter.resolve_target(
         lambda session: quiz_assignment_target(
             session, student_id=auth.user_id, assignment_id=assignment_id
         )
     )
-    job = (
+    ctx = (
         None
         if target is None
-        else meter.reserve(
-            meter.authorize(
-                request_from_auth(
-                    auth,
-                    MeteredAction.MARK_QUIZ,
-                    subject_code=target.subject_code,
-                    input_count=target.input_count,
-                )
+        else meter.authorize(
+            request_from_auth(
+                auth,
+                MeteredAction.MARK_QUIZ,
+                subject_code=target.subject_code,
+                input_count=target.input_count,
             )
         )
     )
+    placed: list[MeteredJob] = []
     try:
-        result = service.submit(auth.user_id, assignment_id)
+        if ctx is None or ctx.exempt:
+            result = service.submit(auth.user_id, assignment_id)
+        else:
+            result = service.submit(
+                auth.user_id,
+                assignment_id,
+                before_commit=partial(_place_marking_hold, meter, ctx, placed),
+            )
     except (QuizTakingNotFoundError, QuizTakingOwnershipError, QuizTakingValidationError) as exc:
-        if job is not None:
-            job.release()
         _raise_for_taking(exc)
     except ValueError as exc:
-        if job is not None:
-            job.release()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except BaseException:
-        if job is not None:
-            job.release()
-        raise
-    if job is None:
+    except InsufficientBalance as exc:
+        # Another job took the balance since authorize; the submit rolled back with it.
+        if ctx is None:  # pragma: no cover - only the hold raises it
+            raise
+        raise UsageBlocked(meter.reason_for(ctx.request), ctx.estimate) from exc
+    job = placed[0] if placed else None
+    if ctx is None:
         # Enrolment was added between the preflight and submit. The submission is saved;
         # preserve the existing exception to billing rather than return a late 402.
         log.warning(
@@ -966,25 +998,22 @@ def submit_student_quiz(
             user_id=auth.user_id,
             submission_id=str(result.submission_id),
         )
-    try:
-        award_xp_safely(
-            xp_service,
-            user_id=auth.user_id,
-            source=XpSource.quiz_completed,
-            dedupe_key=str(assignment_id),
-            subject_code=result.subject_code,
-            seam="quiz_completed",
-        )
-        queued = _enqueue_quiz_marking(
-            enqueuer,
-            result.submission_id,
-            hold_id=None if job is None else job.hold_id,
-            accepted_without_target=job is None,
-        )
-    except BaseException:
-        if job is not None:
-            job.release()
-        raise
+    # From here the hold belongs to the submission: a lost task is re-queued by the sweep,
+    # which finds the hold again, and an unused hold expires on its own.
+    award_xp_safely(
+        xp_service,
+        user_id=auth.user_id,
+        source=XpSource.quiz_completed,
+        dedupe_key=str(assignment_id),
+        subject_code=result.subject_code,
+        seam="quiz_completed",
+    )
+    queued = _enqueue_quiz_marking(
+        enqueuer,
+        result.submission_id,
+        hold_id=None if job is None else job.hold_id,
+        accepted_without_target=ctx is None,
+    )
     if not queued and isinstance(enqueuer, InlineEnqueuer) and job is not None:
         # Inline errors mean no thread started. A Cloud Tasks error can be ambiguous:
         # leave a remote delivery's hold alone and let it expire if it never runs.

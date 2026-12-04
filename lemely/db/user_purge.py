@@ -83,6 +83,9 @@ APPEND_ONLY_TRIGGERS: tuple[tuple[str, str], ...] = (
     ("admin_audit_log", "trg_admin_audit_log_append_only"),
     ("plan_tier_terms", "trg_plan_tier_terms_append_only"),
     ("usage_entries", "trg_usage_entries_append_only"),
+    # Not append-only, but the same kind of guard: a closed job's outcome never changes. The
+    # purge only deletes jobs and clears their pointers, which it allows anyway.
+    ("usage_jobs", "trg_usage_jobs_close_once"),
 )
 
 #: How long ``execute_purge`` waits for any one lock (``SET LOCAL lock_timeout``). The trigger

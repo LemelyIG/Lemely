@@ -52,6 +52,7 @@ import structlog
 from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from lemely.core.metered_actions import (
     ACTION_SPECS,
@@ -101,10 +102,28 @@ if TYPE_CHECKING:
 
     from lemely.core.payer_chain import ChainContext
     from lemely.core.usage_types import EstimatorParams, Payer
+    from lemely.io.llm.cost_meter import CostAccumulator
+    from lemely.io.llm.model_costs import ModelCostAccumulator
 
 log = structlog.get_logger(__name__)
 
 T = TypeVar("T")
+
+#: Names the holds of one logical job: a quiz submission's root hold and each renewal.
+_HOLD_NAMESPACE = uuid.UUID("6f1d3c2a-5b7e-4f80-9a41-2c8e0d7b9f13")
+#: How many renewals a hold chain may have before a lookup stops following it.
+_MAX_GENERATIONS = 64
+
+
+def marking_hold_id(submission_id: uuid.UUID | str) -> uuid.UUID:
+    """The stable ID of a quiz submission's ``mark_quiz`` hold: every delivery derives it."""
+    return uuid.uuid5(_HOLD_NAMESPACE, f"mark_quiz:{uuid.UUID(str(submission_id))}")
+
+
+def next_hold_id(job_id: uuid.UUID) -> uuid.UUID:
+    """The ID a hold is reserved again under once ``job_id`` expired (or was released)."""
+    return uuid.uuid5(_HOLD_NAMESPACE, f"{job_id}:next")
+
 
 #: Called after a job settles, in the settle's transaction (paymob billing phase 06
 #: registers the auto top-up hook in ``create_app``). It runs while the chain owners'
@@ -407,6 +426,13 @@ class MeteredJob:
         # Guards _finished and _running: release() may come from the request thread
         # while run() starts in a worker.
         self._lock = threading.Lock()
+        # run(fenced=True): the work's own transaction closes the hold (settle_in/release_in).
+        self._fenced = False
+        # A released hold is reserved again on start (a quiz hold: only a claim holder runs).
+        self._reopen_released = False
+        # The running work's cost accumulators, for settle_in.
+        self._costs: CostAccumulator | None = None
+        self._model_costs: ModelCostAccumulator | None = None
 
     @classmethod
     def unmetered(cls, action: MeteredAction) -> MeteredJob:
@@ -426,30 +452,44 @@ class MeteredJob:
             raise RuntimeError("an unmetered job has no meter")
         return self._meter
 
-    def _reserve(self, *, in_worker: bool = False) -> None:
+    def _reserve(self, *, in_worker: bool = False, session: Session | None = None) -> None:
+        """Hold the estimate, in its own transaction or in ``session`` (the caller commits).
+
+        With ``session``, a lost balance race raises :class:`InsufficientBalance` as is: the
+        block reason is read only after the caller's transaction (and its locks) is gone.
+        """
         meter = self._live_meter()
         ctx = self.ctx
         now = meter.now()
         spec = ACTION_SPECS[ctx.request.action]
         expires_at = now + spec.job_timeout + JOB_SLACK
+
+        def hold(session: Session) -> None:
+            # The ledger takes a transaction-scoped advisory lock per payer owner before
+            # it reads balances, so concurrent reserves on one owner serialize.
+            UsageLedger(session).reserve(
+                job_id=self.job_id,
+                actor_user_id=ctx.request.actor_user_id,
+                action=ctx.request.action.value,
+                payers=list(ctx.chain),
+                estimate_low=ctx.estimate[0],
+                estimate_high=ctx.estimate[1],
+                estimator_version=ctx.estimator_version,
+                rate_version=ctx.rate_version,
+                teacher_member_id=ctx.teacher_member_id,
+                expires_at=expires_at,
+                now=now,
+            )
+
         try:
-            with meter.sessionmaker.begin() as session:
-                # The ledger takes a transaction-scoped advisory lock per payer owner before
-                # it reads balances, so concurrent reserves on one owner serialize.
-                UsageLedger(session).reserve(
-                    job_id=self.job_id,
-                    actor_user_id=ctx.request.actor_user_id,
-                    action=ctx.request.action.value,
-                    payers=list(ctx.chain),
-                    estimate_low=ctx.estimate[0],
-                    estimate_high=ctx.estimate[1],
-                    estimator_version=ctx.estimator_version,
-                    rate_version=ctx.rate_version,
-                    teacher_member_id=ctx.teacher_member_id,
-                    expires_at=expires_at,
-                    now=now,
-                )
+            if session is not None:
+                hold(session)
+            else:
+                with meter.sessionmaker.begin() as own:
+                    hold(own)
         except InsufficientBalance as exc:
+            if session is not None:
+                raise
             # Another job took the balance between authorize and reserve.
             raise UsageBlocked(self._block_reason(in_worker=in_worker), ctx.estimate) from exc
         self._reserved = True
@@ -513,8 +553,14 @@ class MeteredJob:
         self._finish(Decimal(0), settle=False)
 
     @contextlib.contextmanager
-    def run(self) -> Iterator[MeteredJob]:
+    def run(self, *, fenced: bool = False) -> Iterator[MeteredJob]:
         """Meter the enclosed work: settle on a normal exit, release on failure.
+
+        ``fenced``: the exit never settles or releases a held job. The work closes the hold
+        itself, in the transaction that records its outcome (:meth:`settle_in` with the
+        result, :meth:`release_in` with a failure), and only while it still owns the work.
+        A hold the work leaves open (a lost claim, a crash) stays for the run that owns the
+        work next, or for the sweeper. A refusal on entry leaves the hold alone too.
 
         Enter and exit in one thread and one context: wrap the worker's callable, never
         the body of a generator the framework iterates (Starlette runs each ``next()`` of
@@ -538,18 +584,20 @@ class MeteredJob:
         with self._lock:
             self._refuse_if_unrunnable()
             self._running = True
+            self._fenced = fenced
         if self._meter is not None:
             self._run_started = self._meter.now()
         if self._reserved:
             try:
                 self._restart_clock()
             except BaseException:
-                # Refused before any work. A hold still open is released (best effort).
-                if self._reserved:
+                # Refused before any work. A hold still open is released (best effort),
+                # unless fenced: then whoever records the refusal releases it, fenced.
+                if self._reserved and not fenced:
                     self._end(Decimal(0), settle=False)
                 with self._lock:
                     self._running = False
-                    self._finished = True
+                    self._finished = self._finished or not fenced
                 raise
             _RENEWER.add(self, self._live_meter().renew_interval(self.ctx.request.action))
         entry_thread = threading.get_ident()
@@ -557,6 +605,7 @@ class MeteredJob:
         scope = contextlib.ExitStack()
         accumulator = scope.enter_context(cost_scope())
         model_accumulator = scope.enter_context(model_cost_scope())
+        self._costs, self._model_costs = accumulator, model_accumulator
         try:
             yield self
         except BaseException:
@@ -601,10 +650,13 @@ class MeteredJob:
         admin) closed the job since the reserve.
 
         * Expired (the sweeper returned it): reserved again, same chain and estimate,
-          under a new job id. A chain that cannot cover it raises :class:`UsageBlocked`;
-          a database failure propagates. Either way no work starts unmetered.
-        * Settled or released by someone else: raises; re-reserving would bill the work
-          twice or bill work that was cancelled.
+          under :func:`next_hold_id` of the old ID, so a retry finds it from the same task
+          payload. A chain that cannot cover it raises :class:`UsageBlocked`; a database
+          failure propagates. Either way no work starts unmetered. A racing run that
+          reserved that ID first is joined, not doubled.
+        * Released, for a job loaded with ``reopen_released``: the same as expired.
+        * Otherwise settled or released by someone else: raises; re-reserving would bill
+          the work twice or bill work that was cancelled.
         * The extend fails twice: the work starts only if the old deadline is still a
           whole ``job_timeout`` away; otherwise :class:`UsageUnavailable` (fail closed).
         """
@@ -626,7 +678,10 @@ class MeteredJob:
             raise UsageUnavailable
         if status is UsageJobStatus.open:
             return
-        if status is not UsageJobStatus.expired:
+        renewable = status is UsageJobStatus.expired or (
+            status is UsageJobStatus.released and self._reopen_released
+        )
+        if not renewable:
             log.error(
                 "usage_job_closed_before_start",
                 job_id=str(self.job_id),
@@ -636,16 +691,29 @@ class MeteredJob:
             raise RuntimeError(
                 f"usage job {self.job_id} was {status.value} before its work started"
             )
-        old_job_id, new_job_id = self.job_id, uuid.uuid4()
+        old_job_id, new_job_id = self.job_id, next_hold_id(self.job_id)
         log.warning(
             "usage_hold_expired_before_start",
             old_job_id=str(old_job_id),
             new_job_id=str(new_job_id),
             action=self.ctx.request.action.value,
+            status=status.value,
         )
         self.job_id = new_job_id
         self._reserved = False
-        self._reserve(in_worker=True)
+        try:
+            self._reserve(in_worker=True)
+        except IntegrityError:
+            # Another run renewed the same hold first: join it if it is still open.
+            self._join_renewed()
+
+    def _join_renewed(self) -> None:
+        with self._live_meter().sessionmaker() as session:
+            row = session.scalar(select(UsageJob).where(UsageJob.job_id == self.job_id))
+            if row is None or row.status is not UsageJobStatus.open:
+                raise UsageUnavailable
+            self._reserved = True
+            self._deadline = row.expires_at
 
     def _extend_with_retry(self, expires_at: datetime, now: datetime) -> UsageJobStatus | None:
         """Extend the hold, retrying once. ``None`` when both attempts failed."""
@@ -735,7 +803,7 @@ class MeteredJob:
                 action=self.ctx.request.action.value,
                 cost_usd=str(cost_usd),
             )
-            self._end(cost_usd, settle=False)
+            self._end_unless_fenced(cost_usd, settle=False)
             with self._lock:
                 self._running = False
             # Both context variables were set in the context run() entered; resetting
@@ -746,12 +814,80 @@ class MeteredJob:
                 _RUNNING_JOB.reset(token)
             raise RuntimeError(_CROSSED_CONTEXT)
         try:
-            self._end(cost_usd, settle=settle, model_totals=model_totals)
+            self._end_unless_fenced(cost_usd, settle=settle, model_totals=model_totals)
         finally:
             with self._lock:
                 self._running = False
+            self._costs = self._model_costs = None
             scope.__exit__(None, None, None)
             _RUNNING_JOB.reset(token)
+
+    def _end_unless_fenced(
+        self,
+        cost_usd: Decimal,
+        *,
+        settle: bool,
+        model_totals: Mapping[str, Decimal] | None = None,
+    ) -> None:
+        """:meth:`_end`, except that a fenced run never closes a held job on exit."""
+        if self._fenced and self._reserved:
+            if not self._finished:
+                log.info(
+                    "usage_hold_left_open",
+                    job_id=str(self.job_id),
+                    action=self.ctx.request.action.value,
+                    cost_usd=str(cost_usd),
+                )
+            return
+        self._end(cost_usd, settle=settle, model_totals=model_totals)
+
+    def settle_in(self, session: Session) -> None:
+        """Settle at the cost so far, in ``session``: the transaction that saves the work.
+
+        For :meth:`run` with ``fenced=True``; call it inside the run, in its thread. Once:
+        a later settle or release does nothing. Commits or rolls back with ``session``, so
+        the work and its charge are saved together or not at all. A ledger failure is
+        logged and rolled back alone (a savepoint): it never fails the work.
+        """
+        costs, model_costs = self._costs, self._model_costs
+        if costs is None or model_costs is None:
+            raise RuntimeError("settle_in is only for running work")
+        self._close_in(session, costs.total_usd, settle=True, model_totals=model_costs.totals())
+
+    def release_in(self, session: Session) -> None:
+        """Release the hold in ``session``: the transaction that records the work failed.
+
+        Once, as :meth:`settle_in`; also after the run (a refusal recorded on the work).
+        """
+        self._close_in(session, Decimal(0), settle=False)
+
+    def _close_in(
+        self,
+        session: Session,
+        cost_usd: Decimal,
+        *,
+        settle: bool,
+        model_totals: Mapping[str, Decimal] | None = None,
+    ) -> None:
+        if not self._reserved:
+            return  # nothing held: run()'s exit logs the unmetered cost
+        with self._lock:
+            if self._finished:
+                return
+            self._finished = True
+        try:
+            with session.begin_nested():
+                self._close_ledger(session, cost_usd, settle=settle, model_totals=model_totals)
+        except Exception:
+            # The hold stays open and the sweeper expires it; the cost is in this line.
+            log.exception(
+                "usage_finish_failed",
+                alert=settle,
+                job_id=str(self.job_id),
+                action=self.ctx.request.action.value,
+                settle=settle,
+                cost_usd=str(cost_usd),
+            )
 
     def _end(
         self,
@@ -788,6 +924,46 @@ class MeteredJob:
                 error_type=type(exc).__name__,
             )
 
+    def _close_ledger(
+        self,
+        session: Session,
+        cost_usd: Decimal,
+        *,
+        settle: bool,
+        model_totals: Mapping[str, Decimal] | None,
+    ) -> None:
+        """Settle or release the held job in ``session``."""
+        request = self.ctx.request
+        now = self._live_meter().now()
+        ledger = UsageLedger(session)
+        if not settle:
+            ledger.release(self.job_id, now=now)
+            return
+        # The single settle point (plan deviation 12). Hooks run in the settle's
+        # transaction, each in its own savepoint.
+        settled_job = ledger.settle(self.job_id, actual_cost_usd=cost_usd, now=now)
+        if settled_job.status is UsageJobStatus.settled:
+            run_post_settle_hooks(session, settled_job, list(self.ctx.chain), now)
+            # Flush the settle's own writes first: a failure there is the
+            # settle's, not the split's, and must not be caught as the split's.
+            session.flush()
+            self._record_model_costs(session, settled_job.id, model_totals)
+            return
+        # The sweeper closed the job while the work ran past its whole deadline: the hold
+        # is back and the balance may be spent, so a late charge would make unplanned debt.
+        # Refused; the cost is in this line. ``alert=True``: unbilled work, the event a
+        # log-based alert keys on.
+        log.error(
+            "usage_settle_on_closed_job",
+            alert=True,
+            job_id=str(self.job_id),
+            action=request.action.value,
+            actor_user_id=str(request.actor_user_id),
+            status=settled_job.status.value,
+            cost_usd=str(cost_usd),
+            rate_version=settled_job.rate_version,
+        )
+
     def _finish(
         self,
         cost_usd: Decimal,
@@ -818,37 +994,9 @@ class MeteredJob:
             )
             return
         meter = self._live_meter()
-        now = meter.now()
         try:
             with meter.sessionmaker.begin() as session:
-                ledger = UsageLedger(session)
-                if settle:
-                    # The single settle point (plan deviation 12). Hooks run in the settle's
-                    # transaction, each in its own savepoint.
-                    settled_job = ledger.settle(self.job_id, actual_cost_usd=cost_usd, now=now)
-                    if settled_job.status is UsageJobStatus.settled:
-                        run_post_settle_hooks(session, settled_job, list(self.ctx.chain), now)
-                        # Flush the settle's own writes first: a failure there is the
-                        # settle's, not the split's, and must not be caught as the split's.
-                        session.flush()
-                        self._record_model_costs(session, settled_job.id, model_totals)
-                    else:
-                        # The sweeper closed the job while the work ran past its whole
-                        # deadline: the hold is back and the balance may be spent, so a late
-                        # charge would make unplanned debt. Refused; the cost is in this line.
-                        # ``alert=True``: unbilled work, the event a log-based alert keys on.
-                        log.error(
-                            "usage_settle_on_closed_job",
-                            alert=True,
-                            job_id=str(self.job_id),
-                            action=request.action.value,
-                            actor_user_id=str(request.actor_user_id),
-                            status=settled_job.status.value,
-                            cost_usd=str(cost_usd),
-                            rate_version=settled_job.rate_version,
-                        )
-                else:
-                    ledger.release(self.job_id, now=now)
+                self._close_ledger(session, cost_usd, settle=settle, model_totals=model_totals)
         except Exception:
             # The work has finished; metering must not turn it into a failure (spec §2.4).
             # The sweeper expires a job left open, and the cost is in this line.
@@ -996,15 +1144,25 @@ class UsageMeter:
             blocked_reason=blocked,
         )
 
-    def reserve(self, ctx: UsageGrantContext) -> MeteredJob:
+    def reserve(
+        self,
+        ctx: UsageGrantContext,
+        *,
+        job_id: uuid.UUID | None = None,
+        session: Session | None = None,
+    ) -> MeteredJob:
         """Hold the estimate now (a deferred-subject job holds in ``bind_subject``).
 
         Raises :class:`UsageBlocked` when another job took the balance since
         :meth:`authorize`, so the 402 still comes before any stream or pool job starts.
+        ``job_id`` gives the hold a stable identity (default: a fresh one). With ``session``
+        the hold is written in the caller's transaction and commits or rolls back with it;
+        a lost race then raises :class:`InsufficientBalance` for the caller to turn into
+        :class:`UsageBlocked` once that transaction is gone.
         """
-        job = MeteredJob(self, ctx, uuid.uuid4())
+        job = MeteredJob(self, ctx, uuid.uuid4() if job_id is None else job_id)
         if not ctx.exempt and not ctx.request.subject_pending:
-            job._reserve()
+            job._reserve(session=session)
         return job
 
     @property
@@ -1013,25 +1171,29 @@ class UsageMeter:
         return self._enforce
 
     def queued_job(
-        self, request: UsageRequest, hold_id: uuid.UUID | None, *, allow_missing: bool = False
+        self,
+        request: UsageRequest,
+        hold_id: uuid.UUID | None,
+        *,
+        allow_missing: bool = False,
+        reopen_released: bool = False,
     ) -> MeteredJob:
         """Load a request's hold after claiming the work, or authorize work without one.
 
-        The ledger, not the task body, supplies the payer chain and pricing. A task for
-        an older flashcard attempt predating metering can authorize a fresh job; an
-        explicit quiz hold ID must resolve. Do not use this to arbitrate task delivery:
-        the caller must already own the database claim.
+        The ledger, not the task body, supplies the payer chain and pricing. A hold
+        reserved again after it expired lives under :func:`next_hold_id`; the lookup
+        follows those renewals to the newest, so a retry with the same payload reattaches
+        to the hold the work is running under. A task for an older flashcard attempt
+        predating metering can authorize a fresh job (reserved under ``hold_id``); an
+        explicit quiz hold ID must resolve. ``reopen_released``: a released hold is
+        reserved again when the work starts (:meth:`MeteredJob.run`). Do not use this to
+        arbitrate task delivery: the caller must already own the database claim.
         """
         if hold_id is not None:
             try:
                 with self.sessionmaker() as session:
-                    row = session.scalar(select(UsageJob).where(UsageJob.job_id == hold_id))
+                    row = self._newest_hold(session, request, hold_id)
                     if row is not None:
-                        if (
-                            row.actor_user_id != request.actor_user_id
-                            or row.action != request.action.value
-                        ):
-                            raise UsageUnavailable
                         context = UsageGrantContext(
                             request=request,
                             chain=tuple(payer_from_json(payer) for payer in row.payer_chain),
@@ -1040,9 +1202,10 @@ class UsageMeter:
                             rate_version=row.rate_version,
                             teacher_member_id=row.teacher_member_id,
                         )
-                        job = MeteredJob(self, context, hold_id)
+                        job = MeteredJob(self, context, row.job_id)
                         job._reserved = True
                         job._deadline = row.expires_at
+                        job._reopen_released = reopen_released
                         return job
             except UsageUnavailable:
                 raise
@@ -1051,7 +1214,43 @@ class UsageMeter:
                 raise UsageUnavailable from exc
             if not allow_missing:
                 raise UsageUnavailable
-        return self.reserve(self.authorize(request))
+        return self.reserve(self.authorize(request), job_id=hold_id)
+
+    @staticmethod
+    def _newest_hold(
+        session: Session, request: UsageRequest, hold_id: uuid.UUID
+    ) -> UsageJob | None:
+        """``hold_id``'s row, or its newest renewal; ``None`` when it does not exist."""
+        row = session.scalar(select(UsageJob).where(UsageJob.job_id == hold_id))
+        for _ in range(_MAX_GENERATIONS):
+            if row is None:
+                return None
+            if row.actor_user_id != request.actor_user_id or row.action != request.action.value:
+                raise UsageUnavailable
+            renewal = session.scalar(
+                select(UsageJob).where(UsageJob.job_id == next_hold_id(row.job_id))
+            )
+            if renewal is None:
+                return row
+            row = renewal
+        log.error("usage_hold_chain_too_long", job_id=str(hold_id), alert=True)
+        raise UsageUnavailable
+
+    def marking_job(
+        self, request: UsageRequest, submission_id: uuid.UUID | str, hold_id: uuid.UUID | None
+    ) -> MeteredJob:
+        """The ``mark_quiz`` hold of one submission, for the run that holds its claim.
+
+        ``hold_id`` is the task payload's ``usageJobId``; without one (the sweep re-queues
+        with only the submission) the submission's stable :func:`marking_hold_id` is used,
+        and a hold placed nowhere yet is authorized and reserved under it. Run it with
+        ``run(fenced=True)``.
+        """
+        if hold_id is not None:
+            return self.queued_job(request, hold_id, reopen_released=True)
+        return self.queued_job(
+            request, marking_hold_id(submission_id), allow_missing=True, reopen_released=True
+        )
 
     @contextlib.contextmanager
     def job(self, ctx: UsageGrantContext) -> Iterator[MeteredJob]:
