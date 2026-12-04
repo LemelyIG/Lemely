@@ -1087,13 +1087,66 @@ jobs:
           fi
           exit 1
 
-  # The admin console's Worker (admin.lemelyig.com). It reaches both environments, so it ships
-  # with production only, after production is known to answer, and only once the owner has put
-  # Cloudflare Access on the hostname and set ADMIN_CONSOLE_ENABLED. That must be a REPO variable:
-  # a job's `if` is evaluated before its environment's variables exist.
+  # Did this push touch what the admin Worker serves? A manual run always says yes, and so does a
+  # push whose previous commit can't be compared (first push, force push): redeploying the same
+  # console is harmless, a stale one is not.
+  admin-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Look for admin changes
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          DEPLOY=false
+          if [ "$EVENT" != "push" ]; then
+            DEPLOY=true
+            echo "Manual run: the admin Worker deploys."
+          elif ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            DEPLOY=true
+            echo "No previous commit to compare with (${BEFORE:-none}): the admin Worker deploys."
+          else
+            CHANGED="$(git diff --name-only "$BEFORE" "$AFTER")"
+            while IFS= read -r FILE; do
+              case "$FILE" in
+                web/src/portals/admin/*|web/src/lib/admin*|web/src/lib/corpus*|web/src/lib/zipEntries*|\
+                web/src/components/*|web/src/main.tsx|web/src/routes.tsx|web/src/App.tsx|web/src/index.css|\
+                web/src/lib/api*|web/src/lib/auth/*|\
+                web/worker/admin.ts|web/worker/adminTarget.ts|web/worker/accessJwt.ts|web/worker/proxy.ts|\
+                web/wrangler.jsonc|web/public/_headers|web/package.json|web/package-lock.json|\
+                .github/workflows/deploy.yml)
+                  echo "Admin change: $FILE"
+                  DEPLOY=true
+                  ;;
+              esac
+            done <<< "$CHANGED"
+          fi
+          echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
+
+  # The admin console's Worker (admin.lemelyig.com). It reaches both environments and ships from
+  # either environment's run, after that run's smoke test, when the push changed admin files (or
+  # on a manual run), and only once the owner has put Cloudflare Access on the hostname and set
+  # ADMIN_CONSOLE_ENABLED. That must be a REPO variable: a job's `if` is evaluated before its
+  # environment's variables exist. Both runs deploy the same Worker, so the last one to finish is
+  # what admins get; the job-level group keeps two deploys from overlapping.
   deploy-admin:
-    needs: [resolve-env, smoke-test]
-    if: needs.resolve-env.outputs.environment == 'production' && vars.ADMIN_CONSOLE_ENABLED == 'true'
+    needs: [resolve-env, smoke-test, admin-changes]
+    if: vars.ADMIN_CONSOLE_ENABLED == 'true' && needs.admin-changes.outputs.deploy == 'true'
+    concurrency:
+      group: deploy-admin
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # A build and one Worker deploy: minutes. Bounded so a hung step cannot hold a runner for hours.
     timeout-minutes: 15
