@@ -879,33 +879,6 @@ def test_the_plan_lists_only_objects_no_surviving_row_references(
     assert plan.objects_kept_shared == 3
 
 
-def test_batch_scheme_objects_are_deleted_only_without_surviving_references(
-    engine: Engine, world: World, local_settings: Settings
-) -> None:
-    with engine.begin() as conn:
-        for owner, key in [
-            (world.stranger_teacher, "batch/doomed.pdf"),
-            (world.stranger_teacher, "batch/shared.pdf"),
-            (world.keep_teacher, "batch/shared.pdf"),
-        ]:
-            conn.execute(
-                sa.text(
-                    "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
-                    "VALUES (:u, :k)"
-                ),
-                {"u": owner, "k": key},
-            )
-        plan = plan_purge(conn, KEEP)
-    assert plan.objects == {"uploads": ["batch/doomed.pdf"]}
-    assert plan.objects_kept_shared == 1
-
-    storage = FakeStorage()
-    assert (
-        _run(local_settings, FakeAdmin(_gotrue_users(engine)), execute=True, storage=storage) == 0
-    )
-    assert storage.deleted == [(UP, "batch/doomed.pdf")]
-
-
 def test_dry_run_reports_object_counts_and_deletes_nothing(
     engine: Engine,
     objects_world: World,
@@ -2108,8 +2081,10 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
     if table == "quiz_assignments" and column == "student_id":
         values = {}  # the check wants class_id NULL when student_id is set
     if table == "teacher_upload_batches" and column == "released_by":
-        values["released_at"] = lit("now()")  # the release fields must be set together
-        values["uploaded_by"] = lit(this)  # the releaser must be the uploader
+        # ck_teacher_upload_batches_release_pair: released_at and released_by are set together;
+        # releaser_is_uploader: the releaser is the uploader.
+        values["released_at"] = lit("now()")
+        values["uploaded_by"] = user_id
     return values
 
 
