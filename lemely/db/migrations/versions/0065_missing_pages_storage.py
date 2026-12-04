@@ -3,9 +3,10 @@
 Revision ID: 0065_missing_pages_storage
 Revises: 0064_bulk_upload_link
 
-Four new tables and no change to any existing one: ``feature_switches`` (both rows seeded off,
-epoch 0), ``upload_scheme_versions``, ``marking_generations`` and ``result_publications``.
-Nothing reads or writes them yet. The database holds the invariants the design lists: one
+Five new tables and no change to any existing one: ``feature_switches`` (both rows seeded off,
+epoch 0), ``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
+``publish_receipts`` (the replay receipt of a publish request, which an uploader-only publish
+needs because it makes no publication row; v17 §5.1). Nothing reads or writes them yet. The database holds the invariants the design lists: one
 record per row, scoped composite keys that carry ``lane`` so a publication can never name a side
 row or another record, one live claim, no output without an acquired lease, and no content on a
 row that ended without a result.
@@ -23,7 +24,7 @@ transaction, in five seconds instead of queueing every writer behind it; re-runn
 Both directions ``RESET lock_timeout`` at the end, because ``env.py`` shares one transaction
 across the migrations of an invocation.
 
-Downgrade drops the four tables. The design's rollback never downgrades (a revert keeps this
+Downgrade drops the five tables, the receipts first (they point at the other two). The design's rollback never downgrades (a revert keeps this
 file), so it exists for the migration tests and for a database that has not used the feature.
 """
 
@@ -45,6 +46,7 @@ TABLES = (
     "result_publications",
     "feature_switches",
     "upload_scheme_versions",
+    "publish_receipts",
 )
 
 READABLE_STATES = "('draft','current','replaced')"
@@ -178,7 +180,7 @@ def _checks(table: str, checks: dict[str, str]) -> list[sa.CheckConstraint]:
 def revoke_client_access(
     connection: sa.engine.Connection, roles: Sequence[str] = CLIENT_ROLES
 ) -> None:
-    """Revoke every privilege on the four tables from PUBLIC and each of ``roles`` that exists."""
+    """Revoke every privilege on the new tables from PUBLIC and each of ``roles`` that exists."""
     targets = ", ".join(TABLES)
     connection.execute(sa.text(f"REVOKE ALL ON {targets} FROM PUBLIC"))
     quote = connection.dialect.identifier_preparer.quote
@@ -537,6 +539,51 @@ def upgrade() -> None:
     op.create_index("ix_publication_paper", "result_publications", ["teacher_paper_id"])
     op.create_index("ix_publication_upload", "result_publications", ["upload_id"])
 
+    op.create_table(
+        "publish_receipts",
+        sa.Column("id", _uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
+        sa.Column("generation_id", _uuid(), nullable=False),
+        sa.Column("publication_id", _uuid(), nullable=True),
+        sa.Column("actor_id", _uuid(), nullable=True),
+        sa.Column("idempotency_key", sa.Text(), nullable=False),
+        sa.Column("request_digest", sa.Text(), nullable=False),
+        sa.Column("created_at", _timestamp(), server_default=sa.func.now(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["generation_id"],
+            ["marking_generations.id"],
+            name=op.f("fk_publish_receipts_generation_id_marking_generations"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["publication_id"],
+            ["result_publications.id"],
+            name=op.f("fk_publish_receipts_publication_id_result_publications"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["actor_id"],
+            ["users.id"],
+            name=op.f("fk_publish_receipts_actor_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_publish_receipts")),
+    )
+    # One key space per actor, whichever way a request was answered. Its leading column also
+    # serves the cascade from ``users`` (``DELETE ... WHERE actor_id = $1``).
+    op.create_index(
+        "uq_publish_receipt_key",
+        "publish_receipts",
+        ["actor_id", "idempotency_key"],
+        unique=True,
+    )
+    op.create_index("ix_publish_receipt_generation", "publish_receipts", ["generation_id"])
+    op.create_index(
+        "ix_publish_receipt_publication",
+        "publish_receipts",
+        ["publication_id"],
+        postgresql_where=sa.text("publication_id IS NOT NULL"),
+    )
+
     revoke_client_access(connection)
     assert_closed_to_clients(connection)
 
@@ -549,6 +596,7 @@ def downgrade() -> None:
     """Downgrade schema. Dropping a table drops its indexes and constraints."""
     connection = op.get_bind()
     connection.execute(sa.text("SET LOCAL lock_timeout = '5s'"))
+    op.drop_table("publish_receipts")
     op.drop_table("result_publications")
     op.drop_table("marking_generations")
     op.drop_table("upload_scheme_versions")

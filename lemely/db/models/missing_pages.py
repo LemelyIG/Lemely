@@ -1,7 +1,8 @@
 """Storage for the missing-pages feature (design v17 §6.1, migration 0065).
 
-Four tables, none of which any other code reads or writes yet: ``feature_switches``,
-``upload_scheme_versions``, ``marking_generations`` and ``result_publications``. The database
+Five tables, none of which any other code reads or writes yet: ``feature_switches``,
+``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
+``publish_receipts``. The database
 carries the invariants (one record per row, scoped composite keys that carry ``lane``, one live
 claim, no output without a lease, no content on a row that ended without a result); the
 repository will carry the write-once and owner-match rules. The constraint text here is the
@@ -478,4 +479,56 @@ class ResultPublication(Base):
     retired_lease: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
 
 
-__all__ = ["FeatureSwitch", "MarkingGeneration", "ResultPublication", "UploadSchemeVersion"]
+class PublishReceipt(Base):
+    """The answer to one publish request, kept so a retry can be told from a new request.
+
+    ``publish_in`` writes one for every success (v17 §5.1, "Uploader-only response needs a replay
+    receipt without synthesizing a student publication"). An uploader-only publish makes no
+    ``result_publications`` row, so without a receipt a lost response could not be replayed once a
+    newer generation was published, and a reused key naming another generation could not be
+    refused. ``(actor_id, idempotency_key)`` is unique, so the key space is one per actor
+    whichever way the request was answered.
+
+    ``publication_id`` is ``NULL`` for an uploader-only publish, and when the publication was
+    later deleted with its student. Nothing here is a result: the row says what was asked
+    (``request_digest``, which binds the generation, scope, student, authority and
+    acknowledgement) and which generation it made current.
+    """
+
+    __tablename__ = "publish_receipts"
+    __table_args__ = (
+        sa.Index("uq_publish_receipt_key", "actor_id", "idempotency_key", unique=True),
+        sa.Index("ix_publish_receipt_generation", "generation_id"),
+        sa.Index(
+            "ix_publish_receipt_publication",
+            "publication_id",
+            postgresql_where=sa.text("publication_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    generation_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("marking_generations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    publication_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("result_publications.id", ondelete="SET NULL")
+    )
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    request_digest: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+__all__ = [
+    "FeatureSwitch",
+    "MarkingGeneration",
+    "PublishReceipt",
+    "ResultPublication",
+    "UploadSchemeVersion",
+]

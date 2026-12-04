@@ -1249,6 +1249,7 @@ NOT_OBJECT_COLUMNS = {
     ("usage_grants", "idempotency_key"),  # billing ledger dedupe tokens (unique with the owner)
     ("usage_entries", "idempotency_key"),
     ("result_publications", "idempotency_key"),  # a publish request's dedupe token
+    ("publish_receipts", "idempotency_key"),  # the same token, kept as a replay receipt
     ("payments", "dedupe_key"),  # background-charge queue identity ('auto_topup:...')
     ("paymob_events", "dedupe_key"),  # webhook delivery dedupe
     ("tutor_profiles", "documents_seen_at"),  # a timestamp

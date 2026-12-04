@@ -1,14 +1,14 @@
 """Storage rules of the missing-pages feature (design v17 §§4.1, 5.1, 6.1, 6.2; build slice B8).
 
-The four tables of migration 0065 keep the invariants a constraint can state. This module keeps
+The five tables of migration 0065 keep the invariants a constraint can state. This module keeps
 the rest, which v17 §6.1 names "repository only (tested, not constrained)": the owner match, the
 scoped switches and their epochs, and :func:`publish_in`, the only writer of a publication.
 
 Every function takes the caller's :class:`~sqlalchemy.orm.Session` and works inside its
 transaction; none commits. A refusal raises :class:`MissingPagesError`, and the caller's rollback
 undoes any partial write. Locks are taken in the §4.1 order: feature switches (main, then MCQ),
-the record (a student upload's progress row, if any, then the upload; or the teacher paper),
-that record's generations by id, its attempts, then its publications.
+the record (a student upload's progress row, if any, then the upload; or the teacher paper's
+batch, then the paper), that record's generations by id, its attempts, then its publications.
 """
 
 from __future__ import annotations
@@ -19,14 +19,21 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 
 from lemely.db.models.attempts import Attempt, Upload
-from lemely.db.models.missing_pages import FeatureSwitch, MarkingGeneration, ResultPublication
+from lemely.db.models.missing_pages import (
+    FeatureSwitch,
+    MarkingGeneration,
+    PublishReceipt,
+    ResultPublication,
+)
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.released_attempt import lock_paper_chain
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from sqlalchemy.orm import Session
 
@@ -74,11 +81,53 @@ class FeatureOffError(MissingPagesError):
         super().__init__("feature_off")
 
 
+class UnacknowledgedError(MissingPagesError):
+    """The acknowledgement is not exactly the set the result needs (409 ``unacknowledged``).
+
+    ``leaf_ids`` is that set, sorted, which the route returns with the 409 (v5 §5.3 step 5). It
+    is empty for still-unknown evidence, where nothing may be acknowledged.
+    """
+
+    def __init__(self, leaf_ids: Iterable[str]) -> None:
+        super().__init__("unacknowledged")
+        self.leaf_ids = tuple(sorted(leaf_ids))
+
+
 class TargetMismatchError(MissingPagesError):
     """The publication names a student who is not the record's student (409)."""
 
     def __init__(self) -> None:
         super().__init__("target_mismatch")
+
+
+@dataclass(frozen=True, slots=True)
+class Published:
+    """This call wrote the result: the generation is now the record's current partial.
+
+    ``publication`` is the student-visible row, or ``None`` for a teacher's uploader-only publish,
+    which makes no publication row (its receipt is the replay record).
+    """
+
+    generation_id: uuid.UUID
+    publication: ResultPublication | None
+
+
+@dataclass(frozen=True, slots=True)
+class Replayed:
+    """This call repeated an earlier request (same actor, key and digest) and wrote nothing.
+
+    It answers with what the first call achieved, as a status. ``publication`` is the row to show
+    only when ``live``: the publication is unretired and its generation is still the current
+    result. Otherwise it is ``None``, and a route must not render a retired or superseded result
+    (v17 §5.1: a replay returns "the status/visible publication, not the body of a retired or
+    no-longer-authorized result"). ``publication_id`` is ``None`` for an uploader-only publish.
+    """
+
+    generation_id: uuid.UUID
+    publication_id: uuid.UUID | None
+    live: bool
+    generation_state: str
+    publication: ResultPublication | None = None
 
 
 def check_owner_match(record: Upload | TeacherPaper, student_id: uuid.UUID | None) -> None:
@@ -106,18 +155,21 @@ _OWNER_MISMATCH_SQL = sa.text(
     FROM result_publications p
     LEFT JOIN uploads u ON u.id = p.upload_id
     LEFT JOIN teacher_papers t ON t.id = p.teacher_paper_id
-    WHERE (p.upload_id IS NOT NULL AND p.student_id IS DISTINCT FROM u.user_id)
-       OR (p.teacher_paper_id IS NOT NULL AND p.student_id IS DISTINCT FROM t.student_id)
+    WHERE p.retired_at IS NULL
+      AND ((p.upload_id IS NOT NULL AND p.student_id IS DISTINCT FROM u.user_id)
+        OR (p.teacher_paper_id IS NOT NULL AND p.student_id IS DISTINCT FROM t.student_id))
     ORDER BY p.id
     """
 )
 
 
 def owner_mismatched_publications(session: Session) -> list[uuid.UUID]:
-    """Ids of publications whose student is not their record's student; empty when sound.
+    """Ids of live publications whose student is not their record's student; empty when sound.
 
     The same rule as :func:`check_owner_match`, as one query over stored rows: an audit for
-    operators and tests, and the read-side recheck v17 §5.1 asks of readers.
+    operators and tests. Only live rows count: a relink retires the old student's publication,
+    which then names someone who is no longer the record's student, and that is history. A reader
+    still rechecks the linkage of the one row it is about to show (v17 §5.1); this is not that.
     """
     return [row[0] for row in session.execute(_OWNER_MISMATCH_SQL)]
 
@@ -281,12 +333,7 @@ def _lock_record(
             .execution_options(populate_existing=True)
         ).scalar_one_or_none()
     elif paper_id is not None:
-        record = session.execute(
-            sa.select(TeacherPaper)
-            .where(TeacherPaper.id == paper_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).scalar_one_or_none()
+        record = lock_paper_chain(session, paper_id)  # batch, then paper (§4.1)
     else:
         record = None
     if record is None:
@@ -358,7 +405,7 @@ def _check_flags(
         else:
             required = frozenset(generation.flagged_leaf_ids)
     if acknowledged != required:
-        raise MissingPagesError("unacknowledged")
+        raise UnacknowledgedError(required)
 
 
 def _official_result_live(session: Session, record: Upload | TeacherPaper) -> bool:
@@ -390,6 +437,112 @@ def _live_publications(session: Session, record: Upload | TeacherPaper) -> list[
     return list(session.scalars(stmt))
 
 
+#: A newer main generation in one of these states is a live claim on the record's result.
+_LIVE_CLAIM_STATES = frozenset({"claimed", "draft", "current"})
+#: Ended without a result, but keeps the classification it proved (v17 §6.1 clears the content).
+_ENDED_STATES = frozenset({"held", "failed"})
+_PROVED_BASES = frozenset({"known_missing", "known_missing_zero"})
+
+
+def _overtaken(generation: MarkingGeneration, generations: Iterable[MarkingGeneration]) -> bool:
+    """A newer main generation makes this one stale (v17 §5.1 over v5 §5.3, ruling B8-a).
+
+    A newer one that is claimed, drafted or current does, as the design says. So does a newer one
+    that was held or failed after proving ``known_*`` absence: it keeps that basis, and "a
+    classification never returns to unknown, not by trying again" (D3 A, v17 §2.2). Letting the
+    older draft publish would show the student a result the proof withdrew and, for a teacher,
+    skip the acknowledgement of the proven-missing set. A newer one that proved nothing, or that
+    was superseded or withdrawn, does not block.
+    """
+    return any(
+        g.lane == "main"
+        and g.generation > generation.generation
+        and (
+            g.state in _LIVE_CLAIM_STATES
+            or (g.state in _ENDED_STATES and g.completeness_basis in _PROVED_BASES)
+        )
+        for g in generations
+    )
+
+
+def _earlier_request(
+    session: Session, *, actor_id: uuid.UUID | None, idempotency_key: str
+) -> PublishReceipt | None:
+    return session.execute(
+        sa.select(PublishReceipt)
+        .where(
+            PublishReceipt.actor_id == actor_id, PublishReceipt.idempotency_key == idempotency_key
+        )
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+
+
+def _replayed(session: Session, receipt: PublishReceipt, generation: MarkingGeneration) -> Replayed:
+    """What the first call achieved, as a status, and the row to show only if it is still live.
+
+    The digest binds the generation, so the receipt's generation is the one in hand, read under
+    its lock. "Live" is both halves: the publication (if there is one) is unretired and the
+    generation is still the record's current result. An uploader-only receipt has no
+    publication, so it is live while its generation is current.
+    """
+    publication = (
+        None
+        if receipt.publication_id is None
+        else session.execute(
+            sa.select(ResultPublication)
+            .where(ResultPublication.id == receipt.publication_id)
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+    )
+    live = generation.state == "current" and (
+        receipt.publication_id is None
+        or (publication is not None and publication.retired_at is None)
+    )
+    return Replayed(
+        generation_id=generation.id,
+        publication_id=receipt.publication_id,
+        live=live,
+        generation_state=generation.state,
+        publication=publication if live else None,
+    )
+
+
+_RECEIPT_KEY = "uq_publish_receipt_key"
+
+
+def _write_receipt(
+    session: Session,
+    *,
+    generation_id: uuid.UUID,
+    actor_id: uuid.UUID | None,
+    idempotency_key: str,
+    digest: str,
+) -> PublishReceipt:
+    """Insert the receipt first, so a twin request on another record loses cleanly (M1).
+
+    The record lock serializes requests on one record, but one actor and one key on two records
+    take different locks, and neither sees the other's receipt until it commits. The unique key
+    then refuses the second. That refusal is ``key_reused``, a 409, not a 500; the savepoint
+    keeps the caller's transaction usable for it.
+    """
+    receipt = PublishReceipt(
+        generation_id=generation_id,
+        actor_id=actor_id,
+        idempotency_key=idempotency_key,
+        request_digest=digest,
+    )
+    try:
+        with session.begin_nested():
+            session.add(receipt)
+            session.flush()
+    except IntegrityError as err:
+        diag = getattr(err.orig, "diag", None)
+        if getattr(diag, "constraint_name", None) == _RECEIPT_KEY:
+            raise MissingPagesError("key_reused") from err
+        raise
+    return receipt
+
+
 def publish_in(
     session: Session,
     *,
@@ -400,8 +553,8 @@ def publish_in(
     authority: str,
     acknowledged_leaf_ids: Iterable[str],
     idempotency_key: str,
-    current_input_revision: str,
-) -> ResultPublication | None:
+    input_revision_of: Callable[[Upload | TeacherPaper], str],
+) -> Published | Replayed:
     """Make one main generation the record's visible partial result; the only such writer.
 
     One transaction (the caller's), in the §4.1 lock order. Steps, as v5 §5.3 numbers them, with
@@ -409,16 +562,25 @@ def publish_in(
     (``key_reused``), target (the owner match, ``target_mismatch``), state, evidence, official
     result live, then the write. Any refusal raises before anything is written.
 
+    Returns :class:`Published` when this call wrote the result and :class:`Replayed` when it
+    repeated an earlier request (same actor, key and digest). Every success writes a receipt, so
+    a retry whose response was lost is answered with the original success even after a newer
+    generation was published, and a key reused for another request is refused, for an
+    uploader-only publish as for a student's. Every other writer of a non-automatic publication
+    must write a receipt too, or its keys are invisible to this lookup.
+
     ``student_id`` names who the result is for. A student's upload names its owner. A teacher's
     paper names ``None`` for the uploader-only view, which writes no publication row and returns
-    ``None``. Naming the paper's own student is delivery to another person, which release 1 does
-    not build (v17 §5.3, D4): ``delivery_not_available``. Naming any other student is
-    ``target_mismatch`` first, so the owner match survives that later build.
+    ``Published(generation_id, None)``. Naming the paper's own student is delivery to another
+    person, which release 1 does not build (v17 §5.3, D4): ``delivery_not_available``. Naming any
+    other student is ``target_mismatch`` first, so the owner match survives that later build.
 
-    ``current_input_revision`` is the record's inputs now, computed by the caller; a generation
-    that read other pages is ``pages_changed``. A generation is stale (``stale_generation``) when
-    it is not a draft or current, or a newer main generation is still claimed, drafted or
-    current. Complete scopes are D4 only and refused as a shape error.
+    ``input_revision_of`` computes the record's inputs now. It is called with the record AFTER
+    its lock is taken, so a page replacement that committed first is seen; a value worked out by
+    the caller before the call would be read unlocked. A generation that read other pages is
+    ``pages_changed``. A generation is stale (``stale_generation``) when it is not a draft or
+    current, or a newer main generation overtakes it (:func:`_overtaken`). Complete scopes are
+    D4 only and refused as a shape error.
     """
     if scope not in PARTIAL_SCOPES:
         raise ShapeError("scope")
@@ -449,19 +611,12 @@ def publish_in(
         authority=authority,
         acknowledged=acknowledged,
     )
-    earlier = session.execute(  # step 2: the record lock is held, so a racing twin has committed
-        sa.select(ResultPublication)
-        .where(
-            ResultPublication.approved_by == actor_id,
-            ResultPublication.idempotency_key == idempotency_key,
-            ResultPublication.authority != "automatic",
-        )
-        .execution_options(populate_existing=True)
-    ).scalar_one_or_none()
+    # Step 2: the record lock is held, so a twin on this record has already committed.
+    earlier = _earlier_request(session, actor_id=actor_id, idempotency_key=idempotency_key)
     if earlier is not None:
         if earlier.request_digest != digest:
             raise MissingPagesError("key_reused")
-        return earlier
+        return _replayed(session, earlier, generation)
 
     check_owner_match(record, student_id)  # step 3
     if isinstance(record, TeacherPaper) and student_id is not None:
@@ -471,14 +626,9 @@ def publish_in(
         raise MissingPagesError("stale_generation")
     if generation.scope != scope:
         raise ShapeError("scope")
-    if any(
-        g.lane == "main"
-        and g.generation > generation.generation
-        and g.state in ("claimed", "draft", "current")
-        for g in generations
-    ):
+    if _overtaken(generation, generations):
         raise MissingPagesError("stale_generation")
-    if generation.input_revision != current_input_revision:
+    if generation.input_revision != input_revision_of(record):
         raise MissingPagesError("pages_changed")
     if generation.evidence_version in EVIDENCE_DENYLIST:
         raise MissingPagesError("evidence_withdrawn")
@@ -486,6 +636,14 @@ def publish_in(
     _check_flags(generation, record, acknowledged)  # step 5
     if _official_result_live(session, record):  # step 6
         raise MissingPagesError("official_result_live")
+
+    receipt = _write_receipt(
+        session,
+        generation_id=generation.id,
+        actor_id=actor_id,
+        idempotency_key=idempotency_key,
+        digest=digest,
+    )
 
     # Step 7. Retire the live partial publication, demote the previous current partial, promote
     # this one, then insert. In this order because the live and current indexes are per statement.
@@ -514,7 +672,7 @@ def publish_in(
         .values(state="current")
     )
     if student_id is None:
-        return None
+        return Published(generation.id, None)
     publication = ResultPublication(
         generation_id=generation.id,
         lane="main",
@@ -531,4 +689,6 @@ def publish_in(
     )
     session.add(publication)
     session.flush()
-    return publication
+    receipt.publication_id = publication.id
+    session.flush()
+    return Published(generation.id, publication)

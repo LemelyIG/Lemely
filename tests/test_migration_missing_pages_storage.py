@@ -1,9 +1,10 @@
 """Migration 0065_missing_pages_storage (missing pages B7, design v17 §6.1, D1-G2).
 
-Four new tables, none of which any existing code reads or writes yet:
-``feature_switches`` (seeded off), ``upload_scheme_versions``, ``marking_generations`` and
-``result_publications``. The tests assert the constraint NAME that rejects each bad row, not
-just that something raised, so a row refused for the wrong reason cannot pass.
+Five new tables, none of which any existing code reads or writes yet:
+``feature_switches`` (seeded off), ``upload_scheme_versions``, ``marking_generations``,
+``result_publications`` and ``publish_receipts``. The tests assert the constraint NAME that
+rejects each bad row, not just that something raised, so a row refused for the wrong reason
+cannot pass.
 
 Most tests share one throwaway database (module scope) and never leave a committed row that
 another needs absent; the three that must change the schema (downgrade, default privileges
@@ -55,12 +56,14 @@ TABLES = (
     "upload_scheme_versions",
     "marking_generations",
     "result_publications",
+    "publish_receipts",
 )
 COLUMN_COUNTS = {
     "feature_switches": 7,
     "upload_scheme_versions": 10,
     "marking_generations": 39,  # v5's 30 plus v17's 9
     "result_publications": 18,  # v5's 16 plus lane and retired_lease
+    "publish_receipts": 7,
 }
 JSONB_COLUMNS = {
     "resolved_inputs",
@@ -293,7 +296,7 @@ def test_there_is_exactly_one_head_and_it_descends_from_this_revision() -> None:
 # --- shape ------------------------------------------------------------------------
 
 
-def test_the_four_tables_exist_with_the_specified_columns(sm: sessionmaker[Session]) -> None:
+def test_the_five_tables_exist_with_the_specified_columns(sm: sessionmaker[Session]) -> None:
     with sm() as session:
         for table, expected in COLUMN_COUNTS.items():
             count = session.execute(
@@ -1205,6 +1208,127 @@ def test_deleting_a_generation_removes_its_publications(sm: sessionmaker[Session
     assert left == 0
 
 
+# --- publish_receipts (v17 §5.1: the replay receipt of an uploader-only publish) ------------
+
+
+def _receipt(generation: uuid.UUID, **over: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "generation_id": generation,
+        "idempotency_key": uuid.uuid4().hex,
+        "request_digest": "d" * 64,
+    }
+    base.update(over)
+    return base
+
+
+def _teacher_generation(sm: sessionmaker[Session]) -> tuple[uuid.UUID, uuid.UUID]:
+    """A current paper generation (the uploader-only case: no publication row) and its teacher."""
+    teacher = seed_user(sm, Role.teacher)
+    paper = seed_teacher_paper(sm, teacher)
+    return _add(sm, "marking_generations", _readable("current", teacher_paper_id=paper)), teacher
+
+
+def test_a_receipt_needs_no_publication(sm: sessionmaker[Session]) -> None:
+    """The uploader-only publish writes a receipt and no ``result_publications`` row."""
+    generation, teacher = _teacher_generation(sm)
+    receipt = _add(sm, "publish_receipts", _receipt(generation, actor_id=teacher))
+    with sm() as session:
+        row = session.execute(
+            sa.text("SELECT publication_id, actor_id FROM publish_receipts WHERE id = :r"),
+            {"r": receipt},
+        ).one()
+        assert tuple(row) == (None, teacher)
+        count = session.execute(
+            sa.text("SELECT count(*) FROM result_publications WHERE generation_id = :g"),
+            {"g": generation},
+        ).scalar_one()
+    assert count == 0
+
+
+def test_a_key_is_unique_per_actor_across_generations(sm: sessionmaker[Session]) -> None:
+    """The key space is the actor's whichever generation the request named, which is what lets a
+    reused key naming another generation be refused (I4)."""
+    generation, teacher = _teacher_generation(sm)
+    other, _ = _teacher_generation(sm)
+    _add(sm, "publish_receipts", _receipt(generation, actor_id=teacher, idempotency_key="k"))
+    _rejects(
+        sm,
+        "publish_receipts",
+        _receipt(other, actor_id=teacher, idempotency_key="k"),
+        "uq_publish_receipt_key",
+    )
+    # The control: the same key for another actor is a different key.
+    _accepts(
+        sm,
+        "publish_receipts",
+        _receipt(other, actor_id=seed_user(sm, Role.teacher), idempotency_key="k"),
+    )
+
+
+def test_deleting_a_generation_removes_its_receipts(sm: sessionmaker[Session]) -> None:
+    generation, teacher = _teacher_generation(sm)
+    receipt = _add(sm, "publish_receipts", _receipt(generation, actor_id=teacher))
+    with sm.begin() as session:
+        session.execute(sa.text("DELETE FROM marking_generations WHERE id = :g"), {"g": generation})
+    with sm() as session:
+        left = session.execute(
+            sa.text("SELECT count(*) FROM publish_receipts WHERE id = :r"), {"r": receipt}
+        ).scalar_one()
+    assert left == 0
+
+
+def test_deleting_a_publication_keeps_its_receipt_with_no_publication(
+    sm: sessionmaker[Session],
+) -> None:
+    """A retry must still be told it already succeeded, so the receipt outlives the row."""
+    generation, values = _student_publication(sm)
+    publication = _add(sm, "result_publications", values)
+    receipt = _add(
+        sm,
+        "publish_receipts",
+        _receipt(generation, publication_id=publication, actor_id=values["approved_by"]),
+    )
+    with sm.begin() as session:
+        session.execute(
+            sa.text("DELETE FROM result_publications WHERE id = :p"), {"p": publication}
+        )
+    with sm() as session:
+        row = session.execute(
+            sa.text("SELECT generation_id, publication_id FROM publish_receipts WHERE id = :r"),
+            {"r": receipt},
+        ).one()
+    assert tuple(row) == (generation, None)
+
+
+def test_deleting_the_actor_removes_their_receipts(sm: sessionmaker[Session]) -> None:
+    generation, teacher = _teacher_generation(sm)
+    receipt = _add(sm, "publish_receipts", _receipt(generation, actor_id=teacher))
+    with sm.begin() as session:
+        session.execute(sa.text("DELETE FROM users WHERE id = :u"), {"u": teacher})
+    with sm() as session:
+        left = session.execute(
+            sa.text("SELECT count(*) FROM publish_receipts WHERE id = :r"), {"r": receipt}
+        ).scalar_one()
+    assert left == 0
+
+
+def test_the_actor_key_index_serves_the_user_delete_cascade(sm: sessionmaker[Session]) -> None:
+    """``DELETE FROM users`` cascades ``DELETE ... WHERE actor_id = $1``; the key index leads
+    with ``actor_id``, so no second index is needed."""
+    with sm() as session:
+        session.execute(sa.text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            row[0]
+            for row in session.execute(
+                sa.text("EXPLAIN DELETE FROM publish_receipts WHERE actor_id = :a"),
+                {"a": uuid.uuid4()},
+            )
+        )
+        session.rollback()
+    assert "uq_publish_receipt_key" in plan, plan
+    assert "Seq Scan" not in plan, plan
+
+
 # --- D1-G2: grants ----------------------------------------------------------------------
 
 
@@ -1463,7 +1587,7 @@ def test_the_student_index_serves_the_user_delete_cascade(sm: sessionmaker[Sessi
 
 
 def _other_tables(session: Session) -> set[tuple[Any, ...]]:
-    """Columns, indexes and constraints of every table that is not one of the four."""
+    """Columns, indexes and constraints of every table that is not one of the five."""
     columns = session.execute(
         sa.text(
             "SELECT table_name, column_name, data_type, is_nullable, column_default "
@@ -1525,7 +1649,8 @@ def test_downgrade_then_upgrade_touches_no_existing_table(
                 "SELECT indexname FROM pg_indexes WHERE indexname LIKE 'uq_generation%' "
                 "OR indexname LIKE 'uq_publication%' OR indexname LIKE 'ix_generation%' "
                 "OR indexname LIKE 'ix_publication%' OR indexname LIKE 'uq_upload_scheme%' "
-                "OR indexname LIKE 'ix_feature_switches%'"
+                "OR indexname LIKE 'ix_feature_switches%' OR indexname LIKE 'uq_publish_receipt%' "
+                "OR indexname LIKE 'ix_publish_receipt%'"
             )
         ).all()
         assert index_leftovers == []
