@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
@@ -30,7 +31,8 @@ from lemely.db import missing_pages_repo as repo
 from lemely.db.base import Base
 from lemely.db.models import import_all_models
 from lemely.db.models.attempts import Upload
-from lemely.db.models.enums import Role
+from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.missing_pages import (
     FeatureSwitch,
     MarkingGeneration,
@@ -38,7 +40,11 @@ from lemely.db.models.missing_pages import (
     UploadSchemeVersion,
 )
 from lemely.db.models.ops import Notification, NotificationPreference
+from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.tutoring import EmailOutbox
+from lemely.db.teacher_paper_repo import TeacherPaperRepository
+from lemely.db.upload_repo import StudentUploadRepository
 from tests.ci_gate import require_or_fail_in_ci
 from tests.marking_fixtures import (
     seed_teacher_paper,
@@ -343,11 +349,20 @@ class Paper:
         return _publication(self.sm, generation, student=self.student, paper=self.paper, **kw)
 
 
+def _epoch(sm: sessionmaker[Session], name: str = repo.MAIN_SWITCH) -> int:
+    """The epoch a drain of ``name`` is bound to, as a preview reports it."""
+    row = _switch(sm, name)
+    return row.epoch if row.pending_drain_epoch is None else row.pending_drain_epoch
+
+
 def _run(sm: sessionmaker[Session], name: str = repo.MAIN_SWITCH, **kw: Any) -> drain.DrainResult:
-    """One drain batch in its own transaction."""
+    """One drain batch in its own transaction, bound to the epoch the switch is draining."""
     actor = kw.pop("actor_id", None)
+    epoch = kw.pop("epoch", None)
     with sm.begin() as session:
-        return drain.drain(session, name, actor_id=actor, **kw)
+        return drain.drain(
+            session, name, actor_id=actor, epoch=_epoch(sm, name) if epoch is None else epoch, **kw
+        )
 
 
 def _drain_all(sm: sessionmaker[Session], name: str = repo.MAIN_SWITCH) -> list[drain.DrainResult]:
@@ -367,7 +382,7 @@ def test_a_switch_that_is_on_cannot_be_drained(sm: sessionmaker[Session]) -> Non
     generation = up.generation(state="current")
     live = up.publish(generation)
     with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
-        drain.drain(session, repo.MAIN_SWITCH, actor_id=None)
+        drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1)
     assert caught.value.code == "not_draining"
     with pytest.raises(repo.MissingPagesError), sm.begin() as session:
         drain.preview_drain(session, repo.MAIN_SWITCH)
@@ -380,7 +395,7 @@ def test_an_unknown_or_absent_switch_is_not_found(sm: sessionmaker[Session]) -> 
         session.execute(sa.delete(FeatureSwitch))
     for name in (repo.MAIN_SWITCH, "nonsense"):
         with pytest.raises(repo.NotFoundError), sm.begin() as session:
-            drain.drain(session, name, actor_id=None)
+            drain.drain(session, name, actor_id=None, epoch=0)
         with pytest.raises(repo.NotFoundError), sm.begin() as session:
             drain.preview_drain(session, name)
 
@@ -613,7 +628,7 @@ def test_batches_visit_records_in_a_fixed_order(sm: sessionmaker[Session]) -> No
             # Make the planner hash the UNION (it sorts a small one by luck), so only the
             # statement's own ORDER BY can put the records in order.
             session.execute(sa.text("SET LOCAL enable_sort = off"))
-            drain.drain(session, repo.MAIN_SWITCH, actor_id=None, batch_size=1)
+            drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1, batch_size=1)
         (record,) = withdrawn() - before
         visited.append(record)
     assert visited == sorted(generations)
@@ -628,7 +643,7 @@ def test_a_batch_that_is_rolled_back_changes_nothing_and_can_be_run_again(
     live = up.publish(generation)
     _set_switches(sm)
     with sm() as session:
-        assert drain.drain(session, repo.MAIN_SWITCH, actor_id=None).done
+        assert drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1).done
         session.rollback()
     assert _gen(sm, generation).state == "current"
     assert _pub(sm, live).retired_at is None
@@ -659,6 +674,34 @@ def test_a_drain_with_nothing_to_sweep_still_clears_the_marker(
     assert _switch(sm, repo.MAIN_SWITCH).pending_drain_epoch is None
 
 
+@contextmanager
+def _ended_rows_may_leak(sm: sessionmaker[Session]) -> Iterator[None]:
+    """Drop the ``cleared`` constraint so a test can plant what it says cannot exist; restore it."""
+    table = cast("sa.Table", MarkingGeneration.__table__)
+    cleared = next(c for c in table.constraints if c.name == "ck_marking_generations_cleared")
+    with sm.begin() as session:
+        session.execute(sa.schema.DropConstraint(cleared))
+    try:
+        yield
+    finally:
+        with sm.begin() as session:
+            session.execute(
+                sa.update(MarkingGeneration)
+                .where(MarkingGeneration.state == "held")
+                .values(mark_scheme=sa.null())
+            )
+            session.execute(sa.schema.AddConstraint(cleared))
+
+
+def _set_leak(sm: sessionmaker[Session], generation: uuid.UUID, *, leaked: bool) -> None:
+    with sm.begin() as session:
+        session.execute(
+            sa.update(MarkingGeneration)
+            .where(MarkingGeneration.id == generation)
+            .values(mark_scheme={"leak": True} if leaked else sa.null())
+        )
+
+
 def test_an_ended_row_that_still_holds_content_blocks_the_drain(
     sm: sessionmaker[Session],
 ) -> None:
@@ -668,39 +711,47 @@ def test_an_ended_row_that_still_holds_content_blocks_the_drain(
     live = up.publish(live_generation)
     held = Paper(sm).generation(state="held", hold_reason="gate_failed")
     _set_switches(sm)
-    table = cast("sa.Table", MarkingGeneration.__table__)
-    cleared = next(c for c in table.constraints if c.name == "ck_marking_generations_cleared")
-    with sm.begin() as session:
-        session.execute(sa.schema.DropConstraint(cleared))
-    try:
-        with sm.begin() as session:
-            session.execute(
-                sa.update(MarkingGeneration)
-                .where(MarkingGeneration.id == held)
-                .values(mark_scheme={"leak": True})
-            )
+    with _ended_rows_may_leak(sm):
+        _set_leak(sm, held, leaked=True)
         with pytest.raises(drain.DrainBlockedError) as caught, sm.begin() as session:
-            drain.drain(session, repo.MAIN_SWITCH, actor_id=None)
+            drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1)
         assert caught.value.code == "drain_blocked"
         assert caught.value.blockers == 1
         assert _switch(sm, repo.MAIN_SWITCH).pending_drain_epoch == 1
         assert _pub(sm, live).retired_at is None  # blocked before it wrote anything
         assert _gen(sm, live_generation).state == "current"
-        with sm.begin() as session:  # the operator's repair
-            session.execute(
-                sa.update(MarkingGeneration)
-                .where(MarkingGeneration.id == held)
-                .values(mark_scheme=sa.null())
-            )
-    finally:
-        with sm.begin() as session:
-            session.execute(
-                sa.update(MarkingGeneration)
-                .where(MarkingGeneration.state == "held")
-                .values(mark_scheme=sa.null())
-            )
-            session.execute(sa.schema.AddConstraint(cleared))
+        _set_leak(sm, held, leaked=False)  # the operator's repair
     assert _run(sm).done  # the same drain completes once the row is clean
+
+
+def test_a_refused_batch_leaves_nothing_behind_even_when_the_caller_commits(
+    sm: sessionmaker[Session],
+) -> None:
+    """M1: the refusal comes after the batch's writes; a caller that catches it and commits the
+    outer transaction must not keep them (a half-drained record, a marker still pending)."""
+    up = OwnUpload(sm)
+    current = up.generation(state="current")
+    live = up.publish(current)
+    queued = OwnUpload(sm).generation(state="claimed")
+    paper = Paper(sm).generation(state="draft")
+    held = Paper(sm).generation(state="held", hold_reason="gate_failed")
+    _set_switches(sm)
+    with _ended_rows_may_leak(sm):
+        _set_leak(sm, held, leaked=True)
+        with sm.begin() as session, pytest.raises(drain.DrainBlockedError):
+            drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1)
+        # the transaction above committed: nothing of the refused batch may be in it
+        assert (_gen(sm, current).state, _gen(sm, queued).state, _gen(sm, paper).state) == (
+            "current",
+            "claimed",
+            "draft",
+        )
+        assert _gen(sm, current).report is not None
+        assert _pub(sm, live).retired_at is None
+        assert _switch(sm, repo.MAIN_SWITCH).pending_drain_epoch == 1
+        _set_leak(sm, held, leaked=False)
+    assert _run(sm).done
+    assert _gen(sm, current).state == "withdrawn"
 
 
 # --- concurrency --------------------------------------------------------------
@@ -721,7 +772,7 @@ def test_the_drain_holds_the_switch_rows_until_it_commits(sm: sessionmaker[Sessi
                 outcome.append(refusal.code)
 
     with sm.begin() as session:
-        drain.drain(session, repo.MAIN_SWITCH, actor_id=None)
+        drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=1)
         thread = threading.Thread(target=late_publish)
         thread.start()
         assert wait_for_lock_waiters(sm, 1)
@@ -751,7 +802,7 @@ def test_an_mcq_drain_holds_both_switch_rows_against_a_theory_publish(
             outcome.append(theory.publish_in(session, generation))
 
     with sm.begin() as session:
-        assert not drain.drain(session, repo.MCQ_SWITCH, actor_id=None, batch_size=1).done
+        assert not drain.drain(session, repo.MCQ_SWITCH, actor_id=None, epoch=1, batch_size=1).done
         thread = threading.Thread(target=theory_publish)
         thread.start()
         assert wait_for_lock_waiters(sm, 1)
@@ -821,6 +872,367 @@ def test_the_drain_waits_for_a_delete_holding_the_record(
     assert _gen(sm, generation).state == "withdrawn"
 
 
+# --- the epoch a request names (M2) -------------------------------------------
+
+
+def test_a_request_for_another_epoch_is_refused_and_changes_nothing(
+    sm: sessionmaker[Session],
+) -> None:
+    up = OwnUpload(sm)
+    generation = up.generation(state="current")
+    live = up.publish(generation)
+    _set_switches(sm, main_epoch=2)
+    for stale in (1, 3):
+        with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+            drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=stale)
+        assert caught.value.code == "stale_drain"
+        with pytest.raises(repo.MissingPagesError) as previewed, sm.begin() as session:
+            drain.preview_drain(session, repo.MAIN_SWITCH, epoch=stale)
+        assert previewed.value.code == "stale_drain"
+    assert _gen(sm, generation).state == "current"
+    assert _pub(sm, live).retired_at is None
+    assert _switch(sm, repo.MAIN_SWITCH).pending_drain_epoch == 2
+    assert _run(sm, epoch=2).done  # the epoch it is draining is the one that works
+
+
+def test_a_batch_from_an_earlier_shutdown_cannot_act_on_the_next_one(
+    sm: sessionmaker[Session],
+) -> None:
+    """Off, drained, on, then off again: what the admin previewed at epoch 1 is not epoch 2's."""
+    admin = _user(sm)
+    with sm.begin() as session:
+        for name in (repo.MAIN_SWITCH, repo.MCQ_SWITCH):
+            session.add(FeatureSwitch(name=name, enabled=True, epoch=0))
+    with sm.begin() as session:
+        repo.switch_off(session, repo.MAIN_SWITCH, actor_id=admin, reason="first")
+    with sm.begin() as session:
+        first = drain.preview_drain(session, repo.MAIN_SWITCH)
+    assert (first.epoch, first.pending) == (1, True)
+    assert _run(sm, epoch=first.epoch).done
+    with sm.begin() as session:
+        repo.switch_on(session, repo.MAIN_SWITCH, actor_id=admin, reason="back")
+    up = OwnUpload(sm)
+    generation = up.generation(state="current", main_epoch=1)
+    with sm.begin() as session:
+        repo.switch_off(session, repo.MAIN_SWITCH, actor_id=admin, reason="second")
+    with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+        drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=first.epoch)
+    assert caught.value.code == "stale_drain"
+    assert _gen(sm, generation).state == "current"
+    with sm.begin() as session:
+        second = drain.preview_drain(session, repo.MAIN_SWITCH)
+    assert (second.epoch, second.pending) == (2, True)
+    assert _run(sm, epoch=second.epoch).done
+    assert _gen(sm, generation).state == "withdrawn"
+
+
+def test_a_replay_of_a_finished_drain_names_the_epoch_it_finished(
+    sm: sessionmaker[Session],
+) -> None:
+    _set_switches(sm, main_epoch=3)
+    assert _run(sm, epoch=3).done
+    assert _run(sm, epoch=3).done  # the marker is clear; the same epoch is a no-op replay
+    with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+        drain.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=2)
+    assert caught.value.code == "stale_drain"
+    with sm.begin() as session:
+        assert drain.preview_drain(session, repo.MAIN_SWITCH).pending is False
+
+
+def test_a_preview_only_shares_the_switch_rows(sm: sessionmaker[Session]) -> None:
+    """No lock upgrade: two previews at once never wait on each other, so an admin screen that
+    previews cannot deadlock with another that does."""
+    _set_switches(sm)
+    with sm.begin() as first:
+        drain.preview_drain(first, repo.MAIN_SWITCH)
+        with sm.begin() as second:
+            second.execute(sa.text("SET LOCAL lock_timeout = '2s'"))
+            drain.preview_drain(second, repo.MAIN_SWITCH)
+
+
+# --- giving the record back to ordinary work (I1) -----------------------------
+
+STUDENT_STALE = timedelta(minutes=20)
+PAPER_STALE = timedelta(minutes=15)
+
+
+def _student_run(sm: sessionmaker[Session], up: OwnUpload) -> int:
+    """The pinned student claim, as an ordinary run makes it: the upload goes ``processing``."""
+    attempt = StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE)
+    assert attempt is not None
+    return attempt
+
+
+def _paper_repository(sm: sessionmaker[Session]) -> TeacherPaperRepository:
+    return TeacherPaperRepository(sm, stale_after=PAPER_STALE)
+
+
+def _paper_run(sm: sessionmaker[Session], paper: Paper) -> datetime:
+    """The pinned teacher claim; returns the stamp (``run_started_at``) it set."""
+    assert _paper_repository(sm).claim_run(paper.paper)
+    return _paper_stamp(sm, paper.paper)
+
+
+def _paper_stamp(sm: sessionmaker[Session], paper: uuid.UUID) -> datetime:
+    with sm() as session:
+        stamp = session.execute(
+            sa.select(TeacherPaper.run_started_at).where(TeacherPaper.id == paper)
+        ).scalar_one()
+    assert stamp is not None
+    return stamp
+
+
+def _upload_status(sm: sessionmaker[Session], upload: uuid.UUID) -> UploadStatus:
+    with sm() as session:
+        return session.execute(sa.select(Upload.status).where(Upload.id == upload)).scalar_one()
+
+
+def _paper_status(sm: sessionmaker[Session], paper: uuid.UUID) -> UploadStatus:
+    with sm() as session:
+        return session.execute(
+            sa.select(TeacherPaper.status).where(TeacherPaper.id == paper)
+        ).scalar_one()
+
+
+def _go_stale(sm: sessionmaker[Session], model: Any, record: uuid.UUID) -> None:
+    """Age the run's clock past either stale window, so an ordinary claim may take it over."""
+    with sm.begin() as session:
+        session.execute(
+            sa.update(model)
+            .where(model.id == record)
+            .values(updated_at=_now() - timedelta(hours=2))
+        )
+
+
+def _set_status(sm: sessionmaker[Session], model: Any, record: uuid.UUID, status: Any) -> None:
+    with sm.begin() as session:
+        session.execute(sa.update(model).where(model.id == record).values(status=status))
+
+
+def test_a_superseded_main_claim_frees_its_upload_for_an_immediate_ordinary_retry(
+    sm: sessionmaker[Session],
+) -> None:
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    generation = up.generation(state="claimed", run_attempt=attempt)
+    repository = StudentUploadRepository(sm)
+    assert repository.claim_run(up.upload, stale_after=STUDENT_STALE) is None  # held while live
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (1, 1)
+    assert _gen(sm, generation).state == "superseded"
+    assert _upload_status(sm, up.upload) is UploadStatus.failed
+    assert repository.claim_run(up.upload, stale_after=STUDENT_STALE) == attempt + 1
+
+
+def test_a_superseded_main_claim_frees_its_teacher_paper_for_an_immediate_ordinary_retry(
+    sm: sessionmaker[Session],
+) -> None:
+    paper = Paper(sm)
+    stamp = _paper_run(sm, paper)
+    generation = paper.generation(state="claimed", run_stamp=stamp)
+    assert not _paper_repository(sm).claim_run(paper.paper)  # held while live
+    stamp = _paper_stamp(sm, paper.paper)
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (1, 1)
+    assert _gen(sm, generation).state == "superseded"
+    assert _paper_status(sm, paper.paper) is UploadStatus.failed
+    assert _paper_repository(sm).claim_run(paper.paper)
+    assert _paper_stamp(sm, paper.paper) > stamp
+
+
+def test_a_superseded_side_claim_leaves_the_ordinary_runs_status_alone(
+    sm: sessionmaker[Session],
+) -> None:
+    """A side claim never held the record's status (§4.1.1), whatever stamp or attempt it stored."""
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    side_upload = up.generation(state="claimed", lane="side", run_attempt=attempt)
+    paper = Paper(sm)
+    stamp = _paper_run(sm, paper)
+    side_paper = paper.generation(state="claimed", lane="side", run_stamp=stamp)
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (2, 0)
+    assert _gen(sm, side_upload).state == _gen(sm, side_paper).state == "superseded"
+    assert _upload_status(sm, up.upload) is UploadStatus.processing
+    assert _paper_status(sm, paper.paper) is UploadStatus.processing
+    assert _paper_stamp(sm, paper.paper) == stamp
+    # the ordinary runs are still live: an ordinary claim is still refused
+    assert StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE) is None
+    assert not _paper_repository(sm).claim_run(paper.paper)
+
+
+def test_a_newer_ordinary_run_keeps_its_status_when_an_older_main_claim_is_superseded(
+    sm: sessionmaker[Session],
+) -> None:
+    up = OwnUpload(sm)
+    first_attempt = _student_run(sm, up)
+    old_upload_claim = up.generation(state="claimed", run_attempt=first_attempt)
+    _go_stale(sm, Upload, up.upload)
+    assert _student_run(sm, up) == first_attempt + 1  # an ordinary claim takes the stale run over
+    paper = Paper(sm)
+    first_stamp = _paper_run(sm, paper)
+    old_paper_claim = paper.generation(state="claimed", run_stamp=first_stamp)
+    _go_stale(sm, TeacherPaper, paper.paper)
+    assert _paper_repository(sm).claim_run(paper.paper)
+    second_stamp = _paper_stamp(sm, paper.paper)
+    assert second_stamp != first_stamp
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (2, 0)
+    assert _gen(sm, old_upload_claim).state == _gen(sm, old_paper_claim).state == "superseded"
+    assert _upload_status(sm, up.upload) is UploadStatus.processing
+    assert _paper_status(sm, paper.paper) is UploadStatus.processing
+    assert _paper_stamp(sm, paper.paper) == second_stamp
+
+
+def test_a_finished_ordinary_run_keeps_its_result_status(sm: sessionmaker[Session]) -> None:
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    up.generation(state="claimed", run_attempt=attempt)
+    _set_status(sm, Upload, up.upload, UploadStatus.complete)
+    paper = Paper(sm)
+    stamp = _paper_run(sm, paper)
+    paper.generation(state="claimed", run_stamp=stamp)
+    _set_status(sm, TeacherPaper, paper.paper, UploadStatus.complete)
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (2, 0)
+    assert _upload_status(sm, up.upload) is UploadStatus.complete
+    assert _paper_status(sm, paper.paper) is UploadStatus.complete
+
+
+def test_an_mcq_drain_leaves_a_theory_claim_and_its_processing_record_alone(
+    sm: sessionmaker[Session],
+) -> None:
+    theory = OwnUpload(sm)
+    theory_attempt = _student_run(sm, theory)
+    theory_claim = theory.generation(state="claimed", run_attempt=theory_attempt, format="theory")
+    mcq = OwnUpload(sm)
+    mcq_attempt = _student_run(sm, mcq)
+    mcq_claim = mcq.generation(state="claimed", run_attempt=mcq_attempt, format="mcq")
+    _set_switches(sm, main=True, mcq=False)
+    result = _run(sm, repo.MCQ_SWITCH)
+    assert (result.claims_superseded, result.runs_released) == (1, 1)
+    assert _gen(sm, mcq_claim).state == "superseded"
+    assert _upload_status(sm, mcq.upload) is UploadStatus.failed
+    assert _gen(sm, theory_claim).state == "claimed"
+    assert _upload_status(sm, theory.upload) is UploadStatus.processing
+
+
+def test_the_drain_takes_a_student_uploads_progress_row_before_the_upload(
+    sm: sessionmaker[Session],
+) -> None:
+    """§4.1: progress, then upload, the order the pinned claim takes. Holding the progress row
+    makes the drain wait there while it holds nothing of the upload; a drain that locked the
+    upload first would be holding it, and the claim's next step would deadlock against it."""
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    generation = up.generation(state="claimed", run_attempt=attempt)
+    _set_switches(sm)
+    done = threading.Event()
+
+    def run_drain() -> None:
+        _run(sm)
+        done.set()
+
+    with sm.begin() as claimer:
+        claimer.execute(
+            sa.select(MarkingProgress.paper_id)
+            .where(MarkingProgress.paper_id == up.upload)
+            .with_for_update()
+        )
+        thread = threading.Thread(target=run_drain)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1)
+        assert not done.is_set()
+        claimer.execute(
+            sa.text("SELECT id FROM uploads WHERE id = :id FOR UPDATE NOWAIT"), {"id": up.upload}
+        )
+    thread.join(timeout=10)
+    assert done.is_set()
+    assert _gen(sm, generation).state == "superseded"
+
+
+def test_the_drain_takes_a_teacher_papers_batch_row_before_the_paper(
+    sm: sessionmaker[Session],
+) -> None:
+    teacher = _user(sm, Role.teacher)
+    batch = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(TeacherUploadBatch(id=batch, uploaded_by=teacher))
+    paper = seed_teacher_paper(sm, teacher, batch_id=batch)
+    generation = _generation(sm, paper=paper, state="draft")
+    _set_switches(sm)
+    done = threading.Event()
+
+    def run_drain() -> None:
+        _run(sm)
+        done.set()
+
+    with sm.begin() as holder:
+        holder.execute(
+            sa.select(TeacherUploadBatch.id).where(TeacherUploadBatch.id == batch).with_for_update()
+        )
+        thread = threading.Thread(target=run_drain)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1)
+        assert not done.is_set()
+        holder.execute(
+            sa.text("SELECT id FROM teacher_papers WHERE id = :id FOR UPDATE NOWAIT"),
+            {"id": paper},
+        )
+    thread.join(timeout=10)
+    assert done.is_set()
+    assert _gen(sm, generation).state == "withdrawn"
+
+
+# --- scheme copies are not touched (I3 is deferred to the owner's retention choice) ------------
+
+
+def _version(sm: sessionmaker[Session], version: uuid.UUID) -> UploadSchemeVersion:
+    with sm() as session:
+        return session.execute(
+            sa.select(UploadSchemeVersion).where(UploadSchemeVersion.id == version)
+        ).scalar_one()
+
+
+def _version_state(
+    sm: sessionmaker[Session], version: uuid.UUID
+) -> tuple[dict[str, object] | None, bool, str, int]:
+    row = _version(sm, version)
+    return (row.scheme, row.retired_at is None, row.scheme_sha256, row.version)
+
+
+@pytest.mark.parametrize("switch", [repo.MAIN_SWITCH, repo.MCQ_SWITCH])
+def test_the_drain_leaves_every_scheme_copy_exactly_as_it_was(
+    sm: sessionmaker[Session], switch: str
+) -> None:
+    """v17 §6.1 leaves retention timing and any rerun/cache purpose to the owner.
+
+    Until that decision, withdrawn material keeps pointing at its copy, a theory generation that
+    survives an MCQ drain keeps its copy, and the live slot stays taken. Nothing is emptied or
+    retired, so a purpose that still needs a copy can still read it.
+    """
+    up = OwnUpload(sm)
+    up.generation(state="draft", number=1, format="mcq")
+    shared = _scheme_version(sm, up.upload)
+    up.generation(state="current", number=2, format="theory", scheme_version_id=shared)
+    lone = OwnUpload(sm)
+    lone.generation(state="draft", format="mcq")
+    only_withdrawn = _scheme_version(sm, lone.upload)
+    orphan = OwnUpload(sm)
+    orphan_version = _scheme_version(sm, orphan.upload)  # nothing points at it
+    _set_switches(sm, main=switch == repo.MCQ_SWITCH, mcq=False)
+    before = {v: _version_state(sm, v) for v in (shared, only_withdrawn, orphan_version)}
+    assert all(state[0] == {"questions": []} and state[1] for state in before.values())
+    result = _run(sm, switch)
+    assert result.done
+    assert {v: _version_state(sm, v) for v in before} == before
+
+
 # --- notices, mail and the preview --------------------------------------------
 
 
@@ -835,30 +1247,106 @@ def _all_off(sm: sessionmaker[Session], user: uuid.UUID) -> None:
         session.add(NotificationPreference(user_id=user, **flags))
 
 
-def _notices(sm: sessionmaker[Session], user: uuid.UUID) -> list[drain.Notice]:
+def _notice(
+    sm: sessionmaker[Session], kind: drain.RecordKind, record: uuid.UUID, user: uuid.UUID
+) -> drain.Notice | None:
     with sm() as session:
-        return drain.shutdown_notices(session, user)
+        return drain.shutdown_notice(session, record_kind=kind, record_id=record, user_id=user)
 
 
-def test_the_uploader_and_a_student_with_a_live_result_are_told_on_the_record(
-    sm: sessionmaker[Session],
-) -> None:
+@pytest.fixture
+def delivery_built(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretend D4's teacher-to-student delivery exists, to prove the rule that is waiting for it."""
+    monkeypatch.setattr(drain, "TEACHER_STUDENT_DELIVERY", True)
+
+
+def test_the_uploader_of_a_record_is_told_on_it(sm: sessionmaker[Session]) -> None:
     up = OwnUpload(sm)
     up.publish(up.generation(state="current"))
+    paper = Paper(sm)
+    paper.generation(state="current")
+    _set_switches(sm)
+    _run(sm)
+    assert _notice(sm, "upload", up.upload, up.owner) == drain.Notice(
+        "upload", up.upload, up.owner, "owner"
+    )
+    assert _notice(sm, "teacher_paper", paper.paper, paper.teacher) == drain.Notice(
+        "teacher_paper", paper.paper, paper.teacher, "owner"
+    )
+    stranger = _user(sm)
+    assert _notice(sm, "upload", up.upload, stranger) is None
+    assert _notice(sm, "teacher_paper", paper.paper, stranger) is None
+    assert _notice(sm, "upload", paper.paper, up.owner) is None  # a record of the other kind
+
+
+def test_a_teacher_papers_student_is_told_nothing_while_delivery_is_off(
+    sm: sessionmaker[Session],
+) -> None:
+    """Fail closed: teacher-to-student delivery is D4 and not built, so a stored publication
+    naming the paper's student grants nothing."""
+    assert drain.TEACHER_STUDENT_DELIVERY is False
+    paper = Paper(sm)
+    paper.publish(paper.generation(state="current"))
+    _set_switches(sm)
+    with sm.begin() as session:
+        assert drain.preview_drain(session, repo.MAIN_SWITCH).notices == (
+            drain.Notice("teacher_paper", paper.paper, paper.teacher, "owner"),
+        )
+    _run(sm)
+    assert paper.student is not None
+    assert _notice(sm, "teacher_paper", paper.paper, paper.student) is None
+    assert _notice(sm, "teacher_paper", paper.paper, paper.teacher) is not None
+
+
+@pytest.mark.usefixtures("delivery_built")
+def test_a_teacher_papers_current_student_is_told_once_delivery_exists(
+    sm: sessionmaker[Session],
+) -> None:
     paper = Paper(sm)
     paper.publish(paper.generation(state="current"))
     _set_switches(sm)
     _run(sm)
-    assert _notices(sm, up.owner) == [drain.Notice("upload", up.upload, up.owner, "owner")]
-    assert _notices(sm, paper.teacher) == [
-        drain.Notice("teacher_paper", paper.paper, paper.teacher, "owner")
-    ]
     assert paper.student is not None
-    assert _notices(sm, paper.student) == [
-        drain.Notice("teacher_paper", paper.paper, paper.student, "student")
-    ]
+    assert _notice(sm, "teacher_paper", paper.paper, paper.student) == drain.Notice(
+        "teacher_paper", paper.paper, paper.student, "student"
+    )
 
 
+@pytest.mark.usefixtures("delivery_built")
+def test_a_recipient_revoked_after_the_drain_is_no_longer_told(sm: sessionmaker[Session]) -> None:
+    """The publication keeps the old student's id forever; only the paper's own link grants."""
+    paper = Paper(sm)
+    paper.publish(paper.generation(state="current"))
+    _set_switches(sm)
+    _run(sm)
+    old = paper.student
+    assert old is not None
+    assert _notice(sm, "teacher_paper", paper.paper, old) is not None
+    new = _user(sm)
+    for linked in (new, None):  # relinked to someone else, then unlinked
+        with sm.begin() as session:
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(TeacherPaper.id == paper.paper)
+                .values(student_id=linked)
+            )
+        assert _notice(sm, "teacher_paper", paper.paper, old) is None
+        assert _notice(sm, "teacher_paper", paper.paper, new) is None  # never delivered to them
+    assert _notice(sm, "teacher_paper", paper.paper, paper.teacher) is not None
+
+
+@pytest.mark.usefixtures("delivery_built")
+def test_a_recipient_revoked_before_the_drain_is_not_told(sm: sessionmaker[Session]) -> None:
+    paper = Paper(sm)
+    paper.publish(paper.generation(state="current"), reason="unlink")
+    _set_switches(sm)
+    _run(sm)
+    assert paper.student is not None
+    assert _notice(sm, "teacher_paper", paper.paper, paper.student) is None
+    assert _notice(sm, "teacher_paper", paper.paper, paper.teacher) is not None
+
+
+@pytest.mark.usefixtures("delivery_built")
 def test_an_uploader_only_result_tells_the_uploader_and_nobody_else(
     sm: sessionmaker[Session],
 ) -> None:
@@ -866,11 +1354,12 @@ def test_an_uploader_only_result_tells_the_uploader_and_nobody_else(
     paper.generation(state="current")
     _set_switches(sm)
     _run(sm)
-    assert len(_notices(sm, paper.teacher)) == 1
+    assert _notice(sm, "teacher_paper", paper.paper, paper.teacher) is not None
     assert paper.student is not None
-    assert _notices(sm, paper.student) == []
+    assert _notice(sm, "teacher_paper", paper.paper, paper.student) is None
 
 
+@pytest.mark.usefixtures("delivery_built")
 def test_a_side_draft_tells_only_its_owner(sm: sessionmaker[Session]) -> None:
     paper = Paper(sm)
     paper.generation(state="draft", lane="side")
@@ -878,21 +1367,64 @@ def test_a_side_draft_tells_only_its_owner(sm: sessionmaker[Session]) -> None:
     up.generation(state="draft", lane="side")
     _set_switches(sm)
     _run(sm)
-    assert [n.role for n in _notices(sm, paper.teacher)] == ["owner"]
+    notice = _notice(sm, "teacher_paper", paper.paper, paper.teacher)
+    assert notice is not None
+    assert notice.role == "owner"
     assert paper.student is not None
-    assert _notices(sm, paper.student) == []
-    assert [n.role for n in _notices(sm, up.owner)] == ["owner"]
+    assert _notice(sm, "teacher_paper", paper.paper, paper.student) is None
+    owner_notice = _notice(sm, "upload", up.upload, up.owner)
+    assert owner_notice is not None
+    assert owner_notice.role == "owner"
 
 
-def test_a_recipient_revoked_before_the_drain_is_not_told(sm: sessionmaker[Session]) -> None:
-    paper = Paper(sm)
-    generation = paper.generation(state="current")
-    paper.publish(generation, reason="unlink")
+@pytest.mark.parametrize("deleted_before_drain", [True, False])
+@pytest.mark.parametrize("kind", ["upload", "teacher_paper"])
+def test_a_deleted_record_has_no_notice_and_a_restored_one_has_it_again(
+    sm: sessionmaker[Session], kind: drain.RecordKind, deleted_before_drain: bool
+) -> None:
+    """Delete hides the record and so its notice; the evidence is kept and restore cannot revive
+    the content, so the notice returns with the record."""
+    model: Any
+    if kind == "upload":
+        up = OwnUpload(sm)
+        record, owner, model = up.upload, up.owner, Upload
+        up.publish(up.generation(state="current"), reason="delete", lease=3)
+    else:
+        paper = Paper(sm, linked=False)
+        record, owner, model = paper.paper, paper.teacher, TeacherPaper
+        paper.generation(state="current")
+
+    def set_deleted(at: datetime | None) -> None:
+        with sm.begin() as session:
+            session.execute(sa.update(model).where(model.id == record).values(deleted_at=at))
+
+    if deleted_before_drain:
+        set_deleted(_now())
     _set_switches(sm)
+    with sm.begin() as session:
+        previewed = drain.preview_drain(session, repo.MAIN_SWITCH).notices
+    assert bool(previewed) is (not deleted_before_drain)  # the preview tells who will see one now
     _run(sm)
-    assert paper.student is not None
-    assert _notices(sm, paper.student) == []
-    assert len(_notices(sm, paper.teacher)) == 1
+    if deleted_before_drain:
+        assert _notice(sm, kind, record, owner) is None
+        set_deleted(None)  # restored
+    else:
+        assert _notice(sm, kind, record, owner) is not None
+        set_deleted(_now())
+        assert _notice(sm, kind, record, owner) is None
+        set_deleted(None)
+    notice = _notice(sm, kind, record, owner)
+    assert notice == drain.Notice(kind, record, owner, "owner")
+
+
+def test_a_notice_for_an_unknown_kind_of_record_is_refused(sm: sessionmaker[Session]) -> None:
+    with pytest.raises(ValueError, match="unknown record kind"), sm() as session:
+        drain.shutdown_notice(
+            session,
+            record_kind=cast("drain.RecordKind", "attempt"),
+            record_id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+        )
 
 
 def test_a_claim_that_never_showed_anything_tells_nobody(sm: sessionmaker[Session]) -> None:
@@ -900,7 +1432,7 @@ def test_a_claim_that_never_showed_anything_tells_nobody(sm: sessionmaker[Sessio
     up.generation(state="claimed")
     _set_switches(sm)
     _run(sm)
-    assert _notices(sm, up.owner) == []
+    assert _notice(sm, "upload", up.upload, up.owner) is None
 
 
 def test_a_notice_cannot_be_switched_off_and_the_drain_writes_no_mail(
@@ -916,7 +1448,7 @@ def test_a_notice_cannot_be_switched_off_and_the_drain_writes_no_mail(
             session.scalar(sa.select(sa.func.count()).select_from(Notification)),
         )
     _run(sm)
-    assert len(_notices(sm, up.owner)) == 1  # visible with every notification type off
+    assert _notice(sm, "upload", up.upload, up.owner) is not None  # visible with every type off
     with sm() as session:
         after = (
             session.scalar(sa.select(sa.func.count()).select_from(EmailOutbox)),
@@ -925,11 +1457,13 @@ def test_a_notice_cannot_be_switched_off_and_the_drain_writes_no_mail(
     assert after == before  # no outbox row (no withdrawal email), no notification row
 
 
-def test_the_preview_counts_what_the_drain_writes(sm: sessionmaker[Session]) -> None:
-    people: list[uuid.UUID] = []
+@pytest.mark.parametrize("delivery", [False, True])
+def test_the_preview_counts_what_the_drain_leaves(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, delivery: bool
+) -> None:
+    monkeypatch.setattr(drain, "TEACHER_STUDENT_DELIVERY", delivery)
     up = OwnUpload(sm)  # a live result
     up.publish(up.generation(state="current"))
-    people.append(up.owner)
     uploader_only = Paper(sm)  # an uploader-only result
     uploader_only.generation(state="current")
     delivered = Paper(sm)  # delivered to its student
@@ -940,14 +1474,21 @@ def test_the_preview_counts_what_the_drain_writes(sm: sessionmaker[Session]) -> 
     side.generation(state="draft", lane="side")
     claim = OwnUpload(sm)  # a claim that showed nothing
     claim.generation(state="claimed")
-    deleted = OwnUpload(sm)  # deleted and restorable
+    deleted = OwnUpload(sm)  # deleted and restorable: nobody can see its notice until restored
     deleted.publish(deleted.generation(state="current"), reason="delete", lease=2)
-    for paper in (uploader_only, delivered, revoked):
-        people.append(paper.teacher)
-    people += [
-        s for s in (uploader_only.student, delivered.student, revoked.student) if s is not None
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == deleted.upload).values(deleted_at=_now())
+        )
+    records: list[tuple[drain.RecordKind, uuid.UUID, list[uuid.UUID]]] = [
+        ("upload", up.upload, [up.owner]),
+        ("upload", side.upload, [side.owner]),
+        ("upload", claim.upload, [claim.owner]),
+        ("upload", deleted.upload, [deleted.owner]),
     ]
-    people += [side.owner, claim.owner, deleted.owner]
+    for paper in (uploader_only, delivered, revoked):
+        assert paper.student is not None
+        records.append(("teacher_paper", paper.paper, [paper.teacher, paper.student]))
     _set_switches(sm)
 
     with sm.begin() as session:
@@ -955,6 +1496,7 @@ def test_the_preview_counts_what_the_drain_writes(sm: sessionmaker[Session]) -> 
     assert (preview.live_publications, preview.restorable_publications) == (2, 1)
     assert (preview.generations_to_withdraw, preview.claims_to_supersede) == (6, 1)
     assert (preview.records, preview.blockers) == (7, 0)
+    assert (preview.epoch, preview.pending) == (1, True)
     with sm() as session:  # previewing writes nothing
         assert (
             session.scalar(
@@ -967,11 +1509,15 @@ def test_the_preview_counts_what_the_drain_writes(sm: sessionmaker[Session]) -> 
     assert _switch(sm, repo.MAIN_SWITCH).pending_drain_epoch == 1
 
     written = sum(r.notices for r in _drain_all(sm))
-    derived = [n for person in people for n in _notices(sm, person)]
-    assert len(preview.notices) == written == len(derived) == 7
-    assert {(n.record_id, n.user_id, n.role) for n in preview.notices} == {
-        (n.record_id, n.user_id, n.role) for n in derived
+    derived = {
+        (kind, record, person, notice.role)
+        for kind, record, people in records
+        for person in people
+        if (notice := _notice(sm, kind, record, person)) is not None
     }
+    expected = 6 if delivery else 5  # the delivered paper's student only once delivery exists
+    assert len(preview.notices) == written == len(derived) == expected
+    assert {(n.record_kind, n.record_id, n.user_id, n.role) for n in preview.notices} == derived
 
 
 def test_a_notice_carries_no_marks_or_answers() -> None:
