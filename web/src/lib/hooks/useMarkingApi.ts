@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationOptions, type UseQueryResult } from "@tanstack/react-query"
 import {
   attachMarkScheme,
   choosePaper,
@@ -132,15 +132,27 @@ export function useStudentOptions(paperId: string, enabled: boolean): UseQueryRe
   })
 }
 
-export function useReleaseBatch() {
-  const queryClient = useQueryClient()
-  return useMutation<Batch, Error, string>({
+/**
+ * The release mutation. A refusal is an error the screen shows. The server refuses (409) the first release of a
+ * batch with nothing ready, which means the counts the teacher decided on are stale, so they are fetched again.
+ */
+export function releaseBatchOptions(queryClient: QueryClient): UseMutationOptions<Batch, Error, string> {
+  return {
     mutationFn: (batchId) => releaseBatch(batchId),
     onSuccess: (batch) => {
       queryClient.setQueryData(markingKeys.batch(batch.batchId), batch)
       void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
     },
-  })
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+      void queryClient.invalidateQueries({ queryKey: ["marking", "batch"] })
+    },
+  }
+}
+
+export function useReleaseBatch() {
+  const queryClient = useQueryClient()
+  return useMutation<Batch, Error, string>(releaseBatchOptions(queryClient))
 }
 
 export function useRetryCoverRead() {

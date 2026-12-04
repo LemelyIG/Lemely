@@ -116,6 +116,13 @@ def _counts(rows: Sequence[TeacherPaperRow], links: Sequence[LinkDTO | None]) ->
     return needs, ready
 
 
+def ready_to_release(
+    rows: Sequence[TeacherPaperRow], roster: Mapping[uuid.UUID, RosterStudent]
+) -> int:
+    """How many of ``rows`` a release would show a student: the batch's own ``readyToRelease``."""
+    return _counts(rows, [effective_link(r, roster) for r in rows])[1]
+
+
 def batch_dto(
     batch: BatchRow,
     rows: Sequence[TeacherPaperRow],

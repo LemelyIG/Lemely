@@ -13,7 +13,7 @@ import pytest
 import sqlalchemy as sa
 from structlog.testing import capture_logs
 
-from lemely.db.models.enums import Role
+from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.orgs import ClassEnrollment
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
@@ -289,6 +289,56 @@ def test_release_shows_the_marking_once_and_a_second_release_changes_nothing(bul
     assert second.json()["releasedAt"] == body["releasedAt"]
     assert [a.id for a in _attempts_of(bulk.sm, w.amira, deleted=False)] == attempts
     assert _history_len(bulk.sm, w.amira) == 1
+
+
+@pytest.mark.parametrize("kind", ["empty", "needs_a_name", "declined", "still_marking"])
+def test_the_first_release_of_a_batch_with_nothing_ready_is_a_409_and_changes_nothing(
+    bulk: Bulk,  # noqa: F811
+    kind: str,
+) -> None:
+    w = bulk.w
+    batch = seed_batch(bulk.sm, w.t1)
+    if kind == "needs_a_name":
+        seed_weak(bulk, w.t1, batch, [w.amira])
+    elif kind == "declined":
+        seed_marked(bulk.sm, w.t1, batch, link_state="declined")
+    elif kind == "still_marking":
+        seed_marked(
+            bulk.sm,
+            w.t1,
+            batch,
+            link_state="confirmed",
+            student=w.amira,
+            status=UploadStatus.processing,
+        )
+
+    resp = bulk.client(w.t1).post(f"/api/papers/batches/{batch}/release")
+
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["detail"]["code"] == "nothing_to_release"
+    assert resp.json()["detail"]["message"]
+    with bulk.sm() as session:
+        released_at = session.scalar(
+            sa.select(TeacherUploadBatch.released_at).where(TeacherUploadBatch.id == batch)
+        )
+    assert released_at is None
+    assert _history_len(bulk.sm, w.amira) == 0
+
+
+def test_a_repeat_release_stays_200_even_when_nothing_is_ready_any_more(bulk: Bulk) -> None:  # noqa: F811
+    w = bulk.w
+    batch, paper = _confirmed_in_open_batch(bulk)
+    t1 = bulk.client(w.t1)
+    first = t1.post(f"/api/papers/batches/{batch}/release")
+    assert first.status_code == 200, first.text
+    # The only ready paper is declined, so the batch has nothing ready; it is released already.
+    assert t1.put(f"/api/papers/{paper}/student", json={"studentId": None}).status_code == 200
+
+    again = t1.post(f"/api/papers/batches/{batch}/release")
+
+    assert again.status_code == 200, again.text
+    assert again.json()["releasedAt"] == first.json()["releasedAt"]
+    assert again.json()["readyToRelease"] == 0
 
 
 def test_declining_after_release_takes_the_marking_back(bulk: Bulk) -> None:  # noqa: F811

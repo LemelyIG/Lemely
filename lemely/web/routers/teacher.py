@@ -210,6 +210,7 @@ from lemely.web.services.upload_batches import (
     batch_dto,
     batch_paper_dto,
     effective_link,
+    ready_to_release,
     student_options,
 )
 from lemely.web.upload_utils import (
@@ -1073,6 +1074,7 @@ _STUDENT_TAKEN = "Another paper in this batch is already linked to that student.
 _PAPER_GONE = "This paper was deleted."
 _NOT_IN_BATCH = "This paper is not part of an upload batch."
 _COVER_NOT_FAILED = "This cover is not waiting for another try."
+_NOTHING_TO_RELEASE = "No paper in this batch is ready to release yet."
 
 
 def _batch_unavailable(exc: Exception, batch_id: str) -> HTTPException:
@@ -1218,11 +1220,21 @@ def release_batch(
     Each paper's student copy is written on its own: one that fails is logged by paper and
     error type and shown as "not shown yet" (``notShown``), and never stops the rest. A second
     call changes nothing that already worked and retries what did not.
+
+    The first release of a batch with no paper ready (none finished and linked to a student) is a
+    409 ``nothing_to_release`` and releases nothing, so a stale client cannot close a batch over an
+    empty set. A batch that is released already is never refused: a repeat call is the retry.
     """
     batch = _readable_batch(batches, auth, batch_id)
     viewer_id, _ = _viewer(auth)
     if batch.uploaded_by != viewer_id:
         raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    roster = _roster_by_id(repo, viewer_id)
+    if batch.released_at is None and ready_to_release(repo.list_batch(batch.id), roster) == 0:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "nothing_to_release", "message": _NOTHING_TO_RELEASE},
+        )
     try:
         released = batches.release(batch.id, actor_id=viewer_id)
     except BatchNotFoundError:
@@ -1238,7 +1250,7 @@ def release_batch(
     return batch_dto(
         released,
         rows,
-        _roster_by_id(repo, viewer_id),
+        roster,
         class_results=batch_class_results(released, rows, viewer_id, repo=repo),
     )
 

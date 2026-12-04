@@ -111,3 +111,8 @@ export function batchesBeingSent(files: readonly { state: string; batchId?: stri
   for (const f of files) if (f.state === "sending" && f.batchId) sending.add(f.batchId)
   return sending
 }
+
+/** Whether Release must wait for `batchId`: this tab is still sending files into it. No batch is never held. */
+export function isReleaseHeld(batchId: string | null, sending: ReadonlySet<string>): boolean {
+  return batchId !== null && sending.has(batchId)
+}

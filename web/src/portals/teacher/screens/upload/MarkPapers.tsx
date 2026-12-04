@@ -16,11 +16,11 @@ import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { useRegradePaper, useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { markingKeys, useBatch, useChooseStudent, useRecentUploads, useReleaseBatch, useRetryCoverRead, useShowPaper } from "@/lib/hooks/useMarkingApi"
 import { createBatch, uploadTeacherScan } from "@/lib/markingApi"
-import { batchesBeingSent, isBatchClosed, retryPlan, runBulkUpload, type FailedUpload } from "@/lib/marking/bulkUpload"
+import { batchesBeingSent, isReleaseHeld, retryPlan } from "@/lib/marking/bulkUpload"
 import { BATCH_COPY } from "@/lib/marking/linkCopy"
+import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/lib/marking/sendSession"
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
-import type { UploadResponse } from "@/lib/teacherTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { skipReason } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
@@ -30,10 +30,6 @@ import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { teacherMutationFailureMessage } from "@/lib/teacherOutcome"
 import { randomUuid } from "@/lib/uuid"
 import { useQueryClient } from "@tanstack/react-query"
-
-type SentFile = ReceivedFile & { paperId?: string; /** The batch it is going up into, once that is open. */ batchId?: string }
-interface SendItem { key: string; file: File; crops?: ReturnType<typeof pageCrops> }
-interface FailedRow extends FailedUpload { row: RecentRow; file: File; crops?: ReturnType<typeof pageCrops> }
 
 export function MarkPapers() {
   const navigate = useNavigate()
@@ -68,54 +64,15 @@ export function MarkPapers() {
    * up into it, a few at a time, each with its own progress.
    */
   async function sendFiles(items: SendItem[], joinBatch: string | null = null) {
-    const keys = new Set(items.map((i) => i.key))
-    const byFile = new Map(items.map((i) => [i.file, i]))
-    const group = randomUuid()
-    setReceived((r) => r.map((f) => (keys.has(f.key) ? { ...f, state: "sending", progress: undefined, batchId: joinBatch ?? undefined } : f)))
-    let batchId = joinBatch
-    await runBulkUpload({
-      files: items.map(({ key, file }) => ({ key, file })),
-      batchId: joinBatch ?? undefined,
+    await sendBatchFiles({
+      items,
+      joinBatch,
       markScheme: scheme,
-      api: {
-        createBatch: async (markScheme) => {
-          const created = await createBatch(markScheme)
-          batchId = created.batchId
-          setReceived((r) => r.map((f) => (keys.has(f.key) ? { ...f, batchId: created.batchId } : f)))
-          return created
-        },
-        upload: (file, opts) => uploadTeacherScan(file, { batchId: opts.batchId, crops: byFile.get(file)?.crops, onProgress: opts.onProgress }),
-      },
-      onProgress: (key, p) =>
-        setReceived((r) => r.map((f) => (f.key === key ? { ...f, progress: p.total ? Math.min(1, p.loaded / p.total) : undefined } : f))),
-      onDone: (key, result) => {
-        const paperId = (result as UploadResponse).paperId
-        setReceived((r) => r.map((f) => (f.key === key ? { ...f, state: "sent", progress: undefined, paperId } : f)))
-        void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
-      },
-      onFail: (key, err) => {
-        const item = items.find((i) => i.key === key)
-        setReceived((r) => r.map((f) => (f.key === key ? { ...f, state: "failed", progress: undefined } : f)))
-        if (!item) return
-        setFailedRows((rows) => [
-          ...rows.filter((f) => f.key !== key),
-          {
-            key,
-            file: item.file,
-            crops: item.crops,
-            group,
-            batchId,
-            closed: isBatchClosed(err),
-            row: {
-              key: `failed-${key}`, title: item.file.name, sub: "1 paper · just now", paperId: null,
-              status: { text: (err as { status?: number }).status === 0 ? "Couldn’t send · no connection" : teacherMutationFailureMessage(err), tone: "bad" },
-              action: { kind: "retry", label: "Retry", tone: "tonal" },
-            },
-          },
-        ])
-      },
+      group: randomUuid(),
+      api: { createBatch, upload: uploadTeacherScan },
+      state: { setReceived, setFailedRows },
+      refreshRecent: () => void queryClient.invalidateQueries({ queryKey: markingKeys.recent }),
     })
-    void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
   }
 
   /**
@@ -348,7 +305,7 @@ export function MarkPapers() {
         onLinkAction={(paperId, kind) => linkAction(paperId, batchSheet, kind)}
         onTryAgain={tryShowAgain}
         onRelease={() => setConfirmId(batchSheet)}
-        releaseHeld={batchSheet !== null && sending.has(batchSheet)}
+        releaseHeld={isReleaseHeld(batchSheet, sending)}
       />
       <ReleaseConfirmSheet
         open={confirmId !== null}
@@ -360,7 +317,7 @@ export function MarkPapers() {
         ready={confirmBatch.data?.readyToRelease ?? confirmUpload?.readyToRelease ?? 0}
         missing={confirmBatch.data?.namesNeedYou ?? confirmUpload?.namesNeedYou ?? 0}
         pending={release.isPending}
-        blocked={confirmBatch.isPending || (confirmId !== null && sending.has(confirmId))}
+        blocked={confirmBatch.isPending || isReleaseHeld(confirmId, sending)}
         error={release.isError}
         onConfirm={() => confirmId && release.mutate(confirmId, { onSuccess: () => { setConfirmId(null); toast({ title: BATCH_COPY.releasedNote, variant: "success" }) } })}
       />

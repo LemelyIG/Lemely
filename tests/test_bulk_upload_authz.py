@@ -107,6 +107,10 @@ def test_read_a_batch(bulk: Bulk) -> None:  # noqa: F811
 
 def test_release_a_batch(bulk: Bulk) -> None:  # noqa: F811
     scene = _scene(bulk)
+    # The scene's own paper still needs a name; a first release needs one paper that is ready.
+    seed_marked(
+        bulk.sm, bulk.w.t1, uuid.UUID(scene.batch), link_state="confirmed", student=bulk.w.omar
+    )
     expected = {**UPLOADER_ONLY_WRITE, "uploader": 200}
     _check(scene, lambda c: c.post(f"/api/papers/batches/{scene.batch}/release"), expected)
 
