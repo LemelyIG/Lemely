@@ -1,10 +1,10 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import { useEffect, useReducer, useRef, type FormEvent } from "react"
+import { useLayoutEffect, useReducer, useRef, useState, type FormEvent } from "react"
 import { LockKeyOpen } from "@phosphor-icons/react"
 import type { AdminEnv } from "@/lib/adminEnv"
 import { ApiError } from "@/lib/api"
 import { referenceErrorCode } from "@/lib/adminReference"
-import { reauth } from "@/lib/elevation"
+import { reauthAttempts } from "@/lib/elevation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Modal } from "@/components/ui/modal"
@@ -23,7 +23,8 @@ interface ReauthDialogProps {
   env?: AdminEnv
   /** Set when a confirmation waits on this sign-in: why it is asked again, and what follows. */
   next?: string
-  onElevated(): void
+  beginReauth(): symbol | null
+  onElevated(attempt: symbol): void
   onCancel(): void
 }
 
@@ -67,15 +68,23 @@ export function reauthForm(state: FormState = EMPTY, event: FormAction): FormSta
   }
 }
 
-export function ReauthDialog({ open, name, env = "production", next, onElevated, onCancel }: ReauthDialogProps) {
+export function ReauthDialog({ open, name, env = "production", next, beginReauth, onElevated, onCancel }: ReauthDialogProps) {
   const [{ password, pending, error }, dispatch] = useReducer(reauthForm, EMPTY)
   const field = useRef<HTMLInputElement>(null)
 
+  const [attempts] = useState(reauthAttempts)
+
+  function cancel() {
+    attempts.abort()
+    onCancel()
+  }
+
   // Closing or unmounting forgets the password, including any copy the browser kept in the field.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) dispatch({ type: "close" })
-  }, [open])
-  useEffect(() => {
+    return () => attempts.abort()
+  }, [open, attempts])
+  useLayoutEffect(() => {
     const input = field.current
     return () => {
       if (input) input.value = ""
@@ -84,12 +93,15 @@ export function ReauthDialog({ open, name, env = "production", next, onElevated,
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!password || pending) return
+    if (!open || !password || attempts.busy) return
+    const attempt = beginReauth()
+    if (attempt === null) return
     dispatch({ type: "submit" })
     try {
-      await reauth(env, password)
+      // False: closed or superseded meanwhile, and nothing was kept.
+      if (!(await attempts.run(env, password))) return
       dispatch({ type: "elevated" })
-      onElevated()
+      onElevated(attempt)
     } catch (err) {
       dispatch({ type: "refused", error: refusal(err) })
       field.current?.focus()
@@ -99,7 +111,7 @@ export function ReauthDialog({ open, name, env = "production", next, onElevated,
   return (
     <Modal
       open={open}
-      onClose={onCancel}
+      onClose={cancel}
       size="sm"
       title="Confirm it’s you"
       description="Production actions need a fresh sign-in. You stay elevated for 10 minutes, then Lemely asks again."
@@ -119,7 +131,7 @@ export function ReauthDialog({ open, name, env = "production", next, onElevated,
           wrapperClassName="px-1"
         />
         <div className="flex items-center justify-end gap-2 border-t border-outline-variant pt-4">
-          <Button type="button" variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="secondary" onClick={cancel}>
             Cancel
           </Button>
           <Button

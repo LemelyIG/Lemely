@@ -30,6 +30,7 @@ import {
   releaseAction,
   releaseErrorText,
   releaseKeys,
+  RELEASE_PREVIEWS,
   releaseResetKey,
   releaseSubject,
   transferLanded,
@@ -38,8 +39,6 @@ import {
 } from "./releaseModel"
 import { ReleaseFooter } from "./ReleaseFooter"
 import "./releases.css"
-
-const RELEASES = ["env", "production", "admin", "releases"] as const
 
 const EMPTY_PREVIEW: ReleasePreview = {
   previewSha256: "",
@@ -111,6 +110,8 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
   const production = useQuery({ queryKey: releaseKeys.summary("production"), queryFn: ({ signal }) => getReleaseSummary("production", { signal }) })
   const [state, dispatch] = useReducer(builderReducer, null, () => initialBuilder(savedTransfer()))
   const [notice, setNotice] = useState<string | null>(null)
+  const [abandoning, setAbandoning] = useState(false)
+  const abandonment = useRef(false)
   const running = useRef<AbortController | null>(null)
   useEffect(() => () => running.current?.abort(), [])
 
@@ -126,7 +127,7 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
     placeholderData: (previous, query) => (query?.queryKey[5] === transferId ? keepPreviousData(previous) : undefined),
   })
   const shown = transferId ? previewQuery.data : undefined
-  const current = shown && !previewQuery.isPlaceholderData ? shown : null
+  const current = shown && !previewQuery.isPlaceholderData && !previewQuery.isFetching && !previewQuery.isError && !previewQuery.isStale ? shown : null
 
   useEffect(() => {
     if (current) dispatch({ type: "preview", preview: current })
@@ -163,7 +164,7 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
     if (event === null) return
     if (event.type === "released" || event.type === "abandoned") forgetTransfer()
     if (event.type === "released") void client.invalidateQueries({ predicate: landedQuery })
-    if (event.type === "stale") void client.invalidateQueries({ queryKey: [...RELEASES, "preview"] })
+    if (event.type === "stale") void client.invalidateQueries({ queryKey: RELEASE_PREVIEWS })
     dispatch(event)
   }, [confirm, client])
 
@@ -174,13 +175,14 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
   }
 
   function toggle(dataset: DatasetId) {
-    if (state.transfer.phase === "running" || busy) return
+    if (abandonment.current || state.transfer.phase === "running" || busy) return
     abandonQuietly(discardable(state))
     setNotice(null)
     dispatch({ type: "toggle", dataset })
   }
 
   function start(resume?: TransferIds) {
+    if (abandonment.current) return
     running.current?.abort()
     const halt = new AbortController()
     running.current = halt
@@ -199,16 +201,24 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
   }
 
   async function abandon(ids: TransferIds) {
+    if (abandonment.current) return
+    abandonment.current = true
+    setAbandoning(true)
     try {
-      await deleteTransfer(ids.transferId)
-    } catch (error) {
-      const code = referenceErrorCode(error)
-      const gone = code === "transfer_closed" || (error instanceof ApiError && error.status === 404)
-      if (!gone) return setNotice(releaseErrorText(error))
+      try {
+        await deleteTransfer(ids.transferId)
+      } catch (error) {
+        const code = referenceErrorCode(error)
+        const gone = code === "transfer_closed" || (error instanceof ApiError && error.status === 404)
+        if (!gone) return setNotice(releaseErrorText(error))
+      }
+      if (savedTransfer()?.transferId === ids.transferId) forgetTransfer()
+      setNotice(null)
+      dispatch({ type: "abandoned" })
+    } finally {
+      abandonment.current = false
+      setAbandoning(false)
     }
-    forgetTransfer()
-    setNotice(null)
-    dispatch({ type: "abandoned" })
   }
 
   const items = staging.data ? includable(staging.data) : []
@@ -227,7 +237,7 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
       </div>
 
       <div className="grid gap-5 shell-lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" disabled={includeLocked(transfer, busy || locked)}>
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" disabled={includeLocked(transfer, busy || locked || abandoning)}>
           <legend className="mb-2 text-dense-sm font-semibold uppercase tracking-wide text-on-surface-variant">Include</legend>
           {staging.isError ? (
             <p role="alert" className="m-0 text-body-sm text-error">
@@ -262,10 +272,10 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
                 {transfer.error === null ? "A release you started was not finished. Production keeps what arrived." : `The transfer stopped. ${releaseErrorText(transfer.error)}`}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" onClick={() => start(transfer.ids)}>
+                <Button variant="primary" size="sm" disabled={abandoning} onClick={() => start(transfer.ids)}>
                   Resume
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => void abandon(transfer.ids)}>
+                <Button variant="ghost" size="sm" loading={abandoning} onClick={() => void abandon(transfer.ids)}>
                   Abandon
                 </Button>
               </div>
@@ -292,7 +302,7 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
                 {transfer.phase === "failed" ? "Try again" : "Prepare the release"}
               </Button>
             </div>
-          ) : previewQuery.isError && !shown ? (
+          ) : previewQuery.isError ? (
             <div role="alert" className="flex flex-col items-start gap-3">
               <p className="m-0 text-body-sm text-error">{releaseErrorText(previewQuery.error)}</p>
               <Button variant="secondary" size="sm" loading={previewQuery.isFetching} onClick={() => void previewQuery.refetch()}>

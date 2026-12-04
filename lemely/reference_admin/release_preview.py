@@ -7,8 +7,12 @@ computes it before its transaction (objects looked up first, then an unlocked di
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
+
+from sqlalchemy import event
+from sqlalchemy.exc import DBAPIError
 
 from lemely.reference_admin import limits
 from lemely.reference_admin.deadline import Deadline
@@ -29,8 +33,9 @@ from lemely.reference_admin.release_transfer import _own, _require_production, l
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Iterator
 
-    from sqlalchemy.orm import Session, sessionmaker
+    from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
     from lemely.db.models.reference_release import ReleaseTransfer
     from lemely.io.storage import CorpusStore
@@ -76,6 +81,33 @@ def _deadline() -> Deadline:
     return Deadline.after(limits.RELEASE_REQUEST_SECONDS - limits.RELEASE_ANSWER_MARGIN_SECONDS)
 
 
+@contextmanager
+def _preview_budget(session: Session, deadline: Deadline) -> Iterator[None]:
+    """Refresh the statement timeout even for queries inside shared diff helpers."""
+    binding = False
+
+    def before_query(_state: ORMExecuteState) -> None:
+        nonlocal binding
+        if binding:
+            return  # The SET LOCAL in bound() also goes through Session.execute().
+        binding = True
+        try:
+            deadline.bound(session)
+        finally:
+            binding = False
+
+    event.listen(session, "do_orm_execute", before_query)
+    try:
+        yield
+        deadline.check()
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) == "57014":  # statement timeout
+            raise AdminError("busy_retry", 503) from exc
+        raise
+    finally:
+        event.remove(session, "do_orm_execute", before_query)
+
+
 def preview_release(
     sm: sessionmaker[Session],
     store: CorpusStore,
@@ -94,7 +126,7 @@ def preview_release(
     """
     _require_production(settings)
     deadline = _deadline()
-    with sm() as session:
+    with sm() as session, _preview_budget(session, deadline):
         transfer, diff = _diff(
             session, store, transfer_id=transfer_id, admin_id=admin_id, deadline=deadline
         )
@@ -120,7 +152,8 @@ def release_rows(
 ) -> ReleaseDiff:
     """The same diff as :func:`preview_release`, for paging its rows; same refusals."""
     _require_production(settings)
-    with sm() as session:
-        return _diff(
-            session, store, transfer_id=transfer_id, admin_id=admin_id, deadline=_deadline()
-        )[1]
+    deadline = _deadline()
+    with sm() as session, _preview_budget(session, deadline):
+        return _diff(session, store, transfer_id=transfer_id, admin_id=admin_id, deadline=deadline)[
+            1
+        ]

@@ -170,7 +170,7 @@ describe.each(subjects)("%s", (_name, subject) => {
       r.c.confirm()
       r.c.cancel()
       r.c.open()
-      r.c.elevated()
+      r.c.elevated(Symbol())
       r.c.changed()
       r.c.dismiss()
     }
@@ -306,18 +306,44 @@ describe.each(subjects)("%s", (_name, subject) => {
     expect(r.submit).not.toHaveBeenCalled()
   })
 
+  it("ignores closed and superseded password attempts and counts only visible reading time", () => {
+    const r = rig()
+    r.elevation.left = 0
+    r.c.open()
+    const closed = r.c.beginReauth()!
+    r.c.cancel()
+    r.c.open()
+    r.c.elevated(closed)
+    expect(r.phase()).toBe("reauth")
+    const superseded = r.c.beginReauth()!
+    const active = r.c.beginReauth()!
+    r.c.elevated(superseded)
+    expect(r.phase()).toBe("reauth")
+    setVisibility("hidden")
+    r.c.elevated(active)
+    vi.advanceTimersByTime(1000)
+    r.c.changed()
+    vi.advanceTimersByTime(4000)
+    expect(r.phase()).toBe("reading")
+    setVisibility("visible")
+    vi.advanceTimersByTime(2999)
+    expect(r.phase()).toBe("reading")
+    vi.advanceTimersByTime(1)
+    expect(r.phase()).toBe("ready")
+  })
+
   it("asks for a fresh sign-in when elevation is missing or under 30 s", () => {
     const r = rig()
     r.elevation.left = 0
     r.c.open()
     expect(r.state()).toEqual({ phase: "reauth", resend: false })
     r.elevation.left = 29
-    r.c.elevated()
+    r.c.elevated(r.c.beginReauth()!)
     vi.advanceTimersByTime(3000)
     r.c.confirm()
     expect(r.state()).toEqual({ phase: "reauth", resend: false })
     r.elevation.left = 600
-    r.c.elevated()
+    r.c.elevated(r.c.beginReauth()!)
     vi.advanceTimersByTime(3000)
     r.c.confirm()
     expect(r.phase()).toBe("window")
@@ -330,7 +356,7 @@ describe.each(subjects)("%s", (_name, subject) => {
     toWindow(r)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(r.state()).toEqual({ phase: "reauth", resend: true })
-    r.c.elevated()
+    r.c.elevated(r.c.beginReauth()!)
     await vi.advanceTimersByTimeAsync(0)
     expect(r.submit).toHaveBeenCalledTimes(1)
     r.c.confirm()
@@ -347,7 +373,7 @@ describe.each(subjects)("%s", (_name, subject) => {
     const twice = rig(() => Promise.reject(refusal))
     toWindow(twice)
     await vi.advanceTimersByTimeAsync(10_000)
-    twice.c.elevated()
+    twice.c.elevated(twice.c.beginReauth()!)
     await vi.advanceTimersByTimeAsync(3000)
     twice.c.confirm()
     await vi.advanceTimersByTimeAsync(10_000)
@@ -480,6 +506,7 @@ describe("exact copy", () => {
     expect(partial.windowText(9)).toBe("Rolling back R-0004 in production in 9s")
     const restore = copyMod.confirmCopy(subjects[3][1])
     expect(restore.title).toBe("Restore R-0003 in production?")
+    expect(copyMod.confirmCopy({ ...subjects[2][1], op: "restore" } as Subject).action).toBe("Restore the other 38 rows")
     expect(restore.windowText(3)).toBe("Restoring R-0003 in production in 3s")
   })
 
@@ -525,7 +552,7 @@ describe("exact copy", () => {
 describe("ReauthDialog", () => {
   it("has one password field and the plan's words", { timeout: RENDER_TIMEOUT }, async () => {
     const { ReauthDialog } = await import("@/portals/admin/confirm/ReauthDialog")
-    const html = renderToStaticMarkup(createElement(ReauthDialog, { open: true, name: "Ada Admin", onElevated: () => {}, onCancel: () => {} }))
+    const html = renderToStaticMarkup(createElement(ReauthDialog, { open: true, name: "Ada Admin", beginReauth: () => Symbol(), onElevated: () => {}, onCancel: () => {} }))
     expect(html).toContain("Confirm it’s you")
     expect(html).toContain("Production actions need a fresh sign-in. You stay elevated for 10 minutes, then Lemely asks again.")
     expect(html).toContain("Password for Ada Admin")

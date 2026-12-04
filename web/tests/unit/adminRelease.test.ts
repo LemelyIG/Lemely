@@ -133,10 +133,18 @@ describe("release shapes", () => {
   })
 
   it("reads the transfer, the preview and its rows from production as the server writes them", async () => {
-    answer = (call) => (call.path.endsWith("/rows?dataset=grade_boundaries&category=drift&page=2&pageSize=50") ? json(200, { rows: preview.samples, total: 51, page: 2 }) : call.path.endsWith("/preview") ? json(200, preview) : json(200, transfer))
+    const path = "/admin/reference/release/transfers/t-1"
+    answer = (call) => {
+      if (call.method === "GET" && call.path === path) return json(200, transfer)
+      if (call.method === "POST" && call.path === `${path}/preview`) return json(200, preview)
+      if (call.method === "GET" && call.path === `${path}/rows?dataset=grade_boundaries&category=drift&page=2&pageSize=50&listSha256=d-1`) {
+        return json(200, { rows: preview.samples, total: 51, page: 2 })
+      }
+      throw new Error(`Unexpected request: ${call.method} ${call.path}`)
+    }
     expect(await release.getTransfer("t-1")).toEqual(transfer)
     expect(await release.previewTransfer("t-1", { driftSha256: "d-1", removalsSha256: null })).toEqual(preview)
-    const page = await release.listTransferRows("t-1", { dataset: "grade_boundaries", category: "drift", page: 2, pageSize: 50 })
+    const page = await release.listTransferRows("t-1", { dataset: "grade_boundaries", category: "drift", page: 2, pageSize: 50, listSha256: "d-1" })
     expect(page.rows[0].keyId).toBe("k-1")
     expect(calls.map((c) => c.env)).toEqual(["production", "production", "production"])
     // Both accept keys are always sent, null included.
@@ -177,7 +185,7 @@ describe("rollback", () => {
   })
 
   it("reads the wait from a 429, from the body or the header", async () => {
-    answer = () => json(429, { detail: { code: "too_many_requests", retryAfterSeconds: 4 } }, { "Retry-After": "4" })
+    answer = () => json(429, { detail: { code: "too_many_requests", retryAfterSeconds: 4 } })
     const fromBody = await release.previewRollback("cs-4", "production").catch((err: unknown) => err)
     expect(release.previewWait(fromBody)).toBe(4)
     answer = () => json(429, { detail: { code: "too_many_requests" } }, { "Retry-After": "3" })

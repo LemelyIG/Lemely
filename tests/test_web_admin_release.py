@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from lemely.auth.tokens import mint_access_token, mint_elevated_token
 from lemely.db.models.enums import Role
 from lemely.reference_admin import deadline as deadline_module
-from lemely.reference_admin import limits
+from lemely.reference_admin import limits, release_preview
 from lemely.reference_admin.changesets import RollbackPreview
 from lemely.reference_admin.errors import AdminError
 from lemely.reference_admin.gate import PRODUCTION_SERVICE, STAGING_SERVICE
@@ -517,7 +517,7 @@ def test_rows_filter_and_page(web: _Web, monkeypatch: pytest.MonkeyPatch) -> Non
 
     rows = [row("grade_boundaries", n, "added") for n in range(5)]
     rows += [row("grade_boundaries", 9, "removed"), row("exam_dates", 7, "added")]
-    diff = ReleaseDiff(rows=rows, checks=(), drift_sha256=None, removals_sha256=None)
+    diff = ReleaseDiff(rows=rows, checks=(), drift_sha256=None, removals_sha256=HEX)
     monkeypatch.setattr(admin_release, "release_rows", lambda *_a, **_k: diff)
     web.production()
 
@@ -531,7 +531,14 @@ def test_rows_filter_and_page(web: _Web, monkeypatch: pytest.MonkeyPatch) -> Non
     assert page() == (7, [(gb, n) for n in range(5)] + [(gb, 9), ("exam_dates", 7)])
     assert page(dataset=gb, category="added", page=2, pageSize=2) == (5, [(gb, 2), (gb, 3)])
     assert page(dataset=gb, category="added", page=3, pageSize=2) == (5, [(gb, 4)])
-    assert page(category="removed") == (1, [(gb, 9)])
+    assert page(category="removed", listSha256=HEX) == (1, [(gb, 9)])
+    stale = web.call(
+        "GET",
+        f"/release/transfers/{ANY}/rows",
+        params={"category": "removed", "listSha256": "0" * 64},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "preview_stale"
     assert page(dataset="exam_dates") == (1, [("exam_dates", 7)])
 
 
@@ -583,6 +590,38 @@ def _send(web: _Web, bundle: dict[str, Any]) -> str:
         assert web.call("PUT", path, chunk, headers=sent).status_code == 204
         assert web.call("PUT", path, chunk, headers=sent).status_code == 204
     return str(transfer["id"])
+
+
+@pytest.mark.parametrize(("method", "suffix"), [("POST", "preview"), ("GET", "rows")])
+def test_release_reads_rebound_the_timeout_for_later_queries(
+    web: _Web,
+    sm: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    suffix: str,
+) -> None:
+    _seed(sm, "grade_boundaries", component())
+    transfer = _send(web, _bundle(web, "grade_boundaries"))
+    at = [1000.0]
+    monkeypatch.setattr(deadline_module, "now", lambda: at[0])
+    monkeypatch.setattr(release_preview, "_deadline", lambda: deadline_module.Deadline.after(2))
+
+    def slow(session: Session, *_args: Any, **_kwargs: Any) -> Any:
+        # A query succeeds early; the same timeout would let the later query finish.
+        session.execute(sa.text("SELECT 1"))
+        at[0] += 1.95
+        session.execute(sa.text("SELECT pg_sleep(0.25)"))
+        pytest.fail("The later query ran beyond the remaining budget")
+
+    monkeypatch.setattr(release_preview, "load_rows", slow)
+    path = f"/release/transfers/{transfer}/{suffix}"
+    response = (
+        web.call(method, path, {"accept": NO_ACCEPT})
+        if method == "POST"
+        else web.call(method, path)
+    )
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"]["code"] == "busy_retry"
 
 
 def test_release_round_trip(web: _Web, sm: sessionmaker[Session]) -> None:

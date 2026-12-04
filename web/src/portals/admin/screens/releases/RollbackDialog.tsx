@@ -14,13 +14,13 @@ import {
   releaseErrorText,
   releaseKeys,
   rollbackBody,
-  rollbackLanded,
   rollbackOptions,
   rollbackResetKey,
   rollbackSubject,
   type HistoryAction,
   type RollbackChoice,
-  landedQuery,
+  refreshAfterRollback,
+  rollbackRequests,
   choiceOn,
   confirmBusy,
   createRequestIds,
@@ -105,16 +105,16 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
   const controller = useConfirmation(
     {
       env: "production",
-      submit: (signal) => {
-        ids.sent(requestId)
-        return undoRelease(action.target, rollbackBody(requestId, shown, choice ?? "full"), { signal })
-      },
-      // The request that went out, even if the preview moved since.
-      check: async () => {
-        const page = await listReleaseChangesets(1, "production")
-        void client.invalidateQueries({ predicate: landedQuery })
-        return rollbackLanded(page.rows, ids.lookup(resetKey))
-      },
+      ...rollbackRequests({
+        send: (signal) => {
+          ids.sent(requestId)
+          return undoRelease(action.target, rollbackBody(requestId, shown, choice ?? "full"), { signal })
+        },
+        history: () => listReleaseChangesets(1, "production").then((page) => page.rows),
+        // The request that went out, even if the preview moved since.
+        requestId: () => ids.lookup(resetKey),
+        refresh: () => refreshAfterRollback(client),
+      }),
     },
     resetKey,
   )
@@ -136,14 +136,14 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
     handled.current = state
     if (state.phase === "done") {
       setFinished(true)
-      void client.invalidateQueries({ predicate: landedQuery })
+      void refreshAfterRollback(client)
     }
     if (state.phase === "idle" && finished) onClose()
     if (rollbackReload(state)) {
       setPicked({ sha: null, choice: null })
       void refetch()
     }
-  }, [state, finished, client, onClose, refetch])
+  }, [state, finished, onClose, refetch, client])
 
   const options = rollbackOptions(shown)
   const subject = rollbackSubject(action.op, action.label, shown, choice ?? "full")

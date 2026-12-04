@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from fastapi.responses import JSONResponse  # noqa: TC002 -- FastAPI resolves it
 
 from lemely.io.storage import CorpusStore
+from lemely.reference_admin.errors import AdminError
 from lemely.reference_admin.limits import (
     CHUNK_MAX_BYTES,
     COPY_LINK_SECONDS,
@@ -239,12 +240,17 @@ def rows(
     transfer_id: uuid.UUID,
     dataset: str | None = None,
     category: Category | None = None,
+    listSha256: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     pageSize: Annotated[int, Query(ge=1, le=PAGE_SIZE_MAX)] = 50,  # the contract's name
 ) -> JSONResponse:
     diff = release_rows(
         writer.sm, store, transfer_id=transfer_id, admin_id=writer.admin_id, settings=settings
     )
+    if listSha256 is not None:
+        current = {"drift": diff.drift_sha256, "removed": diff.removals_sha256}.get(category or "")
+        if listSha256 != current:
+            raise AdminError("preview_stale", 409)
     chosen = [
         row
         for row in diff.rows

@@ -1,6 +1,8 @@
 import type { AdminEnv } from "@/lib/adminEnv"
 import { DATASETS, referenceErrorCode, referenceErrorDetail, type DatasetId } from "@/lib/adminReference"
+import type { QueryClient } from "@tanstack/react-query"
 import {
+  listTransferRows,
   previewWait,
   releaseLabel,
   releaseRefusal,
@@ -15,7 +17,7 @@ import {
 } from "@/lib/adminRelease"
 import { ApiError } from "@/lib/api"
 import { ChunkCorruptError, PromotionUnfinishedError, type TransferIds, type TransferProgress } from "@/lib/releaseTransfer"
-import type { CheckResult, ConfirmOp, ConfirmState } from "../../confirm/confirmMachine"
+import type { CheckResult, ConfirmDeps, ConfirmOp, ConfirmState } from "../../confirm/confirmMachine"
 import type { ConfirmSubject, Counts } from "../../confirm/confirmCopy"
 import { DATASET_LABEL, keyLabel } from "../reference/referenceModel"
 
@@ -28,19 +30,20 @@ import { DATASET_LABEL, keyLabel } from "../reference/referenceModel"
 
 // ── Query keys ─────────────────────────────────────────────────────────────
 
+export const RELEASE_PREVIEWS = ["env", "production", "admin", "releases", "preview"] as const
+
 export const releaseKeys = {
   summary: (env: AdminEnv) => ["env", env, "admin", "releases", "summary"] as const,
   history: (env: AdminEnv, page: number) => ["env", env, "admin", "releases", "history", page] as const,
-  preview: (transferId: string, accept: Accept) => ["env", "production", "admin", "releases", "preview", transferId, accept] as const,
+  preview: (transferId: string, accept: Accept) => [...RELEASE_PREVIEWS, transferId, accept] as const,
   rollbackPreview: (changesetId: string) => ["env", "production", "admin", "releases", "rollback-preview", changesetId] as const,
-  rows: (transferId: string, dataset: DatasetId, category: DiffCategory, page: number) =>
-    ["env", "production", "admin", "releases", "rows", transferId, dataset, category, page] as const,
+  rows: (transferId: string, dataset: DatasetId, category: DiffCategory, page: number, listSha256?: string) =>
+    ["env", "production", "admin", "releases", "rows", transferId, dataset, category, page, listSha256] as const,
 }
 
 /**
  * What moves when a release or rollback lands: both summaries and the history.
- * Never a preview: the transfer's is closed now, and production allows one
- * rollback preview in flight per admin.
+ * A rollback also refreshes open transfer previews separately.
  */
 export function landedQuery({ queryKey }: { queryKey: readonly unknown[] }): boolean {
   return queryKey[0] === "env" && queryKey[2] === "admin" && queryKey[3] === "releases" && (queryKey[4] === "summary" || queryKey[4] === "history")
@@ -311,6 +314,7 @@ export function releaseSubject(preview: ReleasePreview, ticks: Ticks): Extract<C
 
 /** "Check again" after a lost commit answer: production's own record of the transfer. */
 export function transferLanded(transfer: Pick<Transfer, "status" | "changesetId">): CheckResult<never> {
+  if (transfer.status === "open") return { landed: null }
   return { landed: transfer.status === "committed" && transfer.changesetId !== null }
 }
 
@@ -412,6 +416,59 @@ const ROLLBACK_RELOAD = new Set(["preview_stale", "rollback_blocked", "request_r
 /** A refusal that means production moved: a new preview, and the choice made on the old one goes. */
 export function rollbackReload(state: ConfirmState): boolean {
   return state.phase === "failed" && ROLLBACK_RELOAD.has(referenceErrorCode(state.error) ?? "")
+}
+
+/**
+ * After a rollback lands: history, the live release and release previews move.
+ * Check again and the done effect may both ask; the second joins a refetch
+ * already out instead of aborting it (production allows one preview at a time).
+ */
+export function refreshAfterRollback(client: QueryClient): Promise<unknown> {
+  const options = { cancelRefetch: false }
+  return Promise.all([
+    client.invalidateQueries({ predicate: landedQuery }, options),
+    client.invalidateQueries({ queryKey: RELEASE_PREVIEWS }, options),
+  ])
+}
+
+/**
+ * What a rollback's confirmation sends and checks. Both answer as soon as
+ * production does: the refetches that follow never hold a landed rollback in
+ * `sending` (the done effect refreshes too).
+ */
+export function rollbackRequests(deps: {
+  send(signal: AbortSignal): Promise<ReleaseChangeset>
+  history(): Promise<readonly Pick<ReleaseChangeset, "requestId">[]>
+  /** The request identity that went out. */
+  requestId(): string
+  refresh(): Promise<unknown>
+}): Pick<ConfirmDeps<ReleaseChangeset>, "submit" | "check"> {
+  return {
+    submit: (signal) => deps.send(signal),
+    check: async () => {
+      const checked = rollbackLanded(await deps.history(), deps.requestId())
+      if (checked.landed) void deps.refresh()
+      return checked
+    },
+  }
+}
+
+/**
+ * One page of a drift or removals list, read against the list's hash. A
+ * `preview_stale` answer means the list moved: the release preview is asked
+ * again, and its new hash brings a fresh list.
+ */
+export function readTransferRows(
+  client: QueryClient,
+  transferId: string,
+  query: Parameters<typeof listTransferRows>[1],
+  options: Parameters<typeof listTransferRows>[2],
+) {
+  return listTransferRows(transferId, query, options).catch((err: unknown) => {
+    // Joins a preview refetch already out: production allows one preview at a time.
+    if (referenceErrorCode(err) === "preview_stale") void client.invalidateQueries({ queryKey: RELEASE_PREVIEWS }, { cancelRefetch: false })
+    throw err
+  })
 }
 
 /** "Check again" after a lost rollback answer: the history either has the request or not. */

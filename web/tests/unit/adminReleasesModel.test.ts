@@ -187,10 +187,11 @@ describe("the release confirmation", () => {
 
   it("knows a lost answer landed from the transfer production holds", () => {
     expect(transferLanded({ status: "committed", changesetId: "cs-4" })).toEqual({ landed: true })
-    expect(transferLanded({ status: "open", changesetId: null })).toEqual({ landed: false })
+    expect(transferLanded({ status: "open", changesetId: null })).toEqual({ landed: null })
     expect(transferLanded({ status: "abandoned", changesetId: null })).toEqual({ landed: false })
+    expect(transferLanded({ status: "committed", changesetId: null })).toEqual({ landed: false })
     // A changeset id alone is not a landing: only a committed transfer is.
-    expect(transferLanded({ status: "open", changesetId: "cs-4" })).toEqual({ landed: false })
+    expect(transferLanded({ status: "open", changesetId: "cs-4" })).toEqual({ landed: null })
   })
 
   it("counts drift only once its list is ticked on the current hash", () => {

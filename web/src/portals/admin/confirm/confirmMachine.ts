@@ -53,8 +53,8 @@ export type ConfirmState =
   | { phase: "cancelled"; reason: CancelReason }
 
 export type ConfirmEvent =
-  | { type: "open"; now: number; elevation: number }
-  | { type: "elevated"; now: number }
+  | { type: "open"; now: number; hidden?: boolean; elevation: number }
+  | { type: "elevated"; now: number; hidden?: boolean }
   | { type: "tick"; now: number; wall: number; blocked: CancelReason | null; elevation: number }
   | { type: "hidden"; now: number }
   | { type: "visible"; now: number }
@@ -62,7 +62,7 @@ export type ConfirmEvent =
   | { type: "hold"; now: number }
   | { type: "resume"; now: number; wall: number; elevation: number }
   | { type: "cancel"; reason: CancelReason }
-  | { type: "changed"; now: number }
+  | { type: "changed"; now: number; hidden?: boolean }
   | { type: "answered"; outcome: "done"; result: unknown }
   | { type: "answered"; outcome: "lost" | "elevation_required" }
   | { type: "answered"; outcome: "failed"; error: unknown }
@@ -70,10 +70,10 @@ export type ConfirmEvent =
   | { type: "checked"; landed: boolean | null; result?: unknown }
   | { type: "dismiss" }
 
-const reading = (now: number, resend = false): ConfirmState => ({
+const reading = (now: number, hidden = false, resend = false): ConfirmState => ({
   phase: "reading",
   unlockAt: now + READ_LOCK_MS,
-  hiddenAt: null,
+  hiddenAt: hidden ? now : null,
   ...(resend ? { resend: true as const } : {}),
 })
 const pending = (state: ConfirmState): boolean => beforeSend(state) && "resend" in state && state.resend === true
@@ -99,10 +99,10 @@ export function confirmReducer(state: ConfirmState, event: ConfirmEvent): Confir
   switch (event.type) {
     case "open":
       if (state.phase !== "idle" && state.phase !== "cancelled" && state.phase !== "failed") return state
-      return event.elevation >= MIN_WINDOW_ELEVATION_S ? reading(event.now) : { phase: "reauth", resend: false }
+      return event.elevation >= MIN_WINDOW_ELEVATION_S ? reading(event.now, event.hidden) : { phase: "reauth", resend: false }
     case "elevated":
       if (state.phase !== "reauth") return state
-      return reading(event.now, state.resend)
+      return reading(event.now, event.hidden, state.resend)
     case "cancel":
       return beforeSend(state) ? cancelled(event.reason) : state
     case "changed":
@@ -110,7 +110,7 @@ export function confirmReducer(state: ConfirmState, event: ConfirmEvent): Confir
       if (pending(state) || state.phase === "window" || state.phase === "held") return cancelled("changed")
       // Out already: the body cannot change, but production may yet ask for it again.
       if (state.phase === "sending" && !state.changed) return { ...state, changed: true }
-      return state.phase === "reading" || state.phase === "ready" ? reading(event.now) : state
+      return state.phase === "reading" || state.phase === "ready" ? reading(event.now, event.hidden) : state
     case "hidden":
       if (state.phase === "reading" && state.hiddenAt === null) return { ...state, hiddenAt: event.now }
       return state.phase === "window" || state.phase === "held" ? cancelled("background") : state
@@ -215,7 +215,8 @@ export interface ConfirmController {
   resume(): void
   cancel(reason?: CancelReason): void
   changed(): void
-  elevated(): void
+  beginReauth(): symbol | null
+  elevated(attempt: symbol): void
   check(): void
   dismiss(): void
   /** Listens to the page, the session and the environment switch. */
@@ -243,11 +244,14 @@ export function createConfirmController<T>(deps: ConfirmDeps<T>): ConfirmControl
   let detach: (() => void) | null = null
   let sent: AbortController | null = null
 
+  let reauthAttempt: symbol | null = null
+
   const ticking = (state: ConfirmState) => beforeSend(state)
 
   function dispatch(event: ConfirmEvent): void {
     const prev = snapshot.state
     const next = confirmReducer(prev, event)
+    if (next.phase !== "reauth") reauthAttempt = null
     const at = "now" in event ? event.now : now()
     if (next === prev && at === snapshot.now) return
     snapshot = { state: next, now: at }
@@ -288,17 +292,22 @@ export function createConfirmController<T>(deps: ConfirmDeps<T>): ConfirmControl
       if (snapshot.state.phase === "idle" || snapshot.state.phase === "cancelled" || snapshot.state.phase === "failed") {
         generation = sessionGeneration(env)
       }
-      dispatch({ type: "open", now: now(), elevation: elevation() })
-      if (hidden()) dispatch({ type: "hidden", now: now() })
+      dispatch({ type: "open", now: now(), elevation: elevation(), hidden: hidden() })
       tickNow()
     },
     confirm: () => dispatch({ type: "confirm", now: now(), wall: wall(), elevation: elevation() }),
     hold: () => dispatch({ type: "hold", now: now() }),
     resume: () => dispatch({ type: "resume", now: now(), wall: wall(), elevation: elevation() }),
     cancel: (reason = "user") => dispatch({ type: "cancel", reason }),
-    changed: () => dispatch({ type: "changed", now: now() }),
-    elevated() {
-      dispatch({ type: "elevated", now: now() })
+    changed: () => dispatch({ type: "changed", now: now(), hidden: hidden() }),
+    beginReauth() {
+      if (snapshot.state.phase !== "reauth") return null
+      reauthAttempt = Symbol("reauth attempt")
+      return reauthAttempt
+    },
+    elevated(attempt) {
+      if (snapshot.state.phase !== "reauth" || reauthAttempt !== attempt) return
+      dispatch({ type: "elevated", now: now(), hidden: hidden() })
       tickNow()
     },
     check() {

@@ -1,23 +1,24 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useState } from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ListSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
 import type { DatasetId } from "@/lib/adminReference"
-import { listTransferRows, type DiffCategory, type ReleasePreview } from "@/lib/adminRelease"
+import type { DiffCategory, ReleasePreview } from "@/lib/adminRelease"
 import { DATASET_LABEL, isDataset, PAGE_SIZE } from "../reference/referenceModel"
 import { Pager } from "../reference/Pager"
 import { DiffLine } from "./DiffPreview"
-import { driftTick, releaseErrorText, releaseKeys, removalsTick, type Ticks } from "./releaseModel"
+import { driftTick, readTransferRows, releaseErrorText, releaseKeys, removalsTick, type Ticks } from "./releaseModel"
 
 /** Every row of one dataset and category, a page at a time. */
-function AllRows({ transferId, dataset, category, total }: { transferId: string; dataset: DatasetId; category: DiffCategory; total: number }) {
+function AllRows({ transferId, dataset, category, total, hash }: { hash: string; transferId: string; dataset: DatasetId; category: DiffCategory; total: number }) {
   const [page, setPage] = useState(1)
+  const client = useQueryClient()
   const result = useQuery({
-    queryKey: releaseKeys.rows(transferId, dataset, category, page),
-    queryFn: ({ signal }) => listTransferRows(transferId, { dataset, category, page, pageSize: PAGE_SIZE }, { signal }),
+    queryKey: releaseKeys.rows(transferId, dataset, category, page, hash),
+    queryFn: ({ signal }) => readTransferRows(client, transferId, { dataset, category, page, pageSize: PAGE_SIZE, listSha256: hash }, { signal }),
     placeholderData: keepPreviousData,
     retry: false,
   })
@@ -37,7 +38,7 @@ function AllRows({ transferId, dataset, category, total }: { transferId: string;
   )
 }
 
-function RowGroup({ preview, transferId, dataset, category, total }: { preview: Pick<ReleasePreview, "samples">; transferId: string; dataset: DatasetId; category: DiffCategory; total: number }) {
+function RowGroup({ preview, transferId, dataset, category, total, hash }: { hash: string; preview: Pick<ReleasePreview, "samples">; transferId: string; dataset: DatasetId; category: DiffCategory; total: number }) {
   const [all, setAll] = useState(false)
   const samples = preview.samples.filter((row) => row.dataset === dataset && row.category === category)
   return (
@@ -47,7 +48,7 @@ function RowGroup({ preview, transferId, dataset, category, total }: { preview: 
       </h4>
       <div className="mt-2">
         {all ? (
-          <AllRows transferId={transferId} dataset={dataset} category={category} total={total} />
+          <AllRows hash={hash} transferId={transferId} dataset={dataset} category={category} total={total} />
         ) : (
           <ul className="m-0 list-none p-0">
             {samples.map((row) => (
@@ -85,7 +86,7 @@ function ReviewList({ preview, transferId, category, hash, ticked, title, body, 
       <h3 className="m-0 text-dense-lg font-bold text-on-surface">{title}</h3>
       <p className="m-0 max-w-prose text-body-sm text-on-surface-variant">{body}</p>
       {groups.map(({ dataset, total: count }) => (
-        <RowGroup key={dataset} preview={preview} transferId={transferId} dataset={dataset} category={category} total={count} />
+        <RowGroup key={`${dataset}:${hash}`} hash={hash} preview={preview} transferId={transferId} dataset={dataset} category={category} total={count} />
       ))}
       <Checkbox key={hash} label={tickLabel(total)} checked={ticked} onChange={(event) => onTick(event.currentTarget.checked ? hash : null)} />
     </section>
@@ -105,7 +106,7 @@ export function DriftReview({ preview, transferId, ticks, onTick }: { preview: R
           hash={preview.driftSha256}
           ticked={ticks.drift === preview.driftSha256}
           title="Changed only in production"
-          body="These rows were changed in production after the last release. Releasing replaces them with staging’s version."
+          body="These rows were changed in production after the last release. Select the checkbox to replace them with staging’s version when you release."
           tickLabel={driftTick}
           onTick={(hash) => onTick("drift", hash)}
         />
@@ -118,7 +119,7 @@ export function DriftReview({ preview, transferId, ticks, onTick }: { preview: R
           hash={preview.removalsSha256}
           ticked={ticks.removals === preview.removalsSha256}
           title="Removed from production"
-          body="These rows are no longer in staging. Releasing removes them from production."
+          body="These rows are no longer in staging. Select the checkbox to remove them from production when you release."
           tickLabel={removalsTick}
           onTick={(hash) => onTick("removals", hash)}
         />

@@ -98,8 +98,10 @@ function route(call: Call): Response | Promise<Response> {
         return json(204, null)
       })
   }
-  if (env === "production" && path.endsWith("/transfers/t-1/files")) {
-    files = files.map((f) => ({ ...f, status: "staged" }))
+  if (env === "production" && method === "POST" && path === `${RELEASE}/transfers/t-1/files`) {
+    const { sha256 } = JSON.parse(call.body)
+    if (!files.some((f) => f.sha256 === sha256)) return json(404, { detail: { code: "not_found" } })
+    files = files.map((f) => (f.sha256 === sha256 ? { ...f, status: "staged" } : f))
     return json(200, { status: "staged" })
   }
   return json(404, { detail: { code: "not_found" } })
@@ -158,11 +160,12 @@ afterEach(() => {
 const run = (extra: Partial<Parameters<typeof transferMod.runTransfer>[0]> = {}) =>
   transferMod.runTransfer({ datasets: ["grade_boundaries", "mark_schemes", "corpus_files"], signal: new AbortController().signal, onProgress: () => {}, ...extra })
 /** Settles `promise` while letting backoff timers fire and Web Crypto (off the timer queue) finish. */
-async function drive<T>(promise: Promise<T>): Promise<T> {
+async function drive<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
   let settled = false
   const watched = promise.finally(() => (settled = true))
   watched.catch(() => {})
   while (!settled) {
+    signal.throwIfAborted()
     await vi.advanceTimersByTimeAsync(250)
     await new Promise((resolve) => setImmediate(resolve))
   }
@@ -179,14 +182,14 @@ describe("runTransfer", () => {
     expect(result.id).toBe("t-1")
     expect(calls[0]).toMatchObject({ env: "staging", method: "POST", path: `${RELEASE}/bundles` })
     expect(calls[1]).toMatchObject({ env: "production", method: "POST", path: `${RELEASE}/transfers` })
-    expect(puts().map((c) => [c.path.split("/chunks/")[1], c.headers["X-Chunk-Sha256"]])).toEqual(
-      CHUNKS.map((c) => [`${c.dataset}/${c.seq}`, c.sha256]),
+    expect(puts().map((c) => [c.path.split("/chunks/")[1], c.headers["X-Chunk-Sha256"]]).sort()).toEqual(
+      CHUNKS.map((c) => [`${c.dataset}/${c.seq}`, c.sha256]).sort(),
     )
     expect(maxInFlightPuts).toBe(2)
     const links = calls.filter((c) => c.path.endsWith("/links"))
     const staged = calls.filter((c) => c.path.endsWith("/files"))
     expect(links).toHaveLength(2)
-    expect(staged).toHaveLength(2)
+    expect(staged.map((c) => JSON.parse(c.body).sha256).sort()).toEqual(["f1", "f3"])
     expect(seen.at(-1)).toBe("done")
     // Storage: the two ids in sessionStorage; localStorage holds only the sign-ins it held.
     expect([...host.session.keys()]).toEqual(["lemely.admin.release"])
@@ -224,7 +227,7 @@ describe("runTransfer", () => {
     missing = CHUNKS.slice(2)
     await run({ resume: { bundleId: "b-1", transferId: "t-1", datasets: ["grade_boundaries"] } })
     expect(calls.some((c) => c.method === "POST" && (c.path.endsWith("/bundles") || c.path.endsWith("/transfers")))).toBe(false)
-    expect(puts().map((c) => c.path.split("/chunks/")[1])).toEqual(["mark_schemes/0", "corpus_files/0"])
+    expect(puts().map((c) => c.path.split("/chunks/")[1]).sort()).toEqual(["corpus_files/0", "mark_schemes/0"])
   })
 
   it("stops before the next request once aborted", async () => {
@@ -272,34 +275,34 @@ describe("runTransfer", () => {
     expect(calls.filter((c) => c.path.endsWith("/links"))).toHaveLength(2)
   })
 
-  it("retries 503 and network errors three times with backoff, then gives up", async () => {
+  it("retries 503 and network errors three times with backoff, then gives up", async ({ signal }) => {
     let failures = 0
     override = (call) => {
       if (call.method !== "PUT" || !call.path.endsWith("grade_boundaries/0")) return undefined
       if (failures++ < 2) return failures === 1 ? json(503, { detail: { code: "copy_failed" } }) : Promise.reject(new TypeError("network"))
       return undefined
     }
-    await drive(run())
+    await drive(signal, run())
     expect(puts().filter((c) => c.path.endsWith("grade_boundaries/0"))).toHaveLength(3)
 
     calls = []
     missing = CHUNKS.slice(0, 1)
     override = (call) => (call.method === "PUT" ? json(503, { detail: { code: "copy_failed" } }) : undefined)
     const started = performance.now()
-    await expect(drive(run({ resume: { bundleId: "b-1", transferId: "t-1", datasets: ["grade_boundaries"] } }))).rejects.toMatchObject({ status: 503 })
+    await expect(drive(signal, run({ resume: { bundleId: "b-1", transferId: "t-1", datasets: ["grade_boundaries"] } }))).rejects.toMatchObject({ status: 503 })
     // 0.5 + 1 + 2 s of backoff between the four attempts.
     expect(performance.now() - started).toBeGreaterThanOrEqual(3_500)
     expect(puts()).toHaveLength(4)
   })
 
-  it("does not retry creating a transfer production answered", async () => {
+  it("does not retry creating a transfer production answered", async ({ signal }) => {
     override = (call) => (call.method === "POST" && call.path.endsWith("/transfers") ? json(503, { detail: { code: "copy_failed" } }) : undefined)
-    await expect(drive(run())).rejects.toMatchObject({ status: 503 })
+    await expect(drive(signal, run())).rejects.toMatchObject({ status: 503 })
     expect(calls.filter((c) => c.method === "POST" && c.path.endsWith("/transfers"))).toHaveLength(1)
     expect(host.session.has("lemely.admin.release")).toBe(false)
   })
 
-  it("recovers a lost transfer answer by sending the same manifest once more", async () => {
+  it("recovers a lost transfer answer by sending the same manifest once more", async ({ signal }) => {
     const posts = () => calls.filter((c) => c.method === "POST" && c.path === `${RELEASE}/transfers`)
     const bodies: string[] = []
     let lost = 1
@@ -308,7 +311,7 @@ describe("runTransfer", () => {
       bodies.push(call.body)
       return lost-- > 0 ? Promise.reject(new TypeError("Failed to fetch")) : undefined
     }
-    const done = await drive(run())
+    const done = await drive(signal, run())
     expect(done.id).toBe("t-1")
     expect(posts()).toHaveLength(2)
     expect(bodies[0]).toBe(bodies[1])
@@ -316,37 +319,37 @@ describe("runTransfer", () => {
 
     calls = []
     lost = 2
-    await expect(drive(run())).rejects.toMatchObject({ status: 0 })
+    await expect(drive(signal, run())).rejects.toMatchObject({ status: 0 })
     expect(posts()).toHaveLength(2)
   })
 
-  it("copies only files production still needs: staged, present and promoted are done", async () => {
-    await drive(run())
+  it("copies only files production still needs: staged, present and promoted are done", async ({ signal }) => {
+    await drive(signal, run())
     expect(calls.filter((c) => c.path.endsWith("/links")).map((c) => c.body)).toEqual([
       JSON.stringify({ sha256: "f1" }),
       JSON.stringify({ sha256: "f3" }),
     ])
   })
 
-  it("stops when production still lacks chunks after they were all sent", async () => {
+  it("stops when production still lacks chunks after they were all sent", async ({ signal }) => {
     let reads = 0
     override = (call) =>
       call.method === "GET" && call.path === `${RELEASE}/transfers/t-1` && reads++ > 0 ? json(200, transfer({ missingChunks: [CHUNKS[0]] })) : undefined
-    await expect(drive(run({ resume: { bundleId: "b-1", transferId: "t-1", datasets: ["grade_boundaries"] } }))).rejects.toMatchObject({
+    await expect(drive(signal, run({ resume: { bundleId: "b-1", transferId: "t-1", datasets: ["grade_boundaries"] } }))).rejects.toMatchObject({
       status: 409,
       detail: { code: "transfer_incomplete" },
     })
     expect(calls.filter((c) => c.path.endsWith("/files") || c.path.endsWith("/links"))).toEqual([])
   })
 
-  it("resends when the database was busy, by code, whichever status each side uses", async () => {
+  it("resends when the database was busy, by code, whichever status each side uses", async ({ signal }) => {
     let busy = 2
     override = (call) => {
       // Staging answers busy with 409, production with 503: both mean try again.
       if (call.method === "POST" && call.path === `${RELEASE}/bundles` && busy > 0) return json(busy-- === 2 ? 409 : 503, { detail: { code: "busy_retry" } })
       return undefined
     }
-    await drive(run())
+    await drive(signal, run())
     expect(calls.filter((c) => c.path === `${RELEASE}/bundles`)).toHaveLength(3)
   })
 
@@ -375,10 +378,10 @@ describe("commitRelease", () => {
     calls = []
   })
 
-  it("calls commit again while production is promoting, and is done only with a changeset", async () => {
+  it("calls commit again while production is promoting, and is done only with a changeset", async ({ signal }) => {
     answers = [json(202, { status: "promoting", remaining: 4 }), json(202, { status: "promoting", remaining: 1 }), json(201, changeset)]
     adminEnv.setAdminEnv("staging")
-    const result = await drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
+    const result = await drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
     expect(result).toEqual(changeset)
     expect(commits()).toHaveLength(3)
     for (const call of commits()) {
@@ -388,47 +391,47 @@ describe("commitRelease", () => {
     }
   })
 
-  it("gives up after a bounded number of calls with an answer that counts as lost, never as done", async () => {
+  it("gives up after a bounded number of calls with an answer that counts as lost, never as done", async ({ signal }) => {
     const machine = await import("@/portals/admin/confirm/confirmMachine")
-    const err = await drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal })).catch((e: unknown) => e)
+    const err = await drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal })).catch((e: unknown) => e)
     expect(commits()).toHaveLength(transferMod.PROMOTE_CALLS)
     expect(machine.classifyFailure(err)).toBe("lost")
   })
 
-  it("stops calling once aborted", async () => {
+  it("stops calling once aborted", async ({ signal }) => {
     const controller = new AbortController()
     const pending = transferMod.commitRelease("t-1", body, { signal: controller.signal })
     pending.catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     controller.abort(new Error("left"))
-    await expect(drive(pending)).rejects.toThrow("left")
+    await expect(drive(signal, pending)).rejects.toThrow("left")
     expect(commits()).toHaveLength(1)
   })
 
-  it("treats an answer that is neither a changeset nor promoting as lost", async () => {
+  it("treats an answer that is neither a changeset nor promoting as lost", async ({ signal }) => {
     const machine = await import("@/portals/admin/confirm/confirmMachine")
     answers = [json(200, { ok: true }), json(200, { id: 7 })]
-    const first = drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
+    const first = drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
     await expect(first).rejects.toThrow()
     expect(machine.classifyFailure(await first.catch((e: unknown) => e))).toBe("lost")
-    const second = drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
+    const second = drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
     await expect(second).rejects.toThrow()
     expect(commits()).toHaveLength(2)
   })
 
-  it("resends the same body when production was busy, and lands once", async () => {
+  it("resends the same body when production was busy, and lands once", async ({ signal }) => {
     answers = [json(503, { detail: { code: "busy_retry" } }), json(202, { status: "promoting", remaining: 1 }), json(201, changeset)]
-    expect(await drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))).toEqual(changeset)
+    expect(await drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))).toEqual(changeset)
     expect(commits().map((c) => JSON.parse(c.body))).toEqual([body, body, body])
   })
 
-  it("does not resend a refusal that is not busy", async () => {
+  it("does not resend a refusal that is not busy", async ({ signal }) => {
     answers = [json(409, { detail: { code: "preview_stale" } })]
-    await expect(drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 409 })
+    await expect(drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 409 })
     expect(commits()).toHaveLength(1)
   })
 
-  it("gives up within its time bound even when production answers slowly, without counting it done", async () => {
+  it("gives up within its time bound even when production answers slowly, without counting it done", async ({ signal }) => {
     const machine = await import("@/portals/admin/confirm/confirmMachine")
     override = (call) => {
       if (call.path === "/auth/reauth") return json(200, { elevatedToken: "elev-1", expiresInSeconds: 600 })
@@ -443,7 +446,7 @@ describe("commitRelease", () => {
       })
     }
     const started = performance.now()
-    const pending = drive(transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
+    const pending = drive(signal, transferMod.commitRelease("t-1", body, { signal: new AbortController().signal }))
     await expect(pending).rejects.toBeInstanceOf(transferMod.PromotionUnfinishedError)
     expect(performance.now() - started).toBeLessThanOrEqual(transferMod.PROMOTE_LIMIT_MS + 250)
     expect(commits().length).toBeLessThan(transferMod.PROMOTE_CALLS)
@@ -468,28 +471,28 @@ describe("undoRelease", () => {
     calls = []
   })
 
-  it("resends the same body while production is busy, then lands once", async () => {
+  it("resends the same body while production is busy, then lands once", async ({ signal }) => {
     answers = [json(503, { detail: { code: "busy_retry" } }), json(201, { id: "cs-5", kind: "rollback" })]
-    expect(await drive(transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).toEqual({ id: "cs-5", kind: "rollback" })
+    expect(await drive(signal, transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).toEqual({ id: "cs-5", kind: "rollback" })
     expect(rollbacks().map((c) => [c.env, c.headers["X-Lemely-Elevated"], JSON.parse(c.body)])).toEqual([
       ["production", "elev-1", body],
       ["production", "elev-1", body],
     ])
   })
 
-  it("gives up on busy after its retries, and does not resend other refusals", async () => {
-    await expect(drive(transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 503 })
+  it("gives up on busy after its retries, and does not resend other refusals", async ({ signal }) => {
+    await expect(drive(signal, transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 503 })
     expect(rollbacks()).toHaveLength(4)
     calls = []
     answers = [json(409, { detail: { code: "rollback_blocked", rows: [] } })]
-    await expect(drive(transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 409 })
+    await expect(drive(signal, transferMod.undoRelease("cs-4", body, { signal: new AbortController().signal }))).rejects.toMatchObject({ status: 409 })
     expect(rollbacks()).toHaveLength(1)
   })
 
-  it("sends nothing once the screen has stopped", async () => {
+  it("sends nothing once the screen has stopped", async ({ signal }) => {
     const stopped = new AbortController()
     stopped.abort(new DOMException("The screen closed", "AbortError"))
-    await expect(drive(transferMod.undoRelease("cs-4", body, { signal: stopped.signal }))).rejects.toMatchObject({ name: "AbortError" })
+    await expect(drive(signal, transferMod.undoRelease("cs-4", body, { signal: stopped.signal }))).rejects.toMatchObject({ name: "AbortError" })
     expect(rollbacks()).toHaveLength(0)
   })
 })

@@ -222,6 +222,74 @@ describe("elevatedRequest", () => {
     expect(calls).toEqual([])
   })
 
+  describe("password attempts (ReauthDialog)", () => {
+    /** Reauth answers held until the test releases them, as a slow network would. */
+    function holdAnswers() {
+      const held: { signal: AbortSignal; answer(token: string): void }[] = []
+      vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+        calls.push({ url, headers: { ...(init.headers as Record<string, string>) }, body: String(init.body) })
+        if (!url.endsWith("/auth/reauth")) return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+        // Like a server that already answered: the response comes whether or not the page aborted.
+        return new Promise<Response>((resolve) => {
+          held.push({
+            signal: init.signal as AbortSignal,
+            answer: (elevatedToken) => resolve(new Response(JSON.stringify({ elevatedToken, expiresInSeconds: 600 }), { status: 200 })),
+          })
+        })
+      })
+      return held
+    }
+    /** Lets `request` reach fetch. */
+    const sent = async (held: unknown[], n: number) => {
+      for (let i = 0; i < 100 && held.length < n; i++) await Promise.resolve()
+      expect(held).toHaveLength(n)
+    }
+    const sentToken = async () => {
+      calls = []
+      await elevation.elevatedRequest("production", "/admin/x", {})
+      return calls[0].headers["X-Lemely-Elevated"]
+    }
+
+    it("closing the dialog aborts the request, and an answer after that stores no token", async () => {
+      signIn("ada")
+      const held = holdAnswers()
+      const attempts = elevation.reauthAttempts()
+      const run = attempts.run("production", "pw")
+      expect(attempts.busy).toBe(true)
+      await sent(held, 1)
+      attempts.abort()
+      expect(held[0].signal.aborted).toBe(true)
+      expect(attempts.busy).toBe(false)
+      held[0].answer("late-token")
+      await expect(run).resolves.toBe(false)
+      expect(elevation.elevationLeft("production")).toBe(0)
+    })
+
+    it("a superseded attempt is aborted and its late answer never replaces the current one", async () => {
+      signIn("ada")
+      const held = holdAnswers()
+      const attempts = elevation.reauthAttempts()
+      const first = attempts.run("production", "old")
+      await sent(held, 1)
+      const second = attempts.run("production", "new")
+      await sent(held, 2)
+      expect(held[0].signal.aborted).toBe(true)
+      expect(held[1].signal.aborted).toBe(false)
+      held[1].answer("current-token")
+      await expect(second).resolves.toBe(true)
+      held[0].answer("superseded-token")
+      await expect(first).resolves.toBe(false)
+      expect(await sentToken()).toBe("current-token")
+      expect(attempts.busy).toBe(false)
+    })
+
+    it("a refusal of the current attempt is still reported", async () => {
+      signIn("ada")
+      handler = () => [403, { detail: { code: "wrong_password" } }]
+      await expect(elevation.reauthAttempts().run("production", "nope")).rejects.toMatchObject({ status: 403 })
+    })
+  })
+
   it("dropElevation forgets one environment or all", async () => {
     signIn("ada")
     signIn("ada", "staging")

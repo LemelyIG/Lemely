@@ -244,7 +244,7 @@ export function previewTransfer(transferId: string, accept: Accept, options: Sig
 
 export function listTransferRows(
   transferId: string,
-  query: { dataset: DatasetId; category: DiffCategory; page: number; pageSize: number },
+  query: { dataset: DatasetId; category: DiffCategory; page: number; pageSize: number; listSha256?: string },
   { signal }: Signal = {},
 ): Promise<Page<DiffRow>> {
   const search = new URLSearchParams({ ...query, page: String(query.page), pageSize: String(query.pageSize) })

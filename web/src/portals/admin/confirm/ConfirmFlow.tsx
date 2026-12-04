@@ -122,6 +122,7 @@ export function ConfirmFlow({ controller, copy, adminName }: ConfirmFlowProps) {
           name={adminName}
           env={controller.env}
           next={state.resend ? copy.againText : undefined}
+          beginReauth={controller.beginReauth}
           onElevated={controller.elevated}
           onCancel={() => controller.cancel()}
         />

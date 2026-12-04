@@ -200,8 +200,8 @@ export function confirmCopy(subject: ConfirmSubject): ConfirmCopy {
       : [],
     action: partial
       ? subject.undoable === 1
-        ? "Undo the other row"
-        : `Undo the other ${n(subject.undoable)} rows`
+        ? `${rollback ? "Undo" : "Restore"} the other row`
+        : `${rollback ? "Undo" : "Restore"} the other ${n(subject.undoable)} rows`
       : rollback
         ? `Roll back ${no}`
         : `Restore ${no}`,

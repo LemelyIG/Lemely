@@ -25,7 +25,7 @@ const held = new Map<AdminEnv, Elevation>()
 const REFUSED = { code: "elevation_required" }
 
 /** Asks for a fresh sign-in. Rejects with the server's refusal (403 `wrong_password`, 429, 503). */
-export async function reauth(env: AdminEnv, password: string): Promise<void> {
+export async function reauth(env: AdminEnv, password: string, signal?: AbortSignal): Promise<void> {
   held.delete(env)
   const generation = sessionGeneration(env)
   // Timed from before the request: the server's clock started no later than this.
@@ -35,11 +35,46 @@ export async function reauth(env: AdminEnv, password: string): Promise<void> {
     env,
     method: "POST",
     body: JSON.stringify({ password }),
+    signal,
   })
+  signal?.throwIfAborted()
   // Another sign-in took over while this was out: the token is not theirs.
   if (sessionGeneration(env) !== generation) throw new ApiError(403, "Session changed", { code: "session_required" })
   const lasts = answer.expiresInSeconds * 1000
   held.set(env, { token: answer.elevatedToken, until: started + lasts, wallUntil: startedWall + lasts, generation })
+}
+
+/**
+ * One password check at a time, as a form makes them. Starting another or
+ * `abort()` (the dialog closing) aborts the one out, and its answer, even one
+ * already on the way, stores no token.
+ */
+export function reauthAttempts() {
+  let active: AbortController | null = null
+  return {
+    get busy() {
+      return active !== null
+    },
+    abort() {
+      active?.abort()
+      active = null
+    },
+    /** True when elevated, false when superseded or aborted; a refusal of the current attempt throws. */
+    async run(env: AdminEnv, password: string): Promise<boolean> {
+      active?.abort()
+      const request = new AbortController()
+      active = request
+      try {
+        await reauth(env, password, request.signal)
+        return active === request
+      } catch (err) {
+        if (active !== request) return false
+        throw err
+      } finally {
+        if (active === request) active = null
+      }
+    },
+  }
 }
 
 /** Milliseconds left on the clock with less left. */
