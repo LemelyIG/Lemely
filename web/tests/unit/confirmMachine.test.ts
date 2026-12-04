@@ -59,6 +59,17 @@ describe("confirmReducer", () => {
     expect(run(s, tick(7000)).phase).toBe("ready")
   })
 
+  it("keeps the read lock paused when the password lands, or the preview changes, in a hidden tab", () => {
+    const asked = run(idle, open(0, 0))
+    const signedIn = run(asked, { type: "elevated", now: 100, hidden: true }, tick(9000))
+    expect(signedIn).toEqual({ phase: "reading", unlockAt: 100 + READ_LOCK_MS, hiddenAt: 100 })
+    const back = run(signedIn, { type: "visible", now: 10000 })
+    expect(run(back, tick(12999)).phase).toBe("reading")
+    expect(run(back, tick(13000)).phase).toBe("ready")
+    const ready = run(idle, open(0), tick(3000))
+    expect(run(ready, { type: "changed", now: 4000, hidden: true }, tick(9000))).toEqual({ phase: "reading", unlockAt: 7000, hiddenAt: 4000 })
+  })
+
   it("starts a 10,000 ms window on confirm and sends once at the end", () => {
     const ready = run(idle, open(0), tick(3000))
     const w = run(ready, confirm(3500))

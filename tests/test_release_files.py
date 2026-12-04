@@ -932,6 +932,33 @@ def test_a_failed_check_discards_what_it_wrote(
     assert _files(sm, view)[sha]["upload_status"] == "open"
 
 
+def test_a_record_abandoned_after_its_commit_keeps_the_staged_generation(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    staging: Staging,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The deadline can abandon the record step after its transaction committed: the
+    generation the row now names stays, so staging again needs no second download."""
+    sha = staging.add(ONE)
+    view = _transfer(sm, admin, _row(ONE))
+    real = release_files._record
+
+    def committed_then_abandoned(*args: Any) -> None:
+        real(*args)
+        raise uploads.StepOverrun
+
+    monkeypatch.setattr(release_files, "_record", committed_then_abandoned)
+    _refused("copy_failed", 503, lambda: _stage(sm, store, view, admin, sha, staging.link(sha)))
+    assert _files(sm, view)[sha]["status"] == "staged"
+    assert store.area("uploads") != {}
+
+    monkeypatch.setattr(release_files, "_record", real)
+    assert _stage(sm, store, view, admin, sha, staging.link(sha)) == "staged"
+    assert len(staging.requests) == 1
+
+
 def test_a_live_lease_is_busy(
     sm: sessionmaker[Session],  # noqa: F811
     store: Production,

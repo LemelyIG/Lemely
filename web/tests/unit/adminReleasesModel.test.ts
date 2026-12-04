@@ -192,6 +192,7 @@ describe("the release confirmation", () => {
     expect(transferLanded({ status: "committed", changesetId: null })).toEqual({ landed: false })
     // A changeset id alone is not a landing: only a committed transfer is.
     expect(transferLanded({ status: "open", changesetId: "cs-4" })).toEqual({ landed: null })
+    expect(transferLanded({ status: "abandoned", changesetId: "cs-4" })).toEqual({ landed: false })
   })
 
   it("counts drift only once its list is ticked on the current hash", () => {
@@ -504,6 +505,9 @@ describe("counts in words", () => {
     expect(undoOthers(38)).toBe("Undo the other 38 rows")
     expect(keepBlockedLabel(38, 2)).toBe("Undo the other 38 rows and keep these as they are")
     expect(keepBlockedLabel(1, 1)).toBe("Undo the other row and keep this one as it is")
+    expect(undoOthers(1, "restore")).toBe("Restore the other row")
+    expect(undoOthers(7, "restore")).toBe("Restore the other 7 rows")
+    expect(keepBlockedLabel(7, 1, "restore")).toBe("Restore the other 7 rows and keep this one as it is")
     expect(blockedNote(1)).toBe("The whole release can’t go back while this row is blocked.")
     expect(blockedNote(2)).toBe("The whole release can’t go back while these rows are blocked.")
   })

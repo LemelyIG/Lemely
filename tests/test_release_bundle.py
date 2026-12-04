@@ -295,12 +295,12 @@ def test_bundle_is_one_snapshot(
     export = release_bundle.export_dataset
     calls: list[str] = []
 
-    def write_between(session: Session, dataset: Any) -> Any:
+    def write_between(session: Session, dataset: Any, **kwargs: Any) -> Any:
         calls.append(dataset.id)
         if len(calls) == 2:  # the first dataset is read; another writer commits now
             _apply(sm, "exam_dates", exam_date(examDate="2025-05-09"))
             _apply(sm, "grade_boundaries", component(maxMark=99))
-        return export(session, dataset)
+        return export(session, dataset, **kwargs)
 
     monkeypatch.setattr(release_bundle, "export_dataset", write_between)
     bundle = _bundle(sm, admin, "exam_dates", "grade_boundaries")
@@ -503,6 +503,32 @@ def test_49_mib_is_413(
     before = _transfers(sm)
     _refused("too_large", 413, lambda: _bundle(sm, admin, "grade_boundaries"))
     assert _transfers(sm) == before
+
+
+def test_the_limits_stop_the_read_before_more_rows_are_kept(
+    sm: sessionmaker[Session], admin: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rows are checked against the bundle limits as they are read, not once all are kept."""
+    _apply(sm, "grade_boundaries", *(component(paperNumber=n) for n in range(1, 6)))
+    read: list[object] = []
+    real = release_bundle.key_id
+
+    def counted(key: Any) -> str:
+        read.append(key)
+        return real(key)
+
+    monkeypatch.setattr(release_bundle, "key_id", counted)
+    for limit, value, rows_read in (
+        ("BUNDLE_MAX_ROWS", 1, 2),
+        ("BUNDLE_MAX_BYTES", 1, 1),
+        ("CHUNK_MAX_BYTES", 60, 1),  # no chunk holds one row
+    ):
+        with monkeypatch.context() as m:
+            m.setattr(limits, limit, value)
+            read.clear()
+            _refused("too_large", 413, lambda: _bundle(sm, admin, "grade_boundaries"))
+            assert len(read) == rows_read, limit
+    assert _transfers(sm) == 0
 
 
 def test_rows_are_counted_across_datasets(

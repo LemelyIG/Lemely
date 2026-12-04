@@ -90,13 +90,46 @@ def _datasets(names: Sequence[str]) -> list[TableDataset]:
     return list(chosen.values())
 
 
-def export_dataset(session: Session, ds: TableDataset) -> DatasetExport:
-    """Every releasable live row of ``ds``, without owner, in ``key_id`` order."""
+@dataclass
+class _Budget:
+    """The rows a bundle keeps so far, checked as each is read.
+
+    A dataset past the limits is refused before it is held in memory. :func:`_chunks` and
+    :func:`create_bundle` still apply the exact limits to the chunks; these bytes leave out
+    chunk framing.
+    """
+
+    rows: int = 0
+    bytes: int = 0
+
+    def keep(self, dataset: str, row: JsonDict) -> None:
+        size = len(canonical_json(row))
+        self.rows += 1
+        self.bytes += size
+        if (
+            self.rows > limits.BUNDLE_MAX_ROWS
+            or self.bytes > limits.BUNDLE_MAX_BYTES
+            or len(_chunk_body(dataset, 0, [])) + size > limits.CHUNK_MAX_BYTES
+        ):
+            raise AdminError("too_large", 413, dataset=dataset)
+
+
+#: Rows fetched from the server per round trip while a dataset is exported.
+_EXPORT_BATCH: Final = 200
+
+
+def export_dataset(session: Session, ds: TableDataset, *, budget: _Budget) -> DatasetExport:
+    """Every releasable live row of ``ds``, without owner, in ``key_id`` order.
+
+    Rows are streamed and counted against ``budget`` as they are read: 413 ``too_large``
+    once the bundle passes its limits or a row no chunk can hold.
+    """
     by_id: dict[str, JsonDict] = {}
     live_ids: set[str] = set()
     locked = protected = 0
     for kind in ds.kinds:
-        for raw in session.execute(kind.select()).mappings():
+        query = kind.select().execution_options(yield_per=_EXPORT_BATCH)
+        for raw in session.execute(query).mappings():
             state = kind.live_from(raw).state
             kid = key_id(kind.key_of(state.row))
             live_ids.add(kid)
@@ -106,6 +139,8 @@ def export_dataset(session: Session, ds: TableDataset) -> DatasetExport:
             elif reason is not None:
                 protected += 1
             else:
+                if kid not in by_id:
+                    budget.keep(ds.id, state.row)
                 by_id[kid] = state.row
     drafted = session.execute(
         sa.text(
@@ -168,13 +203,10 @@ def _snapshot(
             session.execute(sa.text("SELECT version FROM reference_version")).scalar_one()
         )
         revision = schema_revision(session)
-        exports: dict[str, DatasetExport] = {}
-        total = 0
-        for ds in datasets:
-            exports[ds.id] = export_dataset(session, ds)
-            total += len(exports[ds.id].rows)
-            if total > limits.BUNDLE_MAX_ROWS:
-                raise AdminError("too_large", 413, dataset=ds.id)
+        budget = _Budget()  # shared: the row and byte limits are the whole bundle's
+        exports: dict[str, DatasetExport] = {
+            ds.id: export_dataset(session, ds, budget=budget) for ds in datasets
+        }
     return exports, version, revision, now
 
 

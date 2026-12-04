@@ -868,7 +868,14 @@ def test_a_second_preview_while_one_runs_is_429(
     thread = threading.Thread(target=lambda: first.append(web.call("POST", PREVIEW_PATH, {})))
     thread.start()
     try:
-        assert entered.wait(10)
+        # A busy CI runner can take well over 10 s to reach the stub; if the
+        # first call answered without reaching it, say what it answered.
+        for _ in range(120):
+            if entered.wait(0.5) or not thread.is_alive():
+                break
+        assert entered.is_set(), (
+            first[0].json() if first else "first preview never reached the stub"
+        )
         res = web.call("POST", PREVIEW_PATH, {})
         assert res.status_code == 429
         assert res.json() == {

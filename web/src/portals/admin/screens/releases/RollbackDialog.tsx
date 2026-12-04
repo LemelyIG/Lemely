@@ -167,7 +167,7 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
             </Button>
             {preview && (options.full || options.partial) ? (
               <Button variant="primary" disabled={choice === null} onClick={controller.open}>
-                {choice === "partial" ? undoOthers(undoable) : `${verb} ${action.label}`}
+                {choice === "partial" ? undoOthers(undoable, action.op) : `${verb} ${action.label}`}
               </Button>
             ) : null}
           </>
@@ -208,7 +208,7 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
               <>
                 <p className="m-0 text-body-sm text-on-surface-variant">{blockedNote(shown.counts.blocked)}</p>
                 <Checkbox
-                  label={keepBlockedLabel(undoable, shown.counts.blocked)}
+                  label={keepBlockedLabel(undoable, shown.counts.blocked, action.op)}
                   checked={choice === "partial"}
                   onChange={(event) => setPicked({ sha: shown.previewSha256, choice: event.currentTarget.checked ? "partial" : null })}
                 />

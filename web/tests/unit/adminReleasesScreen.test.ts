@@ -130,16 +130,26 @@ const blocker = (keyId: string, reason: string, extra: Record<string, unknown> =
   ...extra,
 })
 
-async function rollbackHtml(preview: unknown, env: "staging" | "production" = "production") {
+async function rollbackHtml(preview: unknown, env: "staging" | "production" = "production", op: "rollback" | "restore" = "rollback") {
   const { RollbackDialog } = await import("@/portals/admin/screens/releases/RollbackDialog")
   const { releaseKeys } = await import("@/portals/admin/screens/releases/releaseModel")
   return render(
-    () => createElement(RollbackDialog, { env, action: { op: "rollback", target: "c3", label: "R-0003" }, adminName: "Ada", onClose: () => {} }),
+    () => createElement(RollbackDialog, { env, action: { op, target: "c3", label: "R-0003" }, adminName: "Ada", onClose: () => {} }),
     (client) => client.setQueryData(releaseKeys.rollbackPreview("c3"), preview),
   )
 }
 
 describe("the rollback dialog", () => {
+  it(
+    "names the restore in a partial restore, never Undo",
+    async () => {
+      const html = await rollbackHtml({ previewSha256: "p1", counts: { undoable: 7, blocked: 1 }, blocked: [blocker("k1", "teacher")] }, "production", "restore")
+      expect(html).toContain("Restore the other 7 rows and keep this one as it is")
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*Restore R-0003/)
+      expect(html).not.toContain("Undo")
+    },
+    RENDER_TIMEOUT,
+  )
   it(
     "names every blocked row with its reason, and offers no whole rollback until a partial one is chosen",
     async () => {

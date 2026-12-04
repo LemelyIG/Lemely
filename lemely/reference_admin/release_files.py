@@ -659,7 +659,14 @@ def _stage_claimed(
             scratch=scratch,
             written=written,
         )
-        steps.run(lambda: _record(sm, transfer_id, need, claim, written[0], pages))
+        try:
+            steps.run(lambda: _record(sm, transfer_id, need, claim, written[0], pages))
+        except _LeaseLost:
+            raise
+        except Exception as exc:  # the commit may have landed: never discard what it names
+            _release(sm, claim)
+            log.warning("release_file_record_unknown", error_type=type(exc).__name__)
+            raise _copy_failed() from None
     except FileRejected as exc:  # nothing was written
         raise _reject(sm, transfer_id, need, claim, exc.reason) from None
     except ObjectRejected as exc:

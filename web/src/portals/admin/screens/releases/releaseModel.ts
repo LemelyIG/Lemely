@@ -252,10 +252,13 @@ export const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` 
 const theseRows = (count: number) => (count === 1 ? "this 1 row" : `these ${plural(count, "row")}`)
 export const driftTick = (count: number) => `Replace ${theseRows(count)} with staging’s version`
 export const removalsTick = (count: number) => `Remove ${theseRows(count)} from production`
-/** Matches the confirm kit's partial-rollback action. */
-export const undoOthers = (count: number) => (count === 1 ? "Undo the other row" : `Undo the other ${plural(count, "row")}`)
-export const keepBlockedLabel = (undoable: number, blocked: number) =>
-  `${undoOthers(undoable)} and keep ${blocked === 1 ? "this one as it is" : "these as they are"}`
+/** Matches the confirm kit's partial action: "Undo" for a rollback, "Restore" for a restore. */
+export const undoOthers = (count: number, op: "rollback" | "restore" = "rollback") => {
+  const verb = op === "rollback" ? "Undo" : "Restore"
+  return count === 1 ? `${verb} the other row` : `${verb} the other ${plural(count, "row")}`
+}
+export const keepBlockedLabel = (undoable: number, blocked: number, op: "rollback" | "restore" = "rollback") =>
+  `${undoOthers(undoable, op)} and keep ${blocked === 1 ? "this one as it is" : "these as they are"}`
 export const blockedNote = (blocked: number) =>
   `The whole release can’t go back while ${blocked === 1 ? "this row is" : "these rows are"} blocked.`
 
