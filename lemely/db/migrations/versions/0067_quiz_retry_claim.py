@@ -1,7 +1,7 @@
 """quiz submissions: the admin retry that owns the marking claim.
 
-Revision ID: 0066_quiz_retry_claim
-Revises: 0065_quiz_submitted_index
+Revision ID: 0067_quiz_retry_claim
+Revises: 0066_quiz_submitted_index
 Create Date: 2026-12-04 00:00:00.000000
 
 One nullable column, ``quiz_submissions.marking_retry_audit_id``: the ``admin_audit_log`` row of
@@ -35,8 +35,8 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
-revision: str = "0066_quiz_retry_claim"
-down_revision: str | Sequence[str] | None = "0065_quiz_submitted_index"
+revision: str = "0067_quiz_retry_claim"
+down_revision: str | Sequence[str] | None = "0066_quiz_submitted_index"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

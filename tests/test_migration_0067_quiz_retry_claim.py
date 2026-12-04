@@ -1,4 +1,4 @@
-"""``0066_quiz_retry_claim``: the column that names the admin retry owning a marking claim.
+"""``0067_quiz_retry_claim``: the column that names the admin retry owning a marking claim.
 
 Pins, on throwaway databases (never the shared one): upgrade adds a nullable uuid column with no
 foreign key, downgrade drops it, a second upgrade adds it again; rows written without the column
@@ -19,10 +19,10 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine
 
 from lemely.db.base import Base
-from tests.test_migration_0065_quiz_submissions_index import _alembic, _fresh_database
+from tests.test_migration_0066_quiz_submissions_index import _alembic, _fresh_database
 
-REVISION = "0066_quiz_retry_claim"
-PARENT = "0065_quiz_submitted_index"
+REVISION = "0067_quiz_retry_claim"
+PARENT = "0066_quiz_submitted_index"
 COLUMN = "marking_retry_audit_id"
 
 

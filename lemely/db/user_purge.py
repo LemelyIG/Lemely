@@ -282,7 +282,7 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     "AUDIT_TARGET_TABLES); the other target kinds name catalogue rows the purge never deletes, "
     "or a quiz submission (marking retry: no account data, kept)",
     ("quiz_submissions", "marking_retry_audit_id"): "id of the admin_audit_log row of the "
-    "marking retry holding the claim (migration 0066); names no account, and the row goes with "
+    "marking retry holding the claim (migration 0067); names no account, and the row goes with "
     "its student through student_id. Deliberately no foreign key: a purged admin's audit rows "
     "are deleted, and the dangling id keeps the claim waiting for a person",
     ("usage_jobs", "job_id"): "the job's own public id (unique), the target of the usage_debts "

@@ -1,7 +1,7 @@
 """quiz submissions: partial index on submitted rows.
 
-Revision ID: 0065_quiz_submitted_index
-Revises: 0064_reference_admin
+Revision ID: 0066_quiz_submitted_index
+Revises: 0065_merge_parent_email_ref
 Create Date: 2026-12-04 00:00:00.000000
 
 One index, ``ix_quiz_submissions_submitted`` on ``quiz_submissions (submitted_at, id) WHERE
@@ -26,8 +26,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
-revision: str = "0065_quiz_submitted_index"
-down_revision: str | Sequence[str] | None = "0064_reference_admin"
+revision: str = "0066_quiz_submitted_index"
+down_revision: str | Sequence[str] | None = "0065_merge_parent_email_ref"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

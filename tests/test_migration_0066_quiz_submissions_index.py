@@ -1,4 +1,4 @@
-"""``0065_quiz_submissions_submitted_index``: the partial index the marking queries read.
+"""``0066_quiz_submissions_submitted_index``: the partial index the marking queries read.
 
 The admin attention list and the stuck-marking sweep both read only ``status = 'submitted'``
 rows, ordered by ``submitted_at``. Pins, on throwaway databases (never the shared one):
@@ -34,8 +34,8 @@ from lemely.runtime.config import DatabaseSettings
 import_all_models()
 
 INDEX = "ix_quiz_submissions_submitted"
-REVISION = "0065_quiz_submitted_index"
-PARENT = "0064_reference_admin"
+REVISION = "0066_quiz_submitted_index"
+PARENT = "0065_merge_parent_email_ref"
 
 
 def _server_url() -> sa.URL:
