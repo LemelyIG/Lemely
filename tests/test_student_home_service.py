@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from lemely.core.history import PaperRecord
+from lemely.core.rounding import exact_percent
 from lemely.core.schemas import ExamMetadata, WeakArea
 from lemely.db.exam_calendar_repo import ExamDateRow, StudentExamCalendar, StudentExamEntry
 from lemely.db.models.enums import QuizSubmissionStatus, XpSource
@@ -116,6 +117,24 @@ def test_floor_grades_each_subject_from_its_weighted_mean() -> None:
 def test_floor_ignores_quiz_records() -> None:
     records = [_paper(origin="quiz", awarded=10, maximum=10, grade="A*")]
     assert build_floor(records, _boundaries) == []
+
+
+def test_floor_grade_comes_from_the_unrounded_percent_not_the_displayed_one() -> None:
+    """13/40 is 32.5%: shown as 33 (half up), but below a boundary of 33 it is not that grade."""
+
+    def boundaries(_metadata: ExamMetadata) -> dict[str, float]:
+        return {"E": 33.0}
+
+    (subject,) = build_floor([_paper(awarded=13, maximum=40, grade="U")], boundaries)
+    assert subject.grade == "U"
+    assert subject.nextGrade == "E"
+    assert subject.pointsToNext == 1
+
+
+def test_next_boundary_points_survive_float_error() -> None:
+    """21.67 - 6.67 is 15.000000000000002 in floats: that is 15 points, not 16."""
+    assert next_boundary(exact_percent(4, 60), {"B": 21.67}) == ("B", 15)
+    assert next_boundary(exact_percent(31, 70), {"A": 64.29}) == ("A", 20)
 
 
 def test_win_back_ranks_topics_from_each_subjects_latest_paper() -> None:
@@ -336,6 +355,7 @@ def test_next_exam_is_the_earliest_future_date() -> None:
             source="t",
         )
 
+    egypt = {"location": "EG", "location_name": "Egypt", "zone": "3"}
     calendar = StudentExamCalendar(
         availability="ok",  # type: ignore[arg-type]
         entries=[
@@ -348,9 +368,11 @@ def test_next_exam_is_the_earliest_future_date() -> None:
                 dates=[row(date(2026, 11, 1)), row(date(2027, 5, 10)), row(date(2027, 5, 3))],
             )
         ],
+        **egypt,
     )
     assert next_exam_on(calendar, TODAY) == date(2027, 5, 3)
-    assert next_exam_on(StudentExamCalendar(availability="ok", entries=[]), TODAY) is None  # type: ignore[arg-type]
+    empty = StudentExamCalendar(availability="ok", entries=[], **egypt)  # type: ignore[arg-type]
+    assert next_exam_on(empty, TODAY) is None
 
 
 def _assigned(**overrides: object) -> AssignedQuizRow:

@@ -1,0 +1,21 @@
+{
+  "_comment": "Desired Cloud Tasks queues, reconciled on every deploy by scripts/tasks_queue_reconcile.py as lemely-<environment>-<id>. Created when missing, updated when present, never deleted. maxConcurrentDispatches must not exceed the target service's max-instances x concurrency, or Cloud Run answers 429 and the delivery counts as a failed attempt: \"worker\" targets lemely-worker (3 x 1); \"flashcards\" targets the backend (3 x 80 default concurrency) and is held to 3 by the same script cap. maxAttempts is 5 because every handler claims its job in the database before any paid call: a retry of a delivery that never reached the claim runs it, and a retry after the claim is a no-op skip. See docs/ci-cd.md.",
+  "queues": [
+    {
+      "id": "worker",
+      "maxConcurrentDispatches": 3,
+      "maxDispatchesPerSecond": 1,
+      "maxAttempts": 5,
+      "minBackoff": "10s",
+      "maxBackoff": "300s"
+    },
+    {
+      "id": "flashcards",
+      "maxConcurrentDispatches": 3,
+      "maxDispatchesPerSecond": 1,
+      "maxAttempts": 5,
+      "minBackoff": "10s",
+      "maxBackoff": "300s"
+    }
+  ]
+}

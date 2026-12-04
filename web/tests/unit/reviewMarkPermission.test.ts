@@ -35,7 +35,7 @@ function view(over: Partial<AnswerView> = {}): AnswerView {
   }
 }
 const images: AnswerImages = {
-  cropUrl: null, onCropError: vi.fn(), pageUrl: null, onPageError: vi.fn(), pageRequested: false, requestPage: vi.fn(),
+  cropUrl: null, cropFailed: false, pageFailed: false, onCropError: vi.fn(), pageUrl: null, onPageError: vi.fn(), pageRequested: false, requestPage: vi.fn(),
 }
 const marking = (v: AnswerView): AnswerMarking => ({
   state: initialMarkState(v.points, v.lemelyMarks, v.maximumMarks), onChange: vi.fn(), note: "", onNote: vi.fn(), onAccept: vi.fn(), onDismiss: vi.fn(),

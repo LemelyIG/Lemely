@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import date  # noqa: TC003 - pydantic needs the real type at runtime
 from typing import Literal
 
+from lemely.db.exam_zones import ExamZone  # noqa: TC001 - pydantic needs it at runtime
 from lemely.web.schemas import ApiModel
 
 
@@ -65,6 +66,12 @@ class StudentExamCalendarDTO(ApiModel):
 
     availability: Literal["available", "no_enrolment", "no_timetable"]
     entries: list[StudentExamEntryDTO]
+    examLocation: str
+    """The student's exam location key (Egypt, ``"EG"``, unless they changed it)."""
+    examLocationName: str
+    """That location as the student reads it, e.g. ``"Egypt"``."""
+    examZone: ExamZone
+    """The Cambridge zone whose timetable the dates come from."""
 
 
 __all__ = [

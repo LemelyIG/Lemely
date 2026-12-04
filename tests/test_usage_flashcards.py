@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, cast
 
 import pytest
+from fastapi.testclient import TestClient
 
 from lemely.core.flashcards import GeneratedFlashcard, GeneratedFlashcardDeck
 from lemely.core.metered_actions import MeteredAction
@@ -16,6 +17,7 @@ from lemely.db.flashcard_repo import FlashcardService
 from lemely.db.models.enums import Role
 from lemely.db.models.usage import UsageJobStatus
 from lemely.io.llm.cost_meter import record_llm_cost
+from lemely.web.app import create_app
 from lemely.web.usage import get_usage_meter
 from tests import test_web_flashcards as _flash
 from tests.usage_helpers import (
@@ -28,12 +30,22 @@ from tests.usage_helpers import (
     seed_user,
 )
 
-client = _flash.client
+
+@pytest.fixture
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    with TestClient(create_app()) as client:
+        _flash._worker_secret(client, "test-secret")
+        client.headers.update(_flash._stand_in_for_google(monkeypatch))
+        client.headers["X-Cron-Secret"] = "test-secret"
+        yield client
+
+
 pg_sessionmaker = _flash.pg_sessionmaker
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
 _URL = "/api/student/flashcards/decks/generate"
@@ -70,6 +82,12 @@ def _wire(
     return student
 
 
+def _work(client: TestClient) -> None:
+    resp = client.post("/api/internal/flashcards/generate")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["claimed"] == 1
+
+
 def test_generation_without_balance_is_402(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
@@ -87,6 +105,9 @@ def test_generation_settles_the_cost(
     student = _wire(client, pg_sessionmaker)
     give(pg_sessionmaker, student, units=100)
     assert client.post(_URL, json=_BODY).status_code == 201
+    (pending,) = jobs_for(pg_sessionmaker, student)
+    assert pending.status == UsageJobStatus.open
+    _work(client)
     (job,) = jobs_for(pg_sessionmaker, student)
     assert (job.action, job.status, job.charged) == (
         "generate_flashcards",
@@ -135,6 +156,7 @@ def test_an_empty_generation_charges_nothing(
     resp = client.post(_URL, json=_BODY)
     assert resp.status_code == 201
     assert resp.json()["generatedCount"] == 0
+    _work(client)
     (job,) = jobs_for(pg_sessionmaker, student)
     assert (job.status, job.charged) == (UsageJobStatus.released, 0)
 
@@ -147,7 +169,13 @@ def test_a_partial_deck_settles_at_the_actual_cost(
     give(pg_sessionmaker, student, units=100)
     resp = client.post(_URL, json={**_BODY, "count": 5})
     assert resp.status_code == 201
-    assert (resp.json()["requestedCount"], resp.json()["generatedCount"]) == (5, 1)
+    assert (resp.json()["requestedCount"], resp.json()["generatedCount"]) == (5, 0)
+    _work(client)
+    deck_id = resp.json()["deck"]["id"]
+    assert (
+        client.get(f"/api/student/flashcards/decks/{deck_id}/generation").json()["generatedCount"]
+        == 1
+    )
     (job,) = jobs_for(pg_sessionmaker, student)
     # Estimate for 5 cards is 7-14; the recorded spend ($0.004) is 4 units either way.
     assert (job.status, job.charged) == (UsageJobStatus.settled, 4)
@@ -191,6 +219,7 @@ def test_a_weakness_deck_is_seat_paid(
     member = _seated(sm, student)
     _flash._seed_weakness(sm, student, topic="4.3 Circuits")
     assert client.post(_URL, json=_WEAKNESS_BODY).status_code == 201
+    _work(client)
     (job,) = jobs_for(sm, student)
     assert (job.teacher_member_id, job.status, job.charged) == (member, UsageJobStatus.settled, 4)
 
@@ -213,6 +242,7 @@ def test_a_topic_deck_is_self_paid_even_on_a_seated_subject(
     give(sm, student, units=100)
     resp = client.post(_URL, json={**_BODY, "topic": topic})
     assert resp.status_code == 201, resp.text
+    _work(client)
     (job,) = jobs_for(sm, student)
     # The deck is allowed and stores the requested subject, but no seat paid for it.
     assert (job.teacher_member_id, job.status, job.charged) == (None, UsageJobStatus.settled, 4)
@@ -251,6 +281,7 @@ def test_a_seat_for_another_subject_does_not_pay_a_weakness_deck(
     assert client.post(_URL, json=_WEAKNESS_BODY).status_code == 402
     give(sm, student, units=100)
     assert client.post(_URL, json=_WEAKNESS_BODY).status_code == 201
+    _work(client)
     (job,) = jobs_for(sm, student)
     assert job.teacher_member_id is None
 
@@ -261,7 +292,7 @@ def test_a_generator_that_raises_after_spending_releases_and_charges_nothing(
     sm = pg_sessionmaker
     student = _wire(client, sm, fail_after_spend=True)
     give(sm, student, units=100)
-    with pytest.raises(RuntimeError, match="crashed after spending"):
-        client.post(_URL, json=_BODY)
+    assert client.post(_URL, json=_BODY).status_code == 201
+    _work(client)
     (job,) = jobs_for(sm, student)
     assert (job.status, job.charged) == (UsageJobStatus.released, 0)

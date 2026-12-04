@@ -20,6 +20,7 @@ zone and silently shift the study-plan week and the cap windows.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -38,7 +39,7 @@ from lemely.db.models.attempts import Attempt, QuestionResult, QuestionResultPoi
 from lemely.db.models.billing import Subscription
 from lemely.db.models.enums import QuizQuestionStatus, Role
 from lemely.db.models.orgs import ClassEnrollment
-from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizQuestion
+from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.study_plan import StudyPlan
 from lemely.db.models.team import TeacherMember, TeacherMemberKind, TeacherMemberStatus
 from lemely.db.models.usage import GrantKind, UsageDebt, UsageGrant
@@ -365,6 +366,32 @@ def quiz_assignment_target(
         .where(QuizQuestion.quiz_id == quiz.id, QuizQuestion.status == QuizQuestionStatus.included)
     )
     return UsageTarget(subject_code=quiz.subject_code, input_count=int(count or 0))
+
+
+@dataclass(frozen=True)
+class QuizMarkingTarget:
+    student_id: uuid.UUID
+    subject_code: str | None
+    input_count: int
+
+
+def quiz_marking_target(session: Session, submission_id: str) -> QuizMarkingTarget | None:
+    """Read the actor and inputs from the claimed submission, not the task payload."""
+    sid = _uuid(submission_id)
+    row = session.execute(
+        select(QuizSubmission.student_id, Quiz.subject_code, Quiz.id)
+        .join(QuizAssignment, QuizAssignment.id == QuizSubmission.assignment_id)
+        .join(Quiz, Quiz.id == QuizAssignment.quiz_id)
+        .where(QuizSubmission.id == sid)
+    ).one_or_none()
+    if row is None:
+        return None
+    count = session.scalar(
+        select(func.count())
+        .select_from(QuizQuestion)
+        .where(QuizQuestion.quiz_id == row.id, QuizQuestion.status == QuizQuestionStatus.included)
+    )
+    return QuizMarkingTarget(row.student_id, row.subject_code, int(count or 0))
 
 
 def allowance_units(session: Session, payer: Payer, *, now: datetime) -> int | None:

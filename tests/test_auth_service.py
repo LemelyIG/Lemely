@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from lemely.auth.gotrue import GoTrueToken
 from lemely.auth.otp import OtpRateLimitError, OtpResult, OtpStore
 from lemely.auth.service import AuthService, DeviceContext
 from lemely.auth.sms import MockSmsProvider
@@ -57,7 +58,7 @@ def _service(
     device_registry: FakeDeviceRegistry | None = None,
 ) -> tuple[AuthService, FakeUserMirror, Settings]:
     settings = Settings()
-    mirror = FakeUserMirror()
+    mirror = device_registry.mirror if device_registry else FakeUserMirror()
     otp_store = OtpStore(
         clock=clock,
         rng=random.Random(42),
@@ -121,6 +122,53 @@ def test_login_returns_valid_token_for_all_roles() -> None:
     claims = decode_token(result.access_token, settings)
     assert claims.sub == str(result.user_id)
     assert claims.app_role == Role.platform_admin.value
+
+
+@pytest.mark.parametrize(
+    "typed", ["ADMIN@Example.com", "  admin@example.com ", " Admin@EXAMPLE.com\t"]
+)
+def test_admin_login_accepts_any_case_and_padding_of_the_address(
+    typed: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GoTrue matches the canonical address, so the admin check must find the same row."""
+    registry = FakeDeviceRegistry(FakeUserMirror())
+    service, _, settings = _service(
+        _Clock(datetime(2026, 1, 1, tzinfo=UTC)), device_registry=registry
+    )
+    signed = service.signup("admin@example.com", "pw-admin-1", Role.platform_admin)
+    grant = service._gotrue.password_grant
+    monkeypatch.setattr(
+        service._gotrue, "password_grant", lambda email, pw: grant(email.strip().lower(), pw)
+    )
+
+    result = service.login(typed, "pw-admin-1", device=DeviceContext(client_device_id="d1"))
+
+    assert (result.user_id, result.role) == (signed.user_id, Role.platform_admin)
+    assert decode_token(result.access_token, settings).app_role == "platform_admin"
+    assert len(registry.active_devices(signed.user_id)) == 1
+
+
+def test_a_login_overtaken_by_a_promotion_registers_no_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = FakeDeviceRegistry(FakeUserMirror())
+    service, mirror, _ = _service(
+        _Clock(datetime(2026, 1, 1, tzinfo=UTC)), device_registry=registry
+    )
+    signed = service.signup("s@example.com", "correct-pw", Role.student)
+    grant = service._gotrue.password_grant
+
+    def grant_then_promote(email: str, password: str) -> GoTrueToken:
+        token = grant(email, password)
+        mirror.rows[signed.user_id].role = Role.platform_admin
+        return token
+
+    monkeypatch.setattr(service._gotrue, "password_grant", grant_then_promote)
+
+    with pytest.raises(AuthError):
+        service.login("s@example.com", "correct-pw", device=DeviceContext())
+
+    assert registry.rows == {}
 
 
 def test_login_bad_password_raises() -> None:
@@ -346,7 +394,7 @@ def test_reset_password_revokes_outstanding_tokens_and_all_devices() -> None:
     """The reason for a reset may be a compromise, so every session dies."""
     clock = _Clock(datetime(2026, 1, 1, tzinfo=UTC))
     tokens = FakeAuthTokenService(clock=clock)
-    registry = FakeDeviceRegistry()
+    registry = FakeDeviceRegistry(FakeUserMirror())
     service, _, _ = _service(clock, tokens=tokens, device_registry=registry)
 
     signed_up = service.signup(

@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R3 V3 */
-import type { ReactNode } from "react"
+import { useState, type ComponentType, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { DropdownMenu } from "radix-ui"
 import { useAuth } from "@/lib/auth/AuthContext"
@@ -13,13 +13,23 @@ import { PanelSheet } from "./PanelSheet"
 import { ShellAvatar, ShellAvatarPlaceholder, profileName } from "./ShellAvatar"
 import { SHELL_ICON_BUTTON, SHELL_PANEL } from "./shellStyles"
 
+/** What a dialog-opening link's component is given. */
+export interface AccountDialogProps {
+  open: boolean
+  onClose: () => void
+  /** The signed-in person's email, for a prefilled reply address. */
+  defaultEmail: string
+}
+
 export interface AccountLink {
   id: string
   label: string
   icon: ReactNode
-  /** An in-app route. Exactly one of `to` / `href`. */
+  /** An in-app route. Exactly one of `to` / `href` / `dialog`. */
   to?: string
   href?: string
+  /** A dialog opened in place, over the current page. */
+  dialog?: ComponentType<AccountDialogProps>
   /** Carry the current page as the overlay background (settings links). */
   overlay?: boolean
   /** A second line under the label. */
@@ -81,6 +91,7 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
   const navigate = useNavigate()
   const overlayState = useOverlayState()
   const { native } = useNativeFrame()
+  const [openDialog, setOpenDialog] = useState<string | null>(null)
   if (!data) return <ShellAvatarPlaceholder />
   const name = profileName(data)
   const label = `Your profile and account, ${name}`
@@ -89,14 +100,32 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
     void logout().then(() => navigate("/login", { replace: true }))
   }
   const trigger = <ShellAvatar name={name} src={data.avatarUrl} />
-  return native ? (
+  const dialogs = links.map((link) =>
+    link.dialog ? (
+      <link.dialog
+        key={link.id}
+        open={openDialog === link.id}
+        onClose={() => setOpenDialog(null)}
+        defaultEmail={data.email}
+      />
+    ) : null,
+  )
+  const menu = native ? (
     <PanelSheet triggerLabel={label} triggerClassName={cn(SHELL_ICON_BUTTON, triggerClassName)} trigger={trigger} title="Account">
       {(
         <div className="flex flex-col gap-3">
           <Identity name={name} email={data.email} detail={detail} avatarUrl={data.avatarUrl} sheet />
           <ListGroup>
             {links.map((link) =>
-              link.href ? (
+              link.dialog ? (
+                <ListRow
+                  key={link.id}
+                  leading={link.icon}
+                  title={link.label}
+                  subtitle={link.description}
+                  onClick={() => setOpenDialog(link.id)}
+                />
+              ) : link.href ? (
                 <ListRow key={link.id} leading={link.icon} title={link.label} subtitle={link.description} href={link.href} />
               ) : (
                 <ListRow
@@ -129,7 +158,13 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={8} collisionPadding={10} className={cn(SHELL_PANEL, "w-65")}>
           <Identity name={name} email={data.email} detail={detail} avatarUrl={data.avatarUrl} sheet={false} />
-          {links.map((link) => (
+          {links.map((link) =>
+            link.dialog ? (
+              <DropdownMenu.Item key={link.id} className={LINK} onSelect={() => setOpenDialog(link.id)}>
+                {link.icon}
+                <LinkText link={link} />
+              </DropdownMenu.Item>
+            ) : (
             <DropdownMenu.Item key={link.id} asChild>
               {link.href ? (
                 <a href={link.href} className={LINK}>
@@ -143,7 +178,8 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
                 </Link>
               )}
             </DropdownMenu.Item>
-          ))}
+            ),
+          )}
           <DropdownMenu.Item className={LINK} onSelect={signOut}>
             <ShellIcon name="out" />
             <span>Sign out</span>
@@ -151,5 +187,11 @@ export function AccountPanel({ links, detail, triggerClassName }: AccountPanelPr
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+  return (
+    <>
+      {menu}
+      {dialogs}
+    </>
   )
 }

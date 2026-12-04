@@ -360,6 +360,9 @@ describe("header", () => {
 describe("nextExamDate", () => {
   const calendar = (dates: string[], availability: "dated" | "no_timetable" = "dated"): StudentExamCalendar => ({
     availability: "available",
+    examLocation: "EG",
+    examLocationName: "Egypt",
+    examZone: "3",
     entries: [
       {
         subjectCode: "0580",
@@ -395,6 +398,7 @@ describe("nextExamDate", () => {
 const deck = (topic: string | null, id = "d1"): DeckSummaryDTO => ({
   id, subjectCode: "0580", topic, title: "Deck", description: null, origin: "topic",
   cardCount: 10, dueCount: 0, createdAt: "2024-04-01T00:00:00Z",
+  newCount: 0, learningCount: 0, knownCount: 0, marksLost: null, generationStatus: "ready", requestedCount: null,
 })
 const goal7 = { grade: "A*", marks: 68, outOf: 80, gap: 7, gapLabel: "7 to go", sourceLabel: "x", ariaLabel: "x" }
 

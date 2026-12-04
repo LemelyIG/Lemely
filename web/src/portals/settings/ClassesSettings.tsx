@@ -1,15 +1,14 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChalkboardTeacher } from "@phosphor-icons/react"
 import { useActingTeacher } from "@/components/acting/acting-state"
 import { OwnAccountNote } from "@/components/acting/own-account-note"
 import { buttonVariants } from "@/components/ui/button"
 import { ListSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
-import { EmptyState } from "@/components/ui/state-views"
 import { useOwnClasses } from "@/lib/hooks/useOwnClasses"
 import { settingsLoadFailureMessage } from "@/lib/settingsOutcome"
 import { cn } from "@/lib/utils"
+import { ClassesEmptyState } from "./ClassesEmptyState"
 import { SettingsCard, SettingsRow, SettingsSection } from "./SettingsRows"
 
 /*
@@ -53,14 +52,7 @@ export function ClassesSettingsSection() {
           skeleton={<ListSkeleton rows={3} />}
           error={{ heading: "We couldn't load your classes", body: settingsLoadFailureMessage }}
           isEmpty={(data) => data.classes.length === 0}
-          empty={
-            <EmptyState
-              icon={<ChalkboardTeacher aria-hidden="true" />}
-              heading="No classes yet"
-              body="Create a class to get a join code for your students."
-              action={lead ? undefined : { label: "Create a class", onClick: () => navigate("/teacher/first-class") }}
-            />
-          }
+          empty={<ClassesEmptyState onCreate={lead ? undefined : () => navigate("/teacher/first-class")} />}
         >
           {(data) => (
             <SettingsCard>

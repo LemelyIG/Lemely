@@ -92,8 +92,9 @@ export function currentSubjectCode(pathname: string): string | null {
   const exactArms = [
     /^\/student\/subject\/([^/]+)$/,
     /^\/student\/subject\/([^/]+)\/papers$/,
-    /^\/student\/practice\/([^/]+)$/,
-    /^\/student\/flashcards\/([^/]+)$/,
+    // `papers` is the Past papers screen, not a syllabus code.
+    /^\/student\/practice\/(?!papers$)([^/]+)$/,
+    /^\/student\/flashcards\/(?!review$|deck$)([^/]+)$/,
   ]
   for (const arm of exactArms) {
     const match = pathname.match(arm)
@@ -112,15 +113,20 @@ export function currentSubjectCode(pathname: string): string | null {
  *
  * P3.1 removed four keys from this map: `/student/subject`,
  * `/student/practice`, `/student/flashcards` and `/student/result`. All four
- * were dead lookups. Every one of those routes is parameterised
+ * were dead lookups at the time. Every one of those routes was parameterised
  * (`subject/:code`, `practice/:subjectCode`, `flashcards/:subjectCode`,
- * `result/:paperId`), so no pathname the router can produce ever equals the
+ * `result/:paperId`), so no pathname the router could produce equalled the
  * bare key, and `resolveCrumb` was already answering all four from its pattern
- * arms below. This is the same defect the note about `/student/plan` describes
+ * arms below. `/student/practice` has since come back, on purpose: L4 mounts the
+ * Practice hub at the bare path (and `/student/practice/papers`), so those two
+ * keys are live; the other three stay gone. This is the same defect the note about `/student/plan` describes
  * having deliberately avoided when P4.10 parameterised that route; its four
  * siblings kept theirs. Behaviour is unchanged — unreachable entries cannot
  * change what anything renders — but a map with dead keys in it is a map the
  * next person edits the wrong half of.
+ *
+ * `/student/flashcards` has since become a real mounted route (the decks shelf, L10), so its key
+ * is back in the map.
  *
  * Found by `tests/unit/navigation.test.ts`, which asserts that every key here
  * matches a route the router actually mounts.
@@ -134,7 +140,11 @@ export const crumbs: Record<string, string> = {
   "/student/tutor-access": "Home / Tutors & your data",
   "/student/board": "Home / Standings",
   "/student/friends": "Home / Friends",
+  "/student/practice": "Home / Practice",
+  "/student/practice/papers": "Home / Practice / Past papers",
   "/student/profile": "Home / Your profile",
+  "/student/flashcards": "Home / Flashcards",
+  "/student/flashcards/review": "Home / Flashcards / Review",
   // Absent until P3.1, and silently so: with no nav entry the only way onto
   // this route was a push deep link, and a wrong-but-valid breadcrumb ("Home")
   // trips no typecheck and no axe rule — the exact failure mode `resolveCrumb`
@@ -149,6 +159,7 @@ export const crumbs: Record<string, string> = {
   "/student/billing/history": "Home / Plan and billing / Usage history",
   "/student/billing/receipts": "Home / Plan and billing / Receipts",
   "/student/settings": "Home / Settings",
+  "/student/settings/exam-location": "Home / Settings / Exam location",
   "/student/settings/devices": "Home / Settings / Account and devices",
   "/student/settings/notifications": "Home / Settings / Notifications",
   "/student/settings/appearance": "Home / Settings / Appearance",
@@ -200,12 +211,16 @@ export function resolveCrumb(pathname: string): string {
   // which an opaque paper id is not.
   if (/^\/student\/result\/[^/]+$/.test(pathname)) return "Home / This result"
 
-  const practiceGeneratorMatch = pathname.match(/^\/student\/practice\/([^/]+)$/)
-  if (practiceGeneratorMatch) return `Home / Practice / ${practiceGeneratorMatch[1]}`
+  // L4: the builder is a sheet over the Practice tab, so the page is "Practice".
+  // The exact `crumbs` lookup above runs first, so `/practice/papers` keeps its own crumb.
+  if (/^\/student\/practice\/[^/]+$/.test(pathname)) return "Home / Practice"
 
   if (pathname.match(/^\/student\/practice\/set\//)) return "Home / Practice / Set"
   if (pathname.match(/^\/student\/practice\/result\//)) return "Home / Practice / Result"
   if (pathname.match(/^\/student\/practice\/print\//)) return "Home / Practice / Print"
+
+  const flashcardDeckMatch = pathname.match(/^\/student\/flashcards\/deck\/([^/]+)$/)
+  if (flashcardDeckMatch) return "Home / Flashcards / Deck"
 
   const flashcardReviewMatch = pathname.match(/^\/student\/flashcards\/review\/([^/]+)$/)
   if (flashcardReviewMatch) return `Home / Flashcards / Review ${flashcardReviewMatch[1]}`
@@ -226,6 +241,9 @@ export function resolveCrumb(pathname: string): string {
   return "Home"
 }
 
+/** The leading crumbs that are real, mounted destinations. */
+const CRUMB_LINKS: Record<string, string> = { Home: "/student", Practice: "/student/practice" }
+
 /**
  * The same breadcrumb as a structured trail, for `<Breadcrumbs>` (P4.1).
  *
@@ -242,10 +260,10 @@ export function resolveCrumb(pathname: string): string {
  * into disagreeing about the same route. `resolveCrumb` keeps its exported
  * string contract and its existing tests.
  *
- * Only "Home" is linked. The other leading segments this map produces
- * ("Marking", "Practice", "Flashcards", "Study plan") are grouping labels with
- * no route of their own — `/student/practice` is not a mounted path, and
- * linking it would manufacture a dead end to fix a missing back path.
+ * "Home" and, since L4, "Practice" are linked: `/student/practice` is now a
+ * mounted tab root. The other leading segments this map produces ("Marking",
+ * "Flashcards", "Study plan") are grouping labels with no route of their own,
+ * and linking them would manufacture a dead end to fix a missing back path.
  * `Breadcrumbs` supports an unlinked intermediate crumb and collapses to the
  * nearest *linked* ancestor below `sm`, so those rows still get a working back
  * tap to Home.
@@ -260,7 +278,8 @@ export function resolveCrumbTrail(pathname: string): Crumb[] {
     // final crumb as `aria-current`).
     if (i === parts.length - 1) return { label }
     if (subjectPapers && i === 1) return { label, to: `/student/subject/${subjectPapers[1]}` }
-    return label === "Home" ? { label, to: "/student" } : { label }
+    const to = CRUMB_LINKS[label]
+    return to ? { label, to } : { label }
   })
 }
 

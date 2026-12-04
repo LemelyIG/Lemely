@@ -59,13 +59,16 @@ error and still raises, exactly like every other repository in this codebase.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import sqlalchemy as sa
 import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from lemely.core.analytics import summarize_weaknesses
 from lemely.core.loose_schemas import (
@@ -84,8 +87,10 @@ from lemely.db.attempt_repo import fill_correction_topics
 from lemely.db.models.enums import QuizQuestionStatus, QuizSubmissionStatus
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.io.correction_ai import correct_paper
+from lemely.io.gemini import paid_call_guard
 from lemely.io.integrity import apply_integrity_checks
 from lemely.runtime.config import IntegritySettings, MarkingOptions
+from lemely.runtime.errors import PaidCallGuardError, RunStopError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -96,6 +101,30 @@ if TYPE_CHECKING:
     from lemely.io.gemini import GeminiClient
 
 log = structlog.get_logger(__name__)
+
+
+#: A claim older than this belongs to a dead run: the worker's request deadline is 30 minutes.
+CLAIM_EXPIRES_AFTER = timedelta(minutes=45)
+#: How long a submission may sit unclaimed before its marking job counts as lost.
+UNCLAIMED_GRACE = timedelta(minutes=10)
+#: Automatic recovery ends this long after submit. With :data:`CLAIM_EXPIRES_AFTER` it bounds the
+#: spend: at most three paid runs per job (the first, and takeovers after 45 and 90 minutes).
+RECOVERY_WINDOW = timedelta(hours=2)
+
+#: ``marking_error`` texts (teachers read them): a job past :data:`RECOVERY_WINDOW`, and a run the
+#: database interrupted. Generic on purpose: a driver error carries SQL, parameters and host names.
+MARKING_ABANDONED = "Marking did not finish in time. No marks were saved."
+MARKING_INTERRUPTED = "A temporary server problem interrupted marking. No marks were saved."
+
+
+def _claim_expiry() -> sa.ColumnElement[datetime]:
+    """The database time before which a claim is expired."""
+    return sa.func.now() - sa.literal(CLAIM_EXPIRES_AFTER, sa.Interval())
+
+
+def _recovery_cutoff() -> sa.ColumnElement[datetime]:
+    """The database time before which a submission is too old to recover automatically."""
+    return sa.func.now() - sa.literal(RECOVERY_WINDOW, sa.Interval())
 
 
 def _utcnow() -> datetime:
@@ -109,6 +138,10 @@ class QuizMarkingError(Exception):
 
 class QuizMarkingNotFoundError(QuizMarkingError):
     """No submission exists for the supplied id (→ 404)."""
+
+
+class MarkingClaimLostError(QuizMarkingError, RunStopError):
+    """This run no longer holds the submission's marking claim: a newer delivery took it over."""
 
 
 class QuizMarkingValidationError(QuizMarkingError):
@@ -131,6 +164,8 @@ class MarkSubmissionResult:
     status: QuizSubmissionStatus
     attempt_id: uuid.UUID | None
     marking_error: str | None
+    #: The run was superseded: its claim was taken over, so it stopped and wrote nothing.
+    claim_lost: bool = False
 
 
 class QuizMarkingService:
@@ -170,25 +205,164 @@ class QuizMarkingService:
         self._marking_options = marking_options or MarkingOptions()
         self._now = now
 
-    def record_marking_failure(self, submission_id: uuid.UUID | str, error_text: str) -> bool:
-        """Record why a ``submitted`` submission was never sent to marking.
+    def record_marking_failure(
+        self, submission_id: uuid.UUID | str, error_text: str, *, claim: datetime | None = None
+    ) -> bool:
+        """Record a pre-model failure without writing over a newer worker's claim."""
+        guards = (QuizSubmission.marking_claimed_at.is_(None),) if claim is None else _fence(claim)
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.id == _as_uuid(submission_id),
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                *guards,
+            )
+            .values(marking_error=error_text)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sessionmaker.begin() as session:
+            return bool(_rowcount(session.execute(stmt)))
 
-        For a failure that happens *before* ``mark_submission`` runs (billing: the hold
-        could not be restored when the queued thread started), so no model call was made.
-        Sets ``marking_error`` and leaves ``status`` at ``submitted``, exactly as a failure
-        inside ``mark_submission`` does. Returns ``False`` and writes nothing for an
-        unknown submission or one that is no longer ``submitted`` (a marked submission is
-        never given an error).
+    def acquire_marking_claim(
+        self, submission_id: uuid.UUID | str, *, restart: bool = False
+    ) -> datetime | None:
+        """Claim the one marking run this submission gets; its fencing token, or ``None``.
+
+        One conditional UPDATE (compare-and-set), before any paid call. Cloud Tasks delivers
+        at least once, and a second delivery (or a second submit racing the first) finds the
+        claim taken and gets ``None``. A claim older than :data:`CLAIM_EXPIRES_AFTER` counts as
+        lapsed (the request deadline is 30 minutes), so a newer delivery can take it; the same
+        conditional UPDATE lets exactly one taker win. Only a run that died is taken over: never
+        one that recorded a ``marking_error`` (an unclaimed job abandoned by
+        :meth:`expire_abandoned` included), and never past :data:`RECOVERY_WINDOW`.
+
+        ``restart`` is a person asking again: any age, and a recorded error is cleared. It still
+        never takes over a live run, and automatic recovery does not resume past the window.
+
+        The token is the ``marking_claimed_at`` value this UPDATE stored. A run that was slow
+        rather than dead may still be going when its claim is taken, which is why the token is
+        passed to :meth:`mark_submission`: that run checks it before every paid call and fences
+        its writes on it, so it stops and its result is discarded.
         """
-        submission_uuid = _as_uuid(submission_id)
-        with self._sessionmaker() as session, session.begin():
-            row = session.get(QuizSubmission, submission_uuid, with_for_update=True)
-            if row is None or row.status != QuizSubmissionStatus.submitted:
-                return False
-            row.marking_error = error_text
-            return True
+        lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
+        takeover = (
+            sa.or_(lapsed, QuizSubmission.marking_error.is_not(None))
+            if restart
+            else sa.and_(
+                lapsed,
+                QuizSubmission.marking_error.is_(None),
+                QuizSubmission.submitted_at >= _recovery_cutoff(),
+            )
+        )
+        unclaimed: sa.ColumnElement[bool] = QuizSubmission.marking_claimed_at.is_(None)
+        if not restart:
+            # An abandoned job has a recorded error and no claim; only a restart may take it.
+            unclaimed = sa.and_(unclaimed, QuizSubmission.marking_error.is_(None))
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.id == _as_uuid(submission_id),
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                sa.or_(unclaimed, takeover),
+            )
+            .values(
+                marking_claimed_at=sa.func.now(), **({"marking_error": None} if restart else {})
+            )
+            .returning(QuizSubmission.marking_claimed_at)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sessionmaker.begin() as session:
+            return session.execute(stmt).scalar_one_or_none()
 
-    def mark_submission(self, submission_id: uuid.UUID | str) -> MarkSubmissionResult:
+    def claim_marking(self, submission_id: uuid.UUID | str) -> bool:
+        """:meth:`acquire_marking_claim`, answering only whether this caller won the claim."""
+        return self.acquire_marking_claim(submission_id) is not None
+
+    def holds_claim(self, submission_id: uuid.UUID | str, claim: datetime) -> bool:
+        """Whether ``claim`` is still the submission's live marking claim (and it is unmarked)."""
+        stmt = select(QuizSubmission.id).where(
+            QuizSubmission.id == _as_uuid(submission_id),
+            QuizSubmission.status == QuizSubmissionStatus.submitted,
+            QuizSubmission.marking_claimed_at == claim,
+        )
+        with self._sessionmaker() as session:
+            return session.scalar(stmt) is not None
+
+    def _require_claim(self, submission_id: uuid.UUID, claim: datetime) -> None:
+        """Raise :class:`MarkingClaimLostError` unless this run still holds ``claim``."""
+        if not self.holds_claim(submission_id, claim):
+            raise MarkingClaimLostError(f"Marking claim on {submission_id} was taken over")
+
+    def stuck_submission_ids(self, limit: int = 50) -> list[str]:
+        """Submitted quizzes whose marking job is lost, oldest first (ids as strings).
+
+        Never claimed ten minutes after submit (the enqueue failed or the task was dropped), or
+        claimed longer ago than :data:`CLAIM_EXPIRES_AFTER` (the run died). A marked or
+        in-progress submission is never listed, nor one whose run recorded a ``marking_error``,
+        nor one older than :data:`RECOVERY_WINDOW` (:meth:`expire_abandoned` ends those).
+        """
+        stmt = (
+            select(QuizSubmission.id)
+            .where(
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                QuizSubmission.marking_error.is_(None),
+                QuizSubmission.submitted_at >= _recovery_cutoff(),
+                sa.or_(
+                    sa.and_(
+                        QuizSubmission.marking_claimed_at.is_(None),
+                        QuizSubmission.submitted_at
+                        < sa.func.now() - sa.literal(UNCLAIMED_GRACE, sa.Interval()),
+                    ),
+                    QuizSubmission.marking_claimed_at < _claim_expiry(),
+                ),
+            )
+            .order_by(QuizSubmission.submitted_at)
+            .limit(limit)
+        )
+        with self._sessionmaker() as session:
+            return [str(row) for row in session.scalars(stmt)]
+
+    def expire_abandoned(self) -> int:
+        """Record :data:`MARKING_ABANDONED` on jobs past :data:`RECOVERY_WINDOW`; how many.
+
+        Submitted, with no error recorded, and no live claim. Nothing re-marks them by itself
+        after this: a person restarts one with ``acquire_marking_claim(restart=True)``
+        (``scripts/retry_quiz_marking.py``).
+        """
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                QuizSubmission.marking_error.is_(None),
+                QuizSubmission.submitted_at < _recovery_cutoff(),
+                sa.or_(
+                    QuizSubmission.marking_claimed_at.is_(None),
+                    QuizSubmission.marking_claimed_at < _claim_expiry(),
+                ),
+            )
+            .values(marking_error=MARKING_ABANDONED)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sessionmaker.begin() as session:
+            return _rowcount(session.execute(stmt))
+
+    def record_interrupted(self, submission_id: uuid.UUID | str, claim: datetime) -> None:
+        """Record that the run under ``claim`` was interrupted, if it still holds that claim.
+
+        For a run nothing will re-queue (inline marking): without it the student's quiz would
+        wait for ever with no reason shown.
+        """
+        with self._sessionmaker.begin() as session:
+            session.execute(
+                sa.update(QuizSubmission)
+                .where(QuizSubmission.id == _as_uuid(submission_id), *_fence(claim))
+                .values(marking_error=MARKING_INTERRUPTED)
+                .execution_options(synchronize_session=False)
+            )
+
+    def mark_submission(
+        self, submission_id: uuid.UUID | str, *, claim: datetime | None = None
+    ) -> MarkSubmissionResult:
         """Mark one submitted quiz submission, persist it, and advance its status.
 
         Sequence (``docs/quiz-model.md`` §4.2): load the frozen ``included``
@@ -203,7 +377,17 @@ class QuizMarkingService:
         Idempotent: a submission already ``marked`` is returned unchanged, no
         re-marking or re-persisting.
 
+        ``claim`` is the fencing token from :meth:`acquire_marking_claim`. With it, the run
+        checks it still holds the claim at the start and before every paid model call
+        (:func:`~lemely.io.gemini.paid_call_guard`), and every write is conditional on it: the
+        attempt and the ``marked`` status commit in one transaction only while
+        ``marking_claimed_at`` still equals the token, and so does a ``marking_error``. A run
+        whose claim was taken over stops, writes nothing, and returns ``claim_lost=True``.
+        Without it (scripts, tests) nothing is fenced.
+
         Raises:
+            PaidCallGuardError: The claim could not be read before a paid call. The run stopped
+                and wrote nothing; its claim lapses (or see :meth:`record_interrupted`).
             QuizMarkingNotFoundError: No submission exists with
                 ``submission_id`` (404).
             QuizMarkingValidationError: The submission's status is neither
@@ -211,6 +395,8 @@ class QuizMarkingService:
                 ``in_progress``, which cannot yet be marked (422).
         """
         submission_uuid = _as_uuid(submission_id)
+        if claim is not None and not self.holds_claim(submission_uuid, claim):
+            return _claim_lost(submission_uuid)
 
         with self._sessionmaker() as session:
             submission = session.get(QuizSubmission, submission_uuid)
@@ -279,21 +465,46 @@ class QuizMarkingService:
                 ],
             )
 
+        def advance(session: Session, new_attempt_id: uuid.UUID) -> None:
+            # Inside the attempt's own transaction: the attempt commits only with this.
+            result = session.execute(
+                sa.update(QuizSubmission)
+                .where(QuizSubmission.id == submission_uuid, *_fence(claim))
+                .values(
+                    attempt_id=new_attempt_id,
+                    status=QuizSubmissionStatus.marked,
+                    marked_at=self._now(),
+                    marking_error=None,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if _rowcount(result) == 1:
+                return
+            if claim is not None:
+                raise MarkingClaimLostError(f"Marking claim on {submission_uuid} was taken over")
+            raise QuizMarkingError(f"Unknown submission: {submission_uuid}")  # pragma: no cover
+
+        guard = (
+            paid_call_guard(lambda: self._require_claim(submission_uuid, claim))
+            if claim is not None
+            else contextlib.nullcontext()
+        )
         try:
-            mark_scheme = _build_mark_scheme(subject_code, scheme_questions)
-            correction = correct_paper(
-                mark_scheme=mark_scheme,
-                extracted_answers=extracted,
-                gemini_client=self._gemini_client,
-                options=self._marking_options,
-                expects_pages=False,  # typed answers: there is no scan to adjudicate from
-            )
-            correction = apply_integrity_checks(
-                correction,
-                mark_scheme,
-                gemini_client=self._gemini_client,
-                settings=self._integrity_settings or IntegritySettings(),
-            )
+            with guard:
+                mark_scheme = _build_mark_scheme(subject_code, scheme_questions)
+                correction = correct_paper(
+                    mark_scheme=mark_scheme,
+                    extracted_answers=extracted,
+                    gemini_client=self._gemini_client,
+                    options=self._marking_options,
+                    expects_pages=False,  # typed answers: there is no scan to adjudicate from
+                )
+                correction = apply_integrity_checks(
+                    correction,
+                    mark_scheme,
+                    gemini_client=self._gemini_client,
+                    settings=self._integrity_settings or IntegritySettings(),
+                )
             # P4.4: fill CorrectedQuestion.topic before summarize_weaknesses
             # groups on it — see lemely.db.attempt_repo's module docstring for
             # why this must happen here rather than at persist time.
@@ -304,14 +515,29 @@ class QuizMarkingService:
                 correction=correction,
                 weaknesses=weaknesses,
                 recorded_at=self._now().isoformat(),
+                before_commit=advance,
             )
+        except MarkingClaimLostError:
+            log.warning("quiz_marking_superseded", submission_id=str(submission_uuid))
+            return _claim_lost(submission_uuid)
+        except PaidCallGuardError:
+            # The database could not answer, so nothing is written: no marks, and no error that
+            # would end the job. The claim lapses and the sweep re-queues the submission.
+            log.warning("quiz_marking_guard_failed", submission_id=str(submission_uuid))
+            raise
         except Exception as exc:
-            error_text = str(exc)
-            log.warning("quiz_marking_failed", submission_id=str(submission_uuid), error=error_text)
-            with self._sessionmaker() as session, session.begin():
-                row = session.get(QuizSubmission, submission_uuid, with_for_update=True)
-                if row is not None:
-                    row.marking_error = error_text
+            log.warning("quiz_marking_failed", submission_id=str(submission_uuid), error=str(exc))
+            error_text = MARKING_INTERRUPTED if isinstance(exc, SQLAlchemyError) else str(exc)
+            with self._sessionmaker.begin() as session:
+                recorded = session.execute(
+                    sa.update(QuizSubmission)
+                    .where(QuizSubmission.id == submission_uuid, *_fence(claim))
+                    .values(marking_error=error_text)
+                    .execution_options(synchronize_session=False)
+                )
+            if claim is not None and _rowcount(recorded) != 1:
+                log.warning("quiz_marking_superseded", submission_id=str(submission_uuid))
+                return _claim_lost(submission_uuid)
             return MarkSubmissionResult(
                 submission_id=submission_uuid,
                 status=QuizSubmissionStatus.submitted,
@@ -319,21 +545,37 @@ class QuizMarkingService:
                 marking_error=error_text,
             )
 
-        marked_at = self._now()
-        with self._sessionmaker() as session, session.begin():
-            row = session.get(QuizSubmission, submission_uuid, with_for_update=True)
-            if row is None:  # pragma: no cover - defensive; row existed moments ago
-                raise QuizMarkingError(f"Unknown submission: {submission_uuid}")
-            row.attempt_id = attempt_id
-            row.status = QuizSubmissionStatus.marked
-            row.marked_at = marked_at
-            row.marking_error = None
         return MarkSubmissionResult(
             submission_id=submission_uuid,
             status=QuizSubmissionStatus.marked,
             attempt_id=attempt_id,
             marking_error=None,
         )
+
+
+def _fence(claim: datetime | None) -> tuple[sa.ColumnElement[bool], ...]:
+    """The WHERE terms a fenced write adds: still unmarked and still this run's claim."""
+    if claim is None:
+        return ()
+    return (
+        QuizSubmission.status == QuizSubmissionStatus.submitted,
+        QuizSubmission.marking_claimed_at == claim,
+    )
+
+
+def _rowcount(result: object) -> int:
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+def _claim_lost(submission_id: uuid.UUID) -> MarkSubmissionResult:
+    """The result of a superseded run: nothing was written."""
+    return MarkSubmissionResult(
+        submission_id=submission_id,
+        status=QuizSubmissionStatus.submitted,
+        attempt_id=None,
+        marking_error=None,
+        claim_lost=True,
+    )
 
 
 def _split_marks_evenly(total_marks: int, point_count: int) -> list[int]:

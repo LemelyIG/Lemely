@@ -110,6 +110,7 @@ def import_all_models() -> None:
         billing,
         billing_ops,
         catalogue,
+        challenges,
         deletion,
         engagement,
         flashcards,

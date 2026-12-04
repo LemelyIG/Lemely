@@ -78,6 +78,9 @@
   --grade-f: oklch(0.53 0.135 30);
   --grade-g: oklch(0.52 0.138 22);
   --grade-u: oklch(0.50 0.14 15);
+  /* The result grade chip when the grade is missing or off the scale: dark enough for white text
+     (about 9:1). Like the scale itself it does not flip in dark mode, so the dark block leaves it alone. */
+  --grade-unknown: oklch(0.40 0.010 235);
   /* The student sidebar's grade-C ring (design A `--sh-grade-c`): bronze-olive,
      off reward gold so grades and XP never share a colour. */
   --grade-c-shell: oklch(0.47 0.09 75);
@@ -395,6 +398,18 @@
   --text-dense: 13px;
   --text-dense-lg: 13.5px;
   --text-md: 15px;
+  /* Hero numerals above text-4xl, sized to the approved teacher Papers mock
+     (44px tile averages, 56px spread average). Each carries its own
+     line-height of 1 (the mock's `font: 800 Npx/1`): twMerge treats these as
+     font-sizes and drops a sibling `leading-none`, and an unbundled size
+     would fall back to inherited leading. */
+  --text-numeral-lg: 44px;
+  --text-numeral-lg--line-height: 1;
+  --text-numeral-xl: 56px;
+  --text-numeral-xl--line-height: 1;
+  /* The confidence ring's numeral (review queue): mono digits at the T1 floor, where no
+     composite display rung fits because each of those sets its own family. */
+  --text-ring-num: 28px;
   --leading-display: 1.1;
 
   /* Ambient status pulse. Deliberately NOT part of the --dur-* family: those
@@ -1037,6 +1052,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* The portal shell paints `surface-container` on its own root, but the gutter reserved above is outside it and shows
+   the canvas (body's `surface`), a lighter strip down the right edge beside the page. Match the canvas to the shell. */
+html:where(:has([data-portal-shell])) {
+  background: var(--md-surface-container);
+}
+
 body {
   margin: 0;
   background: var(--md-surface);
@@ -1047,6 +1068,22 @@ body {
 
 ::selection {
   background: var(--md-primary-container);
+}
+
+/* Firefox only (the one engine without `::-webkit-scrollbar`; it has no arrow buttons). Anywhere the webkit rules
+   below apply, `scrollbar-color` must stay unset: Chromium 121+ ignores `::-webkit-scrollbar` on any element whose
+   scrollbar-color is not `auto`, and falls back to a classic bar with arrow buttons. The page track is the canvas
+   colour (the shell paints `surface-container`, rule above); regions below the page get no track of their own. */
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface);
+  }
+  html:where(:has([data-portal-shell])) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) var(--md-surface-container);
+  }
+  :where(body, body *) {
+    scrollbar-color: color-mix(in oklch, var(--md-on-surface-variant) 55%, transparent) transparent;
+  }
 }
 
 /* Focus is never removed, on any element, for any reason (DESIGN.md §3.9).
@@ -2372,15 +2409,24 @@ html[data-direction="swipe"]::view-transition-new(root) {
   padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
 }
 
-.lm-scroll::-webkit-scrollbar {
+/* Every scrollbar, the page's included: a slim 4px `outline` thumb on no track of its own, and no arrow buttons.
+   The track is transparent, so the page's track is whatever the canvas paints (the shell's `surface-container`). */
+::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
-.lm-scroll::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background: var(--md-outline);
   border-radius: 6px;
   border: 3px solid transparent;
   background-clip: content-box;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* Loading-tier staging (§12, PR 2 part B). A zero-duration animation with a

@@ -42,6 +42,7 @@ from lemely.web import usage
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
 # The post-settle hooks registered before any test module is collected. Captured here, at
@@ -416,8 +417,8 @@ def _forbid_repo_ledger_writes() -> Iterator[None]:
     Two limits of this guard, stated here rather than left to be rediscovered:
 
     1. **It does not cross a thread boundary by itself.** Two ledger-writing
-       paths run off-thread — ``_trigger_marking_in_background``
-       (``lemely/web/routers/quiz.py``) and ``_grading_pool``
+       paths run off-thread — ``InlineEnqueuer``'s task thread
+       (``lemely/web/tasks.py``, which runs quiz marking in local dev) and ``_grading_pool``
        (``lemely/web/routers/teacher.py``), neither of which calls
        ``Future.result()``. An exception raised there surfaces only as
        ``PytestUnhandledThreadExceptionWarning``. That warning is promoted to
@@ -827,3 +828,31 @@ def migrated_sessionmaker_with_downgrade() -> Iterator[
         with admin.connect() as conn:
             conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.fixture
+def worker_app_factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
+    """Build the app as the API service (``worker=False``) or the worker (``worker=True``).
+
+    ``backend_routes=True`` also mounts the backend-service task routes (flashcards, sweep).
+
+    Mounting is decided inside ``create_app()``, so the env is set and the cached settings
+    cleared before each build.
+    """
+    from fastapi.testclient import TestClient
+
+    from lemely.web.app import create_app
+    from lemely.web.deps import get_settings
+
+    def build(*, worker: bool, secret: str | None, backend_routes: bool = False) -> TestClient:
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_WORKER_ROUTES", "true" if worker else "false")
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true" if backend_routes else "false")
+        if secret is None:
+            monkeypatch.delenv("LEMELY_TASKS__SECRET", raising=False)
+        else:
+            monkeypatch.setenv("LEMELY_TASKS__SECRET", secret)
+        get_settings.cache_clear()
+        return TestClient(create_app())
+
+    yield build
+    get_settings.cache_clear()

@@ -71,7 +71,7 @@ describe("RequireAuth.tsx — the three-way redirect shape (source-text gate, no
     // and offline upload queue the same way a deliberate sign-out does —
     // `endSession` (`auth/storage.ts`) is the single function that does all
     // of that, replacing the bare `clearSession()` this effect used to call.
-    expect(stripped).toContain("endSession()")
+    expect(stripped).toContain("endSession(undefined, env)")
     expect(stripped).not.toContain("clearSession()")
   })
 

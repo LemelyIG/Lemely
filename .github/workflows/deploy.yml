@@ -253,6 +253,9 @@ jobs:
       # of traffic once this job has verified it runs this commit; the
       # smoke-test job compares it with what the public domain reports.
       url: ${{ steps.backend-url.outputs.url }}
+      # Read inside this environment-bound job: a job-level `if` runs before the
+      # environment is bound and would not see an environment-scoped variable.
+      tasks_backend: ${{ vars.TASKS_BACKEND }}
       revision: ${{ steps.serving.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
@@ -330,6 +333,195 @@ jobs:
             --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --location us-central1 >> "$GITHUB_OUTPUT"
+
+      # ---- Cloud Tasks worker (docs/ci-cd.md, "Cloud Tasks worker") ----------------
+      # Every step in this block is gated on vars.TASKS_BACKEND == 'cloud', so a deploy
+      # made before the one-time GCP setup does exactly what it did before: no queue, no
+      # second service, backend=inline. The worker deploys BEFORE the backend because the
+      # backend's LEMELY_TASKS__WORKER_URL is this service's URL.
+      - name: Reconcile the Cloud Tasks worker queue
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        run: |
+          python3 scripts/tasks_queue_reconcile.py \
+            --environment "${{ needs.resolve-env.outputs.environment }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --location us-central1
+
+      # Same image as the backend, a separate service: IAM-only (Cloud Tasks and the deploy
+      # smoke test present an identity token), never reached by the Cloudflare Worker.
+      # --concurrency=1 because one marking run sits near the 2 GiB budget (see the
+      # backend's memory comment below); two at once would be the OOM the cap prevents.
+      # --timeout=1800 matches the 30-minute Cloud Tasks dispatch deadline. CPU is
+      # not pinned always-on: a request being handled already has full CPU. The env list is a
+      # copy of the backend's (Actions has no YAML anchors) plus the worker-only lines; it
+      # sets no LEMELY_TASKS__BACKEND, so work on the worker runs in-process, never re-queued.
+      - id: deploy-worker
+        name: Deploy the Cloud Tasks worker service
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: lemely-worker-${{ needs.resolve-env.outputs.environment }}
+          region: us-central1
+          image: ${{ env.IMAGE }}
+          revision_traffic: LATEST=100
+          flags: --no-allow-unauthenticated --service-account=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com --max-instances=3 --min-instances=0 --concurrency=1 --memory=2Gi --cpu=1 --timeout=1800 --port=8000 --execution-environment=gen2
+          env_vars: |-
+            LEMELY_RUN_MIGRATIONS=0
+            LEMELY_STORAGE__BACKEND=gcs
+            LEMELY_STORAGE__GCS_PROJECT=${{ vars.GCP_PROJECT_ID }}
+            LEMELY_STORAGE__BUCKET=${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__AVATAR_BUCKET=${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
+            LEMELY_LOGGING__FORMAT=json
+            LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}
+            LEMELY_GRADING__ECF_SUBSTITUTION=${{ vars.GRADING_ECF_SUBSTITUTION || 'false' }}
+            LEMELY_GRADING__REREAD_SUBSTITUTION=${{ vars.GRADING_REREAD_SUBSTITUTION || 'false' }}
+            LEMELY_SUPABASE__URL=${{ secrets.SUPABASE_URL }}
+            LEMELY_SUPABASE__JWT_SECRET=${{ secrets.SUPABASE_JWT_SECRET }}
+            LEMELY_SUPABASE__ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+            LEMELY_SUPABASE__SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+            LEMELY_DATABASE__URL=${{ env.DATABASE_URL_PSYCOPG }}
+            GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
+            ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
+            LEMELY_EMAIL__API_KEY=${{ secrets.RESEND_API_KEY }}
+            LEMELY_EMAIL__APP_BASE_URL=https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}
+            LEMELY_PUSH__VAPID_PUBLIC_KEY=${{ vars.VAPID_PUBLIC_KEY }}
+            LEMELY_PUSH__VAPID_PRIVATE_KEY=${{ secrets.VAPID_PRIVATE_KEY }}
+            LEMELY_PUSH__VAPID_SUBJECT=mailto:support@lemelyig.com
+            LEMELY_EDGE__ORIGIN_SECRET=${{ secrets.EDGE_ORIGIN_SECRET }}
+            LEMELY_EDGE__ORIGIN_SECRET_PREVIOUS=${{ secrets.EDGE_ORIGIN_SECRET_PREVIOUS }}
+            LEMELY_WAITLIST__TURNSTILE_SECRET_KEY=${{ secrets.TURNSTILE_SECRET_KEY }}
+            LEMELY_WAITLIST__TURNSTILE_SITE_KEY=${{ secrets.TURNSTILE_SITE_KEY }}
+            LEMELY_WAITLIST__DIGEST_SECRET=${{ secrets.WAITLIST_DIGEST_SECRET }}
+            LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
+            LEMELY_TASKS__SERVE_WORKER_ROUTES=true
+            LEMELY_TASKS__SECRET=${{ secrets.TASKS_SECRET }}
+            LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false
+
+      # Mirrors "Verify the serving revision runs this commit" for the worker: the
+      # revision holding 100% of traffic must carry this run's commit-sha label.
+      - name: Verify the worker serving revision runs this commit
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        run: |
+          set -euo pipefail
+          SERVICE="lemely-worker-${{ needs.resolve-env.outputs.environment }}"
+          REGION="us-central1"
+          SERVING="$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json | jq -r '
+            .status.latestReadyRevisionName as $latest
+            | [.status.traffic[]?
+                | {rev: (.revisionName // (if .latestRevision then $latest else null end)),
+                   pct: (.percent // 0)}]
+            | map(select(.rev != null))
+            | group_by(.rev)
+            | map({rev: .[0].rev, pct: (map(.pct) | add)})
+            | map(select(.pct == 100))
+            | .[0].rev // empty')"
+          if [ -z "$SERVING" ]; then
+            echo "::error::No single revision of $SERVICE receives 100% of traffic."
+            exit 1
+          fi
+          SERVING_SHA="$(gcloud run revisions describe "$SERVING" --region="$REGION" \
+                           --format='value(metadata.labels.commit-sha)')"
+          echo "worker serving revision: $SERVING (commit-sha=${SERVING_SHA:-<none>}); this run: ${{ github.sha }}"
+          if [ "$SERVING_SHA" != "${{ github.sha }}" ]; then
+            echo "::error::$SERVICE is serving revision $SERVING, built from commit ${SERVING_SHA:-<unlabelled>}, not ${{ github.sha }}. Run: gcloud run services update-traffic $SERVICE --to-latest --region=$REGION"
+            exit 1
+          fi
+
+      - name: Grant the invoker role on the worker
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        run: |
+          set -euo pipefail
+          for MEMBER in "serviceAccount:lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" "serviceAccount:${{ vars.GCP_SERVICE_ACCOUNT }}"; do
+            gcloud run services add-iam-policy-binding "lemely-worker-${{ needs.resolve-env.outputs.environment }}" \
+              --region=us-central1 --member="$MEMBER" --role=roles/run.invoker --quiet >/dev/null
+          done
+
+      - name: Resolve the canonical worker URL
+        id: worker-url
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        run: |
+          set -euo pipefail
+          SERVICE="lemely-worker-${{ needs.resolve-env.outputs.environment }}"
+          URL="$(gcloud run services describe "$SERVICE" --region=us-central1 --format='value(status.url)')"
+          if [ -z "$URL" ]; then
+            echo "::error::gcloud returned no status.url for $SERVICE."
+            exit 1
+          fi
+          case "$URL" in
+            *---*)
+              echo "::error::status.url for $SERVICE is a tag URL ($URL); the backend must enqueue to the canonical URL."
+              exit 1
+              ;;
+          esac
+          echo "worker url: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      # Identity token for the worker, minted through the job's own WIF provider and
+      # service account. No credential file or environment export, so nothing else in the
+      # job changes identity; the action masks the token it returns.
+      - name: Mint an identity token for the worker
+        id: worker-token
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ steps.worker-url.outputs.url }}
+          id_token_include_email: true
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # The deploy account calls the worker's ping route with that token and the shared
+      # secret, proving IAM, the secret and the mounted routes in one request. The secret
+      # is masked and tracing stays off, so it never reaches the log. A 401/403 is retried
+      # (6 attempts, 10 s apart) because a new run.invoker binding takes a moment to propagate.
+      # Each attempt stops after 30 s however the connection behaves, so the step ends within
+      # 4 minutes at the very worst.
+      - name: Smoke the Cloud Tasks worker
+        if: ${{ vars.TASKS_BACKEND == 'cloud' }}
+        env:
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          WORKER_URL: ${{ steps.worker-url.outputs.url }}
+          ID_TOKEN: ${{ steps.worker-token.outputs.id_token }}
+        run: |
+          set -euo pipefail
+          set +x
+          echo "::add-mask::$TASKS_SECRET"
+          echo "::add-mask::$ID_TOKEN"
+          for ATTEMPT in 1 2 3 4 5 6; do
+            CODE="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST \
+              --connect-timeout 10 --max-time 30 \
+              -H "Authorization: Bearer $ID_TOKEN" \
+              -H "X-Cron-Secret: $TASKS_SECRET" \
+              "$WORKER_URL/api/internal/tasks/ping" || true)"
+            case "$CODE" in
+              2*) echo "worker ping: $CODE"; exit 0 ;;
+              401|403|000|5*) echo "worker ping attempt $ATTEMPT: HTTP $CODE, retrying in 10 s" ;;
+              *) echo "::error::worker ping answered HTTP $CODE"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::worker ping still failing after 6 attempts (last HTTP $CODE): check run.invoker on the worker, TASKS_SECRET"
+          exit 1
+
+      # The new revision answers 403 to a flashcard job without an identity token; the revision
+      # still serving checks only its secret header and ignores the token. So the existing jobs
+      # get their identity here, before the new revision can take traffic, for `inline` too: a
+      # rollout that fails later leaves a job both revisions accept. Only the URI and the
+      # identity change (never the secret header); the full reconcile below still runs last.
+      - name: Give the Cloud Scheduler jobs their identity
+        run: |
+          python3 scripts/scheduler_reconcile.py \
+            --identity-only \
+            --environment "${{ needs.resolve-env.outputs.environment }}" \
+            --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --location us-central1 \
+            --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \
+            --oidc-service-account "lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
 
       # max-instances=3 is a COST knob, not a correctness one. Every piece of
       # state that once required a single replica now lives in Postgres or
@@ -543,7 +735,18 @@ jobs:
             LEMELY_NOTIFICATIONS__JOBS_SECRET=${{ secrets.SWEEP_JOBS_SECRET }}
             LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS=${{ secrets.SWEEP_JOBS_SECRET_PREVIOUS }}
             LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=${{ steps.sweep-driver.outputs.sweeper_enabled }}
+            LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}
             LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
+            LEMELY_TASKS__BACKEND=${{ vars.TASKS_BACKEND == 'cloud' && 'cloud' || 'inline' }}
+            LEMELY_TASKS__SECRET=${{ vars.TASKS_BACKEND == 'cloud' && secrets.TASKS_SECRET || '' }}
+            LEMELY_TASKS__PROJECT=${{ vars.GCP_PROJECT_ID }}
+            LEMELY_TASKS__QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-worker
+            LEMELY_TASKS__FLASHCARDS_QUEUE=lemely-${{ needs.resolve-env.outputs.environment }}-flashcards
+            LEMELY_TASKS__BACKEND_URL=${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}
+            LEMELY_TASKS__SERVE_TASK_ROUTES=${{ vars.TASKS_BACKEND == 'cloud' && 'true' || 'false' }}
+            LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+            LEMELY_TASKS__WORKER_URL=${{ vars.TASKS_BACKEND == 'cloud' && steps.worker-url.outputs.url || '' }}
+            LEMELY_TASKS__MARKING_VIA_TASKS=${{ vars.TASKS_BACKEND == 'cloud' && vars.MARKING_VIA_TASKS == 'true' && 'true' || 'false' }}
 
       # Asserts what is SERVING, not what was created. `revision_traffic` above
       # should have sent 100% to the new revision; this step does not trust that.
@@ -637,21 +840,28 @@ jobs:
       - name: Why the rollout failed
         if: failure()
         run: |
-          SERVICE="lemely-backend-${{ needs.resolve-env.outputs.environment }}"
-          REV="$(gcloud run revisions list --service="$SERVICE" --region=us-central1 \
-                   --sort-by=~metadata.creationTimestamp --limit=1 \
-                   --format='value(metadata.name)' 2>/dev/null || true)"
-          echo "== latest revision: ${REV:-<none created>} =="
-          if [ -n "$REV" ]; then
-            gcloud run revisions describe "$REV" --region=us-central1 \
-              --format='yaml(status.conditions)' || true
-            echo "== container stdout/stderr =="
-            gcloud logging read \
-              "resource.type=cloud_run_revision AND resource.labels.revision_name=\"$REV\"" \
-              --limit=200 --order=asc --freshness=30m \
-              --format='value(textPayload,jsonPayload.message)' \
-              || echo "(could not read logs — grant roles/logging.viewer to the deploy service account)"
+          ENV="${{ needs.resolve-env.outputs.environment }}"
+          SERVICES="lemely-backend-$ENV"
+          # With the Cloud Tasks worker enabled it deploys first, so a failure may be its.
+          if [ "${{ vars.TASKS_BACKEND == 'cloud' }}" = "true" ]; then
+            SERVICES="lemely-worker-$ENV $SERVICES"
           fi
+          for SERVICE in $SERVICES; do
+            REV="$(gcloud run revisions list --service="$SERVICE" --region=us-central1 \
+                     --sort-by=~metadata.creationTimestamp --limit=1 \
+                     --format='value(metadata.name)' 2>/dev/null || true)"
+            echo "== $SERVICE latest revision: ${REV:-<none created>} =="
+            if [ -n "$REV" ]; then
+              gcloud run revisions describe "$REV" --region=us-central1 \
+                --format='yaml(status.conditions)' || true
+              echo "== container stdout/stderr =="
+              gcloud logging read \
+                "resource.type=cloud_run_revision AND resource.labels.revision_name=\"$REV\"" \
+                --limit=200 --order=asc --freshness=30m \
+                --format='value(textPayload,jsonPayload.message)' \
+                || echo "(could not read logs — grant roles/logging.viewer to the deploy service account)"
+            fi
+          done
 
       - name: Verify health and the storage backend directly against Cloud Run
         run: |
@@ -712,20 +922,30 @@ jobs:
       # `required` job (the sweep), where it is an error; the preflight step in the migrate job
       # already stopped the deploy before any migration or traffic switch in that case.
       # Runs last, after the serving-revision and health checks, so a bad rollout never
-      # re-points the schedule. The URI is the public host, so the call takes the Worker
-      # path like every other API call. Each job's secret must also be mapped below: add the
+      # rewrites a schedule or a secret. The URI is the public host (the Worker path, like every
+      # other API call), except for `oidc` jobs, which call the backend's own URL with a Google
+      # identity token. Each job's secret must also be mapped below: add the
       # `NAME: ${{ secrets.NAME }}` line when adding a job that names a new one.
       - name: Reconcile Cloud Scheduler jobs
         id: reconcile
         env:
           WAITLIST_DIGEST_SECRET: ${{ secrets.WAITLIST_DIGEST_SECRET }}
           SWEEP_JOBS_SECRET: ${{ secrets.SWEEP_JOBS_SECRET }}
+          FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
         run: |
+          # The sweep-heal job needs the Cloud Tasks backend: elsewhere its route is not
+          # mounted, so an empty secret makes the reconcile skip it (and never delete it).
+          if [ "${{ vars.TASKS_BACKEND }}" != "cloud" ]; then
+            export TASKS_SECRET=""
+          fi
           python3 scripts/scheduler_reconcile.py \
             --environment "${{ needs.resolve-env.outputs.environment }}" \
             --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
-            --location us-central1
+            --location us-central1 \
+            --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \
+            --oidc-service-account "lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
 
       # The revision deployed above runs with its in-process sweep loop off, because the sweep
       # job was found working before the deploy. If the reconcile then failed, that job may now
@@ -887,6 +1107,150 @@ jobs:
           fi
           exit 1
 
+  # The admin console's Worker (admin.lemelyig.com). It reaches both environments, so it ships
+  # with production only, after production is known to answer, and only once the owner has put
+  # Cloudflare Access on the hostname and set ADMIN_CONSOLE_ENABLED. That must be a REPO variable:
+  # a job's `if` is evaluated before its environment's variables exist.
+  deploy-admin:
+    needs: [resolve-env, smoke-test]
+    if: needs.resolve-env.outputs.environment == 'production' && vars.ADMIN_CONSOLE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # A build and one Worker deploy: minutes. Bounded so a hung step cannot hold a runner for hours.
+    timeout-minutes: 15
+    environment: ${{ needs.resolve-env.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The Worker proxies nothing until it can verify this Access application's tokens, so without
+      # both repo variables (or with a typo in one) there is nothing to deploy. The later steps use
+      # the checked values, never the variables.
+      - name: Check the Access settings
+        id: access
+        env:
+          TEAM_DOMAIN: ${{ vars.CLOUDFLARE_ACCESS_TEAM_DOMAIN }}
+          AUD: ${{ vars.ADMIN_ACCESS_AUD }}
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          if ! [[ "$TEAM_DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$ ]]; then
+            echo "::error::Repository variable CLOUDFLARE_ACCESS_TEAM_DOMAIN must be the Access team host, like name.cloudflareaccess.com."
+            exit 1
+          fi
+          if ! [[ "$AUD" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Repository variable ADMIN_ACCESS_AUD must be the Access application's 64-character audience tag."
+            exit 1
+          fi
+          if ! [[ "$ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] || [ -z "$API_TOKEN" ]; then
+            echo "::error::Cloudflare account ID and API token are required to check the Access application."
+            exit 1
+          fi
+          if ! apps="$(curl --fail --silent --show-error --max-time 20 \
+            --header "Authorization: Bearer $API_TOKEN" --get \
+            --data-urlencode 'domain=admin.lemelyig.com' \
+            --data-urlencode "aud=$AUD" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/access/apps")"; then
+            echo "::error::Cannot list Cloudflare Access applications. Check Access: Apps and Policies Read permission."
+            exit 1
+          fi
+          if ! jq -e --arg aud "$AUD" '
+            .success == true and any(.result[];
+              .type == "self_hosted" and .aud == $aud and
+              (.domain == "admin.lemelyig.com" or
+                ((.self_hosted_domains // []) | index("admin.lemelyig.com") != null)))
+          ' <<< "$apps" > /dev/null; then
+            echo "::error::ADMIN_ACCESS_AUD does not match a self-hosted Access application for admin.lemelyig.com."
+            exit 1
+          fi
+          echo "team_domain=$TEAM_DOMAIN" >> "$GITHUB_OUTPUT"
+          echo "aud=$AUD" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # Same canonical-URL rule as deploy-frontend, for both services, which must also differ:
+      # one shared URL would make the console's staging side write to production.
+      - name: Resolve both canonical backend URLs
+        id: backend-urls
+        run: |
+          set -euo pipefail
+          PREVIOUS=""
+          for SERVICE in lemely-backend-staging lemely-backend-production; do
+            URL="$(gcloud run services describe "$SERVICE" --region=us-central1 --format='value(status.url)')"
+            case "$URL" in
+              "") echo "::error::gcloud returned no status.url for $SERVICE."; exit 1 ;;
+              *---*) echo "::error::status.url for $SERVICE is a tag URL ($URL)."; exit 1 ;;
+            esac
+            if [ "$URL" = "$PREVIOUS" ]; then
+              echo "::error::staging and production resolve to the same backend ($URL)."
+              exit 1
+            fi
+            PREVIOUS="$URL"
+            echo "$SERVICE: $URL"
+            echo "${SERVICE#lemely-backend-}=$URL" >> "$GITHUB_OUTPUT"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Build SPA
+        working-directory: web
+        run: npm run build -- --mode production
+
+      - name: Deploy admin Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: web
+          command: deploy --env admin --var STAGING_BACKEND_URL:${{ steps.backend-urls.outputs.staging }} --var PRODUCTION_BACKEND_URL:${{ steps.backend-urls.outputs.production }} --var ACCESS_TEAM_DOMAIN:${{ steps.access.outputs.team_domain }} --var ACCESS_AUD:${{ steps.access.outputs.aud }}
+
+      # Only the redirect to this team's Access login passes, on the console itself and on both API
+      # prefixes. Five minutes of waiting, as in "Frontend responds": a first deploy waits for an
+      # edge certificate. A 200 anywhere means the console is open to the internet, so it fails at
+      # once. A 403 is the Worker refusing by itself: safe, but Access is not proven to be on.
+      - name: Prove Cloudflare Access is on
+        env:
+          TEAM_DOMAIN: ${{ steps.access.outputs.team_domain }}
+        run: |
+          set -uo pipefail
+          for attempt in $(seq 1 30); do
+            UNPROVEN=""
+            for URL_PATH in / /api/staging/health /api/production/health; do
+              RESULT="$(curl -s --max-time 10 -o /dev/null -w '%{http_code} %{redirect_url}' "https://admin.lemelyig.com$URL_PATH" || true)"
+              if [ "${RESULT%% *}" = "200" ]; then
+                echo "::error::admin.lemelyig.com$URL_PATH answered 200 without a login: Cloudflare Access is NOT protecting the admin console. Turn Access on for this hostname or remove the Worker's custom domain now."
+                exit 1
+              fi
+              if [[ "$RESULT" != "302 https://$TEAM_DOMAIN/"* ]]; then
+                UNPROVEN="$URL_PATH (${RESULT%%\?*})"
+                echo "attempt $attempt: expected a 302 to $TEAM_DOMAIN, got $UNPROVEN"
+              fi
+            done
+            if [ -z "$UNPROVEN" ]; then
+              echo "admin.lemelyig.com redirects to the Cloudflare Access login."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::admin.lemelyig.com did not redirect to the Cloudflare Access login on every path (last: $UNPROVEN), so Cloudflare Access is not proven to be on."
+          exit 1
+
   # Production only, and only when the deploy changed what users get: tell IndexNow (Bing,
   # Yandex and others) which public URLs to recrawl. Best effort by construction: it needs the
   # frontend deploy AND the smoke test to have succeeded (so a failed deploy is never masked and
@@ -928,3 +1292,47 @@ jobs:
           path: submitted
           retention-days: 90
           overwrite: true
+
+  # With backend=cloud the notification sweep is a self-rescheduling Cloud Task, not an
+  # in-process loop. Calling the sweep route once runs a pass and books the next two
+  # quarter hours under fixed names, so a second seed (or a retry) is harmless and a broken
+  # chain heals on every deploy. Its own job, after smoke-test and needed by nothing, so a
+  # failure here reddens the run but can never skip smoke-test or indexnow. Runs only when
+  # the backend deployed. It asks Cloud Scheduler to run the sweep-heal job now: that job already
+  # holds the secret and signs as the invoker account, so this needs only
+  # `cloudscheduler.jobs.run` and no permission to impersonate anyone. Running a job is
+  # asynchronous: whether the sweep succeeded shows in the job's own log, not here.
+  seed-sweep:
+    needs: [resolve-env, deploy-backend, smoke-test]
+    if: ${{ !cancelled() && needs.deploy-backend.result == 'success' && needs.deploy-backend.outputs.tasks_backend == 'cloud' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ needs.resolve-env.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Seed the notification sweep task
+        run: |
+          set -uo pipefail
+          JOB="lemely-${{ needs.resolve-env.outputs.environment }}-sweep-heal"
+          if OUT="$(gcloud scheduler jobs run "$JOB" --project="${{ vars.GCP_PROJECT_ID }}" --location=us-central1 --quiet 2>&1)"; then
+            echo "sweep seed: $JOB started"
+            exit 0
+          fi
+          echo "$OUT"
+          case "$OUT" in
+            *PERMISSION_DENIED*)
+              echo "::warning::the deploy account may not run $JOB: add cloudscheduler.jobs.run to its Scheduler role (docs/ci-cd.md). The job runs by itself within the hour."
+              exit 0
+              ;;
+          esac
+          echo "::error::could not run $JOB (does the reconcile create it? it needs TASKS_SECRET)"
+          exit 1

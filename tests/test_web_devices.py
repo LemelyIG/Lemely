@@ -79,6 +79,7 @@ class StubRegistry(DeviceRegistry):
         device_label: str | None = None,
         allow_eviction: bool = True,
         evict_device_id: uuid.UUID | str | None = None,
+        allow_platform_admin: bool = False,
         now: datetime | None = None,
     ) -> DeviceRegistration:
         self.registered.append(allow_eviction)

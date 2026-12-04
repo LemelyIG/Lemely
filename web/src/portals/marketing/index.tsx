@@ -8,8 +8,7 @@ import { DEFAULT_TITLE, DEFAULT_DESCRIPTION } from "@/lib/meta/documentMeta"
 import type { PageMeta } from "@/lib/meta/documentMeta"
 import { MarketingHeader } from "./MarketingHeader"
 import { MarketingFooter } from "./MarketingFooter"
-import { PublicPage } from "./PublicPage"
-import { publicPages } from "./publicPages"
+import { publicPageMetadata } from "./content"
 import { WaitlistProvider } from "./waitlist/WaitlistDialog"
 import "./marketing.css"
 import "./brand-tokens.css"
@@ -177,11 +176,21 @@ export const pricingRoute: RouteObject = {
   } satisfies PageMeta,
 }
 
-export const publicPageRoutes: RouteObject[] = publicPages.map((page) => ({
+const PublicPageByPath = lazy(() =>
+  import("./PublicPage").then((m) => ({ default: m.PublicPageByPath })),
+)
+
+export const publicPageRoutes: RouteObject[] = Object.values(publicPageMetadata).map((page) => ({
   path: page.path,
-  element: <MarketingFrame><PublicPage page={page} /></MarketingFrame>,
+  element: (
+    <MarketingFrame>
+      <Suspense fallback={<RouteSkeleton />}>
+        <PublicPageByPath path={page.path} />
+      </Suspense>
+    </MarketingFrame>
+  ),
   handle: {
-    title: page.metaTitle ?? page.title,
+    title: "metaTitle" in page ? page.metaTitle : page.title,
     description: page.description,
     skeleton: "page-header",
   } satisfies PageMeta,

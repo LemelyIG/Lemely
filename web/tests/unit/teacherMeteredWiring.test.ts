@@ -6,10 +6,10 @@ import { stripComments } from "./support/jsxSource"
 const ROOT = join(import.meta.dirname, "..", "..")
 const read = (p: string) => stripComments(readFileSync(join(ROOT, p), "utf8"))
 
-describe("Grading.tsx", () => {
-  const source = read("src/portals/teacher/screens/Grading.tsx")
+describe("MarkPapersConsole.tsx", () => {
+  const source = read("src/portals/teacher/papers/MarkPapersConsole.tsx")
 
-  it("gates the upload on a mark_paper estimate with the page count", () => {
+  it("gates the upload on a mark_paper estimate", () => {
     expect(source).toContain('action: "mark_paper"')
     expect(source).toMatch(/<EstimateRange[\s\S]*?gate=\{uploadGate\}[\s\S]*?audience="teacher"[\s\S]*?subjectUnknown/)
     expect(source).toContain("if (uploadGate.captureError(err))")
@@ -39,8 +39,8 @@ describe("QuizBuilder.tsx", () => {
   })
 })
 
-describe("Grading.tsx accessibility and copy", () => {
-  const source = read("src/portals/teacher/screens/Grading.tsx")
+describe("MarkPapersConsole.tsx accessibility and copy", () => {
+  const source = read("src/portals/teacher/papers/MarkPapersConsole.tsx")
 
   it("fits both estimate notices under the h1 with level-2 headings", () => {
     expect(source.match(/headingLevel=\{2\}/g)?.length ?? 0).toBe(2)

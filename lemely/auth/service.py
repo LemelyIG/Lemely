@@ -60,9 +60,9 @@ from lemely.auth.tokens import (
 )
 from lemely.core.access import is_allowed_email
 from lemely.db.auth_token_repo import AuthTokenError
-from lemely.db.device_repo import RefreshRejectedError
+from lemely.db.device_repo import AdminRegistrationRejectedError, RefreshRejectedError
 from lemely.db.models.enums import AuthTokenPurpose, Role
-from lemely.runtime.errors import AccessRestrictedError, AuthError
+from lemely.runtime.errors import AccessRestrictedError, AuthError, AuthUnavailableError
 
 if TYPE_CHECKING:
     from lemely.auth.email import EmailProvider
@@ -220,6 +220,7 @@ class AuthService:
         *,
         allow_eviction: bool = True,
         evict_device_id: str | None = None,
+        allow_platform_admin: bool = False,
     ) -> DeviceRegistration | None:
         """Register the login's device and return the registration, or ``None``.
 
@@ -235,14 +236,18 @@ class AuthService:
         """
         if self._device_registry is None or device is None:
             return None
-        return self._device_registry.register_login(
-            user_id,
-            client_device_id=device.client_device_id,
-            user_agent=device.user_agent,
-            device_label=device.label,
-            allow_eviction=allow_eviction,
-            evict_device_id=evict_device_id,
-        )
+        try:
+            return self._device_registry.register_login(
+                user_id,
+                client_device_id=device.client_device_id,
+                user_agent=device.user_agent,
+                device_label=device.label,
+                allow_eviction=allow_eviction,
+                evict_device_id=evict_device_id,
+                allow_platform_admin=allow_platform_admin,
+            )
+        except AdminRegistrationRejectedError as exc:
+            raise AuthError(str(exc)) from exc
 
     def _mint_refresh(
         self, user_id: uuid.UUID, registration: DeviceRegistration | None, provider: str
@@ -371,7 +376,9 @@ class AuthService:
         )
         if email_verified:
             self._mirror.mark_email_verified(created.id, verified_at=_utcnow())
-        registration = self._register_device(created.id, device)
+        registration = self._register_device(
+            created.id, device, allow_platform_admin=role is Role.platform_admin
+        )
         access_token = self._mint_email_token(
             user_id=created.id,
             role=role,
@@ -409,10 +416,12 @@ class AuthService:
 
         GoTrue's password grant is used only to *verify* the credential; its
         (ES256) access token is discarded and the backend mints its own HS256
-        token (D1.5). The mirrored role is read from the existing ``public.users``
-        row when present (GoTrue owns the credential, we own the role); it falls
-        back to ``student`` only if the user was never mirrored. When a
-        :class:`DeviceContext` is supplied the login registers a device (D1.11).
+        token (D1.5). Login preserves the role of an existing ``public.users``
+        row and inserts a never-mirrored user as ``student``. When a
+        :class:`DeviceContext` is supplied, login registers a device (D1.11).
+        Login reads the stored role for the token after registration. A platform
+        admin login must have started with the same identity already privileged.
+        Registration checks this under the user-row lock used by the grant.
 
         A login that would consume a **fourth** device slot raises
         :class:`~lemely.db.device_repo.DeviceLimitReachedError` unless
@@ -424,31 +433,60 @@ class AuthService:
         missing choice falls back to oldest-first, same as before this existed.
         """
         self.require_access(email)
+        # GoTrue stores canonical addresses. Capture the identity before calling it so a
+        # password grant delayed across promotion cannot establish an admin session.
+        before = self._mirror.get_by_email(email.strip().lower())
+        admin_id = before.id if before is not None and before.role is Role.platform_admin else None
         token = self._gotrue.password_grant(email, password)
         self.require_access(token.user.email)
-        existing = self._mirror.get_by_id(token.user.id)
-        role = existing.role if existing is not None else Role.student
-        phone = existing.phone if existing is not None else None
-        self._mirror.upsert(token.user.id, email=token.user.email, role=role)
+        self._mirror.sync_login(token.user.id, token.user.email)
+        allow_platform_admin = token.user.id == admin_id
         registration = self._register_device(
             token.user.id,
             device,
             allow_eviction=confirm_device_eviction,
             evict_device_id=evict_device_id,
+            allow_platform_admin=allow_platform_admin,
         )
+        stored = self._mirror.get_by_id(token.user.id)
+        if stored is None:
+            raise AuthError("This account no longer exists")
+        if stored.role is Role.platform_admin and not allow_platform_admin:
+            raise AuthError("Sign in again with the account password")
         access_token = self._mint_email_token(
             user_id=token.user.id,
-            role=role,
+            role=stored.role,
             email=token.user.email,
-            phone=phone,
+            phone=stored.phone,
             session_id=registration.session_id if registration else None,
         )
         return AuthResult(
             access_token=access_token,
             user_id=token.user.id,
-            role=role,
+            role=stored.role,
             refresh_token=self._mint_refresh(token.user.id, registration, "email"),
         )
+
+    def verify_password(self, user_id: uuid.UUID, password: str) -> bool:
+        """Whether ``password`` is this user's, without minting or writing anything.
+
+        The address comes from the stored row, never a token claim, and GoTrue must answer as
+        this same user: an address that now belongs to another account proves nothing.
+
+        Raises:
+            AuthUnavailableError: GoTrue is unconfigured, throttled or failing.
+            ExternalServiceError: GoTrue could not be reached or answered nonsense.
+        """
+        user = self._mirror.get_by_id(user_id)
+        if user is None:
+            return False
+        try:
+            token = self._gotrue.password_grant(user.email, password)
+        except AuthUnavailableError:
+            raise
+        except AuthError:
+            return False
+        return token.user.id == user_id
 
     def _mint_email_token(
         self,
@@ -909,6 +947,13 @@ class AuthService:
         if user is None:
             raise AuthError("Refresh token belongs to a user that no longer exists")
         self.require_access(user.email)
+        # The grant revokes existing devices before publishing the new role. A refresh
+        # that redeemed its device just before revocation must not mint an admin token.
+        if user.role is Role.platform_admin and (
+            claims.provider != "email"
+            or not self._device_registry.is_session_live(claims.session_id)
+        ):
+            raise AuthError("Sign in again with the account password")
 
         access_token = mint_access_token(
             user_id=user_id,

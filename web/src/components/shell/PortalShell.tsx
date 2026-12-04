@@ -122,7 +122,7 @@ export function PortalShell({
     }
   }
   return (
-    <div data-portal={portal} className="flex min-h-dvh bg-surface-container">
+    <div data-portal={portal} data-portal-shell="" className="flex min-h-dvh bg-surface-container">
       <SkipLink />
       <BadgeSync />
       <ShellSidebar variant="rail" {...sidebar} />

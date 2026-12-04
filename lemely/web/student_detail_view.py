@@ -110,8 +110,17 @@ def project_for_tutor(dto: StudentDetailDTO, *, zone: str, now: datetime) -> Stu
         flags.append(_inactive_flag(days, last_day))
     return dto.model_copy(
         update={
+            "subjects": [
+                subject.model_copy(update={"gradeLinePercent": None}) for subject in dto.subjects
+            ],
             "attempts": [
-                attempt.model_copy(update={"recordedAt": tutor_day(attempt.recordedAt, tz)})
+                attempt.model_copy(
+                    update={
+                        "recordedAt": tutor_day(attempt.recordedAt, tz),
+                        "attemptId": None,
+                        "openReviews": 0,
+                    }
+                )
                 for attempt in dto.attempts
             ],
             "trend": [

@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { HTMLAttributes } from "react"
+import { percentOf } from "@/lib/percent"
 import { cn } from "@/lib/utils"
 import { CountUp } from "./celebration"
 
@@ -60,7 +61,7 @@ export function MarkDisplay({
   className,
   ...props
 }: MarkDisplayProps) {
-  const pct = available > 0 ? Math.round((awarded / available) * 100) : 0
+  const pct = available > 0 ? percentOf(awarded, available) : 0
 
   if (size === "hero") {
     return (

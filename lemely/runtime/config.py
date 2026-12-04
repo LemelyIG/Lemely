@@ -710,6 +710,20 @@ class DatabaseSettings(BaseModel):
         return self
 
 
+DEFAULT_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"  # noqa: S105
+"""The published development JWT secret: right for a laptop, never for a deployed service."""
+
+
+def jwt_secret_problem(secret: str) -> str | None:
+    """Why ``secret`` must not sign tokens on a deployed service, or ``None``."""
+    stripped = secret.strip()
+    if stripped == DEFAULT_JWT_SECRET:
+        return "it is the published development default"
+    if len(stripped.encode()) < 32:
+        return "it is empty or shorter than 32 bytes"
+    return None
+
+
 class SupabaseSettings(BaseModel):
     """Supabase Auth (GoTrue) validation + admin settings.
 
@@ -724,7 +738,7 @@ class SupabaseSettings(BaseModel):
     # Base URL of the local Supabase API gateway (Kong).
     url: str = "http://127.0.0.1:54321"
     # Shared HS256 secret GoTrue signs local JWTs with (well-known local default).
-    jwt_secret: SecretStr = SecretStr("super-secret-jwt-token-with-at-least-32-characters-long")
+    jwt_secret: SecretStr = SecretStr(DEFAULT_JWT_SECRET)
     # Expected `aud` claim for user tokens.
     jwt_audience: str = "authenticated"
     # Public anon key (client-side). Populated from `supabase status` for local dev.
@@ -1411,6 +1425,43 @@ class WaitlistSettings(BaseModel):
     turnstile_site_key: OptionalCredential = None
 
 
+class TasksSettings(BaseModel):
+    """Background work run as Cloud Tasks requests on the ``lemely-worker`` service.
+
+    ``backend="inline"`` (the default, and the only mode for local dev and tests) runs a
+    job on a daemon thread in this process, which is today's behaviour. ``"cloud"`` creates
+    an HTTP task that Cloud Tasks delivers to ``worker_url`` with an OIDC token for
+    ``invoker_service_account`` and the ``X-Cron-Secret`` header set to ``secret``.
+    ``serve_worker_routes`` mounts ``/api/internal/tasks/*`` and is true only on the worker
+    service. ``serve_task_routes`` mounts the same secret-guarded routes on the backend, which
+    receives flashcard-deck tasks (``backend_url``, queue ``flashcards_queue``) so they never
+    wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on,
+    except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
+    (``POST /sweep``) and the in-process loop is off.
+    ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
+    leaves marking on a thread in the API process. The backend routes check the secret and a
+    verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
+    Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
+    ``secret`` in ``lemely.toml``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    backend: Literal["inline", "cloud"] = "inline"
+    secret: OptionalSecret = None
+    project: str | None = None
+    location: str = "us-central1"
+    queue: str = "lemely-local-worker"
+    worker_url: str | None = None
+    flashcards_queue: str = "lemely-local-flashcards"
+    backend_url: str | None = None
+    invoker_service_account: str | None = None
+    serve_worker_routes: bool = False
+    serve_task_routes: bool = False
+    marking_via_tasks: bool = False
+    # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
+    dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
+
+
 class AccessSettings(BaseModel):
     """Who may create or use an account while Lemely is not launched.
 
@@ -1742,6 +1793,8 @@ class Settings(BaseSettings):
     team: TeamSettings = TeamSettings()
     paymob: PaymobSettings = PaymobSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
+    flashcard_worker_secret: OptionalSecret = None
+    tasks: TasksSettings = TasksSettings()
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
     database: DatabaseSettings = DatabaseSettings()

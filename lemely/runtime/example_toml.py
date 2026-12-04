@@ -642,6 +642,15 @@ def render_example_toml() -> str:
     lines.append('# turnstile_secret_key = "..."')
     lines.append('# turnstile_site_key = "0x4AAAA..."')
     lines.append("")
+    lines.append("[tasks]")
+    lines.append('# Background work as Cloud Tasks requests on the lemely-worker service. "inline"')
+    lines.append('# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.')
+    lines.append(
+        "# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it"
+    )
+    lines.append("# in this file.")
+    lines.append('# backend = "inline"')
+    lines.append("")
 
     lines.append("[edge]")
     lines.append(

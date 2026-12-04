@@ -52,7 +52,7 @@ Three things a neighboring product could not truthfully copy:
 - **The vocabulary is CAIE's.** Subject codes (0580 Mathematics, 0606 Additional Mathematics, 0625 Physics), sessions (m/s/w), years, variants, paper numbers, mark schemes, grade boundaries, method marks. This is the users' native language, not jargon to be softened away.
 - **Marking is a review workflow, not a verdict.** Low-confidence markings and integrity flags land in a teacher's review queue for override-and-annotate; overrides feed back as recorded corrections.
 - **Two ambient scenes.** Teacher at a desk doing bulk, focused work. Student checking a single result on a phone, emotionally invested in the number.
-- **Provenance is visible.** Deterministic marking, AI-assisted marking, and missing data stay distinguishable to the user throughout.
+- **Confidence is visible; marking method is not.** Users do not care whether a mark came from deterministic or AI-assisted marking, so screens never label it. What they see is whether a mark needs a human look (confidence, shown as a percentage) and whether data is missing or estimated.
 
 ## Capabilities and Constraints
 
@@ -131,7 +131,7 @@ paper, marginalia, pastel stickers) is retired. Tokens and rules live in `DESIGN
 2. **Encourage forward.** Results show what to work on next, not just what went wrong. Weakness = opportunity.
 3. **Clarity over completeness.** The most important information is visible immediately; details are one level down (accordions, modals, JSON views).
 4. **Warmth in precision.** Be accurate AND kind. Feedback is about the work, not the student's worth.
-5. **Honest about AI.** Always distinguish deterministic marking from AI-assisted from missing. Confidence and provenance are load-bearing UI, not footnotes. Trust is built through transparency.
+5. **Honest about uncertainty.** Never imply certainty the system does not have. Confidence and missing or estimated data are load-bearing UI, not footnotes. Do not label marks by how they were produced (deterministic vs AI); users do not act on it. Trust is built by showing what needs a human look.
 
 ## Accessibility & Inclusion
 

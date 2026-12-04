@@ -249,6 +249,12 @@ class ReviewReason(enum.Enum):
     manual = "manual"
     random_audit = "random_audit"
     student_evidence_unjudged = "student_evidence_unjudged"
+    student_challenge = "student_challenge"
+    """A student challenged this mark from the result screen (lane L7, migration ``0055``).
+
+    The student's reason lives on :class:`lemely.db.models.challenges.MarkChallenge`,
+    whose ``review_queue_id`` points at this row.
+    """
 
 
 class NotificationType(enum.Enum):

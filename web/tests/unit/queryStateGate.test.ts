@@ -220,6 +220,21 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads data, but it is a redirect-only interim tab root: RouteSkeleton while pending, then a Navigate (to the first subject, or Home when there is none), so there is no content an error panel could stand in for. A failed overview fetch is not pending and has no subjects, so it also sends the student Home silently; accepted for an interim root that L4 and L9 replace",
   },
   {
+    path: "src/portals/student/screens/flashcards/CardSheet.tsx",
+    reason:
+      "loads no data: `useAddCard`/`useEditCard`/`useDeleteCard` are mutations and the card arrives as a prop from DeckBody, which loads the deck behind <QueryState>; the sheet's own pending and error lines are the mutations' states",
+  },
+  {
+    path: "src/portals/student/screens/flashcards/DeleteDeckSheet.tsx",
+    reason:
+      "loads no data: `useDeleteDeck` is a mutation and the deck's title and card count arrive as props from DeckBody or DeckMenu, which load the deck behind <QueryState>",
+  },
+  {
+    path: "src/portals/student/screens/flashcards/RenameDeckSheet.tsx",
+    reason:
+      "loads no data: `useRenameDeck` is a mutation and the current title arrives as a prop from DeckOptionsButton or DeckMenu, which load the deck behind <QueryState>",
+  },
+  {
     path: "src/portals/student/screens/Subject.tsx",
     reason:
       "loads data, but `<QueryState>` cannot draw it: it renders the error panel for any `status: \"error\"`, so a failed refetch over a subject already on screen would swap a readable body for an error, and it has no way to turn the endpoint's 404 into the first-run screen. The container owns both states through `subjectModel.selectScreenState` (with `hasData`) and `refreshFailed`, proved against a real QueryObserver in `subjectContainer.test.ts`",
@@ -232,6 +247,30 @@ const ALLOWLIST: { path: string; reason: string }[] = [
   {
     path: "src/portals/teacher/screens/CreateFirstClass.tsx",
     reason: "loads no data: `useCreateClass` is a mutation and the screen is a form",
+  },
+  {
+    path: "src/portals/student/screens/result/AnswerCrop.tsx",
+    reason:
+      "loads no screen data: `useAnswerCrop` fetches one optional image for an open row, and its contract is that any failure resolves to no crop (absence, never a broken image), so there is no pending or error state to render. The result itself is loaded and gated by the page",
+  },
+  {
+    path: "src/portals/student/screens/PaperResult.tsx",
+    reason:
+      "loads data, but `<QueryState>` draws the kit skeleton and error panel; the S1 mock defines its own page-shaped skeleton and an error with Try again plus Back to overview (`ResultSkeleton`, `ResultError`), and a 404 is a distinct not-found state, so the screen branches itself",
+  },
+  {
+    path: "src/portals/parent/screens/ChildPaperResult.tsx",
+    reason:
+      "loads data, but it reuses the S1 result states (`ResultSkeleton`, `ResultError`) so the parent read-only view matches the student page, and a missing child is its own not-found copy",
+  },
+  {
+    path: "src/portals/student/screens/result/DeletePaperButton.tsx",
+    reason: "loads no data: `useDeletePaper` is a mutation behind a confirm modal",
+  },
+  {
+    path: "src/portals/student/screens/result/WinRows.tsx",
+    reason:
+      "loads no data: `useSendChallenge` is a mutation, and the result and its rows arrive as props from the page, which owns the query state and keeps the cached result on screen if a refresh fails. A failed send is surfaced inside the challenge sheet, not as a page state",
   },
 ]
 

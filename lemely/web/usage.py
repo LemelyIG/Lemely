@@ -51,6 +51,7 @@ from typing import TYPE_CHECKING, Annotated, TypeVar
 import structlog
 from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from lemely.core.metered_actions import (
     ACTION_SPECS,
@@ -66,9 +67,9 @@ from lemely.core.payer_chain import (
     job_teacher_member_id,
 )
 from lemely.core.usage_pricing import estimate_range
-from lemely.core.usage_types import GrantScope
+from lemely.core.usage_types import GrantScope, payer_from_json
 from lemely.db.models.enums import Role
-from lemely.db.models.usage import UsageJobStatus
+from lemely.db.models.usage import UsageJob, UsageJobStatus
 from lemely.db.session import get_sessionmaker
 from lemely.db.usage_catalogue_repo import current_estimator, current_rate_version
 from lemely.db.usage_context_repo import (
@@ -100,7 +101,6 @@ if TYPE_CHECKING:
 
     from lemely.core.payer_chain import ChainContext
     from lemely.core.usage_types import EstimatorParams, Payer
-    from lemely.db.models.usage import UsageJob
 
 log = structlog.get_logger(__name__)
 
@@ -415,6 +415,11 @@ class MeteredJob:
             actor_user_id=uuid.UUID(int=0), actor_role=Role.platform_admin, action=action
         )
         return cls(None, UsageGrantContext.exempt_for(request), uuid.uuid4())
+
+    @property
+    def hold_id(self) -> uuid.UUID | None:
+        """The ID to send to a task worker, only when a durable hold exists."""
+        return self.job_id if self._reserved else None
 
     def _live_meter(self) -> UsageMeter:
         if self._meter is None:
@@ -1002,6 +1007,52 @@ class UsageMeter:
             job._reserve()
         return job
 
+    @property
+    def enforcing(self) -> bool:
+        """Whether new work needs authorization against the ledger."""
+        return self._enforce
+
+    def queued_job(
+        self, request: UsageRequest, hold_id: uuid.UUID | None, *, allow_missing: bool = False
+    ) -> MeteredJob:
+        """Load a request's hold after claiming the work, or authorize work without one.
+
+        The ledger, not the task body, supplies the payer chain and pricing. A task for
+        an older flashcard attempt predating metering can authorize a fresh job; an
+        explicit quiz hold ID must resolve. Do not use this to arbitrate task delivery:
+        the caller must already own the database claim.
+        """
+        if hold_id is not None:
+            try:
+                with self.sessionmaker() as session:
+                    row = session.scalar(select(UsageJob).where(UsageJob.job_id == hold_id))
+                    if row is not None:
+                        if (
+                            row.actor_user_id != request.actor_user_id
+                            or row.action != request.action.value
+                        ):
+                            raise UsageUnavailable
+                        context = UsageGrantContext(
+                            request=request,
+                            chain=tuple(payer_from_json(payer) for payer in row.payer_chain),
+                            estimate=(row.estimate_low, row.estimate_high),
+                            estimator_version=row.estimator_version,
+                            rate_version=row.rate_version,
+                            teacher_member_id=row.teacher_member_id,
+                        )
+                        job = MeteredJob(self, context, hold_id)
+                        job._reserved = True
+                        job._deadline = row.expires_at
+                        return job
+            except UsageUnavailable:
+                raise
+            except Exception as exc:
+                log.exception("usage_queued_hold_read_failed", job_id=str(hold_id))
+                raise UsageUnavailable from exc
+            if not allow_missing:
+                raise UsageUnavailable
+        return self.reserve(self.authorize(request))
+
     @contextlib.contextmanager
     def job(self, ctx: UsageGrantContext) -> Iterator[MeteredJob]:
         """Reserve and run in one block, for a synchronous route.
@@ -1035,6 +1086,26 @@ def get_usage_meter(settings: Annotated[Settings, Depends(get_settings)]) -> Usa
     with another database URL never makes this dependency rebuild the shared engine.
     """
     return UsageMeter(get_sessionmaker(get_settings()), enforce=settings.usage.enforce)
+
+
+@contextlib.contextmanager
+def flashcard_generation_meter(
+    meter: UsageMeter,
+    attempt_id: uuid.UUID,
+    student_id: uuid.UUID,
+    seat_subject: str | None,
+    count: int,
+) -> Iterator[Callable[[], None]]:
+    """Bill the winner of a deck's attempt claim, including the scheduler fallback."""
+    request = UsageRequest(
+        actor_user_id=student_id,
+        actor_role=Role.student,
+        action=MeteredAction.GENERATE_FLASHCARDS,
+        subject_code=seat_subject,
+        input_count=count,
+    )
+    with meter.queued_job(request, attempt_id, allow_missing=True).run() as job:
+        yield job.abandon
 
 
 def request_from_auth(

@@ -35,25 +35,25 @@ describe("currentRowId (design A tints li[data-current])", () => {
   })
 })
 
-describe("toggleOpen (design A: each subject is its own disclosure)", () => {
-  it("opens a closed row and keeps the others", () => {
-    expect([...toggleOpen(new Set(["0580"]), "0606")].sort()).toEqual(["0580", "0606"])
+describe("toggleOpen (accordion: one subject open at a time)", () => {
+  it("opens a closed row and closes the others", () => {
+    expect([...toggleOpen(new Set(["0580"]), "0606")]).toEqual(["0606"])
   })
-  it("closes an open row", () => {
-    expect([...toggleOpen(new Set(["0580", "0606"]), "0580")]).toEqual(["0606"])
+  it("closes the open row", () => {
+    expect([...toggleOpen(new Set(["0580"]), "0580")]).toEqual([])
   })
   it("does not mutate its input", () => {
     const open = new Set(["0580"])
-    toggleOpen(open, "0580")
+    toggleOpen(open, "0606")
     expect([...open]).toEqual(["0580"])
   })
 })
 
 describe("openOnNavigate", () => {
-  it("opens the row the reader navigated into, without closing others", () => {
-    expect([...openOnNavigate(new Set(["0580"]), "0625")].sort()).toEqual(["0580", "0625"])
+  it("opens the row the reader navigated into and closes the others", () => {
+    expect([...openOnNavigate(new Set(["0580"]), "0625")]).toEqual(["0625"])
   })
-  it("never closes a row when the route leaves the subjects", () => {
+  it("leaves the open row alone when the route leaves the subjects", () => {
     expect([...openOnNavigate(new Set(["0580"]), null)]).toEqual(["0580"])
   })
 })

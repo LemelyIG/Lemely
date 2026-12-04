@@ -21,7 +21,6 @@ quizzes").
 
 from __future__ import annotations
 
-import threading
 from datetime import datetime
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
@@ -32,7 +31,6 @@ from lemely.core.metered_actions import MeteredAction
 from lemely.core.team_permissions import TeamPermission
 from lemely.db.class_repo import ClassNotFoundError, ClassOwnershipError
 from lemely.db.models.enums import QuestionSource, QuizStatus, Role, XpSource
-from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.quiz_repo import (
     PoolCountResult,
     QuestionGenerationResult,
@@ -60,11 +58,10 @@ from lemely.db.quiz_taking_repo import (
 )
 from lemely.db.usage_context_repo import quiz_assignment_target
 from lemely.db.xp_repo import XpService
-from lemely.runtime.events import current_run_id
 from lemely.web.deps import (
     AuthContext,
     TeamActor,
-    get_quiz_marking_service,
+    get_marking_enqueuer,
     get_quiz_results_service,
     get_quiz_service,
     get_quiz_taking_service,
@@ -72,6 +69,7 @@ from lemely.web.deps import (
     require_role,
     require_team_permission,
 )
+from lemely.web.routers.internal_tasks import QUIZ_MARKING_TASK_PATH
 from lemely.web.schemas_analytics import TopicWeaknessDTO
 from lemely.web.schemas_quiz import (
     CreateQuizAssignmentRequestDTO,
@@ -100,16 +98,8 @@ from lemely.web.schemas_quiz import (
     SubmitQuizResponseDTO,
     UpdateQuizDraftRequestDTO,
 )
-from lemely.web.usage import (
-    USAGE_UNAVAILABLE_MESSAGE,
-    MeteredJob,
-    UsageBlocked,
-    UsageGrantContext,
-    UsageMeter,
-    UsageUnavailable,
-    get_usage_meter,
-    request_from_auth,
-)
+from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskEnqueuer, TaskSpec
+from lemely.web.usage import UsageMeter, get_usage_meter, request_from_auth
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
@@ -478,98 +468,46 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
     )
 
 
-#: ``quiz_submissions.marking_error`` text when credits ran out between submit and the
-#: queued thread starting. The teacher's results screen shows it after "Marking failed: ".
-_MARKING_BLOCKED_MESSAGE = (
-    "The student's usage ran out before marking could start, so the quiz was not marked "
-    "and nothing was charged."
-)
+_ENQUEUE_ATTEMPTS = 2
 
 
-def _trigger_marking_in_background(
-    marking_service: QuizMarkingService, submission_id: uuid.UUID, job: MeteredJob
-) -> None:
-    """Kick off ``QuizMarkingService.mark_submission`` on a background thread.
+def _enqueue_quiz_marking(
+    enqueuer: TaskEnqueuer,
+    submission_id: uuid.UUID,
+    *,
+    hold_id: uuid.UUID | None,
+    accepted_without_target: bool,
+) -> bool:
+    """Hand marking to the task backend; a failure is logged and never fails the submit.
 
-    Mirrors the ``def run(): ...`` + daemon-thread shape
-    ``lemely.web.sse.bus_event_stream``/``lemely.web.routers.student.student_correct``
-    use for the self-mark pipeline (``docs/quiz-model.md`` §4.2: "a synchronous
-    mark would put a multi-question Gemini round trip inside an HTTP
-    request"). Unlike that SSE case, the submit response is a plain JSON body
-    that must not block on marking at all, so this thread is fire-and-forget
-    — the caller (:func:`submit_student_quiz`) returns immediately after
-    starting it.
+    The submit response must not wait on marking (``docs/quiz-model.md`` §4.2: a synchronous
+    mark would put a multi-question Gemini round trip inside an HTTP request).
 
-    ``mark_submission`` already catches and records its own marking failures
-    (``quiz_submissions.marking_error``, see ``lemely.db.quiz_marking_repo``'s
-    module docstring); the ``except`` clauses here are a last-resort net for
-    state races (``QuizMarkingError``) or a genuine bug, so a daemon thread
-    never fails silently with only a bare stderr traceback.
-
-    ``job`` was reserved by the submit request. Its cost scope opens on this
-    thread, which inherits no context from the request. A marking failure that
-    ``mark_submission`` records instead of raising (``marking_error``) is
-    released, never charged (billing spec §2.4); so is one that raises, and so
-    is a thread that dies mid-run (``MeteredJob.run`` releases on any exit by
-    exception). If the queued hold expired and the balance has since run out,
-    ``job.run()`` raises :class:`UsageBlocked` before any model call: the submission is
-    left ``submitted`` with a ``marking_error`` saying so, and nothing is charged. A ledger
-    that cannot restart the hold (:class:`UsageUnavailable`) is the same, with its own plain
-    ``marking_error``.
+    A transient enqueue error is retried in-request (the task name makes a repeat idempotent).
+    A submission whose enqueue still fails, or whose task is lost later, is recovered by the
+    sweep (``internal_tasks.sweep``), not left ``submitted`` forever.
     """
-
-    def run() -> None:
-        # DS10: scope this thread's bus events to the submission being marked.
-        # `mark_submission` reaches `correct_paper`, which publishes
-        # MARKING_PROGRESS/WARNING/ERROR. Without a run id those events carry
-        # `run_id=None`, and `EventBus.publish` passes an unscoped event
-        # through to *every* subscribed queue — so one student's per-question
-        # marks would arrive on any other student's open `/student/correct`
-        # stream and in any teacher's live grading tracker. Nothing consumes
-        # this scope today (no stream subscribes to a submission id); it
-        # exists so these events reach nobody else's queue.
-        token = current_run_id.set(f"quiz:{submission_id}")
+    payload = {"submissionId": str(submission_id)}
+    if hold_id is not None:
+        payload["usageJobId"] = str(hold_id)
+    if accepted_without_target:
+        payload["usageExempt"] = "true"
+    spec = TaskSpec(
+        name=f"quiz-mark-{submission_id}",
+        path=QUIZ_MARKING_TASK_PATH,
+        payload=payload,
+    )
+    for attempt in range(_ENQUEUE_ATTEMPTS):
         try:
-            with job.run():
-                outcome = marking_service.mark_submission(submission_id)
-                if outcome.marking_error is not None:
-                    job.abandon()
-        except UsageBlocked as exc:
-            # `job.run()` restores the hold when the queued thread starts; the balance has
-            # since run out. Nothing was charged and no model call was made.
-            log.warning(
-                "quiz_marking_blocked_before_start",
-                submission_id=str(submission_id),
-                reason=exc.reason.value,
-            )
-            try:
-                marking_service.record_marking_failure(submission_id, _MARKING_BLOCKED_MESSAGE)
-            except Exception:
-                log.exception(
-                    "quiz_marking_blocked_record_failed", submission_id=str(submission_id)
-                )
-        except UsageUnavailable:
-            # The ledger could not restart the queued hold: fail closed before any model
-            # call, nothing charged, and record a plain reason instead of a silent stall.
-            log.warning("quiz_marking_unavailable_before_start", submission_id=str(submission_id))
-            try:
-                marking_service.record_marking_failure(submission_id, USAGE_UNAVAILABLE_MESSAGE)
-            except Exception:
-                log.exception(
-                    "quiz_marking_unavailable_record_failed", submission_id=str(submission_id)
-                )
-        except QuizMarkingError as exc:
-            log.warning(
-                "quiz_marking_trigger_rejected",
-                submission_id=str(submission_id),
-                error=str(exc),
-            )
-        except Exception:
-            log.exception("quiz_marking_trigger_unexpected_error", submission_id=str(submission_id))
-        finally:
-            current_run_id.reset(token)
-
-    threading.Thread(target=run, daemon=True).start()
+            enqueuer.enqueue(spec)
+        except TaskEnqueueError:
+            if attempt + 1 < _ENQUEUE_ATTEMPTS:
+                continue
+            # Still ``submitted`` and unclaimed: the sweep re-enqueues it once it is old enough.
+            log.exception("quiz_marking_enqueue_failed", submission_id=str(submission_id))
+            return False
+        return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -955,17 +893,17 @@ def submit_student_quiz(
     assignment_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[QuizTakingService, Depends(get_quiz_taking_service)],
-    marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_marking_enqueuer)],
     xp_service: Annotated[XpService, Depends(get_xp_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> SubmitQuizResponseDTO:
-    """Submit: ``status=submitted``, then trigger marking in the background.
+    """Submit: ``status=submitted``, then enqueue marking as a task.
 
     The response returns as soon as the submission is recorded —
     ``submissionStatus`` is always ``"submitted"`` here, never ``"marked"``.
-    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs on a
-    background thread so a multi-question Gemini round trip never sits inside
-    this request (``docs/quiz-model.md`` §4.2); the student sees "being
+    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs as a
+    task (a Cloud Tasks worker call, or a thread in local dev) so a multi-question Gemini
+    round trip never sits inside this request (``docs/quiz-model.md`` §4.2); the student sees "being
     marked" until a later read observes ``marked``.
 
     P5.2 chunk B, D5.1: ``quiz_completed`` XP is awarded here, at *submit*
@@ -1020,25 +958,13 @@ def submit_student_quiz(
             job.release()
         raise
     if job is None:
-        # `submit` accepted an assignment the target read could not see: the student was
-        # enrolled in between. The window is one request wide, and the submission is
-        # already recorded, so a late 402 would strand it unmarked; the cost is logged.
+        # Enrolment was added between the preflight and submit. The submission is saved;
+        # preserve the existing exception to billing rather than return a late 402.
         log.warning(
             "quiz_submit_unmetered",
             assignment_id=assignment_id,
             user_id=auth.user_id,
             submission_id=str(result.submission_id),
-        )
-        # Built from the student's own request (not `MeteredJob.unmetered`'s anonymous
-        # one), so the `usage_unmetered_cost` line names the student. That line does not
-        # log a job id: it joins to `quiz_submit_unmetered` by actor and action, and the
-        # submission id is carried on the warning above.
-        job = MeteredJob(
-            None,
-            UsageGrantContext.exempt_for(
-                request_from_auth(auth, MeteredAction.MARK_QUIZ, subject_code=result.subject_code)
-            ),
-            result.submission_id,
         )
     try:
         award_xp_safely(
@@ -1049,12 +975,20 @@ def submit_student_quiz(
             subject_code=result.subject_code,
             seam="quiz_completed",
         )
-        _trigger_marking_in_background(marking_service, result.submission_id, job)
+        queued = _enqueue_quiz_marking(
+            enqueuer,
+            result.submission_id,
+            hold_id=None if job is None else job.hold_id,
+            accepted_without_target=job is None,
+        )
     except BaseException:
-        # The marking thread never started (or never will), so nothing else settles or
-        # releases this hold.
-        job.release()
+        if job is not None:
+            job.release()
         raise
+    if not queued and isinstance(enqueuer, InlineEnqueuer) and job is not None:
+        # Inline errors mean no thread started. A Cloud Tasks error can be ambiguous:
+        # leave a remote delivery's hold alone and let it expire if it never runs.
+        job.release()
     return _submit_to_dto(result)
 
 

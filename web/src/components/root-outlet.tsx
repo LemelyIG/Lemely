@@ -1,6 +1,8 @@
 /* Hallmark · pre-emit critique: P5 H4 E5 S5 R4 V4 */
 import { useEffect, useLayoutEffect, useRef } from "react"
-import { Outlet, ScrollRestoration, useLocation, useMatches, useNavigationType } from "react-router-dom"
+import { Navigate, Outlet, ScrollRestoration, useLocation, useMatches, useNavigationType } from "react-router-dom"
+import { isAdminHost } from "@/lib/adminEnv"
+import { isAdminPath } from "@/lib/adminPaths"
 import { createScrollKeyer } from "@/lib/nav/scrollRestorationKey"
 import { resolveDirection } from "@/lib/nav/navigationDirection"
 import { stateDirection } from "@/lib/nav/navDirectionState"
@@ -83,7 +85,7 @@ export function RootOutlet() {
 
   return (
     <>
-      <Outlet />
+      {isAdminHost() && !isAdminPath(pathname) ? <Navigate to="/platform" replace /> : <Outlet />}
       <ScrollRestoration getKey={scrollKey} />
     </>
   )

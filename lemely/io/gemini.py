@@ -55,7 +55,13 @@ from lemely.io.llm.request import (
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
-from lemely.runtime.errors import CostCeilingError, ExternalServiceError, ParseError
+from lemely.runtime.errors import (
+    CostCeilingError,
+    ExternalServiceError,
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+)
 from lemely.runtime.events import EventType, bus
 
 if TYPE_CHECKING:
@@ -337,6 +343,81 @@ _call_labels: contextvars.ContextVar[tuple[_Attempt | None, str | None]] = conte
 _call_leaf_kind: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "lemely_call_leaf_kind", default=None
 )
+#: Monotonic deadline shared by every request, retry and correction in a structured call.
+_call_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "lemely_call_deadline", default=None
+)
+
+
+#: A check run before every billed provider request (``_call_once``,
+#: ``_call_code_execution_once``); None outside :func:`paid_call_guard`. Quiz marking sets one
+#: that raises once its claim was taken over, so a superseded run stops before paying again.
+#: A ContextVar, so it follows the run into threads started under ``copy_context().run``.
+_paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvars.ContextVar(
+    "lemely_paid_call_guard", default=None
+)
+
+
+@contextlib.contextmanager
+def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
+    """Run ``check`` before each billed request made inside the block; its failure ends the block.
+
+    The check runs after the response cache is consulted (a cache hit costs nothing) and before
+    the provider is called, once per request, retries included. A request that makes an explicit
+    prefix cache first checks again before the cache is created and before the generation after
+    it. It is not a transient error, so the retry policy never swallows it.
+
+    A failure always leaves as a :class:`~lemely.runtime.errors.RunStopError`: the check's own,
+    or :class:`~lemely.runtime.errors.PaidCallGuardError` in place of anything else (a database
+    error, whose text must not reach a review reason or an event). The first failure is kept:
+    later requests re-raise it without running the check again, and the block raises it on exit
+    even if code inside absorbed or replaced it, so no result computed around it can be used.
+    """
+    stop: RunStopError | None = None
+
+    def guarded() -> None:
+        nonlocal stop
+        if stop is None:
+            try:
+                check()
+            except RunStopError as exc:
+                stop = exc
+            except Exception as exc:
+                stop = PaidCallGuardError("The check before a paid model call failed")
+                stop.__cause__ = exc
+        if stop is not None:
+            raise stop
+
+    token = _paid_call_guard.set(guarded)
+    try:
+        yield
+    except Exception:
+        if stop is not None:
+            raise stop from stop.__cause__
+        raise
+    finally:
+        _paid_call_guard.reset(token)
+    if stop is not None:
+        raise stop
+
+
+def run_paid_call_guard() -> None:
+    """Run the active :func:`paid_call_guard` check, if any (a no-op outside one)."""
+    check = _paid_call_guard.get()
+    if check is not None:
+        check()
+
+
+def _remaining_call_seconds() -> float | None:
+    deadline = _call_deadline.get()
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Structured generation deadline exceeded")
+    return remaining
+
+
 #: The pixel-box version of the structured call in progress (a Claude request that asks
 #: for pixel boxes and has them converted); None outside one, and on every Gemini call.
 _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -1742,10 +1823,13 @@ class GeminiClient:
         shared_prefix: SharedPrefix | None = None,
         leaf_kind: str | None = None,
         box_convention: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
 
-        See :meth:`_generate_structured` for the arguments. ``leaf_kind`` (B3) picks a
+        See :meth:`_generate_structured` for the arguments. ``timeout_seconds`` bounds the
+        entire call; each HTTP request and retry backoff uses the remaining budget.
+        ``leaf_kind`` (B3) picks a
         ``claude_effort_for["tag:kind"]`` effort on a claude- model; Gemini ignores
         it. It reaches the cache key only through the effort it selects.
         ``box_convention`` is the version of the pixel-box contract the caller put in a
@@ -1755,8 +1839,12 @@ class GeminiClient:
         """
         token = _call_leaf_kind.set(leaf_kind)
         box_token = _call_box_convention.set(box_convention)
+        deadline_token = _call_deadline.set(
+            None if timeout_seconds is None else time.monotonic() + timeout_seconds
+        )
         try:
-            return self._generate_structured(
+            _remaining_call_seconds()
+            result = self._generate_structured(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 file_paths=file_paths,
@@ -1774,7 +1862,10 @@ class GeminiClient:
                 question_id=question_id,
                 shared_prefix=shared_prefix,
             )
+            _remaining_call_seconds()
+            return result
         finally:
+            _call_deadline.reset(deadline_token)
             _call_box_convention.reset(box_token)
             _call_leaf_kind.reset(token)
 
@@ -2349,6 +2440,10 @@ class GeminiClient:
             from google.genai import types
 
             self._check_cost_ceiling()
+            # A cache is billed on creation and may be made well after the request's own check
+            # (another call can hold this lock for the length of its creation). Outside the try
+            # below on purpose: a stop is the run's, never "the creation failed".
+            run_paid_call_guard()
             try:
                 cache = self._client.caches.create(
                     model=model,
@@ -2416,6 +2511,9 @@ class GeminiClient:
         def _before_sleep(state: RetryCallState) -> None:
             exc = state.outcome.exception() if state.outcome else None
             err = str(exc) if exc else ""
+            remaining = _remaining_call_seconds()
+            if remaining is not None and state.upcoming_sleep >= remaining:
+                raise TimeoutError("Structured generation deadline leaves no time to retry")
             log.warning("gemini_retry", attempt=state.attempt_number, error=err)
             bus.publish(
                 EventType.GEMINI_RETRY,
@@ -2509,6 +2607,7 @@ class GeminiClient:
             uploads=image_uploads,
             shared_prefix=None if on_claude else shared_prefix,
             box_convention=_call_box_convention.get() if on_claude else None,
+            timeout_seconds=_remaining_call_seconds(),
         )
 
     def _check_stop(self, reply: ProviderReply, req: LLMRequest) -> None:
@@ -2617,6 +2716,7 @@ class GeminiClient:
             image_uploads=image_uploads,
             shared_prefix=shared_prefix,
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,
@@ -2665,6 +2765,7 @@ class GeminiClient:
             response_schema=None,
             tool=CodeExecution(),
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,

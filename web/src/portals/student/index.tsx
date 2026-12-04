@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { RouteObject } from "react-router-dom"
 import { lazy } from "react"
-import { Navigate, useLocation } from "react-router-dom"
+import { Navigate, useLocation, useParams } from "react-router-dom"
 import { PortalNotFound } from "@/portals/misc/NotFound"
 import { useStudentProfile } from "@/lib/hooks/useMeApi"
 import { prefetchOnIntent } from "@/lib/prefetchOnIntent"
@@ -9,6 +9,12 @@ import { STUDENT_SETTINGS_TABS } from "@/portals/settings/settingsTabs"
 import { StudentShell, STUDENT_SETTINGS_BASE } from "./shell"
 
 export { STUDENT_BOTTOM_TABS } from "./shell"
+
+/** Old `/student/flashcards/review/:subjectCode` links (N3) land on the scoped review. */
+function LegacyReviewRedirect() {
+  const { subjectCode = "" } = useParams<{ subjectCode: string }>()
+  return <Navigate to={`/student/flashcards/review?subject=${encodeURIComponent(subjectCode)}`} replace />
+}
 
 /*
  * Student portal (terracotta). `StudentShell` (`./shell.tsx`) puts every
@@ -77,9 +83,11 @@ const PlacementTest = lazy(() =>
 const PlacementResult = lazy(() =>
   import("./screens/placement/PlacementResult").then((m) => ({ default: m.PlacementResult })),
 )
-const SubjectEntry = lazy(() => import("./screens/SubjectEntry").then((m) => ({ default: m.SubjectEntry })))
-const PracticeGenerator = lazy(() =>
-  import("./screens/practice/PracticeGenerator").then((m) => ({ default: m.PracticeGenerator })),
+const PracticeHub = lazy(() =>
+  import("./screens/practice/PracticeHub").then((m) => ({ default: m.PracticeHub })),
+)
+const PastPapers = lazy(() =>
+  import("./screens/practice/papers/PastPapers").then((m) => ({ default: m.PastPapers })),
 )
 const PracticeSet = lazy(() =>
   import("./screens/practice/PracticeSet").then((m) => ({ default: m.PracticeSet })),
@@ -90,11 +98,14 @@ const PracticeResult = lazy(() =>
 const PracticePrint = lazy(() =>
   import("./screens/practice/PracticePrint").then((m) => ({ default: m.PracticePrint })),
 )
-const FlashcardDecks = lazy(() =>
-  import("./screens/flashcards/FlashcardDecks").then((m) => ({ default: m.FlashcardDecks })),
+const FlashcardsScreen = lazy(() =>
+  import("./screens/flashcards/FlashcardsScreen").then((m) => ({ default: m.FlashcardsScreen })),
 )
-const FlashcardReview = lazy(() =>
-  import("./screens/flashcards/FlashcardReview").then((m) => ({ default: m.FlashcardReview })),
+const DeckScreen = lazy(() =>
+  import("./screens/flashcards/DeckScreen").then((m) => ({ default: m.DeckScreen })),
+)
+const ReviewScreen = lazy(() =>
+  import("./screens/flashcards/ReviewScreen").then((m) => ({ default: m.ReviewScreen })),
 )
 // The Landing screen left this portal in P4.9 (see the redirect below). Its
 // lazy import went with it: a chunk nothing in this subtree renders is a
@@ -129,6 +140,11 @@ const SettingsModalRoute = lazy(() =>
 const ProfileSettingsSection = lazy(() =>
   import("@/portals/settings/ProfileSettings").then((m) => ({
     default: m.ProfileSettingsSection,
+  })),
+)
+const ExamLocationSettingsSection = lazy(() =>
+  import("@/portals/settings/ExamLocationSettings").then((m) => ({
+    default: m.ExamLocationSettingsSection,
   })),
 )
 const AccountSettingsSection = lazy(() =>
@@ -398,6 +414,11 @@ export const studentRoute: RouteObject = {
           handle: { title: "Profile settings", skeleton: "page-header" },
         },
         {
+          path: "exam-location",
+          element: <ExamLocationSettingsSection />,
+          handle: { title: "Exam location", skeleton: "page-header" },
+        },
+        {
           path: "devices",
           element: <AccountSettingsSection />,
           handle: { title: "Account and devices", skeleton: "page-header" },
@@ -439,16 +460,23 @@ export const studentRoute: RouteObject = {
       element: <PlacementResult />,
       handle: { title: "Placement result", skeleton: "page-header" },
     },
-    // F1: the Practice tab's root. L4 swaps this element for the Practice hub.
+    // The Practice tab's root (L4's hub, which replaced F1's interim SubjectEntry).
     {
       path: "practice",
-      element: <SubjectEntry section="practice" />,
+      element: <PracticeHub />,
       handle: { title: "Practice", skeleton: "list" },
     },
     {
+      path: "practice/papers",
+      element: <PastPapers />,
+      handle: { title: "Past papers", skeleton: "list" },
+    },
+    {
+      // K1: the builder deep link. Same hub underneath, sheet open for this subject.
+      // Static segments (`papers`, `set`, `result`, `print`) outrank `:subjectCode`.
       path: "practice/:subjectCode",
-      element: <PracticeGenerator />,
-      handle: { title: "New practice set", skeleton: "page-header" },
+      element: <PracticeHub />,
+      handle: { title: "Practice", skeleton: "list" },
     },
     {
       path: "practice/set/:assignmentId",
@@ -465,16 +493,15 @@ export const studentRoute: RouteObject = {
       element: <PracticePrint />,
       handle: { title: "Print practice set", skeleton: "page-header" },
     },
+    { path: "flashcards", element: <FlashcardsScreen />, handle: { title: "Flashcards", skeleton: "list" } },
+    { path: "flashcards/deck/:deckId", element: <DeckScreen />, handle: { title: "Deck", skeleton: "list" } },
     {
-      path: "flashcards/:subjectCode",
-      element: <FlashcardDecks />,
-      handle: { title: "Flashcards", skeleton: "list" },
-    },
-    {
-      path: "flashcards/review/:subjectCode",
-      element: <FlashcardReview />,
+      path: "flashcards/review",
+      element: <ReviewScreen />,
       handle: { title: "Flashcard review", skeleton: "page-header" },
     },
+    { path: "flashcards/review/:subjectCode", element: <LegacyReviewRedirect />, handle: { title: "Flashcard review", skeleton: "page-header" } },
+    { path: "flashcards/:subjectCode", element: <FlashcardsScreen />, handle: { title: "Flashcards", skeleton: "list" } },
     /*
      * P4.9 moved the marketing page out of this portal and onto a public
      * route. The path stays mounted, as a redirect, for three reasons that

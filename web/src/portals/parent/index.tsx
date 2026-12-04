@@ -1,8 +1,10 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { RouteObject } from "react-router-dom"
-import { lazy } from "react"
+import { lazy, Suspense } from "react"
+import { RouteSkeleton } from "@/components/ui/route-skeleton"
 import { PortalNotFound } from "@/portals/misc/NotFound"
-import { ParentShell } from "./shell"
+
+const ParentShell = lazy(() => import("./shell").then((m) => ({ default: m.ParentShell })))
 
 // P6.1b: screens are `React.lazy`, not static imports — see the same note in
 // `portals/student/index.tsx`. Only four screens here, but the parent portal
@@ -15,6 +17,9 @@ const ChildOverview = lazy(() =>
 )
 const SubjectDetail = lazy(() =>
   import("./screens/SubjectDetail").then((m) => ({ default: m.SubjectDetail })),
+)
+const ChildPaperResult = lazy(() =>
+  import("./screens/ChildPaperResult").then((m) => ({ default: m.ChildPaperResult })),
 )
 const Weaknesses = lazy(() => import("./screens/Weaknesses").then((m) => ({ default: m.Weaknesses })))
 const ParentNotifications = lazy(() =>
@@ -51,7 +56,11 @@ const ParentBookSession = lazy(() =>
 
 export const parentRoute: RouteObject = {
   path: "parent",
-  element: <ParentShell />,
+  element: (
+    <Suspense fallback={<RouteSkeleton />}>
+      <ParentShell />
+    </Suspense>
+  ),
   children: [
     // P6.5 · `handle.title` on every child. See `lib/meta/documentMeta.ts`.
     // "Your children" rather than a child's name: the route table has an id and
@@ -71,6 +80,11 @@ export const parentRoute: RouteObject = {
       path: "children/:childId/subjects/:code",
       element: <SubjectDetail />,
       handle: { title: "Subject progress", skeleton: "page-header" },
+    },
+    {
+      path: "children/:childId/papers/:attemptId",
+      element: <ChildPaperResult />,
+      handle: { title: "Paper result", skeleton: "page-header" },
     },
     {
       path: "children/:childId/weaknesses",

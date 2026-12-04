@@ -889,7 +889,7 @@ def refreshable() -> Iterator[tuple[TestClient, AuthService, Settings, FakeDevic
     """
     settings = Settings()
     mirror = FakeUserMirror()
-    registry = FakeDeviceRegistry()
+    registry = FakeDeviceRegistry(mirror)
     otp_store = OtpStore(
         clock=lambda: datetime.now(UTC),
         rng=random.Random(7),

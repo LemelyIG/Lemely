@@ -9,7 +9,7 @@ accepted), and the thread settles on success and releases on every failure.
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, ClassVar
@@ -29,8 +29,11 @@ from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.usage_context_repo import quiz_assignment_target
 from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.io.llm.cost_meter import record_llm_cost
-from lemely.web.deps import get_quiz_marking_service
+from lemely.web import tasks
+from lemely.web.deps import get_quiz_marking_service, get_task_enqueuer
+from lemely.web.routers import internal_tasks
 from lemely.web.routers import quiz as quiz_router
+from lemely.web.tasks import InlineEnqueuer
 from lemely.web.usage import (
     USAGE_UNAVAILABLE_MESSAGE,
     MeteredJob,
@@ -78,7 +81,7 @@ Ready = tuple[
 class _InlineThread:
     """Runs the marking thread's target at once, so the settle is visible on return."""
 
-    def __init__(self, target: Callable[[], None], daemon: bool) -> None:
+    def __init__(self, target: Callable[[], None], daemon: bool, *, name: str) -> None:
         self._target = target
 
     def start(self) -> None:
@@ -90,20 +93,31 @@ class _CostlyMarking:
 
     def __init__(self, error: str | None = None, raises: Exception | None = None) -> None:
         self.error = error
+        self.claim_lost = False
         self.raises = raises
         self.calls: list[uuid.UUID] = []
         self.failures: list[tuple[uuid.UUID, str]] = []
 
-    def record_marking_failure(self, submission_id: uuid.UUID, error_text: str) -> bool:
-        self.failures.append((submission_id, error_text))
+    def acquire_marking_claim(self, submission_id: str) -> datetime:
+        return datetime.now(UTC)
+
+    def record_interrupted(self, submission_id: str, claim: datetime) -> None:
+        pass
+
+    def record_marking_failure(
+        self, submission_id: str, error_text: str, *, claim: datetime
+    ) -> bool:
+        self.failures.append((uuid.UUID(submission_id), error_text))
         return True
 
-    def mark_submission(self, submission_id: uuid.UUID) -> SimpleNamespace:
-        self.calls.append(submission_id)
+    def mark_submission(self, submission_id: str, *, claim: datetime) -> SimpleNamespace:
+        self.calls.append(uuid.UUID(submission_id))
         record_llm_cost(Decimal("0.004"))
         if self.raises is not None:
             raise self.raises
-        return SimpleNamespace(submission_id=submission_id, marking_error=self.error)
+        return SimpleNamespace(
+            submission_id=submission_id, marking_error=self.error, claim_lost=self.claim_lost
+        )
 
 
 @pytest.fixture
@@ -116,8 +130,18 @@ def ready(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Ready:
     seed_catalogue(pg_sessionmaker)
-    monkeypatch.setattr(quiz_router, "threading", SimpleNamespace(Thread=_InlineThread))
+    inline = InlineEnqueuer()
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_InlineThread))
     _quiz._use_taking_service(client, taking_service)
+    # Exercise the registered inline task, with the same service/meter overrides as HTTP.
+    overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
+    overrides[get_task_enqueuer] = lambda: inline
+    monkeypatch.setattr(
+        internal_tasks, "get_quiz_marking_service", lambda: overrides[get_quiz_marking_service]()
+    )
+    monkeypatch.setattr(
+        internal_tasks, "get_usage_meter", lambda _settings: overrides[get_usage_meter]()
+    )
     client.app.dependency_overrides[get_usage_meter] = lambda: enforcing_meter(pg_sessionmaker)  # type: ignore[attr-defined]
     teacher, class_id, assignment_id = _quiz._assigned_quiz(
         quiz_service, class_service, pg_sessionmaker
@@ -327,6 +351,18 @@ def test_a_marking_thread_that_raises_is_released_and_charges_nothing(
     assert _remaining(sm, own) == 100
 
 
+def test_a_superseded_run_releases_without_charging(ready: Ready) -> None:
+    client, student, _, assignment_id, sm = ready
+    own = give(sm, student, units=100)
+    marking = _CostlyMarking()
+    marking.claim_lost = True
+    _use_marking(client, marking)
+    assert _submit(client, assignment_id).status_code == 200
+    (job,) = jobs_for(sm, student)
+    assert (job.status, job.charged) == (UsageJobStatus.released, 0)
+    assert _remaining(sm, own) == 100
+
+
 def test_a_thread_that_cannot_start_releases_the_hold(
     ready: Ready, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -335,15 +371,14 @@ def test_a_thread_that_cannot_start_releases_the_hold(
     _use_marking(client, _CostlyMarking())
 
     class _NoThread:
-        def __init__(self, target: Callable[[], None], daemon: bool) -> None:
+        def __init__(self, target: Callable[[], None], daemon: bool, *, name: str) -> None:
             pass
 
         def start(self) -> None:
             raise RuntimeError("can't start new thread")
 
-    monkeypatch.setattr(quiz_router, "threading", SimpleNamespace(Thread=_NoThread))
-    with pytest.raises(RuntimeError, match="can't start new thread"):
-        _submit(client, assignment_id)
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_NoThread))
+    assert _submit(client, assignment_id).status_code == 200
     (job,) = jobs_for(sm, student)
     assert (job.status, job.charged) == (UsageJobStatus.released, 0)
     assert _remaining(sm, own) == 100
@@ -521,7 +556,7 @@ class _QueuedThread:
 
     pending: ClassVar[list[Callable[[], None]]] = []
 
-    def __init__(self, target: Callable[[], None], daemon: bool) -> None:
+    def __init__(self, target: Callable[[], None], daemon: bool, *, name: str) -> None:
         self._target = target
 
     def start(self) -> None:
@@ -538,7 +573,7 @@ def test_a_hold_that_cannot_be_restored_marks_nothing_and_records_why(
     marking = _CostlyMarking()
     _use_marking(client, marking)
     _QueuedThread.pending = []
-    monkeypatch.setattr(quiz_router, "threading", SimpleNamespace(Thread=_QueuedThread))
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_QueuedThread))
     assert _submit(client, assignment_id).status_code == 200
     (queued,) = _QueuedThread.pending
     # The sweeper returns the queued hold, and another job spends the balance.
@@ -560,7 +595,7 @@ def test_a_hold_that_cannot_be_restored_marks_nothing_and_records_why(
         queued()
     assert marking.calls == []
     assert len(marking.failures) == 1
-    assert marking.failures[0][1] == quiz_router._MARKING_BLOCKED_MESSAGE
+    assert marking.failures[0][1] == internal_tasks._MARKING_BLOCKED_MESSAGE
     assert [e["reason"] for e in logs if e["event"] == "quiz_marking_blocked_before_start"] == [
         "insufficient_credits"
     ]
@@ -609,7 +644,7 @@ def test_a_ledger_that_cannot_restart_the_hold_marks_nothing_and_records_why(
     marking = _CostlyMarking()
     _use_marking(client, marking)
     _QueuedThread.pending = []
-    monkeypatch.setattr(quiz_router, "threading", SimpleNamespace(Thread=_QueuedThread))
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_QueuedThread))
     assert _submit(client, assignment_id).status_code == 200
     (queued,) = _QueuedThread.pending
 
@@ -647,7 +682,7 @@ def test_a_real_extend_failure_marks_nothing_releases_the_job_and_records_why(
     marking = _CostlyMarking()
     _use_marking(client, marking)
     _QueuedThread.pending = []
-    monkeypatch.setattr(quiz_router, "threading", SimpleNamespace(Thread=_QueuedThread))
+    monkeypatch.setattr(tasks, "threading", SimpleNamespace(Thread=_QueuedThread))
     assert _submit(client, assignment_id).status_code == 200
     (queued,) = _QueuedThread.pending
     clock[0] = NOW + JOB_SLACK + timedelta(minutes=1)  # under one job_timeout of lease left

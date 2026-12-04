@@ -105,6 +105,6 @@ describe("signup next", () => {
 
   it("clearSession removes the remembered next", () => {
     const src = readFileSync(join(import.meta.dirname, "..", "..", "src/lib/auth/storage.ts"), "utf8")
-    expect(src).toMatch(/clearSession\(\): void \{[^}]*removeItem\(SIGNUP_NEXT_KEY\)/)
+    expect(src).toMatch(/clearSession\([^)]*\): void \{[^}]*removeItem\(SIGNUP_NEXT_KEY\)/)
   })
 })

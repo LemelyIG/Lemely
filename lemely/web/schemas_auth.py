@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 Role = Literal["student", "parent", "teacher", "school_admin", "platform_admin"]
 
@@ -153,6 +153,19 @@ class RefreshRequestDTO(ApiModel):
     refreshToken: str
 
 
+class ReauthRequestDTO(ApiModel):
+    """Re-enter the signed-in admin's password. Who they are comes from the session alone."""
+
+    password: str = Field(min_length=1)
+
+
+class ReauthResponseDTO(ApiModel):
+    """The elevated token (sent as ``X-Lemely-Elevated``) and how long it lasts."""
+
+    elevatedToken: str
+    expiresInSeconds: int
+
+
 class TokenResponseDTO(ApiModel):
     """A minted access token plus the resolved user id and role.
 
@@ -285,6 +298,8 @@ __all__ = [
     "PasswordResetConfirmResponseDTO",
     "PasswordResetRequestDTO",
     "PasswordResetRequestResponseDTO",
+    "ReauthRequestDTO",
+    "ReauthResponseDTO",
     "RefreshRequestDTO",
     "ResendVerificationResponseDTO",
     "Role",

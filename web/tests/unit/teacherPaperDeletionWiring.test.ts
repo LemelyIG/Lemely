@@ -32,8 +32,8 @@ function readSource(relativePath: string): string {
   return stripComments(readFileSync(join(ROOT, relativePath), "utf8"))
 }
 
-describe("Grading.tsx — the delete control is not trapped inside the open control", () => {
-  const source = readSource("src/portals/teacher/screens/Grading.tsx")
+describe("MarkPapersConsole.tsx — the delete control is not trapped inside the open control", () => {
+  const source = readSource("src/portals/teacher/papers/MarkPapersConsole.tsx")
 
   it("PaperCard's open target carries no onKeyDown of its own", () => {
     // A real <button> needs none — native Enter/Space activation is exactly

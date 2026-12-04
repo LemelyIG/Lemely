@@ -52,8 +52,12 @@ const CUSTOM_FONT_SIZE_CLASSES = [
   "dense",
   "dense-sm",
   "md",
+  "ring-num",
   "2xs",
   "3xs",
+  // ── Hero numerals sized to the teacher Papers mock ──
+  "numeral-lg",
+  "numeral-xl",
 ] as const
 
 const twMerge = extendTailwindMerge({

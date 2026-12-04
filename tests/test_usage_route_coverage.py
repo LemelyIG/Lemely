@@ -42,6 +42,7 @@ from lemely.web.deps import (
     get_quiz_marking_service,
     get_self_review_service,
 )
+from lemely.web.routers import internal_tasks
 from lemely.web.usage import get_usage_meter
 from tests.tutoring_app import flatten_routes
 
@@ -74,6 +75,10 @@ METERED: frozenset[Key] = frozenset(
         ("POST", "/api/quizzes/generate"),
         ("POST", "/api/student/attempts/{attempt_id}/questions/{question_result_id}/self-review"),
         ("POST", "/api/student/flashcards/decks/generate"),
+        ("POST", "/api/student/flashcards/decks/{deck_id}/generation/retry"),
+        ("POST", "/api/internal/flashcards/generate"),
+        ("POST", internal_tasks.FLASHCARD_GENERATION_TASK_PATH),
+        ("POST", internal_tasks.QUIZ_MARKING_TASK_PATH),
         ("POST", "/api/student/quizzes/{assignment_id}/submit"),
         ("POST", "/api/student/study-plan"),
     }
@@ -96,6 +101,10 @@ EXEMPT: Mapping[Key, str] = {
         "to charge (phase 04 Task 11 pins it as unmetered)"
     ),
     ("GET", "/api/student/flashcards/decks"): _FLASHCARD_NO_MODEL,
+    ("GET", "/api/student/flashcards/weak-topics"): _FLASHCARD_NO_MODEL,
+    ("PATCH", "/api/student/flashcards/decks/{deck_id}"): _FLASHCARD_NO_MODEL,
+    ("GET", "/api/student/flashcards/decks/{deck_id}/generation"): _FLASHCARD_NO_MODEL,
+    ("DELETE", "/api/student/flashcards/decks/{deck_id}/generation"): _FLASHCARD_NO_MODEL,
     ("POST", "/api/student/flashcards/decks"): _FLASHCARD_NO_MODEL,
     ("GET", "/api/student/flashcards/decks/{deck_id}"): _FLASHCARD_NO_MODEL,
     ("DELETE", "/api/student/flashcards/decks/{deck_id}"): _FLASHCARD_NO_MODEL,
@@ -155,7 +164,14 @@ def metered_routes_without_meter(
 
 
 def _app_routes() -> dict[Key, APIRoute]:
-    return _keyed(flatten_routes(create_app()))
+    # These mounts depend on deployment flags; include both without setting them.
+    return _keyed(
+        [
+            *flatten_routes(create_app()),
+            *flatten_routes(internal_tasks.worker_router),
+            *flatten_routes(internal_tasks.backend_router),
+        ]
+    )
 
 
 #: Names whose call constructs or obtains a paid model client, or builds a service or
@@ -197,6 +213,21 @@ DIRECT_USE_EXEMPT: Mapping[Scope, str] = {
     ("lemely.web.routers.teacher", "_build_quiz_metered"): (
         "runs _build_quiz inside the metered job; called only by the metered quiz preview "
         "and generate handlers"
+    ),
+}
+
+
+# These callbacks are selected by the authenticated task dispatcher, not by a FastAPI
+# dependency. Their actual billing and no-model sweep behavior are also tested at runtime.
+TASK_FACTORY_SCOPES: Mapping[Scope, str] = {
+    ("lemely.web.routers.internal_tasks", "_run_inline"): (
+        "the inline quiz task gets the service and passes it to the fenced, metered runner"
+    ),
+    ("lemely.web.routers.internal_tasks", "_run_flashcards_inline"): (
+        "the inline deck task gets the service and passes it to the metered attempt runner"
+    ),
+    ("lemely.web.routers.internal_tasks", "_requeue_stuck_marking"): (
+        "only queries and re-enqueues submissions; the worker alone runs the model"
     ),
 }
 
@@ -331,7 +362,12 @@ def _scope_of(function: Callable[..., object]) -> Scope:
 def allowed_scopes(routes: Mapping[Key, APIRoute], metered: Collection[Key]) -> set[Scope]:
     """The functions allowed to name a model client: factories, metered handlers, helpers."""
     handlers = {_scope_of(routes[key].endpoint) for key in metered if key in routes}
-    return {_scope_of(f) for f in MODEL_FACTORIES} | handlers | set(DIRECT_USE_EXEMPT)
+    return (
+        {_scope_of(f) for f in MODEL_FACTORIES}
+        | handlers
+        | set(DIRECT_USE_EXEMPT)
+        | set(TASK_FACTORY_SCOPES)
+    )
 
 
 def unaccounted_model_uses(uses: Iterable[ModelUse], allowed: Collection[Scope]) -> list[ModelUse]:
@@ -361,8 +397,12 @@ def test_every_metered_route_resolves_the_meter() -> None:
 def test_the_scan_is_not_vacuous() -> None:
     """The walk must see the audited model routes, or a green scan means nothing."""
     routes = _app_routes()
-    study_plan: Key = ("POST", "/api/student/study-plan")
-    assert model_reaching(routes) >= METERED - {study_plan}
+    no_model_dependency = {
+        ("POST", "/api/student/study-plan"),
+        # Authorizes and enqueues; the paid model dependency lives on the worker.
+        ("POST", "/api/student/quizzes/{assignment_id}/submit"),
+    }
+    assert model_reaching(routes) >= METERED - no_model_dependency
     assert set(routes) >= METERED
 
 
@@ -398,7 +438,7 @@ def test_the_source_scan_is_not_vacuous() -> None:
     uses = web_model_uses()
     scopes = {use.scope for use in uses}
     assert {_scope_of(f) for f in MODEL_FACTORIES} <= scopes
-    assert set(DIRECT_USE_EXEMPT) <= scopes
+    assert set(DIRECT_USE_EXEMPT) | set(TASK_FACTORY_SCOPES) <= scopes
     # Every listed helper is called from somewhere that is allowed (checked above), and
     # a stale entry fails here rather than lingering.
     called = {use.name.rsplit(".", 1)[-1] for use in uses}

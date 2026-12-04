@@ -14,6 +14,8 @@ import { lockScroll } from "@/lib/scrollLock"
 import { useDialogHistory } from "@/lib/nav/useDialogHistory"
 import { useOverlayPhase } from "@/lib/overlayPhase"
 import { useNativeFrame } from "@/lib/useNativeFrame"
+import { EnvPill } from "@/components/ui/env-pill"
+import { activeEnv } from "@/lib/adminEnv"
 import { BottomSheetSurface } from "@/components/ui/bottom-sheet"
 import { useDialogFocus } from "@/components/ui/use-dialog-focus"
 
@@ -59,6 +61,8 @@ export interface ModalProps {
    * explicit footer action can. Used for destructive confirmations where an
    * accidental Escape must not discard a decision silently. */
   dismissible?: boolean
+  /** Skip the synthetic history entry when a router blocker already owns navigation. */
+  historyEntry?: boolean
   /** `sm` (400px) for confirmations, `md` (520px, default) for forms, `lg`
    * (720px) for content-heavy panels. */
   size?: "sm" | "md" | "lg"
@@ -92,6 +96,7 @@ export function Modal({
   footer,
   hideCloseButton = false,
   dismissible = true,
+  historyEntry = true,
   size = "md",
   className,
   presentation = "auto",
@@ -100,6 +105,7 @@ export function Modal({
   const { native, platform } = useNativeFrame()
   const titleId = useId()
   const descriptionId = useId()
+  const envId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
   // Packet B2b: `open` going false does not unmount the modal immediately —
@@ -114,7 +120,7 @@ export function Modal({
   // modal instead of navigating the page underneath it away; a non-dismissible
   // modal (ConfirmModal) re-pushes on back instead of closing. See
   // `useDialogHistory` for the full contract.
-  useDialogHistory({ open: mounted, dismissible, onClose })
+  useDialogHistory({ open: mounted && historyEntry, dismissible, onClose })
 
   // Focus the panel on open, trap Tab inside it, restore the triggering element's focus on close.
   const trapFocus = useDialogFocus(panelRef, mounted)
@@ -149,7 +155,7 @@ export function Modal({
     role: "dialog" as const,
     "aria-modal": true as const,
     "aria-labelledby": titleId,
-    "aria-describedby": description ? descriptionId : undefined,
+    "aria-describedby": [description && descriptionId, activeEnv() && envId].filter(Boolean).join(" ") || undefined,
     tabIndex: -1,
     // `event.target === event.currentTarget`: React's synthetic
     // `onAnimationEnd` also hears animations bubbling from descendants, and
@@ -174,6 +180,7 @@ export function Modal({
             {description}
           </p>
         ) : null}
+        <EnvPill id={envId} className="mt-1 self-start" />
       </div>
       {hideCloseButton ? null : (
         <button
@@ -244,6 +251,7 @@ export function Modal({
                   {description}
                 </p>
               ) : null}
+              <EnvPill id={envId} className="mx-auto mb-2 block w-fit" />
               {children}
             </>
           ) : (

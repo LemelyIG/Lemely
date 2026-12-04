@@ -773,7 +773,7 @@ def test_correct_complete_frame_includes_result_header_fields(
     # awarded=1, maximum=2 (q1 correct, q2 blank) -> 50%.
     assert complete_frame["rail_left"] == 50
     assert complete_frame["pct"] == 50
-    assert complete_frame["rail_foot"].startswith("A boundary sat at")
+    assert complete_frame["rail_foot"] == "A boundary sat at 2/2"
 
 
 @pytest.mark.usefixtures("sandboxed")
