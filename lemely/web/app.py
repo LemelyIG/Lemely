@@ -27,6 +27,7 @@ from lemely.web.edge import BodyLimitMiddleware
 from lemely.web.routers import (
     access,
     admin,
+    admin_missing_pages,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
     admin_tutoring_reports,
@@ -207,6 +208,7 @@ def create_app() -> FastAPI:
     app.include_router(contact.router)
     app.include_router(waitlist.router)
     app.include_router(admin_waitlist.router)
+    app.include_router(admin_missing_pages.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)

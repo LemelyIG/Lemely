@@ -370,6 +370,7 @@ module = [
   "lemely.web.schemas_auth",
   "lemely.web.schemas_school",
   "lemely.web.schemas_admin",
+  "lemely.web.schemas_admin_missing_pages",
   "lemely.web.schemas_classes",
   "lemely.web.schemas_class_exams",
   "lemely.web.schemas_review",

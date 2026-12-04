@@ -1070,6 +1070,23 @@ def require_role(*allowed: Role) -> Callable[[AuthContext], AuthContext]:
     return _guard
 
 
+def require_stored_platform_admin(
+    auth: Annotated[AuthContext, Depends(require_role(Role.platform_admin))],
+    mirror: Annotated[UserMirror, Depends(get_user_mirror)],
+) -> AuthContext:
+    """A platform admin by token *and* by the row: a demoted admin's live token is refused."""
+    try:
+        user = mirror.get_by_id(uuid.UUID(auth.user_id))
+    except ValueError:
+        user = None
+    if user is None or user.role is not Role.platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role is not permitted to access this resource",
+        )
+    return auth
+
+
 def require_verified_email(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     mirror: Annotated[UserMirror, Depends(get_user_mirror)],

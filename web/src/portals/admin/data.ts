@@ -41,6 +41,7 @@ export interface AdminNavItem {
     | "moderation"
     | "reports"
     | "waitlist"
+    | "missingPages"
   /** Index route match (the lane's dashboard lives at its root). */
   end?: boolean
 }
@@ -62,6 +63,7 @@ export const platformNavItems: AdminNavItem[] = [
   { to: "/platform/moderation", label: "Moderation", icon: "moderation" },
   { to: "/platform/reports", label: "Reports", icon: "reports" },
   { to: "/platform/pipeline", label: "Pipeline and corpus", icon: "pipeline" },
+  { to: "/platform/missing-pages", label: "Missing pages", icon: "missingPages" },
 ]
 
 /** Platform screens one level below a section: the section they belong to and what the page is called. */
