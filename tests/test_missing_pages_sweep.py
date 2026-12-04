@@ -267,3 +267,62 @@ def test_cell_report_shows_the_funnel_and_both_bounds() -> None:
     assert "360" in line and "318" in line and "{'G5': 42}" in line
     assert "2/18 placements" in line and "n=360" in line
     assert f"{mps.upper_bound(2, 18):.1%}" in line
+
+
+# ---- where the script finds the main checkout and the question papers
+
+
+def _linked_worktree(tmp_path: Path, pointer: str) -> tuple[Path, Path]:
+    """A main checkout with one linked worktree whose ``.git`` file holds ``pointer``."""
+    main = tmp_path / "main"
+    (main / ".git" / "worktrees" / "wt").mkdir(parents=True)
+    worktree = main / ".claude" / "worktrees" / "wt"
+    worktree.mkdir(parents=True)
+    (worktree / ".git").write_text(pointer.format(main=main) + "\n")
+    return main, worktree
+
+
+def test_a_plain_clone_is_its_own_main_checkout(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    assert mps._main_checkout(tmp_path) == tmp_path
+    assert mps._main_checkout(tmp_path / "no-git-here") == tmp_path / "no-git-here"
+
+
+def test_a_worktree_with_an_absolute_gitdir_finds_the_main_checkout(tmp_path: Path) -> None:
+    main, worktree = _linked_worktree(tmp_path, "gitdir: {main}/.git/worktrees/wt")
+    assert mps._main_checkout(worktree) == main
+
+
+def test_a_worktree_with_a_relative_gitdir_finds_the_main_checkout_from_any_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ``worktree.useRelativePaths``: the pointer is relative to the ``.git`` file, not the cwd.
+    main, worktree = _linked_worktree(tmp_path, "gitdir: ../../../.git/worktrees/wt")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert mps._main_checkout(worktree) == main
+
+
+@pytest.mark.parametrize(
+    "pointer",
+    [
+        "gitdir: ../.git/modules/sub",  # a submodule
+        "gitdir: /srv/repos/separate.git",  # --separate-git-dir
+        "gitdir: ../../.git/other/wt",  # under a .git, but not a worktrees entry
+        "not a gitdir line",
+    ],
+)
+def test_a_git_file_that_names_no_main_checkout_leaves_the_root_alone(
+    tmp_path: Path, pointer: str
+) -> None:
+    root = tmp_path / "a" / "b" / "c"
+    root.mkdir(parents=True)
+    (root / ".git").write_text(pointer + "\n")
+    assert mps._main_checkout(root) == root
+
+
+def test_the_map_stage_stops_when_there_are_no_question_papers(tmp_path: Path) -> None:
+    # corpus/question-papers commits none: an empty folder must not read as "exact 0 of 0".
+    with pytest.raises(FileNotFoundError, match="MPS_QP_ROOT"):
+        mps.build_all_maps(tmp_path)
