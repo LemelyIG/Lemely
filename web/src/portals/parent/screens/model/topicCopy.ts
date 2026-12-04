@@ -44,7 +44,7 @@ export function dueWords(dueIso: string | null, now: Date): string | null {
 
 export function practiceLine(doing: TopicDoing, withMarks: boolean): string | null {
   if (doing.practisedThisWeek < 1) return null
-  const line = `Practised ${timesWord(doing.practisedThisWeek)} this week`
+  const line = `Practised ${timesWord(doing.practisedThisWeek)} in the past seven days`
   return withMarks && doing.practiceMaximum > 0
     ? `${line} · ${doing.practiceAwarded} of ${doing.practiceMaximum} marks won back`
     : line

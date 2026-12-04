@@ -10,6 +10,7 @@ wrappers make these injectable into routers and overridable in tests via
 from __future__ import annotations
 
 import hmac
+import os
 import random
 import time
 import uuid
@@ -80,9 +81,10 @@ from lemely.io.flashcard_generation import FlashcardGenerator
 from lemely.io.gemini import GeminiClient
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.notify_email import build_transactional_provider
-from lemely.io.storage import StorageBackend
+from lemely.io.storage import StorageBackend, build_corpus_store, default_corpus_store
 from lemely.io.storage_gcs import GcsStorageBackend
 from lemely.io.storage_local import LocalFileStorageBackend
+from lemely.reference_admin.gate import reference_writable
 from lemely.runtime.config import Settings, llm_key_configured, load_settings
 from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
@@ -98,7 +100,7 @@ if TYPE_CHECKING:
     from lemely.auth.cooldown import CooldownStoreProtocol
     from lemely.core.history import HistoryStoreProtocol
     from lemely.core.self_review import EvidenceJudge
-    from lemely.io.storage import StorageBackend
+    from lemely.io.storage import CorpusStore, StorageBackend
 
 
 @lru_cache(maxsize=1)
@@ -206,6 +208,12 @@ def get_storage_backend() -> StorageBackend:
             project_number=settings.storage.gcs_project_number,
         )
     return LocalFileStorageBackend(settings.paths.output_dir / "storage")
+
+
+@lru_cache(maxsize=1)
+def get_corpus_store() -> CorpusStore:
+    """Return the process-wide :class:`CorpusStore` singleton; offline, like the backend above."""
+    return build_corpus_store(get_settings())
 
 
 @lru_cache(maxsize=1)
@@ -1164,6 +1172,22 @@ def require_stored_platform_admin(
     return auth
 
 
+def require_reference_writes(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """A platform admin where reference data may be written; elsewhere **409** ``edit_in_staging``.
+
+    Authentication and the role are judged first, so the answer never tells a stranger which
+    environment this is.
+    """
+    if not reference_writable(settings, os.environ.get("K_SERVICE")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "edit_in_staging"}
+        )
+    return auth
+
+
 def require_elevated(
     auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -1476,6 +1500,8 @@ def reset_singletons() -> None:
     get_teacher_paper_repo.cache_clear()
     get_scheme_corpus_repo.cache_clear()
     get_storage_backend.cache_clear()
+    get_corpus_store.cache_clear()
+    default_corpus_store.cache_clear()
     get_device_registry.cache_clear()
     get_auth_service.cache_clear()
     get_seat_service.cache_clear()
@@ -1484,6 +1510,7 @@ def reset_singletons() -> None:
     get_parent_link_service.cache_clear()
     get_child_topic_activity_reader.cache_clear()
     get_notification_prefs_service.cache_clear()
+    get_parent_instant_email_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()

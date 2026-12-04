@@ -43,6 +43,7 @@ _DEPLOY = _ROOT / ".github" / "workflows" / "deploy.yml"
 _BOOTSTRAP = _ROOT / "scripts" / "gcp-bootstrap.sh"
 _PROJECT = "proj-1234"
 _EVIDENCE_VAR = "LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET"
+_CORPUS_VAR = "LEMELY_STORAGE__CORPUS_BUCKET"
 _NUMBER_VAR = "LEMELY_STORAGE__GCS_PROJECT_NUMBER"
 _OTHER_BUCKET_VARS = ("LEMELY_STORAGE__BUCKET", "LEMELY_STORAGE__AVATAR_BUCKET")
 _NUMBER = "123456789012"
@@ -375,6 +376,9 @@ def _evidence_check_step() -> tuple[int, dict[str, Any], str, str]:
         for index, step in enumerate(_deploy_steps())
         if env_vars[_EVIDENCE_VAR] in step.get("env", {}).values()
         and env_vars[_NUMBER_VAR] in step.get("env", {}).values()
+        # The corpus check also carries the evidence name, to refuse a corpus bucket
+        # named like it; it judges the corpus buckets, not this one.
+        and env_vars[_CORPUS_VAR] not in step.get("env", {}).values()
     ]
     assert len(found) == 1, "no single deploy-backend step checks the evidence bucket"
     index, step = found[0]

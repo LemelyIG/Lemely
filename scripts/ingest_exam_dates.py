@@ -88,7 +88,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = ExamCalendarService(get_sessionmaker()).ingest(entries, source=source, zone=zone)
         print(
             f"zone={zone} inserted={result.inserted} updated={result.updated} "
-            f"unchanged={result.unchanged}"
+            f"unchanged={result.unchanged} protected={result.protected} "
+            f"removed={result.removed}"
         )
         return 0
     except (ExamCalendarError, OSError, ValueError) as exc:

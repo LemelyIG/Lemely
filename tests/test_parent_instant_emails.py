@@ -691,6 +691,24 @@ def test_the_marking_hook_returns_when_the_stored_attempt_is_not_found(
     assert _rows(pg_sessionmaker) == []
 
 
+def test_teacher_email_requires_an_announcement_inbox(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child)
+    ParentInstantEmailService(pg_sessionmaker).set_flag(parent, "teacher_message", True)
+    prefs = NotificationPreferencesService(pg_sessionmaker)
+    prefs.set(parent, announcement=False)
+
+    assert _announce(pg_sessionmaker, [child]) == 0
+    assert _notices(pg_sessionmaker, parent) == []
+
+    prefs.set(parent, announcement=True)
+    assert _announce(pg_sessionmaker, [child]) == 1
+    assert len(_notices(pg_sessionmaker, parent)) == 1
+
+
 def test_a_class_post_gives_each_opted_in_linked_parent_an_inbox_notice(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:

@@ -234,7 +234,8 @@ def notify_parents_of_announcement(
     A parent of several children in the audience gets one email, naming the first child, and
     one inbox notice (the announcement's title is the pointer) for the email to open: a parent
     cannot read the announcement itself, so ``/parent/notifications`` is where the mail lands.
-    Only parents who opted in to this kind get either. Returns how many email rows were written.
+    Both the teacher email and announcement inbox preferences must be on. Returns how many
+    email rows were written.
     Never raises.
     """
     try:

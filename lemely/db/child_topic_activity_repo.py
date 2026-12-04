@@ -28,10 +28,18 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import func, or_, select
 
-from lemely.db.models.enums import QuizKind, QuizStatus, QuizSubmissionStatus
+from lemely.core.parent_topics import PRACTICE_WINDOW, PracticeTally
+from lemely.db.models.attempts import Attempt, QuestionResult
+from lemely.db.models.enums import (
+    AttemptOrigin,
+    QuizKind,
+    QuizQuestionStatus,
+    QuizStatus,
+    QuizSubmissionStatus,
+)
 from lemely.db.models.flashcards import Flashcard, FlashcardDeck
 from lemely.db.models.orgs import ClassEnrollment
-from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizSubmission
+from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.study_plan import StudyPlan, StudyPlanSession
 from lemely.db.models.users import User
 
@@ -65,6 +73,35 @@ class ChildTopicActivityReader:
 
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
+
+    def practice_evidence_for(
+        self, child_id: str, *, now: datetime, subject_code: str | None = None
+    ) -> dict[str, dict[str, PracticeTally]]:
+        """Aggregate complete question marks by child attempt and topic."""
+        stmt = (
+            select(QuestionResult)
+            .join(Attempt, Attempt.id == QuestionResult.attempt_id)
+            .where(
+                Attempt.user_id == uuid.UUID(child_id),
+                Attempt.origin != AttemptOrigin.past_paper,
+                Attempt.recorded_at.between(now - PRACTICE_WINDOW, now),
+            )
+        )
+        if subject_code is not None:
+            stmt = stmt.where(Attempt.subject_code == subject_code)
+        evidence: dict[str, dict[str, PracticeTally]] = {}
+        with self._sessionmaker() as session:
+            for result in session.scalars(stmt):
+                topics = evidence.setdefault(str(result.attempt_id), {})
+                if result.topic is None:
+                    continue
+                prior = topics.get(result.topic, PracticeTally())
+                topics[result.topic] = PracticeTally(
+                    count=1,
+                    awarded_marks=prior.awarded_marks + result.effective_marks,
+                    maximum_marks=prior.maximum_marks + result.maximum_marks,
+                )
+        return evidence
 
     def activity_for(
         self, child_id: uuid.UUID | str, keys: Iterable[TopicKey], *, now: datetime
@@ -108,14 +145,16 @@ class ChildTopicActivityReader:
             assignment_rows = session.execute(
                 select(
                     Quiz.subject_code,
-                    Quiz.included_topics,
+                    QuizQuestion.topic,
                     QuizAssignment.due_at,
                     User.display_name,
                 )
                 .join(QuizAssignment, QuizAssignment.quiz_id == Quiz.id)
+                .join(QuizQuestion, QuizQuestion.quiz_id == Quiz.id)
                 .join(User, User.id == QuizAssignment.assigned_by)
                 .where(
                     Quiz.kind == QuizKind.teacher,
+                    QuizQuestion.status == QuizQuestionStatus.included,
                     Quiz.status == QuizStatus.assigned,
                     Quiz.subject_code.in_(subjects),
                     or_(QuizAssignment.student_id == child, QuizAssignment.class_id.in_(class_ids)),
@@ -131,13 +170,12 @@ class ChildTopicActivityReader:
             key = _fold((subject, topic))
             due_cards[key] = due_cards.get(key, 0) + int(count)
         assigned: dict[TopicKey, TopicAssignment] = {}
-        for subject, topics, due_at, teacher_name in assignment_rows:
-            for topic in topics or []:
-                if isinstance(topic, str):
-                    assigned.setdefault(
-                        _fold((subject, topic)),
-                        TopicAssignment(teacher_name=teacher_name, due_at=due_at),
-                    )
+        for subject, topic, due_at, teacher_name in assignment_rows:
+            if topic is not None:
+                assigned.setdefault(
+                    _fold((subject, topic)),
+                    TopicAssignment(teacher_name=teacher_name, due_at=due_at),
+                )
 
         return {
             key: TopicActivity(

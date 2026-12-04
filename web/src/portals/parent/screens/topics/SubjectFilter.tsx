@@ -13,15 +13,14 @@ export function SubjectFilter({
 }) {
   if (chips.length === 0) return null
   return (
-    <div role="tablist" aria-label="Subject" className="-mx-[18px] flex flex-none gap-1.5 overflow-x-auto px-[18px] [scrollbar-width:none] xl:mx-0 xl:px-0">
+    <div role="group" aria-label="Subject" className="-mx-[18px] flex flex-none gap-1.5 overflow-x-auto px-[18px] [scrollbar-width:none] xl:mx-0 xl:px-0">
       {chips.map((chip) => {
         const selected = chip.code === value
         return (
           <button
             key={chip.code}
             type="button"
-            role="tab"
-            aria-selected={selected}
+            aria-pressed={selected}
             onClick={() => onChange(chip.code)}
             className={
               "relative inline-flex min-h-10 flex-none cursor-pointer items-center gap-1.5 rounded-xl border-0 px-3.5 text-dense-lg font-semibold before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-primary " +

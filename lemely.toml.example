@@ -249,9 +249,13 @@ avatar_max_bytes = 5242880  # 5 MiB
 # bucket, opened only by an admin through a short-lived signed URL.
 tutor_evidence_bucket = "lemely-tutor-evidence"
 tutor_evidence_signed_url_ttl_seconds = 300
+# Admin corpus files: verified files, and uploads nobody has verified yet. Two
+# private buckets; on gcs both defaults are refused, like the evidence bucket's.
+corpus_bucket = "lemely-corpus"
+corpus_uploads_bucket = "lemely-corpus-uploads"
 # gcs_project = "my-gcp-project"  # only if ADC can't infer one
-# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required
-# for evidence storage on gcs: unset, every evidence operation is refused.
+# The project NUMBER (not its id) that must own the evidence and corpus
+# buckets. Required on gcs: unset, evidence and corpus operations are refused.
 # gcs_project_number = 123456789012
 
 [push]

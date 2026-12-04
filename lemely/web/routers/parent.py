@@ -241,15 +241,20 @@ def _topic_dtos(
 ) -> list[ParentTopicDTO]:
     """Rank a child's topics (optionally one subject's) and attach their activity.
 
-    Callers pass ``child_id`` only after :func:`_authorized_child`. No ranked
-    topic means no activity query at all.
+    Callers pass ``child_id`` only after :func:`_authorized_child`. Plan, flashcard and assignment
+    activity is fetched only for ranked topics.
     """
     records = [
         r
         for r in history.records
         if subject_code is None or r.metadata.subject_code == subject_code
     ]
-    ranked = rank_topics(records, now=now)
+    evidence = (
+        reader.practice_evidence_for(child_id, now=now, subject_code=subject_code)
+        if any(r.attempt_id is not None and not is_paper(r) for r in records)
+        else None
+    )
+    ranked = rank_topics(records, now=now, practice_evidence=evidence)
     if not ranked:
         return []
     activity = reader.activity_for(child_id, [(t.subject_code, t.topic) for t in ranked], now=now)

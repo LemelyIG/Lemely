@@ -14,7 +14,7 @@ describe("parent subject parts", () => {
     expect(gradeTextClass("?")).toBe("text-on-surface-variant")
   })
 
-  it("renders no toggle for a single paper and a tablist for two", () => {
+  it("renders no toggle for a single paper and labelled pressed buttons for two", () => {
     const one = renderToStaticMarkup(h(PaperToggle, { tabs: [{ paperNumber: 4, label: "Paper 4" }], value: 4, onChange: noop }))
     expect(one).toBe("")
     const two = renderToStaticMarkup(
@@ -27,8 +27,9 @@ describe("parent subject parts", () => {
         onChange: noop,
       }),
     )
-    expect(two).toContain('role="tablist"')
-    expect(two).toContain('aria-selected="true"')
+    expect(two).toContain('role="group" aria-label="Choose a paper"')
+    expect(two).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Paper 4<\/button>/)
+    expect(two).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Paper 2<\/button>/)
   })
 
   it("omits Target when the child has none", () => {

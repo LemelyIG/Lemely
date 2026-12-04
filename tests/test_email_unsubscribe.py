@@ -43,7 +43,7 @@ def test_token_round_trips() -> None:
 def test_tampered_or_wrong_secret_or_unknown_kind_is_refused() -> None:
     parent = uuid.uuid4()
     token = unsubscribe_token(parent, "look_at", SECRET)
-    assert verify_unsubscribe_token(token[:-2] + "xx", SECRET) is None
+    assert verify_unsubscribe_token(_tamper_signature(token), SECRET) is None
     assert verify_unsubscribe_token(token, "other") is None
     assert verify_unsubscribe_token(unsubscribe_token(parent, "bogus", SECRET), SECRET) is None
     assert verify_unsubscribe_token("", SECRET) is None
@@ -56,6 +56,12 @@ def test_garbage_tokens_never_raise() -> None:
 
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _tamper_signature(token: str) -> str:
+    payload, signature = token.split(".")
+    raw = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+    return f"{payload}.{_b64(bytes([raw[0] ^ 1]) + raw[1:])}"
 
 
 def test_the_signature_is_domain_separated_from_the_other_uses_of_the_secret() -> None:
@@ -174,7 +180,7 @@ def test_every_invalid_token_is_the_same_400(
         "",
         "   ",
         "nonsense",
-        good[:-2] + "xx",
+        _tamper_signature(good),
         unsubscribe_token(parent, "look_at", "wrong-secret"),
         unsubscribe_token(parent, "bogus", _secret(settings)),
         good + "a" * 600,

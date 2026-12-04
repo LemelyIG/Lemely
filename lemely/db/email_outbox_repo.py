@@ -105,14 +105,15 @@ def template_enabled_in_session(session: Session, user_id: uuid.UUID, template: 
     """
     template_class = EMAIL_TEMPLATES[template]
     if template_class.instant_kind is not None:
-        # A parent instant email is gated by its own opt-in flag alone. It is contained: a bad
-        # kind or id answers "off" rather than raising, so it can never roll back the caller's
-        # transaction (the marking flow's outbox writes, the sweeper's claim).
+        # Teacher emails point to an announcement inbox row. Respect the inbox opt-out
+        # without changing the saved email opt-in, including when a queued email is claimed.
         kind = template_class.instant_kind
         if kind not in INSTANT_KINDS:
             return False
         try:
-            return instant_enabled_in_session(session, user_id, kind)
+            return instant_enabled_in_session(session, user_id, kind) and (
+                kind != "teacher_message" or _preference_is_on(session, user_id, "announcement")
+            )
         except ValueError:
             log.exception("instant_flag_lookup_failed", template=template)
             return False

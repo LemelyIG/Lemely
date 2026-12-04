@@ -33,6 +33,8 @@ export interface FocusEnv {
   active(): unknown
   /** Calls `onChange` when the root's content changes; returns the stop function. */
   watch(onChange: () => void): () => void
+  /** Calls `onFocus` when focus moves to an element. */
+  watchFocus(onFocus: () => void): () => void
   /** Calls `fn` once the waiting window is over; returns the cancel function. */
   after(fn: () => void): () => void
 }
@@ -40,7 +42,13 @@ export interface FocusEnv {
 /** Returns a cancel function. The first h1 to appear gets focus; a replacement only when focus was left at BODY. */
 export function focusHeadingWhenReady(root: HeadingRoot, env: FocusEnv): () => void {
   let focused: HeadingLike | null = null
+  let initialCancelled = false
+  const stopFocus = root.querySelector("h1") ? () => {} : env.watchFocus(() => {
+    const active = env.active()
+    if (!focused && active !== null && active !== env.body) initialCancelled = true
+  })
   const attempt = () => {
+    if (initialCancelled) return
     const h1 = root.querySelector("h1")
     if (!h1 || h1 === focused) return
     if (focused) {
@@ -50,14 +58,18 @@ export function focusHeadingWhenReady(root: HeadingRoot, env: FocusEnv): () => v
     }
     if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1")
     // preventScroll: ScrollRestoration has already placed the page; focusing must not scroll it again.
-    h1.focus({ preventScroll: true })
     focused = h1
+    h1.focus({ preventScroll: true })
   }
   const stopWatching = env.watch(attempt)
-  const stopTimer = env.after(stopWatching)
+  const stop = () => {
+    stopWatching()
+    stopFocus()
+  }
+  const stopTimer = env.after(stop)
   attempt()
   return () => {
-    stopWatching()
+    stop()
     stopTimer()
   }
 }
@@ -91,6 +103,10 @@ export function focusMainHeading(doc: Document, win: FocusWindow): () => void {
       observer = new win.MutationObserver(onChange)
       observer.observe(main, { childList: true, subtree: true })
       return () => observer?.disconnect()
+    },
+    watchFocus(onFocus) {
+      doc.addEventListener("focusin", onFocus)
+      return () => doc.removeEventListener("focusin", onFocus)
     },
     after(fn) {
       const id = win.setTimeout(fn, WINDOW_MS)

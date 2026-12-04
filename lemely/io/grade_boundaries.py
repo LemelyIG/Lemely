@@ -15,7 +15,6 @@ number stays one a human can check against the source PDF.
 
 from __future__ import annotations
 
-import threading
 from collections import defaultdict
 from statistics import mean
 from typing import TYPE_CHECKING, Literal
@@ -25,6 +24,7 @@ import sqlalchemy as sa
 from lemely.db.models.enums import SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.db.session import get_sessionmaker
+from lemely.io.reference_version import VersionedCache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
 
 if TYPE_CHECKING:
@@ -60,16 +60,7 @@ _MONTH_ORDER: dict[SessionMonth, int] = {
 
 BoundarySource = Literal["exact", "subject_default", "global_default"]
 
-_lock = threading.Lock()
 _ReferenceTuple = tuple[dict[str, dict[str, float]], dict[str, dict[str, float]], dict[str, float]]
-_cache: _ReferenceTuple | None = None
-
-
-def invalidate_reference_cache() -> None:
-    """Drop the process cache. Called by the ingest path."""
-    global _cache
-    with _lock:
-        _cache = None
 
 
 def _make_key(metadata: ExamMetadata) -> str | None:
@@ -215,16 +206,12 @@ def _load(session: Session) -> _ReferenceTuple:
     return exact, subject_defaults, global_default
 
 
-def _load_reference(sm: sessionmaker[Session]) -> _ReferenceTuple:
-    global _cache
-    with _lock:
-        if _cache is not None:
-            return _cache
-    with sm() as session:
-        loaded = _load(session)
-    with _lock:
-        _cache = loaded
-    return loaded
+_cache = VersionedCache(_load)
+
+
+def invalidate_reference_cache() -> None:
+    """Drop this process's cache at once. Other processes follow ``reference_version``."""
+    _cache.invalidate()
 
 
 class GradeBoundaryStore:
@@ -232,6 +219,11 @@ class GradeBoundaryStore:
 
     Fallback chain: exact key → subject default → global default.
     source_tag vocabulary matches GradePrediction.boundary_source Literal values.
+
+    The boundaries are read through the process cache on every call and never
+    copied onto the instance: repositories hold one store for the life of the
+    process, and a copy would hide every later correction from them. The
+    constructor still loads them, so an empty table refuses at construction.
     """
 
     def __init__(
@@ -239,7 +231,10 @@ class GradeBoundaryStore:
         sessionmaker: sessionmaker[Session] | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker or get_sessionmaker()
-        self._exact, self._defaults, self._global = _load_reference(self._sessionmaker)
+        self._reference()
+
+    def _reference(self) -> _ReferenceTuple:
+        return _cache.get(self._sessionmaker)
 
     @property
     def exact_key_count(self) -> int:
@@ -248,14 +243,14 @@ class GradeBoundaryStore:
         X-03 reports this beside the observed ``boundary_source`` distribution:
         the count says how much of the corpus could ever resolve exactly, the
         distribution says how much actually did. Exposed as a property so the
-        admin surface does not reach into ``_exact`` (P4.7).
+        admin surface does not reach into the loaded maps (P4.7).
         """
-        return len(self._exact)
+        return len(self._reference()[0])
 
     @property
     def subject_default_count(self) -> int:
         """How many (subject, paper number) pairs carry a fallback boundary set."""
-        return len(self._defaults)
+        return len(self._reference()[1])
 
     def resolve(self, metadata: ExamMetadata) -> tuple[dict[str, float], BoundarySource]:
         """Return (boundary_map, source_tag) using the fallback chain.
@@ -265,12 +260,13 @@ class GradeBoundaryStore:
         never subject alone, so a Core paper's fallback never contains a grade
         (e.g. "A") sourced entirely from Extended papers of the same subject.
         """
+        exact, defaults, global_default = self._reference()
         key = _make_key(metadata)
-        if key and key in self._exact:
-            return self._exact[key], "exact"
+        if key and key in exact:
+            return exact[key], "exact"
 
         paper_key = f"{metadata.subject_code}_p{metadata.paper_number}"
-        if paper_key in self._defaults:
-            return self._defaults[paper_key], "subject_default"
+        if paper_key in defaults:
+            return defaults[paper_key], "subject_default"
 
-        return self._global, "global_default"
+        return global_default, "global_default"

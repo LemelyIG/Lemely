@@ -101,6 +101,17 @@ def test_practice_counts_this_weeks_quizzes_on_the_topic_and_sums_marks() -> Non
     assert vectors.practice == PracticeTally(count=2, awarded_marks=7, maximum_marks=9)
 
 
+def test_perfect_quiz_without_weaknesses_counts_toward_practice() -> None:
+    quiz = _rec(days_ago=1, origin="quiz").model_copy(update={"attempt_id": "quiz"})
+    paper = _rec(_area("Vectors", 4), days_ago=10)
+    ranked = rank_topics(
+        [paper, quiz],
+        now=NOW,
+        practice_evidence={"quiz": {"Vectors": PracticeTally(1, 6, 6)}},
+    )
+    assert ranked[0].practice == PracticeTally(1, 6, 6)
+
+
 def test_quiz_only_subject_falls_back_to_any_origin_records() -> None:
     records = [_rec(_area("Waves", 3), days_ago=3, subject="0625", origin="quiz")]
     ranked = rank_topics(records, now=NOW)

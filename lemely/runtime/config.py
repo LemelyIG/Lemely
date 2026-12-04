@@ -63,6 +63,25 @@ def _blank_to_none(value: object) -> object:
     return value
 
 
+_ENVIRONMENTS = frozenset({"staging", "production"})
+
+
+def _known_environment(value: object) -> object:
+    """``staging``/``production``, else ``None`` (read only), never a boot failure (D1).
+
+    An unknown value is logged by its length and type only: it is configuration
+    text and the log need not repeat it.
+    """
+    value = _blank_to_none(value)
+    if value is None or (isinstance(value, str) and value in _ENVIRONMENTS):
+        return value
+    length = len(value) if isinstance(value, str | list | tuple) else None
+    structlog.get_logger(__name__).warning(
+        "environment_unknown", length=length, type=type(value).__name__
+    )
+    return None
+
+
 #: An optional secret where a blank env var means "not set" — see :func:`_blank_to_none`.
 OptionalSecret = Annotated[SecretStr | None, BeforeValidator(_blank_to_none)]
 #: The plain-text counterpart, for credential fields that are deliberately not secrets.
@@ -1106,6 +1125,9 @@ class SandboxSettings(BaseModel):
 #: :class:`~lemely.io.storage_gcs.GcsStorageBackend` refuses every operation on
 #: it, at first use rather than at startup (SC-22).
 DEFAULT_TUTOR_EVIDENCE_BUCKET = "lemely-tutor-evidence"
+#: Placeholders too, refused by :class:`~lemely.io.storage_gcs.GcsCorpusStore` the same way.
+DEFAULT_CORPUS_BUCKET = "lemely-corpus"
+DEFAULT_CORPUS_UPLOADS_BUCKET = "lemely-corpus-uploads"
 
 
 class StorageSettings(BaseModel):
@@ -1169,6 +1191,11 @@ class StorageSettings(BaseModel):
     # on purpose: the link is minted per open, served as an attachment, and a
     # leaked one should die in minutes.
     tutor_evidence_signed_url_ttl_seconds: int = Field(default=300, ge=1)
+    # Admin corpus files: verified files in one private bucket (never deleted or
+    # overwritten by the app), unverified browser uploads in another (emptied
+    # after two days). Checked like the evidence bucket; must be two buckets.
+    corpus_bucket: str = Field(default=DEFAULT_CORPUS_BUCKET, min_length=1)
+    corpus_uploads_bucket: str = Field(default=DEFAULT_CORPUS_UPLOADS_BUCKET, min_length=1)
     # GCP project id for the GCS client. Optional: Application Default
     # Credentials usually carry (or can infer) a project on their own; set
     # this only when ADC's own inference is wrong or absent (e.g. a
@@ -1507,6 +1534,12 @@ class Settings(BaseSettings):
         # field-name key as an extra input. Allow both field name and aliases.
         populate_by_name=True,
     )
+    # Which deployment this is. Reference data is writable only in staging, and
+    # unset is read only (lemely/reference_admin/gate.py); it never blocks boot,
+    # so a misspelt value is also unset (D1).
+    environment: Annotated[
+        Literal["staging", "production"] | None, BeforeValidator(_known_environment)
+    ] = None
     gradio: GradioSettings = GradioSettings()
     paths: PathsSettings = PathsSettings()
     logging: LoggingSettings = LoggingSettings()

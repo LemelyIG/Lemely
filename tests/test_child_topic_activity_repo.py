@@ -12,9 +12,16 @@ from lemely.db.child_topic_activity_repo import (
     TopicAssignment,
 )
 from lemely.db.class_repo import ClassService
-from lemely.db.models.enums import QuizKind, QuizStatus, QuizSubmissionStatus, Role
+from lemely.db.models.enums import (
+    QuestionDifficulty,
+    QuizKind,
+    QuizQuestionStatus,
+    QuizStatus,
+    QuizSubmissionStatus,
+    Role,
+)
 from lemely.db.models.flashcards import CardSource, DeckOrigin, Flashcard, FlashcardDeck
-from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizSubmission
+from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.study_plan import StudyPlan, StudyPlanActivityType, StudyPlanSession
 from tests.test_web_parent import _seed_user, pg_sessionmaker  # noqa: F401
 
@@ -96,10 +103,26 @@ def _assign(
             subject_code="0580",
             title="Set",
             status=status,
-            included_topics=topics,
+            included_topics=["Removed topic"],
         )
         s.add(quiz)
         s.flush()
+        for i, topic in enumerate([*topics, "Removed topic"]):
+            s.add(
+                QuizQuestion(
+                    quiz_id=quiz.id,
+                    question_ref=f"q{i + 1}",
+                    position=i,
+                    topic=topic,
+                    status=QuizQuestionStatus.removed
+                    if i == len(topics)
+                    else QuizQuestionStatus.included,
+                    difficulty=QuestionDifficulty.standard,
+                    question_type="structured",
+                    prompt="Question",
+                    total_marks=1,
+                )
+            )
         assignment = QuizAssignment(
             quiz_id=quiz.id,
             class_id=class_id,
@@ -163,8 +186,9 @@ def test_open_class_assignment_names_the_teacher_and_due_date(
     due = NOW + timedelta(days=2)
     _assign(pg_sessionmaker, teacher, ["Vectors"], class_id=cls.class_id, due=due)
     got = ChildTopicActivityReader(pg_sessionmaker).activity_for(
-        child, [("0580", "Vectors")], now=NOW
+        child, [("0580", "Vectors"), ("0580", "Removed topic")], now=NOW
     )
+    assert got[("0580", "Removed topic")].assignment is None
     assert got[("0580", "Vectors")].assignment == TopicAssignment(
         teacher_name="Ms Adel", due_at=due
     )

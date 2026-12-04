@@ -58,15 +58,15 @@ test("topics lists ranked rows, filters by subject and opens the topic sheet", a
   const list = page.getByRole("list", { name: "Topics to work on" })
   await expect(list.getByRole("listitem")).toHaveCount(2)
 
-  await page.getByRole("tab", { name: "Physics" }).click()
+  await page.getByRole("button", { name: "Physics" }).click()
   await expect(list.getByRole("listitem")).toHaveCount(1)
-  await page.getByRole("tab", { name: "All" }).click()
+  await page.getByRole("button", { name: "All" }).click()
   await expect(list.getByRole("listitem")).toHaveCount(2)
 
   await list.getByText("Vectors", { exact: true }).click()
   const sheet = page.getByRole("dialog", { name: "Vectors" })
   await expect(sheet.getByText(`What ${child.displayName} is doing`)).toBeVisible()
-  await expect(sheet.getByText("Practised twice this week · 7 of 9 marks won back")).toBeVisible()
+  await expect(sheet.getByText("Practised twice in the past seven days · 7 of 9 marks won back")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(sheet).toBeHidden()
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])

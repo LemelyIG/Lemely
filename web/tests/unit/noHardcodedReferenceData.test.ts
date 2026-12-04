@@ -27,6 +27,10 @@ const ALLOWED = new Set([
   // generic icon for an unknown code. Exempted by path, not by loosening the
   // pattern, so the pattern still guards every other file.
   "portals/student/data.ts",
+  // Reads Cambridge's own file names (`0580_s24_qp_22.pdf`), whose session
+  // letter maps to a month. That is the file-name grammar, not the served
+  // vocabulary, and it must work before any reference data is loaded.
+  "lib/corpusFilename.ts",
 ])
 
 const FORBIDDEN: { name: string; pattern: RegExp }[] = [

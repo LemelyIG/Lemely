@@ -76,7 +76,9 @@ export function emailsView(prefs: NotificationPreferences): EmailsView {
           key: r.kind,
           kind: r.kind,
           label: r.label,
-          sub: r.sub,
+          sub: r.kind === "teacher_message" && !prefs.announcement
+            ? `${r.sub} · Requires announcement notifications`
+            : r.sub,
           checked: stored.find((e) => e.kind === r.kind)?.enabled ?? false,
         }))
   return { weekly, rightAway }

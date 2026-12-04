@@ -46,6 +46,12 @@ Both backends run the same code. **[corrected]** No `settings.environment` exist
 on develop. PR 1 does not need one; PR 2 adds it, set explicitly per environment
 by `deploy.yml`. Behaviour that differs by environment keys off it:
 
+- **[corrected]** (plan D1) `LEMELY_ENVIRONMENT` is `staging`, `production` or
+  unset. Writes need `staging` *and*, on Cloud Run, `K_SERVICE` equal to
+  `lemely-backend-staging`. Unset, production, a mismatch or a misspelt value is
+  read only: a misspelt value is treated as unset with one `environment_unknown`
+  warning and never fails boot. The gate trusts the label only, so staging's
+  database URL must never point at the production database.
 - Drafts, publishing and automations are staging-only. On production they return
   409 `edit_in_staging`.
 - Release apply is production-only.
@@ -133,6 +139,10 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
     `summary jsonb` (added/changed/removed per dataset), `created_by uuid null`
     (null for automations), `automation_run_id null`,
     `rolled_back_by uuid null`, `reverts_id uuid null`, `created_at`.
+  - **[corrected]** (plan D3) No `rolled_back_by` column: it is derived from the
+    rollback whose `reverts_id` names the changeset, and `reverts_id` is unique,
+    so a changeset is reverted at most once. Each changeset also carries a unique
+    `request_id`, so a retried publish is not applied twice.
   - A release's status (live, rolled back or superseded) is derived, not stored.
 - `reference_change_rows`: `changeset_id`, `dataset`, `natural_key jsonb`,
   `before jsonb null` (null means the row didn't exist), `after jsonb null`
@@ -144,6 +154,10 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
     `changeset_id null`.
   - Partial unique index on (dataset, natural_key) where status = pending, so
     there is at most one pending draft per row.
+  - **[corrected]** (plan D4) Each draft also stores `base_sha256` (the live row
+    it was made from) and a `revision` that every edit bumps; publish names each
+    draft with the revision the admin reviewed and is refused (409) when either
+    moved.
 - `release_uploads` (used in production only): `release_id`, `seq`, `dataset`,
   `rows jsonb`, `sha256`, `created_by`, `created_at`. Rows are purged after
   commit, or after 24 h.
@@ -168,7 +182,10 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - `reference_version`: a single row with a bigint that every changeset bumps.
   The per-process grade-boundary cache re-reads it at most every 30 s and drops
   stale entries. This fixes today's gap where `invalidate_reference_cache()`
-  only clears one Cloud Run instance.
+  only clears one Cloud Run instance. **[corrected]** (plan D14) Deferred
+  triggers on the watched tables bump it on every commit, whoever writes (console,
+  script or SQL), and all three process caches follow it: grade boundaries,
+  paper timing and syllabus topics.
 
 ## Dataset registry (`lemely/reference_admin/`)
 
@@ -186,7 +203,7 @@ Implementations:
 | mark_schemes | `mark_schemes` via paper identity (resolved with `resolve_paper`) | paper identity | payload parses, total = `maximum_mark`. Rows whose provenance isn't `corpus:`/`admin:` (teacher uploads) are never overwritten. |
 | exam_dates | `exam_dates` | subject, session, variant, zone | zone in 1–6/uk (never null), official Cambridge source URL, real date |
 | catalogue | `subjects`, `syllabus_papers`, `subject_topics` | code / (subject, paper) / (subject, topic) | parent exists; deactivating a subject warns about enrolled students |
-| corpus_files | `corpus_files` + corpus bucket object | sha256 | the object exists and its hash matches; content type allowed (pdf, png, jpg, mp3, csv, zip); ≤ 100 MB; `paper_id` resolves when set |
+| corpus_files | `corpus_files` + corpus bucket object | sha256 | the object exists and its hash matches; content type allowed (pdf, png, jpg, mp3, csv; **[corrected]** no zip, plan D12); ≤ 100 MiB; a PDF has 1–500 pages; `paper_id` resolves when set |
 | question_papers | slot only, `available=false` (it lists `corpus_files` of kind question_paper once its metadata table exists) | n/a | n/a |
 
 `schema_version` belongs to each dataset, not to alembic. A release is refused
@@ -214,11 +231,15 @@ All paths are under `/api/admin/reference`.
     errors returned)
   - `GET /drafts`, `DELETE /drafts/{id}`
   - `POST /publish {draft_ids, reason?}`, which creates a changeset of kind
-    publish
+    publish. **[corrected]** (plan D4) The body is
+    `{requestId, drafts: [{id, revision}], reason?}`, 1 to 2,000 drafts per
+    publish; a stale revision is 409.
 - `GET /changesets` (history) and `GET /changesets/{id}` (rows, paged).
 - `POST /changesets/{id}/rollback {reason?}` applies the `before` values as a
   new rollback changeset. Restoring is a rollback of a rollback. Production
-  requires elevation.
+  requires elevation. **[corrected]** (plan D18) The body is
+  `{requestId, reason?}`; in this phase rollback is all-or-nothing, and a row
+  changed since is a 409 naming the blocked rows.
 - Releases:
   - Staging only: `GET /release/bundle?datasets=` returns
     `{datasets:{id:{schema_version, rows_sha256, count}}, chunks}`, then
@@ -238,7 +259,9 @@ All paths are under `/api/admin/reference`.
   `automation.mode`, or `automation.run`; `target_kind=reference_changeset` or
   `automation_job`; `target_id` = changeset or run uuid. `reason` defaults to a
   generated sentence when the admin leaves it empty, because the column is
-  NOT NULL.
+  NOT NULL. **[corrected]** (plan D16) Staging work is audited too:
+  `reference.draft`, `reference.draft_discard`, `reference.import` and
+  `reference.corpus_upload`.
 
 ### Corpus files (buckets)
 
@@ -258,11 +281,24 @@ All paths are under `/api/admin/reference`.
   - `POST .../uploads/{id}/finalize {kind, paper?, source_url?}` verifies the
     quarantined object. If verification fails, only the quarantined generation
     is discarded. Successful verification promotes the object and creates a
-    `corpus_files` draft.
+    `corpus_files` draft. **[corrected]** (plan D10) The upload object is named
+    by the upload id in the uploads bucket, not by its hash. A finalize has a
+    110 s budget (under Cloudflare's 125 s proxy timeout); a step that overruns
+    is abandoned and the attempt reopened for a retry.
+  - **[corrected]** (plan D12) Accepted types are PDF, PNG, JPEG, CSV and MP3.
+    The server never accepts a ZIP: an upload declared `application/zip` is 422
+    `zip_not_accepted`, and finalize refuses ZIP bytes whatever was declared.
+    PDFs with embedded files or attachments (C2PA content credentials included),
+    JavaScript, launch, form-submit or import actions, XFA or rich media are
+    refused (`pdf_embedded`, `pdf_active`); links (`/URI`) are allowed.
   - Bulk upload accepts a folder or zip. Paper identity is parsed from
     Cambridge filenames (`0580_s24_qp_22.pdf`), and the admin confirms the
-    matches before drafts are created.
+    matches before drafts are created. **[corrected]** A zip is unpacked in the
+    browser and each file uploaded on its own.
   - The bucket needs CORS for `admin.lemelyig.com` (PUT/POST only).
+    **[corrected]** (plan D21) Only the staging uploads bucket has CORS; its
+    headers are `Content-Type`, `Content-Range` and `Range`, so a resumed upload
+    can read the `308` reply's `Range`. The corpus bucket has none.
 - **Release:**
   - The staging bundle's corpus_files chunk carries each row plus a signed GET
     URL (15 min TTL) for its object.

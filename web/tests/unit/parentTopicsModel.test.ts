@@ -89,7 +89,7 @@ describe("sheetModel", () => {
       ["0580/43 · Jan", 2, 50],
     ])
     expect(m.doingHeading).toBe("What Omar is doing")
-    expect(m.doing).toEqual([{ kind: "practice", text: "Practised twice this week · 7 of 9 marks won back" }])
+    expect(m.doing).toEqual([{ kind: "practice", text: "Practised twice in the past seven days · 7 of 9 marks won back" }])
     expect(m.nothingDoing).toBe("Nothing yet")
   })
   it("words one basis paper and one mark", () => {

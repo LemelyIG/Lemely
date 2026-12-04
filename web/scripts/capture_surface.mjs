@@ -3184,7 +3184,7 @@ const SURFACES = {
         instantEmails: [
           { kind: "paper_marked", label: "A new paper is marked", enabled: state.toggleRow === 0 },
           { kind: "teacher_message", label: "A message from a teacher", enabled: false },
-          { kind: "look_at", label: "Something to look at", enabled: true },
+          { kind: "look_at", label: "Something to look at", enabled: state.toggleRow === 0 },
         ],
         weeklySummaries: [
           { childId: "child-1", childName: "Omar", subjectCode: "0580", subjectName: "Maths", enabled: true },
