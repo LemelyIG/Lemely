@@ -247,6 +247,38 @@ def test_result_matrix(
         assert resp.json() == _not_found_for(caller)
 
 
+@pytest.mark.parametrize(
+    ("caller", "target"),
+    [
+        ("linked_parent", "own"),
+        ("other_parent", "own"),
+        ("linked_parent", "deleted"),
+        ("linked_parent", "other"),
+        ("linked_parent", "malformed"),
+    ],
+)
+def test_a_parent_result_is_never_stored_by_a_cache(
+    client: TestClient, world: World, caller: str, target: str
+) -> None:
+    """A child's result is private to the linked parent on every status, the 404 too."""
+    _as(client, world.users[caller], ROLES[caller])
+    attempt, _ = _target(world, target)
+    resp = client.get(f"/api/attempts/{attempt}/result")
+    assert resp.headers["cache-control"] == "private, no-store"
+
+
+def test_only_a_parent_result_200_carries_no_store(client: TestClient, world: World) -> None:
+    """The student's own 200 is left cacheable; the linked parent's is not."""
+    url = f"/api/attempts/{world.attempt}/result"
+    _as(client, world.users["owner"], ROLES["owner"])
+    student = client.get(url)
+    _as(client, world.users["linked_parent"], ROLES["linked_parent"])
+    parent = client.get(url)
+    assert (student.status_code, parent.status_code) == (200, 200)
+    assert "no-store" not in student.headers.get("cache-control", "")
+    assert parent.headers["cache-control"] == "private, no-store"
+
+
 def test_unauthenticated_is_401_on_both_reads(client: TestClient, world: World) -> None:
     client.app.dependency_overrides.pop(get_auth_context, None)  # type: ignore[union-attr]
     assert client.get(f"/api/attempts/{world.attempt}/result").status_code == 401

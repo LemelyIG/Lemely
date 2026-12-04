@@ -15,23 +15,25 @@ read from ``users`` at send time by :func:`recipient_in_session`.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from lemely.db.models.enums import EmailOutboxStatus
 from lemely.db.models.ops import NotificationPreference
 from lemely.db.models.tutoring import EmailOutbox
-from lemely.db.models.users import User
+from lemely.db.models.users import ParentChildLink, User
 from lemely.db.notification_prefs_repo import DEFAULTS
 from lemely.db.notification_repo import PREFERENCE_FIELD_FOR_TYPE
+from lemely.db.parent_instant_email_repo import INSTANT_KINDS, instant_enabled_in_session
 from lemely.io.notify_email import EMAIL_TEMPLATES, validate_context
 
 if TYPE_CHECKING:
-    import uuid
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from datetime import datetime
 
     from sqlalchemy.orm import Session
@@ -48,6 +50,15 @@ EMAIL_CAP_LOCK_KEY: Final = 0x4C454D454C59_0001
 
 #: ``email_outbox.dedupe_key`` is varchar(200).
 DEDUPE_KEY_MAX: Final = 200
+
+#: The most instant emails one parent can be queued in any rolling 24 hours (lane L11). The
+#: sweeper's global daily cap still applies on top.
+INSTANT_MAX_PER_PARENT_PER_DAY: Final = 10
+
+#: Prefix of the per-parent advisory-lock key, so it cannot collide with another site's key.
+INSTANT_LOCK_NAMESPACE: Final = "parent_instant_email:"
+
+log = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,12 +83,18 @@ def _preference_is_on(session: Session, user_id: uuid.UUID, field: str) -> bool:
     """Read ``field`` from the user's stored preferences, or the documented default.
 
     A direct read in the caller's session: :class:`NotificationPreferencesService` opens its
-    own session, which would not share the caller's transaction or connection.
+    own session, which would not share the caller's transaction or connection. It is a query, not
+    ``session.get``: the sweeper reads this twice in one session (before and after it takes its
+    locks), and the identity map would answer the second read from the first one's row.
     """
-    row = session.get(NotificationPreference, user_id)
-    if row is None:
+    stored = session.execute(
+        sa.select(getattr(NotificationPreference, field)).where(
+            NotificationPreference.user_id == user_id
+        )
+    ).one_or_none()
+    if stored is None:
         return bool(getattr(DEFAULTS, field))
-    return bool(getattr(row, field))
+    return bool(stored[0])
 
 
 def template_enabled_in_session(session: Session, user_id: uuid.UUID, template: str) -> bool:
@@ -86,7 +103,21 @@ def template_enabled_in_session(session: Session, user_id: uuid.UUID, template: 
     Used twice: when a row is written, and again at send time, because a preference changed in
     between must stop the mail (R2).
     """
-    field = PREFERENCE_FIELD_FOR_TYPE[EMAIL_TEMPLATES[template].notification_type]
+    template_class = EMAIL_TEMPLATES[template]
+    if template_class.instant_kind is not None:
+        # Teacher emails point to an announcement inbox row. Respect the inbox opt-out
+        # without changing the saved email opt-in, including when a queued email is claimed.
+        kind = template_class.instant_kind
+        if kind not in INSTANT_KINDS:
+            return False
+        try:
+            return instant_enabled_in_session(session, user_id, kind) and (
+                kind != "teacher_message" or _preference_is_on(session, user_id, "announcement")
+            )
+        except ValueError:
+            log.exception("instant_flag_lookup_failed", template=template)
+            return False
+    field = PREFERENCE_FIELD_FOR_TYPE[template_class.notification_type]
     return _preference_is_on(session, user_id, field)
 
 
@@ -135,6 +166,52 @@ def enqueue_in_session(
     return session.execute(statement).scalar_one_or_none() is not None
 
 
+def enqueue_parent_instant_in_session(
+    session: Session,
+    *,
+    parent_id: uuid.UUID,
+    template: str,
+    context: Mapping[str, object],
+    dedupe_key: str,
+) -> bool:
+    """Queue one instant email for a parent, within the per-parent daily limit.
+
+    ``False`` when the parent has not opted in to this kind, the limit is reached, or the
+    ``dedupe_key`` already exists. A parent over the limit gets no row and a log line. The
+    parent's instant rows are counted under a per-parent advisory lock so two events racing for
+    the same parent cannot both pass the count.
+    """
+    if not template_enabled_in_session(session, parent_id, template):
+        return False
+    session.execute(
+        sa.select(
+            sa.func.pg_advisory_xact_lock(
+                sa.func.hashtextextended(INSTANT_LOCK_NAMESPACE + str(parent_id), 1)
+            )
+        )
+    )
+    instant_templates = instant_template_names()
+    queued = session.scalar(
+        sa.select(sa.func.count())
+        .select_from(EmailOutbox)
+        .where(
+            EmailOutbox.recipient_user_id == parent_id,
+            EmailOutbox.template.in_(instant_templates),
+            EmailOutbox.created_at >= sa.func.now() - sa.text("interval '24 hours'"),
+        )
+    )
+    if int(queued or 0) >= INSTANT_MAX_PER_PARENT_PER_DAY:
+        log.warning("parent_instant_email_rate_limited", parent_id=str(parent_id))
+        return False
+    return enqueue_in_session(
+        session,
+        recipient_user_id=parent_id,
+        template=template,
+        context=context,
+        dedupe_key=dedupe_key,
+    )
+
+
 def claim_next_pending_in_session(session: Session) -> OutboxRow | None:
     """Lock and return the oldest pending row not already locked by another worker.
 
@@ -168,14 +245,60 @@ def recipient_in_session(session: Session, user_id: uuid.UUID) -> Recipient | No
     return Recipient(email=row.email, email_verified=row.email_verified_at is not None)
 
 
-def count_sent_since_in_session(session: Session, since: datetime) -> int:
-    """How many rows were marked ``sent`` at or after ``since`` (the daily-cap count)."""
+def instant_template_names() -> list[str]:
+    """The templates of the parent instant emails (they have their own daily budget)."""
+    return [name for name, cls in EMAIL_TEMPLATES.items() if cls.instant_kind is not None]
+
+
+def count_sent_since_in_session(session: Session, since: datetime, *, instant: bool) -> int:
+    """How many rows were marked ``sent`` at or after ``since`` (a daily-cap count).
+
+    ``instant`` picks the budget: the parent instant emails are counted on their own, every other
+    template together, so neither can use up the other's share.
+    """
+    in_instant = EmailOutbox.template.in_(instant_template_names())
     count = session.scalar(
         sa.select(sa.func.count())
         .select_from(EmailOutbox)
-        .where(EmailOutbox.status == EmailOutboxStatus.sent, EmailOutbox.sent_at >= since)
+        .where(
+            EmailOutbox.status == EmailOutboxStatus.sent,
+            EmailOutbox.sent_at >= since,
+            in_instant if instant else sa.not_(in_instant),
+        )
     )
     return int(count or 0)
+
+
+def parent_linked_in_session(session: Session, parent_id: uuid.UUID, child_id: object) -> bool:
+    """Whether ``parent_id`` is linked to ``child_id`` right now (a bad id is "not linked")."""
+    try:
+        child = child_id if isinstance(child_id, uuid.UUID) else uuid.UUID(str(child_id))
+    except ValueError:
+        return False
+    return (
+        session.scalar(
+            sa.select(sa.literal(1)).where(
+                sa.exists().where(
+                    ParentChildLink.parent_id == parent_id, ParentChildLink.child_id == child
+                )
+            )
+        )
+        is not None
+    )
+
+
+def first_linked_child_in_session(
+    session: Session, parent_id: uuid.UUID, child_ids: Iterable[object]
+) -> uuid.UUID | None:
+    """The first of ``child_ids`` that ``parent_id`` is linked to now (a bad id is skipped)."""
+    for candidate in child_ids:
+        try:
+            child = candidate if isinstance(candidate, uuid.UUID) else uuid.UUID(str(candidate))
+        except ValueError:
+            continue
+        if parent_linked_in_session(session, parent_id, child):
+            return child
+    return None
 
 
 def mark_in_session(
@@ -207,14 +330,20 @@ def mark_in_session(
 __all__ = [
     "DEDUPE_KEY_MAX",
     "EMAIL_CAP_LOCK_KEY",
+    "INSTANT_LOCK_NAMESPACE",
+    "INSTANT_MAX_PER_PARENT_PER_DAY",
     "PLACEHOLDER_EMAIL_DOMAIN",
     "OutboxRow",
     "Recipient",
     "claim_next_pending_in_session",
     "count_sent_since_in_session",
     "enqueue_in_session",
+    "enqueue_parent_instant_in_session",
+    "first_linked_child_in_session",
+    "instant_template_names",
     "lock_daily_cap_in_session",
     "mark_in_session",
+    "parent_linked_in_session",
     "recipient_in_session",
     "template_enabled_in_session",
 ]

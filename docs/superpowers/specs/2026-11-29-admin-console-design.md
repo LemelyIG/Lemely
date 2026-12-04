@@ -91,7 +91,9 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - **[corrected]** A backend redirect is never followed. Its `Location` is
   rewritten to `/api/{env}/…` when it stays under that backend's `/api/`, and
   dropped otherwise. A failed upstream request is a fixed 502.
-- `deploy.yml` gets a `deploy-admin` job on `main` after production deploys. It
+- `deploy.yml` gets a `deploy-admin` job. **[corrected]** It runs after either
+  environment's smoke test, only when the push changed admin files (any manual run
+  deploys), in one concurrency group so the two runs never overlap. It
   reads both Cloud Run URLs (gcloud describe on both services) and runs
   `wrangler deploy --env admin`. **[corrected]** It first refuses to run unless
   the repository variables `CLOUDFLARE_ACCESS_TEAM_DOMAIN` and

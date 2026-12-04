@@ -110,7 +110,7 @@ function paperRows(page: Page) {
 
 /** The Subject path's paper switch: one tab per paper that has a marked attempt. */
 function paperTab(page: Page, paperNumber: number) {
-  return page.getByRole("tablist", { name: "Choose a paper" }).getByRole("tab", { name: `Paper ${paperNumber}`, exact: true })
+  return page.getByRole("group", { name: "Choose a paper" }).getByRole("button", { name: `Paper ${paperNumber}`, exact: true })
 }
 
 async function deleteFromResultScreen(page: Page): Promise<void> {

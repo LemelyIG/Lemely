@@ -1,8 +1,9 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import type { RouteObject } from "react-router-dom"
+import { Navigate, useParams, type RouteObject } from "react-router-dom"
 import { lazy } from "react"
 import { PortalNotFound } from "@/portals/misc/NotFound"
 import { ParentShell } from "./shell"
+import { parentTopicsPath } from "./screens/model/parentPaths"
 
 // P6.1b: screens are `React.lazy`, not static imports — see the same note in
 // `portals/student/index.tsx`. Only four screens here, but the parent portal
@@ -20,6 +21,13 @@ const ChildPaperResult = lazy(() =>
   import("./screens/ChildPaperResult").then((m) => ({ default: m.ChildPaperResult })),
 )
 const Weaknesses = lazy(() => import("./screens/Weaknesses").then((m) => ({ default: m.Weaknesses })))
+
+/** Old links to /weaknesses land on the Topics tab. */
+function WeaknessesToTopics() {
+  const { childId = "" } = useParams()
+  return <Navigate replace to={parentTopicsPath(childId)} />
+}
+const Emails = lazy(() => import("./screens/Emails").then((m) => ({ default: m.Emails })))
 const ParentNotifications = lazy(() =>
   import("./screens/Notifications").then((m) => ({ default: m.ParentNotifications })),
 )
@@ -73,10 +81,10 @@ export const parentRoute: RouteObject = {
     },
     {
       path: "children/:childId/weaknesses",
-      element: <Weaknesses />,
+      element: <WeaknessesToTopics />,
       handle: { title: "Topics to work on", skeleton: "page-header" },
     },
-    // F1: the Topics tab. Shows the existing Weaknesses screen until L11 replaces it; /weaknesses stays an alias.
+    // F1: the Topics tab. The redesigned Topics screen; /weaknesses redirects here.
     {
       path: "children/:childId/topics",
       element: <Weaknesses />,
@@ -109,6 +117,7 @@ export const parentRoute: RouteObject = {
       element: <ParentBookSession />,
       handle: { title: "Book a session", skeleton: "page-header" },
     },
+    { path: "emails", element: <Emails />, handle: { title: "Emails", skeleton: "list" } },
     {
       path: "notifications",
       element: <ParentNotifications />,

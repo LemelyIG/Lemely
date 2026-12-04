@@ -288,8 +288,15 @@ Repo → **Settings → Secrets and variables → Actions**:
 
 ### Admin console deployment
 
-`deploy-admin` runs after the production smoke test when the repository variable
-`ADMIN_CONSOLE_ENABLED` is `true`. It resolves both Cloud Run backends, checks the
+`deploy-admin` runs after the smoke test of either environment's run (staging from
+`develop`, production from `main`) when the repository variable
+`ADMIN_CONSOLE_ENABLED` is `true` and the push changed admin files. The
+`admin-changes` job decides that: admin screens and clients, the shared shell and
+components, the admin Worker and its proxy, `wrangler.jsonc`, `_headers`, the web
+package files and `deploy.yml`. A manual run, or a push it can't compare (first or
+forced push), always deploys. Both runs deploy the same Worker, so the last
+deploy to finish is what admins get; a job-level concurrency group keeps two from
+overlapping. It resolves both Cloud Run backends, checks the
 configured Access application through Cloudflare's API, deploys `lemely-web-admin`,
 and checks that the console and both API prefixes redirect to Access sign-in.
 

@@ -11,3 +11,7 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+## Pull requests
+
+- When a pull request you opened is ready to merge and only waiting on CI, watch its checks. If one fails, fix the cause, push, and watch again until every check passes, then merge it without asking. This applies only to pull requests you opened; never merge anyone else's.

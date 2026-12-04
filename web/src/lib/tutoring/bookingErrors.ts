@@ -89,6 +89,8 @@ export const BOOKING_REFUSALS = {
     field: null,
     message: "Verify your email to book a session.",
   },
+  // 404 for a child who is not linked now; the tutor is fine
+  child_not_found: { action: "none", field: "child" },
   // 404, and the codes a tutor's own routes send for the same hidden tutor
   not_found: { action: "tutor_unavailable", field: null, message: TUTOR_UNAVAILABLE_MESSAGE },
   tutor_not_listed: { action: "tutor_unavailable", field: null, message: TUTOR_UNAVAILABLE_MESSAGE },
@@ -147,16 +149,23 @@ export function bookingRefusalFor(code: TutoringErrorCode, status?: number): Boo
   return refusal
 }
 
-/** A 404 from a tutor page or SP5 and SP6: the same answer whatever hid the tutor. */
+/**
+ * A 404 from a tutor page or SP5 and SP6: the same answer whatever hid the tutor.
+ * SP6's `child_not_found` is also a 404, but the tutor is fine: it is the parent's
+ * child who is no longer linked.
+ */
 export function isTutorHidden(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404
+  return (
+    error instanceof ApiError && error.status === 404 && tutoringErrorOf(error)?.code !== "child_not_found"
+  )
 }
 
 /**
  * The refusal behind a failed booking or tutor-page call, or null when the
  * failure is not one the API made on purpose (a network failure, a 5xx, a code
  * nobody defined): the screen then shows its generic failure copy. A 404 is
- * always the hidden-tutor answer, with or without a recognised body.
+ * the hidden-tutor answer, with or without a recognised body, except
+ * `child_not_found`.
  */
 export function bookingRefusalOf(error: unknown): BookingRefusal | null {
   if (isTutorHidden(error)) return bookingRefusalFor("not_found", 404)
@@ -165,6 +174,35 @@ export function bookingRefusalOf(error: unknown): BookingRefusal | null {
   const refusal = bookingRefusalFor(typed.code, typed.status)
   if (typed.retryAfter !== undefined) refusal.retryAfter = typed.retryAfter
   return refusal
+}
+
+/** The key of the parent's list of linked children (`useChildren`). */
+export const LINKED_CHILDREN_KEY = ["parent", "children"] as const
+
+/**
+ * The cached lists a failed booking proves stale. `child_not_found` means the
+ * child the parent picked is not linked now, so the "Booking for" list is wrong.
+ */
+export function staleKeysAfterBookingFailure(error: unknown): readonly (readonly string[])[] {
+  return bookingRefusalOf(error)?.code === "child_not_found" ? [LINKED_CHILDREN_KEY] : []
+}
+
+/**
+ * The refusal sentence that belongs on the "Booking for" picker. It is about the
+ * child the request was sent for, so it stays while that child is chosen or no
+ * child is, and goes once the parent picks someone else. The reload that follows
+ * a "not linked" refusal takes that child off the picker, so the sentence names
+ * them when their name is known: "This child" beside "Choose a child" names no one.
+ */
+export function childRefusalMessage(
+  refusal: BookingRefusal | null,
+  sentFor: { id: string; name?: string } | undefined,
+  student: { id: string } | undefined,
+): string | undefined {
+  if (refusal?.field !== "child") return undefined
+  if (student !== undefined && student.id !== sentFor?.id) return undefined
+  const notLinked = refusal.code === "child_not_found" || refusal.code === "not_linked"
+  return notLinked && sentFor?.name ? `${sentFor.name} isn't linked to your account.` : refusal.message
 }
 
 /**

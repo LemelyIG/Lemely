@@ -12,13 +12,12 @@ attempt ids). The challenge route is student-only.
 
 from __future__ import annotations
 
-import math
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from lemely.core.history import GRADE_ORDER
-from lemely.core.rounding import round_half_up
+from lemely.core.rounding import marks_for_percent, round_half_up
 from lemely.core.schemas import ExamMetadata
 from lemely.db.models.enums import SESSION_MONTH_LABELS, BoundarySource, Role, SessionMonth
 from lemely.db.paper_result_repo import (
@@ -85,6 +84,7 @@ def _raise_for(exc: PaperResultError, role: str) -> NoReturn:
             raise HTTPException(
                 status_code=404,
                 detail={"code": CHILD_NOT_FOUND_CODE, "message": CHILD_NOT_FOUND_MESSAGE},
+                headers=NO_STORE_HEADERS,
             ) from exc
         raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL) from exc
     if isinstance(exc, ChallengeRefusedError):
@@ -105,8 +105,9 @@ def _next_grade(view: PaperResultView) -> tuple[str | None, int | None]:
     """The grade above this one and the marks still needed, from the boundary table.
 
     The same arithmetic as ``routers/parent.py::_grade_boundary_distance``
-    (``ceil`` of the threshold, clamped at zero). ``(None, None)`` when the
-    grade is the top one, unknown, or the metadata is incomplete.
+    (:func:`~lemely.core.rounding.marks_for_percent` of the threshold, clamped at zero), so a
+    parent reads one number on both screens. ``(None, None)`` when the grade is the top one,
+    unknown, or the metadata is incomplete.
     """
     if view.grade not in GRADE_ORDER or GRADE_ORDER.index(view.grade) == 0 or view.maximum <= 0:
         return None, None
@@ -132,7 +133,7 @@ def _next_grade(view: PaperResultView) -> tuple[str | None, int | None]:
     threshold = boundaries.get(next_grade)
     if threshold is None:
         return None, None
-    needed = max(math.ceil(threshold / 100.0 * view.maximum) - view.awarded, 0)
+    needed = max(marks_for_percent(threshold, view.maximum) - view.awarded, 0)
     return next_grade, needed
 
 
@@ -203,14 +204,20 @@ def _percent(value: float) -> int:
 @router.get("/{attempt_id}/result", response_model=PaperResultDTO)
 def get_paper_result(
     attempt_id: str,
+    response: Response,
     auth: Annotated[AuthContext, Depends(require_role(Role.student, Role.parent))],
     service: Annotated[PaperResultService, Depends(get_paper_result_service)],
 ) -> PaperResultDTO:
-    """The S1 result of one attempt, for its student or a linked parent."""
+    """The S1 result of one attempt, for its student or a linked parent.
+
+    A parent reads a child's result, so no cache keeps it (every status, the 404 included).
+    """
     try:
         view = service.get_result(auth.user_id, auth.role, attempt_id)
     except PaperResultError as exc:
         _raise_for(exc, auth.role)
+    if auth.role == Role.parent.value:
+        response.headers.update(NO_STORE_HEADERS)
     return _dto(view)
 
 

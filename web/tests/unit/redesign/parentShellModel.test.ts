@@ -57,6 +57,32 @@ describe("parentShellTrail (ported from ParentTrail, index.tsx:178-225)", () => 
   })
 })
 
+describe("parentShellTrail for a paper", () => {
+  it("is Overview then Paper, so the top bar has a way back", () => {
+    expect(parentShellTrail("/parent/children/c1/papers/att-7", { childId: "c1", hasChildList: false, subjectLabel: null })).toEqual([
+      { label: "Overview", to: "/parent/children/c1" },
+      { label: "Paper" },
+    ])
+  })
+  it("once the paper's subject is known, the subject sits between them as a link", () => {
+    expect(
+      parentShellTrail("/parent/children/c1/papers/att-7", {
+        childId: "c1",
+        hasChildList: false,
+        subjectLabel: "Physics",
+        paperSubjectCode: "0625",
+      }),
+    ).toEqual([
+      { label: "Overview", to: "/parent/children/c1" },
+      { label: "Physics", to: "/parent/children/c1/subjects/0625" },
+      { label: "Paper" },
+    ])
+  })
+  it("the paper's top bar title is its subject once known", () => {
+    expect(parentPageTitle("/parent/children/c1/papers/att-7", "Physics")).toBe("Physics")
+  })
+})
+
 describe("parentPageTitle", () => {
   it.each([
     ["/parent", "Your children"],
@@ -66,10 +92,12 @@ describe("parentPageTitle", () => {
     ["/parent/children/c1/tutoring", "Tutoring"],
     ["/parent/children/c1/tutor-access", "Who they share with"],
     ["/parent/children/c1/sessions/b9", "Session details"],
+    ["/parent/children/c1/papers/att-7", "Paper result"],
     ["/parent/notifications", "Notifications"],
     ["/parent/tutors", "Tutors"],
     ["/parent/tutors/t1", "Tutor profile"],
     ["/parent/tutors/t1/book", "Book a session"],
+    ["/parent/emails", "Emails"],
     ["/parent/nope", "Page not found"],
   ])("%s → %s", (path, title) => {
     expect(parentPageTitle(path, null)).toBe(title)
@@ -88,6 +116,9 @@ describe("switchChildPath (index.tsx:120-124, plus topics)", () => {
   })
   it("anything else lands on the overview", () => {
     expect(switchChildPath("/parent/children/c1/subjects/0625", "c2")).toBe("/parent/children/c2")
+  })
+  it("a paper never follows the switch: its id belongs to the first child's history", () => {
+    expect(switchChildPath("/parent/children/c1/papers/att-7", "c2")).toBe("/parent/children/c2")
   })
 })
 

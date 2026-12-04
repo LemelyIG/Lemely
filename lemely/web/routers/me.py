@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from io import BytesIO
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
@@ -21,6 +21,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from PIL import Image
 
 from lemely.auth.mirror import UserMirror
+from lemely.core.history import HistoryStoreProtocol
+from lemely.db.class_repo import ClassService
 from lemely.db.device_repo import MAX_DEVICES, DeviceRegistry
 from lemely.db.models.enums import Role, SessionMonth
 from lemely.db.models.users import User
@@ -30,6 +32,13 @@ from lemely.db.notification_prefs_repo import (
     NotificationPreferencesService,
     _UnsetType,
 )
+from lemely.db.parent_instant_email_repo import (
+    DEFAULT_INSTANT_ENABLED,
+    INSTANT_KINDS,
+    ParentInstantEmailService,
+)
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import (
     ConfidenceRatingRow,
     StudentProfileNotFoundError,
@@ -44,8 +53,13 @@ from lemely.runtime.config import Settings
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_class_service,
     get_device_registry,
+    get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
     get_settings,
     get_storage_backend,
     get_student_profile_service,
@@ -59,11 +73,15 @@ from lemely.web.schemas_devices import (
     DeviceRevokedDTO,
 )
 from lemely.web.schemas_me import (
+    InstantEmailDTO,
+    InstantEmailUpdateDTO,
     NotificationPreferencesDTO,
     NotificationPreferencesUpdateDTO,
     ProfileDTO,
     TimezoneDTO,
     TimezoneUpdateDTO,
+    WeeklySummaryDTO,
+    WeeklySummaryUpdateDTO,
 )
 from lemely.web.schemas_student_profile import (
     ConfidenceRatingDTO,
@@ -75,6 +93,10 @@ from lemely.web.schemas_student_profile import (
     SubjectEnrolmentDTO,
 )
 from lemely.web.upload_utils import check_upload_cap
+from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/me")
 log = structlog.get_logger(__name__)
@@ -136,6 +158,105 @@ _TUTORING_TOGGLE_ROLES: tuple[tuple[str, frozenset[str]], ...] = (
     ("tutoringReport", _TUTORING_REPORT_ROLES),
 )
 
+# Lane L11: weekly summary emails belong to the parent alone. Every other
+# role's GET has the field null, and a PUT that supplies it is a 422.
+_WEEKLY_SUMMARY_ROLES = frozenset({Role.parent.value})
+
+
+class _WeeklyDeps:
+    """The services the weekly-summary helpers need, resolved once per request."""
+
+    def __init__(
+        self,
+        links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
+        classes: Annotated[ClassService, Depends(get_class_service)],
+        profiles: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+        history: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+        flags: Annotated[ParentWeeklyEmailService, Depends(get_parent_weekly_email_service)],
+    ) -> None:
+        self._links = links
+        self._classes = classes
+        self._profiles = profiles
+        self._history = history
+        self._flags = flags
+
+    def rows(self, parent_id: str) -> list[WeeklySummaryDTO]:
+        return weekly_summary_dtos(
+            parent_id,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+            flags=self._flags,
+        )
+
+    def validate(
+        self, parent_id: str, updates: list[WeeklySummaryUpdateDTO]
+    ) -> list[tuple[uuid.UUID, str, bool]]:
+        """Check the updates (422/403) without writing anything."""
+        return validate_weekly_updates(
+            parent_id,
+            updates,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+        )
+
+    def store(
+        self,
+        parent_id: str,
+        checked: list[tuple[uuid.UUID, str, bool]],
+        *,
+        session: Session,
+    ) -> None:
+        self._flags.set_flags(parent_id, checked, session=session)
+
+
+_INSTANT_EMAIL_ROLES = frozenset({Role.parent.value})
+_INSTANT_LABELS = {
+    "paper_marked": "A new paper is marked",
+    "teacher_message": "A message from a teacher",
+    "look_at": "Something to look at",
+}
+
+
+def _instant_rows(parent_id: str, flags: ParentInstantEmailService) -> list[InstantEmailDTO]:
+    stored = flags.flags_for(parent_id)
+    return [
+        InstantEmailDTO(
+            kind=kind,
+            label=_INSTANT_LABELS[kind],
+            enabled=stored.get(kind, DEFAULT_INSTANT_ENABLED),
+        )
+        for kind in INSTANT_KINDS
+    ]
+
+
+def _checked_instant(updates: list[InstantEmailUpdateDTO]) -> list[tuple[str, bool]]:
+    """Validate every kind before any write; an unknown kind is a 422."""
+    for item in updates:
+        if item.kind not in INSTANT_KINDS:
+            raise HTTPException(status_code=422, detail=f"Unknown instant email kind: {item.kind}.")
+    return [(item.kind, item.enabled) for item in updates]
+
+
+def _with_weekly(
+    dto: NotificationPreferencesDTO,
+    auth: AuthContext,
+    deps: _WeeklyDeps,
+    instant: ParentInstantEmailService,
+) -> NotificationPreferencesDTO:
+    """Fill the parent-only fields; every other role keeps ``null``."""
+    if auth.role not in _WEEKLY_SUMMARY_ROLES:
+        return dto
+    return dto.model_copy(
+        update={
+            "weeklySummaries": deps.rows(auth.user_id),
+            "instantEmails": _instant_rows(auth.user_id, instant),
+        }
+    )
+
 
 def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPreferencesDTO:
     """Convert a preferences row to its DTO, nulling every role-gated toggle by role."""
@@ -163,6 +284,8 @@ def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPrefer
 def get_notification_preferences(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Return the authenticated caller's notification preferences.
 
@@ -173,7 +296,7 @@ def get_notification_preferences(
     all-defaults; this never creates one.
     """
     row = service.get(auth.user_id)
-    return _to_dto(row, role=auth.role)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _required_bool(value: bool | None, *, field: str) -> bool:
@@ -195,6 +318,8 @@ def put_notification_preferences(
     payload: NotificationPreferencesUpdateDTO,
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Partially update the authenticated caller's notification preferences.
 
@@ -206,7 +331,8 @@ def put_notification_preferences(
     limited to its SPEC §a.1 roles: a role supplying a field it may not set at
     all — ``true`` or ``false`` — is a 422, never silently dropped. Setting
     exactly one of the quiet-hours pair is also a 422 (enforced by the
-    service).
+    service). ``weeklySummaries`` (parent only, lane L11) is validated in full
+    before any write and stored only once the toggle row is accepted.
     """
     provided = payload.model_fields_set
     if "atRiskAlert" in provided and auth.role not in _AT_RISK_ALERT_ROLES:
@@ -225,86 +351,115 @@ def put_notification_preferences(
                 status_code=422,
                 detail=f"{field} is not settable for the {auth.role} role.",
             )
-
-    try:
-        row = service.set(
-            auth.user_id,
-            grade_ready=(
-                _required_bool(payload.gradeReady, field="gradeReady")
-                if "gradeReady" in provided
-                else UNSET
-            ),
-            announcement=(
-                _required_bool(payload.announcement, field="announcement")
-                if "announcement" in provided
-                else UNSET
-            ),
-            streak_warning=(
-                _required_bool(payload.streakWarning, field="streakWarning")
-                if "streakWarning" in provided
-                else UNSET
-            ),
-            study_plan_reminder=(
-                _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
-                if "studyPlanReminder" in provided
-                else UNSET
-            ),
-            at_risk_alert=(
-                _required_bool(payload.atRiskAlert, field="atRiskAlert")
-                if "atRiskAlert" in provided
-                else UNSET
-            ),
-            review_withdrawn=(
-                _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
-                if "reviewWithdrawn" in provided
-                else UNSET
-            ),
-            booking_request=(
-                _required_bool(payload.bookingRequest, field="bookingRequest")
-                if "bookingRequest" in provided
-                else UNSET
-            ),
-            booking_update=(
-                _required_bool(payload.bookingUpdate, field="bookingUpdate")
-                if "bookingUpdate" in provided
-                else UNSET
-            ),
-            booking_note=(
-                _required_bool(payload.bookingNote, field="bookingNote")
-                if "bookingNote" in provided
-                else UNSET
-            ),
-            tutor_access=(
-                _required_bool(payload.tutorAccess, field="tutorAccess")
-                if "tutorAccess" in provided
-                else UNSET
-            ),
-            tutor_review=(
-                _required_bool(payload.tutorReview, field="tutorReview")
-                if "tutorReview" in provided
-                else UNSET
-            ),
-            tutor_listing=(
-                _required_bool(payload.tutorListing, field="tutorListing")
-                if "tutorListing" in provided
-                else UNSET
-            ),
-            parent_link=(
-                _required_bool(payload.parentLink, field="parentLink")
-                if "parentLink" in provided
-                else UNSET
-            ),
-            tutoring_report=(
-                _required_bool(payload.tutoringReport, field="tutoringReport")
-                if "tutoringReport" in provided
-                else UNSET
-            ),
-            quiet_hours_start=payload.quietHoursStart if "quietHoursStart" in provided else UNSET,
-            quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
+    if "weeklySummaries" in provided and auth.role not in _WEEKLY_SUMMARY_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="weeklySummaries is only settable for the parent role.",
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _to_dto(row, role=auth.role)
+    if "instantEmails" in provided and auth.role not in _INSTANT_EMAIL_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="instantEmails is only settable for the parent role.",
+        )
+    checked_instant = (
+        _checked_instant(payload.instantEmails or []) if "instantEmails" in provided else None
+    )
+    # Atomic: every flag is validated before any write, and the preference row, the weekly flags
+    # and the instant flags are written in ONE transaction, so a 422 from ``service.set`` or a
+    # failure in any later write leaves nothing behind.
+    checked_weekly = (
+        weekly.validate(auth.user_id, payload.weeklySummaries or [])
+        if "weeklySummaries" in provided
+        else None
+    )
+
+    with service.transaction() as session:
+        try:
+            row = service.set(
+                auth.user_id,
+                grade_ready=(
+                    _required_bool(payload.gradeReady, field="gradeReady")
+                    if "gradeReady" in provided
+                    else UNSET
+                ),
+                announcement=(
+                    _required_bool(payload.announcement, field="announcement")
+                    if "announcement" in provided
+                    else UNSET
+                ),
+                streak_warning=(
+                    _required_bool(payload.streakWarning, field="streakWarning")
+                    if "streakWarning" in provided
+                    else UNSET
+                ),
+                study_plan_reminder=(
+                    _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
+                    if "studyPlanReminder" in provided
+                    else UNSET
+                ),
+                at_risk_alert=(
+                    _required_bool(payload.atRiskAlert, field="atRiskAlert")
+                    if "atRiskAlert" in provided
+                    else UNSET
+                ),
+                review_withdrawn=(
+                    _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
+                    if "reviewWithdrawn" in provided
+                    else UNSET
+                ),
+                booking_request=(
+                    _required_bool(payload.bookingRequest, field="bookingRequest")
+                    if "bookingRequest" in provided
+                    else UNSET
+                ),
+                booking_update=(
+                    _required_bool(payload.bookingUpdate, field="bookingUpdate")
+                    if "bookingUpdate" in provided
+                    else UNSET
+                ),
+                booking_note=(
+                    _required_bool(payload.bookingNote, field="bookingNote")
+                    if "bookingNote" in provided
+                    else UNSET
+                ),
+                tutor_access=(
+                    _required_bool(payload.tutorAccess, field="tutorAccess")
+                    if "tutorAccess" in provided
+                    else UNSET
+                ),
+                tutor_review=(
+                    _required_bool(payload.tutorReview, field="tutorReview")
+                    if "tutorReview" in provided
+                    else UNSET
+                ),
+                tutor_listing=(
+                    _required_bool(payload.tutorListing, field="tutorListing")
+                    if "tutorListing" in provided
+                    else UNSET
+                ),
+                parent_link=(
+                    _required_bool(payload.parentLink, field="parentLink")
+                    if "parentLink" in provided
+                    else UNSET
+                ),
+                tutoring_report=(
+                    _required_bool(payload.tutoringReport, field="tutoringReport")
+                    if "tutoringReport" in provided
+                    else UNSET
+                ),
+                quiet_hours_start=payload.quietHoursStart
+                if "quietHoursStart" in provided
+                else UNSET,
+                quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
+                session=session,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if checked_weekly is not None:
+            weekly.store(auth.user_id, checked_weekly, session=session)
+        for kind, enabled in checked_instant or []:
+            instant.set_flag(auth.user_id, kind, enabled, session=session)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _require_user_id(auth: AuthContext) -> uuid.UUID:

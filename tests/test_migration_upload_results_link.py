@@ -98,7 +98,7 @@ def test_downgrade_then_upgrade(
     with sm() as session:
         assert set(MigrationContext.configure(session.connection()).get_current_heads()) == {
             DOWN_REVISION,
-            "0064_reference_admin",
+            "0065_merge_parent_email_ref",
         }
         assert not (NEW_COLUMNS & _columns(session))
         assert session.execute(sa.text("SELECT count(*) FROM teacher_papers")).scalar_one() == 1

@@ -57,6 +57,12 @@ describe("HairRows / HairRow", () => {
     expect(out.match(/rd-chev/g)).toHaveLength(1)
     expect(out).toContain('<div class="rd-hairrow">')
   })
+  it("ordered renders an ol with the same class and role; the default stays a ul", () => {
+    const ordered = html(createElement(HairRows, { ordered: true, "aria-label": "Ranked" }, createElement(HairRow, { title: "A" })))
+    expect(ordered).toMatch(/^<ol class="rd-hairrows" role="list" aria-label="Ranked">.*<\/ol>$/)
+    const plain = html(createElement(HairRows, { "aria-label": "Plain" }, createElement(HairRow, { title: "A" })))
+    expect(plain).toMatch(/^<ul class="rd-hairrows" role="list" aria-label="Plain">.*<\/ul>$/)
+  })
   it("a selected button row says so", () => {
     const out = html(createElement(HairRow, { title: "Vectors", onClick: () => {}, selected: true }))
     expect(out).toMatch(/<button type="button" class="rd-hairrow rd-selected" aria-current="true">/)
@@ -73,7 +79,7 @@ describe("HairRows / HairRow", () => {
 describe("RankRow", () => {
   it("rank, title, Assigned tag, marks lost, trend", () => {
     const out = html(createElement(RankRow, { rank: 1, title: "Vectors", sub: "Practised twice", marksLost: 9, trend: "better", assigned: true }))
-    expect(out).toMatch(/<span class="rd-rank-n">1<\/span>/)
+    expect(out).toContain('<span class="rd-rank-n" aria-hidden="true">1</span>')
     expect(out).toContain('<em class="rd-tag">Assigned</em>')
     expect(out).toContain("<b>−9</b><small>marks</small>")
     expect(out).toMatch(/class="rd-trend rd-trend-better">.*Better<\/span>/)
@@ -90,6 +96,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { SUBJECT_DOT_TOKENS } from "@/components/redesign/subjects"
+import { TopicDetail } from "@/portals/parent/screens/topics/TopicDetail"
 
 const INDEX_CSS = readFileSync(join(fileURLToPath(new URL("../../../", import.meta.url)), "src/index.css"), "utf8")
 
@@ -111,6 +118,22 @@ export function contrast(a: string, b: string): number {
   const [x, y] = [lum(linear(a)), lum(linear(b))]
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
+
+describe("TopicDetail loss bar contrast", () => {
+  it("uses a visible token on both actual panel surfaces in both themes", () => {
+    const out = html(createElement(TopicDetail, { model: {
+      title: "Vectors", sub: "Physics", losses: [{ key: "p1", label: "Paper 1", lost: 4, width: 50 }],
+      doingHeading: "What they are doing", doing: [], nothingDoing: "Nothing yet",
+    } }))
+    expect(out).toMatch(/<i aria-hidden="true" class="[^"]*\bbg-on-error-container\b/)
+    for (const theme of ["light", "dark"] as const) {
+      const t = { ...tokens("light"), ...(theme === "dark" ? tokens("dark") : {}) }
+      for (const surface of ["--md-surface", "--md-surface-container-lowest"]) {
+        expect(contrast(t["--md-on-error-container"], t[surface]), `${theme} on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+})
 
 describe("SubjectDot contrast", () => {
   it("goes red on a known failing token (the check can fail)", () => {

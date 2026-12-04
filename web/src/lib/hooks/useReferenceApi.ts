@@ -35,3 +35,13 @@ export function useSubjectName(code: string): string {
   const { data } = useReference()
   return subjectNameFor(data, code)
 }
+
+/** The reference data already in cache, or `undefined`; never a request (for chrome that must not fetch on every page). */
+export function useCachedReference(): ReferenceData | undefined {
+  return useQuery({
+    queryKey: REFERENCE_KEY,
+    queryFn: () => request<ReferenceData>("/reference"),
+    staleTime: Number.POSITIVE_INFINITY,
+    enabled: false,
+  }).data
+}

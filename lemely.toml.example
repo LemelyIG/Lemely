@@ -453,8 +453,13 @@ study_plan_reminder_hour = 8
 [tutoring]
 # Tutoring-marketplace mail is sent by one sweeper job. Once this many
 # tutoring mails went out in the last 24 hours, further ones are skipped, not
-# sent. 60 sits below Resend's 100/day free quota, which account mail shares.
-email_daily_cap = 60
+# sent, and never retried. Together with the parents' cap below this is 70 of
+# Resend's 100/day free quota, which account mail and the contact form share:
+# a reserve of 30, not a guarantee.
+email_daily_cap = 35
+# Parents' instant emails (new marked paper, teacher message, something to look
+# at) have their own budget of the same kind; the two never use each other up.
+parent_instant_email_daily_cap = 35
 
 [access]
 # Who may sign up, log in or call an authenticated route while Lemely is not

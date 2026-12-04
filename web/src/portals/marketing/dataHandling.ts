@@ -297,7 +297,7 @@ export const tutoringSections: DataHandlingSection[] = [
      * retried. `lemely/runtime/config.py`: `TutoringSettings.email_daily_cap`
      * (60). `lemely/io/notify_email.py` is the provider seam.
      */
-    body: "Booking and safeguarding events queue an email, and the same job that sends other notifications delivers it once. Emails go only to addresses the recipient has confirmed, and at most 60 a day are sent. If no email provider key is set, queued emails are recorded as skipped and nothing is sent. A failed email is not retried. An email can wait in the queue while no server is running, and a crash at the wrong moment can send one twice.",
+    body: "Booking and safeguarding events queue an email, and the same job that sends other notifications delivers it once. Emails go only to addresses the recipient has confirmed, and at most 35 a day are sent. If no email provider key is set, queued emails are recorded as skipped and nothing is sent. A failed email is not retried. An email can wait in the queue while no server is running, and a crash at the wrong moment can send one twice.",
   },
   {
     heading: "Reviews of a tutor",
