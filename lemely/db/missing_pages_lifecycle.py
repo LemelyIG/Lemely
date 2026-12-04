@@ -57,6 +57,7 @@ import sqlalchemy as sa
 
 from lemely.db import missing_pages_repo as _pages
 from lemely.db.missing_pages_repo import (
+    PARTIAL_SCOPES,
     FeatureOffError,
     MissingPagesError,
     NotFoundError,
@@ -697,23 +698,34 @@ def end_without_result(
             fenced.locked,
             stamp=fenced.generation.run_stamp,
             attempt=fenced.generation.run_attempt,
+            scope=fenced.generation.scope,
         )
         session.expire(fenced.locked.record)
     session.refresh(fenced.generation)
 
 
 def _fail_owned_record(
-    session: Session, locked: Locked, *, stamp: datetime | None, attempt: int | None
+    session: Session,
+    locked: Locked,
+    *,
+    stamp: datetime | None,
+    attempt: int | None,
+    scope: str,
 ) -> None:
-    """A main run that ended with no result frees the record it still owns (§4.1.1, "Expire").
+    """A main partial or unknown run that ended with no result frees the record it still owns.
 
-    A main claim keeps the record ``processing`` for legacy exclusion, so one that ends without a
-    result leaves it ``failed``, which the pinned claim then admits, instead of stranded until the
-    ordinary stale clock. Only the exact owner does this, and only from ``processing``: a record an
-    ordinary run took over (another stamp or attempt), finished, or reset is left alone, and a side
-    claim never calls this (it never touched the status).
+    §4.1 "Record status after a run" and §4.1.1 "Expire": a main claim keeps the record
+    ``processing`` for legacy exclusion, so a partial or unknown one that ends without a result
+    leaves it ``failed``, which the pinned claim then admits, instead of stranded until the
+    ordinary stale clock. A ``complete`` scope (a teacher main run) keeps today's behaviour and is
+    left alone. Only the exact owner does this, and only from ``processing``: a record an ordinary
+    run took over (another stamp or attempt), finished, or reset is left alone, and a side claim
+    never calls this (it never touched the status).
     """
+    if scope not in PARTIAL_SCOPES:
+        return
     record = locked.record
+    # The stamp and attempt conditions below repeat the write fence's: defence in depth.
     if isinstance(record, TeacherPaper):
         session.execute(
             sa.update(TeacherPaper)
@@ -755,9 +767,10 @@ def expire_overdue_claims(session: Session, locked: Locked) -> list[ExpiredClaim
     this: the next claim, official finish, delete or drain does, and none of them needs an active
     feature permission.
 
-    Main lane: if the expired generation still owns the teacher stamp or the student attempt and
-    the record is ``processing``, the record becomes ``failed`` in the same transaction, so the
-    pinned claim condition admits the next run. A side claim never touches the record's status.
+    Main lane: if the expired partial or unknown generation still owns the teacher stamp or the
+    student attempt and the record is ``processing``, the record becomes ``failed`` in the same
+    transaction, so the pinned claim condition admits the next run (a ``complete`` scope keeps
+    today's behaviour). A side claim never touches the record's status.
     """
     candidates = [g.id for g in locked.generations if g.state == "claimed"]
     if not candidates:
@@ -781,6 +794,7 @@ def expire_overdue_claims(session: Session, locked: Locked) -> list[ExpiredClaim
             MarkingGeneration.lane,
             MarkingGeneration.run_stamp,
             MarkingGeneration.run_attempt,
+            MarkingGeneration.scope,
             MarkingGeneration.hold_reason,
         )
         .execution_options(synchronize_session=False)
@@ -788,7 +802,9 @@ def expire_overdue_claims(session: Session, locked: Locked) -> list[ExpiredClaim
     record = locked.record
     for row in rows:
         if row.lane == "main":
-            _fail_owned_record(session, locked, stamp=row.run_stamp, attempt=row.run_attempt)
+            _fail_owned_record(
+                session, locked, stamp=row.run_stamp, attempt=row.run_attempt, scope=row.scope
+            )
     if rows:
         for generation in locked.generations:
             session.expire(generation)

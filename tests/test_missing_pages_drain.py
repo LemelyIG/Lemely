@@ -43,6 +43,7 @@ from lemely.db.models.ops import Notification, NotificationPreference
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.tutoring import EmailOutbox
+from lemely.db.session import INCLUDE_DELETED
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository
 from tests.ci_gate import require_or_fail_in_ci
@@ -984,13 +985,41 @@ def _paper_stamp(sm: sessionmaker[Session], paper: uuid.UUID) -> datetime:
 
 def _upload_status(sm: sessionmaker[Session], upload: uuid.UUID) -> UploadStatus:
     with sm() as session:
-        return session.execute(sa.select(Upload.status).where(Upload.id == upload)).scalar_one()
+        return session.execute(
+            sa.select(Upload.status)
+            .where(Upload.id == upload)
+            .execution_options(**{INCLUDE_DELETED: True})  # a deleted record's status is read too
+        ).scalar_one()
 
 
 def _paper_status(sm: sessionmaker[Session], paper: uuid.UUID) -> UploadStatus:
     with sm() as session:
         return session.execute(
-            sa.select(TeacherPaper.status).where(TeacherPaper.id == paper)
+            sa.select(TeacherPaper.status)
+            .where(TeacherPaper.id == paper)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).scalar_one()
+
+
+#: The public reason a released run shows; pinned as text because the UI shows it as written.
+RELEASED_SENTENCE = (
+    "This run was stopped because the feature was switched off. Mark it again to get results."
+)
+
+
+def _paper_error(sm: sessionmaker[Session], paper: uuid.UUID) -> str | None:
+    with sm() as session:
+        return session.execute(
+            sa.select(TeacherPaper.error)
+            .where(TeacherPaper.id == paper)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).scalar_one()
+
+
+def _progress_error(sm: sessionmaker[Session], upload: uuid.UUID) -> str | None:
+    with sm() as session:
+        return session.execute(
+            sa.select(MarkingProgress.error).where(MarkingProgress.paper_id == upload)
         ).scalar_one()
 
 
@@ -1042,6 +1071,58 @@ def test_a_superseded_main_claim_frees_its_teacher_paper_for_an_immediate_ordina
     assert _paper_stamp(sm, paper.paper) > stamp
 
 
+def test_a_released_teacher_paper_carries_a_plain_reason_until_it_is_marked_again(
+    sm: sessionmaker[Session],
+) -> None:
+    paper = Paper(sm)
+    paper.generation(state="claimed", run_stamp=_paper_run(sm, paper))
+    assert _paper_error(sm, paper.paper) is None
+    _set_switches(sm)
+    assert _run(sm).runs_released == 1
+    assert _paper_error(sm, paper.paper) == RELEASED_SENTENCE
+    assert _paper_repository(sm).claim_run(paper.paper)
+    assert _paper_error(sm, paper.paper) is None
+
+
+def test_a_released_upload_carries_a_plain_reason_on_its_progress_row_until_marked_again(
+    sm: sessionmaker[Session],
+) -> None:
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    up.generation(state="claimed", run_attempt=attempt)
+    assert _progress_error(sm, up.upload) is None
+    _set_switches(sm)
+    assert _run(sm).runs_released == 1
+    assert _progress_error(sm, up.upload) == RELEASED_SENTENCE
+    assert (
+        StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE) == attempt + 1
+    )
+    assert _progress_error(sm, up.upload) is None
+
+
+def test_a_soft_deleted_processing_record_is_released_too(sm: sessionmaker[Session]) -> None:
+    """On purpose: otherwise a later restore would bring back a record stuck in ``processing``
+    that no run holds, and nothing could ever mark it again."""
+    up = OwnUpload(sm)
+    attempt = _student_run(sm, up)
+    up.generation(state="claimed", run_attempt=attempt)
+    paper = Paper(sm)
+    paper.generation(state="claimed", run_stamp=_paper_run(sm, paper))
+    now = _now()
+    with sm.begin() as session:
+        session.execute(sa.update(Upload).where(Upload.id == up.upload).values(deleted_at=now))
+        session.execute(
+            sa.update(TeacherPaper).where(TeacherPaper.id == paper.paper).values(deleted_at=now)
+        )
+    _set_switches(sm)
+    result = _run(sm)
+    assert (result.claims_superseded, result.runs_released) == (2, 2)
+    assert _upload_status(sm, up.upload) is UploadStatus.failed
+    assert _paper_status(sm, paper.paper) is UploadStatus.failed
+    assert _progress_error(sm, up.upload) == RELEASED_SENTENCE
+    assert _paper_error(sm, paper.paper) == RELEASED_SENTENCE
+
+
 def test_a_superseded_side_claim_leaves_the_ordinary_runs_status_alone(
     sm: sessionmaker[Session],
 ) -> None:
@@ -1059,6 +1140,7 @@ def test_a_superseded_side_claim_leaves_the_ordinary_runs_status_alone(
     assert _upload_status(sm, up.upload) is UploadStatus.processing
     assert _paper_status(sm, paper.paper) is UploadStatus.processing
     assert _paper_stamp(sm, paper.paper) == stamp
+    assert _progress_error(sm, up.upload) is _paper_error(sm, paper.paper) is None
     # the ordinary runs are still live: an ordinary claim is still refused
     assert StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE) is None
     assert not _paper_repository(sm).claim_run(paper.paper)
@@ -1086,6 +1168,7 @@ def test_a_newer_ordinary_run_keeps_its_status_when_an_older_main_claim_is_super
     assert _upload_status(sm, up.upload) is UploadStatus.processing
     assert _paper_status(sm, paper.paper) is UploadStatus.processing
     assert _paper_stamp(sm, paper.paper) == second_stamp
+    assert _progress_error(sm, up.upload) is _paper_error(sm, paper.paper) is None
 
 
 def test_a_finished_ordinary_run_keeps_its_result_status(sm: sessionmaker[Session]) -> None:
@@ -1102,6 +1185,7 @@ def test_a_finished_ordinary_run_keeps_its_result_status(sm: sessionmaker[Sessio
     assert (result.claims_superseded, result.runs_released) == (2, 0)
     assert _upload_status(sm, up.upload) is UploadStatus.complete
     assert _paper_status(sm, paper.paper) is UploadStatus.complete
+    assert _progress_error(sm, up.upload) is _paper_error(sm, paper.paper) is None
 
 
 def test_an_mcq_drain_leaves_a_theory_claim_and_its_processing_record_alone(
