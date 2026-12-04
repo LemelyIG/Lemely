@@ -99,6 +99,7 @@ def _row(submitted_at: datetime = START, **over: Any) -> dict[str, Any]:
         "submitted_at": submitted_at,
         "marking_claimed_at": None,
         "marking_error": None,
+        "marking_retry_audit_id": None,
     } | over
 
 
