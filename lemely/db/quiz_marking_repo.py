@@ -187,10 +187,16 @@ class MarkSubmissionResult:
 
 @dataclass(frozen=True)
 class RetryRequest:
-    """A retry's outcome, and the claim it holds when ``outcome == "queued"``."""
+    """A retry's outcome, and the claim it holds when ``outcome == "queued"``.
+
+    ``previous_claim``/``previous_error`` are the row as the retry found it, so an unconfirmed
+    retry can be undone (:meth:`QuizMarkingService.release_retry`).
+    """
 
     outcome: RetryOutcome
     claim: datetime | None
+    previous_claim: datetime | None = None
+    previous_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -322,27 +328,39 @@ class QuizMarkingService:
                     else {"outcome": "refused", "reason": outcome}
                 ),
             )
-        return RetryRequest(outcome=outcome, claim=claim)
+        return RetryRequest(
+            outcome=outcome,
+            claim=claim,
+            previous_claim=row.marking_claimed_at,
+            previous_error=row.marking_error,
+        )
 
     def release_retry(
-        self, submission_id: uuid.UUID | str, claim: datetime, *, admin_id: uuid.UUID
+        self, submission_id: uuid.UUID | str, retry: RetryRequest, *, admin_id: uuid.UUID
     ) -> bool:
-        """End a retry whose queueing was not confirmed; ``True`` if its claim was ended.
+        """Undo a retry whose queueing was not confirmed; ``True`` if its claim was ended.
 
         The queue may have created the task before failing to answer, so the claim cannot be
-        left for that task to run on later. Recording an error on it, fenced on the retry's
-        claim, ends it for good: :meth:`hand_off_claim` never hands off a claim with a recorded
-        error, so a late delivery runs nothing, and a person may retry again at once (a recorded
-        error is what a restart takes over). ``False`` means the run already took the claim and
-        is marking; it is left alone and audited as unconfirmed.
+        left for that task to run on later. Putting the row back as :meth:`request_retry` found
+        it (claim and error), fenced on the retry's claim, cancels only this retry: the late
+        delivery's hand-off is fenced on a claim that no longer exists, so it runs nothing, and
+        the row is again what it was before, including whether ordinary recovery may take it
+        (the restored claim predates this retry's audit row, see :func:`_retry_owned`).
+        ``False`` means the run already took the claim and is marking; it is left alone and
+        audited as unconfirmed.
         """
         sid = _as_uuid(submission_id)
+        if retry.claim is None:
+            raise ValueError("Only a queued retry holds a claim to release")
         with self._sessionmaker.begin() as session:
             released = _rowcount(
                 session.execute(
                     sa.update(QuizSubmission)
-                    .where(QuizSubmission.id == sid, *_fence(claim))
-                    .values(marking_error=MARKING_INTERRUPTED)
+                    .where(QuizSubmission.id == sid, *_fence(retry.claim))
+                    .values(
+                        marking_claimed_at=retry.previous_claim,
+                        marking_error=retry.previous_error,
+                    )
                     .execution_options(synchronize_session=False)
                 )
             )
@@ -364,8 +382,8 @@ class QuizMarkingService:
         has since replaced wins nothing. The fresh stamp also restarts the expiry clock.
 
         A recorded ``marking_error`` means the claim is dead, the same rule a restart uses to
-        take a row over: whoever recorded it (a released retry, the abandon sweep) has already
-        told a person to retry, so this queued run must not also spend a paid run.
+        take a row over: whoever recorded it (the abandon sweep, say) has already told a person
+        to retry, so this queued run must not also spend a paid run.
         """
         stmt = (
             sa.update(QuizSubmission)
@@ -386,21 +404,11 @@ class QuizMarkingService:
 
         ``needs_retry``: a run recorded an error, its claim is older than
         :data:`CLAIM_EXPIRES_AFTER`, or it was never claimed :data:`UNCLAIMED_GRACE` after
-        submit. ``marking``: a live claim taken by an admin retry inside the last
-        :data:`CLAIM_EXPIRES_AFTER` (so the console shows it running, not gone). A live run
-        nobody retried is not listed: it is ordinary marking.
+        submit. ``marking``: a live claim an admin retry holds (:func:`_retry_owned`), shown until
+        that claim lapses or the run finishes, however long ago the retry was queued (the
+        hand-off restarts the claim's clock). A live run nobody retried is not listed: it is
+        ordinary marking.
         """
-        recent_retry = (
-            select(AdminAuditLog.id)
-            .where(
-                AdminAuditLog.target_kind == RETRY_AUDIT_TARGET,
-                AdminAuditLog.target_id == QuizSubmission.id,
-                AdminAuditLog.action == RETRY_AUDIT_ACTION,
-                AdminAuditLog.after["outcome"].astext == "queued",
-                AdminAuditLog.created_at >= _claim_expiry(),
-            )
-            .exists()
-        )
         lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
         lost = sa.and_(
             QuizSubmission.marking_claimed_at.is_(None),
@@ -423,7 +431,7 @@ class QuizMarkingService:
             .join(Quiz, Quiz.id == QuizAssignment.quiz_id)
             .where(
                 QuizSubmission.status == QuizSubmissionStatus.submitted,
-                sa.or_(needs_retry, recent_retry),
+                sa.or_(needs_retry, _retry_owned()),
             )
             .order_by(QuizSubmission.submitted_at, QuizSubmission.id)
             .limit(limit)
@@ -467,7 +475,9 @@ class QuizMarkingService:
         Never claimed ten minutes after submit (the enqueue failed or the task was dropped), or
         claimed longer ago than :data:`CLAIM_EXPIRES_AFTER` (the run died). A marked or
         in-progress submission is never listed, nor one whose run recorded a ``marking_error``,
-        nor one older than :data:`RECOVERY_WINDOW` (:meth:`expire_abandoned` ends those).
+        nor one older than :data:`RECOVERY_WINDOW` (:meth:`expire_abandoned` ends those), nor a
+        lapsed claim an admin retry holds (:func:`_retry_owned`: a person confirmed one paid run,
+        and only a person starts another).
         """
         stmt = (
             select(QuizSubmission.id)
@@ -481,7 +491,7 @@ class QuizMarkingService:
                         QuizSubmission.submitted_at
                         < sa.func.now() - sa.literal(UNCLAIMED_GRACE, sa.Interval()),
                     ),
-                    QuizSubmission.marking_claimed_at < _claim_expiry(),
+                    sa.and_(QuizSubmission.marking_claimed_at < _claim_expiry(), ~_retry_owned()),
                 ),
             )
             .order_by(QuizSubmission.submitted_at)
@@ -731,6 +741,8 @@ def _claim_stmt(submission_id: uuid.UUID, *, restart: bool) -> sa.Update:
             lapsed,
             QuizSubmission.marking_error.is_(None),
             QuizSubmission.submitted_at >= _recovery_cutoff(),
+            # A retry's run that died silently waits for a person, never for recovery.
+            ~_retry_owned(),
         )
     )
     unclaimed: sa.ColumnElement[bool] = QuizSubmission.marking_claimed_at.is_(None)
@@ -747,6 +759,30 @@ def _claim_stmt(submission_id: uuid.UUID, *, restart: bool) -> sa.Update:
         .values(marking_claimed_at=sa.func.now(), **({"marking_error": None} if restart else {}))
         .returning(QuizSubmission.marking_claimed_at)
         .execution_options(synchronize_session=False)
+    )
+
+
+def _retry_owned() -> sa.ColumnElement[bool]:
+    """Whether the submission's current claim belongs to an admin retry (correlated EXISTS).
+
+    No column records it: the retry's ``admin_audit_log`` row does. ``request_retry`` writes
+    that row in the claim's own transaction, so its ``created_at`` equals the claim it took, and
+    every later claim on the row (the hand-off, another person's restart) is newer still. An
+    ordinary claim never follows a retry: recovery takes only unclaimed or lapsed rows, and this
+    guard is what keeps it off a lapsed retry claim. A claim older than every queued retry row
+    (one ``release_retry`` put back) is ordinary again. Read through
+    ``ix_admin_audit_log_target``.
+    """
+    return (
+        select(AdminAuditLog.id)
+        .where(
+            AdminAuditLog.target_kind == RETRY_AUDIT_TARGET,
+            AdminAuditLog.target_id == QuizSubmission.id,
+            AdminAuditLog.action == RETRY_AUDIT_ACTION,
+            AdminAuditLog.after["outcome"].astext == "queued",
+            AdminAuditLog.created_at <= QuizSubmission.marking_claimed_at,
+        )
+        .exists()
     )
 
 

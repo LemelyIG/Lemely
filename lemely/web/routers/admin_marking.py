@@ -105,9 +105,9 @@ def retry_marking(
         enqueuer.enqueue(spec)
     except TaskEnqueueError as exc:
         log.exception("quiz_marking_retry_not_queued", submission_id=str(submission_id))
-        # The task may exist anyway (created, then the reply was lost). Releasing records an
-        # error on the claim, which ends it: that task's delivery is never handed the claim.
-        marking.release_retry(submission_id, request.claim, admin_id=admin_id)
+        # The task may exist anyway (created, then the reply was lost). Releasing puts the row
+        # back as the retry found it, so that task's delivery finds no claim to take over.
+        marking.release_retry(submission_id, request, admin_id=admin_id)
         raise HTTPException(status_code=503, detail=_NOT_QUEUED) from exc
     log.info("quiz_marking_retry_queued", submission_id=str(submission_id), admin=auth.user_id)
     return RetryMarkingQueuedDTO(submissionId=str(submission_id), state="queued")

@@ -181,19 +181,24 @@ export function activationDecisionFailureMessage(err: unknown): string {
 
 /**
  * The server refused the retry for a reason a second press cannot change (already marked, still
- * running, not submitted). Anything else (the queue was busy, the network dropped) may be tried again.
+ * running, not submitted). Anything else is shown in the dialog with the Retry button kept.
  */
 export function isRetryRefusal(err: unknown): boolean {
   return statusOf(err) === 409
 }
 
+/** The run may have been queued anyway, so the reader is sent to the list, not told to retry. */
+const RETRY_UNCONFIRMED =
+  "We couldn't confirm the retry started. Check this list again in a minute before trying again."
+
 /**
- * A "Retry marking" request was not queued.
+ * A "Retry marking" request did not come back as queued.
  *
  * A 409 (already marked, still running, not submitted) and the 503 (the queue did not confirm
  * the run) carry a plain sentence written for this console, so it is shown as it is. Any other
- * detail is not, since only those two are written for a reader. A bare 503 gets the same words
- * as the server's: the run may have been created anyway, so it never says nothing was charged.
+ * detail is not, since only those two are written for a reader. A 4xx means the server turned
+ * the request away, so nothing was queued. No answer at all, a 5xx, or a thrown non-HTTP error
+ * cannot prove that: the paid run may have been queued, so those never say trying again is safe.
  */
 export function retryMarkingFailureMessage(err: unknown): string {
   const status = statusOf(err)
@@ -202,8 +207,8 @@ export function retryMarkingFailureMessage(err: unknown): string {
     return detail
   }
   if (status === 404) return "That quiz is no longer listed. Nothing has changed."
-  if (status === 503) return "We couldn't confirm the retry started. Check this list again in a minute before trying again."
-  return generalFailure(err)
+  if (status !== null && status >= 400 && status < 500) return generalFailure(err)
+  return RETRY_UNCONFIRMED
 }
 
 // ── Schools (Task 22, D7.8) ─────────────────────────────────────────────────

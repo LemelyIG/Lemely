@@ -1119,13 +1119,22 @@ Recovery is bounded, because every run is paid for:
   `admin_audit_log` row (action `quiz_marking.retry`, target `quiz_submission`; refusals too) in one
   transaction, then queues the run on the usual marking path (Cloud Tasks with `MARKING_VIA_TASKS`,
   else a thread). The task carries the claim, and the worker swaps it for its own in one
-  compare-and-set, so a task delivered twice marks once. A claim with a recorded `marking_error` is
-  never handed off. So when queueing is not confirmed (Cloud Tasks may have created the task and then
-  failed to answer), the route records a `marking_error` on the claim and answers 503 ("check this
-  list again in a minute"): a task that exists anyway runs nothing, and the next press is the only
-  paid run. If that task already took the claim, the run is left alone and audited `unconfirmed`.
-  Both the list and the sweep read the partial index `ix_quiz_submissions_submitted` (0065). Retry audit rows outlive a
-  user purge: they are the admin trail and hold no account data.
+  compare-and-set, so a task delivered twice marks once. If the database fails that hand-off, the
+  worker answers 503 so Cloud Tasks delivers again (no paid call has run; the compare-and-set lets
+  one delivery win). Any other failure still answers 200.
+- One confirmed retry is at most one paid run. A retry's claim is never recovered automatically: if
+  its run dies without recording why, the claim lapses after 45 minutes and the quiz is listed for a
+  person again, but neither the sweep nor a plain delivery takes it over. No column marks such a
+  claim; the retry's audit row does (written with the claim, so its time equals the claim's, and
+  every later claim on the row is newer). The list shows a retry as marking until its claim lapses
+  or the run finishes.
+- When queueing is not confirmed (Cloud Tasks may have created the task and then failed to answer),
+  the route puts the row back as the retry found it (claim and error) and answers 503 ("check this
+  list again in a minute"). A task that exists anyway finds no claim to take over and runs nothing,
+  and ordinary recovery carries on as before the press. If that task already took the claim, the run
+  is left alone and audited `unconfirmed`. Both the list and the sweep read the partial index
+  `ix_quiz_submissions_submitted` (0065). Retry audit rows outlive a user purge: they are the admin
+  trail and hold no account data.
 - The fallback when the console is unavailable is `python scripts/retry_quiz_marking.py
   <submission-id>` (same rules, marks in the calling process, writes no audit row).
 - A database error while checking the claim stops the run: no marks, nothing written. The claim lapses and the
@@ -1140,6 +1149,13 @@ Turning `MARKING_VIA_TASKS` off again sends new submissions back to a thread and
 requeue and its ending of lost jobs (both run only while it is set). A submission still unmarked at
 that moment gets no automatic recovery, so let the worker queue empty first; anything left is
 restarted from the admin console's Marking page (or `scripts/retry_quiz_marking.py`).
+
+Rolling the worker back to a revision from before the retry button while retry tasks are queued
+drops those retries: the old route ignores the task's `claim`, finds the claim held, and skips.
+Nothing is marked twice (the old revision may recover the quiz itself once the claim lapses, inside
+the 2-hour window), but the confirmed retry does not run as such. Stop producers first (no retries
+from the console during the rollback) and let the queue drain. After rolling forward again, check
+Platform → Marking: a dropped retry shows there once its claim lapses (45 minutes).
 
 The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
 column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so

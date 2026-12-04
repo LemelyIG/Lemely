@@ -244,9 +244,11 @@ def test_releasing_a_retry_that_was_not_queued_records_why(
     request = marking.request_retry(sid, admin_id=admin_id)
     assert request.claim is not None
 
-    assert marking.release_retry(sid, request.claim, admin_id=admin_id) is True
+    assert marking.release_retry(sid, request, admin_id=admin_id) is True
 
-    assert _row(pg_sessionmaker, sid).marking_error == MARKING_INTERRUPTED
+    row = _row(pg_sessionmaker, sid)
+    assert row.marking_error == MARKING_ABANDONED  # the row is as it was before the retry
+    assert row.marking_claimed_at is None
     assert _audit(pg_sessionmaker)[-1].after == {"outcome": "not_queued"}
     # The released row can be retried again straight away.
     assert marking.request_retry(sid, admin_id=admin_id).outcome == "queued"
@@ -475,7 +477,7 @@ def test_a_queue_failure_releases_the_claim_and_answers_503(
         "We couldn't confirm the retry started. "
         "Check this list again in a minute before trying again."
     )
-    assert _row(pg_sessionmaker, sid).marking_error == MARKING_INTERRUPTED
+    assert _row(pg_sessionmaker, sid).marking_error == MARKING_ABANDONED
     assert [e.after for e in _audit(pg_sessionmaker)] == [
         {"outcome": "queued"},
         {"outcome": "not_queued"},
@@ -578,12 +580,12 @@ def test_releasing_after_the_run_took_the_claim_leaves_the_run_alone(
 ) -> None:
     sid = make_submission()
     _set(pg_sessionmaker, sid, marking_error=MARKING_ABANDONED)
-    claim = marking.request_retry(sid, admin_id=admin_id).claim
-    assert claim is not None
-    running = marking.hand_off_claim(sid, claim)
+    request = marking.request_retry(sid, admin_id=admin_id)
+    assert request.claim is not None
+    running = marking.hand_off_claim(sid, request.claim)
     assert running is not None
 
-    assert marking.release_retry(sid, claim, admin_id=admin_id) is False
+    assert marking.release_retry(sid, request, admin_id=admin_id) is False
 
     row = _row(pg_sessionmaker, sid)
     assert row.marking_error is None
@@ -766,3 +768,272 @@ def test_an_inline_retry_runs_end_to_end_under_its_claim(
     while _row(pg_sessionmaker, sid).status != QuizSubmissionStatus.marked:
         assert time.monotonic() < deadline, "the inline retry never marked"
         time.sleep(0.1)
+
+
+# ── Review round 3: a retry is one paid run, never recovered by itself ────────
+
+
+def _ago(minutes: int) -> sa.ColumnElement[datetime]:
+    return sa.func.now() - sa.literal(timedelta(minutes=minutes), sa.Interval())
+
+
+def _retried(
+    sm: sessionmaker[Session],
+    sid: uuid.UUID,
+    admin_id: uuid.UUID,
+    *,
+    queued: int,
+    claimed: int,
+    submitted: int = 90,
+) -> None:
+    """A retry queued ``queued`` minutes ago whose current claim was stamped ``claimed`` ago.
+
+    The audit table is append-only, so the retry's row is written with its past time directly
+    (the same row :meth:`QuizMarkingService.request_retry` writes, stamped with its claim).
+    """
+    with sm.begin() as session:
+        session.execute(
+            sa.insert(AdminAuditLog).values(
+                admin_user_id=admin_id,
+                action=RETRY_AUDIT_ACTION,
+                target_kind=RETRY_AUDIT_TARGET,
+                target_id=sid,
+                reason="Retry marking requested from the admin console.",
+                after={"outcome": "queued"},
+                created_at=_ago(queued),
+            )
+        )
+        session.execute(
+            sa.update(QuizSubmission)
+            .where(QuizSubmission.id == sid)
+            .values(
+                submitted_at=_ago(submitted),
+                marking_claimed_at=_ago(claimed),
+                marking_error=None,
+            )
+        )
+
+
+def test_a_retry_audit_row_is_stamped_with_the_claim_it_took(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    """The tie the recovery guard reads: a retry's claim is never older than its audit row."""
+    sid = make_submission()
+    _set(pg_sessionmaker, sid, marking_error=MARKING_ABANDONED)
+
+    request = marking.request_retry(sid, admin_id=admin_id)
+
+    (entry,) = _audit(pg_sessionmaker)
+    assert request.claim is not None
+    assert entry.created_at == request.claim
+
+
+@pytest.mark.parametrize(("queued", "claimed"), [(50, 50), (80, 50)], ids=["queued", "handed-off"])
+def test_a_lapsed_retry_claim_is_never_recovered_automatically(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+    queued: int,
+    claimed: int,
+) -> None:
+    """The worker died without recording why: the sweep and a plain delivery leave it alone."""
+    sid = make_submission()
+    _retried(pg_sessionmaker, sid, admin_id, queued=queued, claimed=claimed)
+
+    assert str(sid) not in marking.stuck_submission_ids()
+    assert marking.acquire_marking_claim(sid) is None
+    assert run_quiz_marking(str(sid), marking) == "skipped"
+    assert _row(pg_sessionmaker, sid).status == QuizSubmissionStatus.submitted
+    # It waits for a person: listed as needing a retry, and a new confirmed retry takes it.
+    (row,) = marking.submissions_needing_attention()
+    assert row.state == "needs_retry"
+    assert marking.request_retry(sid, admin_id=admin_id).outcome == "queued"
+
+
+def test_ordinary_recovery_still_takes_a_lapsed_claim_nobody_retried(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    sid = make_submission()
+    _set(pg_sessionmaker, sid, submitted_at=_ago(90), marking_claimed_at=_ago(50))
+    # Another student's retry says nothing about this one.
+    _retried(pg_sessionmaker, make_submission(), admin_id, queued=80, claimed=50)
+
+    assert str(sid) in marking.stuck_submission_ids()
+    assert marking.acquire_marking_claim(sid) is not None
+
+
+def test_only_a_person_takes_a_lapsed_retry_claim_under_concurrent_recovery(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    """Six automatic takeovers and two retries race on their own connections: one retry wins."""
+    sid = make_submission()
+    _retried(pg_sessionmaker, sid, admin_id, queued=80, claimed=50)
+    start = threading.Barrier(8)
+    automatic: list[datetime | None] = []
+    people: list[str] = []
+
+    def recover() -> None:
+        start.wait()
+        automatic.append(marking.acquire_marking_claim(sid))
+
+    def retry() -> None:
+        start.wait()
+        time.sleep(0.05)  # the automatic takeovers reach the row first
+        people.append(marking.request_retry(sid, admin_id=admin_id).outcome)
+
+    threads = [threading.Thread(target=recover) for _ in range(6)]
+    threads += [threading.Thread(target=retry) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+
+    assert automatic == [None] * 6
+    assert sorted(people) == ["queued", "still_running"]
+
+
+def test_a_handed_off_retry_stays_listed_as_marking_until_its_claim_lapses(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    """Queued at minute 0, handed off at minute 40, looked at at minute 46: still marking."""
+    sid = make_submission()
+    _retried(pg_sessionmaker, sid, admin_id, queued=46, claimed=6)
+
+    (row,) = marking.submissions_needing_attention()
+    assert row.submission_id == sid
+    assert row.state == "marking"
+
+    _claimed_minutes_ago(pg_sessionmaker, sid, 46)
+    (row,) = marking.submissions_needing_attention()
+    assert row.state == "needs_retry"
+
+
+def test_an_unconfirmed_retry_puts_a_recoverable_row_back_as_it_was(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    """Only the retry is cancelled: ordinary recovery resumes and the late task runs nothing."""
+    sid = make_submission()
+    _set(pg_sessionmaker, sid, submitted_at=_ago(60), marking_claimed_at=_ago(50))
+    before = _row(pg_sessionmaker, sid).marking_claimed_at
+    lost = _CreatedThenTimedOut()
+
+    for client in _client(marking, lost, admin_id):
+        assert client.post(_retry_url(sid)).status_code == 503
+
+    row = _row(pg_sessionmaker, sid)
+    assert row.marking_claimed_at == before
+    assert row.marking_error is None
+    assert str(sid) in marking.stuck_submission_ids()
+    (late,) = lost.specs
+    assert (
+        run_quiz_marking(str(sid), marking, handoff=internal_tasks._retry_claim(late.payload))
+        == "skipped"
+    )
+    assert run_quiz_marking(str(sid), marking) == "ran"  # the sweep's ordinary re-run, once
+    assert _row(pg_sessionmaker, sid).status == QuizSubmissionStatus.marked
+
+
+def _flaky_hand_off(marking: QuizMarkingService, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first hand-off fails in the database before anything is written; later ones work."""
+    real = marking.hand_off_claim
+    calls: list[int] = []
+
+    def hand_off(submission_id: uuid.UUID | str, claim: datetime) -> datetime | None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise sa.exc.OperationalError("UPDATE quiz_submissions", {}, Exception("reset"))
+        return real(submission_id, claim)
+
+    monkeypatch.setattr(marking, "hand_off_claim", hand_off)
+
+
+def test_a_hand_off_the_database_dropped_is_delivered_again(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+    worker_app_factory: WorkerAppFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Non-2xx before any paid call, so Cloud Tasks redelivers; the hand-off still runs once."""
+    sid = make_submission()
+    claim = _claimed(marking, pg_sessionmaker, sid, admin_id)
+    _flaky_hand_off(marking, monkeypatch)
+    client = worker_app_factory(worker=True, secret="s")
+    app = client.app
+    assert isinstance(app, FastAPI)
+    app.dependency_overrides[get_quiz_marking_service] = lambda: marking
+    body = {"submissionId": str(sid), "claim": claim.isoformat()}
+    secret = {"X-Cron-Secret": "s"}
+
+    dropped = client.post("/api/internal/tasks/quiz-marking", json=body, headers=secret)
+    assert dropped.status_code == 503
+    assert _row(pg_sessionmaker, sid).marking_claimed_at == claim  # nothing was taken
+
+    again = client.post("/api/internal/tasks/quiz-marking", json=body, headers=secret)
+    assert again.json() == {"outcome": "ran"}
+    assert _row(pg_sessionmaker, sid).status == QuizSubmissionStatus.marked
+
+
+def test_a_retry_run_that_fails_after_its_hand_off_still_answers_200(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+    worker_app_factory: WorkerAppFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Past the hand-off a paid call may have run: a redelivery would only be skipped anyway."""
+    sid = make_submission()
+    claim = _claimed(marking, pg_sessionmaker, sid, admin_id)
+
+    def boom(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(marking, "mark_submission", boom)
+    client = worker_app_factory(worker=True, secret="s")
+    app = client.app
+    assert isinstance(app, FastAPI)
+    app.dependency_overrides[get_quiz_marking_service] = lambda: marking
+
+    response = client.post(
+        "/api/internal/tasks/quiz-marking",
+        json={"submissionId": str(sid), "claim": claim.isoformat()},
+        headers={"X-Cron-Secret": "s"},
+    )
+
+    assert (response.status_code, response.json()) == (200, {"outcome": "failed"})
+    assert _row(pg_sessionmaker, sid).marking_error == MARKING_INTERRUPTED
+
+
+def test_an_inline_hand_off_failure_does_not_escape_its_thread(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sid = make_submission()
+    claim = _claimed(marking, pg_sessionmaker, sid, admin_id)
+    _flaky_hand_off(marking, monkeypatch)
+    monkeypatch.setattr(internal_tasks, "get_quiz_marking_service", lambda: marking)
+
+    internal_tasks._run_inline({"submissionId": str(sid), "claim": claim.isoformat()})
+
+    assert _row(pg_sessionmaker, sid).marking_claimed_at == claim

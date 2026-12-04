@@ -178,6 +178,25 @@ describe("retry refusal wording", () => {
     expect(bare).toBe("We couldn't confirm the retry started. Check this list again in a minute before trying again.")
     expect(bare).not.toMatch(/Nothing was charged|Try again\.$/)
   })
+
+  it("never calls a lost reply or a server fault safe to retry", () => {
+    // No answer, or a 5xx, cannot prove the paid run was not queued.
+    const unsure = "We couldn't confirm the retry started. Check this list again in a minute before trying again."
+    for (const err of [
+      new ApiError(0, "network"),
+      new ApiError(500, "server error"),
+      new ApiError(502, "bad gateway"),
+      new Error("offline"),
+    ]) {
+      const message = retryMarkingFailureMessage(err)
+      expect(message).toBe(unsure)
+      expect(message).not.toMatch(/safe|Check your connection and try again/)
+    }
+    // A request the server turned away was not queued, so the usual words stay.
+    expect(retryMarkingFailureMessage(new ApiError(403, "forbidden"))).toBe(
+      "You don't have access to that. Check which school you're in.",
+    )
+  })
 })
 
 describe("the marking screen's place in the console", () => {
