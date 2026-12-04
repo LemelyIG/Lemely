@@ -1,0 +1,163 @@
+"""Tables a candidate fills in: headings, column precision, centred handwriting (plan section 6).
+
+``format_column`` and ``heading`` decide the text, correct or with one named error. ``write_cell``
+and ``write_table`` ink it into detected cells and measure the placement from the boxes the
+renderer reports, never from pixels.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+from PIL import Image
+
+from scripts.synth_written import diagrams
+from scripts.synth_written.diagrams import Ctx, Drawn
+from scripts.synth_written.hw import render
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from scripts.synth_written.lattice import Cell
+
+Box = tuple[float, float, float, float]
+ColumnVariant = Literal["correct", "inconsistent"]
+HeadingStyle = Literal["slash", "brackets", "bare", "no_unit", "reversed"]
+
+CENTRE_JITTER = (0.15, 0.1)  # largest centre offset, as a share of the cell's width and height
+_MARGIN_PT = 1.0
+_PROBE_ORIGIN_PT = 10.0
+
+
+@dataclass(frozen=True)
+class Column:
+    """Formatted entries, their decimal places, and the index of the one off entry (if any)."""
+
+    texts: tuple[str, ...]
+    decimal_places: tuple[int, ...]
+    bad_index: int | None
+
+
+def format_column(
+    values: Sequence[float], decimal_places: int, *, variant: ColumnVariant, seed: int
+) -> Column:
+    """Every value to ``decimal_places`` (``correct``), or one entry to one place more or fewer."""
+    if variant not in ("correct", "inconsistent"):
+        raise ValueError(f"variant must be 'correct' or 'inconsistent', got {variant!r}")
+    places = [decimal_places] * len(values)
+    bad = None
+    if variant == "inconsistent":
+        if len(values) < 3:
+            raise ValueError("an inconsistent column needs at least three entries")
+        rng = diagrams._rng(seed, 9)
+        bad = int(rng.integers(len(values)))
+        places[bad] = (
+            decimal_places + 1 if decimal_places == 0 else decimal_places + int(rng.choice([-1, 1]))
+        )
+    texts = tuple(f"{v:.{dp}f}" for v, dp in zip(values, places, strict=True))
+    return Column(texts, tuple(places), bad)
+
+
+def heading(quantity: str, unit: str, style: HeadingStyle) -> str:
+    """A column or axis heading: ``t / s`` (slash), ``t (s)``, ``t s``, ``t``, or ``s / t``."""
+    if style == "slash":
+        return f"{quantity} / {unit}"
+    if style == "brackets":
+        return f"{quantity} ({unit})"
+    if style == "bare":
+        return f"{quantity} {unit}"
+    if style == "no_unit":
+        return quantity
+    if style == "reversed":
+        return f"{unit} / {quantity}"
+    raise ValueError(f"style must be a HeadingStyle, got {style!r}")
+
+
+def write_cell(ctx: Ctx, bbox: Box, text: str, *, index: int = 0) -> Drawn:
+    """Ink ``text`` centred in ``bbox`` with a seeded offset; refuse text that does not fit.
+
+    Measures, from the box drawn: ``inside`` (1 if wholly within the cell) and the centre
+    offsets ``centre_offset_x`` and ``centre_offset_y`` as shares of the cell's width and height.
+    """
+    x0, y0, x1, y1 = bbox
+    width, height = x1 - x0, y1 - y0
+    seed = diagrams._derive(ctx.seed, 600, index)
+    rng = diagrams._rng(seed, 10)
+    probe = Image.new(
+        "RGB",
+        (
+            round((3 * width + 2 * _PROBE_ORIGIN_PT + 400) * ctx.dpi / 72.0),
+            round(3 * height * ctx.dpi / 72.0),
+        ),
+        (255, 255, 255),
+    )
+    base = (_PROBE_ORIGIN_PT, 1.6 * height)
+    seen = render.render_text(
+        probe, ctx.dpi, [text], base, 3 * width + 400, ctx.persona, seed, wrap=False
+    ).line_bboxes[0]
+    seen_w, seen_h = seen[2] - seen[0], seen[3] - seen[1]
+    free_x, free_y = width - seen_w - 2 * _MARGIN_PT, height - seen_h - 2 * _MARGIN_PT
+    if free_x < 0 or free_y < 0:
+        raise ValueError(f"{text!r} does not fit a {width:.0f} x {height:.0f} pt cell")
+    jx = min(CENTRE_JITTER[0] * width, free_x / 2)
+    jy = min(CENTRE_JITTER[1] * height, free_y / 2)
+    centre = (
+        (x0 + x1) / 2 + float(rng.uniform(-jx, jx)),
+        (y0 + y1) / 2 + float(rng.uniform(-jy, jy)),
+    )
+    origin = (
+        base[0] + centre[0] - (seen[0] + seen[2]) / 2,
+        base[1] + centre[1] - (seen[1] + seen[3]) / 2,
+    )
+    drawn = render.render_text(
+        ctx.canvas, ctx.dpi, [text], origin, width + 400, ctx.persona, seed, wrap=False
+    ).line_bboxes[0]
+    inside = x0 <= drawn[0] and drawn[2] <= x1 and y0 <= drawn[1] and drawn[3] <= y1
+    return Drawn(
+        (),
+        {
+            "inside": 1.0 if inside else 0.0,
+            "centre_offset_x": abs((drawn[0] + drawn[2]) / 2 - (x0 + x1) / 2) / width,
+            "centre_offset_y": abs((drawn[1] + drawn[3]) / 2 - (y0 + y1) / 2) / height,
+        },
+    )
+
+
+def write_table(
+    ctx: Ctx,
+    cells: Sequence[Sequence[Cell]],
+    headings: Sequence[str] | None,
+    columns: Sequence[Sequence[str]],
+) -> Drawn:
+    """Write ``headings`` (the first row, if any) then each of ``columns`` down the cells.
+
+    Every cell written must be ``fillable``; nothing is inked if the shape does not match.
+    """
+    n_columns = len(cells[0])
+    if len(columns) != n_columns or (headings is not None and len(headings) != n_columns):
+        raise ValueError(f"expected {n_columns} columns")
+    first = 0 if headings is None else 1
+    if any(len(column) != len(cells) - first for column in columns):
+        raise ValueError(f"expected {len(cells) - first} rows below the headings")
+    entries = [
+        (r, c, text)
+        for c in range(n_columns)
+        for r, text in (
+            ([(0, headings[c])] if headings is not None else [])
+            + [(first + i, t) for i, t in enumerate(columns[c])]
+        )
+    ]
+    if not all(cells[r][c].fillable for r, c, _ in entries):
+        raise ValueError("every cell written must be fillable")
+    results = [
+        write_cell(ctx, cells[r][c].bbox, text, index=r * n_columns + c) for r, c, text in entries
+    ]
+    return Drawn(
+        (),
+        {
+            "cells_written": float(len(results)),
+            "max_centre_offset_x": max(d.measures["centre_offset_x"] for d in results),
+            "max_centre_offset_y": max(d.measures["centre_offset_y"] for d in results),
+        },
+    )
