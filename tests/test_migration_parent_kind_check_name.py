@@ -59,7 +59,7 @@ def test_fresh_database_ends_with_the_model_name(
         assert _check_names(session) == [NEW_NAME]
 
 
-def test_database_that_ran_the_old_0062_ends_with_the_same_name(
+def test_database_that_ran_develops_0062_ends_with_the_same_name(
     migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
@@ -80,6 +80,22 @@ def test_upgrade_renames_a_constraint_with_any_other_name(
         session.execute(
             sa.text(f'ALTER TABLE {TABLE} RENAME CONSTRAINT "{OLD_NAME}" TO "hand_named"')
         )
+    upgrade_head()
+    with sm() as session:
+        assert _check_names(session) == [NEW_NAME]
+
+
+def test_upgrade_leaves_a_constraint_that_already_has_the_new_name(
+    migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
+) -> None:
+    sm, downgrade_to = migrated_sessionmaker_with_downgrade
+    downgrade_to(DOWN_REVISION)
+    with sm.begin() as session:
+        session.execute(
+            sa.text(f'ALTER TABLE {TABLE} RENAME CONSTRAINT "{OLD_NAME}" TO "{NEW_NAME}"')
+        )
+    with sm() as session:
+        assert _check_names(session) == [NEW_NAME]
     upgrade_head()
     with sm() as session:
         assert _check_names(session) == [NEW_NAME]
