@@ -21,10 +21,12 @@ Run from the repository root, one command per stage::
     PYTHONPATH=. python scripts/missing_pages_sweep.py map          # M3
     PYTHONPATH=. python scripts/missing_pages_sweep.py all
 
-Paths default to the main checkout and are overridden with environment variables:
-``MPS_QP_ROOT`` (question-paper PDFs), ``MPS_SCHEMES`` (mark schemes),
-``MPS_CACHE_ROOT`` (``BUILD/accuracy-runs``), ``MPS_REFERENCE`` (the claude-c reference
-scripts) and ``MPS_FIXTURES`` (the recorded 0625/41 reads).
+Paths are overridden with environment variables. ``MPS_CACHE_ROOT``
+(``BUILD/accuracy-runs``) and ``MPS_REFERENCE`` (the claude-c reference scripts) default to
+the main checkout's, because that data is not committed; ``MPS_SCHEMES`` (mark schemes)
+and ``MPS_FIXTURES`` (the recorded 0625/41 reads) default to the committed ones of this
+checkout. ``MPS_QP_ROOT`` (question-paper PDFs) defaults to ``corpus/question-papers``,
+which commits no PDF: ``map`` stops with an error until it is set.
 """
 
 from __future__ import annotations
@@ -63,6 +65,7 @@ from lemely.core.binding import (  # noqa: E402
 from lemely.core.binding_gate import (  # noqa: E402
     GateThresholds,
     SkippedParts,
+    all_multiple_choice,
     check_duplicate_ids,
     check_label_coverage,
     check_second_read,
@@ -86,7 +89,10 @@ structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.
 def _main_checkout(root: Path) -> Path:
     """The main checkout of the repository ``root`` belongs to (``root`` itself unless it is a linked worktree).
 
-    A linked worktree's ``.git`` is a file naming ``<main>/.git/worktrees/<name>``.
+    A linked worktree's ``.git`` is a file naming ``<main>/.git/worktrees/<name>``, as an
+    absolute path or (``worktree.useRelativePaths``) relative to the file. Any other
+    ``.git`` file (a submodule's, a ``--separate-git-dir`` checkout's) names no main
+    checkout, and ``root`` is returned.
     """
     pointer = root / ".git"
     if not pointer.is_file():
@@ -94,7 +100,10 @@ def _main_checkout(root: Path) -> Path:
     text = pointer.read_text().strip()
     if not text.startswith("gitdir:"):
         return root
-    return Path(text.removeprefix("gitdir:").strip()).parents[2]
+    gitdir = (root / text.removeprefix("gitdir:").strip()).resolve()
+    if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+        return gitdir.parents[2]
+    return root
 
 
 MAIN = _main_checkout(REPO_ROOT)
@@ -122,9 +131,13 @@ W24_41_PRINT: Callable[[int], int] = lambda s: s + 1 if s < 4 else s + 2  # noqa
 # ------------------------------------------------- what the gate does with one read
 # Local copies of the per-read pieces ``lemely.io.binding.orchestrate`` keeps private
 # (``_Read``, ``_label_coverage``, ``_label_checks``, ``_skipped`` and their constants),
-# taken as they stood at c9c0002a. They are frozen on purpose: this is a replay, and a
-# later refactor of ``orchestrate`` must not move its numbers. The checks themselves
-# (``check_*``, ``skipped_parts``) are the public ones from ``lemely.core.binding_gate``.
+# taken as they stood at c9c0002a. They freeze how the checks are put together and with
+# what constants, so that a refactor of ``orchestrate`` cannot move the replay silently.
+# The checks themselves (``check_*``, ``skipped_parts``, ``GateThresholds``) and the
+# binder (``bind_stream``, ``to_bound_read``) are the live public ones: a change to them
+# moves the replay as it moves production, which is wanted.
+# ``tests/test_missing_pages_sweep_drift.py`` goes red when ``orchestrate`` or these copies
+# change (behaviour or source). Re-freeze or re-port, update its pins and re-pin the sweep.
 
 # A read whose bound leaves are fewer than this share of the paper's leaves is a stub.
 _MIN_READ_LABEL_COVERAGE = 0.3
@@ -361,13 +374,16 @@ def map_one(path: str) -> dict[str, Any]:
 
 def build_all_maps(qp_root: Path = QP_ROOT, workers: int = 8) -> list[dict[str, Any]]:
     paths = sorted(str(p) for p in qp_root.glob("*_qp_*.pdf"))
+    if not paths:
+        raise FileNotFoundError(
+            f"no *_qp_*.pdf under {qp_root}: the repository commits no question papers, "
+            "so set MPS_QP_ROOT to a folder that has them"
+        )
     with ProcessPoolExecutor(workers) as ex:
         return list(ex.map(map_one, paths))
 
 
 def is_mcq(scheme: MarkScheme) -> bool:
-    from lemely.io.binding.orchestrate import all_multiple_choice
-
     return bool(all_multiple_choice(scheme))
 
 
@@ -1286,7 +1302,11 @@ def classify_reads(cache_root: Path = CACHE_ROOT) -> dict[str, dict[str, Any]]:
 def decide_current(
     ra: _Read | None, rb: _Read | None, scheme: MarkScheme, *, single: bool
 ) -> tuple[Any, ...]:
-    """The decision ``run_binding`` takes from the reads (lines 1013-1071 of orchestrate.py), as a tuple."""
+    """The decision ``run_binding`` takes from the reads, as a tuple.
+
+    A hand port of the block of ``orchestrate.run_binding`` from ``stubbed = ...`` to
+    ``if stubbed: decided, retried = ...``; ``test_missing_pages_sweep_drift`` pins that block.
+    """
     assert ra is not None
     stubbed = _label_coverage_read(ra) < _MIN_READ_LABEL_COVERAGE or (
         rb is not None and _label_coverage_read(rb) < _MIN_READ_LABEL_COVERAGE
