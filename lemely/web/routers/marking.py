@@ -26,6 +26,7 @@ from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.history_repo import parse_user_id
 from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.missing_pages_drain import RELEASED_RUN_MESSAGE
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
@@ -97,7 +98,9 @@ _TEACHER_STAGES = {"scheme", "extract", "mark"}
 
 #: The only failure sentences a teacher row may show a browser as they are. Any other
 #: stored text is ``Grading failed: <exception>`` and is replaced by the generic one.
-_TEACHER_FACING_ERRORS = frozenset({NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE})
+_TEACHER_FACING_ERRORS = frozenset(
+    {NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE, RELEASED_RUN_MESSAGE}
+)
 
 
 @dataclass(frozen=True, slots=True)

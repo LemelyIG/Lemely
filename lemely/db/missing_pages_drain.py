@@ -322,9 +322,22 @@ _LOCK_PAPER: Final = sa.text("SELECT id FROM teacher_papers WHERE id = :id FOR U
 
 # --- giving a record back to ordinary work -------------------------------------------------------
 
+#: What a released run shows its owner. Public copy: no internal names, no cause beyond the switch,
+#: and what to do next. A teacher paper stores it in ``teacher_papers.error`` (which the UI shows
+#: only for the sentences it allows, so ``routers/marking.py`` lists this one); a student upload
+#: stores it on its progress row, as an ordinary failed run stores its message. The next claim
+#: clears it in both places.
+RELEASED_RUN_MESSAGE: Final = (
+    "This run was stopped because the feature was switched off. Mark it again to get results."
+)
+
 #: Only a record still ``processing`` under the superseded claim's own stamp / attempt: a newer
 #: ordinary run holds another one, a finished run is not ``processing``, and a side claim never
 #: calls these. ``updated_at`` moves as it does for every ORM status change (``TimestampMixin``).
+#:
+#: There is deliberately no ``deleted_at`` filter. A soft-deleted record still in ``processing``
+#: is released like any other: nothing holds its run any more, and a later restore would
+#: otherwise bring it back stuck in ``processing`` with no run that could ever finish it.
 _RELEASE_UPLOAD: Final = sa.text(
     """
     UPDATE uploads SET status = 'failed', updated_at = now()
@@ -334,10 +347,20 @@ _RELEASE_UPLOAD: Final = sa.text(
 )
 _RELEASE_PAPER: Final = sa.text(
     """
-    UPDATE teacher_papers SET status = 'failed', updated_at = now()
+    UPDATE teacher_papers SET status = 'failed', error = :message, updated_at = now()
     WHERE id = :id AND status = 'processing'
       AND run_started_at IS NOT DISTINCT FROM CAST(:stamp AS timestamptz)
     RETURNING id
+    """
+)
+#: An upload has no error column of its own: its failure text lives on the progress row, which
+#: ``MarkingProgressRepository.set_error`` writes for an ordinary failed run. The same write, here
+#: under the row lock ``_lock_record`` already holds (the repository opens its own transaction and
+#: would wait on it), fenced to the attempt the released claim owned.
+_STOP_UPLOAD_PROGRESS: Final = sa.text(
+    """
+    UPDATE marking_progress SET error = :message, updated_at = now()
+    WHERE paper_id = :id AND attempt = :attempt
     """
 )
 
@@ -526,15 +549,21 @@ def _release_run(
 
     Called under the record's locks. A teacher paper must still carry the claim's stamp; a student
     upload's progress row must still be at the claim's attempt. Anything newer is an ordinary run
-    the drain has no business ending.
+    the drain has no business ending. A released record gets :data:`RELEASED_RUN_MESSAGE` as its
+    reason, and that includes a soft-deleted one (see ``_RELEASE_UPLOAD``).
     """
     if kind == _TEACHER_PAPER:
-        released = session.execute(_RELEASE_PAPER, {"id": record_id, "stamp": stamp})
-    elif attempt == official_attempt:
-        released = session.execute(_RELEASE_UPLOAD, {"id": record_id})
-    else:
+        params = {"id": record_id, "stamp": stamp, "message": RELEASED_RUN_MESSAGE}
+        return session.execute(_RELEASE_PAPER, params).first() is not None
+    if attempt != official_attempt:
         return False
-    return released.first() is not None
+    if session.execute(_RELEASE_UPLOAD, {"id": record_id}).first() is None:
+        return False
+    session.execute(
+        _STOP_UPLOAD_PROGRESS,
+        {"id": record_id, "attempt": official_attempt, "message": RELEASED_RUN_MESSAGE},
+    )
+    return True
 
 
 def drain(
@@ -664,6 +693,7 @@ def shutdown_notice(
 
 
 __all__ = [
+    "RELEASED_RUN_MESSAGE",
     "SHUTDOWN",
     "TEACHER_STUDENT_DELIVERY",
     "DrainBlockedError",
