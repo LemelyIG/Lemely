@@ -20,11 +20,21 @@ answers from the identity map with no SQL, and relationship lazy loads carry no
 criterion for a parent loaded with ``include_deleted``. So every read is an
 explicit ``select`` — sibling attempts and review items are never reached by
 walking ``upload.attempts`` or any other relationship attribute.
+
+**Partial results of the missing-pages feature (v17 §5.2, B8 slice S5).** A record can also hold
+generations and a publication of the feature. Delete only ever restricts or retires them, so it
+needs no switch and no active-feature permission. Restore is the one place that can *re-expose*
+content, so it alone takes the switch rows first (§4.1: feature rows, then the progress row, then
+the upload, or the batch and paper; then generations, attempts and review rows, publications). A
+publication comes back only when every condition of :func:`_may_reinstate` holds; otherwise the
+record comes back without it and the publication stays retired. Nothing a delete superseded or
+withdrew is ever restored, and neither is a cleared report, the released upload key or progress.
 """
 
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -32,7 +42,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 import structlog
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from lemely.core.cover_match import claimed_student
 from lemely.core.deletion import (
@@ -41,6 +51,7 @@ from lemely.core.deletion import (
     restore_deadline,
     restore_floor,
 )
+from lemely.db import missing_pages_repo as mp
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import (
@@ -50,6 +61,8 @@ from lemely.db.models.enums import (
     ReviewStatus,
     UploadStatus,
 )
+from lemely.db.models.marking import MarkingProgress
+from lemely.db.models.missing_pages import MarkingGeneration, ResultPublication
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import (
@@ -72,7 +85,7 @@ from lemely.db.teacher_paper_repo import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -104,6 +117,28 @@ _STUDENT_TAKEN_MESSAGE = "Another paper in this batch is already linked to that 
 #: Why a console run deleted mid-flight stopped, shown if the paper is restored.
 _RUN_STOPPED_BY_DELETE = "Marking stopped when this paper was deleted. Re-run marking to try again."
 
+#: What a student reads when a run that was marking at delete time has no scan to resume from.
+_NO_SCAN_TO_RESUME = (
+    "Marking stopped when this paper was deleted. Upload the paper again to mark it."
+)
+
+_USE_ATTEMPT_DELETE_MESSAGE = "This paper has a marked result. Delete it from your results instead."
+_BUSY_MESSAGE = "This paper is busy. Try again in a moment."
+
+#: A delete or restore starts over (bounded) when a progress row appears under it (§4.1).
+_PROGRESS_RETRIES = 3
+#: How long one lock may be waited for. A bounded wait is what makes the retry above bounded.
+_LOCK_TIMEOUT = "5s"
+
+#: A basis that proves pages were absent; a newer failed or held row carrying one blocks a restore.
+_PROVEN_ABSENCE = frozenset({"known_missing", "known_missing_zero"})
+
+#: ``hold_reason`` of a generation a delete ended (a code: ``^[a-z_]{1,40}$``).
+_ENDED_BY_DELETE = "record_deleted"
+
+#: SQLSTATE of a lock wait that ran out (``lock_timeout``).
+_LOCK_NOT_AVAILABLE = "55P03"
+
 
 class PaperDeletionError(Exception):
     """Base class for paper deletion and restore failures."""
@@ -130,8 +165,28 @@ class PaperNotDeletableError(PaperDeletionError):
         self.deletable_from = deletable_from
 
 
+class UseAttemptDeleteError(PaperNotDeletableError):
+    """The upload has a live attempt: delete it through that attempt (409 ``use_attempt_delete``).
+
+    Upload-addressed delete is for an upload with no live attempt only. Today's attempt delete
+    (and with it the integrity hold) is the way for one that has one; ``attempt_id`` names the
+    newest live attempt so the caller can lead there. A :class:`PaperNotDeletableError`, so the
+    route's existing 409 mapping applies unchanged.
+    """
+
+    code = "use_attempt_delete"
+
+    def __init__(self, attempt_id: uuid.UUID) -> None:
+        super().__init__(_USE_ATTEMPT_DELETE_MESSAGE, deletable_from=None)
+        self.attempt_id = attempt_id
+
+
 class PaperNotRestorableError(PaperDeletionError):
     """The paper was deleted but can no longer be restored (used by restore)."""
+
+
+class _ProgressAppeared(Exception):
+    """A progress row appeared while this transaction waited for the upload lock: start over."""
 
 
 class PaperRestoreConflictError(PaperDeletionError, BatchStudentTakenError):
@@ -188,6 +243,34 @@ class DeletedTeacherPaper:
     restore_deadline: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class DeletedUpload:
+    """The outcome of deleting an upload that has no live attempt: what the undo toast needs."""
+
+    upload_id: uuid.UUID
+    deleted_at: datetime
+    restore_deadline: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DeletedUploadSummary:
+    """One row of the deleted list for an upload with no attempt, inside the restore window."""
+
+    upload_id: uuid.UUID
+    deleted_at: datetime
+    restore_deadline: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RestoredUpload:
+    """The outcome of a restore: the status the upload came back with, and any publication."""
+
+    upload_id: uuid.UUID
+    status: UploadStatus
+    publication_id: uuid.UUID | None
+    """The publication reinstated by this restore; ``None`` when it stayed retired."""
+
+
 def paper_label(attempt: Attempt) -> str:
     """A human name for the paper, e.g. ``"0625 Paper 4, May/June 2024"``.
 
@@ -223,6 +306,329 @@ def _parse_uuid(value: str) -> uuid.UUID | None:
         return uuid.UUID(value)
     except ValueError:
         return None
+
+
+# --- the missing-pages feature's rows under a delete or a restore (v17 §5.2) -------------------
+
+
+def _set_lock_timeout(session: Session) -> None:
+    """Bound every lock wait of this transaction (``SET LOCAL`` ends with it)."""
+    session.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+
+
+def _lock_progress(session: Session, record_id: uuid.UUID) -> MarkingProgress | None:
+    """Lock the record's marking-progress row if it exists; never create it (§4.1)."""
+    return session.scalars(
+        select(MarkingProgress)
+        .where(MarkingProgress.paper_id == record_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+
+
+def _progress_exists(session: Session, record_id: uuid.UUID) -> bool:
+    return bool(session.scalar(select(sa.exists().where(MarkingProgress.paper_id == record_id))))
+
+
+@contextmanager
+def _busy_on_lock_timeout() -> Iterator[None]:
+    """Turn a lock wait that ran out (:data:`_LOCK_TIMEOUT`) into a retryable 409, not a 500."""
+    try:
+        yield
+    except OperationalError as exc:
+        if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+            raise
+        raise PaperDeletionError(_BUSY_MESSAGE) from None
+
+
+def _of_record(
+    model: type[MarkingGeneration] | type[ResultPublication],
+    upload_id: uuid.UUID | None,
+    paper_id: uuid.UUID | None,
+) -> sa.ColumnElement[bool]:
+    """The rows of one record: its upload's, or its teacher paper's."""
+    if upload_id is not None:
+        return model.upload_id == upload_id
+    return model.teacher_paper_id == paper_id
+
+
+def _status_without_attempt(upload: Upload) -> UploadStatus:
+    """What an upload that has no live attempt reads as: ready to mark again, or needing a new scan.
+
+    ``processing`` and ``complete`` both claim a run or a result that is gone. The scan's bytes
+    decide: with them the student can mark it again (``pending``); without them only a new
+    upload helps (``failed``).
+    """
+    return UploadStatus.pending if upload.byte_size else UploadStatus.failed
+
+
+def _lock_generations(
+    session: Session, *, upload_id: uuid.UUID | None = None, paper_id: uuid.UUID | None = None
+) -> list[MarkingGeneration]:
+    """Every generation of the record, locked in id order (v17 §4.1)."""
+    return list(
+        session.scalars(
+            select(MarkingGeneration)
+            .where(_of_record(MarkingGeneration, upload_id, paper_id))
+            .order_by(MarkingGeneration.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def _lock_publications(
+    session: Session, *, upload_id: uuid.UUID | None = None, paper_id: uuid.UUID | None = None
+) -> list[ResultPublication]:
+    """Every partial publication of the record, live or retired, locked in id order (§4.1)."""
+    return list(
+        session.scalars(
+            select(ResultPublication)
+            .where(
+                _of_record(ResultPublication, upload_id, paper_id),
+                ResultPublication.kind == "partial",
+            )
+            .order_by(ResultPublication.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def _has_delete_retired_partial(
+    session: Session, *, upload_id: uuid.UUID | None = None, paper_id: uuid.UUID | None = None
+) -> bool:
+    """Is any partial of the record retired by a delete? An unlocked look, to decide the lock path.
+
+    Only a record that holds one needs the switch rows on restore (§4.1), so an ordinary record
+    restores without queueing behind a switch change. Where this answer is stale, the locked
+    restore finds no switches and re-exposes nothing: wrong only towards refusing.
+    """
+    return bool(
+        session.scalar(
+            select(
+                sa.exists().where(
+                    _of_record(ResultPublication, upload_id, paper_id),
+                    ResultPublication.kind == "partial",
+                    ResultPublication.retire_reason == "delete",
+                )
+            )
+        )
+    )
+
+
+def _end_generations(
+    session: Session, ids: Sequence[uuid.UUID], state: str, stamp: datetime
+) -> None:
+    """End these generations with no result: ``superseded`` or ``withdrawn``, content erased.
+
+    The database insists on the erase (the ``cleared`` check), and JSON columns are set with
+    ``null()`` because ``None`` would store a JSON ``null``, which that check rejects. ``stamp``
+    is when the delete did it, so ``finished_at`` records the instant and a later read can tell
+    which delete ended a row.
+    """
+    if not ids:
+        return
+    session.execute(
+        sa.update(MarkingGeneration)
+        .where(MarkingGeneration.id.in_(ids))
+        .values(
+            {
+                MarkingGeneration.state: state,
+                MarkingGeneration.hold_reason: _ENDED_BY_DELETE,
+                MarkingGeneration.report: sa.null(),
+                MarkingGeneration.report_sha256: None,
+                MarkingGeneration.resolved_inputs: sa.null(),
+                MarkingGeneration.scope_snapshot: sa.null(),
+                MarkingGeneration.mark_scheme: sa.null(),
+                MarkingGeneration.metadata_: sa.null(),
+                MarkingGeneration.page_crops: sa.null(),
+                MarkingGeneration.progress: sa.null(),
+                MarkingGeneration.awarded_marks: None,
+                MarkingGeneration.supplied_marks: None,
+                MarkingGeneration.flagged_leaf_ids: [],
+                MarkingGeneration.review_row_ids: [],
+                MarkingGeneration.finished_at: stamp,
+            }
+        ),
+        execution_options={"synchronize_session": False},
+    )
+
+
+def _end_runs_and_drafts(
+    session: Session, generations: Sequence[MarkingGeneration], stamp: datetime
+) -> None:
+    """Supersede every claimed run (so no worker resumes after a restore) and withdraw main drafts.
+
+    A side draft is private to the record: it stays, hidden with the record, until a restore or
+    the purge. A main draft is *waiting* to be published and is not restorable, so it goes.
+    """
+    _end_generations(
+        session, [g.id for g in generations if g.state == "claimed"], "superseded", stamp
+    )
+    _end_generations(
+        session,
+        [g.id for g in generations if g.state == "draft" and g.lane == "main"],
+        "withdrawn",
+        stamp,
+    )
+
+
+def _retire_live_publications(
+    session: Session,
+    *,
+    stamp: datetime,
+    lease: int | None,
+    upload_id: uuid.UUID | None = None,
+    paper_id: uuid.UUID | None = None,
+) -> list[ResultPublication]:
+    """Retire the record's live partials with reason ``delete`` at exactly ``stamp``.
+
+    ``stamp`` is the record's own ``deleted_at``, so a restore can tell this delete's retirement
+    from any other. ``lease`` is the progress lease after the delete's own advance (``None``
+    where there is none). The last locks of the §4.1 order. An official publication of a
+    teacher paper is not touched: the released attempt's own hide and reinstate carry it.
+    """
+    live = list(
+        session.scalars(
+            select(ResultPublication)
+            .where(
+                _of_record(ResultPublication, upload_id, paper_id),
+                ResultPublication.kind == "partial",
+                ResultPublication.retired_at.is_(None),
+            )
+            .order_by(ResultPublication.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    if live:
+        session.execute(
+            sa.update(ResultPublication)
+            .where(ResultPublication.id.in_([p.id for p in live]))
+            .values(retired_at=stamp, retire_reason="delete", retired_lease=lease),
+            execution_options={"synchronize_session": False},
+        )
+    return live
+
+
+def _newer_main_blocks(generations: Sequence[MarkingGeneration], held: MarkingGeneration) -> bool:
+    """Has a later main generation invalidated ``held`` (v17 §5.1, §5.2)?
+
+    A later claim, draft, current or replaced row, or a later held or failed row that proved a
+    page absent (a basis of ``known_*``), means the earlier result is no longer the record's. A
+    later failure that proved nothing (``unknown``) invalidates nothing.
+    """
+    return any(
+        g.lane == "main"
+        and g.generation > held.generation
+        and (
+            g.state in ("claimed", "draft", "current", "replaced")
+            or (g.state in ("held", "failed") and g.completeness_basis in _PROVEN_ABSENCE)
+        )
+        for g in generations
+    )
+
+
+def _epochs_current(generation: MarkingGeneration, switches: mp.Switches) -> bool:
+    """Both switches are open and the generation was claimed in their current epochs.
+
+    Open means on and not draining, so a pending drain refuses; the epoch is what has crossed
+    when the feature was switched off and on again since the generation was claimed.
+    """
+    try:
+        mp.require_feature_on(switches, format=generation.format)
+    except mp.FeatureOffError:
+        return False
+    if switches.main is None or generation.main_epoch != switches.main.epoch:
+        return False
+    return generation.format == "theory" or (
+        switches.mcq is not None and generation.mcq_epoch == switches.mcq.epoch
+    )
+
+
+def _may_reinstate(
+    publication: ResultPublication,
+    record: Upload | TeacherPaper,
+    generations: Sequence[MarkingGeneration],
+    switches: mp.Switches,
+    *,
+    current_input_revision: str | None,
+) -> bool:
+    """May this retired publication be made live again? Every condition must hold (v17 §5.2).
+
+    Read, identity, recipient, epoch and denylist, as a reader checks them, plus that no newer
+    run invalidated the result. The delete's own stamp, reason and lease are the caller's to
+    prove (they differ by record). The inputs must be *known* to be unchanged: no revision to
+    compare is a refusal, never a pass. Refusing is always safe: the record still restores, only
+    without the partial.
+    """
+    generation = next((g for g in generations if g.id == publication.generation_id), None)
+    if (
+        generation is None
+        or generation.lane != "main"
+        or generation.state != "current"
+        or generation.scope not in mp.PARTIAL_SCOPES
+        or generation.report is None
+    ):
+        return False
+    try:
+        mp.check_owner_match(record, publication.student_id)
+    except mp.TargetMismatchError:
+        return False
+    return (
+        _epochs_current(generation, switches)
+        and generation.evidence_version not in mp.EVIDENCE_DENYLIST
+        and current_input_revision is not None
+        and generation.input_revision == current_input_revision
+        and not _newer_main_blocks(generations, generation)
+    )
+
+
+def _reinstate(
+    session: Session,
+    publications: Sequence[ResultPublication],
+    record: Upload | TeacherPaper,
+    generations: Sequence[MarkingGeneration],
+    switches: mp.Switches,
+    *,
+    instant: datetime,
+    lease: int | None,
+    current_input_revision: str | None,
+) -> uuid.UUID | None:
+    """Make the partial this record's delete retired live again, if every condition holds.
+
+    ``instant`` is the record's ``deleted_at``: a publication is this delete's only if it was
+    retired for ``delete`` at exactly that instant (an earlier delete's, or any other reason's,
+    stays retired). ``lease`` is the progress lease a student's upload must still hold; it is
+    ``None`` for a teacher paper, whose stale workers are fenced by their run stamp. Never while
+    another partial of the record is live (the database allows one per record).
+    """
+    if any(p.retired_at is None for p in publications):
+        return None
+    for publication in publications:
+        if publication.retired_at != instant or publication.retire_reason != "delete":
+            continue
+        if isinstance(record, Upload) and (
+            publication.retired_lease is None or publication.retired_lease != lease
+        ):
+            continue
+        if not _may_reinstate(
+            publication,
+            record,
+            generations,
+            switches,
+            current_input_revision=current_input_revision,
+        ):
+            continue
+        session.execute(
+            sa.update(ResultPublication)
+            .where(ResultPublication.id == publication.id)
+            .values(retired_at=None, retire_reason=None, retired_lease=None),
+            execution_options={"synchronize_session": False},
+        )
+        return publication.id
+    return None
 
 
 class PaperDeletionService:
@@ -275,6 +681,8 @@ class PaperDeletionService:
             # would miss an attempt committed while this waited on the upload,
             # and leave it live on a deleted upload.
             upload = self._lock_upload(session, upload_id)
+            # Generations sit between the upload and its attempts in the lock order (§4.1).
+            generations = _lock_generations(session, upload_id=upload_id)
             siblings = self._lock_siblings(session, upload_id)
             addressed = next((a for a in siblings if a.id == parsed_id), None)
             if addressed is None or addressed.user_id != owner or addressed.deleted_at is not None:
@@ -295,6 +703,13 @@ class PaperDeletionService:
 
             for sibling in live:
                 sibling.deleted_at = now
+            # Only after every refusal above: a refused delete leaves a running claim alone. A
+            # claimed run is superseded so that no worker resumes it after a restore (v17 §5.2).
+            # Nothing else of the feature changes here: this path keeps the progress lease, the
+            # drafts and the current result, as it always did.
+            _end_generations(
+                session, [g.id for g in generations if g.state == "claimed"], "superseded", now
+            )
             # A run deleted mid-flight leaves ``processing`` with nothing to end
             # it: a refused persist skips ``set_status``, and ``set_status`` cannot
             # see a deleted row. Restored, it would read as marking and shadow a
@@ -449,6 +864,225 @@ class PaperDeletionService:
         ]
         rows.sort(key=lambda row: (row.deleted_at, row.attempt_id), reverse=True)
         return rows
+
+    # --- an upload that has no live attempt (missing-pages feature, v17 §5.2) -----------------
+
+    def delete_upload(self, user_id: str, upload_id: str) -> DeletedUpload:
+        """Delete an upload that has no live attempt, with the partial result it may carry.
+
+        Stamps ``deleted_at`` once and releases the idempotency key, as the attempt path does,
+        and also: advances the marking-progress lease (so no old worker can write after a
+        restore) and resets it to idle; supersedes every claimed run of either lane; withdraws a
+        waiting main draft (a side draft stays, hidden with the record); retires the live partial
+        for ``delete`` at the upload's own stamp, with the new lease; and ends a current result
+        that is not the retired partial's, since nothing could restore it. A ``processing``
+        status becomes ``pending`` or ``failed`` (never ``complete``: there is no attempt).
+
+        Delete only restricts, so it takes no switch and needs no active feature. It never
+        creates the progress row; one that appears while it waits for the upload lock makes it
+        start over (bounded), so the claim that created it is fenced too.
+
+        Raises:
+            PaperNotFoundError: no live upload of this id belongs to ``user_id``.
+            UseAttemptDeleteError: the upload has a live attempt; delete that attempt instead.
+            PaperDeletionError: a lock stayed busy, or the progress row kept appearing (409).
+        """
+        owner = _parse_uuid(user_id)
+        parsed_id = _parse_uuid(upload_id)
+        if owner is None or parsed_id is None:
+            raise PaperNotFoundError("No such paper")
+        for _ in range(_PROGRESS_RETRIES):
+            try:
+                with _busy_on_lock_timeout():
+                    return self._delete_upload_once(owner, parsed_id)
+            except _ProgressAppeared:
+                continue
+        raise PaperDeletionError(_BUSY_MESSAGE)
+
+    def _delete_upload_once(self, owner: uuid.UUID, upload_id: uuid.UUID) -> DeletedUpload:
+        now = datetime.now(UTC)
+        with self._sessionmaker.begin() as session:
+            _set_lock_timeout(session)
+            self._owned_upload(session, owner, upload_id, deleted=False)
+            # Lock order (§4.1): the progress row if there is one, then the upload, then the
+            # generations, then the attempts, then the publications.
+            had_progress = _progress_exists(session, upload_id)
+            progress = _lock_progress(session, upload_id) if had_progress else None
+            upload = self._lock_upload(session, upload_id)
+            if upload.user_id != owner or upload.deleted_at is not None:
+                raise PaperNotFoundError("No such paper")
+            if not had_progress and _progress_exists(session, upload_id):
+                raise _ProgressAppeared
+            generations = _lock_generations(session, upload_id=upload_id)
+            live = [a for a in self._lock_siblings(session, upload_id) if a.deleted_at is None]
+            if live:
+                newest = max(live, key=lambda a: (a.recorded_at, a.id))
+                raise UseAttemptDeleteError(newest.id)
+
+            upload.deleted_at = now
+            # ux_uploads_user_idempotency survives the soft delete: free the key, as above.
+            upload.idempotency_key = None
+            was_processing = upload.status is UploadStatus.processing
+            if was_processing:
+                upload.status = _status_without_attempt(upload)
+            lease = None
+            if progress is not None:
+                lease = progress.attempt + 1
+                progress.attempt = lease
+                progress.stage = None
+                progress.questions = []
+                progress.missing_pages = []
+                progress.mark_started_at = None
+                progress.delivery = None
+                if upload.status is not UploadStatus.failed:
+                    progress.error = None
+                elif was_processing:
+                    progress.error = _NO_SCAN_TO_RESUME  # the dead run's message no longer fits
+            retired = _retire_live_publications(
+                session, stamp=now, lease=lease, upload_id=upload_id
+            )
+            # Only a partial retired with a lease can be reinstated, so only its result is kept.
+            kept = {p.generation_id for p in retired} if lease is not None else set()
+            _end_runs_and_drafts(session, generations, now)
+            _end_generations(
+                session,
+                [g.id for g in generations if g.state == "current" and g.id not in kept],
+                "superseded",
+                now,
+            )
+            return DeletedUpload(upload_id, now, restore_deadline(now))
+
+    def restore_upload(
+        self, user_id: str, upload_id: str, *, current_input_revision: str | None
+    ) -> RestoredUpload:
+        """Undo :meth:`delete_upload` inside the retention window, re-exposing nothing unsafe.
+
+        Always clears the deletion and derives a status that fits an upload with no live attempt.
+        The partial comes back only when every condition holds (:func:`_reinstate`): it was
+        retired by this very delete, the progress lease is still the one that delete left, no
+        attempt exists now, the result is still current, no newer run invalidated it, both
+        switches are open in the epochs it was claimed in, its evidence version is not withdrawn,
+        and the inputs are known to be unchanged. Any other outcome is a refusal of the partial
+        alone: the record still restores. An upload deleted through its attempt is not restored
+        here (:class:`PaperNotRestorableError`).
+
+        Where the upload holds a retired partial the switch rows are locked first, as every
+        operation that can re-expose content does (§4.1); a plain upload never waits on them.
+
+        Raises:
+            PaperNotFoundError: no deleted upload of this id belongs to ``user_id``.
+            PaperNotRestorableError: the window has passed, or an attempt was deleted with it.
+            PaperDeletionError: a lock stayed busy (409).
+        """
+        owner = _parse_uuid(user_id)
+        parsed_id = _parse_uuid(upload_id)
+        if owner is None or parsed_id is None:
+            raise PaperNotFoundError("No such paper")
+        with _busy_on_lock_timeout():
+            return self._restore_upload_once(owner, parsed_id, current_input_revision)
+
+    def _restore_upload_once(
+        self, owner: uuid.UUID, upload_id: uuid.UUID, current_input_revision: str | None
+    ) -> RestoredUpload:
+        now = datetime.now(UTC)
+        with self._sessionmaker.begin() as session:
+            _set_lock_timeout(session)
+            self._owned_upload(session, owner, upload_id, deleted=True)
+            switches = None
+            if _has_delete_retired_partial(session, upload_id=upload_id):
+                switches = mp.lock_switches(session)
+            # The lease is read only to re-expose a partial, so only then is the row locked.
+            progress = (
+                _lock_progress(session, upload_id)
+                if switches is not None and _progress_exists(session, upload_id)
+                else None
+            )
+            upload = self._lock_upload(session, upload_id)
+            instant = upload.deleted_at
+            if upload.user_id != owner or instant is None:
+                raise PaperNotFoundError("No such paper")
+            if not is_within_restore_window(instant, now):
+                raise PaperNotRestorableError(_NOT_RESTORABLE_MESSAGE)
+            generations = (
+                _lock_generations(session, upload_id=upload_id) if switches is not None else []
+            )
+            siblings = self._lock_siblings(session, upload_id)
+            if any(a.deleted_at == instant for a in siblings):
+                # Deleted through its attempt: only the attempt restore undoes that.
+                raise PaperNotRestorableError(_NOT_RESTORABLE_MESSAGE)
+            has_attempt = any(a.deleted_at is None for a in siblings)
+            publications = (
+                _lock_publications(session, upload_id=upload_id) if switches is not None else []
+            )
+
+            upload.deleted_at = None
+            if has_attempt:
+                upload.status = UploadStatus.complete
+            elif upload.status in (UploadStatus.processing, UploadStatus.complete):
+                upload.status = _status_without_attempt(upload)
+            reinstated = None
+            if switches is not None and not has_attempt and progress is not None:
+                reinstated = _reinstate(
+                    session,
+                    publications,
+                    upload,
+                    generations,
+                    switches,
+                    instant=instant,
+                    lease=progress.attempt,
+                    current_input_revision=current_input_revision,
+                )
+            return RestoredUpload(upload_id, upload.status, reinstated)
+
+    def list_deleted_uploads(self, user_id: str) -> list[DeletedUploadSummary]:
+        """This student's still-restorable deleted uploads that have no attempt, newest first.
+
+        The counterpart of :meth:`list_deleted` for what :meth:`delete_upload` deleted. An upload
+        deleted through its attempt is already listed there (an attempt carries its own instant);
+        one past the window is omitted, as there, because it waits for the purge.
+        """
+        owner = _parse_uuid(user_id)
+        if owner is None:
+            return []
+        floor = restore_floor(datetime.now(UTC))
+        stmt = (
+            select(Upload)
+            .where(
+                Upload.user_id == owner,
+                Upload.deleted_at.is_not(None),
+                Upload.deleted_at > floor,
+                ~sa.exists().where(
+                    Attempt.upload_id == Upload.id, Attempt.deleted_at == Upload.deleted_at
+                ),
+            )
+            .order_by(Upload.deleted_at.desc(), Upload.id.desc())
+            .execution_options(**{INCLUDE_DELETED: True})
+        )
+        with self._sessionmaker() as session:
+            return [
+                DeletedUploadSummary(
+                    upload_id=upload.id,
+                    deleted_at=upload.deleted_at,
+                    restore_deadline=restore_deadline(upload.deleted_at),
+                )
+                for upload in session.scalars(stmt)
+                if upload.deleted_at is not None
+            ]
+
+    def _owned_upload(
+        self, session: Session, owner: uuid.UUID, upload_id: uuid.UUID, *, deleted: bool
+    ) -> None:
+        """An unlocked look: the upload is this student's and in the wanted state, else a 404.
+
+        Only to decide what to lock first; every fact that counts is read again under the locks.
+        """
+        row = session.execute(
+            select(Upload.user_id, Upload.deleted_at)
+            .where(Upload.id == upload_id)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).one_or_none()
+        if row is None or row.user_id != owner or (row.deleted_at is None) == deleted:
+            raise PaperNotFoundError("No such paper")
 
     def assigned_teachers_for(
         self, item_ids: Sequence[uuid.UUID]
@@ -680,6 +1314,8 @@ class TeacherPaperDeletionService:
             paper = self._lock_paper(session, parsed_id)
             if paper.uploaded_by != owner or paper.deleted_at is not None:
                 raise PaperNotFoundError("No such paper")
+            # Generations come after the paper and before its items and attempt (§4.1).
+            generations = _lock_generations(session, paper_id=parsed_id)
             paper.deleted_at = now
             if paper.status is UploadStatus.processing:
                 # A regrade keeps the previous run's report until it finishes,
@@ -694,11 +1330,17 @@ class TeacherPaperDeletionService:
                 paper.stage = None
                 paper.progress_index = None
                 paper.progress_total = None
+            # Supersede a claimed run so a late worker cannot write after a restore, and withdraw
+            # a waiting main draft (v17 §5.2). The current result stays: a restore may re-expose.
+            _end_runs_and_drafts(session, generations, now)
             self._withdraw_console_items(session, parsed_id, now)
             if paper.result_attempt_id is not None and paper.batch_id is not None:
                 # Hide the student's copy at the paper's own deleted_at, which is what a
                 # restore selects on. The pointer stays so a restore finds it.
                 retire_attempt(session, paper.result_attempt_id, now)
+            # Last: publications follow attempts in the lock order. ``lease`` is None because a
+            # teacher paper's stale workers are fenced by their run stamp, not a progress lease.
+            _retire_live_publications(session, stamp=now, lease=None, paper_id=parsed_id)
             return DeletedTeacherPaper(
                 paper_id=paper.id,
                 label=console_paper_label(paper),
@@ -706,7 +1348,9 @@ class TeacherPaperDeletionService:
                 restore_deadline=restore_deadline(now),
             )
 
-    def restore(self, user_id: str, paper_id: str) -> None:
+    def restore(
+        self, user_id: str, paper_id: str, *, current_input_revision: str | None = None
+    ) -> None:
         """Undo the deletion of ``paper_id`` inside the retention window.
 
         Reopens precisely the review items that deletion withdrew, matched on
@@ -716,35 +1360,63 @@ class TeacherPaperDeletionService:
         student linked. A student copy that fails to write is logged and left for
         :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.sync_released_attempt`.
 
+        A partial the delete retired comes back only when every condition of
+        :func:`_may_reinstate` holds, the paper has no official result, and none is live now
+        (:func:`_reinstate`); with ``current_input_revision`` unknown (``None``) it never does.
+        A paper that holds no such partial restores without taking the switch rows (§4.1).
+
         Raises:
             PaperNotFoundError: no deleted console paper with this id was
                 uploaded by ``user_id`` (a live paper, a malformed id, another
                 teacher's).
             PaperNotRestorableError: the retention window has passed.
+            PaperDeletionError: a lock stayed busy (409).
         """
         owner = _parse_uuid(user_id)
         parsed_id = _parse_uuid(paper_id)
         if owner is None or parsed_id is None:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
-
-        try:
-            copy_failed = retry_on_abort(
-                lambda: self._restore_once(owner, parsed_id, now, sync=True)
-            )
-        except ReleasedAttemptRetryError:
-            # Out of tries: restore the paper and leave the student's copy for a retry.
-            copy_failed = retry_on_abort(
-                lambda: self._restore_once(owner, parsed_id, now, sync=False)
-            )
+        with _busy_on_lock_timeout():
+            try:
+                copy_failed = retry_on_abort(
+                    lambda: self._restore_once(
+                        owner,
+                        parsed_id,
+                        now,
+                        sync=True,
+                        current_input_revision=current_input_revision,
+                    )
+                )
+            except ReleasedAttemptRetryError:
+                # Out of tries: restore the paper and leave the student's copy for a retry.
+                copy_failed = retry_on_abort(
+                    lambda: self._restore_once(
+                        owner,
+                        parsed_id,
+                        now,
+                        sync=False,
+                        current_input_revision=current_input_revision,
+                    )
+                )
         if copy_failed:
             log.error("released_attempt_sync_failed", paper_id=str(parsed_id))
 
     def _restore_once(
-        self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime, *, sync: bool
+        self,
+        owner: uuid.UUID,
+        parsed_id: uuid.UUID,
+        now: datetime,
+        *,
+        sync: bool,
+        current_input_revision: str | None,
     ) -> bool:
         """One restore transaction; ``True`` if the student's copy could not be written."""
         with self._sessionmaker.begin() as session:
+            switches = None
+            if _has_delete_retired_partial(session, paper_id=parsed_id):
+                _set_lock_timeout(session)
+                switches = mp.lock_switches(session)
             paper = self._lock_paper(session, parsed_id)
             instant = paper.deleted_at
             if paper.uploaded_by != owner or instant is None:
@@ -756,6 +1428,9 @@ class TeacherPaperDeletionService:
             ):
                 raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE)
             self._apply_cover_link_rule(session, paper)
+            generations = (
+                _lock_generations(session, paper_id=parsed_id) if switches is not None else []
+            )
             paper.deleted_at = None
             try:
                 session.flush()
@@ -778,12 +1453,29 @@ class TeacherPaperDeletionService:
                     # The copy this delete retired stays retired, and stays referenced, so the
                     # retry reinstates it instead of writing a new one.
                     withdraw_released_attempt_in(session, paper, keep_retired_at=instant)
-                return paper.batch_id is not None
-            # The batch may have been released while the paper was deleted. A copy that cannot
-            # be written must not make the restore impossible (purge would then remove the
-            # teacher's marking), so it rolls back alone and the paper comes back without it.
-            # The retired attempt is reinstated inside that same savepoint.
-            return sync_keeping_the_marking(session, paper, self._attempts, reinstate_at=instant)
+                copy_failed = paper.batch_id is not None
+            else:
+                # The batch may have been released while the paper was deleted. A copy that
+                # cannot be written must not make the restore impossible (purge would then
+                # remove the teacher's marking), so it rolls back alone and the paper comes back
+                # without it. The retired attempt is reinstated inside that same savepoint.
+                copy_failed = sync_keeping_the_marking(
+                    session, paper, self._attempts, reinstate_at=instant
+                )
+            # Last: publications follow attempts in the lock order. An official result on the
+            # paper outranks a partial, so the partial stays retired then.
+            if switches is not None and paper.report_json is None:
+                _reinstate(
+                    session,
+                    _lock_publications(session, paper_id=parsed_id),
+                    paper,
+                    generations,
+                    switches,
+                    instant=instant,
+                    lease=None,
+                    current_input_revision=current_input_revision,
+                )
+            return copy_failed
 
     def _apply_cover_link_rule(self, session: Session, paper: TeacherPaper) -> None:
         """Bring the paper back under the rule the marking job applies to a cover.
@@ -874,12 +1566,16 @@ __all__ = [
     "DeletedPaper",
     "DeletedPaperSummary",
     "DeletedTeacherPaper",
+    "DeletedUpload",
+    "DeletedUploadSummary",
     "PaperDeletionError",
     "PaperDeletionService",
     "PaperNotDeletableError",
     "PaperNotFoundError",
     "PaperNotRestorableError",
     "PaperRestoreConflictError",
+    "RestoredUpload",
     "TeacherPaperDeletionService",
+    "UseAttemptDeleteError",
     "paper_label",
 ]
