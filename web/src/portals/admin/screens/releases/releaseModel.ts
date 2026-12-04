@@ -244,7 +244,17 @@ export type ReleaseAction =
   | { kind: "release"; label: string; why: null }
   | { kind: "blocked"; label: string; why: string }
 
-const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en-GB")} ${one}s`)
+/** "1 row", "1,315 rows". */
+export const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en-GB")} ${one}s`)
+const theseRows = (count: number) => (count === 1 ? "this 1 row" : `these ${plural(count, "row")}`)
+export const driftTick = (count: number) => `Replace ${theseRows(count)} with staging’s version`
+export const removalsTick = (count: number) => `Remove ${theseRows(count)} from production`
+/** Matches the confirm kit's partial-rollback action. */
+export const undoOthers = (count: number) => (count === 1 ? "Undo the other row" : `Undo the other ${plural(count, "row")}`)
+export const keepBlockedLabel = (undoable: number, blocked: number) =>
+  `${undoOthers(undoable)} and keep ${blocked === 1 ? "this one as it is" : "these as they are"}`
+export const blockedNote = (blocked: number) =>
+  `The whole release can’t go back while ${blocked === 1 ? "this row is" : "these rows are"} blocked.`
 
 function notCommittable(preview: ReleasePreview): string {
   const failing = preview.checks.find((check) => check.level === "error")

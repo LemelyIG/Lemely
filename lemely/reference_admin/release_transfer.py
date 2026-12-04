@@ -281,7 +281,13 @@ def _view(session: Session, transfer: ReleaseTransfer) -> TransferView:
     files = [
         TransferFile(sha256=sha, bytes=size, status=status, error=error)
         for sha, size, status, error in session.execute(
-            sa.select(ReleaseFile.sha256, CorpusUpload.bytes, ReleaseFile.status, ReleaseFile.error)
+            sa.select(
+                ReleaseFile.sha256,
+                # A needed file has no upload yet: the plan kept the bundle row's size.
+                sa.func.coalesce(ReleaseFile.bytes, CorpusUpload.bytes),
+                ReleaseFile.status,
+                ReleaseFile.error,
+            )
             .outerjoin(CorpusUpload, CorpusUpload.id == ReleaseFile.upload_id)
             .where(ReleaseFile.transfer_id == transfer.id)
             .order_by(ReleaseFile.sha256)

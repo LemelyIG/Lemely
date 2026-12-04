@@ -188,10 +188,10 @@ export function confirmCopy(subject: ConfirmSubject): ConfirmCopy {
       {
         icon: "data",
         text: rollback
-          ? `${rows(subject.undoable)} go back to how they were before ${no}.`
-          : `${rows(subject.undoable)} go back to how ${no} left them.`,
+          ? `${rows(subject.undoable)} ${subject.undoable === 1 ? "goes back to how it was" : "go back to how they were"} before ${no}.`
+          : `${rows(subject.undoable)} ${subject.undoable === 1 ? "goes" : "go"} back to how ${no} left ${subject.undoable === 1 ? "it" : "them"}.`,
       },
-      ...(partial ? [{ icon: "kept" as const, text: `${rows(subject.blocked.length)} stay as they are:` }] : []),
+      ...(partial ? [{ icon: "kept" as const, text: `${rows(subject.blocked.length)} ${subject.blocked.length === 1 ? "stays as it is" : "stay as they are"}:` }] : []),
       { icon: "marked", text: "Papers already marked keep the grade they were given." },
       { icon: "undo", text: rollback ? "You can restore it from Releases." : "You can roll it back from Releases." },
     ],

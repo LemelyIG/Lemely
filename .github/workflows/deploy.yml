@@ -50,6 +50,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       environment: ${{ steps.resolve.outputs.environment }}
+      # Staging's corpus bucket, named once here: this job has no environment, so it
+      # sees repository variables only. Staging deploys it as its corpus bucket and
+      # production copies release files from it (RELEASE_SOURCE_BUCKET); a job bound
+      # to production cannot read staging's environment variables, so naming it
+      # anywhere else would let the two drift apart.
+      staging_corpus_bucket: ${{ vars.GCS_STAGING_CORPUS_BUCKET || format('{0}-corpus-staging', vars.GCP_PROJECT_ID) }}
     steps:
       - id: resolve
         run: |
@@ -323,6 +329,20 @@ jobs:
       # not pinned always-on: a request being handled already has full CPU. The env list is a
       # copy of the backend's (Actions has no YAML anchors) plus the worker-only lines; it
       # sets no LEMELY_TASKS__BACKEND, so work on the worker runs in-process, never re-queued.
+      # Staging's corpus bucket is named in resolve-env (GCS_STAGING_CORPUS_BUCKET, a
+      # repository variable) so production's releases copy from that same bucket. An
+      # environment-level GCS_CORPUS_BUCKET on staging no longer applies: stop before
+      # deploying rather than move staging off the bucket it names.
+      - name: Check staging's corpus bucket has one name
+        env:
+          OVERRIDE: ${{ needs.resolve-env.outputs.environment == 'staging' && vars.GCS_CORPUS_BUCKET || '' }}
+          STAGING_CORPUS_BUCKET: ${{ needs.resolve-env.outputs.staging_corpus_bucket }}
+        run: |
+          if [ -n "$OVERRIDE" ] && [ "$OVERRIDE" != "$STAGING_CORPUS_BUCKET" ]; then
+            echo "::error::GCS_CORPUS_BUCKET ($OVERRIDE) no longer names staging's corpus bucket; staging deploys $STAGING_CORPUS_BUCKET. Production copies releases from staging's corpus bucket and cannot read staging's variables, so it is named by the repository variable GCS_STAGING_CORPUS_BUCKET. Set that to $OVERRIDE and remove GCS_CORPUS_BUCKET from staging."
+            exit 1
+          fi
+
       - id: deploy-worker
         name: Deploy the Cloud Tasks worker service
         if: ${{ vars.TASKS_BACKEND == 'cloud' }}
@@ -341,8 +361,9 @@ jobs:
             LEMELY_STORAGE__BUCKET=${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__AVATAR_BUCKET=${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
-            LEMELY_STORAGE__CORPUS_BUCKET=${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_BUCKET=${{ needs.resolve-env.outputs.environment == 'staging' && needs.resolve-env.outputs.staging_corpus_bucket || vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET=${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__RELEASE_SOURCE_BUCKET=${{ needs.resolve-env.outputs.environment == 'production' && needs.resolve-env.outputs.staging_corpus_bucket || '' }}
             LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
             LEMELY_LOGGING__FORMAT=json
             LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}
@@ -646,8 +667,8 @@ jobs:
           # sent (docs/ci-cd.md, "Rotating the edge secret").
           #
           # RELEASE_SOURCE_BUCKET: production copies release files only from staging's
-          # corpus bucket (lemely/io/corpus_copy.py). Staging renders it blank: unset,
-          # which refuses every copy link.
+          # corpus bucket (lemely/io/corpus_copy.py), the one name resolve-env gives it.
+          # Staging renders it blank: unset, which refuses every copy link.
           env_vars: |-
             LEMELY_RUN_MIGRATIONS=0
             LEMELY_ENVIRONMENT=${{ needs.resolve-env.outputs.environment }}
@@ -656,9 +677,9 @@ jobs:
             LEMELY_STORAGE__BUCKET=${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__AVATAR_BUCKET=${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
-            LEMELY_STORAGE__CORPUS_BUCKET=${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_BUCKET=${{ needs.resolve-env.outputs.environment == 'staging' && needs.resolve-env.outputs.staging_corpus_bucket || vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET=${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
-            LEMELY_STORAGE__RELEASE_SOURCE_BUCKET=${{ needs.resolve-env.outputs.environment == 'production' && format('{0}-corpus-staging', vars.GCP_PROJECT_ID) || '' }}
+            LEMELY_STORAGE__RELEASE_SOURCE_BUCKET=${{ needs.resolve-env.outputs.environment == 'production' && needs.resolve-env.outputs.staging_corpus_bucket || '' }}
             LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
             LEMELY_LOGGING__FORMAT=json
             LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}
@@ -894,7 +915,7 @@ jobs:
       # reasons. The names are the same expressions as the env_vars above.
       - name: Verify the corpus buckets are private and this project's
         env:
-          CORPUS_BUCKET: ${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+          CORPUS_BUCKET: ${{ needs.resolve-env.outputs.environment == 'staging' && needs.resolve-env.outputs.staging_corpus_bucket || vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
           CORPUS_UPLOADS_BUCKET: ${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
           EXPECTED_NUMBER: ${{ steps.project-number.outputs.number }}
           # The other stores' buckets, same expressions as the env_vars above: each has

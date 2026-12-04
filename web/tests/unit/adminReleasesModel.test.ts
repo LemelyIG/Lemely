@@ -4,6 +4,12 @@ import type { ReleaseChangeset, ReleasePreview, ReleaseSummary, RollbackPreview 
 import { ChunkCorruptError, PromotionUnfinishedError } from "@/lib/releaseTransfer"
 import {
   acceptOf,
+  blockedNote,
+  driftTick,
+  keepBlockedLabel,
+  plural,
+  removalsTick,
+  undoOthers,
   builderReducer,
   discardable,
   initialBuilder,
@@ -481,5 +487,23 @@ describe("confirmBusy", () => {
     const free = (["idle", "cancelled", "failed", "done"] as const).map((phase) => confirmBusy({ phase } as never))
     expect(busy.every(Boolean)).toBe(true)
     expect(free.some(Boolean)).toBe(false)
+  })
+})
+
+describe("counts in words", () => {
+  it("says one row in the singular and many in the plural", () => {
+    expect(plural(1, "row")).toBe("1 row")
+    expect(plural(1315, "row")).toBe("1,315 rows")
+    expect(plural(1, "draft")).toBe("1 draft")
+    expect(removalsTick(1)).toBe("Remove this 1 row from production")
+    expect(removalsTick(3)).toBe("Remove these 3 rows from production")
+    expect(driftTick(1)).toBe("Replace this 1 row with staging’s version")
+    expect(driftTick(2)).toBe("Replace these 2 rows with staging’s version")
+    expect(undoOthers(1)).toBe("Undo the other row")
+    expect(undoOthers(38)).toBe("Undo the other 38 rows")
+    expect(keepBlockedLabel(38, 2)).toBe("Undo the other 38 rows and keep these as they are")
+    expect(keepBlockedLabel(1, 1)).toBe("Undo the other row and keep this one as it is")
+    expect(blockedNote(1)).toBe("The whole release can’t go back while this row is blocked.")
+    expect(blockedNote(2)).toBe("The whole release can’t go back while these rows are blocked.")
   })
 })

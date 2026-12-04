@@ -53,6 +53,10 @@ class ReleaseTransfer(Base):
         sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    #: When the incoming transfer's ``release_files`` were planned: once, even when none.
+    files_planned_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
 
 
 class ReleaseChunk(Base):

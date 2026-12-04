@@ -34,6 +34,7 @@ import {
   releaseSubject,
   transferLanded,
   type BuilderState,
+  plural,
 } from "./releaseModel"
 import { ReleaseFooter } from "./ReleaseFooter"
 import "./releases.css"
@@ -240,8 +241,8 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
                 <Checkbox label={item.label} checked={state.selected.includes(item.id)} disabled={item.empty} onChange={() => toggle(item.id)} />
                 <span />
                 <span className="text-right text-dense-sm tabular-nums text-on-surface-variant">
-                  {item.empty ? "No rows in staging" : `${item.count.toLocaleString("en-GB")} rows`}
-                  {item.held > 0 ? <span className="block">{item.held.toLocaleString("en-GB")} drafts held back</span> : null}
+                  {item.empty ? "No rows in staging" : plural(item.count, "row")}
+                  {item.held > 0 ? <span className="block">{plural(item.held, "draft")} held back</span> : null}
                 </span>
               </div>
             ))

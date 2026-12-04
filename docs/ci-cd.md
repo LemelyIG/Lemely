@@ -163,6 +163,11 @@ project is dead weight. Deleting it (Dashboard → Storage → the `uploads` buc
 optional and safe — nothing reads or writes it — and left undone here since removing
 it buys nothing at the free tier's storage allowance.
 
+Both projects run PostgreSQL 17, and the CI Postgres service in `ci.yml` is
+`postgres:17` to match: reference releases and production rollbacks set
+`transaction_timeout`, which PostgreSQL 16 does not have. A project still on 16
+must be upgraded before its first release.
+
 > **These Supabase buckets are no longer the ones the deployed backend
 > writes to.** Object storage now defaults to Google Cloud Storage
 > (`LEMELY_STORAGE__BACKEND=gcs`), and `deploy.yml` points each environment
@@ -308,6 +313,18 @@ and checks that the console and both API prefixes redirect to Access sign-in.
 
 The existing `CLOUDFLARE_API_TOKEN` also needs **Access: Apps and Policies Read**
 for the account when the console is enabled. See the [admin console rollout](deployment.md#36-admin-console).
+
+**Reference releases need no new secret or variable.** `deploy-backend` sets
+`LEMELY_STORAGE__RELEASE_SOURCE_BUCKET` to staging's corpus bucket in
+production and blank in staging: production copies release files only from
+staging's corpus bucket, through 900 s links staging signs with its runtime
+account (the `serviceAccountTokenCreator` self-grant `gcp-bootstrap.sh`
+already makes). Both read one name from the `resolve-env` job: the repository
+variable `GCS_STAGING_CORPUS_BUCKET`, else `<project-id>-corpus-staging`. Rename
+staging's corpus bucket only there; an environment-level `GCS_CORPUS_BUCKET` on
+staging stops the deploy, since production could not follow it. Production needs outbound HTTPS to `storage.googleapis.com`
+for the copy, which Cloud Run has by default. The release flow, limits and owner
+steps are in [`docs/deployment.md` §3.7](deployment.md#37-reference-releases-staging-to-production).
 
 ## Configuring the deployed service
 

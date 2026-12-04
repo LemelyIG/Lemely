@@ -483,6 +483,20 @@ describe("exact copy", () => {
     expect(restore.windowText(3)).toBe("Restoring R-0003 in production in 3s")
   })
 
+  it("words one row in the singular", () => {
+    const lines = (subject: Subject) => copyMod.confirmCopy(subject).lines.map((l) => l.text)
+    const one = [{ dataset: "mark_schemes" as const, key: "0580/22/s24", reason: "teacher" as const, byRelease: null }]
+    expect(lines({ op: "release", releaseNo: "R-0004", counts: {}, students: 1240, drift: 1, kept: 1 })).toEqual(
+      expect.arrayContaining(["1 row changed only in production is replaced.", "1 row uploaded by teachers stays as it is."]),
+    )
+    expect(lines({ op: "rollback", releaseNo: "R-0004", undoable: 1, blocked: one, partial: true })).toEqual(
+      expect.arrayContaining(["1 row goes back to how it was before R-0004.", "1 row stays as it is:"]),
+    )
+    expect(lines({ op: "restore", releaseNo: "R-0003", undoable: 1, blocked: [], partial: false })).toContain("1 row goes back to how R-0003 left it.")
+    expect(copyMod.confirmCopy({ op: "rollback", releaseNo: "R-0004", undoable: 1, blocked: one, partial: true }).action).toBe("Undo the other row")
+    expect(lines({ op: "rollback", releaseNo: "R-0004", undoable: 2, blocked: [], partial: false })).toContain("2 rows go back to how they were before R-0004.")
+  })
+
   it("words the environment refusals plainly", async () => {
     const { releaseRefusal } = await import("@/lib/adminRelease")
     const inProd = new api.ApiError(409, "x", { code: "release_in_production" })

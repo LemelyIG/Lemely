@@ -15,7 +15,12 @@ export function DiffLine({ row }: { row: Pick<DiffRow, "category" | "key" | "not
       </span>
       <span className="sr-only">{WORD[row.category] ?? row.category}: </span>
       <span className="text-on-surface">{keyLabel(row.key)}</span>
-      {row.note ? <span className="text-on-surface-variant">— {row.note}</span> : null}
+      {row.note ? (
+        <span className="text-on-surface-variant">
+          <span aria-hidden>· </span>
+          {row.note}
+        </span>
+      ) : null}
     </li>
   )
 }

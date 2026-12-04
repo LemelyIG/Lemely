@@ -93,6 +93,24 @@ the tutor access audit log (see `docs/deployment.md` section 5.7).
 evidence upload attempts (profile and time only) that the 20-per-24-hours upload
 quota counts; deleting a file does not remove its attempt.
 
+### Reference releases
+
+`0065_reference_release` adds the release record (`docs/deployment.md` §3.7):
+`release_transfers` (a staging bundle or a production transfer, with its
+manifest), `release_chunks` (chunk bodies, at most 4 MiB each by CHECK) and
+`release_files` (corpus files a production transfer copies). Chunks are deleted
+when a transfer commits or expires; a committed transfer is kept as the
+release's record. `reference_changesets` gains `release_no` (unique, set exactly
+for `kind = 'release'`), `source` and `kept`; like the rest of that table they
+are append-only. Purging an admin keeps their transfers and changesets and
+clears `created_by`. The downgrade refuses once anything was released.
+
+Releases and production rollbacks set `transaction_timeout`, `lock_timeout`
+(5 s) and `idle_in_transaction_session_timeout` (60 s) with `SET LOCAL`, so a
+pooler must keep a transaction on one connection (transaction pooling is fine;
+statement pooling is not). A timeout surfaces as `busy_retry`: 503 in
+production, 409 in staging.
+
 ## Why Alembic owns `public`, not Supabase migrations
 
 Supabase's own migration mechanism (`supabase/migrations/*.sql`) is left unused

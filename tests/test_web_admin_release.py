@@ -653,6 +653,18 @@ def test_release_round_trip(web: _Web, sm: sessionmaker[Session]) -> None:
     assert web.call("GET", "/summary").json()["liveRelease"] is None
 
 
+def test_the_transfer_lists_the_files_to_copy_once_its_chunks_are_in(
+    web: _Web, sm: sessionmaker[Session]
+) -> None:
+    _physics(sm)
+    with sm.begin() as s:
+        _insert_corpus(s, origin="admin", uploaded_by=None)
+    transfer = _send(web, _bundle(web, "corpus_files"))
+    got = web.call("GET", f"/release/transfers/{transfer}")
+    assert got.status_code == 200, got.text
+    assert [(f["sha256"], f["status"]) for f in got.json()["files"]] == [(SHA, "needed")]
+
+
 def test_a_commit_with_files_to_promote_is_202(
     web: _Web, sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
 ) -> None:

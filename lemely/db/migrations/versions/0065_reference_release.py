@@ -97,6 +97,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("files_planned_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "direction IN ('outgoing', 'incoming')",
             name=op.f("ck_release_transfers_direction_known"),

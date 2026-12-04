@@ -481,6 +481,11 @@ def test_an_adopted_corpus_row_needs_its_object(
             ),
             {"t": transfer, "s": sha},
         )
+        # As planning leaves it: the transfer's files are planned once.
+        s.execute(
+            sa.text("UPDATE release_transfers SET files_planned_at = now() WHERE id = :t"),
+            {"t": transfer},
+        )
     preview = _preview(sm, transfer)
     before = _world(sm)
     error = _refused("files_unstaged", lambda: _commit(sm, transfer, admin, preview, store=store))
@@ -505,6 +510,11 @@ def test_a_missing_corpus_object_is_files_unstaged(
             ),
             {"t": transfer, "s": sha},
         )
+        # As planning leaves it: the transfer's files are planned once.
+        s.execute(
+            sa.text("UPDATE release_transfers SET files_planned_at = now() WHERE id = :t"),
+            {"t": transfer},
+        )
     preview = _preview(sm, transfer)
     before = _world(sm)
     error = _refused("files_unstaged", lambda: _commit(sm, transfer, admin, preview, store=store))
@@ -527,6 +537,11 @@ def test_a_corpus_object_of_another_size_is_files_unstaged(
                 "VALUES (:t, :s, 'promoted')"
             ),
             {"t": transfer, "s": sha},
+        )
+        # As planning leaves it: the transfer's files are planned once.
+        s.execute(
+            sa.text("UPDATE release_transfers SET files_planned_at = now() WHERE id = :t"),
+            {"t": transfer},
         )
     store._put("corpus", object_path(sha), b"x" * 99)
     preview = _preview(sm, transfer)

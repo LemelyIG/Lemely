@@ -25,6 +25,9 @@ import {
   confirmBusy,
   createRequestIds,
   rollbackReload,
+  blockedNote,
+  keepBlockedLabel,
+  undoOthers,
 } from "./releaseModel"
 
 /** Seconds left before a refused preview may be asked again. */
@@ -164,7 +167,7 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
             </Button>
             {preview && (options.full || options.partial) ? (
               <Button variant="primary" disabled={choice === null} onClick={controller.open}>
-                {choice === "partial" ? `Undo the other ${undoable.toLocaleString("en-GB")} rows` : `${verb} ${action.label}`}
+                {choice === "partial" ? undoOthers(undoable) : `${verb} ${action.label}`}
               </Button>
             ) : null}
           </>
@@ -203,9 +206,9 @@ function ProductionRollback({ action, adminName, onClose: close, onBusy }: Rollb
             ) : null}
             {options.partial ? (
               <>
-                <p className="m-0 text-body-sm text-on-surface-variant">The whole release can’t go back while these rows are blocked.</p>
+                <p className="m-0 text-body-sm text-on-surface-variant">{blockedNote(shown.counts.blocked)}</p>
                 <Checkbox
-                  label={`Undo the other ${undoable.toLocaleString("en-GB")} rows and keep these as they are`}
+                  label={keepBlockedLabel(undoable, shown.counts.blocked)}
                   checked={choice === "partial"}
                   onChange={(event) => setPicked({ sha: shown.previewSha256, choice: event.currentTarget.checked ? "partial" : null })}
                 />

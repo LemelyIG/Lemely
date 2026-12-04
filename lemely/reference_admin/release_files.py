@@ -8,6 +8,10 @@ counts and hashes every byte), writes it create-only under a fresh path in the
 uploads bucket, re-reads exactly the generation it wrote and checks it in the
 sandbox, the same as an admin upload. The facts found must equal the bundle row's.
 
+Production learns which files a release needs from the chunks it holds:
+:func:`plan_files` lists them on the transfer once the last chunk is in, so the
+browser knows what to copy before its first file call.
+
 Only :func:`promote_files` writes to the corpus bucket: create-only, pinned to the
 verified generation, and never over a different object. A file whose quarantine copy
 has gone (the uploads bucket's lifecycle rule) is needed again before anything commits.
@@ -19,7 +23,7 @@ import dataclasses
 import time
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, cast
 
 import sqlalchemy as sa
 import structlog
@@ -43,11 +47,12 @@ from lemely.reference_admin.deadline import Deadline
 from lemely.reference_admin.errors import AdminError, invalid
 from lemely.reference_admin.limits import (
     CORPUS_FILE_MAX_BYTES,
+    RELEASE_ANSWER_MARGIN_SECONDS,
     RELEASE_MAX_FILES,
     RELEASE_REQUEST_SECONDS,
     UPLOAD_ATTEMPT_SECONDS,
 )
-from lemely.reference_admin.release_transfer import _own, _require_production, load_rows
+from lemely.reference_admin.release_transfer import _own, _require_production, _view, load_rows
 from lemely.reference_admin.types import Issue
 from lemely.reference_admin.uploads import (
     LEASE_SECONDS,
@@ -70,6 +75,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.io.storage import CorpusStore, ObjectStat
+    from lemely.reference_admin.release_transfer import Manifest, TransferView
     from lemely.reference_admin.types import DatasetId, JsonDict
     from lemely.runtime.config import Settings
 
@@ -237,37 +243,87 @@ def needed_files(
 def _plan(
     sm: sessionmaker[Session], store: CorpusStore, transfer_id: uuid.UUID, deadline: Deadline
 ) -> None:
-    """Give the transfer one ``release_files`` row per file, once: held files are promoted.
+    """Give the transfer one ``release_files`` row per file, exactly once: held files are promoted.
 
-    The only read of the whole bundle: each row keeps its file's facts for staging.
+    The only read of the whole bundle; a bundle without corpus rows is not read at all.
+    Each row keeps its file's facts for staging. ``files_planned_at`` records the plan,
+    even an empty one. Two planners at once may both read, but only the first to lock
+    the transfer writes its plan.
     """
     with sm() as session:
-        if session.scalar(sa.select(sa.exists().where(ReleaseFile.transfer_id == transfer_id))):
-            return
-        rows = load_rows(session, transfer_id, deadline=deadline)
-        needs = needed_files(session, store, rows, deadline=deadline)
-    if not needs:
-        return
-    with sm.begin() as session:
-        session.execute(
-            insert(ReleaseFile)
-            .values(
-                [
-                    {
-                        "transfer_id": transfer_id,
-                        "sha256": n.sha256,
-                        "upload_id": n.upload_id,
-                        "status": "needed" if n.upload_id is None else "promoted",
-                        "bytes": n.bytes,
-                        "content_type": n.content_type,
-                        "pages": n.pages,
-                        "filename": n.filename,
-                    }
-                    for n in needs
-                ]
+        planned, manifest = session.execute(
+            sa.select(ReleaseTransfer.files_planned_at, ReleaseTransfer.manifest).where(
+                ReleaseTransfer.id == transfer_id
             )
-            .on_conflict_do_nothing()
+        ).one()
+        if planned is not None:
+            return
+        needs: list[FileNeed] = []
+        if _DATASET in cast("Manifest", manifest)["datasets"]:
+            rows = load_rows(session, transfer_id, deadline=deadline)
+            needs = needed_files(session, store, rows, deadline=deadline)
+    with sm.begin() as session:
+        planned = session.scalar(
+            sa.select(ReleaseTransfer.files_planned_at)
+            .where(ReleaseTransfer.id == transfer_id)
+            .with_for_update()
         )
+        if planned is not None:
+            return
+        if needs:
+            session.execute(
+                insert(ReleaseFile).values(
+                    [
+                        {
+                            "transfer_id": transfer_id,
+                            "sha256": n.sha256,
+                            "upload_id": n.upload_id,
+                            "status": "needed" if n.upload_id is None else "promoted",
+                            "bytes": n.bytes,
+                            "content_type": n.content_type,
+                            "pages": n.pages,
+                            "filename": n.filename,
+                        }
+                        for n in needs
+                    ]
+                )
+            )
+        session.execute(
+            sa.update(ReleaseTransfer)
+            .where(ReleaseTransfer.id == transfer_id)
+            .values(files_planned_at=sa.func.now())
+        )
+
+
+def plan_files(
+    sm: sessionmaker[Session],
+    store: CorpusStore,
+    *,
+    transfer_id: uuid.UUID,
+    admin_id: uuid.UUID,
+    settings: Settings,
+) -> TransferView:
+    """The caller's transfer, listing every file its release needs once every chunk is in.
+
+    Planning happens once, on an open, unexpired, complete transfer (see :func:`_plan`);
+    until then, and afterwards, this is a plain read of the transfer.
+    """
+    _require_production(settings)
+    with sm() as session:
+        transfer, expired = _own(session, transfer_id, admin_id, lock=False)
+        view = _view(session, transfer)
+        planned = transfer.files_planned_at is not None
+    if view.status != "open" or expired or view.missing_chunks or planned:
+        return view
+    _plan(
+        sm,
+        store,
+        transfer_id,
+        Deadline.after(RELEASE_REQUEST_SECONDS - RELEASE_ANSWER_MARGIN_SECONDS),
+    )
+    with sm() as session:
+        transfer, _ = _own(session, transfer_id, admin_id, lock=False)
+        return _view(session, transfer)
 
 
 def _bundle_need(

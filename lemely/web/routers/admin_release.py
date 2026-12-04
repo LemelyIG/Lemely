@@ -29,7 +29,7 @@ from lemely.reference_admin.limits import (
 from lemely.reference_admin.release_bundle import bundle_link, create_bundle, read_chunk
 from lemely.reference_admin.release_commit import Promoting, commit_release
 from lemely.reference_admin.release_diff import Accept, Category
-from lemely.reference_admin.release_files import stage_file
+from lemely.reference_admin.release_files import plan_files, stage_file
 from lemely.reference_admin.release_preview import (
     SAMPLES_PER_CATEGORY,
     preview_release,
@@ -37,7 +37,6 @@ from lemely.reference_admin.release_preview import (
 )
 from lemely.reference_admin.release_transfer import (
     abandon,
-    get_transfer,
     open_transfer,
     store_chunk,
 )
@@ -161,9 +160,13 @@ def create_transfer(writer: ProductionWrite, settings: Config) -> JSONResponse:
 
 
 @router.get("/transfers/{transfer_id}")
-def transfer(writer: ProductionRead, settings: Config, transfer_id: uuid.UUID) -> JSONResponse:
-    with writer.sm() as s:
-        view = get_transfer(s, transfer_id=transfer_id, admin_id=writer.admin_id, settings=settings)
+def transfer(
+    writer: ProductionRead, settings: Config, store: Store, transfer_id: uuid.UUID
+) -> JSONResponse:
+    """The transfer; once its last chunk is in, it also lists the files to copy."""
+    view = plan_files(
+        writer.sm, store, transfer_id=transfer_id, admin_id=writer.admin_id, settings=settings
+    )
     return _json(transfer_dto(view))
 
 

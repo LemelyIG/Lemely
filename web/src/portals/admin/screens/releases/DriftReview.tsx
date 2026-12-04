@@ -10,7 +10,7 @@ import { listTransferRows, type DiffCategory, type ReleasePreview } from "@/lib/
 import { DATASET_LABEL, isDataset, PAGE_SIZE } from "../reference/referenceModel"
 import { Pager } from "../reference/Pager"
 import { DiffLine } from "./DiffPreview"
-import { releaseErrorText, releaseKeys, type Ticks } from "./releaseModel"
+import { driftTick, releaseErrorText, releaseKeys, removalsTick, type Ticks } from "./releaseModel"
 
 /** Every row of one dataset and category, a page at a time. */
 function AllRows({ transferId, dataset, category, total }: { transferId: string; dataset: DatasetId; category: DiffCategory; total: number }) {
@@ -92,8 +92,6 @@ function ReviewList({ preview, transferId, category, hash, ticked, title, body, 
   )
 }
 
-const rows = (count: number) => (count === 1 ? "1 row" : `${count.toLocaleString("en-GB")} rows`)
-
 /** Rows changed only in production, and rows the release removes: each list accepted with one tick, bound to its hash. */
 export function DriftReview({ preview, transferId, ticks, onTick }: { preview: ReleasePreview; transferId: string; ticks: Ticks; onTick: (list: keyof Ticks, hash: string | null) => void }) {
   if (preview.driftSha256 === null && preview.removalsSha256 === null) return null
@@ -108,7 +106,7 @@ export function DriftReview({ preview, transferId, ticks, onTick }: { preview: R
           ticked={ticks.drift === preview.driftSha256}
           title="Changed only in production"
           body="These rows were changed in production after the last release. Releasing replaces them with staging’s version."
-          tickLabel={(count) => `Replace these ${rows(count)} with staging’s version`}
+          tickLabel={driftTick}
           onTick={(hash) => onTick("drift", hash)}
         />
       ) : null}
@@ -121,7 +119,7 @@ export function DriftReview({ preview, transferId, ticks, onTick }: { preview: R
           ticked={ticks.removals === preview.removalsSha256}
           title="Removed from production"
           body="These rows are no longer in staging. Releasing removes them from production."
-          tickLabel={(count) => `Remove these ${rows(count)} from production`}
+          tickLabel={removalsTick}
           onTick={(hash) => onTick("removals", hash)}
         />
       ) : null}

@@ -21,6 +21,7 @@ from typing import Any, BinaryIO
 import httpx
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.io import corpus_copy
@@ -323,6 +324,218 @@ def test_stage_then_promote_round_trip(
     # Asked again, the file is present: no connection is made.
     assert _stage(sm, store, view, admin, sha, staging.link(sha)) == "present"
     assert len(staging.requests) == 1
+
+
+def _listed(view: TransferView) -> list[tuple[str, int | None, str]]:
+    return [(f.sha256, f.bytes, f.status) for f in view.files]
+
+
+def test_the_transfer_lists_its_files_once_every_chunk_is_in(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    admin: uuid.UUID,
+) -> None:
+    # The client copies exactly the files the transfer lists, before any file call.
+    sha = hashlib.sha256(ONE).hexdigest()
+    waiting = _transfer(sm, admin, _row(ONE), complete=False)
+    planned = release_files.plan_files(
+        sm, store, transfer_id=waiting.id, admin_id=admin, settings=PRODUCTION
+    )
+    assert (planned.missing_chunks != [], planned.files) == (True, [])
+
+    view = _transfer(sm, admin, _row(ONE))
+    planned = release_files.plan_files(
+        sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+    )
+    assert _listed(planned) == [(sha, len(ONE), "needed")]
+    again = release_files.plan_files(
+        sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+    )
+    assert _listed(again) == _listed(planned)
+
+
+def _planned_at(sm: sessionmaker[Session], view: TransferView) -> object:  # noqa: F811
+    with sm() as s:
+        return s.scalar(
+            sa.text("SELECT files_planned_at FROM release_transfers WHERE id = :t"), {"t": view.id}
+        )
+
+
+def _counting_reads(monkeypatch: pytest.MonkeyPatch) -> list[uuid.UUID]:
+    reads: list[uuid.UUID] = []
+    real = release_files.load_rows
+
+    def counted(session: Session, transfer_id: uuid.UUID, **kw: Any) -> Any:
+        reads.append(transfer_id)
+        return real(session, transfer_id, **kw)
+
+    monkeypatch.setattr(release_files, "load_rows", counted)
+    return reads
+
+
+def test_an_all_unchanged_bundle_is_read_once(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    staging: Staging,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every file is already production's: the plan lists them promoted, nothing to copy.
+    _verified_and_promoted(sm, store, staging, admin, ONE)
+    view = _transfer(sm, admin, _row(ONE))
+    reads = _counting_reads(monkeypatch)
+
+    def plan() -> TransferView:
+        return release_files.plan_files(
+            sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+        )
+
+    assert [f.status for f in plan().files] == ["promoted"]
+    assert (reads, _planned_at(sm, view) is not None) == ([view.id], True)
+    assert [f.status for f in plan().files] == ["promoted"]
+    assert reads == [view.id]
+
+
+def test_staging_and_promoting_do_not_read_a_planned_bundle_again(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    staging: Staging,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view = _transfer(sm, admin, _row(ONE))
+    sha = staging.add(ONE)
+    reads = _counting_reads(monkeypatch)
+    release_files.plan_files(sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION)
+    assert _stage(sm, store, view, admin, sha, staging.link(sha)) == "staged"
+    assert _promote(sm, store, view) == 0
+    assert _promote(sm, store, view) == 0
+    assert reads == [view.id]
+
+
+def test_a_bundle_without_files_is_planned_once_without_reading_it(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.test_reference_datasets import component
+    from tests.test_release_commit import _transfer as _tables_transfer
+
+    transfer_id = _tables_transfer(sm, admin, {"grade_boundaries": [component()]})
+    reads = _counting_reads(monkeypatch)
+    views = [
+        release_files.plan_files(
+            sm, store, transfer_id=transfer_id, admin_id=admin, settings=PRODUCTION
+        )
+        for _ in range(2)
+    ]
+    assert [v.files for v in views] == [[], []]
+    assert reads == []
+    assert _planned_at(sm, views[0]) is not None
+
+
+def test_two_concurrent_gets_make_one_plan(
+    sm: sessionmaker[Session],  # noqa: F811
+    engine: sa.Engine,  # noqa: F811
+    store: Production,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view = _transfer(sm, admin, _row(ONE), _row(TWO))
+    both = threading.Barrier(2, timeout=30)
+    real = release_files.needed_files
+
+    def together(*a: Any, **kw: Any) -> Any:
+        found = real(*a, **kw)
+        both.wait()  # both planners have read the bundle before either writes
+        return found
+
+    monkeypatch.setattr(release_files, "needed_files", together)
+    writes: list[str] = []
+
+    def spy(_conn: object, _cursor: object, statement: str, *_: object) -> None:
+        if statement.lstrip().upper().startswith("INSERT INTO RELEASE_FILES"):
+            writes.append(statement)
+
+    event.listen(engine, "before_cursor_execute", spy)
+    out: list[TransferView | BaseException] = []
+
+    def get() -> None:
+        try:
+            out.append(
+                release_files.plan_files(
+                    sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+                )
+            )
+        except BaseException as exc:
+            out.append(exc)
+
+    threads = [threading.Thread(target=get) for _ in range(2)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+    finally:
+        event.remove(engine, "before_cursor_execute", spy)
+    assert [type(o) for o in out] == [TransferView, TransferView], out
+    assert len(writes) == 1
+    assert sorted(_files(sm, view)) == sorted(hashlib.sha256(d).hexdigest() for d in (ONE, TWO))
+
+
+def test_planning_files_checks_the_caller_and_the_gate_first(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    admin: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view = _transfer(sm, admin, _row(ONE))
+    other = make_admin(sm, "other@example.com")
+    _refused(
+        "not_found",
+        404,
+        lambda: release_files.plan_files(
+            sm, store, transfer_id=view.id, admin_id=other, settings=PRODUCTION
+        ),
+    )
+    monkeypatch.delenv("K_SERVICE")
+    _refused(
+        "release_in_production",
+        409,
+        lambda: release_files.plan_files(
+            sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+        ),
+    )
+    assert _files(sm, view) == {}
+
+
+def test_a_closed_transfer_plans_nothing(
+    sm: sessionmaker[Session],  # noqa: F811
+    store: Production,
+    admin: uuid.UUID,
+) -> None:
+    view = _transfer(sm, admin, _row(ONE))
+    with sm.begin() as s:
+        s.execute(
+            sa.text(
+                "UPDATE release_transfers SET expires_at = now() - interval '1 second'"
+                " WHERE id = :t"
+            ),
+            {"t": view.id},
+        )
+    planned = release_files.plan_files(
+        sm, store, transfer_id=view.id, admin_id=admin, settings=PRODUCTION
+    )
+    assert planned.files == []
+    assert _files(sm, view) == {}
+
+    abandoned = _transfer(sm, admin, _row(TWO))
+    abandon(sm, transfer_id=abandoned.id, admin_id=admin, settings=PRODUCTION)
+    planned = release_files.plan_files(
+        sm, store, transfer_id=abandoned.id, admin_id=admin, settings=PRODUCTION
+    )
+    assert (planned.status, planned.files) == ("abandoned", [])
 
 
 def test_staging_twice_does_not_download_again(
