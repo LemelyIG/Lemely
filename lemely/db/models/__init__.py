@@ -12,6 +12,7 @@ from __future__ import annotations
 # These imports must come before import_all_models so they are always available
 # regardless of whether the caller has already triggered the lazy imports.
 from lemely.db.models.academic import ExamDate, MarkScheme, Paper, Subject
+from lemely.db.models.admin_audit import AdminAuditLog
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.auth_cooldowns import AuthCooldown
 from lemely.db.models.auth_tokens import AuthToken
@@ -84,6 +85,14 @@ from lemely.db.models.quizzes import (
     QuizQuestion,
     QuizSubmission,
 )
+from lemely.db.models.reference_admin import (
+    CorpusFile,
+    CorpusUpload,
+    ReferenceChangeRow,
+    ReferenceChangeset,
+    ReferenceDraft,
+    ReferenceVersion,
+)
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.models.study_plan import StudyPlanSession as StudyPlanSessionTable
@@ -103,6 +112,7 @@ def import_all_models() -> None:
     """
     from lemely.db.models import (  # noqa: F401
         academic,
+        admin_audit,
         attempts,
         auth_cooldowns,
         auth_tokens,
@@ -119,6 +129,7 @@ def import_all_models() -> None:
         otp_challenges,
         profiles,
         quizzes,
+        reference_admin,
         study_plan,
         teacher_papers,
         teacher_upload_batches,
@@ -147,6 +158,7 @@ from lemely.db.models.otp_challenges import OtpChallenge  # noqa: E402
 __all__ = [
     "SESSION_MONTH_LABELS",
     # Models
+    "AdminAuditLog",
     "Announcement",
     "AnnouncementRead",
     "AtRiskAcknowledgement",
@@ -162,6 +174,8 @@ __all__ = [
     "ClassPaperExclusion",
     "ComponentThreshold",
     "ConfidenceBand",
+    "CorpusFile",
+    "CorpusUpload",
     "DeckOrigin",
     "Device",
     "DifficultySource",
@@ -203,6 +217,10 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ReferenceChangeRow",
+    "ReferenceChangeset",
+    "ReferenceDraft",
+    "ReferenceVersion",
     "ReviewQueueItem",
     "ReviewReason",
     "ReviewStatus",

@@ -107,21 +107,15 @@ def test_revision_chain_and_length() -> None:
     assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
 
 
-def test_chain_is_linear() -> None:
-    """One head, and REVISION is on the chain below it.
-
-    Deliberately not pinned to this revision being the head: a later valid linear
-    migration must not break it.
-    """
+def test_revision_is_in_the_single_head_lineage() -> None:
+    """One head includes both the bulk upload and reference admin revisions."""
     script = ScriptDirectory.from_config(Config("alembic.ini"))
     (head,) = script.get_heads()
-    rev: str | None = head
-    while rev is not None and rev != REVISION:
-        down = script.get_revision(rev).down_revision
-        rev = down if isinstance(down, str) else None
-    assert rev == REVISION, f"{REVISION} is not an ancestor of the head {head}"
-    below = script.get_revision(REVISION).down_revision
-    assert below == DOWN_REVISION
+    ancestry = {rev.revision for rev in script.iterate_revisions(head, "base")}
+    assert {REVISION, "0064_reference_admin"} <= ancestry
+    merge = script.get_revision("0065_merge_upload_reference")
+    assert merge is not None
+    assert set(merge.down_revision) == {REVISION, "0064_reference_admin"}
 
 
 def test_upgrade_adds_table_and_columns(migrated_sessionmaker: sessionmaker[Session]) -> None:
@@ -303,7 +297,10 @@ def test_downgrade_then_upgrade(
 
     downgrade_to(DOWN_REVISION)
     with sm() as session:
-        assert current_revision(session) == DOWN_REVISION
+        assert set(MigrationContext.configure(session.connection()).get_current_heads()) == {
+            DOWN_REVISION,
+            "0064_reference_admin",
+        }
         assert not (NEW_COLUMNS & _columns(session))
         assert not _table_exists(session)
         assert _leftovers(session) == set()

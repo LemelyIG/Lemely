@@ -31,10 +31,10 @@ to start on any other database, and runs with the notification sweeper off.
 - Ports 8000 and 5173 must be free. Neither server is reused, because one
   already running would be using some other database or another checkout.
 - One run at a time per local stack.
-- Run pytest with `LEMELY_DATABASE__URL` set to a throwaway `lemely_test_*`
-  database. The suite's autouse fixture in `tests/conftest.py` writes grade
-  boundary rows to whatever database is configured, which is the shared
-  `postgres` by default, even for a test file that is fully mocked.
+- Pytest never writes to the shared `postgres`: when `LEMELY_DATABASE__URL` is unset
+  or names `postgres`, `tests/conftest.py` creates a `lemely_test_*` database,
+  migrates it, uses it for the session and drops it at the end. A URL naming any
+  other database is used as given.
 
 ## MCP servers
 

@@ -360,3 +360,154 @@ class TestCreateDemoAccounts:
         # Exactly one link after two runs, not two identical entries — proves
         # the seeder recognised the existing link rather than re-linking.
         assert link_service.links == [(parent_id, student_id)]
+
+
+def test_seed_does_not_reactivate_an_admin_deactivated_subject(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """D5: a subject an admin deactivated through the console keeps its state;
+    the seeder still corrects every subject no admin has touched."""
+    engine = migrated_sessionmaker.kw["bind"]
+    previous_db_url = os.environ.get("LEMELY_DATABASE__URL")
+    os.environ["LEMELY_DATABASE__URL"] = engine.url.render_as_string(hide_password=False)
+
+    with migrated_sessionmaker.begin() as session:
+        changeset = session.execute(
+            sa.text(
+                "INSERT INTO reference_changesets "
+                "(kind, datasets, summary, reason, request_id, request_sha256) "
+                "VALUES ('publish', ARRAY['catalogue'], '{}'::jsonb, 'retired', "
+                "gen_random_uuid(), repeat('a', 64)) RETURNING id"
+            )
+        ).scalar_one()
+        session.execute(
+            sa.text(
+                "UPDATE subjects SET name = 'Admin Name', active = false, "
+                "admin_changeset_id = :c WHERE code = '0580'"
+            ),
+            {"c": changeset},
+        )
+        session.execute(
+            sa.text("UPDATE subjects SET name = 'Drifted', active = false WHERE code = '0606'")
+        )
+
+    try:
+        seed_reference_data()
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("LEMELY_DATABASE__URL", None)
+        else:
+            os.environ["LEMELY_DATABASE__URL"] = previous_db_url
+        dispose_engine()
+
+    with migrated_sessionmaker() as session:
+        rows = {
+            s.code: (s.name, s.active, s.admin_changeset_id)
+            for s in session.scalars(sa.select(Subject).where(Subject.code.in_(["0580", "0606"])))
+        }
+    assert rows["0580"] == ("Admin Name", False, changeset)
+    assert rows["0606"][1:] == (True, None)
+    assert rows["0606"][0] != "Drifted"
+
+
+def test_seed_takes_the_shared_reference_lock_before_any_subject_row(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """D19 lock order: a publish holds the reference lock, then locks subject rows. A seed that
+    locked subjects first could deadlock with it, so the seed waits on the advisory lock first,
+    holding no row."""
+    import threading
+    import time
+
+    from lemely.reference_admin.guards import lock_reference
+
+    engine = migrated_sessionmaker.kw["bind"]
+    previous_db_url = os.environ.get("LEMELY_DATABASE__URL")
+    os.environ["LEMELY_DATABASE__URL"] = engine.url.render_as_string(hide_password=False)
+    out: dict[str, object] = {}
+
+    def run() -> None:
+        try:
+            out["added"] = seed_reference_data()
+        except BaseException as exc:  # surfaced below
+            out["error"] = exc
+
+    seed = threading.Thread(target=run, daemon=True)
+    try:
+        with migrated_sessionmaker() as holder, holder.begin():
+            lock_reference(holder, shared=False)  # a publish is running
+            seed.start()
+            waiting: list[str] = []
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline and not waiting:
+                with engine.connect() as conn:
+                    waiting = list(
+                        conn.execute(
+                            sa.text(
+                                "SELECT wait_event FROM pg_stat_activity "
+                                "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                            )
+                        ).scalars()
+                    )
+                if not seed.is_alive():
+                    break
+                time.sleep(0.05)
+            assert waiting == ["advisory"], (waiting, out)
+            with engine.connect() as conn:
+                row_locks = conn.execute(
+                    sa.text(
+                        "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation "
+                        "WHERE c.relname = 'subjects' AND l.mode = 'RowShareLock' "
+                        "AND l.pid <> pg_backend_pid()"
+                    )
+                ).scalar_one()
+            assert row_locks == 0, "the seed locked subject rows before the reference lock"
+        seed.join(30)
+        assert not seed.is_alive()
+        assert "error" not in out, out
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("LEMELY_DATABASE__URL", None)
+        else:
+            os.environ["LEMELY_DATABASE__URL"] = previous_db_url
+        dispose_engine()
+
+
+def test_seed_is_not_held_by_a_teacher_upload_on_a_subject(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A teacher upload's foreign key takes FOR KEY SHARE on its subject; the seed locks
+    subjects FOR NO KEY UPDATE, which does not wait for it (FOR UPDATE would)."""
+    import threading
+
+    engine = migrated_sessionmaker.kw["bind"]
+    previous_db_url = os.environ.get("LEMELY_DATABASE__URL")
+    os.environ["LEMELY_DATABASE__URL"] = engine.url.render_as_string(hide_password=False)
+    out: dict[str, object] = {}
+
+    def run() -> None:
+        try:
+            out["added"] = seed_reference_data()
+        except BaseException as exc:  # surfaced below
+            out["error"] = exc
+
+    try:
+        seed_reference_data()  # the subjects exist, so the next seed locks them
+        seed = threading.Thread(target=run, daemon=True)
+        with migrated_sessionmaker() as holder, holder.begin():
+            held = holder.execute(
+                sa.text("SELECT code FROM subjects ORDER BY code LIMIT 1 FOR KEY SHARE")
+            ).scalar_one()
+            assert held
+            seed.start()
+            seed.join(15)
+            finished = not seed.is_alive()
+        seed.join(30)
+        assert finished, "the seed waited for a FOR KEY SHARE holder"
+        assert "error" not in out, out
+    finally:
+        if previous_db_url is None:
+            os.environ.pop("LEMELY_DATABASE__URL", None)
+        else:
+            os.environ["LEMELY_DATABASE__URL"] = previous_db_url
+        dispose_engine()

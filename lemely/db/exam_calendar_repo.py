@@ -48,6 +48,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal, NamedTuple, cast
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from lemely.db.exam_zones import (
     DEFAULT_EXAM_LOCATION,
@@ -63,11 +64,15 @@ from lemely.db.models.profiles import (
     StudentProfile,
     StudentSubjectEnrolment,
 )
+from lemely.reference_admin.canonical import key_id
+from lemely.reference_admin.guards import lock_reference, removed_by_admin
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+
+    from lemely.reference_admin.types import JsonDict
 
 #: Availability of a student's calendar as a whole.
 CalendarAvailability = Literal["available", "no_enrolment", "no_timetable"]
@@ -117,6 +122,10 @@ class IngestResult:
     inserted: int
     updated: int
     unchanged: int
+    protected: int = 0
+    """Rows skipped because an admin published them (D5)."""
+    removed: int = 0
+    """Rows skipped because an admin removed them (D19)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,21 +229,35 @@ class ExamCalendarService:
                 )
         _reject_internal_conflicts(materialised)
 
-        inserted = updated = unchanged = 0
+        inserted = updated = unchanged = protected = skipped_removed = 0
         with self._sessionmaker() as session, session.begin():
-            for entry in materialised:
-                existing = session.scalar(
-                    select(ExamDate).where(
+            # D19: shared reference lock, then the removals committed before it.
+            lock_reference(session, shared=True)
+            keys = [_console_key(entry, zone) for entry in materialised]
+            removed = removed_by_admin(session, "exam_dates", keys)
+            for entry, key in zip(materialised, keys, strict=True):
+                if key_id(key) in removed:
+                    skipped_removed += 1
+                    continue
+                # FOR UPDATE: the D5 check below must see the row as a
+                # concurrent admin publish left it, not a snapshot from before
+                # that publish committed.
+                lookup = (
+                    select(ExamDate)
+                    .where(
                         ExamDate.subject_code == entry.subject_code,
                         ExamDate.session_month == entry.session_month,
                         ExamDate.session_year == entry.session_year,
                         ExamDate.paper_variant == entry.paper_variant,
                         ExamDate.zone == zone,
                     )
+                    .with_for_update()
                 )
+                existing = session.scalar(lookup)
                 if existing is None:
-                    session.add(
-                        ExamDate(
+                    new_id = session.scalar(
+                        insert(ExamDate)
+                        .values(
                             subject_code=entry.subject_code,
                             session_month=entry.session_month,
                             session_year=entry.session_year,
@@ -246,8 +269,16 @@ class ExamCalendarService:
                             duration_minutes=entry.duration_minutes,
                             source=source,
                         )
+                        .on_conflict_do_nothing(constraint="uq_exam_dates_variant")
+                        .returning(ExamDate.id)
                     )
-                    inserted += 1
+                    if new_id is not None:
+                        inserted += 1
+                        continue
+                    # The conflicting row may have been uncommitted at the first read.
+                    existing = session.scalars(lookup).one()
+                if existing.admin_changeset_id is not None:
+                    protected += 1
                     continue
 
                 changed = (
@@ -273,7 +304,13 @@ class ExamCalendarService:
                 existing.source = source
                 updated += 1
 
-        return IngestResult(inserted=inserted, updated=updated, unchanged=unchanged)
+        return IngestResult(
+            inserted=inserted,
+            updated=updated,
+            unchanged=unchanged,
+            protected=protected,
+            removed=skipped_removed,
+        )
 
     # -- Read -------------------------------------------------------------------
 
@@ -493,6 +530,17 @@ def _as_session_month(index: int, value: object) -> SessionMonth:
         raise ExamCalendarValidationError(
             f"Entry {index}: unknown sessionMonth {value!r} (expected one of {known})"
         ) from exc
+
+
+def _console_key(entry: TimetableEntry, zone: str) -> JsonDict:
+    """The reference console's key of one exam date."""
+    return {
+        "subjectCode": entry.subject_code,
+        "sessionMonth": entry.session_month.value,
+        "sessionYear": entry.session_year,
+        "paperVariant": entry.paper_variant,
+        "zone": zone,
+    }
 
 
 def _validated(entry: TimetableEntry) -> TimetableEntry:

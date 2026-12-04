@@ -69,7 +69,10 @@ def ingest(manifest_path: Path, repo: SchemeCorpusRepository | None, *, dry_run:
     for filename, scheme in validated:
         if repo.store_corpus(scheme, provenance=f"corpus:{parser_sha}") is None:
             report.skipped += 1
-            print(f"skipped {filename}: unresolved paper or existing non-corpus scheme")
+            print(
+                f"skipped {filename}: unresolved paper, existing non-corpus scheme, "
+                "or removed by an admin"
+            )
         else:
             report.stored += 1
     return report

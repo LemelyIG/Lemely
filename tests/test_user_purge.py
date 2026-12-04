@@ -38,6 +38,7 @@ from lemely.db.user_purge import (
     plan_purge,
 )
 from lemely.runtime.config import Settings
+from tests.ambient_database import without_ambient_database_url
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -53,7 +54,10 @@ STAGING_REF = "respcqftujbbyvsbkibk"
 
 
 def _settings(**sections: dict[str, object]) -> Settings:
-    return Settings.model_validate(sections)
+    # The sections are the target under test; the session's ambient database URL must not
+    # override them (the environment outranks explicit Settings values).
+    with without_ambient_database_url():
+        return Settings.model_validate(sections)
 
 
 # ── Environment classification (pure, no database) ───────────────────────────
@@ -970,6 +974,7 @@ def test_every_path_like_column_in_the_schema_is_a_registered_storage_column(
             )
         }
     registered = {(c.table, c.column) for c in STORAGE_COLUMNS}
+    found -= SHARED_REFERENCE_OBJECT_COLUMNS
     assert found == registered, f"unregistered object-key columns: {found - registered}"
 
 
@@ -1213,6 +1218,8 @@ def test_a_dry_run_also_proves_reachability(
 #: Object keys the purge deliberately never deletes: shared reference data, not a user's file.
 SHARED_REFERENCE_OBJECT_COLUMNS = {
     ("mark_schemes", "source_document"),  # uploads-bucket key (schemes/{id}/...), shared by all
+    # corpus-uploads bucket, staging area of shared source files; a lifecycle rule expires it
+    ("corpus_uploads", "object_path"),
 }
 
 NOT_OBJECT_COLUMNS = {
@@ -1222,6 +1229,11 @@ NOT_OBJECT_COLUMNS = {
     ("syllabus_papers", "source_document"),  # provenance: the transcribed document's file name
     ("component_thresholds", "source_url"),
     ("option_thresholds", "source_url"),
+    ("corpus_files", "source_url"),  # where a shared source file came from
+    ("reference_change_rows", "key_id"),  # identity of a reference row
+    ("reference_change_rows", "natural_key"),
+    ("reference_drafts", "key_id"),
+    ("reference_drafts", "natural_key"),
     ("uploads", "idempotency_key"),  # a client-supplied dedupe token
     ("question_result_points", "group_key"),
     ("auth_cooldowns", "key_hash"),
@@ -2005,6 +2017,11 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         },
         # currency is a three-letter code; the generic fill is a thirteen-letter word.
         "credit_conversion_rates": {"currency": "ZZZ"},
+        # reference data: closed vocabularies and content hashes.
+        "reference_changesets": {"kind": "publish", "request_sha256": "a" * 64},
+        "reference_drafts": {"op": "delete", "status": "discarded"},
+        "corpus_files": {"sha256": user_id.hex * 2, "kind": "other"},
+        "corpus_uploads": {"sha256": "a" * 64, "status": "expired"},
         # the one row (id = 1) a migration inserts: see PRESEEDED_SINGLETONS.
         "billing_settings": {"id": 1},
     }

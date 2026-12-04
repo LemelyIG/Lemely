@@ -96,7 +96,10 @@ def test_downgrade_then_upgrade(
 
     downgrade_to(DOWN_REVISION)
     with sm() as session:
-        assert current_revision(session) == DOWN_REVISION
+        assert set(MigrationContext.configure(session.connection()).get_current_heads()) == {
+            DOWN_REVISION,
+            "0064_reference_admin",
+        }
         assert not (NEW_COLUMNS & _columns(session))
         assert session.execute(sa.text("SELECT count(*) FROM teacher_papers")).scalar_one() == 1
 
@@ -110,8 +113,7 @@ def test_downgrade_then_upgrade(
 def test_chain_is_linear_after_develop() -> None:
     """One head, and this revision chains down through L6 to develop's exam-zones merge.
 
-    Deliberately not pinned to this revision being the head: a later valid linear
-    migration must not break it.
+    The historical L6 chain stays linear even when a later migration joins branches.
     """
     script = ScriptDirectory.from_config(Config("alembic.ini"))
     (head,) = script.get_heads()
@@ -121,12 +123,9 @@ def test_chain_is_linear_after_develop() -> None:
         "0062_quiz_marking_claim",
         "0063_merge_exam_zones",
     ]
-    # Walk from the head down (single-parent steps) until REVISION is reached.
-    rev: str | None = head
-    while rev is not None and rev != REVISION:
-        down = script.get_revision(rev).down_revision
-        rev = down if isinstance(down, str) else None
-    assert rev == REVISION, f"{REVISION} is not an ancestor of the head {head}"
+    ancestry = {revision.revision for revision in script.iterate_revisions(head, "base")}
+    assert REVISION in ancestry, f"{REVISION} is not an ancestor of the head {head}"
+    rev: str | None = REVISION
     order: list[str] = []
     while rev is not None and len(order) < len(expected):
         order.append(rev)

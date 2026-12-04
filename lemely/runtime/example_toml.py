@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from lemely.runtime.config import AccessSettings, NotificationsSettings, Settings
+from lemely.runtime.config import AccessSettings, DatabaseSettings, NotificationsSettings, Settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -317,7 +317,10 @@ def render_example_toml() -> str:
     lines.append("[database]")
     lines.append("# Full SQLAlchemy URL. Default targets the local Supabase Postgres")
     lines.append("# (`supabase start`). Override via LEMELY_DATABASE__URL in production.")
-    lines.append(f'url = "{s.database.url}"')
+    # The shipped default, not the live value: the test session points
+    # LEMELY_DATABASE__URL at its own throwaway database, and an example file documents what
+    # ships, not what this process's environment happens to say (see `sweeper_enabled` below).
+    lines.append(f'url = "{DatabaseSettings().url}"')
     lines.append(f"echo = {str(s.database.echo).lower()}")
     lines.append(f"pool_size = {s.database.pool_size}")
     lines.append(f"max_overflow = {s.database.max_overflow}")
@@ -374,9 +377,13 @@ def render_example_toml() -> str:
     lines.append(
         f"tutor_evidence_signed_url_ttl_seconds = {s.storage.tutor_evidence_signed_url_ttl_seconds}"
     )
+    lines.append("# Admin corpus files: verified files, and uploads nobody has verified yet. Two")
+    lines.append("# private buckets; on gcs both defaults are refused, like the evidence bucket's.")
+    lines.append(f'corpus_bucket = "{s.storage.corpus_bucket}"')
+    lines.append(f'corpus_uploads_bucket = "{s.storage.corpus_uploads_bucket}"')
     lines.append('# gcs_project = "my-gcp-project"  # only if ADC can\'t infer one')
-    lines.append("# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required")
-    lines.append("# for evidence storage on gcs: unset, every evidence operation is refused.")
+    lines.append("# The project NUMBER (not its id) that must own the evidence and corpus")
+    lines.append("# buckets. Required on gcs: unset, evidence and corpus operations are refused.")
     lines.append("# gcs_project_number = 123456789012")
     lines.append("")
 

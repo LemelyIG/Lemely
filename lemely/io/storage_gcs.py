@@ -36,25 +36,77 @@ avatars behave exactly as before. A passed check is remembered for the life of
 the backend; a failed one is not, so the next request retries it once the
 operator has fixed the bucket or the setting. ``lemely doctor`` runs the same
 check on demand through :meth:`GcsStorageBackend.check_tutor_evidence_bucket`.
+
+**The two corpus buckets** (:class:`GcsCorpusStore`) get the same check, for the
+same reasons, each at its own first use.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import hashlib
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 import google.auth
 import google.auth.transport.requests
-from google.api_core.exceptions import GoogleAPICallError, NotFound, PreconditionFailed
-from google.auth.exceptions import DefaultCredentialsError
+import requests
+from google.api_core.exceptions import (
+    Forbidden,
+    GoogleAPICallError,
+    GoogleAPIError,
+    NotFound,
+    PreconditionFailed,
+)
+from google.api_core.retry import if_transient_error
+from google.auth.exceptions import DefaultCredentialsError, GoogleAuthError
 from google.cloud import storage
 from google.cloud.storage.constants import PUBLIC_ACCESS_PREVENTION_ENFORCED
+from google.cloud.storage.exceptions import DataCorruption
 from google.cloud.storage.retry import DEFAULT_RETRY_IF_GENERATION_SPECIFIED
+from urllib3.exceptions import HTTPError
 
-from lemely.io.storage import StorageObjectNotFoundError, StorageObjectTooLargeError
-from lemely.runtime.config import DEFAULT_TUTOR_EVIDENCE_BUCKET
+from lemely.io.storage import (
+    CORPUS_SIGNED_READ_SECONDS,
+    CorpusArea,
+    CorpusObjectTooLargeError,
+    ObjectStat,
+    StorageObjectNotFoundError,
+    StorageObjectTooLargeError,
+    corpus_buckets_refusal,
+    corpus_disposition,
+    require_object_key,
+)
+from lemely.runtime.config import (
+    DEFAULT_CORPUS_BUCKET,
+    DEFAULT_CORPUS_UPLOADS_BUCKET,
+    DEFAULT_TUTOR_EVIDENCE_BUCKET,
+)
 from lemely.runtime.errors import ExternalServiceError
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
 _TRANSFER_TIMEOUT_SECONDS = 30.0
+# The rewrite reference asks for at least 30 s; one call may copy the whole object.
+_REWRITE_TIMEOUT_SECONDS = 60.0
+# A 100 MiB copy within one region takes one call; this only bounds a server that
+# never says done.
+_MAX_REWRITE_CALLS = 100
+#: A budgeted promote's own retry of a transient failure: first pause, doubling to the cap.
+_RETRY_FIRST_PAUSE_SECONDS = 0.25
+_RETRY_MAX_PAUSE_SECONDS = 4.0
+
+
+def _left(stop: float | None, cap: float) -> float:
+    """The timeout for a call: ``cap``, or less when ``stop`` is near; none past it."""
+    if stop is None:
+        return cap
+    left = stop - time.monotonic()
+    if left <= 0:
+        raise ExternalServiceError("Corpus promote did not finish.")
+    return min(cap, left)
 
 
 def placeholder_evidence_bucket_refusal(bucket: str) -> str | None:
@@ -63,16 +115,139 @@ def placeholder_evidence_bucket_refusal(bucket: str) -> str | None:
     Compared trimmed and case-folded, so no spelling of the default slips through. Offline: the
     backend raises it at the evidence bucket's first use, and ``lemely doctor`` reports it.
     """
-    if bucket.strip().lower() != DEFAULT_TUTOR_EVIDENCE_BUCKET:
+    return _EVIDENCE_CHECK.placeholder_refusal(bucket)
+
+
+@dataclass(frozen=True)
+class _PrivateBucket:
+    """A bucket that must be shown to be private and ours before first use: how to name it.
+
+    ``label`` is the bucket in messages, ``variable`` the setting (and, after
+    ``LEMELY_STORAGE__``, the GitHub override ``GCS_<variable>``), ``defaults`` the
+    placeholder names no Lemely project owns, ``contents`` and ``suffix`` what would leak
+    and what deploy.yml names the bucket instead.
+    """
+
+    label: str
+    variable: str
+    defaults: tuple[str, ...]
+    contents: str
+    suffix: str
+
+    def placeholder_refusal(self, bucket: str) -> str | None:
+        """Why ``bucket`` is a placeholder default, else ``None``. Offline."""
+        name = bucket.strip().lower()
+        if name not in self.defaults:
+            return None
+        return (
+            f"LEMELY_STORAGE__{self.variable} is the placeholder default "
+            f"{name!r}. GCS bucket names are global and no "
+            f"Lemely project owns that one, so {self.contents} would go to whoever "
+            "creates it. Set it to this environment's private bucket: deploy.yml "
+            f"sets <project-id>-{self.suffix}-<env>, which scripts/gcp-bootstrap.sh "
+            "creates."
+        )
+
+    def offline_refusal(self, bucket: str, project_number: int | None) -> str | None:
+        """Why ``bucket`` is refused before any read (placeholder, no number), else ``None``."""
+        placeholder = self.placeholder_refusal(bucket)
+        if placeholder is not None:
+            return placeholder
+        if project_number is None:
+            return (
+                f"Refusing to use the {self.label} {bucket}: "
+                "LEMELY_STORAGE__GCS_PROJECT_NUMBER is not set, so the bucket cannot be "
+                "shown to belong to this project. Set it to this project's number "
+                "(`gcloud projects describe <project-id> --format='value(projectNumber)'`); "
+                "deploy.yml derives it from GCP_WORKLOAD_IDENTITY_PROVIDER."
+            )
         return None
-    return (
-        "LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET is the placeholder default "
-        f"{DEFAULT_TUTOR_EVIDENCE_BUCKET!r}. GCS bucket names are global and no "
-        "Lemely project owns that one, so tutors' documents would go to whoever "
-        "creates it. Set it to this environment's private bucket: deploy.yml "
-        "sets <project-id>-tutor-evidence-<env>, which scripts/gcp-bootstrap.sh "
-        "creates."
-    )
+
+    def require(
+        self,
+        client: Callable[[], Any],
+        bucket: str,
+        project_number: int | None,
+        *,
+        timeout: float = _TRANSFER_TIMEOUT_SECONDS,
+    ) -> None:
+        """Raise :class:`ExternalServiceError` unless ``bucket`` is private and ours.
+
+        Refuses at once, without a read, when the bucket is a placeholder default or no
+        project number is configured. Otherwise reads the bucket's settings
+        (``storage.buckets.get``, which ``scripts/gcp-bootstrap.sh`` grants the runtime
+        account on this bucket through ``roles/storage.legacyBucketReader``) and requires
+        public access prevention ``enforced``, uniform bucket-level access on, and the owning
+        project number equal to the configured one.
+        """
+        offline = self.offline_refusal(bucket, project_number)
+        if offline is not None:
+            raise ExternalServiceError(offline)
+        try:
+            metadata = client().get_bucket(bucket, timeout=timeout)
+        except NotFound as exc:
+            raise ExternalServiceError(
+                f"The {self.label} {bucket} does not exist. "
+                "Run scripts/gcp-bootstrap.sh, which creates it private."
+            ) from exc
+        except GoogleAPICallError as exc:
+            raise ExternalServiceError(
+                f"Cannot read the settings of the {self.label} {bucket} ({exc}). "
+                "The runtime service account needs storage.buckets.get on it; "
+                "scripts/gcp-bootstrap.sh grants roles/storage.legacyBucketReader there."
+            ) from exc
+        iam = metadata.iam_configuration
+        prevention = iam.public_access_prevention
+        uniform = iam.uniform_bucket_level_access_enabled
+        if prevention != PUBLIC_ACCESS_PREVENTION_ENFORCED or uniform is not True:
+            raise ExternalServiceError(
+                f"Refusing to use the {self.label} {bucket}: public access "
+                f"prevention is {prevention!r} and uniform bucket-level access is "
+                f"{'on' if uniform else 'off'}; both must be enforced. Run "
+                f"`gcloud storage buckets update gs://{bucket} "
+                "--uniform-bucket-level-access --public-access-prevention`, or "
+                "scripts/gcp-bootstrap.sh."
+            )
+        owner = metadata.project_number
+        if owner != project_number:
+            found = (
+                "reports no owning project number"
+                if owner is None
+                else f"belongs to project number {owner}"
+            )
+            raise ExternalServiceError(
+                f"Refusing to use the {self.label} {bucket}: it {found}, not this "
+                f"project's {project_number} (LEMELY_STORAGE__GCS_PROJECT_NUMBER). "
+                "Bucket names are global, so another project may have registered this name "
+                "first. Do not use it: create a private bucket under another name in this "
+                f"project and point GCS_{self.variable} at it (docs/deployment.md §5.10)."
+            )
+
+
+_EVIDENCE_CHECK = _PrivateBucket(
+    label="tutor evidence bucket",
+    variable="TUTOR_EVIDENCE_BUCKET",
+    defaults=(DEFAULT_TUTOR_EVIDENCE_BUCKET,),
+    contents="tutors' documents",
+    suffix="tutor-evidence",
+)
+_CORPUS_DEFAULTS = (DEFAULT_CORPUS_BUCKET, DEFAULT_CORPUS_UPLOADS_BUCKET)
+_CORPUS_CHECKS: dict[CorpusArea, _PrivateBucket] = {
+    "corpus": _PrivateBucket(
+        label="corpus bucket",
+        variable="CORPUS_BUCKET",
+        defaults=_CORPUS_DEFAULTS,
+        contents="exam files",
+        suffix="corpus",
+    ),
+    "uploads": _PrivateBucket(
+        label="corpus uploads bucket",
+        variable="CORPUS_UPLOADS_BUCKET",
+        defaults=_CORPUS_DEFAULTS,
+        contents="exam files",
+        suffix="corpus-uploads",
+    ),
+}
 
 
 # The scope IAM signBlob demands. `storage.Client.SCOPE` is the three
@@ -134,69 +309,13 @@ class GcsStorageBackend:
     def _require_private_evidence_bucket(self, bucket: str) -> None:
         """Refuse an operation on the evidence bucket until it is shown to be private and ours.
 
-        Refuses at once, without a read, when the bucket is the placeholder
-        default (:func:`placeholder_evidence_bucket_refusal`) or no project
-        number is configured. Otherwise reads the bucket's settings
-        (``storage.buckets.get``, which ``scripts/gcp-bootstrap.sh`` grants the
-        runtime account on this bucket through
-        ``roles/storage.legacyBucketReader``) and requires public access
-        prevention ``enforced``, uniform bucket-level access on, and the owning
-        project number equal to the configured one. Any other bucket returns at
+        The rules are :meth:`_PrivateBucket.require`'s. Any other bucket returns at
         once. See the module docstring for why this runs on first use and why
         only a pass is remembered.
         """
         if bucket != self._evidence_bucket or self._evidence_bucket_private:
             return
-        placeholder = placeholder_evidence_bucket_refusal(bucket)
-        if placeholder is not None:
-            raise ExternalServiceError(placeholder)
-        if self._project_number is None:
-            raise ExternalServiceError(
-                f"Refusing to use the tutor evidence bucket {bucket}: "
-                "LEMELY_STORAGE__GCS_PROJECT_NUMBER is not set, so the bucket cannot be "
-                "shown to belong to this project. Set it to this project's number "
-                "(`gcloud projects describe <project-id> --format='value(projectNumber)'`); "
-                "deploy.yml derives it from GCP_WORKLOAD_IDENTITY_PROVIDER."
-            )
-        try:
-            metadata = self._client().get_bucket(bucket, timeout=_TRANSFER_TIMEOUT_SECONDS)
-        except NotFound as exc:
-            raise ExternalServiceError(
-                f"The tutor evidence bucket {bucket} does not exist. "
-                "Run scripts/gcp-bootstrap.sh, which creates it private."
-            ) from exc
-        except GoogleAPICallError as exc:
-            raise ExternalServiceError(
-                f"Cannot read the settings of the tutor evidence bucket {bucket} ({exc}). "
-                "The runtime service account needs storage.buckets.get on it; "
-                "scripts/gcp-bootstrap.sh grants roles/storage.legacyBucketReader there."
-            ) from exc
-        iam = metadata.iam_configuration
-        prevention = iam.public_access_prevention
-        uniform = iam.uniform_bucket_level_access_enabled
-        if prevention != PUBLIC_ACCESS_PREVENTION_ENFORCED or uniform is not True:
-            raise ExternalServiceError(
-                f"Refusing to use the tutor evidence bucket {bucket}: public access "
-                f"prevention is {prevention!r} and uniform bucket-level access is "
-                f"{'on' if uniform else 'off'}; both must be enforced. Run "
-                f"`gcloud storage buckets update gs://{bucket} "
-                "--uniform-bucket-level-access --public-access-prevention`, or "
-                "scripts/gcp-bootstrap.sh."
-            )
-        owner = metadata.project_number
-        if owner != self._project_number:
-            found = (
-                "reports no owning project number"
-                if owner is None
-                else f"belongs to project number {owner}"
-            )
-            raise ExternalServiceError(
-                f"Refusing to use the tutor evidence bucket {bucket}: it {found}, not this "
-                f"project's {self._project_number} (LEMELY_STORAGE__GCS_PROJECT_NUMBER). "
-                "Bucket names are global, so another project may have registered this name "
-                "first. Do not use it: create a private bucket under another name in this "
-                "project and point GCS_TUTOR_EVIDENCE_BUCKET at it (docs/deployment.md §5.9)."
-            )
+        _EVIDENCE_CHECK.require(self._client, bucket, self._project_number)
         self._evidence_bucket_private = True
 
     def _client(self) -> Any:
@@ -423,4 +542,230 @@ class GcsStorageBackend:
         return signed
 
 
-__all__ = ["GcsStorageBackend", "placeholder_evidence_bucket_refusal"]
+class _BoundedHash:
+    """A file that hashes what it passes on, and stops before passing on too much."""
+
+    def __init__(self, dest: BinaryIO, max_bytes: int) -> None:
+        self._dest = dest
+        self._left = max_bytes
+        self.sha256 = hashlib.sha256()
+
+    def write(self, chunk: bytes) -> int:
+        self._left -= len(chunk)
+        if self._left < 0:
+            raise CorpusObjectTooLargeError("The stored file is larger than allowed.")
+        self.sha256.update(chunk)
+        self._dest.write(chunk)
+        return len(chunk)
+
+
+@contextmanager
+def _corpus_errors(action: str) -> Iterator[None]:
+    """Turn whatever the SDK raises into the store's two errors."""
+    try:
+        yield
+    except NotFound as exc:
+        raise StorageObjectNotFoundError(f"Corpus {action}: no such object generation.") from exc
+    except (
+        GoogleAPIError,
+        GoogleAuthError,
+        DataCorruption,
+        requests.RequestException,
+        HTTPError,  # a raw download streams through urllib3
+        ConnectionError,
+        TimeoutError,
+    ) as exc:
+        raise ExternalServiceError(f"Corpus {action} failed: {exc}") from exc
+
+
+class GcsCorpusStore:
+    """Real :class:`~lemely.io.storage.CorpusStore` over ``google.cloud.storage``.
+
+    What the runtime account may do is the second guard: on the corpus bucket it
+    holds ``objectCreator`` + ``objectViewer`` + ``legacyBucketReader``, so GCS
+    refuses it a delete or an overwrite whatever this class does. Construction is
+    offline and never raises, like :class:`GcsStorageBackend`'s; refusals come at
+    the first operation.
+    """
+
+    def __init__(
+        self,
+        *,
+        corpus_bucket: str,
+        uploads_bucket: str,
+        project_number: int | None,
+        project: str | None = None,
+        other_buckets: tuple[str, ...] = (),
+        _client: Any = None,
+    ) -> None:
+        """Bind to the two buckets; ``other_buckets`` are the ones neither may be."""
+        # The plain backend owns client construction and V4 signing.
+        self._gcs = GcsStorageBackend(project=project, _client=_client)
+        self._names: dict[CorpusArea, str] = {"corpus": corpus_bucket, "uploads": uploads_bucket}
+        self._project_number = project_number
+        self._other_buckets = other_buckets
+        self._checked: set[CorpusArea] = set()
+
+    def check_buckets(self, *, network: bool = True) -> None:
+        """Run both buckets' first-use checks now (``lemely doctor``).
+
+        Raises what the first operation on each bucket would. ``network=False`` runs only
+        the offline part: separate names, no placeholder, a project number.
+        """
+        self._refuse_shared()
+        for area, check in _CORPUS_CHECKS.items():
+            offline = check.offline_refusal(self._names[area], self._project_number)
+            if offline is not None:
+                raise ExternalServiceError(offline)
+        if network:
+            for area in _CORPUS_CHECKS:
+                self._bucket(area)
+
+    def _refuse_shared(self) -> None:
+        refusal = corpus_buckets_refusal(
+            self._names["corpus"], self._names["uploads"], self._other_buckets
+        )
+        if refusal is not None:
+            raise ExternalServiceError(refusal)
+
+    def _bucket(self, area: CorpusArea, *, stop: float | None = None) -> Any:
+        """The bucket, once it has been shown to be private, ours and separate.
+
+        With ``stop`` (``time.monotonic()``), a first-use check gets only what is left.
+        """
+        name = self._names[area]
+        if area not in self._checked:
+            self._refuse_shared()
+            timeout = _left(stop, _TRANSFER_TIMEOUT_SECONDS)
+            with _corpus_errors("bucket check"):
+                _CORPUS_CHECKS[area].require(
+                    self._gcs._client, name, self._project_number, timeout=timeout
+                )
+            self._checked.add(area)
+        return self._gcs._client().bucket(name)
+
+    def start_upload(self, path: str, *, size: int, content_type: str, origin: str | None) -> str:
+        """Open a create-only resumable session in the uploads bucket.
+
+        ``origin`` must be given now: GCS takes a session's CORS answer from the
+        request that created it, not from the ones that use it.
+        """
+        blob = self._bucket("uploads").blob(require_object_key(path))
+        with _corpus_errors("upload start"):
+            url: str = blob.create_resumable_upload_session(
+                content_type=content_type,
+                size=size,
+                origin=origin,
+                timeout=_TRANSFER_TIMEOUT_SECONDS,
+                if_generation_match=0,
+                retry=DEFAULT_RETRY_IF_GENERATION_SPECIFIED,
+            )
+        return url
+
+    def stat(self, path: str, *, area: CorpusArea = "uploads") -> ObjectStat | None:
+        """Read the live object's generation, size and CRC32C."""
+        return self._stat(path, area, _TRANSFER_TIMEOUT_SECONDS)
+
+    def _stat(self, path: str, area: CorpusArea, timeout: float) -> ObjectStat | None:
+        bucket = self._bucket(area)
+        with _corpus_errors("stat"):
+            blob = bucket.get_blob(require_object_key(path), timeout=timeout)
+        if blob is None:
+            return None
+        return ObjectStat(generation=blob.generation, size=blob.size, crc32c=blob.crc32c)
+
+    def download_to(
+        self,
+        path: str,
+        dest: BinaryIO,
+        *,
+        generation: int,
+        max_bytes: int,
+        area: CorpusArea = "uploads",
+    ) -> str:
+        """Stream one generation, as stored (``raw_download``: never decompressed)."""
+        blob = self._bucket(area).blob(require_object_key(path), generation=generation)
+        sink = _BoundedHash(dest, max_bytes)
+        with _corpus_errors("download"):
+            blob.download_to_file(sink, raw_download=True, timeout=_TRANSFER_TIMEOUT_SECONDS)
+        return sink.sha256.hexdigest()
+
+    def promote(
+        self, src: str, dest: str, *, generation: int, timeout: float | None = None
+    ) -> bool:
+        """Rewrite ``src`` at ``generation`` into the corpus bucket, create-only.
+
+        ``ifGenerationMatch=0`` refuses an existing destination. That refusal can
+        arrive as 412 (the precondition) or 403 (the account may not overwrite, and
+        GCS does not document which is judged first), and 412 is also what a
+        replaced source gives, so either is settled by looking for the destination.
+        The stored type is inert on purpose; ``signed_read`` sets the real one.
+        With ``timeout``, one deadline from entry covers the first-use bucket checks,
+        every rewrite attempt and the conflict lookup: each call is given only what is
+        left, and none starts after it. Retries are then this loop's own, since the
+        SDK's reuse the first attempt's timeout. A call in flight cannot be cancelled,
+        so its timeout is the bound; the finalize keeps its slot until it returns.
+        """
+        stop = None if timeout is None else time.monotonic() + timeout
+        source = self._bucket("uploads", stop=stop).blob(
+            require_object_key(src), generation=generation
+        )
+        target = self._bucket("corpus", stop=stop).blob(require_object_key(dest))
+        target.content_type = "application/octet-stream"
+        token: str | None = None
+        pause = _RETRY_FIRST_PAUSE_SECONDS
+        with _corpus_errors("promote"):
+            for _ in range(_MAX_REWRITE_CALLS):
+                left = _left(stop, _REWRITE_TIMEOUT_SECONDS)
+                try:
+                    token, _, _ = target.rewrite(
+                        source,
+                        token=token,
+                        if_generation_match=0,
+                        if_source_generation_match=generation,
+                        timeout=left,
+                        # Generation-matched, so the SDK retries it when unbudgeted.
+                        retry=DEFAULT_RETRY_IF_GENERATION_SPECIFIED if stop is None else None,
+                    )
+                except (PreconditionFailed, Forbidden) as exc:
+                    if self._stat(dest, "corpus", _left(stop, _TRANSFER_TIMEOUT_SECONDS)):
+                        return False
+                    if isinstance(exc, PreconditionFailed):
+                        raise StorageObjectNotFoundError(
+                            "Corpus promote: the upload changed after it was verified."
+                        ) from exc
+                    raise
+                except Exception as exc:
+                    if stop is None or not if_transient_error(exc):
+                        raise
+                    time.sleep(min(pause, max(stop - time.monotonic(), 0.0)))
+                    pause = min(pause * 2, _RETRY_MAX_PAUSE_SECONDS)
+                    continue
+                if token is None:
+                    return True
+        raise ExternalServiceError("Corpus promote did not finish.")
+
+    def discard(self, path: str, *, generation: int) -> None:
+        """Delete one generation from the uploads bucket, and only there."""
+        blob = self._bucket("uploads").blob(require_object_key(path), generation=generation)
+        with _corpus_errors("discard"):
+            try:
+                blob.delete(if_generation_match=generation, timeout=_TRANSFER_TIMEOUT_SECONDS)
+            except (NotFound, PreconditionFailed):
+                return
+
+    def signed_read(self, path: str, *, filename: str, content_type: str) -> str:
+        """Sign a 300 s attachment link, the way avatar and evidence links are signed."""
+        key = require_object_key(path)
+        self._bucket("corpus")
+        with _corpus_errors("sign"):
+            return self._gcs.create_signed_url(
+                self._names["corpus"],
+                key,
+                CORPUS_SIGNED_READ_SECONDS,
+                disposition=corpus_disposition(filename),
+                content_type=content_type,
+            )
+
+
+__all__ = ["GcsCorpusStore", "GcsStorageBackend", "placeholder_evidence_bucket_refusal"]

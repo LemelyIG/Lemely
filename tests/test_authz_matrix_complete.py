@@ -141,7 +141,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (26) ────────────────────
+    # ── PLATFORM_ADMIN (43) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
@@ -188,6 +188,25 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/tutoring/moderation"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/reviews/{review_id}/moderate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/replies/{reply_id}/moderate"): PLATFORM_ADMIN,
+    # Corpus files (writes also need staging: require_reference_writes).
+    ("GET", "/api/admin/reference/corpus_files/{sha256}/link"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads/{upload_id}/finalize"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/reference/corpus_files/uploads/{upload_id}/content"): PLATFORM_ADMIN,
+    # Reference console (writes and the draft list also need staging).
+    ("GET", "/api/admin/reference/summary"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/drafts"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/drafts/{draft_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/publish"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets/{changeset_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/rows"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/row"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/coverage"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/export"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/drafts"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/import"): PLATFORM_ADMIN,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
@@ -642,6 +661,7 @@ _PLACEHOLDERS = {
     "question_ref": "1a",
     "reason": "declining_trend",
     "paper_id": "0",
+    "dataset": "grade_boundaries",
 }
 
 

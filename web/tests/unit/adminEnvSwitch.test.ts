@@ -8,6 +8,7 @@ import { stripComments } from "./support/jsxSource"
 import { stubHost } from "./support/adminHost"
 
 let switchAdminEnv: (typeof import("@/lib/adminEnvSwitch"))["switchAdminEnv"]
+let registerUnsaved: (typeof import("@/lib/adminEnvSwitch"))["registerUnsaved"]
 let queryClientFor: (typeof import("@/lib/queryClient"))["queryClientFor"]
 let replaceQueryClient: (typeof import("@/lib/queryClient"))["replaceQueryClient"]
 let adminEnv: typeof import("@/lib/adminEnv")
@@ -16,7 +17,7 @@ beforeEach(async () => {
   stubHost("admin.lemelyig.com")
   adminEnv = await import("@/lib/adminEnv")
   ;({ queryClientFor, replaceQueryClient } = await import("@/lib/queryClient"))
-  switchAdminEnv = (await import("@/lib/adminEnvSwitch")).switchAdminEnv
+  ;({ switchAdminEnv, registerUnsaved } = await import("@/lib/adminEnvSwitch"))
 })
 
 afterEach(() => {
@@ -78,6 +79,45 @@ describe("switchAdminEnv", () => {
   it("is not held up by a save in the other environment", async () => {
     startPendingMutation(queryClientFor("production"))
     expect(await switchAdminEnv("production")).toBe("switched")
+  })
+
+  it("is refused with an unsaved edit or a running upload, before any fade", async () => {
+    const fadeOut = vi.fn(() => Promise.resolve())
+    const seen = vi.fn()
+    adminEnv.subscribeAdminEnv(seen)
+    const release = registerUnsaved(() => true)
+    expect(await switchAdminEnv("production", fadeOut)).toBe("unsaved")
+    expect(adminEnv.getAdminEnv()).toBe("staging")
+    expect(fadeOut).not.toHaveBeenCalled()
+    expect(seen).not.toHaveBeenCalled()
+    release()
+    expect(await switchAdminEnv("production", fadeOut)).toBe("switched")
+  })
+
+  it("asks every holder, and only while it says so", async () => {
+    let dirty = false
+    registerUnsaved(() => false)
+    registerUnsaved(() => dirty)
+    dirty = true
+    expect(await switchAdminEnv("production")).toBe("unsaved")
+    dirty = false
+    expect(await switchAdminEnv("production")).toBe("switched")
+  })
+
+  it("checks for unsaved work again after the fade", async () => {
+    let dirty = false
+    registerUnsaved(() => dirty)
+    expect(await switchAdminEnv("production", async () => void (dirty = true))).toBe("unsaved")
+    expect(adminEnv.getAdminEnv()).toBe("staging")
+  })
+
+  // A refused switch leaves the open editor's own reads running.
+  it("refuses before it cancels the current environment's queries", async () => {
+    let dirty = false
+    registerUnsaved(() => dirty)
+    const cancel = vi.spyOn(queryClientFor("staging"), "cancelQueries")
+    expect(await switchAdminEnv("production", async () => void (dirty = true))).toBe("unsaved")
+    expect(cancel).not.toHaveBeenCalled()
   })
 
   it("lets only one switch run at a time", async () => {
