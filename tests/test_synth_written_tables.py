@@ -167,6 +167,63 @@ def test_a_table_refuses_a_mismatched_shape_or_a_printed_cell():
         tables.write_table(ctx, _grid(2, 2, fillable=False), None, [["1", "2"], ["3", "4"]])
 
 
+def _columns(variants: tuple[tables.ColumnVariant, ...], seed: int) -> list[tables.Column]:
+    return [
+        tables.format_column(VALUES[:3], 1, variant=v, seed=seed + 10 * i)
+        for i, v in enumerate(variants)
+    ]
+
+
+def test_a_table_of_consistent_columns_reports_no_inconsistent_entries():
+    for seed in SEEDS:
+        drawn = tables.write_table(
+            _ctx(seed), _grid(3, 2), None, _columns(("correct", "correct"), seed)
+        )
+        assert drawn.measures["inconsistent_entries"] == 0.0, seed
+
+
+def test_each_inconsistent_column_adds_one_inconsistent_entry():
+    for seed in SEEDS:
+        one = tables.write_table(
+            _ctx(seed), _grid(3, 2), None, _columns(("correct", "inconsistent"), seed)
+        )
+        both = tables.write_table(
+            _ctx(seed), _grid(3, 2), None, _columns(("inconsistent", "inconsistent"), seed)
+        )
+        assert one.measures["inconsistent_entries"] == 1.0, seed
+        assert both.measures["inconsistent_entries"] == 2.0, seed
+
+
+def test_the_inconsistent_count_comes_from_the_columns_bad_index():
+    column = tables.format_column(VALUES[:3], 1, variant="inconsistent", seed=4)
+    assert column.bad_index is not None
+    cleared = dataclasses.replace(column, bad_index=None)
+    marked = tables.write_table(_ctx(4), _grid(3, 1), None, [column])
+    unmarked = tables.write_table(_ctx(4), _grid(3, 1), None, [cleared])
+    assert marked.measures["inconsistent_entries"] == 1.0
+    assert unmarked.measures["inconsistent_entries"] == 0.0
+
+
+def test_a_table_inks_the_text_of_a_formatted_column():
+    ctx = _ctx(3)
+    cells = _grid(3, 1)
+    column = tables.format_column(VALUES[:3], 1, variant="inconsistent", seed=3)
+    drawn = tables.write_table(ctx, cells, None, [column])
+    assert drawn.measures["cells_written"] == 3.0
+    assert all(_dark(ctx, row[0].bbox) for row in cells)
+
+
+def test_plain_text_columns_report_no_inconsistent_entries():
+    drawn = tables.write_table(_ctx(2), _grid(2, 2), None, [["1", "2"], ["3", "4"]])
+    assert drawn.measures["inconsistent_entries"] == 0.0
+
+
+def test_a_column_with_the_wrong_row_count_is_refused_whatever_its_type():
+    column = tables.format_column(VALUES[:3], 1, variant="correct", seed=1)
+    with pytest.raises(ValueError, match="rows"):
+        tables.write_table(_ctx(1), _grid(2, 1), None, [column])
+
+
 def test_tables_are_deterministic():
     def run(seed: int) -> bytes:
         ctx = _ctx(seed)

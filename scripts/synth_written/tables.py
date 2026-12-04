@@ -128,24 +128,29 @@ def write_table(
     ctx: Ctx,
     cells: Sequence[Sequence[Cell]],
     headings: Sequence[str] | None,
-    columns: Sequence[Sequence[str]],
+    columns: Sequence[Column | Sequence[str]],
 ) -> Drawn:
     """Write ``headings`` (the first row, if any) then each of ``columns`` down the cells.
+
+    A column is a ``Column`` from ``format_column`` or plain strings. ``inconsistent_entries``
+    counts the columns whose ``bad_index`` is set (plain strings never are).
 
     Every cell written must be ``fillable``; nothing is inked if the shape does not match.
     """
     n_columns = len(cells[0])
-    if len(columns) != n_columns or (headings is not None and len(headings) != n_columns):
+    texts = [c.texts if isinstance(c, Column) else tuple(c) for c in columns]
+    inconsistent = sum(1 for c in columns if isinstance(c, Column) and c.bad_index is not None)
+    if len(texts) != n_columns or (headings is not None and len(headings) != n_columns):
         raise ValueError(f"expected {n_columns} columns")
     first = 0 if headings is None else 1
-    if any(len(column) != len(cells) - first for column in columns):
+    if any(len(column) != len(cells) - first for column in texts):
         raise ValueError(f"expected {len(cells) - first} rows below the headings")
     entries = [
         (r, c, text)
         for c in range(n_columns)
         for r, text in (
             ([(0, headings[c])] if headings is not None else [])
-            + [(first + i, t) for i, t in enumerate(columns[c])]
+            + [(first + i, t) for i, t in enumerate(texts[c])]
         )
     ]
     if not all(cells[r][c].fillable for r, c, _ in entries):
@@ -157,6 +162,7 @@ def write_table(
         (),
         {
             "cells_written": float(len(results)),
+            "inconsistent_entries": float(inconsistent),
             "max_centre_offset_x": max(d.measures["centre_offset_x"] for d in results),
             "max_centre_offset_y": max(d.measures["centre_offset_y"] for d in results),
         },
