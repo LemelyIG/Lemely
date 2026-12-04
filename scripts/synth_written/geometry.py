@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import fitz
 
+from scripts.synth_written.lattice import Cell, Lattice, LatticeError, detect_lattices
+
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
 Box = tuple[float, float, float, float]
@@ -35,6 +37,8 @@ _BRACKET_TOLERANCE = 3.0
 _DEFAULT_PITCH = 18.0
 _WRITING_HEIGHT = 12.0  # height above a vector rule that a candidate writes in
 _MIN_WORKING = 30.0
+_MIN_OVERLAP = 10.0  # vertical overlap that ties a lattice to a leaf band
+_THIN = 1.5
 _MAX_UNIT_WORDS, _MAX_UNIT_CHARS = 3, 16
 
 
@@ -44,7 +48,7 @@ class GeometryError(ValueError):
 
 @dataclass(frozen=True)
 class Region:
-    """One writable area. ``kind``: answer, unit_line, working (later grid, table, diagram)."""
+    """One writable area: answer, unit_line, working, grid, table or diagram."""
 
     kind: str
     page: int
@@ -52,6 +56,13 @@ class Region:
     lines: tuple[tuple[float, float, float], ...] = ()
     printed_unit: str | None = None
     prefix: str | None = None
+    grid: dict[str, Any] | None = None
+    cells: tuple[tuple[Cell, ...], ...] | None = None
+
+    @property
+    def header(self) -> tuple[str, ...]:
+        """Texts of a table's first row ('' for a blank, fillable heading)."""
+        return tuple(cell.text for cell in self.cells[0]) if self.cells else ()
 
 
 @dataclass(frozen=True)
@@ -95,6 +106,7 @@ class _Closed:
     tariff: int
     segments: list[tuple[int, float, float]]  # (page, y_start, y_end)
     bracket: _Word
+    question: tuple[int, float]  # (page, y0) of the question number
 
 
 def _words(page: fitz.Page) -> list[_Word]:
@@ -152,11 +164,22 @@ def _vector_lines(page: fitz.Page, min_len: float) -> list[_Line]:
     return found
 
 
-def _answer_lines(page: fitz.Page, words: list[_Word]) -> list[_Line]:
+def _rule_length(words: list[_Word]) -> float:
+    """Shortest stroke taken as an answer rule: 40% of the text width."""
+    if not words:
+        return 40.0
+    return max(40.0, 0.4 * (max(w.x1 for w in words) - min(w.x0 for w in words)))
+
+
+def _inside(line: _Line, box: Box) -> bool:
+    return box[0] - 1 <= line.x0 and line.x1 <= box[2] + 1 and box[1] - 1 <= line.y <= box[3] + 1
+
+
+def _answer_lines(page: fitz.Page, words: list[_Word], lattices: list[Lattice]) -> list[_Line]:
     if not words:
         return []
-    text_width = max(w.x1 for w in words) - min(w.x0 for w in words)
-    lines = _leader_lines(words) + _vector_lines(page, max(40.0, 0.4 * text_width))
+    lines = _leader_lines(words) + _vector_lines(page, _rule_length(words))
+    lines = [ln for ln in lines if not any(_inside(ln, lat.bbox) for lat in lattices)]
     return sorted(lines, key=lambda line: (line.y, line.x0))
 
 
@@ -224,6 +247,7 @@ class _Context:
     letter: str | None = None
     roman: str | None = None
     anchor: tuple[int, float] | None = None  # (page, y0) of the deepest label
+    question: tuple[int, float] | None = None  # (page, y0) of the question number
 
     def leaf_id(self, *, as_letter: bool = False) -> str:
         roman, letter = self.roman, self.letter
@@ -245,23 +269,51 @@ def _leaf_segments(
     return [*segments, (bracket_page, 0.0, end_y)]
 
 
-def locate_leaves(pdf: Path, tariffs: Mapping[str, int]) -> list[LeafGeometry]:
-    """Map every scheme leaf to its answer regions; hard-fail on any disagreement."""
+@dataclass(frozen=True)
+class _PageModel:
+    page: fitz.Page
+    words: list[_Word]
+    lattices: list[Lattice]
+    lines: list[_Line]
+    rule_length: float
+
+
+def _page_model(page: fitz.Page) -> _PageModel:
+    words = _words(page)
+    try:
+        lattices = detect_lattices(page, words)
+    except LatticeError as exc:
+        raise GeometryError(f"page {(page.number or 0) + 1}: {exc}") from exc
+    return _PageModel(
+        page, words, lattices, _answer_lines(page, words, lattices), _rule_length(words)
+    )
+
+
+def locate_leaves(
+    pdf: Path, tariffs: Mapping[str, int], *, drawing_leaves: Collection[str] = ()
+) -> list[LeafGeometry]:
+    """Map every scheme leaf to its answer regions; hard-fail on any disagreement.
+
+    ``drawing_leaves`` names the leaves whose mark scheme asks the candidate to draw, mark or
+    label on a diagram; they get a ``diagram`` region from the vector art in their band.
+    """
     doc = fitz.open(pdf)
     try:
         pages = {i + 1: doc[i] for i in range(len(doc))}
         heights = {no: page.rect.height for no, page in pages.items()}
         closed: list[_Closed] = []
         ctx = _Context()
+        models = {no: _page_model(page) for no, page in pages.items()}
         for page_no, page in pages.items():
-            for word in _reading_order(_words(page)):
-                _consume(word, page_no, page.rect.width, ctx, tariffs, heights, closed)
+            zones = _tick_zones(models[page_no].lattices)
+            for word in _reading_order(models[page_no].words):
+                _consume(word, page_no, page.rect.width, ctx, tariffs, heights, closed, zones)
         leaves = [
             LeafGeometry(
                 leaf.leaf_id,
                 leaf.segments[0][0],
                 leaf.tariff,
-                _regions(leaf, pages),
+                _regions(leaf, models, drawing=leaf.leaf_id in drawing_leaves),
                 leaf.segments[-1][0] if len(leaf.segments) > 1 else None,
             )
             for leaf in closed
@@ -272,6 +324,21 @@ def locate_leaves(pdf: Path, tariffs: Mapping[str, int]) -> list[LeafGeometry]:
     return leaves
 
 
+def _tick_zones(lattices: list[Lattice]) -> list[Box]:
+    """Where numbers are axis ticks or table cells, never question numbers."""
+    zones: list[Box] = []
+    for lat in lattices:
+        x0, y0, x1, y1 = lat.bbox
+        zones.append(lat.bbox)
+        if lat.kind == "grid":
+            zones += [(x0 - 45, y0 - 6, x0 + 2, y1 + 6), (x0 - 3, y1 - 2, x1 + 3, y1 + 30)]
+    return zones
+
+
+def _in_zone(word: _Word, zones: list[Box]) -> bool:
+    return any(z[0] <= (word.x0 + word.x1) / 2 <= z[2] and z[1] <= word.yc <= z[3] for z in zones)
+
+
 def _consume(
     word: _Word,
     page_no: int,
@@ -280,6 +347,7 @@ def _consume(
     tariffs: Mapping[str, int],
     heights: dict[int, float],
     closed: list[_Closed],
+    zones: list[Box],
 ) -> None:
     if (m := _BRACKET.match(word.text)) and word.x0 > _BRACKET_X * width:
         if ctx.number is None or ctx.anchor is None:
@@ -293,11 +361,11 @@ def _consume(
                 f"{leaf_id}: bracket tariff {tariff} != scheme tariff {tariffs[leaf_id]}"
             )
         segments = _leaf_segments(ctx.anchor, page_no, word, heights)
-        closed.append(_Closed(leaf_id, tariff, segments, word))
+        closed.append(_Closed(leaf_id, tariff, segments, word, ctx.question or ctx.anchor))
         ctx.anchor = None
-    elif _NUMBER.match(word.text) and word.x0 < _NUMBER_X * width:
+    elif _NUMBER.match(word.text) and word.x0 < _NUMBER_X * width and not _in_zone(word, zones):
         ctx.number, ctx.letter, ctx.roman = word.text, None, None
-        ctx.anchor = (page_no, word.y0)
+        ctx.anchor = ctx.question = (page_no, word.y0)
     elif _ROMAN.match(word.text) and word.x0 < _ROMAN_X * width:
         ctx.roman = word.text[1:-1]
         ctx.anchor = (page_no, word.y0)
@@ -306,58 +374,123 @@ def _consume(
         ctx.anchor = (page_no, word.y0)
 
 
-def _is_label(word: _Word) -> bool:
+def _is_label(word: _Word, width: float) -> bool:
     return bool(
         _BRACKET.match(word.text)
         or _LEADER.match(word.text)
         or _ROMAN.match(word.text)
         or _LETTER.match(word.text)
+        or (_NUMBER.match(word.text) and word.x0 < _NUMBER_X * width)
     )
 
 
 def _working_region(
+    model: _PageModel,
     page_no: int,
-    words: list[_Word],
     lines: list[_Line],
     span: tuple[float, float],
     bracket: _Word | None,
-    width: float,
+    blocked: list[Box],
 ) -> Region | None:
-    """The blank band between the last stem text and the first answer rule."""
-    y_start, y_end = span
+    """The largest blank band between stem text and the first answer rule (or bracket)."""
+    width = model.page.rect.width
+    y_start = span[0]
     end = lines[0].top if lines else (bracket.y0 if bracket else None)
     if end is None:
         return None
     stem = [
         w
-        for w in words
+        for w in model.words
         if w.y0 >= y_start - 1
         and w.y1 <= end + 1
-        and not _is_label(w)
+        and not _is_label(w, width)
         and not any(_on_row(w, line) for line in lines)
     ]
-    top = max([y_start, *(w.y1 for w in stem)])
-    del y_end
-    if end - top < _MIN_WORKING:
+    occupied = sorted(
+        [(w.y0, w.y1) for w in stem]
+        + [(b[1], b[3]) for b in blocked if b[3] > y_start and b[1] < end]
+    )
+    gaps: list[tuple[float, float]] = []
+    cursor = y_start
+    for low, high in occupied:
+        gaps.append((cursor, low))
+        cursor = max(cursor, high)
+    gaps.append((cursor, end))
+    top, bottom = max(gaps, key=lambda gap: gap[1] - gap[0])
+    if bottom - top < _MIN_WORKING:
         return None
     left = min((w.x0 for w in stem), default=0.1 * width)
     right = bracket.x0 - 4 if bracket else 0.9 * width
-    return Region("working", page_no, (left, top, right, end))
+    return Region("working", page_no, (left, top, right, bottom))
 
 
-def _regions(leaf: _Closed, pages: dict[int, fitz.Page]) -> tuple[Region, ...]:
-    regions: list[Region] = []
-    for index, (page_no, y_start, y_end) in enumerate(leaf.segments):
-        page = pages[page_no]
-        words = _words(page)
-        lines = [ln for ln in _answer_lines(page, words) if y_start <= ln.y <= y_end]
-        last = index == len(leaf.segments) - 1
-        working = _working_region(
-            page_no, words, lines, (y_start, y_end), leaf.bracket if last else None, page.rect.width
+def _overlaps(box: Box, y_start: float, y_end: float) -> bool:
+    return min(box[3], y_end) - max(box[1], y_start) > _MIN_OVERLAP
+
+
+def _art_box(model: _PageModel, y_start: float, y_end: float) -> Box | None:
+    """Union of the vector art in a band, ignoring answer rules, lattices and page frames."""
+    page = model.page
+    boxes: list[Box] = []
+    for path in page.get_drawings():
+        r = path["rect"]
+        frame = r.width >= 0.9 * page.rect.width and r.height >= 0.9 * page.rect.height
+        rule = r.height <= _THIN and r.width >= model.rule_length
+        outside = r.y0 < y_start - 1 or r.y1 > y_end + 1
+        in_lattice = any(
+            lat.bbox[0] - 1 <= r.x0
+            and r.x1 <= lat.bbox[2] + 1
+            and lat.bbox[1] - 1 <= r.y0
+            and r.y1 <= lat.bbox[3] + 1
+            for lat in model.lattices
         )
-        if working is not None:
-            regions.append(working)
-        regions.extend(_line_regions(page_no, lines, words))
+        if not (frame or rule or outside or in_lattice):
+            boxes.append((r.x0, r.y0, r.x1, r.y1))
+    if not boxes:
+        return None
+    return (
+        min(b[0] for b in boxes),
+        min(b[1] for b in boxes),
+        max(b[2] for b in boxes),
+        max(b[3] for b in boxes),
+    )
+
+
+def _regions(leaf: _Closed, models: dict[int, _PageModel], *, drawing: bool) -> tuple[Region, ...]:
+    regions: list[Region] = []
+    diagram_found = False
+    for index, (page_no, y_start, y_end) in enumerate(leaf.segments):
+        model = models[page_no]
+        lines = [ln for ln in model.lines if y_start <= ln.y <= y_end]
+        lattices = [lat for lat in model.lattices if _overlaps(lat.bbox, y_start, y_end)]
+        top = y_start
+        if drawing and leaf.question[0] == page_no:
+            top = min(y_start, leaf.question[1])
+        art = _art_box(model, top, y_end)
+        diagram_found = diagram_found or art is not None
+        if art is not None and not drawing and not lines and not lattices:
+            raise GeometryError(
+                f"{leaf.leaf_id}: vector art but no rule or lattice, not flagged as a drawing leaf"
+            )
+        if not drawing:
+            art = None
+        blocked = [lat.bbox for lat in lattices] + ([art] if art else [])
+        if lines or not blocked:
+            last = index == len(leaf.segments) - 1
+            working = _working_region(
+                model, page_no, lines, (y_start, y_end), leaf.bracket if last else None, blocked
+            )
+            if working is not None:
+                regions.append(working)
+        regions.extend(
+            Region(lat.kind, page_no, lat.bbox, grid=lat.grid, cells=lat.cells or None)
+            for lat in lattices
+        )
+        if art is not None:
+            regions.append(Region("diagram", page_no, art))
+        regions.extend(_line_regions(page_no, lines, model.words))
+    if drawing and not diagram_found:
+        raise GeometryError(f"{leaf.leaf_id}: drawing leaf has no vector art in its band")
     return tuple(regions)
 
 
