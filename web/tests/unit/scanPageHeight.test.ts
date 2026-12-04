@@ -21,9 +21,18 @@ describe("full-page scan screens keep clear of the tab bar", () => {
     expect(PHONE_PAGE_HEIGHT).toContain(
       "max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)]",
     )
-    expect(PHONE_PAGE_HEIGHT).toContain(
-      "native:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-65px)]",
-    )
+    expect(PHONE_PAGE_HEIGHT).toContain("native:min-h-[calc(100dvh-128px-env(safe-area-inset-bottom))]")
+  })
+
+  it("keeps the native height off the web tab-bar token, which the native frame does not pad", () => {
+    const native = PHONE_PAGE_HEIGHT.split(" ").find((c) => c.startsWith("native:min-h-")) ?? ""
+    expect(native).not.toContain("--bottom-nav-height")
+  })
+
+  it("PagesReview's footer leaves the home-indicator inset to the shell's <main>", () => {
+    const footer = read("PagesReview.tsx").match(/className="(grid gap-2 bg-surface[^"]*)"/)?.[1] ?? ""
+    expect(footer).toContain("pb-")
+    expect(footer).not.toContain("safe-area-inset-bottom")
   })
 
   it.each(["CheckPaper.tsx", "MarkingStates.tsx", "SharedFile.tsx"])("%s uses the shared height", (file) => {

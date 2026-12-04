@@ -70,7 +70,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
           </li>
         </ul>
       </div>
-      <div className="grid gap-2 bg-surface px-4 pb-[calc(26px+env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_14px_-10px_var(--color-surface)] tablet:shadow-none">
+      <div className="grid gap-2 bg-surface px-4 pb-[26px] pt-3 shadow-[0_-12px_14px_-10px_var(--color-surface)] tablet:shadow-none">
         <button type="button" className={btnPrimary} onClick={onNext} disabled={!canSendPages(capture)}>{nextLabel}</button>
       </div>
     </div>

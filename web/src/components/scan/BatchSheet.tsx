@@ -104,11 +104,12 @@ export function BatchSheetBody({ batch, thumbs, titles, onRelease, releaseHeld =
 }
 
 /**
- * The sheet's own bottom padding. A loaded batch pins its Release footer, which pads itself (and the home-indicator inset),
- * so the sheet adds none and the footer ends flush with it. The loading and error states have no footer: they keep the padding.
+ * The sheet's own bottom padding. A batch with papers pins its Release footer, which pads itself (and the home-indicator inset),
+ * so the sheet adds none and the footer ends flush with it. The loading and error states, and a loaded batch with no papers,
+ * have no footer: they keep the padding.
  */
-export function batchSheetBottomPadding(loaded: boolean): string {
-  return loaded ? "pb-0" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
+export function batchSheetBottomPadding(batch: Batch | undefined): string {
+  return batch && batch.papers.length > 0 ? "pb-0" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
 }
 
 /** "Check names": one batch's papers in a bottom sheet. Counts and links stay current while it is open. */
@@ -125,7 +126,7 @@ export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
         // The papers load after the sheet opens, so the close button is all there is to focus at first, and it would
         // open with its ring on. Focus the sheet itself instead.
         onOpenAutoFocus={(e) => { e.preventDefault(); if (e.target instanceof HTMLElement) e.target.focus() }}
-        className={cn("mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pt-2.5 sm:max-w-[560px]", batchSheetBottomPadding(Boolean(batch.data)))}
+        className={cn("mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pt-2.5 sm:max-w-[560px]", batchSheetBottomPadding(batch.data))}
       >
         <SheetTitle className="text-xl font-extrabold">{BATCH_COPY.sheetTitle}</SheetTitle>
         <SheetDescription className="-mt-2 text-sm text-on-surface-variant">{BATCH_COPY.sheetHint}</SheetDescription>

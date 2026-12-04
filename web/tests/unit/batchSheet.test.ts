@@ -152,12 +152,20 @@ describe("ClassPickerList", () => {
 
 describe("BatchSheet footer", () => {
   it("drops the sheet's bottom padding only for a loaded batch, so the pinned Release footer ends flush with the sheet", () => {
-    expect(batchSheetBottomPadding(true)).toBe("pb-0")
+    expect(batchSheetBottomPadding(batch())).toBe("pb-0")
     expect(body()).toMatch(/sticky bottom-0[^"]*bg-surface\b/)
   })
 
   it("keeps the bottom padding, and the home-indicator inset, while the batch loads or fails", () => {
-    const padding = batchSheetBottomPadding(false)
+    const padding = batchSheetBottomPadding(undefined)
+    expect(padding).not.toContain("pb-0")
+    expect(padding).toContain("env(safe-area-inset-bottom)")
+  })
+
+  it("keeps the bottom padding and inset for a loaded batch with no papers, which renders no footer", () => {
+    const empty = batch({ papers: [] })
+    expect(body({ batch: empty })).not.toContain("sticky bottom-0")
+    const padding = batchSheetBottomPadding(empty)
     expect(padding).not.toContain("pb-0")
     expect(padding).toContain("env(safe-area-inset-bottom)")
   })
@@ -166,6 +174,6 @@ describe("BatchSheet footer", () => {
     const src = readFileSync(join(import.meta.dirname, "..", "..", "src", "components", "scan", "BatchSheet.tsx"), "utf8")
     const sheet = src.match(/<SheetContent[\s\S]*?className=\{cn\("([^"]*)"/)?.[1] ?? ""
     expect(sheet).not.toMatch(/\bp-4\b|\bpb-/)
-    expect(src).toContain("batchSheetBottomPadding(Boolean(batch.data))")
+    expect(src).toContain("batchSheetBottomPadding(batch.data)")
   })
 })

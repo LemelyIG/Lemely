@@ -23,12 +23,14 @@ export const SAFE_CLOSE_TOP = "top-[max(14px,env(safe-area-inset-top))]"
  * the shell's `<main>` pads for the bar (`max-sidebar:pb-bottom-nav`), so the page needs no clearance of
  * its own.
  *
- * The minimum fills the viewport exactly, so a short page's buttons sit at the bottom without a scroll.
- * On the web `<main>` pads the bar, the home-indicator inset and 36px (84px = the 48px of chrome above it
- * and those 36px). The native frame's `<main>` pads only its own bar and keeps the 72px it always had
- * (65px + the 63px bar token).
+ * The minimum fills the viewport exactly below 721px, so a short page's buttons sit at the bottom without
+ * a scroll. On the web `<main>` pads the bar, the home-indicator inset and 36px (84px = the 48px of chrome
+ * above it and those 36px). From 721px to 819px the top bar is the taller floating one (about 92px), so a
+ * short page there scrolls by the difference; a shell banner does the same. The native frame's `<main>`
+ * pads its own bar (`--native-tabbar-h`, not the web token), so its arm is a fixed 128px, the same total it
+ * always had (the 72px of chrome above plus an allowance for the bar), and it does not move with the web token.
  */
 export const PHONE_PAGE_HEIGHT =
-  "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)] native:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-65px)]"
+  "min-h-dvh max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)] native:min-h-[calc(100dvh-128px-env(safe-area-inset-bottom))]"
 /** The same, centred in a column on a tablet or desktop (no minimum there). */
 export const PAGE_HEIGHT = `${PHONE_PAGE_HEIGHT} tablet:min-h-0`
