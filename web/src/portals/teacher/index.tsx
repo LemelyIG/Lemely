@@ -66,6 +66,7 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
 const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
+const TeacherMarkingBoard = lazy(() => import("./screens/upload/TeacherMarkingBoard").then((m) => ({ default: m.TeacherMarkingBoard })))
 const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
 const MarkPapersConsole = lazy(() =>
   import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
@@ -551,6 +552,11 @@ export const teacherRoute: RouteObject = {
       path: "upload",
       element: <MarkPapers />,
       handle: { title: "Mark papers", skeleton: "list" },
+    },
+    {
+      path: "upload/:paperId",
+      element: <TeacherMarkingBoard />,
+      handle: { title: "Marking", skeleton: "page-header" },
     },
     {
       path: "deleted",

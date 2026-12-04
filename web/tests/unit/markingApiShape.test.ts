@@ -84,6 +84,49 @@ describe("markingApi paths", () => {
     expect(uploadWithProgress.mock.calls[0][2]).toEqual({ onProgress, signal })
   })
 
+  it("opens a batch, with or without a shared mark scheme", async () => {
+    await api.createBatch()
+    expect(request).toHaveBeenLastCalledWith("/papers/batches", { method: "POST" })
+    const scheme = new File(["%PDF"], "ms.pdf", { type: "application/pdf" })
+    await api.createBatch(scheme)
+    const [path, init] = request.mock.calls.at(-1) as [string, { method: string; body: FormData }]
+    expect(path).toBe("/papers/batches")
+    expect(init.method).toBe("POST")
+    expect(init.body.get("mark_scheme")).toBe(scheme)
+  })
+
+  it("puts a scan in a batch, and leaves batch_id off when there is none", async () => {
+    const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
+    await api.uploadTeacherScan(scan, { batchId: "b-1" })
+    expect((uploadWithProgress.mock.calls[0][1] as FormData).get("batch_id")).toBe("b-1")
+    await api.uploadTeacherScan(scan, {})
+    expect((uploadWithProgress.mock.calls[1][1] as FormData).get("batch_id")).toBeNull()
+  })
+
+  it("reads a batch, releases it, and lists the students to choose from", () => {
+    void api.getBatch("b 1")
+    expect(request).toHaveBeenLastCalledWith("/papers/batches/b%201")
+    void api.releaseBatch("b1")
+    expect(request).toHaveBeenLastCalledWith("/papers/batches/b1/release", { method: "POST" })
+    void api.getStudentOptions("p1")
+    expect(request).toHaveBeenLastCalledWith("/papers/p1/student-options")
+  })
+
+  it("sets a paper's student, or null to decline, retries a cover read and shows a paper again", () => {
+    void api.setPaperStudent("p1", "s1")
+    expect(request).toHaveBeenLastCalledWith("/papers/p1/student", {
+      method: "PUT", body: JSON.stringify({ studentId: "s1" }), headers: { "Content-Type": "application/json" },
+    })
+    void api.setPaperStudent("p1", null)
+    expect(request).toHaveBeenLastCalledWith("/papers/p1/student", {
+      method: "PUT", body: JSON.stringify({ studentId: null }), headers: { "Content-Type": "application/json" },
+    })
+    void api.retryCoverRead("p1")
+    expect(request).toHaveBeenLastCalledWith("/papers/p1/cover/retry", { method: "POST" })
+    void api.showPaperToStudent("p1")
+    expect(request).toHaveBeenLastCalledWith("/papers/p1/show", { method: "POST" })
+  })
+
   it("passes an explicit recent-uploads limit through", () => {
     void api.getRecentUploads(3)
     expect(request).toHaveBeenLastCalledWith("/teacher/uploads/recent?limit=3")

@@ -18,7 +18,7 @@ const rows: RecentRow[] = [
   { key: "3", title: "Chem", sub: "1 paper", paperId: "p3", status: { text: "Marked", tone: "ok" }, action: { kind: "open", label: "Open", tone: "tonal" } },
 ]
 const list = (over: Partial<Parameters<typeof RecentUploads>[0]> = {}): string =>
-  renderToStaticMarkup(createElement(RecentUploads, { rows, loading: false, error: false, onRetry: noop, onAction: noop, ...over }))
+  renderToStaticMarkup(createElement(RecentUploads, { rows, loading: false, error: false, onRetry: noop, onAction: noop, onLinkAction: noop, onOpenBatch: noop, onChip: noop, ...over }))
 
 describe("ReceivedFiles", () => {
   const html = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "Marking runs on the server." }))
@@ -37,6 +37,19 @@ describe("ReceivedFiles", () => {
     expect(withThumb).toContain('src="blob:first"')
     expect(withThumb.match(/<img/g)).toHaveLength(1)
     expect(withThumb.match(/h-10 w-8/g)).toHaveLength(2)
+  })
+  it("shows a progress bar on a sending file that reports progress, and none on the others", () => {
+    const html = renderToStaticMarkup(createElement(ReceivedFiles, { files: [{ ...files[3], progress: 0.4 }, files[0]], note: "" }))
+    expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="40"/)
+    expect(html).toContain("sending · 40%")
+    expect(html.match(/role="progressbar"/g)).toHaveLength(1)
+    expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[3]], note: "" }))).not.toContain("progressbar")
+  })
+  it("offers Try again only on a file that failed to send, and only when asked", () => {
+    const withRetry = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "", onRetry: noop }))
+    expect(withRetry.match(/>Try again</g)).toHaveLength(1)
+    expect(withRetry).toMatch(/<button[^>]*aria-label="Try again, big\.pdf"/)
+    expect(renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "" }))).not.toContain("Try again")
   })
   it("never celebrates when nothing went through", () => {
     const bad = renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[1], files[2]], note: "" }))
@@ -87,5 +100,38 @@ describe("RecentUploads", () => {
   })
   it("uses tokens, not raw type or radius", () => {
     expect(list()).not.toMatch(/text-\[\d+(\.\d+)?px\]|rounded-\[\d+px\]/)
+  })
+  it("shows a single paper's name line and its Release button on the row itself", () => {
+    const single: RecentRow = {
+      key: "s", title: "Amira · 0580/42", sub: "1 paper · uploaded 2 min ago", paperId: "p9", batchId: "b9", paperCount: 1,
+      status: { text: "Marked", tone: "ok" },
+      link: { tone: "ok", text: "Marked as Amira Hassan", hint: null, actions: [{ kind: "change", label: "change" }] },
+      action: { kind: "release", label: "Release", tone: "primary" },
+    }
+    const html = list({ rows: [single] })
+    expect(html).toContain("Marked as Amira Hassan")
+    expect(html).toMatch(/<button[^>]*aria-label="Release, Amira · 0580\/42"[^>]*>Release<\/button>/)
+    expect(html).not.toContain("<select")
+  })
+  it("shows the review chip as its own button, apart from the status", () => {
+    const row: RecentRow = {
+      key: "c", title: "Class 10B", sub: "5 papers", paperId: "p1", batchId: "b1", paperCount: 5,
+      status: { text: "Marked", tone: "ok" }, chip: { text: "3 to review", to: "/teacher/review" },
+      action: { kind: "open", label: "Open", tone: "outline" },
+    }
+    const html = list({ rows: [row] })
+    expect(html).toMatch(/<button[^>]*>3 to review<\/button>/)
+  })
+  it("opens a batch of several papers from its title", () => {
+    const row: RecentRow = {
+      key: "m", title: "Class 10B", sub: "5 papers", paperId: "p1", batchId: "b1", paperCount: 5,
+      status: { text: "Marking 2 of 5", tone: "muted", bar: 0.4 }, action: null,
+    }
+    expect(list({ rows: [row] })).toMatch(/<button[^>]*aria-label="Check names for Class 10B"[^>]*>/)
+    expect(list({ rows: [{ ...row, paperCount: 1 }] })).not.toMatch(/Check names for/)
+  })
+  it("styles a primary action as the primary button", () => {
+    const row: RecentRow = { key: "r", title: "Class 10B", sub: "5 papers", paperId: "p1", status: { text: "Marked", tone: "ok" }, action: { kind: "release", label: "Release", tone: "primary" } }
+    expect(list({ rows: [row] })).toMatch(/<button[^>]*\sbg-primary\s[^>]*>Release<\/button>/)
   })
 })

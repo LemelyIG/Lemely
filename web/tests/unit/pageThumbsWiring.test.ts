@@ -38,7 +38,7 @@ describe("instant first-page previews (teacher)", () => {
   it("draws each picked file's first page before and while it uploads, and frees the urls on leave", () => {
     const onFiles = upload.slice(upload.indexOf("async function onFiles"), upload.indexOf("// K40"))
     expect(onFiles.indexOf("attachThumb(")).toBeGreaterThan(-1)
-    expect(onFiles.indexOf("attachThumb(")).toBeLessThan(onFiles.indexOf("await sendOne("))
+    expect(onFiles.indexOf("attachThumb(")).toBeLessThan(onFiles.indexOf("await sendFiles("))
     expect(upload).toContain("firstPageThumb(file)")
     expect(upload).toContain("thumbUrls.current.forEach")
   })
@@ -47,7 +47,7 @@ describe("instant first-page previews (teacher)", () => {
 describe("teacher Open", () => {
   it("goes to the row's results page and keeps the review queue as the fallback", () => {
     const src = read("portals/teacher/screens/upload/MarkPapers.tsx")
-    expect(src).toMatch(/case "open": return navigate\(row\.openTo \?\? "\/teacher\/review"\)/)
+    expect(src).toMatch(/case "open":\s+if \(row\.openTo === "pick-class"\)[^\n]*\n\s+return navigate\(row\.openTo \?\? "\/teacher\/review"\)/)
   })
 })
 

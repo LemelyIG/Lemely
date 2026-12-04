@@ -42,6 +42,8 @@ export interface MarkingProgress {
   paper: PaperFound | null
   error: string | null
   missingPages: number[]
+  /** The uploader's own batch paper only. */
+  link?: PaperLink | null
 }
 
 export type MarkingStreamFrame = { type: "progress"; progress: MarkingProgress } | { type: "reconnect" }
@@ -70,6 +72,76 @@ export interface UploadResults {
   attemptId: string | null
 }
 
+/** Which student a batch paper is linked to, or what the teacher has to do about it. */
+export type LinkState =
+  | "reading"
+  | "auto"
+  | "confirmed"
+  | "declined"
+  | "weak"
+  | "no_match"
+  | "no_name"
+  | "no_roster"
+  | "read_failed"
+
+export interface LinkedStudent {
+  studentId: string
+  displayName: string
+}
+
+/** `student` is set only while that student is still in one of the uploader's classes. */
+export interface PaperLink {
+  state: LinkState
+  student?: LinkedStudent | null
+}
+
+/** One student the teacher can link a paper to. `suggested` marks the matcher's best guesses. */
+export interface StudentOption {
+  studentId: string
+  displayName: string
+  className: string
+  suggested: boolean
+}
+
+export interface StudentOptions {
+  link: PaperLink
+  options: StudentOption[]
+}
+
+export interface BatchCreated {
+  batchId: string
+}
+
+export type PaperStatus = "pending" | "processing" | "complete" | "failed"
+
+export interface BatchPaper {
+  paperId: string
+  status: PaperStatus
+  link: PaperLink | null
+  /** The student can see this paper's marking. */
+  released: boolean
+  /** It should be visible, but the student's copy was never written. */
+  notShown: boolean
+}
+
+/** Where a released batch's papers landed: one entry per class and exam. */
+export interface ClassResult {
+  classId: string
+  className: string
+  examKey: string
+  papers: number
+}
+
+export interface Batch {
+  batchId: string
+  released: boolean
+  releasedAt: string | null
+  papers: BatchPaper[]
+  namesNeedYou: number
+  readyToRelease: number
+  classResults: ClassResult[]
+}
+
 export interface RecentUpload {
   paperId: string
   title: string
@@ -80,12 +152,24 @@ export interface RecentUpload {
   done: number | null
   total: number | null
   toReview: number | null
-  /** L12 fills this for class sets. */
+  /** Papers in the batch that need the teacher to name a student. Set for the uploader's own batch. */
   namesNeedYou: number | null
   /** Set by the server only on a colleague's paper, for a school admin. */
   uploaderName?: string | null
   /** Null until the upload resolves to a class exam or a student's paper. */
   results?: UploadResults | null
+  /** Null only for a paper uploaded before batches. */
+  batchId?: string | null
+  /** A single-paper batch's link, for the uploader only. */
+  link?: PaperLink | null
+  /** The uploader's own batch only; absent on a colleague's. */
+  released?: boolean | null
+  /** A released, linked, finished paper the student cannot see yet. */
+  notShown?: boolean
+  /** The uploader's released batch only. */
+  classResults?: ClassResult[]
+  /** Papers ready to release. The server row does not carry it; the screen derives it when absent. */
+  readyToRelease?: number | null
 }
 
 export interface RecentUploadList {

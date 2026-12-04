@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import type { ReactNode } from "react"
 import { Binny } from "@/components/redesign"
-import { binnyFor, footerFor, pagesLabel, stoppedCopy, titleFor, type MarkingView } from "@/lib/marking/viewModel"
+import { binnyFor, footerFor, pagesLabel, stoppedCopy, titleFor, type BoardTile, type MarkingView } from "@/lib/marking/viewModel"
 import { savedAgo } from "@/lib/scan/queueCopy"
 import { AppBar } from "./AppBar"
 import { InlineAlert } from "./InlineAlert"
@@ -34,6 +34,10 @@ export interface MarkingStatesProps {
   onRetryStatus?: () => void
   /** Leave a stopped or lost run for a fresh scan. */
   onScanNew?: () => void
+  /** Sits above the board in every state, such as a teacher's "Marked as" line for this paper. */
+  lead?: ReactNode
+  /** The board of a finished paper, which a student never sees (they go to the result). */
+  completeTiles?: BoardTile[]
 }
 
 /** Text left, Binny right in its own column, so it never sits over the words. */
@@ -179,7 +183,7 @@ export function MarkingStates(props: MarkingStatesProps) {
       body = <InlineAlert action={props.onRetryStatus ? { label: "Try again", onClick: props.onRetryStatus } : undefined}>Couldn’t check on this paper.</InlineAlert>
       break
     case "complete":
-      body = null
+      body = props.completeTiles && props.completeTiles.length > 0 ? <TileBoard tiles={props.completeTiles} /> : null
       break
   }
 
@@ -196,6 +200,7 @@ export function MarkingStates(props: MarkingStatesProps) {
       />
       <p className="sr-only" role="status" aria-live="polite">{props.liveText}</p>
       <div className="flex flex-1 flex-col gap-5 px-4 pb-5 pt-1">
+        {props.lead}
         {body}
         {footer ? <p className="mt-auto text-center text-sm text-on-surface-variant">{footer}</p> : null}
       </div>

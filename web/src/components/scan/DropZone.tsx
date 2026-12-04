@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useRef } from "react"
+import { DROP_ZONE_COPY } from "@/lib/marking/linkCopy"
 import { SCAN_ACCEPT } from "@/lib/scanAccept"
 import { InlineAlert } from "./InlineAlert"
 import { Icon } from "./scanIcons"
@@ -8,19 +9,23 @@ import { btnPrimary } from "./styles"
 const COPY = {
   teacher: {
     title: "Drop scanned papers here",
-    body: "One student’s paper, or a whole class set in one PDF.",
-    note: "For a class set, make sure each student’s name is on their cover page.",
+    body: DROP_ZONE_COPY.line1,
+    note: DROP_ZONE_COPY.line2,
   },
   student: { title: "Drop your paper here", body: "One paper, as a PDF or photos of every page.", note: null },
 }
 
 /** The desktop drop target (mock `.drop`). Desktop never gets a camera. */
-export function DropZone({ role, onFiles, onPickScheme, schemeName, error }: {
+export function DropZone({ role, onFiles, onPickScheme, schemeName, error, noClasses = false, onGoToClasses }: {
   role: "student" | "teacher"
   onFiles: (files: File[]) => void
   onPickScheme: () => void
   schemeName: string | null
   error: string | null
+  /** A teacher with no classes: papers are still marked, but nothing can link to a student. */
+  noClasses?: boolean
+  /** Opens the classes page without a full reload; the link still works without it. */
+  onGoToClasses?: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   return (
@@ -34,6 +39,22 @@ export function DropZone({ role, onFiles, onPickScheme, schemeName, error }: {
         {schemeName ? `Mark scheme: ${schemeName}` : "Add your own mark scheme (optional)"}
       </button>
       <span className="font-mono text-xs font-semibold text-on-surface-variant">PDF, JPG or PNG · up to 25 MB</span>
+      {noClasses && role === "teacher" ? (
+        <p className="max-w-[52ch] text-sm font-semibold">
+          {DROP_ZONE_COPY.noClasses}{" "}
+          <a
+            href="/teacher/classes"
+            className="inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline"
+            onClick={(e) => {
+              if (!onGoToClasses) return
+              e.preventDefault()
+              onGoToClasses()
+            }}
+          >
+            {DROP_ZONE_COPY.goToClasses}
+          </a>
+        </p>
+      ) : null}
       {error ? <div className="w-full"><InlineAlert>{error}</InlineAlert></div> : null}
       <input ref={input} type="file" accept={SCAN_ACCEPT} multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onFiles(f) }} />
     </div>

@@ -1,6 +1,7 @@
 import type { BinnyMood, BinnyMotion } from "@/components/redesign"
-import type { MarkingProgress, RecentUpload, TileQuestion, UploadResults } from "@/lib/markingTypes"
+import type { ClassResult, MarkingProgress, PaperLink, RecentUpload, TileQuestion, UploadResults } from "@/lib/markingTypes"
 import { formatMegabytes } from "@/lib/uploadProgress"
+import { BATCH_COPY, LINK_COPY, RELEASE_COPY } from "./linkCopy"
 
 /* Every decision the marking screens make lives here, so the screens stay thin.
  * L12 depends on `BoardTileState`, `BoardTile`, `tileStateFor`, `groupTiles`,
@@ -204,7 +205,89 @@ export function relativeTime(iso: string, now: Date): string {
   return hours < 48 ? "yesterday" : `${Math.round(hours / 24)} days ago`
 }
 
-export type RecentRowAction = { kind: "open" | "regrade" | "add_scheme" | "names" | "retry"; label: string; tone: "tonal" | "outline" }
+export type RecentRowAction = {
+  kind: "open" | "regrade" | "add_scheme" | "names" | "retry" | "release" | "show"
+  label: string
+  tone: "tonal" | "outline" | "primary"
+}
+
+/** What the teacher can press on a paper's "Marked as" line. */
+export type LinkActionKind = "change" | "choose" | "leave_unlinked" | "go_to_classes" | "retry_read" | "retry_save"
+
+export interface LinkAction {
+  kind: LinkActionKind
+  label: string
+  primary?: boolean
+}
+
+/** One line about a paper's student: what we know, what is wrong, and what the teacher can do. */
+export interface LinkLine {
+  tone: "quiet" | "ok" | "attention" | "problem"
+  text: string
+  hint: string | null
+  actions: LinkAction[]
+}
+
+/** Something that went wrong while saving a student choice. */
+export type LinkProblem = { kind: "save_failed" } | { kind: "taken"; name: string } | { kind: "left_class" }
+
+const choose: LinkAction = { kind: "choose", label: LINK_COPY.chooseStudent }
+
+function line(tone: LinkLine["tone"], text: string, actions: LinkAction[] = [], hint: string | null = null): LinkLine {
+  return { tone, text, hint, actions }
+}
+
+/** The exact words for a paper's student link, or null for a paper that is not in a batch. */
+export function linkLine(link: PaperLink | null | undefined, problem?: LinkProblem | null): LinkLine | null {
+  if (problem) {
+    if (problem.kind === "save_failed") return line("problem", LINK_COPY.saveFailed, [{ kind: "retry_save", label: LINK_COPY.tryAgain, primary: true }])
+    if (problem.kind === "taken") return line("problem", LINK_COPY.taken(problem.name), [choose])
+    return line("problem", LINK_COPY.leftClass, [choose])
+  }
+  if (!link) return null
+  switch (link.state) {
+    case "reading":
+      return line("quiet", LINK_COPY.reading)
+    case "auto":
+    case "confirmed":
+      return link.student
+        ? line("ok", LINK_COPY.markedAs(link.student.displayName), [{ kind: "change", label: LINK_COPY.change }])
+        : line("problem", LINK_COPY.leftClass, [choose])
+    case "weak":
+      return line("attention", LINK_COPY.weak, [choose], LINK_COPY.weakHint)
+    case "no_name":
+      return line("attention", LINK_COPY.noName, [choose])
+    case "no_match":
+      return line("attention", LINK_COPY.noMatch, [choose, { kind: "leave_unlinked", label: LINK_COPY.leaveUnlinked }])
+    case "no_roster":
+      return line("quiet", LINK_COPY.noRoster, [{ kind: "go_to_classes", label: LINK_COPY.goToClasses }])
+    case "read_failed":
+      return line("attention", LINK_COPY.readFailed, [{ kind: "retry_read", label: LINK_COPY.tryAgain, primary: true }, choose])
+    case "declined":
+      return line("quiet", LINK_COPY.declined, [{ kind: "change", label: LINK_COPY.change }])
+  }
+}
+
+/** The line as plain text, "Marked as Amira Hassan · change". */
+export function linkLineText(l: LinkLine): string {
+  const change = l.actions.find((a) => a.kind === "change")
+  return change ? `${l.text} · ${change.label}` : l.text
+}
+
+export function movedToast(to: string, from: string): string {
+  return LINK_COPY.moved(to, from)
+}
+
+/** The copy of the release confirm: the count to release and how many papers still need a name. */
+export function releaseConfirmCopy(ready: number, missing: number) {
+  return {
+    title: RELEASE_COPY.title(ready),
+    body: RELEASE_COPY.body,
+    missing: missing > 0 ? RELEASE_COPY.missing(missing) : null,
+    confirm: RELEASE_COPY.confirm,
+    cancel: RELEASE_COPY.cancel,
+  }
+}
 
 /** One row of the teacher's Recent uploads. L12 builds class-set rows of this shape. */
 export interface RecentRow {
@@ -214,11 +297,26 @@ export interface RecentRow {
   status: { text: string; tone: "muted" | "ok" | "bad" | "chip"; bar?: number }
   action: RecentRowAction | null
   paperId: string | null
-  /** Where "Open" goes. Absent means the review queue. */
+  /** Where "Open" goes: a path, "pick-class", or absent for the review queue. */
   openTo?: string
+  /** Set for a paper in an upload batch. */
+  batchId?: string | null
+  /** Live papers in the batch. */
+  paperCount?: number
+  /** A single-paper batch's "Marked as" line. */
+  link?: LinkLine | null
+  /** The "N to review" chip, which opens the review queue. */
+  chip?: { text: string; to: string } | null
+  /** Where a released batch's papers landed, for the class picker. */
+  classResults?: ClassResult[]
 }
 
 const REVIEW_QUEUE = "/teacher/review"
+
+/** The marking board for one uploaded paper. */
+export function teacherBoardPath(paperId: string): string {
+  return `/teacher/upload/${encodeURIComponent(paperId)}`
+}
 
 /** The results page for a marked upload (L8's routes), or the review queue when it has no link. */
 export function resultsPath(results: UploadResults | null | undefined): string {
@@ -231,19 +329,107 @@ export function resultsPath(results: UploadResults | null | undefined): string {
   return REVIEW_QUEUE
 }
 
+const NEEDS_NAME = new Set<PaperLink["state"]>(["weak", "no_match", "no_name", "read_failed"])
+
+/** Whether a link names a student who is still in one of the teacher's classes. */
+export function isLinked(link: PaperLink | null | undefined): boolean {
+  return Boolean(link?.student) && (link?.state === "auto" || link?.state === "confirmed")
+}
+
+/** Whether a link is one the teacher still has to settle. */
+export function needsName(link: PaperLink | null | undefined): boolean {
+  return Boolean(link) && NEEDS_NAME.has(link!.state)
+}
+
+/** Papers ready to release: the server's count when the row has one, else worked out from the row. */
+export function readyToRelease(upload: RecentUpload): number {
+  if (upload.readyToRelease !== undefined && upload.readyToRelease !== null) return upload.readyToRelease
+  if (upload.kind !== "marked") return 0
+  if (upload.papers === 1) return isLinked(upload.link) ? 1 : 0
+  return Math.max(0, upload.papers - (upload.namesNeedYou ?? 0))
+}
+
+/** Where "Open" goes. "pick-class" means several classes hold the results, so ask which. */
+export function openTarget(upload: RecentUpload): string {
+  const inBatch = upload.batchId != null && upload.released !== undefined && upload.released !== null
+  if (!inBatch) return resultsPath(upload.results)
+  if (!upload.released) return teacherBoardPath(upload.paperId)
+  if (upload.papers === 1 && upload.results?.kind === "student_paper") return resultsPath(upload.results)
+  const classes = upload.classResults ?? []
+  if (classes.length === 1) return resultsPath({ kind: "class_exam", classId: classes[0].classId, examKey: classes[0].examKey, studentId: null, attemptId: null })
+  if (classes.length > 1) return "pick-class"
+  return REVIEW_QUEUE
+}
+
 export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()): RecentRow {
   const title = upload.code ? `${upload.title} · ${upload.code}` : upload.title
-  const sub = `${upload.papers} ${upload.papers === 1 ? "paper" : "papers"} · uploaded ${relativeTime(upload.uploadedAt, now)}${upload.uploaderName ? ` · by ${upload.uploaderName}` : ""}`
-  const row = (status: RecentRow["status"], action: RecentRowAction | null): RecentRow => ({
-    key: upload.paperId, title, sub, status, action, paperId: upload.paperId,
-    ...(action?.kind === "open" ? { openTo: resultsPath(upload.results) } : {}),
+  const ago = `uploaded ${relativeTime(upload.uploadedAt, now)}`
+  const by = upload.uploaderName ? ` · by ${upload.uploaderName}` : ""
+  const legacySub = `${upload.papers} ${upload.papers === 1 ? "paper" : "papers"} · ${ago}${by}`
+  // A batch the viewer owns carries its release state; a colleague's row and an old paper do not.
+  const own = upload.batchId != null && upload.released !== undefined && upload.released !== null
+  const single = upload.papers === 1
+  const batchBase = { batchId: upload.batchId ?? null, paperCount: upload.papers }
+  const base = (sub: string, over: Partial<RecentRow> = {}) => ({
+    key: upload.paperId, title, sub, paperId: upload.paperId, ...(upload.batchId != null ? batchBase : {}), ...over,
   })
-  if (upload.namesNeedYou && upload.namesNeedYou > 0) {
-    return row({ text: `${upload.namesNeedYou} ${upload.namesNeedYou === 1 ? "name needs" : "names need"} you`, tone: "chip" }, { kind: "names", label: "Check names", tone: "tonal" })
+  const row = (sub: string, status: RecentRow["status"], action: RecentRowAction | null, over: Partial<RecentRow> = {}): RecentRow => ({
+    ...base(sub, over),
+    status,
+    action,
+    ...(action?.kind === "open" ? { openTo: openTarget(upload) } : {}),
+  })
+
+  if (!own) {
+    if (upload.namesNeedYou && upload.namesNeedYou > 0) {
+      return row(legacySub, { text: BATCH_COPY.nameNeedsYou(upload.namesNeedYou), tone: "chip" }, { kind: "names", label: BATCH_COPY.checkNames, tone: "tonal" })
+    }
+    return legacyRow(upload, row, legacySub)
   }
+
+  const link = single ? linkLine(upload.link) : null
+  const classResults = upload.classResults ?? []
+  const batchSub = (text: string) => `${text} · ${ago}${by}`
+  const toReview = upload.toReview && upload.toReview > 0 ? { text: BATCH_COPY.toReview(upload.toReview), to: REVIEW_QUEUE } : null
+  const extras: Partial<RecentRow> = { link, classResults, chip: upload.kind === "marked" ? toReview : null }
+  const released = upload.released === true
+
+  if (upload.kind === "marked") {
+    if (released) {
+      if (upload.notShown) {
+        return row(batchSub(BATCH_COPY.released(upload.papers)), { text: LINK_COPY.notShown, tone: "bad" }, { kind: "show", label: LINK_COPY.tryAgain, tone: "tonal" }, extras)
+      }
+      const reached = classResults.length > 0 || upload.results?.kind === "student_paper"
+      const sub = reached ? BATCH_COPY.released(upload.papers) : BATCH_COPY.noneLinked(upload.papers)
+      return row(batchSub(sub), { text: "Marked", tone: "ok" }, { kind: "open", label: BATCH_COPY.open, tone: "outline" }, extras)
+    }
+    const markedSub = single ? legacySub : batchSub(BATCH_COPY.unreleased(upload.papers, upload.done ?? upload.papers))
+    if (!single && upload.namesNeedYou && upload.namesNeedYou > 0) {
+      return row(markedSub, { text: BATCH_COPY.nameNeedsYou(upload.namesNeedYou), tone: "chip" }, { kind: "names", label: BATCH_COPY.checkNames, tone: "tonal" }, extras)
+    }
+    const status = { text: "Marked", tone: "ok" as const }
+    if (single && needsName(upload.link)) return row(markedSub, status, null, extras)
+    if (readyToRelease(upload) > 0) return row(markedSub, status, { kind: "release", label: BATCH_COPY.release, tone: "primary" }, extras)
+    return row(markedSub, status, { kind: "open", label: BATCH_COPY.open, tone: "outline" }, extras)
+  }
+
+  const sub = single || released ? legacySub : batchSub(BATCH_COPY.unreleased(upload.papers, upload.done ?? 0))
+  if (!single && upload.namesNeedYou && upload.namesNeedYou > 0) {
+    return row(sub, { text: BATCH_COPY.nameNeedsYou(upload.namesNeedYou), tone: "chip" }, { kind: "names", label: BATCH_COPY.checkNames, tone: "tonal" }, extras)
+  }
+  return legacyRow(upload, (s, status, action) => row(s, status, action, extras), sub)
+}
+
+/** The status and action of a row that is not finished marking, or of a paper with no batch. */
+function legacyRow(
+  upload: RecentUpload,
+  row: (sub: string, status: RecentRow["status"], action: RecentRowAction | null) => RecentRow,
+  sub: string,
+): RecentRow {
   switch (upload.kind) {
     case "marking":
       return row(
+        sub,
         {
           text: upload.total ? `Marking ${upload.done ?? 0} of ${upload.total}` : "Marking",
           tone: "muted",
@@ -252,16 +438,13 @@ export function recentRowFromUpload(upload: RecentUpload, now: Date = new Date()
         null,
       )
     case "marked":
-      return row(
-        { text: upload.toReview ? `Marked · ${upload.toReview} to review` : "Marked", tone: "ok" },
-        { kind: "open", label: "Open", tone: "outline" },
-      )
+      return row(sub, { text: upload.toReview ? `Marked · ${upload.toReview} to review` : "Marked", tone: "ok" }, { kind: "open", label: "Open", tone: "outline" })
     case "stopped":
-      return row({ text: "Marking stopped", tone: "bad" }, { kind: "regrade", label: "Start again", tone: "tonal" })
+      return row(sub, { text: "Marking stopped", tone: "bad" }, { kind: "regrade", label: "Start again", tone: "tonal" })
     case "no_scheme":
-      return row({ text: "No mark scheme", tone: "bad" }, { kind: "add_scheme", label: "Add scheme", tone: "tonal" })
+      return row(sub, { text: "No mark scheme", tone: "bad" }, { kind: "add_scheme", label: "Add scheme", tone: "tonal" })
     default:
-      return row({ text: "Next in line", tone: "muted" }, null)
+      return row(sub, { text: "Next in line", tone: "muted" }, null)
   }
 }
 

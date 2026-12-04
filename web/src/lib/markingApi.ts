@@ -1,11 +1,16 @@
 import { fetchBlobUrl, request, streamActivity, uploadWithProgress, type UploadProgress } from "@/lib/api"
 import type {
+  Batch,
+  BatchCreated,
+  BatchPaper,
   DetectResult,
   MarkingProgress,
   MarkingStreamFrame,
   PageCrop,
   PaperChoice,
+  PaperLink,
   RecentUploadList,
+  StudentOptions,
 } from "@/lib/markingTypes"
 import type { StudentUploadResponse } from "@/lib/studentTypes"
 import type { UploadResponse } from "@/lib/teacherTypes"
@@ -55,6 +60,8 @@ export interface ScanUploadOptions {
   onProgress?: (progress: UploadProgress) => void
   signal?: AbortSignal
   idempotencyKey?: string
+  /** The upload batch this scan joins. Left out, the server makes a batch of one. */
+  batchId?: string
 }
 
 function scanForm(scan: File, opts: ScanUploadOptions): FormData {
@@ -62,6 +69,7 @@ function scanForm(scan: File, opts: ScanUploadOptions): FormData {
   form.append("scan", scan)
   if (opts.markScheme) form.append("mark_scheme", opts.markScheme)
   if (opts.crops && opts.crops.length > 0) form.append("crops", JSON.stringify(opts.crops))
+  if (opts.batchId) form.append("batch_id", opts.batchId)
   return form
 }
 
@@ -79,4 +87,45 @@ export function uploadTeacherScan(scan: File, opts: ScanUploadOptions): Promise<
     onProgress: opts.onProgress,
     signal: opts.signal,
   })
+}
+
+/** Open an upload batch, with an optional mark scheme its papers share. */
+export function createBatch(markScheme?: File | null): Promise<BatchCreated> {
+  if (!markScheme) return request<BatchCreated>("/papers/batches", { method: "POST" })
+  const form = new FormData()
+  form.append("mark_scheme", markScheme)
+  return request<BatchCreated>("/papers/batches", { method: "POST", body: form })
+}
+
+export function getBatch(batchId: string): Promise<Batch> {
+  return request<Batch>(`/papers/batches/${enc(batchId)}`)
+}
+
+/** Release the batch's marking to its linked students. Repeatable. */
+export function releaseBatch(batchId: string): Promise<Batch> {
+  return request<Batch>(`/papers/batches/${enc(batchId)}/release`, { method: "POST" })
+}
+
+/** The uploader's roster to choose from, with the matcher's guesses first. */
+export function getStudentOptions(paperId: string): Promise<StudentOptions> {
+  return request<StudentOptions>(`/papers/${enc(paperId)}/student-options`)
+}
+
+/** Confirm a student for a paper, or `null` to leave it unlinked. */
+export function setPaperStudent(paperId: string, studentId: string | null): Promise<StudentOptions> {
+  return request<StudentOptions>(`/papers/${enc(paperId)}/student`, {
+    method: "PUT",
+    body: JSON.stringify({ studentId }),
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
+/** Read the cover again after a failed read. Answers 202 with the link, now reading. */
+export function retryCoverRead(paperId: string): Promise<PaperLink> {
+  return request<PaperLink>(`/papers/${enc(paperId)}/cover/retry`, { method: "POST" })
+}
+
+/** Write a released paper's student copy again. Idempotent. */
+export function showPaperToStudent(paperId: string): Promise<BatchPaper> {
+  return request<BatchPaper>(`/papers/${enc(paperId)}/show`, { method: "POST" })
 }

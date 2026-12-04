@@ -4,17 +4,24 @@ import { Icon } from "./scanIcons"
 
 export interface ReceivedFile { key: string; name: string; size: number; skipped: string | null; state: "sending" | "sent" | "failed"
   /** An object url of the first page, drawn in the browser; absent until ready. */
-  thumb?: string }
+  thumb?: string
+  /** Share of the file sent so far, 0 to 1, while it is sending; absent when the size is not known. */
+  progress?: number }
 
 function detail(f: ReceivedFile): string {
   if (f.skipped) return `skipped · ${f.skipped}`
-  if (f.state === "sending") return `sending · ${formatFileSize(f.size)}`
+  if (f.state === "sending") return f.progress === undefined ? `sending · ${formatFileSize(f.size)}` : `sending · ${Math.round(f.progress * 100)}%`
   if (f.state === "failed") return "couldn’t send"
   return `1 paper · ${formatFileSize(f.size)}`
 }
 
 /** What the teacher handed over and what happened to each file (mock `.recv`). */
-export function ReceivedFiles({ files, note }: { files: ReceivedFile[]; note: string }) {
+export function ReceivedFiles({ files, note, onRetry }: {
+  files: ReceivedFile[]
+  note: string
+  /** Offered on a file that could not be sent; it goes up again into the same upload. */
+  onRetry?: (key: string) => void
+}) {
   const received = files.filter((f) => !f.skipped && f.state !== "failed").length
   return (
     <div className="grid gap-3 rounded-card bg-surface-container-lowest px-5 py-5 ring-1 ring-inset ring-outline-variant">
@@ -31,7 +38,24 @@ export function ReceivedFiles({ files, note }: { files: ReceivedFile[]; note: st
               </span>
               <span className="min-w-0 truncate">{f.name}</span>
             </span>
-            <small className="flex-none font-mono text-xs font-semibold text-on-surface-variant">{detail(f)}</small>
+            <span className="flex flex-none items-center gap-3">
+              {f.state === "sending" && !f.skipped && f.progress !== undefined ? (
+                <span
+                  role="progressbar"
+                  aria-label={`Sending ${f.name}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(f.progress * 100)}
+                  className="block h-1.5 w-28 overflow-hidden rounded-bar bg-surface-container-high"
+                >
+                  <b className="block h-full bg-primary transition-[width] duration-200 ease-out" style={{ width: `${f.progress * 100}%` }} />
+                </span>
+              ) : null}
+              <small className="font-mono text-xs font-semibold text-on-surface-variant">{detail(f)}</small>
+              {f.state === "failed" && !f.skipped && onRetry ? (
+                <button type="button" className="min-h-11 px-1 text-sm font-bold text-primary underline-offset-2 hover:underline" aria-label={`Try again, ${f.name}`} onClick={() => onRetry(f.key)}>Try again</button>
+              ) : null}
+            </span>
           </li>
         ))}
       </ul>

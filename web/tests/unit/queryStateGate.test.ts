@@ -211,6 +211,11 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads data, but `useMarkingProgress` is a live stream with its own states (queued, marking, stopped, lost, no scheme) drawn by the marking board; `<QueryState>` would replace the board with a generic error on a dropped connection the page already reconnects from",
   },
   {
+    path: "src/portals/teacher/screens/upload/TeacherMarkingBoard.tsx",
+    reason:
+      "loads data, but `useMarkingProgress` is a live stream with its own states (queued, marking, stopped, lost, no scheme, status error) drawn by the marking board; `<QueryState>` would replace the board with a generic error on a dropped connection the page already reconnects from",
+  },
+  {
     path: "src/portals/teacher/screens/upload/MarkPapers.tsx",
     reason:
       "loads data, but the recent-uploads list is a secondary panel: a failed or empty read leaves capture and upload fully usable, so the list draws its own loading, empty and error rows instead of replacing the screen",

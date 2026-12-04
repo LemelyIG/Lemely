@@ -1,20 +1,39 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import {
   attachMarkScheme,
   choosePaper,
   detectPaper,
+  getBatch,
   getMarkingProgress,
   getRecentUploads,
+  getStudentOptions,
+  releaseBatch,
+  retryCoverRead,
+  setPaperStudent,
+  showPaperToStudent,
   streamMarkingProgress,
 } from "@/lib/markingApi"
+import { chooseStudent, patchBatchLink, patchRecentLink, type ChoiceResult } from "@/lib/marking/linkChoice"
 import { abortableSleep, followProgress } from "@/lib/marking/progressStream"
-import type { DetectResult, MarkingProgress, PaperChoice, RecentUploadList } from "@/lib/markingTypes"
+import type {
+  Batch,
+  BatchPaper,
+  DetectResult,
+  MarkingProgress,
+  PaperChoice,
+  PaperLink,
+  RecentUploadList,
+  StudentOption,
+  StudentOptions,
+} from "@/lib/markingTypes"
 
 // L6 query keys
 export const markingKeys = {
   progress: (paperId: string) => ["marking", "progress", paperId] as const,
   recent: ["teacher", "uploads", "recent"] as const,
+  batch: (batchId: string) => ["marking", "batch", batchId] as const,
+  options: (paperId: string) => ["marking", "student-options", paperId] as const,
 }
 
 export interface LiveMarkingProgress {
@@ -90,4 +109,105 @@ export function useRecentUploads(): UseQueryResult<RecentUploadList, Error> {
     refetchInterval: (q) =>
       q.state.data?.uploads.some((u) => u.kind === "marking" || u.kind === "queued") ? RECENT_POLL_MS : false,
   })
+}
+
+/** One batch with its papers, followed while any paper is still being marked. */
+export function useBatch(batchId: string | null): UseQueryResult<Batch, Error> {
+  return useQuery({
+    queryKey: markingKeys.batch(batchId ?? ""),
+    queryFn: () => getBatch(batchId as string),
+    enabled: Boolean(batchId),
+    refetchInterval: (q) =>
+      q.state.data?.papers.some((p) => p.status === "pending" || p.status === "processing") ? RECENT_POLL_MS : false,
+  })
+}
+
+/** The roster to choose a paper's student from, fetched when the picker opens. */
+export function useStudentOptions(paperId: string, enabled: boolean): UseQueryResult<StudentOptions, Error> {
+  return useQuery({
+    queryKey: markingKeys.options(paperId),
+    queryFn: () => getStudentOptions(paperId),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+export function useReleaseBatch() {
+  const queryClient = useQueryClient()
+  return useMutation<Batch, Error, string>({
+    mutationFn: (batchId) => releaseBatch(batchId),
+    onSuccess: (batch) => {
+      queryClient.setQueryData(markingKeys.batch(batch.batchId), batch)
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+    },
+  })
+}
+
+export function useRetryCoverRead() {
+  const queryClient = useQueryClient()
+  return useMutation<PaperLink, Error, string>({
+    mutationFn: (paperId) => retryCoverRead(paperId),
+    onSuccess: (_link, paperId) => {
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+      void queryClient.invalidateQueries({ queryKey: markingKeys.progress(paperId) })
+      void queryClient.invalidateQueries({ queryKey: ["marking", "batch"] })
+    },
+  })
+}
+
+/** "Not shown to the student yet": write the student's copy again. */
+export function useShowPaper() {
+  const queryClient = useQueryClient()
+  return useMutation<BatchPaper, Error, string>({
+    mutationFn: (paperId) => showPaperToStudent(paperId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+      void queryClient.invalidateQueries({ queryKey: ["marking", "batch"] })
+    },
+  })
+}
+
+interface CacheSnapshot {
+  recent: RecentUploadList | undefined
+  batch: Batch | undefined
+  progress: MarkingProgress | undefined
+}
+
+/**
+ * Choose a paper's student with the answer shown at once everywhere the paper appears (its row, its
+ * batch and its board), put back if the server says no. Resolves with the outcome; it never throws.
+ */
+export function useChooseStudent(): (paperId: string, option: StudentOption | null, batchId?: string | null) => Promise<ChoiceResult> {
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (paperId, option, batchId) => {
+      const batchKey = markingKeys.batch(batchId ?? "")
+      const progressKey = markingKeys.progress(paperId)
+      const result = await chooseStudent<CacheSnapshot>({
+        option,
+        snapshot: () => ({
+          recent: queryClient.getQueryData<RecentUploadList>(markingKeys.recent),
+          batch: batchId ? queryClient.getQueryData<Batch>(batchKey) : undefined,
+          progress: queryClient.getQueryData<MarkingProgress>(progressKey),
+        }),
+        apply: (link) => {
+          queryClient.setQueryData<RecentUploadList>(markingKeys.recent, (list) => (list ? patchRecentLink(list, paperId, link) : list))
+          if (batchId) queryClient.setQueryData<Batch>(batchKey, (b) => (b ? patchBatchLink(b, paperId, link) : b))
+          queryClient.setQueryData<MarkingProgress>(progressKey, (p) => (p ? { ...p, link } : p))
+        },
+        restore: (before) => {
+          queryClient.setQueryData(markingKeys.recent, before.recent)
+          if (batchId) queryClient.setQueryData(batchKey, before.batch)
+          queryClient.setQueryData(progressKey, before.progress)
+        },
+        put: (studentId) => setPaperStudent(paperId, studentId),
+      })
+      void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
+      void queryClient.invalidateQueries({ queryKey: ["marking", "batch"] })
+      void queryClient.invalidateQueries({ queryKey: markingKeys.options(paperId) })
+      if (result.ok) void queryClient.invalidateQueries({ queryKey: progressKey })
+      return result
+    },
+    [queryClient],
+  )
 }

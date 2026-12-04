@@ -15,12 +15,22 @@ describe("DropZone", () => {
     expect(html).toContain("Choose files")
     expect(html).toContain("PDF, JPG or PNG · up to 25 MB")
   })
-  it("speaks to a teacher about whole class sets", () => {
+  it("speaks to a teacher about one PDF per student", () => {
     expect(zone({ role: "teacher" })).toContain("Drop scanned papers here")
   })
-  it("tells a teacher to put each name on the cover page, and a student nothing of the sort", () => {
-    expect(zone({ role: "teacher" })).toContain("For a class set, make sure each student’s name is on their cover page.")
+  it("gives a teacher the two cover-name lines verbatim, and a student nothing of the sort", () => {
+    const html = zone({ role: "teacher" })
+    expect(html).toContain("Drop one PDF per student. You can add the whole class at once.")
+    expect(html).toContain("We’ll read each name from the cover page.")
+    expect(html).not.toContain("whole class set in one PDF")
+    expect(html).not.toContain("make sure each student’s name")
     expect(zone()).not.toContain("cover page")
+  })
+  it("tells a teacher with no classes that papers are still marked, and where to add a class", () => {
+    const html = zone({ role: "teacher", noClasses: true })
+    expect(html).toContain("Papers are still marked. Add a class to link them to students.")
+    expect(html).toMatch(/<a[^>]*href="\/teacher\/classes"[^>]*>Go to classes<\/a>/)
+    expect(zone({ role: "teacher" })).not.toContain("Add a class to link them")
   })
   it("shows the chosen mark scheme and an error", () => {
     const html = zone({ schemeName: "ms.pdf", error: "Pick one PDF or a set of photos, not both." })
