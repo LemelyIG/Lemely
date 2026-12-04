@@ -18,15 +18,19 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from lemely.core.class_exams import ExamIdentity
 from lemely.core.cover_match import MatchOutcome, assign_batch, decide
 from lemely.runtime.events import EventType, bus
+from lemely.web.schemas_marking import ClassResultDTO
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from lemely.core.schemas import ExamMetadata
     from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
+    from lemely.db.upload_batch_repo import BatchRow
     from lemely.io.scan_metadata import ScanMetadataExtractor
 
 log = structlog.get_logger(__name__)
@@ -138,3 +142,73 @@ def _match(
     for (sibling_id, before), after in zip(siblings, assigned[:-1], strict=True):
         if after.state != before.state:
             repo.record_match(sibling_id, after)
+
+
+# -- where "Open" goes for a released batch -------------------------------------------------------
+
+
+def _exam_key(row: TeacherPaperRow) -> str | None:
+    """The class-exam key (L8) of a paper's marking, or ``None`` when it names no exam.
+
+    Read from the report, because that is the metadata the student's copy was written with and
+    so the exam L8 files it under; the paper's own metadata is the fallback.
+    """
+    meta = row.report.correction.metadata if row.report is not None else row.metadata
+    if meta is None:
+        return None
+    return ExamIdentity(
+        meta.subject_code,
+        meta.paper_number,
+        meta.paper_variant,
+        meta.session_month,
+        meta.session_year,
+    ).key
+
+
+def class_results_of(
+    rows: Sequence[TeacherPaperRow],
+    classes_by_student: Mapping[uuid.UUID, Sequence[tuple[uuid.UUID, str]]],
+) -> list[ClassResultDTO]:
+    """One entry per ``(class, exam)`` holding a paper of ``rows``, the biggest first.
+
+    Only a paper with a live student copy counts (``result_attempt_id``), and it counts in every
+    class of the uploader that the student sits in: each paper lives under its own student's
+    class. ``classes_by_student`` holds the uploader's classes only. Sorted by papers
+    descending, then class name.
+    """
+    counts: dict[tuple[uuid.UUID, str, str], int] = {}
+    for row in rows:
+        if row.result_attempt_id is None or row.student_id is None:
+            continue
+        key = _exam_key(row)
+        if key is None:
+            continue
+        for class_id, class_name in classes_by_student.get(row.student_id, ()):
+            slot = (class_id, class_name, key)
+            counts[slot] = counts.get(slot, 0) + 1
+    ordered = sorted(
+        counts.items(), key=lambda kv: (-kv[1], kv[0][1].casefold(), str(kv[0][0]), kv[0][2])
+    )
+    return [
+        ClassResultDTO(classId=str(class_id), className=class_name, examKey=key, papers=papers)
+        for (class_id, class_name, key), papers in ordered
+    ]
+
+
+def batch_class_results(
+    batch: BatchRow,
+    rows: Sequence[TeacherPaperRow],
+    viewer_id: uuid.UUID,
+    *,
+    repo: TeacherPaperRepository,
+) -> list[ClassResultDTO]:
+    """Where the batch's released marking sits in the viewer's class results.
+
+    ``[]`` unless the batch is released and the viewer is its uploader: a school admin or a
+    colleague reading the batch is shown no class of someone else's. ``rows`` are the batch's
+    live papers.
+    """
+    if batch.released_at is None or batch.uploaded_by != viewer_id:
+        return []
+    students = {r.student_id for r in rows if r.result_attempt_id and r.student_id}
+    return class_results_of(rows, repo.student_classes_taught_by(viewer_id, students))

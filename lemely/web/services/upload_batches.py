@@ -18,6 +18,7 @@ from lemely.db.released_attempt import stored_candidates
 from lemely.web.schemas_marking import (
     BatchDTO,
     BatchPaperDTO,
+    ClassResultDTO,
     LinkDTO,
     LinkedStudentDTO,
     RecentUploadDTO,
@@ -121,12 +122,14 @@ def batch_dto(
     roster: Mapping[uuid.UUID, RosterStudent],
     *,
     show_links: bool = True,
+    class_results: Sequence[ClassResultDTO] = (),
 ) -> BatchDTO:
     """A batch with its live papers and the two counts the review step needs.
 
     ``show_links=False`` is the read-only view of a school admin: each paper's run status
-    only, no link, no per-paper release state and no counts. The batch's own ``released`` and
-    ``releasedAt`` are shown to everyone who can read the batch.
+    only, no link, no per-paper release state, no counts and no class results. The batch's own
+    ``released`` and ``releasedAt`` are shown to everyone who can read the batch.
+    ``class_results`` is what ``cover_link.batch_class_results`` found for the viewer.
     """
     released = batch.released_at is not None
     if show_links:
@@ -142,7 +145,7 @@ def batch_dto(
         papers=papers,
         namesNeedYou=needs,
         readyToRelease=ready,
-        classResults=[],
+        classResults=list(class_results) if show_links else [],
     )
 
 
@@ -178,12 +181,13 @@ def recent_group_dto(
     is_uploader: bool,
     roster: Mapping[uuid.UUID, RosterStudent],
     taught_classes: set[uuid.UUID],
+    class_results: Sequence[ClassResultDTO] = (),
 ) -> RecentUploadDTO:
     """One recent-uploads row for a batch (or for a paper that has none).
 
     The batch id is shown to every viewer. The link, release state, the "names need you"
-    count and the results target are the uploader's own: a school admin or colleague reading
-    a batch gets none of them.
+    count, the results target and the class results are the uploader's own: a school admin or
+    colleague reading a batch gets none of them.
     """
     rows = group.papers
     single = len(rows) == 1
@@ -215,6 +219,7 @@ def recent_group_dto(
             "namesNeedYou": needs,
             "released": group.released,
             "link": links[0] if single else None,
+            "classResults": list(class_results) if group.released else [],
             "notShown": any(
                 is_not_shown(r, link, batch_released=group.released)
                 for r, link in zip(rows, links, strict=True)

@@ -199,7 +199,12 @@ from lemely.web.schemas_teacher import (
     StudentRowDTO,
     UploadResponseDTO,
 )
-from lemely.web.services.cover_link import fail_cover_read, read_and_match, record_unread
+from lemely.web.services.cover_link import (
+    batch_class_results,
+    fail_cover_read,
+    read_and_match,
+    record_unread,
+)
 from lemely.web.services.marking_progress import parse_page_crops
 from lemely.web.services.upload_batches import (
     batch_dto,
@@ -1192,7 +1197,13 @@ def read_batch(
     roster = (
         _roster_by_id(repo, viewer_id) if is_uploader and any(r.student_id for r in rows) else {}
     )
-    return batch_dto(batch, rows, roster, show_links=is_uploader)
+    return batch_dto(
+        batch,
+        rows,
+        roster,
+        show_links=is_uploader,
+        class_results=batch_class_results(batch, rows, viewer_id, repo=repo),
+    )
 
 
 @router.post("/papers/batches/{batch_id}/release", response_model=BatchDTO)
@@ -1223,7 +1234,13 @@ def release_batch(
             log.warning(
                 "release_student_copy_failed", paper_id=str(row.id), error_type=type(exc).__name__
             )
-    return batch_dto(released, repo.list_batch(batch.id), _roster_by_id(repo, viewer_id))
+    rows = repo.list_batch(batch.id)
+    return batch_dto(
+        released,
+        rows,
+        _roster_by_id(repo, viewer_id),
+        class_results=batch_class_results(released, rows, viewer_id, repo=repo),
+    )
 
 
 @router.get("/papers/{paper_id}/student-options", response_model=StudentOptionsDTO)

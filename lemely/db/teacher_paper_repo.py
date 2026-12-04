@@ -835,6 +835,30 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return _enrolled_in_uploaders_classes(session, teacher_id, student_ids)
 
+    def student_classes_taught_by(
+        self, teacher_id: uuid.UUID, student_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, list[tuple[uuid.UUID, str]]]:
+        """For each of ``student_ids``, the ``(class id, class name)`` pairs this teacher runs.
+
+        Only this teacher's own classes, ordered by name then id. A student in none of them has
+        no key.
+        """
+        if not student_ids:
+            return {}
+        stmt = (
+            select(ClassEnrollment.student_id, SchoolClass.id, SchoolClass.name)
+            .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+            .where(
+                SchoolClass.teacher_id == teacher_id, ClassEnrollment.student_id.in_(student_ids)
+            )
+            .order_by(SchoolClass.name, SchoolClass.id)
+        )
+        found: dict[uuid.UUID, list[tuple[uuid.UUID, str]]] = {}
+        with self._sm() as session:
+            for student_id, class_id, name in session.execute(stmt):
+                found.setdefault(student_id, []).append((class_id, name))
+        return found
+
     def batch_outcomes(self, batch_id: uuid.UUID) -> list[tuple[uuid.UUID, MatchOutcome]]:
         """The stored match of each live, still-unconfirmed paper in a batch, oldest first."""
         stmt = (

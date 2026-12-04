@@ -67,6 +67,7 @@ from lemely.web.schemas_marking import (
     PaperFoundDTO,
     RecentUploadsDTO,
 )
+from lemely.web.services.cover_link import class_results_of
 from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
 from lemely.web.services.marking_progress import (
     SCAN_NOT_CONVERTIBLE_MESSAGE,
@@ -587,6 +588,12 @@ def recent_uploads(
     )
     own_batches = any(r.uploaded_by == viewer and r.batch_id is not None for r in rows)
     roster = {s.student_id: s for s in repo.roster_with_classes(viewer)} if own_batches else {}
+    # One query for every released batch of the viewer's own on the page: the classes each
+    # student's copy is filed under. Nobody else's batch gets class results.
+    shown = [g for g in groups if g.released and g.papers[0].uploaded_by == viewer]
+    classes_of = repo.student_classes_taught_by(
+        viewer, {r.student_id for g in shown for r in g.papers if r.student_id is not None}
+    )
     return RecentUploadsDTO(
         uploads=[
             recent_group_dto(
@@ -596,6 +603,7 @@ def recent_uploads(
                 is_uploader=g.papers[0].uploaded_by == viewer,
                 roster=roster,
                 taught_classes=taught,
+                class_results=class_results_of(g.papers, classes_of) if g in shown else [],
             )
             for g in groups
         ]

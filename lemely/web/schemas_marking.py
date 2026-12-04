@@ -115,6 +115,13 @@ class UploadResultsDTO(BaseModel):
     attemptId: str | None
 
 
+class ClassResultDTO(BaseModel):
+    classId: str
+    className: str
+    examKey: str
+    papers: int
+
+
 class RecentUploadDTO(BaseModel):
     paperId: str
     title: str
@@ -132,6 +139,7 @@ class RecentUploadDTO(BaseModel):
     link: LinkDTO | None = None  # a single-paper batch, for the uploader only
     released: bool | None = None  # the uploader's own batch only
     notShown: bool = False  # a released, linked, finished paper the student cannot see yet
+    classResults: list[ClassResultDTO] = []  # the uploader's released batch only
 
 
 class RecentUploadsDTO(BaseModel):
@@ -177,13 +185,6 @@ class BatchPaperDTO(BaseModel):
     notShown: bool  # it should be visible but the copy was never written
 
 
-class ClassResultDTO(BaseModel):
-    classId: str
-    className: str
-    examKey: str
-    papers: int
-
-
 class BatchDTO(BaseModel):
     batchId: str
     released: bool
@@ -191,4 +192,4 @@ class BatchDTO(BaseModel):
     papers: list[BatchPaperDTO]
     namesNeedYou: int
     readyToRelease: int
-    classResults: list[ClassResultDTO]  # [] until the batch results arrive, and while unreleased
+    classResults: list[ClassResultDTO]  # the uploader's released batch only, else []
