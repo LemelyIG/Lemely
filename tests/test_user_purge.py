@@ -875,6 +875,33 @@ def test_the_plan_lists_only_objects_no_surviving_row_references(
     assert plan.objects_kept_shared == 3
 
 
+def test_batch_scheme_objects_are_deleted_only_without_surviving_references(
+    engine: Engine, world: World, local_settings: Settings
+) -> None:
+    with engine.begin() as conn:
+        for owner, key in [
+            (world.stranger_teacher, "batch/doomed.pdf"),
+            (world.stranger_teacher, "batch/shared.pdf"),
+            (world.keep_teacher, "batch/shared.pdf"),
+        ]:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
+                    "VALUES (:u, :k)"
+                ),
+                {"u": owner, "k": key},
+            )
+        plan = plan_purge(conn, KEEP)
+    assert plan.objects == {"uploads": ["batch/doomed.pdf"]}
+    assert plan.objects_kept_shared == 1
+
+    storage = FakeStorage()
+    assert (
+        _run(local_settings, FakeAdmin(_gotrue_users(engine)), execute=True, storage=storage) == 0
+    )
+    assert storage.deleted == [(UP, "batch/doomed.pdf")]
+
+
 def test_dry_run_reports_object_counts_and_deletes_nothing(
     engine: Engine,
     objects_world: World,
@@ -1206,6 +1233,7 @@ SHARED_REFERENCE_OBJECT_COLUMNS = {
 }
 
 NOT_OBJECT_COLUMNS = {
+    ("teacher_papers", "result_exam_key"),  # class exam identifier, not a stored object
     ("subjects", "source_url"),  # reference data: where a syllabus came from
     ("syllabus_papers", "source_url"),
     ("syllabus_papers", "source_document"),  # provenance: the transcribed document's file name
@@ -1852,6 +1880,9 @@ def _value_for(conn: sa.Connection, data_type: str, udt_name: str) -> object:
 NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
     ("quizzes", "student_id+teacher_id"): "ck_quizzes_owner_xor: a quiz has one owner, so both "
     "columns can never be set on one row; each is seeded alone in phase one",
+    ("teacher_upload_batches", "released_by+uploaded_by"): "ck_teacher_upload_batches_"
+    "releaser_is_uploader: the two fields cannot reference distinct users; "
+    "each is seeded alone in phase one",
 }
 
 
@@ -1939,6 +1970,9 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         values["assistant_role"] = lit("'co_teacher'::assistantrole")
     if table == "quiz_assignments" and column == "student_id":
         values = {}  # the check wants class_id NULL when student_id is set
+    if table == "teacher_upload_batches" and column == "released_by":
+        values["released_at"] = lit("now()")  # the release fields must be set together
+        values["uploaded_by"] = lit(this)  # the releaser must be the uploader
     return values
 
 
