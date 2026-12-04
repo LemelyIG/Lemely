@@ -15,6 +15,7 @@ import {
   ChatText,
   Flag,
   ListChecks,
+  Books,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -74,6 +75,10 @@ const PlatformConsole = lazy(() =>
 const Activations = lazy(() =>
   import("./screens/Activations").then((m) => ({ default: m.Activations })),
 )
+// Lazy like every screen here: the index bundle sits close to its budget.
+const ReferenceData = lazy(() =>
+  import("./screens/reference/ReferenceData").then((m) => ({ default: m.ReferenceData })),
+)
 const PipelineHealth = lazy(() =>
   import("./screens/PipelineHealth").then((m) => ({ default: m.PipelineHealth })),
 )
@@ -109,6 +114,7 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   moderation: ChatText,
   reports: Flag,
   waitlist: ListChecks,
+  reference: Books,
 }
 
 /*
@@ -487,6 +493,11 @@ export const platformAdminRoute: RouteObject = {
       path: "waitlist",
       element: <Waitlist />,
       handle: { title: "Platform waitlist", skeleton: "list" },
+    },
+    {
+      path: "reference",
+      element: <ReferenceData />,
+      handle: { title: "Reference data", skeleton: "list" },
     },
     {
       path: "pipeline",

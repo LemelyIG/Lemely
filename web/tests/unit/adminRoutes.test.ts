@@ -205,6 +205,27 @@ describe("T28 · the tutoring screens sit under the guarded platform subtree", (
   })
 })
 
+describe("Admin reference data · /platform/reference sits in the platform lane", () => {
+  it("is a child of platformAdminRoute only, with its own title", () => {
+    const route = platformAdminRoute.children?.find((child) => child.path === "reference")
+    expect(route, "/platform/reference is not a child of platformAdminRoute").toBeTruthy()
+    expect((route?.handle as { title?: string } | undefined)?.title).toBe("Reference data")
+    expect(schoolAdminRoute.children?.some((child) => child.path === "reference")).toBe(false)
+  })
+
+  it("adds exactly one nav entry", () => {
+    const entries = platformNavItems.filter((item) => item.to.startsWith("/platform/reference"))
+    expect(entries).toEqual([{ to: "/platform/reference", label: "Reference data", icon: "reference" }])
+    expect(schoolNavItems.some((item) => item.to.includes("reference"))).toBe(false)
+  })
+
+  it("is lazy, so the index bundle does not carry it", () => {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../src/portals/admin/index.tsx"), "utf8")
+    expect(source).toMatch(/lazy\(\(\) =>\s*import\("\.\/screens\/reference\/ReferenceData"\)/)
+    expect(source).not.toMatch(/^import[^\n]*screens\/reference/m)
+  })
+})
+
 describe("the teacher portal's role list — P4.7", () => {
   /*
    * Read off the mounted route rather than the source text, so a change to the
@@ -295,6 +316,11 @@ describe("the admin screens never render a raw error message — P4.7", () => {
     "src/portals/admin/screens/PipelineHealth.tsx",
     // Task 22 (D7.8).
     "src/portals/admin/screens/Schools.tsx",
+    "src/portals/admin/screens/reference/ReferenceData.tsx",
+    // RowsTable opens files through openCorpusFile, which owns that failure copy.
+    "src/portals/admin/screens/reference/openCorpusFile.ts",
+    "src/portals/admin/screens/reference/ExportMenu.tsx",
+    "src/portals/admin/screens/reference/ChangesetSheet.tsx",
   ]
 
   it.each(SCREENS)("%s renders no `error.message`", (relative) => {
