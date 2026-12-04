@@ -29,7 +29,9 @@ rows, since delete stamps the upload with its attempts.
 nominate it, so :func:`_candidates` also nominates uploads past the cutoff that have no attempt row
 at all. The same upload-then-attempts lock, the same decision before any object is touched and the
 same decision again before the row goes apply, with an empty attempt list. Its generations,
-publications and scheme versions go with the upload row through their foreign keys.
+publications and scheme versions go with the upload row through their foreign keys. The one row
+that does not, ``marking_progress`` (it has no foreign key), is deleted with the upload in the same
+transaction, and only when the whole upload goes.
 
 **Lock order is upload, then attempts in id order** — the order
 :class:`~lemely.db.deletion_repo.PaperDeletionService` and
@@ -120,6 +122,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from lemely.core.deletion import purge_cutoff
 from lemely.core.object_keys import sibling_scheme_key
 from lemely.db.models.attempts import Attempt, Upload
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.released_attempt import lock_paper_chain
@@ -307,8 +310,15 @@ def _purge_upload(
                 )
                 .execution_options(**{INCLUDE_DELETED: True}, synchronize_session=False)
             )
+            upload_rows = int(getattr(result, "rowcount", 0) or 0)
             if not decision.attempt_ids:
-                removed = int(getattr(result, "rowcount", 0) or 0)
+                removed = upload_rows
+            if upload_rows:
+                # ``marking_progress`` has no foreign key (its ``paper_id`` is an upload or a
+                # teacher paper id), so the row would outlive its upload. Same transaction.
+                session.execute(
+                    sa.delete(MarkingProgress).where(MarkingProgress.paper_id == upload_id)
+                )
         return removed
 
 
