@@ -13,6 +13,7 @@ import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.missing_pages_drain import RELEASED_RUN_MESSAGE
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.teacher_papers import TeacherPaper
@@ -283,6 +284,16 @@ def test_teacher_binding_held_sentence_is_passed_through(
     )
     body = _client(sm, teacher, Role.teacher).get(f"/api/marking/{pid}/progress").json()
     assert body["error"] == TEACHER_BINDING_HELD_MESSAGE
+
+
+def test_teacher_drained_run_sentence_is_passed_through(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    pid = seed_teacher_paper(sm, teacher, status=UploadStatus.failed, error=RELEASED_RUN_MESSAGE)
+    body = _client(sm, teacher, Role.teacher).get(f"/api/marking/{pid}/progress").json()
+    assert body["error"] == RELEASED_RUN_MESSAGE
 
 
 def test_teacher_failure_with_exception_text_is_replaced_by_the_generic_sentence(
