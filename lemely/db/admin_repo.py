@@ -54,6 +54,7 @@ from lemely.db.models.enums import (
     SubscriptionStatus,
     UploadStatus,
 )
+from lemely.db.scheme_retention import erase_backlog
 from lemely.db.session import INCLUDE_DELETED
 
 if TYPE_CHECKING:
@@ -172,6 +173,10 @@ class PipelineHealth:
     which is the failure mode nothing else on this screen would surface — the
     rows are already invisible to every tenant-facing reader, so only an
     aggregate admin count catches a purge that keeps failing.
+
+    ``scheme_erase_backlog`` is the missing-pages retention job made observable the same way:
+    private mark-scheme copies more than a day past their thirty-day erase time that still hold
+    a scheme (:func:`~lemely.db.scheme_retention.erase_backlog`). Zero when the job keeps up.
     """
 
     subjects: list[SubjectCoverage]
@@ -181,6 +186,7 @@ class PipelineHealth:
     uploads_by_status: dict[str, int]
     recent_failed_uploads: list[uuid.UUID]
     purge_backlog: int
+    scheme_erase_backlog: int
 
 
 class PlatformAdminService:
@@ -436,6 +442,7 @@ class PlatformAdminService:
                 uploads_by_status=self._uploads_by_status(session),
                 recent_failed_uploads=failed,
                 purge_backlog=backlog,
+                scheme_erase_backlog=erase_backlog(session, now=moment),
             )
 
     # -- Internals ----------------------------------------------------------

@@ -246,6 +246,7 @@ def pipeline_health(
         recentFailedUploadIds=[str(upload_id) for upload_id in health.recent_failed_uploads],
         markingAccuracyNote=_MARKING_ACCURACY_NOTE,
         purgeBacklog=health.purge_backlog,
+        schemeEraseBacklog=health.scheme_erase_backlog,
     )
 
 

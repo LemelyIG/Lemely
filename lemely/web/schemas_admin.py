@@ -150,6 +150,10 @@ class PipelineHealthDTO(ApiModel):
     ``purgeBacklog`` is the count of attempts and console papers more than a
     day past their purge cutoff and still present — a purge sweep that keeps
     failing, made visible.
+
+    ``schemeEraseBacklog`` is the same for the missing-pages retention job: private
+    mark-scheme copies more than a day past their thirty-day erase time that
+    still hold a scheme. Zero when the job keeps up.
     """
 
     subjects: list[SubjectCoverageDTO]
@@ -160,6 +164,7 @@ class PipelineHealthDTO(ApiModel):
     recentFailedUploadIds: list[str]
     markingAccuracyNote: str
     purgeBacklog: int
+    schemeEraseBacklog: int
 
 
 # ── Schools (D7.8, spec §1.1: the account graph's missing first link) ─────────

@@ -15,6 +15,10 @@ sweeper runs a fourth that is not a notification:
   :mod:`lemely.web.purge` and runs only on a sweeper built with storage and a
   bucket. :func:`lemely.web.purge.purge_expired_teacher_papers` runs beside it,
   under the same condition, for a teacher's deleted console papers (R2).
+* :func:`erase_unused_schemes_job` — not a notification either: erases a private
+  mark scheme thirty days after nothing live used it
+  (:mod:`lemely.db.scheme_retention`). It needs only the database, so it runs on
+  every sweeper, last.
 
 **Idempotency is migration 0018's unique index, not anything in this file.**
 Every job passes a ``dedupe_key`` that names the thing being announced (the
@@ -47,6 +51,7 @@ from lemely.db.models.enums import NotificationType
 from lemely.db.models.study_plan import StudyPlan as DbStudyPlan
 from lemely.db.models.study_plan import StudyPlanSession
 from lemely.db.models.users import User
+from lemely.db.scheme_retention import erase_unused_schemes
 from lemely.db.xp_repo import DEFAULT_ZONE, resolve_zone
 from lemely.web.notify import notify_safely
 from lemely.web.purge import purge_expired_papers, purge_expired_teacher_papers
@@ -446,6 +451,19 @@ def run_jobs(jobs: Sequence[tuple[str, Callable[[], int]]]) -> dict[str, int | N
     return results
 
 
+def erase_unused_schemes_job(session_factory: sessionmaker[Session], *, now: datetime) -> int:
+    """Erase private scheme copies unused for thirty days (missing-pages retention).
+
+    One transaction, one bounded batch per pass; the rest wait for the next minute. Not a
+    notification and needs no storage, so it runs on every sweeper. Returns the copies erased.
+    """
+    with session_factory.begin() as session:
+        erased = erase_unused_schemes(session, now=now)
+    if erased:
+        log.info("erase_unused_schemes", count=erased)
+    return erased
+
+
 def _utcnow() -> datetime:
     """Default clock: aware UTC now. Production wiring only — tests inject their own."""
     return datetime.now(UTC)
@@ -481,7 +499,7 @@ class Sweeper:
     email_daily_cap: int = 60
 
     def sweep_once(self) -> dict[str, int | None]:
-        """Run announcements, streaks, study-plan reminders, purge and tutoring email, once each."""
+        """Run each job once: announcements, streaks, reminders, purge, email, scheme erase."""
         moment = self.now()
         jobs: list[tuple[str, Callable[[], int]]] = [
             (
@@ -542,6 +560,14 @@ class Sweeper:
                     ),
                 )
             )
+        # Last, so a slow retention batch never delays a notification: always on, it needs only the
+        # database.
+        jobs.append(
+            (
+                "erase_unused_schemes",
+                lambda: erase_unused_schemes_job(self.sessionmaker, now=moment),
+            )
+        )
         return run_jobs(jobs)
 
 
@@ -577,6 +603,7 @@ __all__ = [
     "ZoneDateMemo",
     "deliver_announcements_now",
     "due_zones",
+    "erase_unused_schemes_job",
     "notify_announcement_audience",
     "publish_due_announcements",
     "remind_study_plans",
