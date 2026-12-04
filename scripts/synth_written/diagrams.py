@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -54,15 +54,19 @@ class Ctx:
 class Shape:
     """One stroke as drawn. ``tip`` is the arrow apex for an ``arrow_head``."""
 
-    kind: str  # "line" | "arrow_head"
+    kind: str  # "line" | "arrow_head" | "cross_arm" | "triangle"
     points: tuple[Point, ...]
     tip: Point | None = None
+    width_mm: float = 0.0
 
 
 @dataclass(frozen=True)
 class Drawn:
+    """The strokes drawn, scalar criterion ``measures`` and per-item ``series`` of them."""
+
     shapes: tuple[Shape, ...]
     measures: dict[str, float]
+    series: dict[str, tuple[float, ...]] = field(default_factory=dict)
 
 
 def _rng(seed: int, purpose: int) -> np.random.Generator:
@@ -73,6 +77,36 @@ def _derive(seed: int, key: int, attempt: int) -> int:
     return int(np.random.SeedSequence([seed, key, attempt]).generate_state(1)[0])
 
 
+def stroke_set(
+    ctx: Ctx,
+    key: int,
+    paths: Sequence[Sequence[Point]],
+    kind: str = "line",
+    *,
+    accept: Callable[[list[np.ndarray]], bool] | None = None,
+    pens: Sequence[WriterPersona] | None = None,
+) -> list[Shape]:
+    """Draw ruled strokes together, re-seeding until ``accept`` holds for the geometry drawn.
+
+    ``accept`` sees the centrelines the strokes will have (previewed without inking), so a
+    stroke set is only inked once it meets its criterion. ``pens`` overrides the persona per
+    stroke (a pencil triangle on a pen graph).
+    """
+    for attempt in range(_ATTEMPTS):
+        seeds = [_derive(ctx.seed, key, attempt * 8 + j) for j in range(len(paths))]
+        if accept is not None and not accept(
+            [pen.ruled_path(p, sd) for p, sd in zip(paths, seeds, strict=True)]
+        ):
+            continue
+        shapes = []
+        for j, (points, sd) in enumerate(zip(paths, seeds, strict=True)):
+            persona = pens[j] if pens else ctx.persona
+            drawn = pen.pen_path(ctx.canvas, ctx.dpi, points, persona, sd, ruled=True)
+            shapes.append(Shape(kind, drawn.points_pt, width_mm=drawn.width_mm))
+        return shapes
+    raise RuntimeError(f"no drawing met its criterion in {_ATTEMPTS} attempts")
+
+
 def _stroke(
     ctx: Ctx,
     key: int,
@@ -81,13 +115,9 @@ def _stroke(
     *,
     accept: Callable[[np.ndarray], bool] | None = None,
 ) -> Shape:
-    """Draw a ruled stroke, re-seeding until ``accept`` holds for the geometry it will have."""
-    for attempt in range(_ATTEMPTS):
-        pen_seed = _derive(ctx.seed, key, attempt)
-        if accept is None or accept(pen.ruled_path(points, pen_seed)):
-            drawn = pen.pen_path(ctx.canvas, ctx.dpi, points, ctx.persona, pen_seed, ruled=True)
-            return Shape(kind, drawn.points_pt)
-    raise RuntimeError(f"no drawing met its criterion in {_ATTEMPTS} attempts")
+    """One ruled stroke, re-seeded until ``accept`` holds for the geometry it will have."""
+    joint = None if accept is None else (lambda paths: accept(paths[0]))
+    return stroke_set(ctx, key, [points], kind, accept=joint)[0]
 
 
 def _unit(angle_deg: float) -> np.ndarray:
