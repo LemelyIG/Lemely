@@ -32,6 +32,7 @@ from lemely.db.quiz_marking_repo import (
     RETRY_AUDIT_TARGET,
     QuizMarkingNotFoundError,
     QuizMarkingService,
+    RetryRequest,
 )
 from lemely.web.app import create_app
 from lemely.web.deps import (
@@ -770,95 +771,78 @@ def test_an_inline_retry_runs_end_to_end_under_its_claim(
         time.sleep(0.1)
 
 
-# ── Review round 3: a retry is one paid run, never recovered by itself ────────
+# ── Review rounds 3-5: a retry is one paid run, never recovered by itself ─────
 
 
 def _ago(minutes: int) -> sa.ColumnElement[datetime]:
     return sa.func.now() - sa.literal(timedelta(minutes=minutes), sa.Interval())
 
 
-def _audited(
-    sm: sessionmaker[Session],
-    sid: uuid.UUID,
-    admin_id: uuid.UUID,
-    after: dict[str, str],
-    *,
-    minutes: int,
-) -> None:
-    """A retry audit row written ``minutes`` ago, as the retry and release paths write it."""
-    with sm.begin() as session:
-        session.execute(
-            sa.insert(AdminAuditLog).values(
-                admin_user_id=admin_id,
-                action=RETRY_AUDIT_ACTION,
-                target_kind=RETRY_AUDIT_TARGET,
-                target_id=sid,
-                reason="Retry marking requested from the admin console.",
-                after=after,
-                created_at=_ago(minutes),
-            )
-        )
+def _lapse(sm: sessionmaker[Session], sid: uuid.UUID, *, submitted: int = 90) -> datetime:
+    """Whoever holds the claim died silently 50 minutes ago; the claim token it now carries."""
+    _set(sm, sid, submitted_at=_ago(submitted), marking_claimed_at=_ago(50))
+    claim = _row(sm, sid).marking_claimed_at
+    assert claim is not None
+    return claim
 
 
-def _retried(
-    sm: sessionmaker[Session],
-    sid: uuid.UUID,
-    admin_id: uuid.UUID,
-    *,
-    queued: int,
-    claimed: int,
-    submitted: int = 90,
-) -> None:
-    """A retry queued ``queued`` minutes ago whose current claim was stamped ``claimed`` ago.
-
-    The audit table is append-only, so the retry's row is written with its past time directly
-    (the same row :meth:`QuizMarkingService.request_retry` writes, stamped with its claim).
-    """
-    _audited(sm, sid, admin_id, {"outcome": "queued"}, minutes=queued)
-    with sm.begin() as session:
-        session.execute(
-            sa.update(QuizSubmission)
-            .where(QuizSubmission.id == sid)
-            .values(
-                submitted_at=_ago(submitted),
-                marking_claimed_at=_ago(claimed),
-                marking_error=None,
-            )
-        )
+def _queued(marking: QuizMarkingService, sid: uuid.UUID, admin_id: uuid.UUID) -> RetryRequest:
+    retry = marking.request_retry(sid, admin_id=admin_id)
+    assert retry.outcome == "queued"
+    return retry
 
 
-def test_a_retry_audit_row_is_stamped_with_the_claim_it_took(
+def _left_for_a_person(marking: QuizMarkingService, sid: uuid.UUID) -> None:
+    assert str(sid) not in marking.stuck_submission_ids()
+    assert marking.acquire_marking_claim(sid) is None
+
+
+def _recovered(marking: QuizMarkingService, sid: uuid.UUID) -> None:
+    assert str(sid) in marking.stuck_submission_ids()
+    assert marking.acquire_marking_claim(sid) is not None
+
+
+def test_a_retry_claim_names_its_audit_row_and_an_ordinary_claim_names_none(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     marking: QuizMarkingService,
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
 ) -> None:
-    """The tie the recovery guard reads: a retry's claim is never older than its audit row."""
     sid = make_submission()
-    _set(pg_sessionmaker, sid, marking_error=MARKING_ABANDONED)
-
-    request = marking.request_retry(sid, admin_id=admin_id)
-
+    retry = _queued(marking, sid, admin_id)
     (entry,) = _audit(pg_sessionmaker)
-    assert request.claim is not None
-    assert entry.created_at == request.claim
+    assert _row(pg_sessionmaker, sid).marking_retry_audit_id == entry.id
+
+    assert marking.release_retry(sid, retry, admin_id=admin_id) is True
+    assert _row(pg_sessionmaker, sid).marking_retry_audit_id is None
+    assert marking.acquire_marking_claim(sid) is not None
+    assert _row(pg_sessionmaker, sid).marking_retry_audit_id is None
+
+    # scripts/retry_quiz_marking.py restarting a lapsed retry claim: its claim has no owner.
+    again = make_submission()
+    _queued(marking, again, admin_id)
+    _lapse(pg_sessionmaker, again)
+    assert marking.acquire_marking_claim(again, restart=True) is not None
+    assert _row(pg_sessionmaker, again).marking_retry_audit_id is None
 
 
-@pytest.mark.parametrize(("queued", "claimed"), [(50, 50), (80, 50)], ids=["queued", "handed-off"])
+@pytest.mark.parametrize("handed_off", [False, True], ids=["queued", "handed-off"])
 def test_a_lapsed_retry_claim_is_never_recovered_automatically(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     marking: QuizMarkingService,
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
-    queued: int,
-    claimed: int,
+    handed_off: bool,
 ) -> None:
     """The worker died without recording why: the sweep and a plain delivery leave it alone."""
     sid = make_submission()
-    _retried(pg_sessionmaker, sid, admin_id, queued=queued, claimed=claimed)
+    retry = _queued(marking, sid, admin_id)
+    if handed_off:
+        assert retry.claim is not None
+        assert marking.hand_off_claim(sid, retry.claim) is not None
+    _lapse(pg_sessionmaker, sid)
 
-    assert str(sid) not in marking.stuck_submission_ids()
-    assert marking.acquire_marking_claim(sid) is None
+    _left_for_a_person(marking, sid)
     assert run_quiz_marking(str(sid), marking) == "skipped"
     assert _row(pg_sessionmaker, sid).status == QuizSubmissionStatus.submitted
     # It waits for a person: listed as needing a retry, and a new confirmed retry takes it.
@@ -874,12 +858,13 @@ def test_ordinary_recovery_still_takes_a_lapsed_claim_nobody_retried(
     make_submission: MakeSubmission,
 ) -> None:
     sid = make_submission()
-    _set(pg_sessionmaker, sid, submitted_at=_ago(90), marking_claimed_at=_ago(50))
-    # Another student's retry says nothing about this one.
-    _retried(pg_sessionmaker, make_submission(), admin_id, queued=80, claimed=50)
-
-    assert str(sid) in marking.stuck_submission_ids()
+    other = make_submission()
+    _queued(marking, other, admin_id)  # another student's retry says nothing about this one
+    _lapse(pg_sessionmaker, other)
     assert marking.acquire_marking_claim(sid) is not None
+    _lapse(pg_sessionmaker, sid)
+
+    _recovered(marking, sid)
 
 
 def test_only_a_person_takes_a_lapsed_retry_claim_under_concurrent_recovery(
@@ -890,7 +875,8 @@ def test_only_a_person_takes_a_lapsed_retry_claim_under_concurrent_recovery(
 ) -> None:
     """Six automatic takeovers and two retries race on their own connections: one retry wins."""
     sid = make_submission()
-    _retried(pg_sessionmaker, sid, admin_id, queued=80, claimed=50)
+    _queued(marking, sid, admin_id)
+    _lapse(pg_sessionmaker, sid)
     start = threading.Barrier(8)
     automatic: list[datetime | None] = []
     people: list[str] = []
@@ -921,15 +907,16 @@ def test_a_handed_off_retry_stays_listed_as_marking_until_its_claim_lapses(
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
 ) -> None:
-    """Queued at minute 0, handed off at minute 40, looked at at minute 46: still marking."""
     sid = make_submission()
-    _retried(pg_sessionmaker, sid, admin_id, queued=46, claimed=6)
+    retry = _queued(marking, sid, admin_id)
+    assert retry.claim is not None
+    assert marking.hand_off_claim(sid, retry.claim) is not None
 
     (row,) = marking.submissions_needing_attention()
     assert row.submission_id == sid
     assert row.state == "marking"
 
-    _claimed_minutes_ago(pg_sessionmaker, sid, 46)
+    _lapse(pg_sessionmaker, sid)
     (row,) = marking.submissions_needing_attention()
     assert row.state == "needs_retry"
 
@@ -962,9 +949,6 @@ def test_an_unconfirmed_retry_puts_a_recoverable_row_back_as_it_was(
     assert _row(pg_sessionmaker, sid).status == QuizSubmissionStatus.marked
 
 
-# ── Review round 4: only a retry that kept its claim owns the claims after it ─────────────
-
-
 def test_a_cancelled_retry_leaves_the_next_ordinary_run_unlisted(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     marking: QuizMarkingService,
@@ -974,7 +958,7 @@ def test_a_cancelled_retry_leaves_the_next_ordinary_run_unlisted(
     """Queued, refused by the queue, put back, re-run by the sweep: an ordinary live run."""
     sid = make_submission()
     _set(pg_sessionmaker, sid, submitted_at=_ago(20))
-    retry = marking.request_retry(sid, admin_id=admin_id)
+    retry = _queued(marking, sid, admin_id)
     assert marking.release_retry(sid, retry, admin_id=admin_id) is True
 
     assert marking.acquire_marking_claim(sid) is not None
@@ -987,16 +971,16 @@ def test_a_cancelled_retry_does_not_own_a_lapsed_ordinary_claim(
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
 ) -> None:
-    """The reviewer's probe: request, release, ordinary acquire, the ordinary run dies."""
+    """Request, release, ordinary acquire, the ordinary run dies: recovery takes it again."""
     sid = make_submission()
-    _audited(pg_sessionmaker, sid, admin_id, {"outcome": "queued"}, minutes=80)
-    _audited(pg_sessionmaker, sid, admin_id, {"outcome": "not_queued"}, minutes=79)
-    _set(pg_sessionmaker, sid, submitted_at=_ago(90), marking_claimed_at=_ago(50))
+    retry = _queued(marking, sid, admin_id)
+    assert marking.release_retry(sid, retry, admin_id=admin_id) is True
+    assert marking.acquire_marking_claim(sid) is not None
+    _lapse(pg_sessionmaker, sid)
 
     (row,) = marking.submissions_needing_attention()
     assert row.state == "needs_retry"
-    assert str(sid) in marking.stuck_submission_ids()
-    assert marking.acquire_marking_claim(sid) is not None
+    _recovered(marking, sid)
 
 
 def test_a_hand_off_claim_a_later_release_put_back_still_belongs_to_its_retry(
@@ -1005,42 +989,64 @@ def test_a_hand_off_claim_a_later_release_put_back_still_belongs_to_its_retry(
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
 ) -> None:
-    """Retry one handed off; retry two was not queued and restored retry one's claim."""
+    """Retry one handed off and died; retry two was not queued and restored retry one's claim."""
     sid = make_submission()
-    _retried(pg_sessionmaker, sid, admin_id, queued=80, claimed=70)
-    _audited(pg_sessionmaker, sid, admin_id, {"outcome": "queued"}, minutes=60)
-    _audited(pg_sessionmaker, sid, admin_id, {"outcome": "not_queued"}, minutes=59)
+    first = _queued(marking, sid, admin_id)
+    assert first.claim is not None
+    assert marking.hand_off_claim(sid, first.claim) is not None
+    dead = _lapse(pg_sessionmaker, sid)
+    second = _queued(marking, sid, admin_id)
+    assert marking.release_retry(sid, second, admin_id=admin_id) is True
+    assert _row(pg_sessionmaker, sid).marking_claimed_at == dead
 
-    assert str(sid) not in marking.stuck_submission_ids()
-    assert marking.acquire_marking_claim(sid) is None
+    _left_for_a_person(marking, sid)
 
 
-@pytest.mark.parametrize(
-    "between",
-    [
-        {"outcome": "refused", "reason": "still_running"},  # a second click while queued
-        {"outcome": "not_queued"},  # an older retry the queue refused, before this one
-    ],
-    ids=["second-click", "older-cancelled"],
-)
+def test_a_late_delivery_after_a_later_retrys_release_stays_the_retrys_run(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    marking: QuizMarkingService,
+    admin_id: uuid.UUID,
+    make_submission: MakeSubmission,
+) -> None:
+    """The case 0066 closes: retry one's claim lapses before its task is delivered; retry two
+    takes it, is not queued and puts it back; retry one's delivery then hands off and dies."""
+    sid = make_submission()
+    _queued(marking, sid, admin_id)
+    first_token = _lapse(pg_sessionmaker, sid)  # retry one's claim, lapsed, not yet delivered
+    second = _queued(marking, sid, admin_id)
+    assert marking.release_retry(sid, second, admin_id=admin_id) is True
+    assert marking.hand_off_claim(sid, first_token) is not None  # retry one's late delivery
+
+    (row,) = marking.submissions_needing_attention()
+    assert row.state == "marking"
+    _lapse(pg_sessionmaker, sid)  # and that run dies without recording why
+
+    _left_for_a_person(marking, sid)
+    (row,) = marking.submissions_needing_attention()
+    assert row.state == "needs_retry"
+
+
+@pytest.mark.parametrize("before", ["second-click", "older-cancelled"])
 def test_only_its_own_release_ends_a_retrys_claim(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
     marking: QuizMarkingService,
     admin_id: uuid.UUID,
     make_submission: MakeSubmission,
-    between: dict[str, str],
+    before: str,
 ) -> None:
     sid = make_submission()
-    if between["outcome"] == "not_queued":
-        _audited(pg_sessionmaker, sid, admin_id, {"outcome": "queued"}, minutes=101)
-        _audited(pg_sessionmaker, sid, admin_id, between, minutes=100)
-        _retried(pg_sessionmaker, sid, admin_id, queued=80, claimed=50, submitted=110)
+    if before == "older-cancelled":
+        older = _queued(marking, sid, admin_id)
+        assert marking.release_retry(sid, older, admin_id=admin_id) is True
+        _queued(marking, sid, admin_id)
     else:
-        _audited(pg_sessionmaker, sid, admin_id, between, minutes=78)
-        _retried(pg_sessionmaker, sid, admin_id, queued=80, claimed=75)
+        retry = _queued(marking, sid, admin_id)
+        assert marking.request_retry(sid, admin_id=admin_id).outcome == "still_running"
+        assert retry.claim is not None
+        assert marking.hand_off_claim(sid, retry.claim) is not None
+    _lapse(pg_sessionmaker, sid)
 
-    assert str(sid) not in marking.stuck_submission_ids()
-    assert marking.acquire_marking_claim(sid) is None
+    _left_for_a_person(marking, sid)
 
 
 def test_a_refused_retry_never_owns_a_later_ordinary_claim(
@@ -1050,17 +1056,11 @@ def test_a_refused_retry_never_owns_a_later_ordinary_claim(
     make_submission: MakeSubmission,
 ) -> None:
     sid = make_submission()
-    _audited(
-        pg_sessionmaker,
-        sid,
-        admin_id,
-        {"outcome": "refused", "reason": "still_running"},
-        minutes=80,
-    )
-    _set(pg_sessionmaker, sid, submitted_at=_ago(90), marking_claimed_at=_ago(50))
-
-    assert str(sid) in marking.stuck_submission_ids()
     assert marking.acquire_marking_claim(sid) is not None
+    assert marking.request_retry(sid, admin_id=admin_id).outcome == "still_running"
+    _lapse(pg_sessionmaker, sid)
+
+    _recovered(marking, sid)
 
 
 def _flaky_hand_off(marking: QuizMarkingService, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1124,12 +1124,14 @@ Recovery is bounded, because every run is paid for:
   one delivery win). Any other failure still answers 200.
 - One confirmed retry is at most one paid run. A retry's claim is never recovered automatically: if
   its run dies without recording why, the claim lapses after 45 minutes and the quiz is listed for a
-  person again, but neither the sweep nor a plain delivery takes it over. No column marks such a
-  claim; the retry's audit row does (written with the claim, so its time equals the claim's, and
-  every later claim on the row is newer). A retry the queue refused keeps its "queued" row (the log
-  is append-only), so its "not_queued" row ends it: claims taken after that release are ordinary
-  and recover as usual. The list shows a retry as marking until its claim lapses or the run
-  finishes.
+  person again, but neither the sweep nor a plain delivery takes it over. The claim carries its
+  owner: `quiz_submissions.marking_retry_audit_id` (migration 0066) names the retry's audit row.
+  Every claim write sets it (a retry to its own row, recovery and the script to NULL), the hand-off
+  keeps it, and an unconfirmed retry's release puts back the previous claim together with its owner.
+  So a release never hands a retry's claim to recovery, and claims taken after a release are
+  ordinary and recover as usual. No foreign key: purging an admin deletes their audit rows, and the
+  dangling id keeps the claim waiting for a person. The list shows a retry as marking until its
+  claim lapses or the run finishes.
 - When queueing is not confirmed (Cloud Tasks may have created the task and then failed to answer),
   the route puts the row back as the retry found it (claim and error) and answers 503 ("check this
   list again in a minute"). A task that exists anyway finds no claim to take over and runs nothing,
@@ -1158,6 +1160,12 @@ Nothing is marked twice (the old revision may recover the quiz itself once the c
 the 2-hour window), but the confirmed retry does not run as such. Stop producers first (no retries
 from the console during the rollback) and let the queue drain. After rolling forward again, check
 Platform → Marking: a dropped retry shows there once its claim lapses (45 minutes).
+
+Migration 0066 adds one nullable column (no rewrite, `lock_timeout` 5s). `deploy.yml` runs
+`migrate` before the backend and worker roll out, and the old revision never names the column, so it
+keeps serving on the migrated table; the new code needs the column. To roll back past it, roll the
+code back first (with the steps above), then `alembic downgrade 0065_quiz_submitted_index`: dropping
+the column forgets which lapsed claims are retries', so the old revision may recover them.
 
 The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
 column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so

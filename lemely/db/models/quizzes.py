@@ -455,6 +455,11 @@ class QuizSubmission(TimestampMixin, Base):
     marking_claimed_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
+    #: The ``admin_audit_log`` row of the admin retry that holds the current claim, else NULL.
+    #: Written with every claim (``quiz_marking_repo._claim_stmt``); no foreign key, see 0066.
+    marking_retry_audit_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
 
     assignment: Mapped[QuizAssignment] = relationship(
         "QuizAssignment", back_populates="submissions"

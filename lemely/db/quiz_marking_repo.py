@@ -67,7 +67,7 @@ from typing import TYPE_CHECKING, Literal
 
 import sqlalchemy as sa
 import structlog
-from sqlalchemy import orm, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from lemely.core.analytics import summarize_weaknesses
@@ -189,14 +189,15 @@ class MarkSubmissionResult:
 class RetryRequest:
     """A retry's outcome, and the claim it holds when ``outcome == "queued"``.
 
-    ``previous_claim``/``previous_error`` are the row as the retry found it, so an unconfirmed
-    retry can be undone (:meth:`QuizMarkingService.release_retry`).
+    ``previous_claim``/``previous_error``/``previous_retry`` are the row as the retry found it,
+    so an unconfirmed retry can be undone (:meth:`QuizMarkingService.release_retry`).
     """
 
     outcome: RetryOutcome
     claim: datetime | None
     previous_claim: datetime | None = None
     previous_error: str | None = None
+    previous_retry: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -280,10 +281,11 @@ class QuizMarkingService:
 
         The claim is :meth:`acquire_marking_claim` with ``restart`` (the same compare-and-set, so
         a live run is never taken over), run in one transaction with the ``admin_audit_log``
-        insert: a retry is never claimed unaudited. The row is locked first so a refusal names
-        the state the claim actually saw. Refusals are audited too. An unknown id raises
-        :class:`QuizMarkingNotFoundError` and writes nothing. Nothing is marked here: the caller
-        queues the run with the returned claim (see :meth:`hand_off_claim`).
+        insert: a retry is never claimed unaudited, and the claim records that audit row's id as
+        its owner (``marking_retry_audit_id``, :func:`_retry_owned`). The row is locked first so
+        a refusal names the state the claim actually saw. Refusals are audited too. An unknown
+        id raises :class:`QuizMarkingNotFoundError` and writes nothing. Nothing is marked here:
+        the caller queues the run with the returned claim (see :meth:`hand_off_claim`).
         """
         sid = _as_uuid(submission_id)
         with self._sessionmaker.begin() as session:
@@ -292,13 +294,17 @@ class QuizMarkingService:
                     QuizSubmission.status,
                     QuizSubmission.marking_error,
                     QuizSubmission.marking_claimed_at,
+                    QuizSubmission.marking_retry_audit_id,
                 )
                 .where(QuizSubmission.id == sid)
                 .with_for_update()
             ).one_or_none()
             if row is None:
                 raise QuizMarkingNotFoundError(f"Quiz submission {sid} not found")
-            claim = session.execute(_claim_stmt(sid, restart=True)).scalar_one_or_none()
+            audit_id = uuid.uuid4()
+            claim = session.execute(
+                _claim_stmt(sid, restart=True, retry=audit_id)
+            ).scalar_one_or_none()
             outcome: RetryOutcome
             if claim is not None:
                 outcome = "queued"
@@ -312,6 +318,7 @@ class QuizMarkingService:
                 session,
                 sid,
                 admin_id,
+                entry_id=audit_id,
                 before={
                     "status": row.status.value,
                     # Plain words only: the stored error can hold driver or host detail.
@@ -333,6 +340,7 @@ class QuizMarkingService:
             claim=claim,
             previous_claim=row.marking_claimed_at,
             previous_error=row.marking_error,
+            previous_retry=row.marking_retry_audit_id,
         )
 
     def release_retry(
@@ -342,12 +350,12 @@ class QuizMarkingService:
 
         The queue may have created the task before failing to answer, so the claim cannot be
         left for that task to run on later. Putting the row back as :meth:`request_retry` found
-        it (claim and error), fenced on the retry's claim, cancels only this retry: the late
-        delivery's hand-off is fenced on a claim that no longer exists, so it runs nothing, and
-        the row is again what it was before, including whether ordinary recovery may take it
-        (the restored claim predates this retry's audit row, see :func:`_retry_owned`).
-        ``False`` means the run already took the claim and is marking; it is left alone and
-        audited as unconfirmed.
+        it (claim, error and owning retry), fenced on the retry's claim, cancels only this retry:
+        the late delivery's hand-off is fenced on a claim that no longer exists, so it runs
+        nothing, and the row is again what it was before, including whether ordinary recovery
+        may take it (an earlier retry's claim put back is that retry's again, see
+        :func:`_retry_owned`). ``False`` means the run already took the claim and is marking; it
+        is left alone and audited as unconfirmed.
         """
         sid = _as_uuid(submission_id)
         if retry.claim is None:
@@ -360,6 +368,7 @@ class QuizMarkingService:
                     .values(
                         marking_claimed_at=retry.previous_claim,
                         marking_error=retry.previous_error,
+                        marking_retry_audit_id=retry.previous_retry,
                     )
                     .execution_options(synchronize_session=False)
                 )
@@ -379,7 +388,8 @@ class QuizMarkingService:
         A queued retry already holds the claim (:meth:`request_retry`), so its delivery cannot
         acquire one. Instead it swaps the queued token for a fresh one in one compare-and-set:
         exactly one delivery wins (Cloud Tasks may deliver twice), and a token another retry
-        has since replaced wins nothing. The fresh stamp also restarts the expiry clock.
+        has since replaced wins nothing. The fresh stamp also restarts the expiry clock, and
+        ``marking_retry_audit_id`` is kept: the run is still that retry's one paid run.
 
         A recorded ``marking_error`` means the claim is dead, the same rule a restart uses to
         take a row over: whoever recorded it (the abandon sweep, say) has already told a person
@@ -731,8 +741,15 @@ class QuizMarkingService:
         )
 
 
-def _claim_stmt(submission_id: uuid.UUID, *, restart: bool) -> sa.Update:
-    """The compare-and-set UPDATE behind :meth:`QuizMarkingService.acquire_marking_claim`."""
+def _claim_stmt(
+    submission_id: uuid.UUID, *, restart: bool, retry: uuid.UUID | None = None
+) -> sa.Update:
+    """The compare-and-set UPDATE behind :meth:`QuizMarkingService.acquire_marking_claim`.
+
+    Every claim it takes records who owns it: ``retry`` is the audit row of the admin retry
+    taking it (:meth:`QuizMarkingService.request_retry`), else NULL (recovery, a first claim,
+    or ``scripts/retry_quiz_marking.py``, which marks in its own process).
+    """
     lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
     takeover = (
         sa.or_(lapsed, QuizSubmission.marking_error.is_not(None))
@@ -756,61 +773,28 @@ def _claim_stmt(submission_id: uuid.UUID, *, restart: bool) -> sa.Update:
             QuizSubmission.status == QuizSubmissionStatus.submitted,
             sa.or_(unclaimed, takeover),
         )
-        .values(marking_claimed_at=sa.func.now(), **({"marking_error": None} if restart else {}))
+        .values(
+            marking_claimed_at=sa.func.now(),
+            marking_retry_audit_id=retry,
+            **({"marking_error": None} if restart else {}),
+        )
         .returning(QuizSubmission.marking_claimed_at)
         .execution_options(synchronize_session=False)
     )
 
 
 def _retry_owned() -> sa.ColumnElement[bool]:
-    """Whether the submission's current claim belongs to an admin retry (correlated EXISTS).
+    """Whether the submission's current claim belongs to an admin retry.
 
-    No column records it: the retry's ``admin_audit_log`` row does. ``request_retry`` writes
-    that row in the claim's own transaction, so its ``created_at`` equals the claim it took, and
-    every later claim on the row (the hand-off, another person's restart) is newer still. An
-    ordinary claim never follows a retry: recovery takes only unclaimed or lapsed rows, and this
-    guard is what keeps it off a lapsed retry claim. A claim older than every queued retry row
-    (one ``release_retry`` put back) is ordinary again.
-
-    The log is append-only, so a retry ``release_retry`` cancelled keeps its "queued" row; the
-    "not_queued" row that release writes ends it. A queued row owns the claim only when no such
-    row falls after it and at or before the claim: the sweep's next ordinary claim follows the
-    release and is ordinary, while a retry's handed-off claim that a later retry's release put
-    back predates that release and stays the earlier retry's. "unconfirmed" ends nothing: it
-    means the run already took the claim. Read through ``ix_admin_audit_log_target``.
+    ``marking_retry_audit_id`` travels with the claim: every claim write sets it
+    (:func:`_claim_stmt`), the hand-off keeps it, and ``release_retry`` puts back the previous
+    claim together with its owner. Recovery takes only unclaimed or lapsed rows, and this guard
+    keeps it off a lapsed retry claim: a person confirmed one paid run, a person decides on
+    another. The value is left on a finished row (it then names the retry that marked it). An
+    audit row deleted with a purged admin leaves the id dangling, which still reads as owned:
+    the claim then waits for a person rather than starting a paid run nobody confirmed.
     """
-    queued = orm.aliased(AdminAuditLog)
-    cancelled = orm.aliased(AdminAuditLog)
-    cancelled_since = (
-        select(cancelled.id)
-        .where(
-            *_retry_entries(cancelled),
-            cancelled.after["outcome"].astext == "not_queued",
-            cancelled.created_at > queued.created_at,
-            cancelled.created_at <= QuizSubmission.marking_claimed_at,
-        )
-        .correlate(queued, QuizSubmission)  # two levels up: not auto-correlated
-        .exists()
-    )
-    return (
-        select(queued.id)
-        .where(
-            *_retry_entries(queued),
-            queued.after["outcome"].astext == "queued",
-            queued.created_at <= QuizSubmission.marking_claimed_at,
-            ~cancelled_since,
-        )
-        .exists()
-    )
-
-
-def _retry_entries(entry: type[AdminAuditLog]) -> tuple[sa.ColumnElement[bool], ...]:
-    """The retry audit rows of the outer query's submission."""
-    return (
-        entry.target_kind == RETRY_AUDIT_TARGET,
-        entry.target_id == QuizSubmission.id,
-        entry.action == RETRY_AUDIT_ACTION,
-    )
+    return QuizSubmission.marking_retry_audit_id.is_not(None)
 
 
 def _write_retry_audit(
@@ -820,9 +804,11 @@ def _write_retry_audit(
     *,
     before: dict[str, object] | None,
     after: dict[str, object],
+    entry_id: uuid.UUID | None = None,
 ) -> None:
     session.execute(
         sa.insert(AdminAuditLog).values(
+            **({"id": entry_id} if entry_id is not None else {}),
             admin_user_id=admin_id,
             action=RETRY_AUDIT_ACTION,
             target_kind=RETRY_AUDIT_TARGET,
