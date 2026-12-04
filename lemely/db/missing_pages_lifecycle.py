@@ -40,7 +40,9 @@ The decisions that step 2 and 4 rest on, the windows, the bound and the identity
 
 **What the later writers take from here.** A draft or finish writer calls :func:`begin_fenced`
 (the fence, which renews the lease), then :func:`check_no_relabel` before it stores an ``unknown``
-basis, and ends a run that produced nothing with :func:`end_without_result`.
+basis (the run's own proof counts, not only an earlier run's), and ends a run that produced nothing
+with :func:`end_without_result`, which also leaves a processing record its main run still owns
+``failed``. A write with no lease token is refused (:func:`begin_fenced`).
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ import sqlalchemy as sa
 
 from lemely.db import missing_pages_repo as _pages
 from lemely.db.missing_pages_repo import (
+    PARTIAL_SCOPES,
     FeatureOffError,
     MissingPagesError,
     NotFoundError,
@@ -206,36 +209,61 @@ class Locked:
     official_attempt: int
 
 
-def lock(
+#: How many times :func:`lock` starts over, at most, when the record's first progress row appears
+#: while it queues for the upload (a restart needs one extra lap; a third means something is wrong).
+_LOCK_LAPS = 3
+
+
+class LockOrderError(MissingPagesError):
+    """The §4.1 locks could not be taken in order after :data:`_LOCK_LAPS` laps (503 ``try_again``).
+
+    Nothing was written; the caller's rollback releases everything and it may try again.
+    """
+
+    status = 503
+
+    def __init__(self) -> None:
+        super().__init__("try_again")
+
+
+def _progress_attempt(session: Session, upload_id: uuid.UUID, *, lock: bool) -> int | None:
+    """The upload's official attempt, or ``None`` while it has no progress row."""
+    stmt = sa.select(MarkingProgress.attempt).where(MarkingProgress.paper_id == upload_id)
+    if lock:
+        stmt = stmt.with_for_update()
+    return session.execute(stmt).scalar_one_or_none()
+
+
+def _lock_lap(
     session: Session,
     *,
-    upload_id: uuid.UUID | None = None,
-    paper_id: uuid.UUID | None = None,
-    switches: bool = True,
-) -> Locked:
-    """Lock the switches (shared), the live record and its generations, in that order.
-
-    A student upload locks its progress row (if one exists) before the upload, the order the pinned
-    claim takes, so the two cannot deadlock. A teacher paper goes through
-    :func:`~lemely.db.released_attempt.lock_paper_chain` (batch, then paper). Raises
-    :class:`NotFoundError` if the record is absent or soft-deleted.
-    """
+    upload_id: uuid.UUID | None,
+    paper_id: uuid.UUID | None,
+    switches: bool,
+) -> Locked | None:
+    """One pass over the locks; ``None`` means a progress row appeared and the pass must restart."""
     held = lock_switches(session) if switches else None
     record: Upload | TeacherPaper | None
     attempt = 0
     if upload_id is not None:
-        progress = session.execute(
-            sa.select(MarkingProgress.attempt)
-            .where(MarkingProgress.paper_id == upload_id)
-            .with_for_update()
-        ).scalar_one_or_none()
-        attempt = progress or 0
+        progress = _progress_attempt(session, upload_id, lock=True)
         record = session.execute(
             sa.select(Upload)
             .where(Upload.id == upload_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         ).scalar_one_or_none()
+        # There was no row to lock first, so a row seen now was inserted while this pass queued for
+        # the upload (the first official claim holds the upload before it inserts one). Its attempt
+        # is not the 0 read before the wait, and it is not locked in order: start over, so the
+        # next pass finds the row first (§4.1, "Missing progress row").
+        if (
+            progress is None
+            and record is not None
+            and _progress_attempt(session, upload_id, lock=False) is not None
+        ):
+            return None
+        attempt = progress or 0
     elif paper_id is not None:
         record = lock_paper_chain(session, paper_id)
     else:
@@ -257,6 +285,43 @@ def lock(
         )
     )
     return Locked(held, record, generations, attempt)
+
+
+def lock(
+    session: Session,
+    *,
+    upload_id: uuid.UUID | None = None,
+    paper_id: uuid.UUID | None = None,
+    switches: bool = True,
+) -> Locked:
+    """Lock the switches (shared), the live record and its generations, in that order.
+
+    A student upload locks its progress row (if one exists) before the upload, the order the pinned
+    claim takes, so the two cannot deadlock. A teacher paper goes through
+    :func:`~lemely.db.released_attempt.lock_paper_chain` (batch, then paper). Raises
+    :class:`NotFoundError` if the record is absent or soft-deleted.
+
+    **No row, then a row (§4.1).** With no progress row there is nothing to lock first, and the
+    attempt is 0. If a row is there once the upload is held, the first official claim ran while
+    this call queued, so the attempt it read is stale. Each pass runs in a savepoint; that pass is
+    rolled back, which releases every lock it took (and nothing the caller took earlier), and the
+    locks are taken again from the top, now in order. At most :data:`_LOCK_LAPS` passes, then
+    :class:`LockOrderError`.
+    """
+    for _ in range(_LOCK_LAPS):
+        lap = session.begin_nested()
+        try:
+            locked = _lock_lap(session, upload_id=upload_id, paper_id=paper_id, switches=switches)
+        except BaseException:
+            if lap.is_active:
+                lap.rollback()
+            raise
+        if locked is None:
+            lap.rollback()
+            continue
+        lap.commit()
+        return locked
+    raise LockOrderError
 
 
 def lock_generation(
@@ -348,19 +413,23 @@ def _extend(
     locked: Locked,
     generation: MarkingGeneration,
     *,
-    token: uuid.UUID,
+    token: uuid.UUID | None,
     acquiring: bool,
     policy: LeasePolicy,
 ) -> datetime | None:
     """The one conditional update behind acquire and every fenced write; ``None`` if no row matched.
 
     ``acquiring`` sets a fresh token and requires none to be set; otherwise the stored token must
-    equal ``token``. Either way the row must still be ``claimed`` and its lease must end after
+    be set and equal ``token``, and a missing ``token`` matches nothing (``col = NULL`` is rendered
+    ``IS NULL``, which would match every claim nobody has acquired). Either way the row must still
+    be ``claimed`` and its lease must end after
     ``clock_timestamp()``, read now that the locks are held. The new end is a full lease, capped on
     the main lane by the ordinary clock it must not outlive (a teacher lease is also shortened to
     it and moves ``teacher_papers.updated_at``; a student lease ends at the run's start plus its
     clock, and work past that cannot start). Side runs have no ordinary clock.
     """
+    if token is None:  # no token is not "any row without one": the null that IS NULL would match
+        return None
     now = sa.func.clock_timestamp(type_=_DT)
     record = locked.record
     length = policy.lease
@@ -385,7 +454,10 @@ def _extend(
         where.append(MarkingGeneration.lease_token.is_(None))
         values.update(lease_token=token, lease_acquired_at=now)
     else:
-        where.append(MarkingGeneration.lease_token == token)
+        where += [
+            MarkingGeneration.lease_token.is_not(None),
+            MarkingGeneration.lease_token == token,
+        ]
     updated = session.execute(
         sa.update(MarkingGeneration)
         .where(*where)
@@ -469,7 +541,12 @@ def begin_fenced(
 
     A successful fence also renews the lease, so every fenced write and every check before a paid
     call extends it. The caller then writes through the returned row inside this transaction.
+
+    A missing ``lease_token`` is refused before any lock: a worker with no token has acquired
+    nothing, and ``renew``, ``write_progress`` and ``end_without_result`` all pass through here.
     """
+    if lease_token is None:
+        raise StaleGenerationError("token")
     try:
         locked, generation = lock_generation(session, generation_id)
     except NotFoundError:
@@ -615,7 +692,58 @@ def end_without_result(
         policy=policy,
     )
     clear_generation(session, generation_id, state=state, reason=reason)
+    if fenced.generation.lane == "main":
+        _fail_owned_record(
+            session,
+            fenced.locked,
+            stamp=fenced.generation.run_stamp,
+            attempt=fenced.generation.run_attempt,
+            scope=fenced.generation.scope,
+        )
+        session.expire(fenced.locked.record)
     session.refresh(fenced.generation)
+
+
+def _fail_owned_record(
+    session: Session,
+    locked: Locked,
+    *,
+    stamp: datetime | None,
+    attempt: int | None,
+    scope: str,
+) -> None:
+    """A main partial or unknown run that ended with no result frees the record it still owns.
+
+    §4.1 "Record status after a run" and §4.1.1 "Expire": a main claim keeps the record
+    ``processing`` for legacy exclusion, so a partial or unknown one that ends without a result
+    leaves it ``failed``, which the pinned claim then admits, instead of stranded until the
+    ordinary stale clock. A ``complete`` scope (a teacher main run) keeps today's behaviour and is
+    left alone. Only the exact owner does this, and only from ``processing``: a record an ordinary
+    run took over (another stamp or attempt), finished, or reset is left alone, and a side claim
+    never calls this (it never touched the status).
+    """
+    if scope not in PARTIAL_SCOPES:
+        return
+    record = locked.record
+    # The stamp and attempt conditions below repeat the write fence's: defence in depth.
+    if isinstance(record, TeacherPaper):
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(
+                TeacherPaper.id == record.id,
+                TeacherPaper.status == UploadStatus.processing,
+                TeacherPaper.run_started_at.is_not_distinct_from(stamp),
+            )
+            .values(status=UploadStatus.failed)
+            .execution_options(synchronize_session=False)
+        )
+    elif attempt == locked.official_attempt:
+        session.execute(
+            sa.update(Upload)
+            .where(Upload.id == record.id, Upload.status == UploadStatus.processing)
+            .values(status=UploadStatus.failed)
+            .execution_options(synchronize_session=False)
+        )
 
 
 # --- expiry ----------------------------------------------------------------------------------
@@ -639,9 +767,10 @@ def expire_overdue_claims(session: Session, locked: Locked) -> list[ExpiredClaim
     this: the next claim, official finish, delete or drain does, and none of them needs an active
     feature permission.
 
-    Main lane: if the expired generation still owns the teacher stamp or the student attempt and
-    the record is ``processing``, the record becomes ``failed`` in the same transaction, so the
-    pinned claim condition admits the next run. A side claim never touches the record's status.
+    Main lane: if the expired partial or unknown generation still owns the teacher stamp or the
+    student attempt and the record is ``processing``, the record becomes ``failed`` in the same
+    transaction, so the pinned claim condition admits the next run (a ``complete`` scope keeps
+    today's behaviour). A side claim never touches the record's status.
     """
     candidates = [g.id for g in locked.generations if g.state == "claimed"]
     if not candidates:
@@ -665,31 +794,16 @@ def expire_overdue_claims(session: Session, locked: Locked) -> list[ExpiredClaim
             MarkingGeneration.lane,
             MarkingGeneration.run_stamp,
             MarkingGeneration.run_attempt,
+            MarkingGeneration.scope,
             MarkingGeneration.hold_reason,
         )
         .execution_options(synchronize_session=False)
     ).all()
     record = locked.record
     for row in rows:
-        if row.lane != "main":
-            continue
-        if isinstance(record, TeacherPaper):
-            session.execute(
-                sa.update(TeacherPaper)
-                .where(
-                    TeacherPaper.id == record.id,
-                    TeacherPaper.status == UploadStatus.processing,
-                    TeacherPaper.run_started_at.is_not_distinct_from(row.run_stamp),
-                )
-                .values(status=UploadStatus.failed)
-                .execution_options(synchronize_session=False)
-            )
-        elif row.run_attempt == locked.official_attempt:
-            session.execute(
-                sa.update(Upload)
-                .where(Upload.id == record.id, Upload.status == UploadStatus.processing)
-                .values(status=UploadStatus.failed)
-                .execution_options(synchronize_session=False)
+        if row.lane == "main":
+            _fail_owned_record(
+                session, locked, stamp=row.run_stamp, attempt=row.run_attempt, scope=row.scope
             )
     if rows:
         for generation in locked.generations:
@@ -769,12 +883,25 @@ def known_missing_earlier(locked: Locked, generation: MarkingGeneration) -> bool
     return False
 
 
-def check_no_relabel(locked: Locked, generation: MarkingGeneration, *, basis: str | None) -> None:
-    """Refuse to finish ``generation`` as ``unknown`` when an earlier run proved pages missing.
+def _proved_missing_now(generation: MarkingGeneration) -> bool:
+    """Has this generation itself committed a proven-missing basis (Step B, or known-early)?"""
+    return (
+        generation.completeness_basis in _PROVEN_BASES
+        and generation.evidence_version not in _pages.EVIDENCE_DENYLIST
+    )
 
-    Called at finish, under the locks, as :func:`acquire` reports the same fact at acquisition.
-    Raises ``missing_found_earlier``. Finishing on a proven basis, or before any classification,
-    is fine; ``input_revision`` still governs finish and publish separately.
+
+def check_no_relabel(locked: Locked, generation: MarkingGeneration, *, basis: str | None) -> None:
+    """Refuse to finish ``generation`` as ``unknown`` once pages are proven missing.
+
+    The proof is this generation's own committed basis (Step B commits it before any later check,
+    and "that classification never returns to unknown: not in this run"), or an earlier
+    generation's on the same photos and paper. Called at finish, under the locks, as
+    :func:`acquire` reports the earlier-run fact at acquisition. Raises ``missing_found_earlier``.
+    Finishing on a proven basis, or before any classification, is fine; ``input_revision`` still
+    governs finish and publish separately.
     """
-    if basis == "unknown" and known_missing_earlier(locked, generation):
+    if basis == "unknown" and (
+        _proved_missing_now(generation) or known_missing_earlier(locked, generation)
+    ):
         raise MissingPagesError(MISSING_FOUND_EARLIER)
