@@ -34,10 +34,12 @@ from lemely.db.models.enums import AttemptOrigin, Role, SessionMonth
 from lemely.db.models.missing_pages import (
     FeatureSwitch,
     MarkingGeneration,
+    PublishReceipt,
     ResultPublication,
     UploadSchemeVersion,
 )
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from tests.ci_gate import require_or_fail_in_ci
 from tests.marking_fixtures import (
     seed_teacher_paper,
@@ -47,7 +49,7 @@ from tests.marking_fixtures import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 import_all_models()
 
@@ -213,6 +215,11 @@ def _generation(
         return row.id
 
 
+def _revision(value: str) -> Callable[[Upload | TeacherPaper], str]:
+    """An input revision that does not depend on the record (most tests are not about pages)."""
+    return lambda _record: value
+
+
 class Student:
     """A student's own upload with a draft partial, the writer's usual input."""
 
@@ -222,7 +229,7 @@ class Student:
         self.upload = seed_upload(sm, self.owner)
         self.generation = _generation(sm, upload=self.upload, **gen)
 
-    def publish(self, session: Session, **over: Any) -> ResultPublication | None:
+    def publish(self, session: Session, **over: Any) -> repo.Published | repo.Replayed:
         args: dict[str, Any] = {
             "generation_id": self.generation,
             "scope": "partial",
@@ -231,7 +238,7 @@ class Student:
             "authority": "owner_consent",
             "acknowledged_leaf_ids": frozenset(),
             "idempotency_key": uuid.uuid4().hex,
-            "current_input_revision": "rev",
+            "input_revision_of": _revision("rev"),
         }
         args.update(over)
         return repo.publish_in(session, **args)
@@ -251,7 +258,9 @@ class Teacher:
     def draft(self, **gen: Any) -> uuid.UUID:
         return _generation(self.sm, paper=self.paper, **gen)
 
-    def publish(self, session: Session, generation: uuid.UUID, **over: Any) -> Any:
+    def publish(
+        self, session: Session, generation: uuid.UUID, **over: Any
+    ) -> repo.Published | repo.Replayed:
         args: dict[str, Any] = {
             "generation_id": generation,
             "scope": "partial",
@@ -260,7 +269,7 @@ class Teacher:
             "authority": "teacher_publish",
             "acknowledged_leaf_ids": frozenset(),
             "idempotency_key": uuid.uuid4().hex,
-            "current_input_revision": "rev",
+            "input_revision_of": _revision("rev"),
         }
         args.update(over)
         return repo.publish_in(session, **args)
@@ -361,6 +370,43 @@ def test_the_audit_finds_a_publication_naming_the_wrong_student(
     right = {p.id for p in _publications(sm, upload_id=good.upload)}
     assert wrong <= set(found)
     assert not right & set(found)
+
+
+def test_the_audit_reports_a_live_mismatch_and_not_a_retired_one(sm: sessionmaker[Session]) -> None:
+    """M3: a teacher relink leaves the old student's publication retired, naming a student who is
+    no longer the record's. That is history, not a breach; only a live row can show a result."""
+    live = Student(sm)
+    retired = Student(sm)
+    other = _student(sm)
+    with sm.begin() as session:
+        for student in (live, retired):
+            session.execute(
+                sa.update(MarkingGeneration)
+                .where(MarkingGeneration.id == student.generation)
+                .values(state="current")
+            )
+        for student, key, extra in (
+            (live, "m3-live", {}),
+            (retired, "m3-retired", {"retired_at": _now(), "retire_reason": "relink"}),
+        ):
+            session.add(
+                ResultPublication(
+                    generation_id=student.generation,
+                    scope="partial",
+                    upload_id=student.upload,
+                    kind="partial",
+                    student_id=other,
+                    approved_by=student.owner,
+                    authority="owner_consent",
+                    idempotency_key=key,
+                    request_digest="d",
+                    **extra,
+                )
+            )
+    with sm() as session:
+        found = set(repo.owner_mismatched_publications(session))
+    assert {p.id for p in _publications(sm, upload_id=live.upload)} <= found
+    assert not {p.id for p in _publications(sm, upload_id=retired.upload)} & found
 
 
 # --- switches and epochs (v17 §6.2) -----------------------------------------------
@@ -580,9 +626,10 @@ def test_the_same_upload_publishes_when_the_owner_is_named(
     """The control for the two refusals above: only the student differs."""
     student = Student(sm)
     with sm.begin() as session:
-        published = student.publish(session)
-    assert published is not None
-    assert published.student_id == student.owner
+        outcome = student.publish(session)
+    assert isinstance(outcome, repo.Published)
+    assert outcome.publication is not None
+    assert outcome.publication.student_id == student.owner
     assert _mismatched_for(sm, upload_id=student.upload) == []
 
 
@@ -732,7 +779,7 @@ def test_a_result_claimed_before_a_switch_off_cannot_publish_after_re_enable(
     assert _state(sm, student.generation) == "draft"
     _set_switches(sm, main_epoch=0)  # control: the claim's own epoch publishes
     with sm.begin() as session:
-        assert student.publish(session) is not None
+        assert isinstance(student.publish(session), repo.Published)
     _set_switches(sm, main=False, mcq=False)
 
 
@@ -743,7 +790,7 @@ def test_the_mcq_epoch_and_switch_matter_only_to_mcq_or_unknown_formats(
     mcq = Student(sm, format="mcq")
     _set_switches(sm, main=True, mcq=False, mcq_epoch=1)
     with sm.begin() as session:
-        assert theory.publish(session) is not None  # theory never reads the MCQ switch
+        assert isinstance(theory.publish(session), repo.Published)  # no MCQ switch read
     with pytest.raises(repo.FeatureOffError), sm.begin() as session:
         mcq.publish(session)
     _set_switches(sm, main=True, mcq=True, mcq_epoch=1)  # on again, but not the claim's epoch
@@ -751,7 +798,7 @@ def test_the_mcq_epoch_and_switch_matter_only_to_mcq_or_unknown_formats(
         mcq.publish(session)
     _set_switches(sm, main=True, mcq=True, mcq_epoch=0)
     with sm.begin() as session:
-        assert mcq.publish(session) is not None
+        assert isinstance(mcq.publish(session), repo.Published)
     _set_switches(sm, main=False, mcq=False)
 
 
@@ -822,7 +869,87 @@ def test_a_newer_generation_that_ended_without_a_result_does_not_block(
     student = Student(sm)
     _generation(sm, upload=student.upload, number=2, state=newer_state)
     with sm.begin() as session:
-        assert student.publish(session) is not None
+        assert isinstance(student.publish(session), repo.Published)
+
+
+#: A generation that ended without a result keeps the basis it proved (v17 §6.1 clears the
+#: content, not the classification), so it can still say "the pages are missing".
+_PROVED: dict[str, Any] = {"completeness_basis": "known_missing_zero", "evidence_version": "ev-1"}
+
+
+#: The older draft that must not publish: an unproven (``unknown``) one, and a proven partial.
+_OLDER_DRAFTS = pytest.mark.parametrize(
+    "older", [("unverified_completeness", "unknown"), ("partial", None)]
+)
+_ENDED_STATES = pytest.mark.parametrize("newer_state", ["held", "failed"])
+
+
+@_OLDER_DRAFTS
+@_ENDED_STATES
+def test_a_student_draft_is_stale_behind_a_newer_run_that_proved_absence(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    newer_state: str,
+    older: tuple[str, str | None],
+) -> None:
+    """D3 A (I1): the newer run proved the pages missing and ended in a hold or a failure. The
+    older run, which never proved it, must not publish what that run was withdrawn to prevent.
+
+    A classification never goes back to unknown by trying again (v17 §2.2), so the older
+    generation is stale whichever way the newer one ended.
+    """
+    scope, basis = older
+    student = Student(sm, scope=scope, basis=basis)
+    _generation(sm, upload=student.upload, number=2, state=newer_state, **_PROVED)
+    with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+        student.publish(session, scope=scope)
+    assert caught.value.code == "stale_generation"
+    assert _publications(sm, upload_id=student.upload) == []
+
+
+@_OLDER_DRAFTS
+@_ENDED_STATES
+def test_a_teacher_draft_is_stale_behind_a_newer_run_that_proved_absence(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    newer_state: str,
+    older: tuple[str, str | None],
+) -> None:
+    """The same rule on a teacher paper, which skips the teacher's mandatory acknowledgement of
+    a proven-missing set if it publishes the older draft instead."""
+    scope, basis = older
+    teacher = Teacher(sm, linked=False)
+    first = teacher.draft(scope=scope, basis=basis)
+    _generation(sm, paper=teacher.paper, number=2, state=newer_state, **_PROVED)
+    with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+        teacher.publish(session, first, scope=scope)
+    assert caught.value.code == "stale_generation"
+    assert _state(sm, first) == "draft"
+
+
+@pytest.mark.parametrize("newer_state", ["held", "failed"])
+@pytest.mark.parametrize("basis", ["unknown", None])
+def test_a_newer_held_or_failed_generation_that_proved_nothing_does_not_block(
+    sm: sessionmaker[Session], switches_on: None, newer_state: str, basis: str | None
+) -> None:
+    """The control for the test above: only the proved basis blocks, not the end state."""
+    student = Student(sm)
+    extra: dict[str, Any] = (
+        {} if basis is None else {"completeness_basis": basis, "evidence_version": "ev-1"}
+    )
+    _generation(sm, upload=student.upload, number=2, state=newer_state, **extra)
+    with sm.begin() as session:
+        assert isinstance(student.publish(session), repo.Published)
+
+
+@pytest.mark.parametrize("newer_state", ["superseded", "withdrawn"])
+def test_a_newer_generation_that_was_overtaken_or_withdrawn_does_not_block_even_if_proved(
+    sm: sessionmaker[Session], switches_on: None, newer_state: str
+) -> None:
+    student = Student(sm)
+    _generation(sm, upload=student.upload, number=2, state=newer_state, **_PROVED)
+    with sm.begin() as session:
+        assert isinstance(student.publish(session), repo.Published)
 
 
 def test_a_newer_side_claim_does_not_block_a_main_publish(
@@ -831,7 +958,7 @@ def test_a_newer_side_claim_does_not_block_a_main_publish(
     student = Student(sm)
     _generation(sm, upload=student.upload, number=2, lane="side", state="claimed")
     with sm.begin() as session:
-        assert student.publish(session) is not None
+        assert isinstance(student.publish(session), repo.Published)
 
 
 def test_the_pages_must_be_the_ones_the_generation_read(
@@ -839,7 +966,7 @@ def test_the_pages_must_be_the_ones_the_generation_read(
 ) -> None:
     student = Student(sm)
     with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
-        student.publish(session, current_input_revision="changed")
+        student.publish(session, input_revision_of=_revision("changed"))
     assert caught.value.code == "pages_changed"
     assert _state(sm, student.generation) == "draft"
 
@@ -854,7 +981,7 @@ def test_a_withdrawn_evidence_version_cannot_publish(
     assert caught.value.code == "evidence_withdrawn"
     monkeypatch.setattr(repo, "EVIDENCE_DENYLIST", frozenset({"ev-2"}))  # control: another one
     with sm.begin() as session:
-        assert student.publish(session) is not None
+        assert isinstance(student.publish(session), repo.Published)
 
 
 # --- publish_in: flags and acknowledgements (v17 §5.1 table) -------------------------------
@@ -878,7 +1005,7 @@ def test_a_student_without_flags_publishes_a_known_missing_result(
 ) -> None:
     zero = Student(sm, scope="unverified_completeness", basis="known_missing_zero")
     with sm.begin() as session:
-        assert zero.publish(session, scope="unverified_completeness") is not None
+        assert isinstance(zero.publish(session, scope="unverified_completeness"), repo.Published)
 
 
 def test_a_student_unknown_result_publishes_with_flags_and_no_acknowledgement(
@@ -890,9 +1017,10 @@ def test_a_student_unknown_result_publishes_with_flags_and_no_acknowledgement(
         student.publish(session, scope="unverified_completeness", acknowledged_leaf_ids={"q1"})
     assert caught.value.code == "unacknowledged"  # an acknowledgement here claims a review
     with sm.begin() as session:
-        published = student.publish(session, scope="unverified_completeness")
-    assert published is not None
-    assert published.acknowledged_leaf_ids == []
+        outcome = student.publish(session, scope="unverified_completeness")
+    assert isinstance(outcome, repo.Published)
+    assert outcome.publication is not None
+    assert outcome.publication.acknowledged_leaf_ids == []
 
 
 def test_a_teacher_acknowledges_exactly_the_flagged_set(
@@ -908,6 +1036,28 @@ def test_a_teacher_acknowledges_exactly_the_flagged_set(
     with sm.begin() as session:  # control: the exact set
         teacher.publish(session, generation, acknowledged_leaf_ids=frozenset({"q2", "q1"}))
     assert _state(sm, generation) == "current"
+
+
+def test_unacknowledged_carries_the_set_the_teacher_must_acknowledge(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """M6 (v5 §5.3 step 5): the route answers 409 with the list, so the error holds it."""
+    teacher = Teacher(sm, linked=False)
+    generation = teacher.draft(flagged=["q2", "q1"])
+    with pytest.raises(repo.UnacknowledgedError) as caught, sm.begin() as session:
+        teacher.publish(session, generation, acknowledged_leaf_ids=frozenset({"q3"}))
+    assert caught.value.code == "unacknowledged"
+    assert caught.value.status == 409
+    assert caught.value.leaf_ids == ("q1", "q2")  # the required set, sorted, not what was sent
+
+
+def test_unacknowledged_names_nothing_for_still_unknown_evidence(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    student = Student(sm, scope="unverified_completeness", basis="unknown", flagged=["q1"])
+    with pytest.raises(repo.UnacknowledgedError) as caught, sm.begin() as session:
+        student.publish(session, scope="unverified_completeness", acknowledged_leaf_ids={"q1"})
+    assert caught.value.leaf_ids == ()  # nothing may be acknowledged here
 
 
 def test_a_teacher_unknown_result_needs_no_acknowledgement(
@@ -952,7 +1102,7 @@ def test_a_student_partial_is_refused_while_a_live_attempt_exists(
             sa.update(Attempt).where(Attempt.upload_id == student.upload).values(deleted_at=_now())
         )
     with sm.begin() as session:
-        assert student.publish(session) is not None
+        assert isinstance(student.publish(session), repo.Published)
 
 
 def test_a_teacher_partial_is_refused_while_the_paper_has_a_report(
@@ -976,8 +1126,9 @@ def test_publishing_writes_the_publication_the_caller_asked_for(
     with sm.begin() as session:
         published = student.publish(session, idempotency_key="key-1")
     (row,) = _publications(sm, upload_id=student.upload)
-    assert published is not None
-    assert row.id == published.id
+    assert isinstance(published, repo.Published)
+    assert published.publication is not None
+    assert row.id == published.publication.id
     assert (row.kind, row.scope, row.lane, row.authority) == (
         "partial",
         "partial",
@@ -1022,11 +1173,11 @@ def test_a_teacher_uploader_only_publish_writes_no_publication_row(
     teacher = Teacher(sm, linked=True)  # linked, but the uploader-only view names nobody
     first = teacher.draft()
     with sm.begin() as session:
-        assert teacher.publish(session, first) is None
+        assert teacher.publish(session, first) == repo.Published(first, None)
     assert _state(sm, first) == "current"
     second = teacher.draft(number=2)
     with sm.begin() as session:
-        assert teacher.publish(session, second) is None
+        assert teacher.publish(session, second) == repo.Published(second, None)
     assert (_state(sm, first), _state(sm, second)) == ("replaced", "current")
     assert _publications(sm, teacher_paper_id=teacher.paper) == []
 
@@ -1045,6 +1196,14 @@ def test_a_teacher_republishing_a_current_generation_is_a_no_op(
 # --- publish_in: idempotency (v5 §5.3 step 2) --------------------------------------------
 
 
+def _receipts(sm: sessionmaker[Session], **where: Any) -> list[PublishReceipt]:
+    with sm() as session:
+        stmt = sa.select(PublishReceipt)
+        for column, value in where.items():
+            stmt = stmt.where(getattr(PublishReceipt, column) == value)
+        return list(session.scalars(stmt))
+
+
 def test_the_same_key_and_request_replays_the_first_publication(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
@@ -1053,10 +1212,160 @@ def test_the_same_key_and_request_replays_the_first_publication(
         first = student.publish(session, idempotency_key="same")
     with sm.begin() as session:
         again = student.publish(session, idempotency_key="same")
-    assert first is not None
-    assert again is not None
-    assert again.id == first.id
+    assert isinstance(first, repo.Published)
+    assert first.publication is not None
+    assert isinstance(again, repo.Replayed)
+    assert again.generation_id == student.generation
+    assert again.publication_id == first.publication.id
+    assert again.live  # the publication is unretired and its generation is still current
+    assert again.publication is not None
+    assert again.publication.id == first.publication.id
     assert len(_publications(sm, upload_id=student.upload)) == 1
+
+
+def test_a_replay_never_hands_back_a_retired_publication_to_render(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """I3 (v17 §5.1): a replay may return the status, "not the body of a retired or no-longer-
+    authorized result". Gen 1 is published with key K1, then gen 2 replaces it. A late retry of
+    K1 is answered with the original success as a status, and no row: a route that rendered the
+    row would show a superseded result as current."""
+    student = Student(sm)
+    with sm.begin() as session:
+        first = student.publish(session, idempotency_key="k1")
+    second = _generation(sm, upload=student.upload, number=2)
+    with sm.begin() as session:
+        student.publish(session, generation_id=second, idempotency_key="k2")
+    with sm.begin() as session:
+        again = student.publish(session, idempotency_key="k1")
+    assert isinstance(first, repo.Published)
+    assert first.publication is not None
+    assert isinstance(again, repo.Replayed)
+    assert again.publication_id == first.publication.id  # it says what happened
+    assert not again.live
+    assert again.publication is None  # and gives nothing to render
+    assert again.generation_state == "replaced"
+    assert [
+        (r.generation_id, r.retire_reason)
+        for r in _publications(sm, upload_id=student.upload)
+        if r.retired_at is not None
+    ] == [(student.generation, "superseded")]
+    assert _state(sm, second) == "current"  # the replay changed nothing
+
+
+def test_a_replay_is_not_live_when_its_generation_is_no_longer_current(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The two halves of "live" are separate: an unretired row whose generation was demoted
+    (a half-finished retirement is the case this guards) is still not to be rendered."""
+    student = Student(sm)
+    with sm.begin() as session:
+        student.publish(session, idempotency_key="k")
+    with sm.begin() as session:
+        session.execute(
+            sa.update(MarkingGeneration)
+            .where(MarkingGeneration.id == student.generation)
+            .values(state="replaced")
+        )
+    with sm.begin() as session:
+        again = student.publish(session, idempotency_key="k")
+    assert isinstance(again, repo.Replayed)
+    assert not again.live
+    assert again.publication is None
+
+
+def test_a_replay_is_not_live_when_its_publication_was_retired_though_the_generation_is_current(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The other half of "live": the same generation published again under a new key retires its
+    own first publication, so the first key's row is retired while the generation is current."""
+    student = Student(sm)
+    with sm.begin() as session:
+        first = student.publish(session, idempotency_key="k1")
+    with sm.begin() as session:
+        second = student.publish(session, idempotency_key="k2")
+    assert isinstance(first, repo.Published)
+    assert isinstance(second, repo.Published)
+    assert first.publication is not None
+    assert second.publication is not None
+    assert first.publication.id != second.publication.id
+    with sm.begin() as session:
+        old = student.publish(session, idempotency_key="k1")
+        new = student.publish(session, idempotency_key="k2")
+    assert isinstance(old, repo.Replayed)
+    assert (old.publication_id, old.live, old.publication) == (first.publication.id, False, None)
+    assert isinstance(new, repo.Replayed)
+    assert new.live
+    assert new.publication is not None
+    assert new.publication.id == second.publication.id
+    assert _state(sm, student.generation) == "current"
+
+
+def test_a_teacher_uploader_only_publish_leaves_a_receipt_and_no_publication(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """I4 (v17 §5.1): the uploader-only response needs a replay receipt without synthesizing a
+    student publication. The receipt holds the actor, key, digest and generation."""
+    teacher = Teacher(sm, linked=True)
+    generation = teacher.draft()
+    with sm.begin() as session:
+        outcome = teacher.publish(session, generation, idempotency_key="up-1")
+    assert outcome == repo.Published(generation, None)
+    assert _publications(sm, teacher_paper_id=teacher.paper) == []
+    (receipt,) = _receipts(sm, actor_id=teacher.teacher)
+    assert (receipt.generation_id, receipt.publication_id) == (generation, None)
+    assert receipt.idempotency_key == "up-1"
+    assert len(receipt.request_digest) == 64
+
+
+def test_an_uploader_only_key_reused_for_another_request_is_refused(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """I4: gen 1 with K, then gen 2 with K, is ``key_reused``, not a second publish."""
+    teacher = Teacher(sm, linked=False)
+    first = teacher.draft()
+    with sm.begin() as session:
+        teacher.publish(session, first, idempotency_key="K")
+    second = teacher.draft(number=2)
+    with pytest.raises(repo.MissingPagesError) as caught, sm.begin() as session:
+        teacher.publish(session, second, idempotency_key="K")
+    assert caught.value.code == "key_reused"
+    assert (_state(sm, first), _state(sm, second)) == ("current", "draft")
+
+
+def test_an_uploader_only_retry_after_a_newer_publish_returns_the_original_success(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """I4: the response to K1 was lost. Gen 2 was published meanwhile. The retry of K1 is not
+    ``stale_generation``: it is the success the first call already had, as a status."""
+    teacher = Teacher(sm, linked=False)
+    first = teacher.draft()
+    with sm.begin() as session:
+        teacher.publish(session, first, idempotency_key="K1")
+    second = teacher.draft(number=2)
+    with sm.begin() as session:
+        teacher.publish(session, second, idempotency_key="K2")
+    assert (_state(sm, first), _state(sm, second)) == ("replaced", "current")
+    with sm.begin() as session:
+        again = teacher.publish(session, first, idempotency_key="K1")
+    assert isinstance(again, repo.Replayed)
+    assert (again.generation_id, again.publication_id) == (first, None)
+    assert not again.live  # gen 1 is no longer the current result
+    assert again.publication is None
+    assert (_state(sm, first), _state(sm, second)) == ("replaced", "current")  # unchanged
+    assert len(_receipts(sm, actor_id=teacher.teacher)) == 2  # the retry wrote no third
+
+
+def test_an_uploader_only_replay_of_the_current_generation_is_live(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    teacher = Teacher(sm, linked=False)
+    generation = teacher.draft()
+    with sm.begin() as session:
+        teacher.publish(session, generation, idempotency_key="K")
+    with sm.begin() as session:
+        again = teacher.publish(session, generation, idempotency_key="K")
+    assert again == repo.Replayed(generation, None, live=True, generation_state="current")
 
 
 def test_the_same_key_with_another_request_is_refused(
@@ -1072,10 +1381,38 @@ def test_the_same_key_with_another_request_is_refused(
     assert len(_publications(sm, upload_id=student.upload)) == 1
 
 
-def test_a_replay_is_checked_against_authority_first(
+def test_a_replay_is_checked_against_the_record_and_authority_first(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
-    """Another person who guesses the key learns nothing: 404, not the publication."""
+    """M2: a replay never outranks authority and visibility (v17 §5.1). The owner who sent the
+    key replays it after the upload was deleted, or under an authority that is not theirs: 404,
+    and no publication, not the first answer.
+
+    Each case is red if the key lookup moves ahead of the record lock: the first, because the
+    lookup does not see a soft delete; the second, because the lookup would answer
+    ``key_reused`` and so confirm the key exists.
+    """
+    student = Student(sm)
+    with sm.begin() as session:
+        student.publish(session, idempotency_key="secret")
+    with sm.begin() as session:  # control: nothing is refused yet, the replay answers
+        assert isinstance(student.publish(session, idempotency_key="secret"), repo.Replayed)
+    with sm.begin() as session:
+        _not_found(
+            session,
+            lambda s: student.publish(s, authority="teacher_publish", idempotency_key="secret"),
+        )
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == student.upload).values(deleted_at=_now())
+        )
+    with sm.begin() as session:
+        _not_found(session, lambda s: student.publish(s, idempotency_key="secret"))
+
+
+def test_another_person_who_guesses_the_key_learns_nothing(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
     student = Student(sm)
     with sm.begin() as session:
         student.publish(session, idempotency_key="secret")
@@ -1142,3 +1479,132 @@ def test_two_publishers_of_one_record_leave_one_live_result(
     live = [r for r in _publications(sm, upload_id=first.upload) if r.retired_at is None]
     assert len(live) == 1
     assert _mismatched_for(sm, upload_id=first.upload) == []
+
+
+def test_a_page_replacement_that_commits_while_publish_waits_is_seen(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """I2: the inputs are read under the record lock, so a replacement that commits first counts.
+
+    The writer holds the upload row and changes its page count. The publish queues behind it.
+    When the writer commits, the publish must compare the generation with the NEW pages. A
+    revision worked out before the lock would still read the old ones and publish a result
+    marked on pages that are gone.
+    """
+    student = Student(sm, input_revision="3")
+    with sm.begin() as session:
+        session.execute(sa.update(Upload).where(Upload.id == student.upload).values(page_count=3))
+    seen: list[str] = []
+    outcome: list[object] = []
+
+    def revision_of(record: Upload | TeacherPaper) -> str:
+        assert isinstance(record, Upload)
+        seen.append(str(record.page_count))
+        return str(record.page_count)
+
+    def publish() -> None:
+        try:
+            with sm.begin() as session:
+                student.publish(session, input_revision_of=revision_of)
+            outcome.append("published")
+        except repo.MissingPagesError as err:
+            outcome.append(err.code)
+
+    with sm.begin() as replacer:
+        replacer.execute(sa.select(Upload.id).where(Upload.id == student.upload).with_for_update())
+        thread = threading.Thread(target=publish)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1)
+        assert not outcome  # queued behind the replacement
+        replacer.execute(sa.update(Upload).where(Upload.id == student.upload).values(page_count=4))
+    thread.join(timeout=10)
+    assert outcome == ["pages_changed"]
+    assert seen == ["4"]  # read once, after the lock, from the committed row
+    assert _state(sm, student.generation) == "draft"
+
+
+def test_the_same_key_on_two_records_at_once_is_key_reused_not_a_crash(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """M1: one actor and one key on two records. The record locks differ, so neither request sees
+    the other's key until it commits. The loser must read as ``key_reused`` (409), not as a
+    unique-index error (500)."""
+    owner = _student(sm)
+    uploads = [seed_upload(sm, owner) for _ in range(2)]
+    generations = [_generation(sm, upload=u) for u in uploads]
+    outcome: list[str] = []
+
+    def publish(session: Session, generation: uuid.UUID) -> None:
+        repo.publish_in(
+            session,
+            generation_id=generation,
+            scope="partial",
+            student_id=owner,
+            actor_id=owner,
+            authority="owner_consent",
+            acknowledged_leaf_ids=frozenset(),
+            idempotency_key="shared-key",
+            input_revision_of=lambda _record: "rev",
+        )
+
+    def second() -> None:
+        try:
+            with sm.begin() as session:
+                publish(session, generations[1])
+            outcome.append("published")
+        except repo.MissingPagesError as err:
+            outcome.append(err.code)
+        except Exception as err:  # the unique-index error this test exists to refuse
+            outcome.append(f"crash:{type(err).__name__}")
+
+    with sm.begin() as first:
+        publish(first, generations[0])  # written, not yet committed
+        thread = threading.Thread(target=second)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1)  # queued on the first's unique key entry
+        assert not outcome
+    thread.join(timeout=10)
+    assert outcome == ["key_reused"]
+    assert _state(sm, generations[0]) == "current"
+    assert _state(sm, generations[1]) == "draft"
+
+
+def test_a_paper_publish_locks_its_batch_before_the_paper(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """M4 (v17 §4.1): batch, then paper, as every other paper path does. Holding the batch row
+    makes a publish of one of its papers wait; a publish that locks the paper alone would not."""
+    teacher = _teacher(sm)
+    batch = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(TeacherUploadBatch(id=batch, uploaded_by=teacher))
+    paper = seed_teacher_paper(sm, teacher, batch_id=batch)
+    generation = _generation(sm, paper=paper)
+    done = threading.Event()
+
+    def publish() -> None:
+        with sm.begin() as session:
+            repo.publish_in(
+                session,
+                generation_id=generation,
+                scope="partial",
+                student_id=None,
+                actor_id=teacher,
+                authority="teacher_publish",
+                acknowledged_leaf_ids=frozenset(),
+                idempotency_key=uuid.uuid4().hex,
+                input_revision_of=lambda _record: "rev",
+            )
+        done.set()
+
+    with sm.begin() as holder:
+        holder.execute(
+            sa.select(TeacherUploadBatch.id).where(TeacherUploadBatch.id == batch).with_for_update()
+        )
+        thread = threading.Thread(target=publish)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1, timeout=3.0)  # waiting on the batch row
+        assert not done.is_set()
+    thread.join(timeout=10)
+    assert done.is_set()
+    assert _state(sm, generation) == "current"

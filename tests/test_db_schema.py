@@ -121,6 +121,7 @@ EXPECTED_TABLES = {
     "upload_scheme_versions",
     "marking_generations",
     "result_publications",
+    "publish_receipts",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -142,11 +143,12 @@ EXPECTED_TABLES = {
 # (``tests/test_db_tutoring_schema.py`` asserts they have no ``updated_at``).
 # ``tutor_evidence_uploads`` (migration 0051, T30 F30-5) is a fifth append-only log
 # of the same shape: one row per T6 upload attempt, never updated.
-# The four missing-pages tables (migration 0065, design v17 §6.1) carry the timestamps their
+# The five missing-pages tables (migration 0065, design v17 §6.1) carry the timestamps their
 # design names instead of a generic pair: ``changed_at`` (feature_switches); ``created_at`` and
 # ``retired_at`` (upload_scheme_versions, immutable once written); ``created_at`` and
 # ``finished_at`` (marking_generations); ``published_at`` and ``retired_at``
-# (result_publications). None is updated in place under an ``updated_at``.
+# (result_publications); ``created_at`` (publish_receipts, write-once). None is updated in place
+# under an ``updated_at``.
 TABLES_WITHOUT_TIMESTAMPS = {
     "otp_challenges",
     "auth_cooldowns",
@@ -161,6 +163,7 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "upload_scheme_versions",
     "marking_generations",
     "result_publications",
+    "publish_receipts",
 }
 
 
