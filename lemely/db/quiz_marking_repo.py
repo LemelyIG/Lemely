@@ -67,7 +67,7 @@ from typing import TYPE_CHECKING, Literal
 
 import sqlalchemy as sa
 import structlog
-from sqlalchemy import select
+from sqlalchemy import orm, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from lemely.core.analytics import summarize_weaknesses
@@ -770,19 +770,46 @@ def _retry_owned() -> sa.ColumnElement[bool]:
     every later claim on the row (the hand-off, another person's restart) is newer still. An
     ordinary claim never follows a retry: recovery takes only unclaimed or lapsed rows, and this
     guard is what keeps it off a lapsed retry claim. A claim older than every queued retry row
-    (one ``release_retry`` put back) is ordinary again. Read through
-    ``ix_admin_audit_log_target``.
+    (one ``release_retry`` put back) is ordinary again.
+
+    The log is append-only, so a retry ``release_retry`` cancelled keeps its "queued" row; the
+    "not_queued" row that release writes ends it. A queued row owns the claim only when no such
+    row falls after it and at or before the claim: the sweep's next ordinary claim follows the
+    release and is ordinary, while a retry's handed-off claim that a later retry's release put
+    back predates that release and stays the earlier retry's. "unconfirmed" ends nothing: it
+    means the run already took the claim. Read through ``ix_admin_audit_log_target``.
     """
-    return (
-        select(AdminAuditLog.id)
+    queued = orm.aliased(AdminAuditLog)
+    cancelled = orm.aliased(AdminAuditLog)
+    cancelled_since = (
+        select(cancelled.id)
         .where(
-            AdminAuditLog.target_kind == RETRY_AUDIT_TARGET,
-            AdminAuditLog.target_id == QuizSubmission.id,
-            AdminAuditLog.action == RETRY_AUDIT_ACTION,
-            AdminAuditLog.after["outcome"].astext == "queued",
-            AdminAuditLog.created_at <= QuizSubmission.marking_claimed_at,
+            *_retry_entries(cancelled),
+            cancelled.after["outcome"].astext == "not_queued",
+            cancelled.created_at > queued.created_at,
+            cancelled.created_at <= QuizSubmission.marking_claimed_at,
+        )
+        .correlate(queued, QuizSubmission)  # two levels up: not auto-correlated
+        .exists()
+    )
+    return (
+        select(queued.id)
+        .where(
+            *_retry_entries(queued),
+            queued.after["outcome"].astext == "queued",
+            queued.created_at <= QuizSubmission.marking_claimed_at,
+            ~cancelled_since,
         )
         .exists()
+    )
+
+
+def _retry_entries(entry: type[AdminAuditLog]) -> tuple[sa.ColumnElement[bool], ...]:
+    """The retry audit rows of the outer query's submission."""
+    return (
+        entry.target_kind == RETRY_AUDIT_TARGET,
+        entry.target_id == QuizSubmission.id,
+        entry.action == RETRY_AUDIT_ACTION,
     )
 
 

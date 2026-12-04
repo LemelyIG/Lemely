@@ -1126,8 +1126,10 @@ Recovery is bounded, because every run is paid for:
   its run dies without recording why, the claim lapses after 45 minutes and the quiz is listed for a
   person again, but neither the sweep nor a plain delivery takes it over. No column marks such a
   claim; the retry's audit row does (written with the claim, so its time equals the claim's, and
-  every later claim on the row is newer). The list shows a retry as marking until its claim lapses
-  or the run finishes.
+  every later claim on the row is newer). A retry the queue refused keeps its "queued" row (the log
+  is append-only), so its "not_queued" row ends it: claims taken after that release are ordinary
+  and recover as usual. The list shows a retry as marking until its claim lapses or the run
+  finishes.
 - When queueing is not confirmed (Cloud Tasks may have created the task and then failed to answer),
   the route puts the row back as the retry found it (claim and error) and answers 503 ("check this
   list again in a minute"). A task that exists anyway finds no claim to take over and runs nothing,
