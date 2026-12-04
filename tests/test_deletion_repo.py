@@ -1264,13 +1264,14 @@ def test_restore_locks_in_deletes_order(
     attempt: Seeded,
     open_item: uuid.UUID,
 ) -> None:
-    """Upload, then attempts, then review items — the order delete and persist take.
+    """Upload, then (delete only) generations, then attempts, then review items (v17 §4.1).
 
-    A restore that locked the attempts before the upload could hold them while
-    a delete, already holding the upload, waits on them: a lock cycle.
+    The order delete and persist take. A restore that locked the attempts before
+    the upload could hold them while a delete, already holding the upload, waits
+    on them: a lock cycle. Since slice S5 the delete also locks the upload's
+    generations, between the two, to end a claimed run. An attempt-path delete
+    retires no publication, so its restore has no generation to lock.
     """
-    expected = ["lock uploads", "lock attempts", "update review_queue"]
-
     deleted, deleted_locks = _lock_and_write_order(
         sessionmaker_, lambda: service.delete(owner, str(attempt.attempt_id))
     )
@@ -1278,8 +1279,17 @@ def test_restore_locks_in_deletes_order(
         sessionmaker_, lambda: service.restore(owner, str(attempt.attempt_id))
     )
 
-    assert _relevant_steps(deleted) == expected, deleted
-    assert _relevant_steps(restored) == expected, restored
+    assert _relevant_steps(deleted) == [
+        "lock uploads",
+        "lock marking_generations",
+        "lock attempts",
+        "update review_queue",
+    ], deleted
+    assert _relevant_steps(restored) == [
+        "lock uploads",
+        "lock attempts",
+        "update review_queue",
+    ], restored
     assert "ORDER BY attempts.id" in deleted_locks["lock attempts"]
     assert "ORDER BY attempts.id" in restored_locks["lock attempts"]
 

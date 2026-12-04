@@ -25,6 +25,12 @@ upload this can leave the upload with no attempts at all; that is harmless (it
 is a live, re-markable upload like any other) and only reachable through legacy
 rows, since delete stamps the upload with its attempts.
 
+**An upload deleted with no attempt (v17 §5.2, B8 slice S5) is purged too.** It has no attempt to
+nominate it, so :func:`_candidates` also nominates uploads past the cutoff that have no attempt row
+at all. The same upload-then-attempts lock, the same decision before any object is touched and the
+same decision again before the row goes apply, with an empty attempt list. Its generations,
+publications and scheme versions go with the upload row through their foreign keys.
+
 **Lock order is upload, then attempts in id order** — the order
 :class:`~lemely.db.deletion_repo.PaperDeletionService` and
 ``AttemptRepository._persist`` take. Any other order is a lock cycle with them.
@@ -128,7 +134,8 @@ def purge_expired_papers(
 ) -> int:
     """Permanently remove papers deleted at or before :func:`purge_cutoff`.
 
-    Returns the number of attempts removed. Idempotent: a second pass, or a
+    Returns the number of attempts removed, counting an upload that had no attempt as one.
+    Idempotent: a second pass, or a
     second replica mid-pass, finds nothing left to remove and deletes a
     missing object harmlessly. One upload's
     :class:`~lemely.runtime.errors.ExternalServiceError` from storage, or
@@ -160,22 +167,50 @@ def purge_expired_papers(
 def _candidates(
     session_factory: sessionmaker[Session], cutoff: datetime, limit: int
 ) -> list[tuple[uuid.UUID | None, list[uuid.UUID]]]:
-    """The oldest expired attempts, grouped by upload in first-seen order.
+    """The oldest expired attempts and attempt-less uploads, grouped by upload in first-seen order.
+
+    An upload deleted with no attempt (the upload-addressed delete) has no attempt to nominate it,
+    so it is nominated itself, with an empty attempt list. One that has any attempt row, live or
+    deleted, is never nominated this way: its attempts decide it. Both kinds share the ``limit``
+    and go oldest ``(deleted_at, id)`` first.
 
     Unlocked: it only nominates. Every decision that counts is taken again
     under lock in :func:`_decision_from`.
     """
     with session_factory() as session:
-        rows = session.execute(
-            select(Attempt.id, Attempt.upload_id)
+        attempt_rows = session.execute(
+            select(Attempt.deleted_at, Attempt.id, Attempt.upload_id)
             .where(Attempt.deleted_at.is_not(None), Attempt.deleted_at <= cutoff)
             .order_by(Attempt.deleted_at, Attempt.id)
             .limit(limit)
             .execution_options(**{INCLUDE_DELETED: True})
         ).all()
+        bare_upload_rows = session.execute(
+            select(Upload.deleted_at, Upload.id)
+            .where(
+                Upload.deleted_at.is_not(None),
+                Upload.deleted_at <= cutoff,
+                ~sa.exists().where(Attempt.upload_id == Upload.id),
+            )
+            .order_by(Upload.deleted_at, Upload.id)
+            .limit(limit)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).all()
+    # (deleted_at, sort id, upload, the attempt it nominates or None)
+    entries: list[tuple[datetime, uuid.UUID, uuid.UUID | None, uuid.UUID | None]] = [
+        *(
+            (deleted_at, attempt_id, upload_id, attempt_id)
+            for deleted_at, attempt_id, upload_id in attempt_rows
+        ),
+        *((deleted_at, upload_id, upload_id, None) for deleted_at, upload_id in bare_upload_rows),
+    ]
     grouped: dict[uuid.UUID | None, list[uuid.UUID]] = {}
-    for attempt_id, upload_id in rows:
-        grouped.setdefault(upload_id, []).append(attempt_id)
+    for _deleted_at, _sort_id, upload_id, attempt_id in sorted(entries, key=lambda e: e[:2])[
+        :limit
+    ]:
+        nominated = grouped.setdefault(upload_id, [])
+        if attempt_id is not None:
+            nominated.append(attempt_id)
     return list(grouped.items())
 
 
@@ -206,7 +241,10 @@ def _purge_upload(
 
     with session_factory.begin() as session:
         locked = _lock(session, upload_id)
-        if locked is None or not {a.id for a in locked[1]} & set(decision.attempt_ids):
+        # An upload with no attempt to name is done exactly when its row is gone.
+        if locked is None or (
+            decision.attempt_ids and not {a.id for a in locked[1]} & set(decision.attempt_ids)
+        ):
             # A concurrent pass took the same decision and finished first.
             log.info("purge_already_done", upload_id=str(upload_id))
             return 0
@@ -224,9 +262,13 @@ def _purge_upload(
                 objects_deleted=bool(decision.object_paths),
             )
             return 0
-        removed = _delete_attempts(session, decision.attempt_ids, cutoff)
+        removed = (
+            _delete_attempts(session, decision.attempt_ids, cutoff) if decision.attempt_ids else 0
+        )
         if decision.object_paths:
-            session.execute(
+            # The feature's rows (generations, their publications, scheme versions) go with the
+            # upload through their foreign keys; none is deleted by hand.
+            result = session.execute(
                 sa.delete(Upload)
                 .where(
                     Upload.id == upload_id,
@@ -235,6 +277,8 @@ def _purge_upload(
                 )
                 .execution_options(**{INCLUDE_DELETED: True}, synchronize_session=False)
             )
+            if not decision.attempt_ids:
+                removed = int(getattr(result, "rowcount", 0) or 0)
         return removed
 
 
@@ -269,13 +313,14 @@ def _decision_from(
     if upload.deleted_at is not None and any(a.deleted_at is None for a in attempts):
         raise _InvariantBroken
     expired = tuple(a.id for a in attempts if a.deleted_at is not None and a.deleted_at <= cutoff)
-    if not expired:
-        return None
     whole = (
         upload.deleted_at is not None
         and upload.deleted_at <= cutoff
         and len(expired) == len(attempts)
     )
+    # An expired upload with no attempt at all is whole with nothing to name: its objects and row.
+    if not expired and not whole:
+        return None
     paths = (upload.storage_path, _scheme_path(upload.storage_path)) if whole else ()
     return _Decision(attempt_ids=expired, object_paths=paths)
 
