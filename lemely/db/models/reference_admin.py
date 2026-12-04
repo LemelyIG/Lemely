@@ -112,15 +112,22 @@ def _created_at() -> Mapped[datetime]:
 
 
 class ReferenceChangeset(Base):
-    """One publish or rollback. Append-only, except clearing ``created_by`` (a deleted admin)."""
+    """One publish, rollback or release (migration ``0065_reference_release`` adds releases).
+
+    Append-only, except clearing ``created_by`` (a deleted admin).
+    """
 
     __tablename__ = "reference_changesets"
     __table_args__ = (
-        sa.CheckConstraint("kind IN ('publish', 'rollback')", name="kind_known"),
+        sa.CheckConstraint("kind IN ('publish', 'rollback', 'release')", name="kind_known"),
         sa.CheckConstraint(
             "(kind = 'rollback') = (reverts_id IS NOT NULL)", name="rollback_names_target"
         ),
         sa.CheckConstraint("request_sha256 ~ '^[0-9a-f]{64}$'", name="request_sha256_hex"),
+        sa.CheckConstraint(
+            "(kind = 'release') = (release_no IS NOT NULL)", name="release_has_number"
+        ),
+        sa.CheckConstraint("release_no > 0", name="release_no_positive"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -144,6 +151,14 @@ class ReferenceChangeset(Base):
         UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True, unique=True
     )
     created_at: Mapped[datetime] = _created_at()
+    #: ``R-NNNN`` of a release: ``max + 1`` under the exclusive reference lock, so gapless (R11).
+    release_no: Mapped[int | None] = mapped_column(sa.Integer, nullable=True, unique=True)
+    #: Where a release came from: manifest hash, bundle id, staging reference version, preview.
+    source: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    #: The blocked rows a rollback left alone (R13).
+    kept: Mapped[list[object] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class ReferenceChangeRow(Base):

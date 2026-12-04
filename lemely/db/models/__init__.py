@@ -93,6 +93,7 @@ from lemely.db.models.reference_admin import (
     ReferenceDraft,
     ReferenceVersion,
 )
+from lemely.db.models.reference_release import ReleaseChunk, ReleaseFile, ReleaseTransfer
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.models.study_plan import StudyPlanSession as StudyPlanSessionTable
@@ -129,6 +130,7 @@ def import_all_models() -> None:
         profiles,
         quizzes,
         reference_admin,
+        reference_release,
         study_plan,
         teacher_papers,
         thresholds,
@@ -220,6 +222,9 @@ __all__ = [
     "ReferenceChangeset",
     "ReferenceDraft",
     "ReferenceVersion",
+    "ReleaseChunk",
+    "ReleaseFile",
+    "ReleaseTransfer",
     "ReviewQueueItem",
     "ReviewReason",
     "ReviewStatus",

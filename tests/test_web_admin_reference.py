@@ -54,6 +54,10 @@ CHANGESET_FIELDS = {
     "rolledBackBy",
     "createdBy",
     "createdAt",
+    "releaseNo",
+    "kept",
+    "status",
+    "revertTargetId",
 }
 DRAFT_FIELDS = {
     "id",
@@ -216,7 +220,11 @@ WRITES: list[tuple[str, str, Any]] = [
     ("POST", "/exam_dates/import?dryRun=true", {"format": "csv", "content": "x"}),
     ("POST", "/exam_dates/import", {"format": "csv", "content": "x", "previewSha256": "0"}),
     ("POST", "/publish", {"requestId": str(uuid.uuid4()), "drafts": []}),
+]
+#: Routes each environment answers with its own row (staging or production, R1).
+SHARED: list[tuple[str, str, Any]] = [
     ("POST", f"/changesets/{_DRAFT_ID}/rollback", {"requestId": str(uuid.uuid4())}),
+    ("POST", f"/changesets/{_DRAFT_ID}/rollback/preview", {}),
 ]
 READS: list[tuple[str, str, Any]] = [
     ("GET", "/summary", None),
@@ -238,7 +246,7 @@ def test_every_route_is_listed_here() -> None:
     }
     listed = {
         (m, p.split("?")[0].replace(_DRAFT_ID, "{id}").replace("grade_boundaries", "{dataset}"))
-        for m, p, _ in WRITES + READS
+        for m, p, _ in WRITES + SHARED + READS
     }
     listed = {
         (m, p.replace("corpus_files", "{dataset}").replace("exam_dates", "{dataset}"))
@@ -273,6 +281,24 @@ def test_every_write_is_409_outside_staging(
     assert web.store.calls == []
 
 
+@pytest.mark.parametrize(
+    ("environment", "code"),
+    [("production", "release_in_production"), (None, "edit_in_staging")],
+)
+@pytest.mark.parametrize(("method", "path", "body"), SHARED, ids=lambda v: str(v)[:48])
+def test_shared_routes_are_409_where_neither_side_may_write(
+    web: _Web, environment: str | None, code: str, method: str, path: str, body: Any
+) -> None:
+    """Production settings off the production service, or no environment: each side's 409."""
+    web.settings = _settings(environment)
+    for content in (body, "not json {"):
+        res = _send(web, method, path, content, web.headers())
+        assert (res.status_code, res.json()) == (409, {"detail": {"code": code}})
+        assert res.headers["Cache-Control"] == NO_STORE
+    assert web.sm.calls == 0
+    assert web.store.calls == []
+
+
 @pytest.mark.parametrize("k_service", ["lemely-backend-production", "other"])
 def test_staging_settings_on_another_service_are_409(
     web: _Web, monkeypatch: pytest.MonkeyPatch, k_service: str
@@ -284,7 +310,9 @@ def test_staging_settings_on_another_service_are_409(
 
 
 @pytest.mark.parametrize("environment", ["production", None, "staging"])
-@pytest.mark.parametrize(("method", "path", "body"), WRITES + READS, ids=lambda v: str(v)[:40])
+@pytest.mark.parametrize(
+    ("method", "path", "body"), WRITES + SHARED + READS, ids=lambda v: str(v)[:40]
+)
 def test_non_admin_and_demoted_admin_are_403_even_in_production(
     web: _Web, environment: str | None, method: str, path: str, body: Any
 ) -> None:
@@ -347,6 +375,8 @@ def test_summary(web: _Web, sm: sessionmaker[Session]) -> None:
         "schemaRevision",
         "referenceVersion",
         "datasets",
+        "schemaVersions",
+        "liveRelease",
     }
     assert (body["environment"], body["writable"], body["schemaRevision"]) == (
         "staging",
@@ -643,7 +673,12 @@ def test_drafts_publish_and_rollback(web: _Web, sm: sessionmaker[Session]) -> No
     assert web.get("/drafts").json() == {"rows": [], "total": 0, "page": 1}
 
     listed = web.get("/changesets").json()
-    assert listed["total"] == 2 and listed["rows"][0] == changeset  # newest first; plus the seed
+    newest = listed["rows"][0]  # newest first; plus the seed
+    assert listed["total"] == 2
+    # Only reads compute status (R14); a write answers it as null.
+    assert (changeset["status"], changeset["revertTargetId"]) == (None, None)
+    assert (newest["status"], newest["revertTargetId"]) == ("live", changeset["id"])
+    assert newest | {"status": None, "revertTargetId": None} == changeset
     detail = web.get(f"/changesets/{changeset['id']}").json()
     assert set(detail) == CHANGESET_FIELDS | {"rows", "total", "page"}
     [change] = detail["rows"]

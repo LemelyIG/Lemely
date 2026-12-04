@@ -27,6 +27,8 @@ from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it 
 from lemely.web.deps import get_settings
 
 if TYPE_CHECKING:
+    import re
+
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 EDGE_SECRET_HEADER: Final = "X-Lemely-Edge-Secret"  # noqa: S105 - a header name
@@ -89,10 +91,15 @@ def edge_caller(
     return EdgeCaller(forwarded or peer, via_edge=True)
 
 
+#: A refused body is never cached (reference and release answers are all no-store).
+NO_STORE: Final = "private, no-store"
+
+
 class BodyLimitMiddleware:
     """Cap request bodies on chosen routes, enforced while they are read.
 
-    Pure ASGI, scoped to ``paths`` and ``methods`` so no other route is affected.
+    Pure ASGI, scoped to ``methods`` and to ``paths`` (exact) or ``path_pattern`` (matched against
+    the whole path) so no other route is affected.
 
     * A declared ``Content-Length`` over ``limit`` is answered 413 here, before the application
       (and so FastAPI's body parsing) runs and before any body byte is read.
@@ -107,23 +114,31 @@ class BodyLimitMiddleware:
         app: ASGIApp,
         *,
         limit: int,
-        paths: frozenset[str],
+        paths: frozenset[str] = frozenset(),
+        path_pattern: re.Pattern[str] | None = None,
         methods: frozenset[str] = frozenset({"POST", "PATCH", "PUT"}),
     ) -> None:
         self._app = app
         self._limit = limit
         self._paths = paths
+        self._pattern = path_pattern
         self._methods = methods
+
+    def _scoped(self, path: str) -> bool:
+        return path in self._paths or (
+            self._pattern is not None and self._pattern.fullmatch(path) is not None
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] != "http"
-            or scope["path"] not in self._paths
+            or not self._scoped(scope["path"])
             or scope["method"] not in self._methods
         ):
             await self._app(scope, receive, send)
             return
         detail = f"Body exceeds {self._limit} byte limit."
+        headers = {"Cache-Control": NO_STORE}
         for name, value in scope["headers"]:
             if name == b"content-length":
                 try:
@@ -131,7 +146,9 @@ class BodyLimitMiddleware:
                 except ValueError:
                     declared = 0
                 if declared > self._limit:
-                    await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send)
+                    await JSONResponse({"detail": detail}, status_code=413, headers=headers)(
+                        scope, receive, send
+                    )
                     return
         seen = 0
 
@@ -141,7 +158,7 @@ class BodyLimitMiddleware:
             if message["type"] == "http.request":
                 seen += len(message.get("body", b""))
                 if seen > self._limit:
-                    raise HTTPException(status_code=413, detail=detail)
+                    raise HTTPException(status_code=413, detail=detail, headers=headers)
             return message
 
         await self._app(scope, counted, send)

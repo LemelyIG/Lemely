@@ -644,6 +644,10 @@ jobs:
           # the Worker is given (the `edge-secret` job, which runs BEFORE this one).
           # EDGE_ORIGIN_SECRET_PREVIOUS is the value being rotated out: accepted, never
           # sent (docs/ci-cd.md, "Rotating the edge secret").
+          #
+          # RELEASE_SOURCE_BUCKET: production copies release files only from staging's
+          # corpus bucket (lemely/io/corpus_copy.py). Staging renders it blank: unset,
+          # which refuses every copy link.
           env_vars: |-
             LEMELY_RUN_MIGRATIONS=0
             LEMELY_ENVIRONMENT=${{ needs.resolve-env.outputs.environment }}
@@ -654,6 +658,7 @@ jobs:
             LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__CORPUS_BUCKET=${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET=${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__RELEASE_SOURCE_BUCKET=${{ needs.resolve-env.outputs.environment == 'production' && format('{0}-corpus-staging', vars.GCP_PROJECT_ID) || '' }}
             LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
             LEMELY_LOGGING__FORMAT=json
             LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}

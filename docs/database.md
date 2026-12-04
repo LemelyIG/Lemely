@@ -1,7 +1,9 @@
 # Database & local Supabase stack
 
 Lemely's data layer is **PostgreSQL**, run locally via the **Supabase** stack
-(Docker) and, in production, via any managed Postgres. The relational schema is
+(Docker) and, in production, via any managed Postgres **17 or later** (staging,
+production, the local stack and CI all run 17; reference releases and rollbacks
+use `transaction_timeout`, which 16 lacks). The relational schema is
 owned by **SQLAlchemy 2 + Alembic** (in `lemely/db/`). Supabase additionally
 provides **Auth (GoTrue)** and **Storage**; those own the `auth` and `storage`
 schemas respectively, while everything in `public` is defined by our models.

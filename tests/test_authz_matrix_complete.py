@@ -138,7 +138,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (45) ────────────────────
+    # ── PLATFORM_ADMIN (57) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
@@ -200,6 +200,24 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/reference/changesets"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/changesets/{changeset_id}"): PLATFORM_ADMIN,
     ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback/preview"): PLATFORM_ADMIN,
+    # Releases (phase 3): staging serves the bundle, production the transfer; commit and
+    # production rollback also need elevation, which tests/test_web_admin_release.py proves.
+    ("POST", "/api/admin/reference/release/bundles"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/bundles/{bundle_id}/chunks/{dataset}/{seq}"): (
+        PLATFORM_ADMIN
+    ),
+    ("POST", "/api/admin/reference/release/bundles/{bundle_id}/links"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/transfers/{transfer_id}"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/release/transfers/{transfer_id}"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/reference/release/transfers/{transfer_id}/chunks/{dataset}/{seq}"): (
+        PLATFORM_ADMIN
+    ),
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/files"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/preview"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/transfers/{transfer_id}/rows"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/commit"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/rows"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/row"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/coverage"): PLATFORM_ADMIN,
@@ -642,6 +660,7 @@ _PLACEHOLDERS = {
     "reason": "declining_trend",
     "paper_id": "0",
     "dataset": "grade_boundaries",
+    "seq": "0",
 }
 
 

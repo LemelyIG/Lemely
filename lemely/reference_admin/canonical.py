@@ -70,6 +70,14 @@ def key_id(key: Mapping[str, JsonValue]) -> str:
     return hashlib.sha256(canonical_json(dict(key))).hexdigest()
 
 
+def content_sha256(row: Mapping[str, JsonValue]) -> str:
+    """Hash of the row alone (R8): equal rows hash equally in staging and production.
+
+    :func:`state_sha256` includes the owner, which names a changeset of one environment.
+    """
+    return hashlib.sha256(canonical_json(dict(row))).hexdigest()
+
+
 def state_sha256(state: RowState) -> str:
     """Hash of the row and its owner."""
     return hashlib.sha256(canonical_json({"owner": state.owner, "row": state.row})).hexdigest()

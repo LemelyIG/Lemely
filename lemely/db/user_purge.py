@@ -33,7 +33,9 @@ user's billing history must go. ``execute_purge`` therefore disables exactly the
 :data:`APPEND_ONLY_TRIGGERS` inside its transaction and enables them before returning (a failure
 rolls the change back). The reference-data history (``reference_changesets``,
 ``reference_change_rows``) is listed too; a changeset survives with ``created_by`` cleared, the
-one change its trigger allows anyway. Rows the foreign keys cannot reach are found by
+one change its trigger allows anyway. A release transfer (``release_transfers``) is kept the same
+way, its ``created_by`` cleared (``SET NULL``), so nobody can read that admin's bundle again.
+Rows the foreign keys cannot reach are found by
 :meth:`_Walker.collect_unlinked`: audit rows by ``target_id`` and Paymob events by transaction.
 
 **Not touched here:** object storage (uploaded scans, avatars), and tables keyed by email rather

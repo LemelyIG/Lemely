@@ -1923,6 +1923,11 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         "reference_drafts": {"op": "delete", "status": "discarded"},
         "corpus_files": {"sha256": user_id.hex * 2, "kind": "other"},
         "corpus_uploads": {"sha256": "a" * 64, "status": "expired"},
+        "release_transfers": {
+            "direction": "outgoing",
+            "manifest_sha256": "a" * 64,
+            "manifest": lit("'{}'::jsonb"),
+        },
         # the one row (id = 1) a migration inserts: see PRESEEDED_SINGLETONS.
         "billing_settings": {"id": 1},
     }
