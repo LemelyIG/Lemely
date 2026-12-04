@@ -1,0 +1,638 @@
+"""Missing-pages retention of private mark schemes (owner decisions of 2026-12-04).
+
+When the drain withdraws work, a private scheme copy (``upload_scheme_versions.scheme``) that no
+live work uses any more is kept for thirty days and then erased by a scheduled job. The clock is
+``unused_since`` (migration 0068): set when a version loses its last live reference, cleared
+again when a rerun reuses it. A rerun reuses a cached scheme only on an exact source-hash match,
+and never an erased one.
+
+Every boundary is exercised with an injected ``now`` so "29 days" and "30 days" are exact, not a
+race with the wall clock. The database is one throwaway per module, built from ``Base.metadata``.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import sessionmaker
+
+from lemely.db import scheme_retention as retention
+from lemely.db.base import Base
+from lemely.db.models import import_all_models
+from lemely.db.models.enums import Role
+from lemely.db.models.missing_pages import (
+    MarkingGeneration,
+    ResultPublication,
+    UploadSchemeVersion,
+)
+from tests.ci_gate import require_or_fail_in_ci
+from tests.marking_fixtures import seed_upload, seed_user
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from sqlalchemy.orm import Session
+
+import_all_models()
+
+#: The moment a version stopped being used, in every test that needs one.
+SINCE = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+RETENTION = timedelta(days=30)
+SCHEME: dict[str, object] = {"questions": [{"id": "q1"}]}
+
+
+# --- plumbing -----------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def sm() -> Iterator[sessionmaker[Session]]:
+    """One throwaway database for the module, built from the ORM."""
+    from lemely.runtime.config import DatabaseSettings
+
+    base_url = DatabaseSettings().url
+    server_url = make_url(base_url).set(database="postgres")
+    reachable = True
+    try:
+        probe = create_engine(server_url)
+        with probe.connect():
+            pass
+        probe.dispose()
+    except OperationalError:
+        reachable = False
+    require_or_fail_in_ci(reachable, "local Postgres not reachable")
+    admin = create_engine(server_url, isolation_level="AUTOCOMMIT")
+    dbname = f"lemely_ret_{uuid.uuid4().hex[:12]}"
+    with admin.connect() as conn:
+        conn.execute(sa.text(f'CREATE DATABASE "{dbname}"'))
+    engine = create_engine(make_url(base_url).set(database=dbname))
+    Base.metadata.create_all(engine)
+    try:
+        yield sessionmaker(bind=engine, expire_on_commit=False, future=True)
+    finally:
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _clean(sm: sessionmaker[Session]) -> None:
+    """Empty the feature tables: the job sweeps every version, so tests must not share rows."""
+    with sm.begin() as session:
+        session.execute(
+            sa.text(
+                "TRUNCATE publish_receipts, result_publications, marking_generations, "
+                "upload_scheme_versions, feature_switches"
+            )
+        )
+
+
+def _upload(sm: sessionmaker[Session]) -> uuid.UUID:
+    return seed_upload(sm, seed_user(sm, Role.student))
+
+
+def _version(
+    sm: sessionmaker[Session],
+    upload: uuid.UUID,
+    *,
+    number: int = 1,
+    source_revision: str = "rev-1",
+    unused_since: datetime | None = SINCE,
+    scheme: dict[str, object] | None = SCHEME,
+    retired_at: datetime | None = None,
+) -> uuid.UUID:
+    with sm.begin() as session:
+        row = UploadSchemeVersion(
+            upload_id=upload,
+            version=number,
+            source_kind="corpus",
+            source_revision=source_revision,
+            input_identity="scan+crops+paper",
+            scheme_sha256="a" * 64,
+            scheme=scheme,
+            retired_at=retired_at,
+            unused_since=unused_since,
+        )
+        session.add(row)
+        session.flush()
+        return row.id
+
+
+def _generation(
+    sm: sessionmaker[Session],
+    upload: uuid.UUID,
+    version: uuid.UUID,
+    *,
+    state: str,
+    number: int = 1,
+) -> uuid.UUID:
+    """A valid partial generation of ``upload`` in ``state`` that points at ``version``."""
+    now = datetime.now(UTC)
+    values: dict[str, Any] = {
+        "upload_id": upload,
+        "run_attempt": 0,
+        "generation": number,
+        "lane": "main",
+        "scope": "partial",
+        "state": state,
+        "claim_identity": "photos+paper",
+        "consent_at": now,
+        "main_epoch": 0,
+        "mcq_epoch": 0,
+        "lease_expires_at": now + timedelta(minutes=15),
+        "format": "theory",
+        "scheme_version_id": version,
+    }
+    if state in ("draft", "current", "replaced"):
+        values.update(
+            lease_token=uuid.uuid4(),
+            lease_acquired_at=now,
+            completeness_basis="known_missing",
+            evidence_version="ev-1",
+            report={"total": 40},
+            report_sha256="b" * 64,
+            input_revision="rev",
+            resolved_inputs={"pages": 3},
+            scope_snapshot={"missing": ["q4"]},
+            awarded_marks=24,
+            supplied_marks=40,
+        )
+    with sm.begin() as session:
+        row = MarkingGeneration(**values)
+        session.add(row)
+        session.flush()
+        return row.id
+
+
+def _publication(
+    sm: sessionmaker[Session],
+    generation: uuid.UUID,
+    upload: uuid.UUID,
+    *,
+    reason: str | None = None,
+) -> None:
+    """A publication of ``generation``: live unless it names a retire reason."""
+    with sm.begin() as session:
+        owner = session.execute(
+            sa.text("SELECT user_id FROM uploads WHERE id = :u"), {"u": upload}
+        ).scalar_one()
+        session.add(
+            ResultPublication(
+                generation_id=generation,
+                lane="main",
+                scope="partial",
+                upload_id=upload,
+                kind="partial",
+                student_id=owner,
+                authority="owner_consent",
+                approved_by=owner,
+                idempotency_key=uuid.uuid4().hex,
+                request_digest="d",
+                retired_at=datetime.now(UTC) if reason else None,
+                retire_reason=reason,
+            )
+        )
+
+
+def _row(sm: sessionmaker[Session], version: uuid.UUID) -> UploadSchemeVersion:
+    with sm() as session:
+        return session.execute(
+            sa.select(UploadSchemeVersion).where(UploadSchemeVersion.id == version)
+        ).scalar_one()
+
+
+def _erase(sm: sessionmaker[Session], *, now: datetime, **kw: Any) -> int:
+    """One run of the job in its own transaction, as the sweeper makes it."""
+    with sm.begin() as session:
+        return retention.erase_unused_schemes(session, now=now, **kw)
+
+
+def _is_erased(row: UploadSchemeVersion) -> bool:
+    return row.scheme is None and row.retired_at is not None
+
+
+# --- the thirty days ----------------------------------------------------------
+
+
+def test_the_retention_is_thirty_days() -> None:
+    assert retention.RETENTION == RETENTION
+
+
+@pytest.mark.parametrize(
+    "age", [timedelta(0), timedelta(days=1), timedelta(days=29), RETENTION - timedelta(seconds=1)]
+)
+def test_a_scheme_unused_for_less_than_thirty_days_is_kept(
+    sm: sessionmaker[Session], age: timedelta
+) -> None:
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+
+    assert _erase(sm, now=SINCE + age) == 0
+
+    row = _row(sm, version)
+    assert row.scheme == SCHEME
+    assert row.retired_at is None
+    assert row.unused_since == SINCE
+
+
+@pytest.mark.parametrize(
+    "age", [RETENTION, RETENTION + timedelta(seconds=1), timedelta(days=31), timedelta(days=400)]
+)
+def test_a_scheme_unused_for_thirty_days_or_more_is_erased(
+    sm: sessionmaker[Session], age: timedelta
+) -> None:
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+    now = SINCE + age
+
+    assert _erase(sm, now=now) == 1
+
+    row = _row(sm, version)
+    assert row.scheme is None
+    assert row.retired_at == now
+    # The row stays: it is the record that a copy existed and the target of ended generations.
+    assert row.scheme_sha256 == "a" * 64
+    assert row.source_revision == "rev-1"
+
+
+def test_a_scheme_whose_clock_never_started_is_never_erased(sm: sessionmaker[Session]) -> None:
+    """``unused_since`` is the only clock: a version nobody marked unused is not due."""
+    version = _version(sm, _upload(sm), unused_since=None)
+
+    assert _erase(sm, now=SINCE + timedelta(days=3650)) == 0
+
+    assert _row(sm, version).scheme == SCHEME
+
+
+def test_the_job_erases_only_what_is_due_and_leaves_the_rest(sm: sessionmaker[Session]) -> None:
+    due = _version(sm, _upload(sm), unused_since=SINCE - timedelta(days=5))
+    not_yet = _version(sm, _upload(sm), unused_since=SINCE + timedelta(days=5))
+    now = SINCE + RETENTION
+
+    assert _erase(sm, now=now) == 1
+
+    assert _is_erased(_row(sm, due))
+    assert _row(sm, not_yet).scheme == SCHEME
+
+
+def test_a_batch_limit_caps_one_run_and_the_next_run_carries_on(sm: sessionmaker[Session]) -> None:
+    versions = [_version(sm, _upload(sm), unused_since=SINCE) for _ in range(3)]
+    now = SINCE + RETENTION
+
+    assert _erase(sm, now=now, limit=2) == 2
+    assert sum(_is_erased(_row(sm, v)) for v in versions) == 2
+    assert _erase(sm, now=now, limit=2) == 1
+    assert all(_is_erased(_row(sm, v)) for v in versions)
+
+
+def test_a_limit_below_one_is_refused(sm: sessionmaker[Session]) -> None:
+    with pytest.raises(ValueError, match="limit"), sm.begin() as session:
+        retention.erase_unused_schemes(session, now=SINCE, limit=0)
+
+
+# --- anything live keeps a scheme ----------------------------------------------
+
+
+@pytest.mark.parametrize("state", ["claimed", "draft", "current", "replaced"])
+def test_a_scheme_a_live_generation_uses_is_kept_however_old_the_clock(
+    sm: sessionmaker[Session], state: str
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, version, state=state)
+
+    assert _erase(sm, now=SINCE + timedelta(days=400)) == 0
+
+    assert _row(sm, version).scheme == SCHEME
+
+
+@pytest.mark.parametrize("reason", [None, "delete"])
+def test_a_scheme_behind_a_live_or_restorable_publication_is_kept(
+    sm: sessionmaker[Session], reason: str | None
+) -> None:
+    """A publication not retired, or retired only by a delete (restorable), still stands."""
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    generation = _generation(sm, upload, version, state="withdrawn")
+    _publication(sm, generation, upload, reason=reason)
+
+    assert _erase(sm, now=SINCE + timedelta(days=400)) == 0
+
+    assert _row(sm, version).scheme == SCHEME
+
+
+@pytest.mark.parametrize("state", ["withdrawn", "superseded", "failed", "held"])
+def test_a_scheme_only_ended_work_points_at_is_erased(
+    sm: sessionmaker[Session], state: str
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    generation = _generation(sm, upload, version, state=state)
+    _publication(sm, generation, upload, reason="shutdown")
+
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+
+    assert _is_erased(_row(sm, version))
+    # The ended generation still points at its (now empty) copy and is untouched.
+    with sm() as session:
+        assert (
+            session.execute(
+                sa.select(MarkingGeneration.scheme_version_id).where(
+                    MarkingGeneration.id == generation
+                )
+            ).scalar_one()
+            == version
+        )
+
+
+def test_one_live_generation_among_ended_ones_keeps_the_shared_scheme(
+    sm: sessionmaker[Session],
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, version, state="withdrawn", number=1)
+    _generation(sm, upload, version, state="current", number=2)
+
+    assert _erase(sm, now=SINCE + RETENTION) == 0
+
+    assert _row(sm, version).scheme == SCHEME
+
+
+# --- idempotence ---------------------------------------------------------------
+
+
+def test_running_the_job_twice_changes_nothing_the_second_time(sm: sessionmaker[Session]) -> None:
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+    now = SINCE + RETENTION
+
+    assert _erase(sm, now=now) == 1
+    first = _row(sm, version)
+    assert _erase(sm, now=now + timedelta(days=1)) == 0
+    second = _row(sm, version)
+
+    assert _is_erased(second)
+    assert (second.scheme, second.retired_at, second.unused_since) == (
+        first.scheme,
+        first.retired_at,
+        first.unused_since,
+    )
+
+
+def test_an_already_retired_version_keeps_its_retirement_time(sm: sessionmaker[Session]) -> None:
+    """``retired_at`` is ``COALESCE``d: an earlier retirement is never moved."""
+    retired = SINCE - timedelta(days=2)
+    version = _version(sm, _upload(sm), unused_since=SINCE, retired_at=retired)
+
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+
+    row = _row(sm, version)
+    assert row.scheme is None
+    assert row.retired_at == retired
+
+
+def test_the_job_never_commits_for_the_caller(sm: sessionmaker[Session]) -> None:
+    """It works in the caller's session: a rollback undoes the erase."""
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+    with sm() as session:
+        assert retention.erase_unused_schemes(session, now=SINCE + RETENTION) == 1
+        session.rollback()
+
+    assert _row(sm, version).scheme == SCHEME
+
+
+# --- reuse on an exact hash match ------------------------------------------------
+
+
+def test_a_matching_hash_reuses_the_cached_scheme(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=None)
+
+    with sm.begin() as session:
+        found = retention.find_reusable_scheme(session, upload, "abc123")
+        assert found is not None
+        assert found.id == version
+        assert found.scheme == SCHEME
+
+
+def test_a_different_hash_gives_no_scheme(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    _version(sm, upload, source_revision="abc123")
+
+    with sm.begin() as session:
+        assert retention.find_reusable_scheme(session, upload, "abc124") is None
+        # An exact match: neither a prefix, nor another case, nor padding matches.
+        assert retention.find_reusable_scheme(session, upload, "abc12") is None
+        assert retention.find_reusable_scheme(session, upload, "ABC123") is None
+        assert retention.find_reusable_scheme(session, upload, "abc123 ") is None
+        assert retention.find_reusable_scheme(session, upload, "") is None
+
+
+def test_another_uploads_scheme_is_never_reused(sm: sessionmaker[Session]) -> None:
+    mine, theirs = _upload(sm), _upload(sm)
+    _version(sm, theirs, source_revision="abc123")
+
+    with sm.begin() as session:
+        assert retention.find_reusable_scheme(session, mine, "abc123") is None
+
+
+def test_an_erased_scheme_is_never_returned(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+
+    with sm.begin() as session:
+        assert retention.find_reusable_scheme(session, upload, "abc123") is None
+
+
+def test_the_newest_unerased_match_wins(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    _version(
+        sm,
+        upload,
+        number=1,
+        source_revision="abc123",
+        unused_since=None,
+        scheme=None,
+        retired_at=SINCE,
+    )  # erased
+    older = _version(
+        sm, upload, number=2, source_revision="abc123", unused_since=None, retired_at=SINCE
+    )
+    newer = _version(sm, upload, number=3, source_revision="abc123", unused_since=None)
+
+    with sm.begin() as session:
+        found = retention.find_reusable_scheme(session, upload, "abc123")
+        assert found is not None
+        assert found.id == newer
+        assert found.id != older
+
+
+def test_reusing_a_scheme_clears_its_clock(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+
+    with sm.begin() as session:
+        assert retention.find_reusable_scheme(session, upload, "abc123") is not None
+
+    assert _row(sm, version).unused_since is None
+    # With its clock cleared the job leaves it alone however much time passes.
+    assert _erase(sm, now=SINCE + timedelta(days=400)) == 0
+    assert _row(sm, version).scheme == SCHEME
+
+
+def test_a_reuse_that_rolls_back_leaves_the_clock_running(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+
+    with sm() as session:
+        assert retention.find_reusable_scheme(session, upload, "abc123") is not None
+        session.rollback()
+
+    assert _row(sm, version).unused_since == SINCE
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+
+
+def test_the_job_skips_a_scheme_a_reuse_holds_and_takes_it_later(
+    sm: sessionmaker[Session],
+) -> None:
+    """A reuse in flight holds the version row: the job neither waits for it nor erases it."""
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+    now = SINCE + RETENTION
+
+    with sm() as reuse:
+        assert retention.find_reusable_scheme(reuse, upload, "abc123") is not None
+        assert _erase(sm, now=now) == 0  # does not block, erases nothing
+        assert _row(sm, version).scheme == SCHEME
+        reuse.commit()  # the reuse wins: the clock is cleared
+
+    assert _erase(sm, now=now) == 0
+    assert _row(sm, version).scheme == SCHEME
+
+
+def test_the_job_erases_a_scheme_a_reuse_gave_up_on(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+    now = SINCE + RETENTION
+
+    with sm() as reuse:
+        assert retention.find_reusable_scheme(reuse, upload, "abc123") is not None
+        assert _erase(sm, now=now) == 0
+        reuse.rollback()
+
+    assert _erase(sm, now=now) == 1
+    assert _is_erased(_row(sm, version))
+
+
+# --- the backlog an admin can see -------------------------------------------------
+
+
+def _backlog(sm: sessionmaker[Session], now: datetime) -> int:
+    with sm() as session:
+        return retention.erase_backlog(session, now=now)
+
+
+def test_the_backlog_counts_a_scheme_more_than_a_day_past_due(sm: sessionmaker[Session]) -> None:
+    _version(sm, _upload(sm), unused_since=SINCE)
+
+    assert _backlog(sm, SINCE + RETENTION + timedelta(days=1, seconds=1)) == 1
+
+
+def test_the_backlog_is_zero_while_the_job_is_keeping_up(sm: sessionmaker[Session]) -> None:
+    """Due but not yet a day late is a job that has not run in the last instant, not a stall."""
+    _version(sm, _upload(sm), unused_since=SINCE)
+
+    assert _backlog(sm, SINCE + RETENTION) == 0
+    assert _backlog(sm, SINCE + RETENTION + timedelta(days=1)) == 0
+
+
+def test_the_backlog_leaves_out_what_is_erased_marked_for_nothing_or_still_used(
+    sm: sessionmaker[Session],
+) -> None:
+    late = SINCE + timedelta(days=400)
+    erased = _version(sm, _upload(sm), unused_since=SINCE)
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+    assert _is_erased(_row(sm, erased))
+    _version(sm, _upload(sm), unused_since=None)  # clock never started
+    used_upload = _upload(sm)
+    used = _version(sm, used_upload, unused_since=SINCE)
+    _generation(sm, used_upload, used, state="current")
+
+    assert _backlog(sm, late) == 0
+
+
+def test_the_backlog_falls_when_the_job_runs(sm: sessionmaker[Session]) -> None:
+    for _ in range(2):
+        _version(sm, _upload(sm), unused_since=SINCE)
+    late = SINCE + RETENTION + timedelta(days=2)
+
+    assert _backlog(sm, late) == 2
+    assert _erase(sm, now=late) == 2
+    assert _backlog(sm, late) == 0
+
+
+# --- marking a version unused (what the drain calls) -------------------------------
+
+
+def _mark(sm: sessionmaker[Session], *versions: uuid.UUID) -> int:
+    with sm.begin() as session:
+        return retention.mark_unused(session, versions)
+
+
+def test_a_version_that_lost_its_last_reference_starts_its_clock(
+    sm: sessionmaker[Session],
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=None)
+    _generation(sm, upload, version, state="withdrawn")
+    before = datetime.now(UTC)
+
+    assert _mark(sm, version) == 1
+
+    stamped = _row(sm, version).unused_since
+    assert stamped is not None
+    assert before <= stamped <= datetime.now(UTC)
+
+
+def test_a_version_something_live_still_uses_does_not_start_its_clock(
+    sm: sessionmaker[Session],
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=None)
+    _generation(sm, upload, version, state="withdrawn", number=1)
+    _generation(sm, upload, version, state="current", number=2)
+
+    assert _mark(sm, version) == 0
+
+    assert _row(sm, version).unused_since is None
+
+
+def test_marking_never_moves_a_clock_that_is_already_running(sm: sessionmaker[Session]) -> None:
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+
+    assert _mark(sm, version) == 0
+
+    assert _row(sm, version).unused_since == SINCE
+
+
+def test_an_erased_version_is_never_marked_again(sm: sessionmaker[Session]) -> None:
+    version = _version(sm, _upload(sm), unused_since=SINCE)
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+    with sm.begin() as session:
+        session.execute(
+            sa.text("UPDATE upload_scheme_versions SET unused_since = NULL WHERE id = :v"),
+            {"v": version},
+        )
+
+    assert _mark(sm, version) == 0
+
+    assert _row(sm, version).unused_since is None
+
+
+def test_marking_nothing_is_a_no_op(sm: sessionmaker[Session]) -> None:
+    assert _mark(sm) == 0

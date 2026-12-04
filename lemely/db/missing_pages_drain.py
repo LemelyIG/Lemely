@@ -25,9 +25,13 @@ No official result or complete draft is touched: only generations whose scope is
 are affected. The main switch affects every feature generation; the MCQ switch only those whose
 format is ``mcq`` or not yet known, never a theory run (§6.2).
 
-**Scheme copies are not touched.** ``upload_scheme_versions`` rows (the immutable scheme copy a
-generation was marked against) are neither cleared nor retired here: v17 §6.1 leaves their
-retention timing and any rerun or cache purpose open until the owner decides.
+**Scheme copies are not erased here, their clock is started.** ``upload_scheme_versions`` rows
+(the immutable scheme copy a generation was marked against) keep their ``scheme`` and stay live.
+When the batch ends the last reference to one (every cleared generation that pointed at it, and no
+surviving generation or live publication that does), it sets ``unused_since``; thirty days later
+:func:`lemely.db.scheme_retention.erase_unused_schemes` erases the scheme (owner decision of
+2026-12-04). ``finished_at`` is still ``COALESCE``d as before and is not the clock. The version
+row is locked last, after the record, generation and publication locks.
 
 **A request names its epoch.** :func:`preview_drain` reports the epoch the drain is bound to (the
 pending marker's, or the switch's own once it is clear) and every :func:`drain` batch must repeat
@@ -79,6 +83,7 @@ from lemely.db.missing_pages_repo import (
     Switch,
     lock_switches,
 )
+from lemely.db.scheme_retention import mark_unused
 
 if TYPE_CHECKING:
     import datetime
@@ -418,7 +423,7 @@ def _record_sql(*, column: str) -> _RecordSql:
                 progress = NULL, awarded_marks = NULL, supplied_marks = NULL,
                 flagged_leaf_ids = '[]'::jsonb, review_row_ids = '[]'::jsonb
             WHERE g.{column} = :id AND {_AFFECTED} AND g.state IN {_LIVE_STATES}
-            RETURNING g.state, g.lane, g.run_stamp, g.run_attempt
+            RETURNING g.state, g.lane, g.run_stamp, g.run_attempt, g.scheme_version_id
             """  # noqa: S608 - constants
         ),
     )
@@ -616,7 +621,12 @@ def _drain_batch(
         notices |= _notices(session, mcq_only=mcq_only, record_id=record_id)
         retired += len(session.execute(sql.retire_live, params).all())
         finalised += len(session.execute(sql.finalise_restorable, params).all())
-        for state, lane, stamp, attempt in session.execute(sql.clear_generations, params).all():
+        let_go: set[uuid.UUID] = set()  # scheme copies a cleared generation pointed at
+        for state, lane, stamp, attempt, version_id in session.execute(
+            sql.clear_generations, params
+        ).all():
+            if version_id is not None:
+                let_go.add(version_id)
             if state != "superseded":  # a claim is superseded; everything readable is withdrawn
                 withdrawn += 1
                 continue
@@ -630,6 +640,9 @@ def _drain_batch(
                 official_attempt=official_attempt,
             ):
                 released += 1
+        # Last lock of the record: a scheme copy that nothing live uses now starts its retention
+        # clock (a copy a surviving generation still points at keeps no clock).
+        mark_unused(session, let_go)
 
     # Recheck under the same lock, before the marker goes: nothing left to do, nothing holding
     # content. A refusal here undoes the batch (the savepoint), not only what the caller rolls back.

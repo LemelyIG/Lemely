@@ -15,6 +15,10 @@ sweeper runs a fourth that is not a notification:
   :mod:`lemely.web.purge` and runs only on a sweeper built with storage and a
   bucket. :func:`lemely.web.purge.purge_expired_teacher_papers` runs beside it,
   under the same condition, for a teacher's deleted console papers (R2).
+* :func:`erase_unused_schemes_job` — not a notification either: erases a private
+  mark scheme thirty days after nothing live used it
+  (:mod:`lemely.db.scheme_retention`). It needs only the database, so it runs on
+  every sweeper, last.
 
 **Idempotency is migration 0018's unique index, not anything in this file.**
 Every job passes a ``dedupe_key`` that names the thing being announced (the
@@ -54,6 +58,7 @@ from lemely.db.models.study_plan import StudyPlan as DbStudyPlan
 from lemely.db.models.study_plan import StudyPlanSession
 from lemely.db.models.users import User
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.scheme_retention import erase_unused_schemes
 from lemely.db.xp_repo import DEFAULT_ZONE, resolve_zone
 from lemely.runtime.config import (
     CHARGE_REQUESTS,
@@ -648,6 +653,19 @@ def _never() -> bool:
     return False
 
 
+def erase_unused_schemes_job(session_factory: sessionmaker[Session], *, now: datetime) -> int:
+    """Erase private scheme copies unused for thirty days (missing-pages retention).
+
+    One transaction, one bounded batch per pass; the rest wait for the next minute. Not a
+    notification and needs no storage, so it runs on every sweeper. Returns the copies erased.
+    """
+    with session_factory.begin() as session:
+        erased = erase_unused_schemes(session, now=now)
+    if erased:
+        log.info("erase_unused_schemes", count=erased)
+    return erased
+
+
 def _utcnow() -> datetime:
     """Default clock: aware UTC now. Production wiring only — tests inject their own."""
     return datetime.now(UTC)
@@ -1018,6 +1036,14 @@ class Sweeper:
                     lambda: auto_topup(moment, charge_stops(None, row_keep=0.0, charge_keep=0.0)),
                 )
             )
+        # Last, so a slow retention batch never delays a notification or a charge: always on, it
+        # needs only the database, and one bounded batch per pass.
+        jobs.append(
+            (
+                "erase_unused_schemes",
+                lambda: erase_unused_schemes_job(self.sessionmaker, now=moment),
+            )
+        )
         results = run_jobs(
             jobs,
             recorder=self.job_recorder,
@@ -1145,6 +1171,7 @@ __all__ = [
     "ZoneDateMemo",
     "deliver_announcements_now",
     "due_zones",
+    "erase_unused_schemes_job",
     "notify_announcement_audience",
     "publish_due_announcements",
     "remind_study_plans",

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db import missing_pages_drain as drain
 from lemely.db import missing_pages_repo as repo
+from lemely.db import scheme_retention as retention
 from lemely.db.base import Base
 from lemely.db.models import import_all_models
 from lemely.db.models.attempts import Upload
@@ -1273,7 +1274,7 @@ def test_the_drain_takes_a_teacher_papers_batch_row_before_the_paper(
     assert _gen(sm, generation).state == "withdrawn"
 
 
-# --- scheme copies are not touched (I3 is deferred to the owner's retention choice) ------------
+# --- scheme copies: kept, with a retention clock (owner decision of 2026-12-04) -----------------
 
 
 def _version(sm: sessionmaker[Session], version: uuid.UUID) -> UploadSchemeVersion:
@@ -1291,14 +1292,14 @@ def _version_state(
 
 
 @pytest.mark.parametrize("switch", [repo.MAIN_SWITCH, repo.MCQ_SWITCH])
-def test_the_drain_leaves_every_scheme_copy_exactly_as_it_was(
+def test_the_drain_keeps_every_scheme_copy_and_its_live_slot(
     sm: sessionmaker[Session], switch: str
 ) -> None:
-    """v17 §6.1 leaves retention timing and any rerun/cache purpose to the owner.
+    """The drain never erases a copy: the thirty-day job does, later (``test_scheme_retention``).
 
-    Until that decision, withdrawn material keeps pointing at its copy, a theory generation that
-    survives an MCQ drain keeps its copy, and the live slot stays taken. Nothing is emptied or
-    retired, so a purpose that still needs a copy can still read it.
+    Withdrawn material keeps pointing at its copy, a theory generation that survives an MCQ drain
+    keeps its copy, and the live slot stays taken. Nothing is emptied or retired, so a rerun that
+    still needs a copy can read it for thirty days. (The clock is the next tests'.)
     """
     up = OwnUpload(sm)
     up.generation(state="draft", number=1, format="mcq")
@@ -1315,6 +1316,128 @@ def test_the_drain_leaves_every_scheme_copy_exactly_as_it_was(
     result = _run(sm, switch)
     assert result.done
     assert {v: _version_state(sm, v) for v in before} == before
+
+
+def _clock(sm: sessionmaker[Session], version: uuid.UUID) -> datetime | None:
+    return _version(sm, version).unused_since
+
+
+@pytest.mark.parametrize("switch", [repo.MAIN_SWITCH, repo.MCQ_SWITCH])
+def test_the_drain_starts_the_retention_clock_on_a_copy_no_live_work_uses_any_more(
+    sm: sessionmaker[Session], switch: str
+) -> None:
+    """A copy only drained work used is marked; one a surviving generation uses is not.
+
+    The MCQ drain leaves the theory ``current`` generation, so the copy it shares with the
+    withdrawn MCQ draft keeps no clock; the main drain withdraws that one too, and the copy is
+    marked. A copy nothing ever pointed at is not the drain's business.
+    """
+    up = OwnUpload(sm)
+    up.generation(state="draft", number=1, format="mcq")
+    shared = _scheme_version(sm, up.upload)
+    up.generation(state="current", number=2, format="theory", scheme_version_id=shared)
+    lone = OwnUpload(sm)
+    lone.generation(state="draft", format="mcq")
+    only_withdrawn = _scheme_version(sm, lone.upload)
+    orphan = OwnUpload(sm)
+    orphan_version = _scheme_version(sm, orphan.upload)  # nothing points at it
+    _set_switches(sm, main=switch == repo.MCQ_SWITCH, mcq=False)
+    assert {_clock(sm, v) for v in (shared, only_withdrawn, orphan_version)} == {None}
+    before = datetime.now(UTC)
+
+    assert _run(sm, switch).done
+
+    started = _clock(sm, only_withdrawn)
+    assert started is not None
+    assert before <= started <= datetime.now(UTC)
+    assert (_clock(sm, shared) is None) == (switch == repo.MCQ_SWITCH)
+    assert _clock(sm, orphan_version) is None
+
+
+def test_a_superseded_claim_lets_go_of_its_scheme_copy_too(sm: sessionmaker[Session]) -> None:
+    up = OwnUpload(sm)
+    version = _scheme_version(sm, up.upload)
+    up.generation(state="claimed", scheme_version_id=version)
+    _set_switches(sm)
+
+    assert _run(sm).done
+
+    assert _clock(sm, version) is not None
+
+
+def test_a_replayed_drain_does_not_move_a_running_clock(sm: sessionmaker[Session]) -> None:
+    up = OwnUpload(sm)
+    up.generation(state="draft")
+    version = _scheme_version(sm, up.upload)
+    _set_switches(sm)
+    assert _run(sm).done
+    started = _clock(sm, version)
+    assert started is not None
+
+    assert _run(sm).done  # the replay of a finished drain
+
+    assert _clock(sm, version) == started
+
+
+def test_a_copy_reused_after_the_drain_loses_its_clock_and_gets_a_new_one_next_drain(
+    sm: sessionmaker[Session],
+) -> None:
+    up = OwnUpload(sm)
+    up.generation(state="draft", number=1)
+    version = _scheme_version(sm, up.upload)
+    _set_switches(sm)
+    assert _run(sm).done
+    first = _clock(sm, version)
+    assert first is not None
+
+    with sm.begin() as session:
+        reused = retention.find_reusable_scheme(session, up.upload, "rev-1")
+        assert reused is not None
+        assert reused.id == version
+    assert _clock(sm, version) is None
+    up.generation(state="current", number=2, scheme_version_id=version)
+
+    _set_switches(sm, main_epoch=2, mcq_epoch=2)  # switched off again
+    assert _run(sm).done
+
+    second = _clock(sm, version)
+    assert second is not None
+    assert second > first
+
+
+def test_the_drain_takes_the_scheme_row_after_the_records_own_locks(
+    sm: sessionmaker[Session],
+) -> None:
+    """The version row is the last lock (§4.1 order, then the copy): a drain waiting for it already
+    holds the upload, so a claim path that reuses a copy must take the record first, as here."""
+    up = OwnUpload(sm)
+    generation = up.generation(state="draft")
+    version = _scheme_version(sm, up.upload)
+    _set_switches(sm)
+    done = threading.Event()
+
+    def run_drain() -> None:
+        _run(sm)
+        done.set()
+
+    with sm.begin() as holder:
+        holder.execute(
+            sa.text("SELECT id FROM upload_scheme_versions WHERE id = :id FOR NO KEY UPDATE"),
+            {"id": version},
+        )
+        thread = threading.Thread(target=run_drain)
+        thread.start()
+        assert wait_for_lock_waiters(sm, 1)
+        assert not done.is_set()
+        with pytest.raises(OperationalError), holder.begin_nested():
+            holder.execute(
+                sa.text("SELECT id FROM uploads WHERE id = :id FOR UPDATE NOWAIT"),
+                {"id": up.upload},
+            )
+    thread.join(timeout=10)
+    assert done.is_set()
+    assert _gen(sm, generation).state == "withdrawn"
+    assert _clock(sm, version) is not None
 
 
 # --- notices, mail and the preview --------------------------------------------
