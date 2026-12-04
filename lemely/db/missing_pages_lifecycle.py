@@ -121,9 +121,15 @@ def queue_window(*, lane: str, teacher: bool) -> timedelta:
 class LeasePolicy:
     """The lease length and the two ordinary clocks a main-lane lease must never outlive.
 
-    Teacher: the paper's ``updated_at`` clock (``GradingSettings.stale_run_after_seconds``, 900 s);
-    each renewal moves it. Student: ``MARKING_RUN_STALE_AFTER`` from the run's start, which
-    ``uploads.updated_at`` holds and nothing restamps. A test pins both to the pin's own values.
+    Teacher: the paper's ``updated_at`` clock (``GradingSettings.stale_run_after_seconds``, 900 s
+    unless configured); each renewal moves it. Student: ``MARKING_RUN_STALE_AFTER`` from the run's
+    start, which ``uploads.updated_at`` holds and nothing restamps. A test pins both defaults to the
+    pin's own values.
+
+    The worker entry points and the claim take the policy keyword-only with no default, and
+    production builds it once (``lemely.web.deps.get_lease_policy``) from the same setting the
+    ordinary teacher claim reads, so the lease, the screen and an ordinary regrade share one clock.
+    :data:`DEFAULT_POLICY` is for tests.
     """
 
     lease: timedelta = LEASE
@@ -484,7 +490,7 @@ def acquire(
     *,
     generation_id: uuid.UUID,
     inputs_of: Callable[[Upload | TeacherPaper], CurrentInputs],
-    policy: LeasePolicy = DEFAULT_POLICY,
+    policy: LeasePolicy,
 ) -> Acquired | None:
     """Worker start: win the claim's one lease, or learn that this delivery did not (§4.1.1).
 
@@ -527,7 +533,7 @@ def begin_fenced(
     generation_id: uuid.UUID,
     lease_token: uuid.UUID,
     inputs_of: Callable[[Upload | TeacherPaper], CurrentInputs],
-    policy: LeasePolicy = DEFAULT_POLICY,
+    policy: LeasePolicy,
 ) -> Fenced:
     """The write fence (§4.1): lock, check every predicate, extend the lease, hand back the row.
 
@@ -569,7 +575,7 @@ def renew(
     generation_id: uuid.UUID,
     lease_token: uuid.UUID,
     inputs_of: Callable[[Upload | TeacherPaper], CurrentInputs],
-    policy: LeasePolicy = DEFAULT_POLICY,
+    policy: LeasePolicy,
 ) -> datetime:
     """Check the fence and extend the lease: the check immediately before every paid call."""
     return begin_fenced(
@@ -589,7 +595,7 @@ def write_progress(
     inputs_of: Callable[[Upload | TeacherPaper], CurrentInputs],
     stage: str,
     detail: Mapping[str, object] | None = None,
-    policy: LeasePolicy = DEFAULT_POLICY,
+    policy: LeasePolicy,
 ) -> datetime:
     """A fenced progress write: commit ``stage`` (and ``detail``) and extend the lease.
 
@@ -674,7 +680,7 @@ def end_without_result(
     inputs_of: Callable[[Upload | TeacherPaper], CurrentInputs],
     state: str,
     reason: str,
-    policy: LeasePolicy = DEFAULT_POLICY,
+    policy: LeasePolicy,
 ) -> None:
     """A fenced ``held`` or ``failed``: the worker ends its own generation and clears its content.
 

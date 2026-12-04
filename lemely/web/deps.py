@@ -45,6 +45,7 @@ from lemely.db.friend_repo import FriendService
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import InviteService
 from lemely.db.leaderboard_repo import LeaderboardService
+from lemely.db.missing_pages_lifecycle import LeasePolicy
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
@@ -161,14 +162,34 @@ def get_student_upload_repo() -> StudentUploadRepository:
     return StudentUploadRepository(get_sessionmaker(get_settings()))
 
 
+def _teacher_stale_after(settings: Settings) -> timedelta:
+    """How long a ``processing`` teacher paper may sit before a regrade reclaims it (spec §4.2).
+
+    The one place the configured value becomes a duration: the ordinary claim
+    (:func:`get_teacher_paper_repo`) and the missing-pages lease policy
+    (:func:`get_lease_policy`) both read it, so the lease a feature run holds, the screen and an
+    ordinary regrade cannot disagree about when a teacher run is lost.
+    """
+    return timedelta(seconds=settings.grading.stale_run_after_seconds)
+
+
 @lru_cache(maxsize=1)
 def get_teacher_paper_repo() -> TeacherPaperRepository:
     """Return the process-wide :class:`TeacherPaperRepository` singleton (spec §4.2)."""
     settings = get_settings()
     return TeacherPaperRepository(
-        get_sessionmaker(settings),
-        stale_after=timedelta(seconds=settings.grading.stale_run_after_seconds),
+        get_sessionmaker(settings), stale_after=_teacher_stale_after(settings)
     )
+
+
+@lru_cache(maxsize=1)
+def get_lease_policy() -> LeasePolicy:
+    """Return the process-wide missing-pages :class:`LeasePolicy` (claim and worker, v17 §4.1.1).
+
+    The teacher main-lane clock is the configured ``grading.stale_run_after_seconds``; the lease
+    length and the student clock keep their pinned values.
+    """
+    return LeasePolicy(teacher_main_stale_after=_teacher_stale_after(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1350,6 +1371,7 @@ def reset_singletons() -> None:
     get_attempt_repo.cache_clear()
     get_student_upload_repo.cache_clear()
     get_teacher_paper_repo.cache_clear()
+    get_lease_policy.cache_clear()
     get_scheme_corpus_repo.cache_clear()
     get_storage_backend.cache_clear()
     get_device_registry.cache_clear()

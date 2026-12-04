@@ -1,0 +1,514 @@
+"""Claim admission: the one entry that inserts a ``claimed`` generation (v17 §§2.2, 4.1, 6.2).
+
+A person asks for a feature run (the missing-pages mark of one record). The route has already run
+the B3 decision, looked the format up in the frozen table and computed the photos identity, all
+outside any lock; this module judges the request against the locked record and, if it is admitted,
+writes the whole claim in the caller's one transaction: the main lane's record claim through slice
+2's session-taking ``claim_run_in``, the expiry cleanup, and the new ``marking_generations`` row.
+:mod:`~lemely.db.missing_pages_lifecycle` owns what happens to the row afterwards.
+
+**One transaction, three outcomes.** :func:`claim_in` never commits. It *returns*
+:class:`Admitted`, or :class:`Refused` for every refusal that follows the lock and the
+authorization, so that the caller commits the expiry cleanup those refusals leave behind (an
+expired claim turned ``failed`` and the record it owned freed is worth keeping even when this
+request is turned away). It *raises* only when nothing may be written: :class:`NotFoundError` (a
+stranger, an absent or a deleted record, so a stranger's request writes not even cleanup),
+:class:`~lemely.db.missing_pages_lifecycle.LockOrderError` and a lock timeout
+(:class:`LockBusyError`). :func:`claim` is that commit-then-raise wrapper.
+
+**Locks (§4.1).** Switches ``FOR SHARE`` (main, MCQ) → a student's progress row (if one exists) then
+the upload, or a teacher's batch then paper → the record's generations by id → attempts, read
+without a lock. Every path that creates, deletes or restores an attempt takes the upload lock first,
+so the set is stable while it is held. The ordinary ``claim_run_in``s lock the same progress and
+upload rows, which this transaction already holds, so they add no new edge to the order.
+
+**Authorization (under the locks, before anything is written).** A student owns the upload. A
+teacher is anyone who may regrade the paper: its uploader, a school admin of the school it was
+uploaded in, or a platform admin (DS11, :func:`~lemely.db.teacher_paper_repo.teacher_paper_visible`,
+the rule the regrade route applies). The route's verified-email and role guards stay at the route.
+
+**The lane is never an input.** It is read from the locked rows: a student upload with a live
+attempt, or a teacher paper with a stored report, already has an official result, so the run is a
+``side`` run that never touches the official record; otherwise the run is ``main`` and claims the
+record the ordinary way.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, cast
+
+import sqlalchemy as sa
+from sqlalchemy.exc import OperationalError
+
+from lemely.db import missing_pages_lifecycle as life
+from lemely.db import missing_pages_repo as pages
+from lemely.db import teacher_paper_repo, upload_repo
+from lemely.db.missing_pages_repo import (
+    FeatureOffError,
+    MissingPagesError,
+    NotFoundError,
+    ShapeError,
+    require_feature_on,
+    select_live_attempt,
+)
+from lemely.db.models.attempts import Upload
+from lemely.db.models.enums import UploadStatus
+from lemely.db.models.missing_pages import MarkingGeneration
+from lemely.db.models.teacher_papers import TeacherPaper
+
+if TYPE_CHECKING:
+    import uuid
+    from collections.abc import Callable, Iterable, Iterator
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session, sessionmaker
+
+    from lemely.db.missing_pages_repo import Switches
+    from lemely.db.models.enums import Role
+
+Venue = Literal["student_web", "teacher_web"]
+
+_EVIDENCE_VERSION = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
+_LEAF_KEY_MAX = 64
+
+#: Bounds every lock wait of the claim; the same value the delete paths use (a test pins that).
+_LOCK_TIMEOUT = "5s"
+_LOCK_NOT_AVAILABLE = "55P03"
+_DT = sa.DateTime(timezone=True)
+
+
+# --- the request ----------------------------------------------------------------------------
+
+
+def canonical_list(missing: Iterable[str]) -> tuple[str, ...]:
+    """The list a person is shown, as the one form both sides digest: sorted, no repeats."""
+    return tuple(sorted(set(missing)))
+
+
+def list_digest(missing: Iterable[str]) -> str:
+    """SHA-256 of the canonical list as compact JSON (``[]`` for no list).
+
+    Order of ``missing`` does not matter. The route computes the digest of the list it showed the
+    person, and the claim compares it with the list the admission now names (§2.2 item 4).
+    """
+    body = json.dumps(list(canonical_list(missing)), separators=(",", ":"))
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+#: The digest a person who was shown no list consents to (``Unproven``).
+UNPROVEN_DIGEST = list_digest(())
+
+
+@dataclass(frozen=True, slots=True)
+class KnownEarly:
+    """B3 proved exact absence before any read (§2 row 2): the pages that count as zero."""
+
+    missing: tuple[str, ...]  # canonical leaf keys, non-empty
+    evidence_version: str  # the reader/render/gate set that proved it
+
+
+@dataclass(frozen=True, slots=True)
+class Unproven:
+    """Every non-cover image identified, completeness not proven (§2 row 4)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Consent:
+    """What the person agreed to: the list they saw, and where they agreed to it."""
+
+    list_digest: str
+    venue: Venue
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimRequest:
+    """Everything a claim needs. There is deliberately no lane field: the claim decides it.
+
+    ``photos`` is the physical identity, computed outside the locks from immutable object
+    versions. ``format`` comes from the frozen table and is ``None`` exactly when no paper is
+    confirmed. ``actor_role`` is the validated token's platform role, which only the teacher
+    authorization reads (the regrade rule is role-aware).
+    """
+
+    actor_id: uuid.UUID
+    actor_role: Role
+    upload_id: uuid.UUID | None
+    paper_id: uuid.UUID | None
+    photos: str
+    confirmed_paper: str | None
+    format: Literal["theory", "mcq"] | None
+    admission: KnownEarly | Unproven
+    consent: Consent
+
+
+def _valid_leaf_key(key: object) -> bool:
+    return (
+        isinstance(key, str)
+        and 1 <= len(key) <= _LEAF_KEY_MAX
+        and key.isprintable()
+        and not any(c.isspace() for c in key)
+    )
+
+
+def validate_request(request: ClaimRequest) -> None:
+    """Refuse a malformed request with :class:`ShapeError` before any database call (422).
+
+    Shape only: whether the request is *current* (photos, list, evidence version) is judged under
+    the locks and returned as a refusal.
+    """
+    if (request.upload_id is None) == (request.paper_id is None):
+        raise ShapeError("record")
+    try:
+        life.make_claim_identity(request.photos, request.confirmed_paper)
+    except ValueError:
+        raise ShapeError("claim_identity") from None
+    if not request.photos or request.confirmed_paper == "":
+        raise ShapeError("claim_identity")
+    if (request.format is None) != (request.confirmed_paper is None):
+        raise ShapeError("format")
+    if request.format not in (None, "theory", "mcq"):
+        raise ShapeError("format")
+    expected_venue: Venue = "student_web" if request.upload_id is not None else "teacher_web"
+    if request.consent.venue != expected_venue:
+        raise ShapeError("venue")
+    admission = request.admission
+    if isinstance(admission, KnownEarly):
+        if request.confirmed_paper is None:
+            raise ShapeError("admission")  # no paper, no map, so absence cannot have been proven
+        if not admission.missing or not all(_valid_leaf_key(k) for k in admission.missing):
+            raise ShapeError("missing")
+        if len(set(admission.missing)) != len(admission.missing):
+            raise ShapeError("missing")
+        if _EVIDENCE_VERSION.fullmatch(admission.evidence_version) is None:
+            raise ShapeError("evidence_version")
+    elif request.consent.list_digest != UNPROVEN_DIGEST:
+        raise ShapeError("consent")
+    if not re.fullmatch(r"[0-9a-f]{64}", request.consent.list_digest):
+        raise ShapeError("consent")
+
+
+# --- outcomes -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Admitted:
+    """The claim is written (not yet committed)."""
+
+    generation_id: uuid.UUID
+    generation: int
+    lane: Literal["main", "side"]
+    lease_expires_at: datetime
+    expired: tuple[life.ExpiredClaim, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Refused:
+    """A refusal that leaves a cleanup to commit."""
+
+    code: str
+    status: int
+    expired: tuple[life.ExpiredClaim, ...]
+
+
+class LockBusyError(life.LockOrderError):
+    """A lock wait ran out (:data:`_LOCK_TIMEOUT`): 503 ``try_again``, nothing was written."""
+
+
+@contextmanager
+def _busy_on_lock_timeout() -> Iterator[None]:
+    """Turn a lock wait that ran out into a retryable 503 instead of a database error."""
+    try:
+        yield
+    except OperationalError as exc:
+        if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+            raise
+        raise LockBusyError from None
+
+
+def _authorized(session: Session, record: Upload | TeacherPaper, request: ClaimRequest) -> bool:
+    """Read under the locks. A student owns the upload; a teacher paper follows the regrade rule.
+
+    The teacher rule is the DS11 visibility the regrade route applies (the uploader, a school admin
+    of a school the uploader teaches in, a platform admin), evaluated here against the locked row.
+    """
+    if isinstance(record, Upload):
+        return record.user_id == request.actor_id
+    visible = session.execute(
+        sa.select(TeacherPaper.id).where(
+            TeacherPaper.id == record.id,
+            teacher_paper_repo.teacher_paper_visible(request.actor_id, request.actor_role),
+        )
+    ).first()
+    return visible is not None
+
+
+def _lane(session: Session, record: Upload | TeacherPaper) -> Literal["main", "side"]:
+    """``side`` iff the record already has an official result, read from the locked rows.
+
+    Attempt rows are read without a lock: every attempt create, delete and restore path takes the
+    upload lock first, so the set cannot change while this transaction holds it.
+    """
+    if isinstance(record, TeacherPaper):
+        return "side" if record.report_json is not None else "main"
+    live = session.execute(select_live_attempt(record.id)).first()
+    return "side" if live is not None else "main"
+
+
+def _live_claim_exists(session: Session, record: Upload | TeacherPaper) -> bool:
+    column = (
+        MarkingGeneration.upload_id
+        if isinstance(record, Upload)
+        else MarkingGeneration.teacher_paper_id
+    )
+    return (
+        session.execute(
+            sa.select(MarkingGeneration.id)
+            .where(column == record.id, MarkingGeneration.state == "claimed")
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
+def _processing_and_not_lost(
+    session: Session, record: Upload | TeacherPaper, policy: life.LeasePolicy
+) -> bool:
+    """Is the record ``processing`` with a clock that has not run out, judged on the database clock?
+
+    ``clock_timestamp()``, not ``now()``: a lock wait leaves ``now()`` behind the moment the record
+    stopped being live.
+    """
+    now = sa.func.clock_timestamp(type_=_DT)
+    if isinstance(record, TeacherPaper):
+        stmt = sa.select(TeacherPaper.id).where(
+            TeacherPaper.id == record.id,
+            TeacherPaper.status == UploadStatus.processing,
+            TeacherPaper.updated_at >= now - policy.teacher_main_stale_after,
+        )
+    else:
+        stmt = sa.select(Upload.id).where(
+            Upload.id == record.id,
+            Upload.status == UploadStatus.processing,
+            Upload.updated_at >= now - policy.student_main_stale_after,
+        )
+    return session.execute(stmt).first() is not None
+
+
+def _epochs(switches: Switches | None, format: str | None) -> tuple[int, int]:
+    """The ``(main, mcq)`` epochs a claim is made in, or ``feature_off``.
+
+    A theory claim runs with MCQ off but still snapshots the MCQ epoch (the ``epochs_at_claim``
+    check), so an absent MCQ row fails closed for every format (owner answer 5).
+    """
+    if switches is None or switches.main is None or switches.mcq is None:
+        raise FeatureOffError
+    require_feature_on(switches, format=format)
+    return switches.main.epoch, switches.mcq.epoch
+
+
+def _refused(code: str, expired: tuple[life.ExpiredClaim, ...], status: int = 409) -> Refused:
+    return Refused(code, status, expired)
+
+
+@dataclass(frozen=True, slots=True)
+class _RunKey:
+    """What a generation pins of the official run, and the clock a main-lane lease must not pass."""
+
+    attempt: int | None  # a student upload's progress attempt
+    stamp: datetime | None  # a teacher paper's ``run_started_at``
+    ceiling: datetime | None  # the ordinary clock's end; ``None`` on the side lane
+
+
+def _claim_record(
+    session: Session, locked: life.Locked, lane: Literal["main", "side"], policy: life.LeasePolicy
+) -> _RunKey | None:
+    """Claim the record on the main lane, or read the official run's key on the side lane.
+
+    ``None`` means the ordinary claim matched nothing (a live ordinary run holds the record) and
+    wrote nothing. The ordinary claims never commit (slice 2), so a failed insert afterwards rolls
+    them back. Their UPDATEs use ``now()``, which the ORM cannot evaluate, so the record is
+    re-read from the database under the held locks and the stale identity-map copy is never used.
+    """
+    record = locked.record
+    if lane == "side":
+        session.refresh(record)  # after the expiry cleanup, as the lane check read it
+        if isinstance(record, TeacherPaper):
+            return _RunKey(None, record.run_started_at, None)
+        return _RunKey(locked.official_attempt, None, None)
+    if isinstance(record, TeacherPaper):
+        stale = policy.teacher_main_stale_after
+        if not teacher_paper_repo.claim_run_in(session, record.id, stale_after=stale):
+            return None
+        session.refresh(record)
+        return _RunKey(None, record.run_started_at, record.updated_at + stale)
+    stale = policy.student_main_stale_after
+    attempt = upload_repo.claim_run_in(session, record.id, stale_after=stale)
+    if attempt is None:
+        return None
+    session.refresh(record)
+    return _RunKey(attempt, None, record.updated_at + stale)
+
+
+def _lease_end(
+    lane: Literal["main", "side"], record: Upload | TeacherPaper, key: _RunKey
+) -> sa.ColumnElement[datetime]:
+    """``least(clock_timestamp() + window, ceiling)``: counted from the end of any lock wait.
+
+    The ceiling is the ordinary clock's end, ``updated_at`` plus the stale time set when the record
+    was claimed. It keeps a main-lane lease from passing the moment an ordinary run may take the
+    record back, so it also caps a teacher's 15-minute window at a shorter configured stale time.
+    """
+    window = life.queue_window(lane=lane, teacher=isinstance(record, TeacherPaper))
+    end: sa.ColumnElement[datetime] = sa.func.clock_timestamp(type_=_DT) + window
+    if key.ceiling is not None:
+        end = sa.func.least(end, sa.literal(key.ceiling, _DT))
+    return end
+
+
+def _insert_generation(
+    session: Session,
+    *,
+    locked: life.Locked,
+    request: ClaimRequest,
+    lane: Literal["main", "side"],
+    key: _RunKey,
+    end: sa.ColumnElement[datetime],
+    epochs: tuple[int, int],
+) -> MarkingGeneration:
+    """Insert the ``claimed`` row: the consented snapshot, the epochs and the pins, one flush."""
+    record = locked.record
+    identity = life.make_claim_identity(request.photos, request.confirmed_paper)
+    admission = request.admission
+    values: dict[str, object] = {
+        "generation": max((g.generation for g in locked.generations), default=0) + 1,
+        "lane": lane,
+        "state": "claimed",
+        "format": request.format,
+        "claim_identity": identity,
+        "main_epoch": epochs[0],
+        "mcq_epoch": epochs[1],
+        "consent_by": request.actor_id,
+        "consent_at": sa.func.clock_timestamp(type_=_DT),
+        "lease_expires_at": end,
+    }
+    if isinstance(record, Upload):
+        values.update(upload_id=record.id, run_attempt=key.attempt)
+    else:
+        values.update(teacher_paper_id=record.id, run_stamp=key.stamp)
+    if isinstance(admission, KnownEarly):
+        values.update(
+            scope="partial",
+            completeness_basis="known_missing",
+            evidence_version=admission.evidence_version,
+            scope_snapshot={
+                "missing": list(admission.missing),
+                "list_digest": request.consent.list_digest,
+                "venue": request.consent.venue,
+                "claim_identity": identity,
+            },
+        )
+    else:
+        values["scope"] = "unverified_completeness"
+    row = MarkingGeneration(**values)
+    session.add(row)
+    session.flush()
+    session.refresh(row)
+    return row
+
+
+def claim_in(
+    session: Session,
+    request: ClaimRequest,
+    *,
+    inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
+    policy: life.LeasePolicy,
+) -> Admitted | Refused:
+    """Judge ``request`` under the locks and write the claim; never commits.
+
+    The steps run in this order, and the first that applies decides: lock timeout set; locks taken
+    (:class:`NotFoundError` for an absent or deleted record); the actor authorized (a refusal here
+    raises and writes nothing); overdue claims expired; the feature switches; the lane read from the
+    locked rows; ``regrade_first``; ``already_running`` for a live claim, then for a side claim on a
+    record that is processing and not lost; the 24-hour bound (``try_later``); then the request's
+    own currency (``photos_changed``, ``consent_mismatch``, ``evidence_withdrawn``). An admitted
+    request then claims the record (main lane: slice 2's ``claim_run_in``, whose ``None`` or
+    ``False`` is ``already_running``) and inserts the generation, all left for the caller to commit.
+    """
+    validate_request(request)
+    session.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+    with _busy_on_lock_timeout():
+        locked = life.lock(
+            session, upload_id=request.upload_id, paper_id=request.paper_id, switches=True
+        )
+        record = locked.record
+        if not _authorized(session, record, request):
+            raise NotFoundError  # a stranger's request writes nothing, not even cleanup
+        expired = tuple(life.expire_overdue_claims(session, locked))
+        try:
+            epochs = _epochs(locked.switches, request.format)
+        except FeatureOffError:
+            return _refused("feature_off", expired)
+        lane = _lane(session, record)
+        if lane == "side" and isinstance(record, TeacherPaper) and record.run_started_at is None:
+            return _refused("regrade_first", expired)
+        if _live_claim_exists(session, record):
+            return _refused("already_running", expired)
+        if lane == "side" and _processing_and_not_lost(session, record, policy):
+            return _refused("already_running", expired)
+        try:
+            life.check_run_bound(session, locked)
+        except life.TryLaterError:
+            return _refused("try_later", expired, status=429)
+        if inputs_of(record).photos != request.photos:
+            return _refused("photos_changed", expired)
+        admission = request.admission
+        known = admission.missing if isinstance(admission, KnownEarly) else ()
+        if list_digest(known) != request.consent.list_digest:
+            return _refused("consent_mismatch", expired)
+        if (
+            isinstance(admission, KnownEarly)
+            and admission.evidence_version in pages.EVIDENCE_DENYLIST
+        ):
+            return _refused("evidence_withdrawn", expired)
+        key = _claim_record(session, locked, lane, policy)
+        if key is None:
+            return _refused("already_running", expired)
+        end = _lease_end(lane, record, key)
+        row = _insert_generation(
+            session, locked=locked, request=request, lane=lane, key=key, end=end, epochs=epochs
+        )
+        lease_end = cast("datetime", row.lease_expires_at)  # set by the insert, never NULL
+        return Admitted(row.id, row.generation, lane, lease_end, expired)
+
+
+def _refusal_error(refused: Refused) -> MissingPagesError:
+    if refused.code == "feature_off":
+        return FeatureOffError()
+    if refused.code == "try_later":
+        return life.TryLaterError()
+    return MissingPagesError(refused.code)
+
+
+def claim(
+    sm: sessionmaker[Session],
+    request: ClaimRequest,
+    *,
+    inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
+    policy: life.LeasePolicy,
+) -> Admitted:
+    """:func:`claim_in` in its own transaction: commit what it wrote, then raise a refusal.
+
+    The block commits on :class:`Admitted` and on :class:`Refused` (the expiry cleanup a refusal
+    leaves is kept); an exception raised inside it (not found, lock busy) rolls everything back.
+    """
+    validate_request(request)
+    with sm.begin() as session:
+        result = claim_in(session, request, inputs_of=inputs_of, policy=policy)
+    if isinstance(result, Refused):
+        raise _refusal_error(result)
+    return result

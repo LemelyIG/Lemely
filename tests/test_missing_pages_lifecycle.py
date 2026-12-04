@@ -424,13 +424,18 @@ def _worker(generation: uuid.UUID, token: uuid.UUID, **over: Any) -> dict[str, A
         "generation_id": generation,
         "lease_token": token,
         "inputs_of": _inputs,
+        "policy": life.DEFAULT_POLICY,
     }
     args.update(over)
     return args
 
 
 def _acquire(sm: sessionmaker[Session], generation: uuid.UUID, **over: Any) -> life.Acquired | None:
-    args: dict[str, Any] = {"generation_id": generation, "inputs_of": _inputs}
+    args: dict[str, Any] = {
+        "generation_id": generation,
+        "inputs_of": _inputs,
+        "policy": life.DEFAULT_POLICY,
+    }
     args.update(over)
     with sm.begin() as session:
         return life.acquire(session, **args)
@@ -588,7 +593,9 @@ def test_acquire_reads_the_clock_after_the_lock_wait(
     generation = run.claim(expires=timedelta(seconds=1.5))
 
     def op(session: Session) -> life.Acquired | None:
-        return life.acquire(session, generation_id=generation, inputs_of=_inputs)
+        return life.acquire(
+            session, generation_id=generation, inputs_of=_inputs, policy=life.DEFAULT_POLICY
+        )
 
     box = _after_lock_wait_past_expiry(run, generation, op)
     assert "error" not in box
@@ -1089,7 +1096,7 @@ def test_a_teacher_main_renewal_moves_the_paper_clock_and_never_outlives_it(
     run.set_updated_at(timedelta(minutes=-10))
     policy = life.LeasePolicy(teacher_main_stale_after=timedelta(minutes=5))
     with sm.begin() as session:
-        expiry = life.renew(session, **_worker(generation, token), policy=policy)
+        expiry = life.renew(session, **_worker(generation, token, policy=policy))
     window = expiry - datetime.now(UTC)
     assert timedelta(minutes=4) < window <= timedelta(minutes=5, seconds=1)  # not the 15 min lease
     assert datetime.now(UTC) - run.updated_at() < timedelta(minutes=1)  # the paper clock moved
@@ -1104,7 +1111,7 @@ def test_a_teacher_side_renewal_leaves_the_paper_clock_alone(
     before = run.updated_at()
     policy = life.LeasePolicy(teacher_main_stale_after=timedelta(minutes=5))
     with sm.begin() as session:
-        expiry = life.renew(session, **_worker(generation, token), policy=policy)
+        expiry = life.renew(session, **_worker(generation, token, policy=policy))
     assert expiry - datetime.now(UTC) > timedelta(minutes=14)  # the full lease, not the 5 min cap
     assert run.updated_at() == before
 
@@ -1423,7 +1430,12 @@ def test_the_bound_is_counted_under_the_record_lock(
             life.check_run_bound(session, _lock(session, run))
 
     with sm.begin() as acquiring:
-        assert life.acquire(acquiring, generation_id=second, inputs_of=_inputs) is not None
+        assert (
+            life.acquire(
+                acquiring, generation_id=second, inputs_of=_inputs, policy=life.DEFAULT_POLICY
+            )
+            is not None
+        )
         thread, box = _in_thread(count)
         assert wait_for_lock_waiters(sm, 1)
     _join(thread)
