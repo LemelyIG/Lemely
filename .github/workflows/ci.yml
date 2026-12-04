@@ -74,6 +74,27 @@ jobs:
       - name: Import-linter
         run: lint-imports
 
+      # `postgres:16` has none of Supabase's roles. This project enables no RLS, so grants are
+      # the only barrier on the missing-pages tables, and the tests that prove the barrier
+      # (tests/test_check_default_acl.py, tests/test_migration_missing_pages_storage.py) need
+      # `anon` and `authenticated` to exist. With `CI` set they FAIL, never skip, if these are
+      # absent. Created before the migrations run, as on a Supabase project. Idempotent.
+      - name: Create the Supabase client roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE client_role text;
+          BEGIN
+            FOREACH client_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = client_role) THEN
+                EXECUTE format('CREATE ROLE %I NOLOGIN', client_role);
+              END IF;
+            END LOOP;
+          END $$;
+          SQL
+
       # Apply migrations against the service Postgres — proves the Alembic head
       # applies cleanly on a fresh DB (defaults already point at 127.0.0.1:54322).
       - name: Alembic upgrade head

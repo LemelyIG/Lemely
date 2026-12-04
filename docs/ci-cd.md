@@ -660,11 +660,12 @@ SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 >
 > ```sql
 > SELECT pg_get_userbyid(defaclrole), defaclacl FROM pg_default_acl d
-> JOIN pg_namespace n ON n.oid = d.defaclnamespace
-> WHERE n.nspname = 'public' AND d.defaclobjtype = 'r';
+> LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+> WHERE (d.defaclnamespace = 0 OR n.nspname = 'public') AND d.defaclobjtype = 'r';
 > ```
 >
-> The `postgres` row must not list `anon` or `authenticated`. (A
+> The `postgres` row must not list `anon`, `authenticated` or `PUBLIC` (an empty grantee
+> before the `=` in the ACL), whether scoped to `public` or database-wide. (A
 > `supabase_admin` row still grants them — that is Supabase's own default for
 > tables *it* creates, and application migrations do not run as that role.)
 >
@@ -685,8 +686,9 @@ Two read-only checks run in the `migrate` job of `deploy.yml` first.
   any migration file that was ever merged has been deleted, moved or re-chained, so a revert
   cannot leave a database at a revision the code no longer knows. Needs full history and
   fails closed on a shallow checkout.
-- **Default privileges** (`scripts/check_default_acl.py`). Fails if the `postgres` default
-  privileges for new `public` tables list `anon` or `authenticated`. It runs only while
+- **Default privileges** (`scripts/check_default_acl.py`). Fails if the connecting role's
+  default privileges for new tables (scoped to `public`, or database-wide) grant `anon`,
+  `authenticated` or `PUBLIC`. It runs only while
   revision `0065_missing_pages_storage` is still pending on that project, so later drift cannot
   block an unrelated hotfix. Run it against both projects (staging and production) before that
   migration is merged: while the revision is pending, drift blocks that project's deploys.
