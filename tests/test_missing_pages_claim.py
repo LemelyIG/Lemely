@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import inspect
+import re
 import threading
 import time
 import uuid
@@ -23,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
+from sqlalchemy.exc import DBAPIError, OperationalError
 
 from lemely.db import attempt_repo, deletion_repo, teacher_paper_repo, upload_repo
 from lemely.db import missing_pages_claim as mpc
@@ -33,7 +36,9 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.missing_pages_repo import FeatureOffError, NotFoundError, ShapeError
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.runtime.config import GradingSettings, load_settings
 from lemely.web import deps
@@ -68,7 +73,8 @@ from tests.test_attempt_repo import _report as student_report
 from tests.test_teacher_paper_repo import _report as teacher_report
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
+    from types import TracebackType
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -168,7 +174,6 @@ _MALFORMED: dict[str, mpc.ClaimRequest] = {
     ),
     "digest_not_hex": _plain_request(consent=mpc.Consent(list_digest="x", venue="student_web")),
     "format_without_paper": _plain_request(confirmed_paper=None, format="theory"),
-    "paper_without_format": _plain_request(confirmed_paper=PAPER, format=None),
     "known_early_without_paper": _known(confirmed_paper=None, format=None),
     "unknown_format": _plain_request(format="essay"),
     "no_record": _plain_request(upload_id=None, paper_id=None),
@@ -179,6 +184,8 @@ _MALFORMED: dict[str, mpc.ClaimRequest] = {
     "venue_does_not_fit_record": _plain_request(
         consent=mpc.Consent(list_digest=mpc.UNPROVEN_DIGEST, venue="teacher_web")
     ),
+    "unknown_admission_type": _plain_request(admission=object()),
+    "no_admission": _plain_request(admission=None),
 }
 
 
@@ -192,8 +199,22 @@ def test_a_malformed_request_is_refused_before_any_database_call(name: str) -> N
         mpc.claim(_NoDatabase(), request, inputs_of=inputs_of, policy=POLICY)  # type: ignore[arg-type]
 
 
+def test_only_the_known_admission_types_are_judged_and_an_unknown_one_is_never_unproven() -> None:
+    """An admission of neither type must not slip through as ``Unproven`` (no list, no basis)."""
+    for admission in (object(), None, "unproven", mpc.Unproven):  # the class itself is not a value
+        with pytest.raises(ShapeError) as raised:
+            mpc.validate_request(_plain_request(admission=admission))
+        assert raised.value.code == "admission"
+
+
 def test_a_well_formed_request_passes_validation() -> None:
-    for request in (_plain_request(), _known(), _plain_request(confirmed_paper=None, format=None)):
+    for request in (
+        _plain_request(),
+        _known(),
+        _plain_request(confirmed_paper=None, format=None),
+        # A confirmed paper whose format is not yet known stays pinned, with the format NULL (§6.2).
+        _plain_request(confirmed_paper=PAPER, format=None),
+    ):
         mpc.validate_request(request)
 
 
@@ -344,6 +365,58 @@ def test_a_lock_that_stays_busy_is_503_try_again_and_writes_nothing(
     assert len(world.generations()) == 1
 
 
+class _FakeDbError(Exception):
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(sqlstate)
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize("sqlstate", ["55P03", "40P01"])
+def test_a_lock_timeout_and_a_deadlock_are_both_503_try_again(sqlstate: str) -> None:
+    """The database aborts a deadlock victim; the person sees the same retryable 503 as a wait."""
+    with pytest.raises(mpc.LockBusyError) as raised, mpc._busy_on_lock_timeout():
+        raise OperationalError("SELECT 1", {}, _FakeDbError(sqlstate))
+    assert (raised.value.status, raised.value.code) == (503, "try_again")
+
+
+@pytest.mark.parametrize("sqlstate", ["23505", "40001", "57014"])
+def test_any_other_database_error_is_not_swallowed_as_busy(sqlstate: str) -> None:
+    with pytest.raises(OperationalError), mpc._busy_on_lock_timeout():
+        raise OperationalError("SELECT 1", {}, _FakeDbError(sqlstate))
+
+
+@pytest.mark.parametrize("prior", [None, "17s"])
+@pytest.mark.parametrize("outcome", ["admitted", "refused", "not_found"])
+def test_claim_in_leaves_the_callers_lock_timeout_as_it_found_it(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    kind: str,
+    outcome: str,
+    prior: str | None,
+) -> None:
+    """``SET LOCAL`` lasts to the end of the transaction, so a route that composes ``claim_in`` into
+    a larger one must not find its own later statements bound by the claim's 5 s."""
+    world = _world(sm, kind)
+    request = world.request()
+    if outcome == "refused":
+        set_switches(sm, main=False, mcq=False)  # feature_off: a refusal that returns
+    if outcome == "not_found":
+        request = world.request(actor_id=seed_user(sm, world.role))  # raises
+    show = sa.text("SELECT current_setting('lock_timeout')")
+    with sm() as session:
+        if prior is not None:
+            session.execute(sa.text(f"SET LOCAL lock_timeout = '{prior}'"))
+        before = session.execute(show).scalar_one()
+        try:
+            result = mpc.claim_in(session, request, inputs_of=inputs_of, policy=POLICY)
+        except NotFoundError:
+            assert outcome == "not_found"
+        else:
+            assert type(result) is (mpc.Admitted if outcome == "admitted" else mpc.Refused)
+        assert session.execute(show).scalar_one() == before
+        session.rollback()
+
+
 # --- T4: a refusal still commits the expiry cleanup (req. 8) ----------------------------------
 
 
@@ -399,13 +472,18 @@ _CLEANUP_CASES = {
 }
 
 
-@pytest.mark.parametrize("case", sorted(_CLEANUP_CASES))
+#: Every ``(case, kind)`` that exists; ``kind`` here overrides the shared fixture of that name, so
+#: a case with no student scenario is never generated (rather than generated and skipped).
+_CLEANUP_PAIRS = [
+    (case, kind) for case, (_, kinds) in sorted(_CLEANUP_CASES.items()) for kind in kinds
+]
+
+
+@pytest.mark.parametrize(("case", "kind"), _CLEANUP_PAIRS)
 def test_a_refusal_commits_the_expiry_cleanup_before_it_raises(
-    sm: sessionmaker[Session], switches_on: None, kind: str, case: str
+    sm: sessionmaker[Session], switches_on: None, case: str, kind: str
 ) -> None:
-    build, kinds = _CLEANUP_CASES[case]
-    if kind not in kinds:
-        pytest.skip(f"{case} has no {kind} case")
+    build, _kinds = _CLEANUP_CASES[case]
     world, expired, code, reason, frees_record = build(sm, kind)
     with pytest.raises(repo.MissingPagesError) as raised:
         _claim(sm, world.request())
@@ -793,6 +871,18 @@ def test_a_known_early_claim_stores_the_consented_snapshot(
     assert (row.format, row.main_epoch, row.mcq_epoch) == ("theory", 0, 0)
 
 
+def test_the_snapshot_stores_the_list_in_the_canonical_order_the_digest_uses(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    """A list that arrives unsorted is stored sorted: the digest is computed over that form."""
+    world = _world(sm, kind)
+    unsorted = mpc.KnownEarly(missing=("q9", "q4"), evidence_version=EVIDENCE)
+    _claim(sm, world.request(admission=unsorted))
+    snapshot = _only(world).scope_snapshot
+    assert snapshot["missing"] == ["q4", "q9"]
+    assert snapshot["list_digest"] == mpc.list_digest(snapshot["missing"])
+
+
 def test_an_unproven_claim_stores_consent_and_no_basis(
     sm: sessionmaker[Session], switches_on: None, kind: str
 ) -> None:
@@ -900,6 +990,36 @@ def test_a_claim_that_may_be_mcq_needs_the_mcq_switch(
         set_switches(sm, main=True, mcq=True)
         _claim(sm, world.request(confirmed_paper=confirmed_paper, format=format))
         assert _only(world).format == format
+    finally:
+        set_switches(sm, main=False, mcq=False)
+
+
+def test_a_confirmed_paper_with_no_format_is_admitted_with_the_format_null(
+    sm: sessionmaker[Session], kind: str
+) -> None:
+    """The paper stays pinned in the claim identity; the format is decided later, so it is NULL."""
+    set_switches(sm, main=True, mcq=True)
+    try:
+        world = _world(sm, kind)
+        _claim(sm, world.request(confirmed_paper=PAPER, format=None))
+        row = _only(world)
+        assert row.format is None
+        assert row.claim_identity == life.make_claim_identity(PHOTOS, PAPER)
+        assert life.split_claim_identity(row.claim_identity) == (PHOTOS, PAPER)
+    finally:
+        set_switches(sm, main=False, mcq=False)
+
+
+def test_a_confirmed_paper_with_no_format_is_feature_off_while_mcq_is_off(
+    sm: sessionmaker[Session], kind: str
+) -> None:
+    """A format that is not yet known may be MCQ, so it needs the MCQ switch like an MCQ run."""
+    set_switches(sm, main=True, mcq=False)
+    try:
+        world = _world(sm, kind)
+        with pytest.raises(FeatureOffError):
+            _claim(sm, world.request(confirmed_paper=PAPER, format=None))
+        assert world.generations() == []
     finally:
         set_switches(sm, main=False, mcq=False)
 
@@ -1396,3 +1516,292 @@ def test_a_publish_that_queues_behind_a_claim_is_stale(
     error = publish_box.get("error")
     assert isinstance(error, repo.MissingPagesError) and error.code == "stale_generation"
     assert gen_row(sm, draft).state == "draft"  # the newer claim overtook it, nothing was written
+
+
+# --- T15: the lock order, proven mid-walk (v17 §4.1) --------------------------------------------
+#
+# T13 and T14 let one transaction take every lock before the other starts, so whatever the order,
+# the second only queues. Two transactions deadlock only when each holds *part* of its lock set
+# while it waits for the other. These tests stop the claim just before one locking statement, so it
+# holds exactly the locks that precede that statement in §4.1 order, and run the other writer in
+# that window. A claim that took any lock out of order (the record before the switches or the
+# progress row, say) deadlocks with a peer here and goes red; it stays green in T13 and T14.
+
+_SEAMS = ("switches", "progress", "record", "generations")
+
+
+def _seam_statement(kind: str, seam: str) -> re.Pattern[str]:
+    """The claim's first locking statement on this table: the claim stops just before it."""
+    table = {
+        "switches": "feature_switches",
+        "progress": "marking_progress" if kind == "student" else "teacher_upload_batches",
+        "record": "uploads" if kind == "student" else "teacher_papers",
+        "generations": "marking_generations",
+    }[seam]
+    mode = "FOR SHARE" if seam == "switches" else "FOR UPDATE"
+    return re.compile(rf"\bFROM {table}\b.*\b{mode}\b", re.DOTALL)
+
+
+class _ClaimGate:
+    """Holds the claim's own thread just before one locking statement, until released.
+
+    A ``before_cursor_execute`` listener on the engine matches the statement text. Only the thread
+    that runs the claim through :meth:`run_claim` stops, and only once, so a peer's identical
+    statement passes. If the claim never reaches the statement the test fails; nothing is skipped.
+    """
+
+    def __init__(self, sm: sessionmaker[Session], kind: str, seam: str) -> None:
+        self._engine = sm.kw["bind"]
+        self._pattern = _seam_statement(kind, seam)
+        self._thread: int | None = None
+        self.inside = threading.Event()
+        self.release = threading.Event()
+
+    def _on_execute(self, conn: Any, cursor: Any, statement: str, *_rest: Any) -> None:
+        if (
+            threading.get_ident() == self._thread
+            and not self.inside.is_set()
+            and self._pattern.search(statement)
+        ):
+            self.inside.set()
+            assert self.release.wait(15), "the paused claim was never released"
+
+    def __enter__(self) -> _ClaimGate:
+        event.listen(self._engine, "before_cursor_execute", self._on_execute)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.release.set()
+        event.remove(self._engine, "before_cursor_execute", self._on_execute)
+
+    def run_claim(
+        self, sm: sessionmaker[Session], request: mpc.ClaimRequest
+    ) -> tuple[threading.Thread, dict[str, Any]]:
+        def run() -> mpc.Admitted:
+            self._thread = threading.get_ident()
+            return _claim(sm, request)
+
+        return in_thread(run)
+
+
+def _peer_finished_or_queued(sm: sessionmaker[Session], peer: threading.Thread) -> bool:
+    """Wait until the peer has either finished (``True``: it went first) or queued on a lock
+    (``False``: the paused claim holds something it needs)."""
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        peer.join(timeout=0.05)
+        if not peer.is_alive():
+            return True
+        if wait_for_lock_waiters(sm, 1, timeout=0.05):
+            return False
+    raise AssertionError("the peer neither finished nor queued behind the paused claim")
+
+
+def _in_a_batch(sm: sessionmaker[Session], world: World) -> World:
+    """Put a teacher paper in a batch, so the batch -> paper walk of §4.1 is really taken."""
+    if world.kind == "teacher":
+        batch = uuid.uuid4()
+        with sm.begin() as session:
+            session.add(TeacherUploadBatch(id=batch, uploaded_by=world.actor))
+            session.flush()
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(TeacherPaper.id == world.record_id)
+                .values(batch_id=batch)
+            )
+    return world
+
+
+def _lock_head(session: Session, world: World) -> None:
+    """Lock what a claim takes before the record: the progress row, or the batch."""
+    if world.kind == "student":
+        session.execute(
+            sa.select(MarkingProgress.paper_id)
+            .where(MarkingProgress.paper_id == world.record_id)
+            .with_for_update()
+        )
+    else:
+        session.execute(
+            sa.select(TeacherUploadBatch.id)
+            .join(TeacherPaper, TeacherPaper.batch_id == TeacherUploadBatch.id)
+            .where(TeacherPaper.id == world.record_id)
+            .with_for_update(of=TeacherUploadBatch)
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class _Case:
+    """One peer writer against one record: what it runs and what must hold when both are done."""
+
+    world: World
+    run: Callable[[], Any]
+    check: Callable[[dict[str, Any], dict[str, Any]], None]  # (claim box, peer box)
+
+
+def _peer_delete(sm: sessionmaker[Session], kind: str, peer_first: bool) -> _Case:
+    world = _in_a_batch(sm, _official_world(sm, kind, UploadStatus.failed))
+
+    def check(claim_box: dict[str, Any], peer_box: dict[str, Any]) -> None:
+        assert "error" not in peer_box, peer_box.get("error")
+        assert _record_deleted_at(sm, world) is not None
+        if peer_first:
+            assert isinstance(claim_box.get("error"), NotFoundError), claim_box
+            assert world.generations() == []
+        else:
+            assert isinstance(claim_box.get("value"), mpc.Admitted), claim_box
+            row = _only(world)
+            assert (row.state, row.hold_reason) == ("superseded", "record_deleted")
+
+    return _Case(world, lambda: _delete_record(sm, world), check)
+
+
+def _peer_result(sm: sessionmaker[Session], kind: str, peer_first: bool) -> _Case:
+    """The ordinary writer of an official result: a student's persist, a teacher's finish."""
+    status = UploadStatus.complete if peer_first else UploadStatus.failed
+    world = _in_a_batch(sm, _official_world(sm, kind, status))
+    attempt = 1 if peer_first else 2  # a student result names the run it belongs to
+
+    def check(claim_box: dict[str, Any], peer_box: dict[str, Any]) -> None:
+        assert "error" not in peer_box, peer_box.get("error")
+        assert "error" not in claim_box, claim_box.get("error")
+        row = _only(world)
+        if peer_first:
+            assert (claim_box["value"].lane, row.lane) == ("side", "side")
+        else:
+            assert row.state == "superseded"
+            assert_cleared(row)
+
+    return _Case(world, lambda: _record_official_result(sm, world, attempt=attempt), check)
+
+
+def _peer_publish(sm: sessionmaker[Session], kind: str, peer_first: bool) -> _Case:
+    world = _in_a_batch(sm, _official_world(sm, kind, UploadStatus.failed))
+    draft = _draft_main(sm, world)
+
+    def check(claim_box: dict[str, Any], peer_box: dict[str, Any]) -> None:
+        assert "error" not in claim_box, claim_box.get("error")
+        if peer_first:
+            assert "error" not in peer_box, peer_box.get("error")
+            assert gen_row(sm, draft).state == "current"
+            assert claim_box["value"].lane == "main"
+            assert [g.generation for g in world.generations()] == [1, 2]
+        else:
+            error = peer_box.get("error")
+            assert isinstance(error, repo.MissingPagesError), peer_box
+            assert error.code == "stale_generation"
+            assert gen_row(sm, draft).state == "draft"
+
+    return _Case(world, lambda: _publish(sm, world, draft), check)
+
+
+def _peer_drain(sm: sessionmaker[Session], kind: str, peer_first: bool) -> _Case:
+    """A switch-off and its drain, against a record a live claim already owns."""
+    world, owned = _owned_by_expired_main(sm, kind, expires=timedelta(minutes=10))
+    _in_a_batch(sm, world)
+
+    def run() -> drain_mod.DrainResult:
+        _switch_off(sm)
+        with sm.begin() as session:
+            epoch = drain_mod.preview_drain(session, repo.MAIN_SWITCH).epoch
+        with sm.begin() as session:
+            return drain_mod.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=epoch)
+
+    def check(claim_box: dict[str, Any], peer_box: dict[str, Any]) -> None:
+        assert "error" not in peer_box, peer_box.get("error")
+        assert gen_row(sm, owned).state == "superseded"
+        assert world.status() is not UploadStatus.processing
+        error = claim_box.get("error")
+        if peer_first:  # the switch was already off when the claim took its share
+            assert isinstance(error, FeatureOffError), claim_box
+        else:  # the claim ran in the open epoch and found the live claim
+            assert isinstance(error, repo.MissingPagesError), claim_box
+            assert error.code == "already_running"
+
+    return _Case(world, run, check)
+
+
+_EARLY = frozenset({"switches", "progress"})  # before the claim holds a progress row or a batch
+
+#: ``name -> (builder, {kind: the seams at which the peer finishes before the claim's locks})``.
+#: This is the §4.1 order written down: a peer queues behind the claim exactly when the claim
+#: already holds the first lock the peer wants. Delete and the result writers start at the progress
+#: row (a student) or the batch (a teacher). Publish takes a switch share, which does not conflict
+#: with the claim's, and then the *upload* row directly (it never takes the progress row), so a
+#: student's publish also gets past a claim that holds only the progress row. A drain starts at the
+#: switch rows themselves, so it waits for the claim's share from the second seam on.
+_PEERS: dict[
+    str,
+    tuple[Callable[[sessionmaker[Session], str, bool], _Case], dict[str, frozenset[str]]],
+] = {
+    "delete": (_peer_delete, {"student": _EARLY, "teacher": _EARLY}),
+    "result": (_peer_result, {"student": _EARLY, "teacher": _EARLY}),
+    "publish": (_peer_publish, {"student": _EARLY | {"record"}, "teacher": _EARLY}),
+    "drain": (
+        _peer_drain,
+        {"student": frozenset({"switches"}), "teacher": frozenset({"switches"})},
+    ),
+}
+
+
+@pytest.mark.parametrize("seam", _SEAMS)
+@pytest.mark.parametrize("peer", sorted(_PEERS))
+def test_a_claim_stopped_mid_walk_and_a_peer_writer_never_deadlock(
+    sm: sessionmaker[Session], switches_on: None, kind: str, peer: str, seam: str
+) -> None:
+    """Pause the claim before one lock, run the peer in that window, release: no 40P01, no
+    timeout, the order the table above documents, and the outcome of that serial order."""
+    build, first_at = _PEERS[peer]
+    peer_first = seam in first_at[kind]
+    case = build(sm, kind, peer_first)
+    with _ClaimGate(sm, kind, seam) as gate:
+        claim_thread, claim_box = gate.run_claim(sm, case.world.request())
+        assert gate.inside.wait(10), f"the claim never reached its {seam} lock"
+        peer_thread, peer_box = in_thread(case.run)
+        went_first = _peer_finished_or_queued(sm, peer_thread)
+        gate.release.set()
+        join(claim_thread)
+        join(peer_thread)
+    for box in (claim_box, peer_box):
+        # a deadlock victim (40P01) or an expired wait (55P03): raw, or as the claim's 503
+        assert not isinstance(box.get("error"), DBAPIError | mpc.LockBusyError), box
+    assert went_first == peer_first, "the peer did not meet the claim in the documented order"
+    case.check(claim_box, peer_box)
+
+
+def test_a_claim_the_database_picks_as_a_deadlock_victim_is_503_try_again(
+    sm: sessionmaker[Session], switches_on: None, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A writer that takes the record *before* the head lock (the inverse of §4.1) deadlocks with
+    the claim. The database aborts the claim, which queued first; the person sees the retryable
+    503, not a 500, and nothing is written."""
+    monkeypatch.setattr(mpc, "_LOCK_TIMEOUT", "30s")  # only the deadlock detector may end the wait
+    world = _in_a_batch(sm, _official_world(sm, kind, UploadStatus.failed))
+    with _ClaimGate(sm, kind, "record") as gate:
+        claim_thread, claim_box = gate.run_claim(sm, world.request())
+        assert gate.inside.wait(10)
+        has_record, go = threading.Event(), threading.Event()
+
+        def inverse_writer() -> None:
+            with sm.begin() as session:
+                world.lock_row(session)  # the record first
+                has_record.set()
+                assert go.wait(15)
+                _lock_head(session, world)  # then the lock the claim holds
+
+        holder_thread, holder_box = in_thread(inverse_writer)
+        assert has_record.wait(10)
+        gate.release.set()  # the claim resumes and queues for the record
+        assert wait_for_lock_waiters(sm, 1)
+        go.set()  # now the writer asks for what the claim holds: a cycle
+        join(claim_thread)
+        join(holder_thread)
+    error = claim_box.get("error")
+    assert isinstance(error, mpc.LockBusyError), claim_box
+    assert (error.status, error.code) == (503, "try_again")
+    assert "error" not in holder_box, holder_box.get("error")
+    assert world.generations() == []

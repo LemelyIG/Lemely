@@ -38,12 +38,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
 
 import sqlalchemy as sa
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
 
 from lemely.db import missing_pages_lifecycle as life
 from lemely.db import missing_pages_repo as pages
@@ -79,6 +79,10 @@ _LEAF_KEY_MAX = 64
 #: Bounds every lock wait of the claim; the same value the delete paths use (a test pins that).
 _LOCK_TIMEOUT = "5s"
 _LOCK_NOT_AVAILABLE = "55P03"
+_DEADLOCK_DETECTED = "40P01"
+#: A lock wait that ended without the work: the wait ran out, or the database aborted this
+#: transaction to break a cycle. Either way nothing was written and the caller may try again.
+_RETRYABLE_LOCK_FAILURES = frozenset({_LOCK_NOT_AVAILABLE, _DEADLOCK_DETECTED})
 _DT = sa.DateTime(timezone=True)
 
 
@@ -130,9 +134,11 @@ class ClaimRequest:
     """Everything a claim needs. There is deliberately no lane field: the claim decides it.
 
     ``photos`` is the physical identity, computed outside the locks from immutable object
-    versions. ``format`` comes from the frozen table and is ``None`` exactly when no paper is
-    confirmed. ``actor_role`` is the validated token's platform role, which only the teacher
-    authorization reads (the regrade rule is role-aware).
+    versions. ``format`` comes from the frozen table: it is always ``None`` when no paper is
+    confirmed, and may be ``None`` for a confirmed paper whose format is not yet known (the paper
+    stays pinned in the claim identity and the format stays NULL, v17 §6.2). ``actor_role`` is the
+    validated token's platform role, which only the teacher authorization reads (the regrade rule
+    is role-aware).
     """
 
     actor_id: uuid.UUID
@@ -169,8 +175,8 @@ def validate_request(request: ClaimRequest) -> None:
         raise ShapeError("claim_identity") from None
     if not request.photos or request.confirmed_paper == "":
         raise ShapeError("claim_identity")
-    if (request.format is None) != (request.confirmed_paper is None):
-        raise ShapeError("format")
+    if request.format is not None and request.confirmed_paper is None:
+        raise ShapeError("format")  # a format is looked up from a paper; no paper, no format
     if request.format not in (None, "theory", "mcq"):
         raise ShapeError("format")
     expected_venue: Venue = "student_web" if request.upload_id is not None else "teacher_web"
@@ -186,8 +192,11 @@ def validate_request(request: ClaimRequest) -> None:
             raise ShapeError("missing")
         if _EVIDENCE_VERSION.fullmatch(admission.evidence_version) is None:
             raise ShapeError("evidence_version")
-    elif request.consent.list_digest != UNPROVEN_DIGEST:
-        raise ShapeError("consent")
+    elif isinstance(admission, Unproven):
+        if request.consent.list_digest != UNPROVEN_DIGEST:
+            raise ShapeError("consent")
+    else:
+        raise ShapeError("admission")  # neither known type: never treat it as ``Unproven``
     if not re.fullmatch(r"[0-9a-f]{64}", request.consent.list_digest):
         raise ShapeError("consent")
 
@@ -216,18 +225,43 @@ class Refused:
 
 
 class LockBusyError(life.LockOrderError):
-    """A lock wait ran out (:data:`_LOCK_TIMEOUT`): 503 ``try_again``, nothing was written."""
+    """A lock wait ran out or this transaction was a deadlock victim: 503 ``try_again``.
+
+    The wait is bounded by :data:`_LOCK_TIMEOUT`; the database picks the victim of a cycle.
+    Nothing was written either way.
+    """
 
 
 @contextmanager
 def _busy_on_lock_timeout() -> Iterator[None]:
-    """Turn a lock wait that ran out into a retryable 503 instead of a database error."""
+    """Turn a lock wait that ran out, or a deadlock victim, into a retryable 503."""
     try:
         yield
     except OperationalError as exc:
-        if getattr(exc.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+        if getattr(exc.orig, "sqlstate", None) not in _RETRYABLE_LOCK_FAILURES:
             raise
         raise LockBusyError from None
+
+
+@contextmanager
+def _bounded_lock_waits(session: Session) -> Iterator[None]:
+    """Bound every lock wait of the block by :data:`_LOCK_TIMEOUT`, then put the old bound back.
+
+    ``SET LOCAL`` lasts to the end of the transaction, and the caller may keep using this one, so
+    the value that was in force is read first and restored on the way out, whatever the outcome.
+    After a database error the transaction is aborted and the restore cannot run; the caller's
+    rollback then ends the setting along with everything else, so that case is skipped, not hidden.
+    """
+    previous = session.execute(sa.text("SELECT current_setting('lock_timeout')")).scalar_one()
+    session.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+    try:
+        yield
+    finally:
+        with suppress(DBAPIError, InvalidRequestError):  # aborted: the rollback restores it
+            session.execute(
+                sa.text("SELECT set_config('lock_timeout', :previous, true)"),
+                {"previous": previous},
+            )
 
 
 def _authorized(session: Session, record: Upload | TeacherPaper, request: ClaimRequest) -> bool:
@@ -418,7 +452,7 @@ def _insert_generation(
             completeness_basis="known_missing",
             evidence_version=admission.evidence_version,
             scope_snapshot={
-                "missing": list(admission.missing),
+                "missing": list(canonical_list(admission.missing)),  # the form the digest hashes
                 "list_digest": request.consent.list_digest,
                 "venue": request.consent.venue,
                 "claim_identity": identity,
@@ -450,10 +484,21 @@ def claim_in(
     own currency (``photos_changed``, ``consent_mismatch``, ``evidence_withdrawn``). An admitted
     request then claims the record (main lane: slice 2's ``claim_run_in``, whose ``None`` or
     ``False`` is ``already_running``) and inserts the generation, all left for the caller to commit.
+
+    **What the route passes.** ``request.admission`` is the B3 result the server computed (its
+    ``missing`` is the list B3 proved, never a list a client sent). ``request.consent.list_digest``
+    is :func:`list_digest` of the list that was *shown to the person*; it is compared with the list
+    ``admission`` names now, so a list that changed in between is refused, not agreed to.
+    ``inputs_of`` reads database rows only: it runs while every lock above is held, so it must do
+    no storage or network I/O.
+
+    **The transaction.** The 5 s lock timeout applies to this call alone: the value in force is
+    restored before it returns (it returns an outcome, or raises a domain error). When the database
+    itself fails the transaction is aborted and the caller must roll back, which ends the setting
+    with it. Any exception means nothing may be committed from this call; roll back.
     """
     validate_request(request)
-    session.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
-    with _busy_on_lock_timeout():
+    with _bounded_lock_waits(session), _busy_on_lock_timeout():
         locked = life.lock(
             session, upload_id=request.upload_id, paper_id=request.paper_id, switches=True
         )
