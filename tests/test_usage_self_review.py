@@ -18,6 +18,7 @@ from lemely.io.llm.cost_meter import record_llm_cost
 from lemely.web.usage import get_usage_meter
 from tests import test_student_correct as _student_correct
 from tests import test_student_self_review_web as _web
+from tests._attempt_seed import seed_attempt
 from tests.usage_helpers import (
     enforcing_meter,
     give,
@@ -62,7 +63,7 @@ def wired(
         return original(self, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(SelfReviewService, "submit", _costly)
-    attempt_id, qr_id = _web._seed_attempt(pg_sessionmaker, student_id)
+    attempt_id, qr_id = seed_attempt(pg_sessionmaker, student_id)
     return api, student_id, attempt_id, qr_id
 
 
@@ -190,7 +191,7 @@ def test_another_students_attempt_is_a_404_with_no_job_and_no_charge(
     api, student_id, _, _ = wired
     sm = pg_sessionmaker
     victim = seed_user(sm)
-    victim_attempt, victim_qr = _web._seed_attempt(sm, str(victim))
+    victim_attempt, victim_qr = seed_attempt(sm, str(victim))
     give(sm, uuid.UUID(student_id), units=100)
     resp = api.post(
         _web._path(victim_attempt, victim_qr), json=_web._full_pass(evidence="I wrote 12 N")

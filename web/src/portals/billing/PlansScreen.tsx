@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P3 H4 E4 S3 R5 V3 */
 /* Thin route wrapper around PlansView: QueryState with the default failure sentence, a sr-visible h1 above both states. P/S are inherited from PlansView. */
+import type { ReactNode } from "react"
 import { useParams } from "react-router-dom"
 import { PageHeaderSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
@@ -9,6 +10,7 @@ import type { Audience } from "@/lib/billingTypes"
 import { useBillingSummary } from "@/lib/hooks/useBillingApi"
 import { PlansView } from "./PlansView"
 import { OwnAccountNote } from "@/components/acting/own-account-note"
+import { ChildSwitcher } from "@/portals/parent/ChildSwitcher"
 
 /*
  * Route wrappers around `PlansView`: which audience, whose account, and where "back to
@@ -16,12 +18,26 @@ import { OwnAccountNote } from "@/components/acting/own-account-note"
  * re-checks the `parent_child_links` relationship on every checkout.
  */
 
-function SignedInPlans({ scope, audience, beneficiaryId }: { scope: BillingScope; audience: Audience; beneficiaryId: string | null }) {
+function SignedInPlans({
+  scope,
+  audience,
+  beneficiaryId,
+  headTrailing,
+}: {
+  scope: BillingScope
+  audience: Audience
+  beneficiaryId: string | null
+  /** Beside the h1 in every state (the parent's child switcher). */
+  headTrailing?: ReactNode
+}) {
   const summary = useBillingSummary(beneficiaryId)
   const paths = billingPaths(scope)
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="m-0 text-display-md text-on-surface">Plans and credits</h1>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
+        <h1 className="m-0 min-w-0 flex-[1_1_8rem] text-display-md text-on-surface">Plans and credits</h1>
+        {headTrailing}
+      </div>
       <QueryState
         query={summary}
         skeleton={<PageHeaderSkeleton />}
@@ -64,5 +80,12 @@ export function TeacherPlans() {
 
 export function ParentChildPlans() {
   const { childId = "" } = useParams<{ childId: string }>()
-  return <SignedInPlans scope={{ role: "parent", childId }} audience="student" beneficiaryId={childId} />
+  return (
+    <SignedInPlans
+      scope={{ role: "parent", childId }}
+      audience="student"
+      beneficiaryId={childId}
+      headTrailing={<ChildSwitcher className="shrink-0" />}
+    />
+  )
 }

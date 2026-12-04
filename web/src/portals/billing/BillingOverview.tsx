@@ -191,6 +191,7 @@ export function BillingOverview({
   heading,
   beneficiaryName,
   extra,
+  headTrailing,
 }: {
   scope: BillingScope
   audience: Audience
@@ -199,6 +200,8 @@ export function BillingOverview({
   /** The child's name when a parent views a child's billing; names them in the load-failure heading. */
   beneficiaryName?: string | null
   extra?: ReactNode
+  /** Beside the h1 in every state (the parent's child switcher), so it shows while loading and on failure. */
+  headTrailing?: ReactNode
 }) {
   const paths = billingPaths(scope)
   const summary = useBillingSummary(beneficiaryId)
@@ -217,7 +220,10 @@ export function BillingOverview({
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="m-0 text-display-md text-on-surface">{heading}</h1>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3">
+        <h1 className="m-0 min-w-0 flex-[1_1_8rem] text-display-md text-on-surface">{heading}</h1>
+        {headTrailing}
+      </div>
       {summary.isError && isPermanentFailure(summary.error) ? (
         <ErrorState heading={loadHeading} body={describeQueryFailure(summary.error)} />
       ) : (
