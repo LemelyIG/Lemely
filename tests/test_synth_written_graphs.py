@@ -219,3 +219,40 @@ def test_gradient_triangle_is_in_pencil_even_for_a_pen_writer():
     graphs.draw_gradient_triangle(ctx, gm, xs, ys, variant="large")
     darkest = np.asarray(ctx.canvas, dtype=np.int32).min()
     assert 90 < darkest < 220  # pencil is light grey; a black pen reaches below 60
+
+
+X_QUANTITY, Y_QUANTITY = ("t", "s"), ("T", "°C")
+
+
+def _dark(ctx: Ctx, box: tuple[float, float, float, float]) -> bool:
+    x0, y0, x1, y1 = (round(v * DPI / 72.0) for v in box)
+    return bool((np.asarray(ctx.canvas)[y0:y1, x0:x1] < 200).any())
+
+
+def test_axis_label_texts_follow_the_variant():
+    texts = graphs.axis_label_texts
+    assert texts(X_QUANTITY, Y_QUANTITY, "correct") == ("t / s", "T / °C")
+    assert texts(X_QUANTITY, Y_QUANTITY, "reversed") == ("T / °C", "t / s")
+    assert texts(X_QUANTITY, Y_QUANTITY, "no_unit") == ("t", "T")
+    assert texts(X_QUANTITY, Y_QUANTITY, "missing") == (None, None)
+    with pytest.raises(ValueError, match="variant"):
+        texts(X_QUANTITY, Y_QUANTITY, "loud")  # type: ignore[arg-type]
+
+
+def test_axis_labels_sit_below_the_x_axis_and_above_the_y_axis():
+    gm = graphs.GridMap(BBOX, 6.5, 6.5, 6.5, 100.0, -6.5, 315.0)
+    for seed in SEEDS[:8]:
+        ctx = _ctx(seed)
+        drawn = graphs.draw_axis_labels(ctx, gm, X_QUANTITY, Y_QUANTITY, variant="correct")
+        assert drawn.measures["labels_drawn"] == 2.0
+        assert _dark(ctx, (BBOX[0], BBOX[3] + 1.0, BBOX[2], BBOX[3] + 40.0)), seed
+        assert _dark(ctx, (BBOX[0], BBOX[1] - 40.0, BBOX[2], BBOX[1] - 1.0)), seed
+        assert not _dark(ctx, BBOX)  # nothing is written over the grid
+
+
+def test_missing_axis_labels_draw_nothing():
+    gm = graphs.GridMap(BBOX, 6.5, 6.5, 6.5, 100.0, -6.5, 315.0)
+    ctx = _ctx(1)
+    drawn = graphs.draw_axis_labels(ctx, gm, X_QUANTITY, Y_QUANTITY, variant="missing")
+    assert drawn.measures["labels_drawn"] == 0.0
+    assert not _dark(ctx, (0.0, 0.0, 360.0, 360.0))

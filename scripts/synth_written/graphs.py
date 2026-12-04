@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from scripts.synth_written import diagrams
+from scripts.synth_written import diagrams, tables
 from scripts.synth_written.diagrams import Ctx, Drawn, Point, Shape
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ Scale = Literal["correct", "awkward", "small"]
 Plot = Literal["correct", "offset"]
 Fit = Literal["correct", "dot_to_dot", "through_origin", "thick"]
 Triangle = Literal["large", "small"]
+AxisLabels = Literal["correct", "reversed", "no_unit", "missing"]
 
 NICE = (1.0, 2.0, 5.0)  # mantissas of a sensible step per large square (10 small squares)
 AWKWARD = (1.5, 3.0, 6.0, 7.0, 9.0)  # not the 1, 2, 5 a marker expects
@@ -34,6 +35,7 @@ PLOT_BAD_SQUARES = 1.5
 THIN_MM, THICK_MM = 0.5, 1.25
 _SMALL_FILL = (0.15, 0.5)
 _THICK_OFFSET_MM = 0.55
+_LABEL_BAND_PT = (10.0, 36.0)  # label cells lie this far beyond the grid edge
 
 
 @dataclass(frozen=True)
@@ -339,3 +341,44 @@ def draw_gradient_triangle(
             "gradient": (rise / abs(gm.y_a)) / (run / abs(gm.x_a)),
         },
     )
+
+
+def axis_label_texts(
+    x: tuple[str, str], y: tuple[str, str], variant: AxisLabels
+) -> tuple[str | None, str | None]:
+    """The ``(x axis, y axis)`` label text for ``(quantity, unit)`` pairs.
+
+    ``correct`` is ``quantity / unit`` on each axis; ``reversed`` swaps the two labels;
+    ``no_unit`` gives the quantity alone; ``missing`` gives no label.
+    """
+    if variant == "correct":
+        return tables.heading(*x, "slash"), tables.heading(*y, "slash")
+    if variant == "reversed":
+        return tables.heading(*y, "slash"), tables.heading(*x, "slash")
+    if variant == "no_unit":
+        return tables.heading(*x, "no_unit"), tables.heading(*y, "no_unit")
+    if variant == "missing":
+        return None, None
+    raise ValueError(f"variant must be an AxisLabels variant, got {variant!r}")
+
+
+def draw_axis_labels(
+    ctx: Ctx, gm: GridMap, x: tuple[str, str], y: tuple[str, str], *, variant: AxisLabels
+) -> Drawn:
+    """Write the x label centred under the grid and the y label above its left edge."""
+    x_text, y_text = axis_label_texts(x, y, variant)
+    left, top, right, bottom = gm.bbox
+    near, far = _LABEL_BAND_PT
+    cells = [
+        (
+            x_text,
+            (left + 0.2 * (right - left), bottom + near, left + 0.8 * (right - left), bottom + far),
+        ),
+        (y_text, (left, top - far, left + 0.6 * (right - left), top - near)),
+    ]
+    written = [
+        tables.write_cell(ctx, box, text, index=i)
+        for i, (text, box) in enumerate(cells)
+        if text is not None
+    ]
+    return Drawn((), {"labels_drawn": float(len(written))})
