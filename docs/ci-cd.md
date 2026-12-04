@@ -677,6 +677,22 @@ SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 > Rotating both keys in the Supabase dashboard remains worthwhile regardless:
 > removing them from this file does not remove them from git history.
 
+### Migration gates that run before `alembic upgrade head`
+
+Two read-only checks run in the `migrate` job of `deploy.yml` first.
+
+- **Revision guard** (`scripts/check_migration_revisions.py`, also a job in `ci.yml`). Fails if
+  any migration file that was ever merged has been deleted, moved or re-chained, so a revert
+  cannot leave a database at a revision the code no longer knows. Needs full history and
+  fails closed on a shallow checkout.
+- **Default privileges** (`scripts/check_default_acl.py`). Fails if the `postgres` default
+  privileges for new `public` tables list `anon` or `authenticated`. It runs only while
+  revision `0065_missing_pages_storage` is still pending on that project, so later drift cannot
+  block an unrelated hotfix. Run it against both projects (staging and production) before that
+  migration is merged: while the revision is pending, drift blocks that project's deploys.
+  The migration also revokes explicitly and raises if a client role still holds a privilege on
+  a new table.
+
 ## First deploy
 
 Once section 4's environments/secrets/variables are in place:

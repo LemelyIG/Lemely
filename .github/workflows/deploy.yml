@@ -110,6 +110,21 @@ jobs:
       - name: Revision guard (no merged revision deleted or rewritten)
         run: python scripts/check_migration_revisions.py
 
+      # D1-G2. Read-only; runs only while the missing-pages storage revision is
+      # still pending on this project, so later drift cannot block an unrelated
+      # hotfix. Fails if the `postgres` default privileges for new public tables
+      # list `anon` or `authenticated`: this project enables no RLS, and one of
+      # the tables that revision creates is a feature switch. It must pass on
+      # BOTH projects before that migration merges, so it cannot first fail here.
+      - name: Default privileges (new tables are not open to client roles)
+        env:
+          RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          LEMELY_DATABASE__URL="$(printf '%s' "$RAW_DB_URL" | sed -E 's#^postgresql://#postgresql+psycopg://#')"
+          echo "::add-mask::$LEMELY_DATABASE__URL"
+          export LEMELY_DATABASE__URL
+          python scripts/check_default_acl.py
+
       - name: Alembic upgrade head
         env:
           # Supabase's dashboard gives `postgresql://...`; this app's

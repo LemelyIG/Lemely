@@ -1220,6 +1220,7 @@ NOT_OBJECT_COLUMNS = {
     ("email_outbox", "dedupe_key"),
     ("usage_grants", "idempotency_key"),  # billing ledger dedupe tokens (unique with the owner)
     ("usage_entries", "idempotency_key"),
+    ("result_publications", "idempotency_key"),  # a publish request's dedupe token
     ("payments", "dedupe_key"),  # background-charge queue identity ('auto_topup:...')
     ("paymob_events", "dedupe_key"),  # webhook delivery dedupe
     ("tutor_profiles", "documents_seen_at"),  # a timestamp
@@ -1853,10 +1854,11 @@ NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
 }
 
 
-#: Single-row tables whose one row a migration inserts, with the key to match it on. There is no
-#: free key to insert a second row (``ck_billing_settings_singleton``: ``id = 1``), so seeding a
-#: foreign key into ``users`` on such a table updates the existing row instead.
-PRESEEDED_SINGLETONS: dict[str, str] = {"billing_settings": "id"}
+#: Tables whose fixed rows a migration inserts, with the key to match one on. There is no free key
+#: to insert another (``ck_billing_settings_singleton``: ``id = 1``; one row per switch in
+#: ``ck_feature_switches_name_known``), so seeding a foreign key into ``users`` on such a table
+#: updates an existing row instead.
+PRESEEDED_SINGLETONS: dict[str, str] = {"billing_settings": "id", "feature_switches": "name"}
 
 
 def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]:
@@ -1905,6 +1907,28 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         "credit_conversion_rates": {"currency": "ZZZ"},
         # the one row (id = 1) a migration inserts: see PRESEEDED_SINGLETONS.
         "billing_settings": {"id": 1},
+        # the two rows (one per switch) migration 0065 inserts: see PRESEEDED_SINGLETONS.
+        "feature_switches": {"name": "missing_pages"},
+        # a claimed student-upload partial: one record, a fence, consent, both epochs and an
+        # expiry are what its CHECKs want before any output exists.
+        "marking_generations": {
+            "lane": "main",
+            "scope": "partial",
+            "state": "claimed",
+            "upload_id": lit("gen_random_uuid()"),
+            "run_attempt": 0,
+            "consent_at": lit("now()"),
+            "main_epoch": 0,
+            "mcq_epoch": 0,
+            "lease_expires_at": lit("now() + interval '1 hour'"),
+        },
+        # a partial publication of an upload: kind and scope agree, no attempt, no automatic key.
+        "result_publications": {
+            "scope": "partial",
+            "kind": "partial",
+            "upload_id": lit("gen_random_uuid()"),
+            "authority": "teacher_publish",
+        },
     }
     values = dict(by_table.get(table, {}))
     if table == "invites" and column == "team_teacher_id":

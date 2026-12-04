@@ -60,6 +60,12 @@ from lemely.db.models.flashcards import (
 from lemely.db.models.flashcards import ReviewGrade as FlashcardReviewGrade
 from lemely.db.models.invites import Invite
 from lemely.db.models.marking import MarkingProgress
+from lemely.db.models.missing_pages import (
+    FeatureSwitch,
+    MarkingGeneration,
+    ResultPublication,
+    UploadSchemeVersion,
+)
 from lemely.db.models.ops import (
     Announcement,
     AnnouncementRead,
@@ -114,6 +120,7 @@ def import_all_models() -> None:
         flashcards,
         invites,
         marking,
+        missing_pages,
         ops,
         orgs,
         otp_challenges,
@@ -167,6 +174,7 @@ __all__ = [
     "DifficultySource",
     "ExamBoard",
     "ExamDate",
+    "FeatureSwitch",
     "Flashcard",
     "FlashcardDeck",
     "FlashcardReview",
@@ -177,6 +185,7 @@ __all__ = [
     "InviteRole",
     "MarkScheme",
     "MarkerSource",
+    "MarkingGeneration",
     "MarkingProgress",
     "MembershipRole",
     "Notification",
@@ -203,6 +212,7 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ResultPublication",
     "ReviewQueueItem",
     "ReviewReason",
     "ReviewStatus",
@@ -230,6 +240,7 @@ __all__ = [
     "TeacherUploadBatch",
     "TimestampMixin",
     "Upload",
+    "UploadSchemeVersion",
     "UploadStatus",
     "User",
     "WeaknessRecord",

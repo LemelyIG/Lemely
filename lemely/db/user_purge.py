@@ -286,6 +286,9 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("flashcard_reviews", "client_review_id"): "client-chosen idempotency key for one review "
     "post, unique per user; it names no account and the row is deleted with its owner "
     "(flashcard_reviews.user_id cascades)",
+    ("marking_generations", "lease_token"): "random token minted for the one worker that acquires "
+    "a missing-pages run, so a late result cannot overwrite a newer run; it names no user and the "
+    "row is deleted with its record (teacher_papers.id and uploads.id cascade)",
 }
 
 
