@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, cast
 
 import sqlalchemy as sa
@@ -213,6 +213,9 @@ class Admitted:
     lane: Literal["main", "side"]
     lease_expires_at: datetime
     expired: tuple[life.ExpiredClaim, ...]
+    #: The lease, set only when the claim was acquired in the same request (a student side run,
+    #: :func:`claim_and_acquire`). ``None`` means the row waits in its queue window for a worker.
+    acquired: life.Acquired | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,7 +484,7 @@ def claim_in(
     raises and writes nothing); overdue claims expired; the feature switches; the lane read from the
     locked rows; ``regrade_first``; ``already_running`` for a live claim, then for a side claim on a
     record that is processing and not lost; the 24-hour bound (``try_later``); then the request's
-    own currency (``photos_changed``, ``consent_mismatch``, ``evidence_withdrawn``). An admitted
+    own currency (``pages_changed``, ``consent_changed``, ``evidence_withdrawn``). An admitted
     request then claims the record (main lane: slice 2's ``claim_run_in``, whose ``None`` or
     ``False`` is ``already_running``) and inserts the generation, all left for the caller to commit.
 
@@ -522,11 +525,11 @@ def claim_in(
         except life.TryLaterError:
             return _refused("try_later", expired, status=429)
         if inputs_of(record).photos != request.photos:
-            return _refused("photos_changed", expired)
+            return _refused("pages_changed", expired)
         admission = request.admission
         known = admission.missing if isinstance(admission, KnownEarly) else ()
         if list_digest(known) != request.consent.list_digest:
-            return _refused("consent_mismatch", expired)
+            return _refused("consent_changed", expired)
         if (
             isinstance(admission, KnownEarly)
             and admission.evidence_version in pages.EVIDENCE_DENYLIST
@@ -543,12 +546,56 @@ def claim_in(
         return Admitted(row.id, row.generation, lane, lease_end, expired)
 
 
+def claim_and_acquire_in(
+    session: Session,
+    request: ClaimRequest,
+    *,
+    inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
+    policy: life.LeasePolicy,
+) -> Admitted | Refused:
+    """:func:`claim_in`, then the lease for a student side run, all in the caller's transaction.
+
+    A student side run acquires at request start and renews while it waits for the process's run
+    slot (v17 §4.1.1, "Waiting in line"), so it never sits in the 20-minute queue window and
+    expires. The claim has already taken every lock, so the acquire in the same transaction waits
+    for nothing and sees the row it just inserted. Teacher runs and main-lane runs are returned
+    exactly as :func:`claim_in` returns them: queued, with ``acquired`` ``None``.
+
+    If the acquire matches nothing (it cannot, short of a fault) this raises
+    :class:`~lemely.db.missing_pages_lifecycle.TryLaterError` (429 ``try_later``) and the caller's
+    rollback leaves no queued ``claimed`` row behind. Like :func:`claim_in`, any exception means
+    nothing may be committed from this call. Never commits.
+    """
+    result = claim_in(session, request, inputs_of=inputs_of, policy=policy)
+    if not isinstance(result, Admitted) or request.upload_id is None or result.lane != "side":
+        return result
+    acquired = life.acquire(
+        session, generation_id=result.generation_id, inputs_of=inputs_of, policy=policy
+    )
+    if acquired is None:
+        raise life.TryLaterError
+    return replace(result, lease_expires_at=acquired.lease_expires_at, acquired=acquired)
+
+
 def _refusal_error(refused: Refused) -> MissingPagesError:
     if refused.code == "feature_off":
         return FeatureOffError()
     if refused.code == "try_later":
         return life.TryLaterError()
     return MissingPagesError(refused.code)
+
+
+def _commit_then_raise(
+    sm: sessionmaker[Session],
+    request: ClaimRequest,
+    run: Callable[[Session], Admitted | Refused],
+) -> Admitted:
+    validate_request(request)
+    with sm.begin() as session:
+        result = run(session)
+    if isinstance(result, Refused):
+        raise _refusal_error(result)
+    return result
 
 
 def claim(
@@ -563,9 +610,26 @@ def claim(
     The block commits on :class:`Admitted` and on :class:`Refused` (the expiry cleanup a refusal
     leaves is kept); an exception raised inside it (not found, lock busy) rolls everything back.
     """
-    validate_request(request)
-    with sm.begin() as session:
-        result = claim_in(session, request, inputs_of=inputs_of, policy=policy)
-    if isinstance(result, Refused):
-        raise _refusal_error(result)
-    return result
+    return _commit_then_raise(
+        sm, request, lambda session: claim_in(session, request, inputs_of=inputs_of, policy=policy)
+    )
+
+
+def claim_and_acquire(
+    sm: sessionmaker[Session],
+    request: ClaimRequest,
+    *,
+    inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
+    policy: life.LeasePolicy,
+) -> Admitted:
+    """:func:`claim_and_acquire_in` in its own transaction; the entry a request handler calls.
+
+    Commits the claim, and for a student side run its lease with it (``Admitted.acquired``), then
+    raises a refusal as :func:`claim` does. A handler enqueues the job after this returns and treats
+    an unknown commit outcome as not admitted.
+    """
+    return _commit_then_raise(
+        sm,
+        request,
+        lambda session: claim_and_acquire_in(session, request, inputs_of=inputs_of, policy=policy),
+    )
