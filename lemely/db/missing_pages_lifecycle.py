@@ -17,26 +17,11 @@ under them.
 after the locks are held. ``now()`` is the transaction's start, which a long lock wait leaves
 behind the lease's end.
 
-**What is not here: the claim entry.** It needs slice S2's two session-taking claims, neither of
-which commits: ``upload_repo.claim_run_in(session, upload_id, *, stale_after: timedelta) -> int |
-None`` (the new attempt, ``None`` if the upload is not claimable) and
-``teacher_paper_repo.claim_run_in(session, paper_id, *, stale_after: timedelta) -> bool``. They
-are not imported here until they are on ``origin``. TODO(S2): then the claim is one transaction that
-
-1. takes :func:`lock` (switches first), :func:`~lemely.db.missing_pages_repo.require_feature_on`
-   for the format resolved before the claim (§6.2), and snapshots both epochs;
-2. calls :func:`expire_overdue_claims`, then refuses ``already_running`` while a ``claimed`` row's
-   lease is in the future, and a side claim the same way while the record is ``processing`` and not
-   lost, then :func:`check_run_bound`;
-3. for the main lane calls ``claim_run_in`` with ``DEFAULT_POLICY``'s main-lane stale window
-   (``student_main_stale_after`` / ``teacher_main_stale_after``), refuses ``already_running`` on
-   ``None`` / ``False``, and stores the attempt it returned (``run_attempt``) or, for a paper, the
-   ``run_started_at`` it set (``run_stamp``); a side claim stores the record's current ones;
-4. inserts the row ``claimed``: ``lease_token`` null, ``lease_expires_at = clock_timestamp() +
-   queue_window(...)``, ``claim_identity = make_claim_identity(photos, confirmed_paper)``, the
-   epochs, ``format`` and the consent.
-
-The decisions that step 2 and 4 rest on, the windows, the bound and the identity format, live here.
+**The claim entry.** :mod:`lemely.db.missing_pages_claim` is the one function that inserts a
+``claimed`` row. It takes :func:`lock`, authorizes the actor, calls :func:`expire_overdue_claims`,
+applies the refusals (:func:`check_run_bound` and the windows, bound and identity format defined
+here), claims the record on the main lane through slice 2's session-taking ``claim_run_in`` and
+inserts the row, all in the caller's one transaction.
 
 **What the later writers take from here.** A draft or finish writer calls :func:`begin_fenced`
 (the fence, which renews the lease), then :func:`check_no_relabel` before it stores an ``unknown``
