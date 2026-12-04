@@ -1,5 +1,6 @@
 import type { BinnyMood, BinnyMotion } from "@/components/redesign"
 import type { ClassResult, MarkingProgress, PaperLink, RecentUpload, TileQuestion, UploadResults } from "@/lib/markingTypes"
+import { ApiError } from "@/lib/api"
 import { formatMegabytes } from "@/lib/uploadProgress"
 import { BATCH_COPY, LINK_COPY, RELEASE_COPY } from "./linkCopy"
 
@@ -484,4 +485,14 @@ export function confirmControl(input: {
 }): { label: string; disabled: boolean } {
   const label = input.schemePending ? "Adding your mark scheme…" : input.canConfirm ? "Yes, mark it" : "Choose paper"
   return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified }
+}
+
+/**
+ * What a failed release says. The server refuses the first release of a batch with no paper ready (409 `nothing_to_release`),
+ * which a retry will not fix; any other failure is worth trying again.
+ */
+export function releaseErrorCopy(error: unknown): string {
+  const detail = error instanceof ApiError && error.status === 409 ? error.detail : undefined
+  const code = typeof detail === "object" && detail !== null ? (detail as { code?: unknown }).code : undefined
+  return code === "nothing_to_release" ? BATCH_COPY.nothingToRelease : BATCH_COPY.releaseFailed
 }

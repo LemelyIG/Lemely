@@ -115,7 +115,7 @@ export function FlashcardsScreen() {
         </button>
       </header>
 
-      <div className="flex flex-col gap-6 px-1 pb-24 pt-2 lg:px-10">
+      <div className="flex flex-col gap-6 px-1 pb-8 pt-2 native:pb-24 sidebar:pb-24 lg:px-10">
         {refetchFailed ? <DecksRefreshNotice onRetry={() => void decks.refetch()} /> : null}
         {firstLoadFailed && !isOfflineFailure(decks.error) ? (
           <DecksError onRetry={() => void decks.refetch()} />

@@ -19,7 +19,7 @@ import { createBatch, uploadTeacherScan } from "@/lib/markingApi"
 import { batchesBeingSent, isReleaseHeld, retryPlan } from "@/lib/marking/bulkUpload"
 import { BATCH_COPY } from "@/lib/marking/linkCopy"
 import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/lib/marking/sendSession"
-import { holdRelease, linkLine, movedToast, recentRowFromUpload, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
+import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { skipReason } from "@/lib/scan/acceptFiles"
@@ -318,7 +318,7 @@ export function MarkPapers() {
         missing={confirmBatch.data?.namesNeedYou ?? confirmUpload?.namesNeedYou ?? 0}
         pending={release.isPending}
         blocked={confirmBatch.isPending || isReleaseHeld(confirmId, sending)}
-        error={release.isError}
+        error={release.isError ? releaseErrorCopy(release.error) : null}
         onConfirm={() => confirmId && release.mutate(confirmId, { onSuccess: () => { setConfirmId(null); toast({ title: BATCH_COPY.releasedNote, variant: "success" }) } })}
       />
       <ClassPicker

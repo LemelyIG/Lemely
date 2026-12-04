@@ -390,7 +390,8 @@
   --sidebar-width: 252px;
   /* Design A's sidebar column (`--as-side: 216px`), used by components/shell. */
   --shell-sidebar-width: 216px;
-  --bottom-nav-height: 56px;
+  /* The bar as it renders: 62px of tab (22px icon, 4px gap, 16px label, 2 x 10px padding) plus its 1px top border. */
+  --bottom-nav-height: 63px;
 
   /* ── Font sizes below text-xs, as size-only rungs ────────────────────── */
   --text-2xs: 11px;
@@ -2412,17 +2413,21 @@ html[data-direction="swipe"]::view-transition-new(root) {
 /* Packet B3 (Task 4): the sidebar/bottom-nav named utilities §14 rule 3
    requires in place of an arbitrary `w-[252px]`/`pb-[...]`. `.w-sidebar`
    backs every portal's `<aside>` and the pre-mount shell's own skeleton
-   column; `.pb-bottom-nav` is `<main>`'s clearance for the fixed BottomNav,
+   column; `pb-bottom-nav` is `<main>`'s clearance for the fixed BottomNav,
    stacking the bar's own height with the home-indicator inset the same way
-   `.lm-safe-bottom` does for the bar itself. */
+   `.lm-safe-bottom` does for the bar itself, plus the 36px of breathing room
+   `<main>` keeps under a page at every other width (`pb-9`). */
 .w-sidebar {
   width: var(--sidebar-width);
 }
 .w-shell-sidebar {
   width: var(--shell-sidebar-width);
 }
-.pb-bottom-nav {
-  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+/* An `@utility`, not a plain class: Tailwind only builds a variant (`max-sidebar:pb-bottom-nav`,
+   how `<main>` uses it) for a utility it knows. As a plain class the variant matched nothing,
+   so `<main>` kept its 36px under a tab bar that is taller than that. */
+@utility pb-bottom-nav {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--spacing) * 9);
 }
 
 /* Every scrollbar, the page's included: a slim 4px `outline` thumb on no track of its own, and no arrow buttons.

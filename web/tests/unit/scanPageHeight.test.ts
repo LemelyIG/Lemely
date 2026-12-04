@@ -13,9 +13,17 @@ describe("full-page scan screens keep clear of the tab bar", () => {
     expect(PAGE_HEIGHT).toContain("tablet:min-h-0")
   })
 
-  it("keeps its own 40px of clearance under a page taller than the minimum, except in the native frame", () => {
-    expect(PHONE_PAGE_HEIGHT).toContain("max-sidebar:mb-[calc(40px+env(safe-area-inset-bottom))]")
-    expect(PHONE_PAGE_HEIGHT).toContain("native:mb-0")
+  it("adds no clearance of its own: the shell's <main> pads for the tab bar", () => {
+    expect(PHONE_PAGE_HEIGHT).not.toMatch(/\bmb-/)
+  })
+
+  it("fills the viewport under the web <main> (bar + inset + 36px, below 48px of chrome) and under the native one", () => {
+    expect(PHONE_PAGE_HEIGHT).toContain(
+      "max-sidebar:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-84px)]",
+    )
+    expect(PHONE_PAGE_HEIGHT).toContain(
+      "native:min-h-[calc(100dvh-var(--bottom-nav-height)-env(safe-area-inset-bottom)-65px)]",
+    )
   })
 
   it.each(["CheckPaper.tsx", "MarkingStates.tsx", "SharedFile.tsx"])("%s uses the shared height", (file) => {

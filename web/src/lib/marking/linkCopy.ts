@@ -34,6 +34,7 @@ export const BATCH_COPY = {
   releaseToStudents: "Release to students",
   releasedNote: "Released to students",
   releaseFailed: "We couldn’t release these papers. Try again.",
+  nothingToRelease: "Nothing is ready to release yet.",
   sheetTitle: "Check names",
   sheetHint: "Only you can see these until you release them.",
   noPapers: "No papers in this upload yet.",

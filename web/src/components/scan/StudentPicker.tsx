@@ -123,7 +123,7 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
             <button
               type="button"
               aria-label={PICKER_COPY.clearSearch}
-              className="absolute end-0 top-0 grid size-11 place-items-center rounded-md text-on-surface-variant hover:text-on-surface"
+              className="absolute end-0 top-0 grid size-11 place-items-center rounded-md text-on-surface-variant transition-colors hover:text-on-surface"
               onKeyDown={(e) => e.stopPropagation()}
               onClick={() => {
                 onQuery("")
@@ -149,7 +149,8 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
           const selected = row.kind === "student" && row.option.studentId === selectedId
           const none = row.kind === "none"
           // "Not in this list" stays pinned to the foot of the list so it is always in reach, on a solid
-          // surface with a fade above it while more students wait below.
+          // surface with a fade above it while more students wait below. The fade is solid for its last third and runs
+          // 1px into the row: ended flush and still translucent at the row's top edge, the caption above showed through as a sliver.
           const state = selected
             ? "bg-primary-container"
             : i === current
@@ -158,7 +159,7 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
                 ? "bg-[var(--picker-bg,var(--color-surface))]"
                 : ""
           const pinned = none
-            ? "sticky bottom-0 z-10 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-[var(--picker-bg,var(--color-surface))] before:to-transparent before:opacity-0 before:transition-opacity before:duration-150 data-[more=true]:before:opacity-100"
+            ? "sticky bottom-0 z-sticky before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-[25px] before:bg-linear-to-t before:from-[var(--picker-bg,var(--color-surface))] before:from-35% before:to-transparent before:opacity-0 before:transition-opacity before:duration-150 data-[more=true]:before:opacity-100"
                 : ""
           return (
             <Fragment key={row.kind === "student" ? row.option.studentId : "none"}>

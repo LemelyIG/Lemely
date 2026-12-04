@@ -3,8 +3,10 @@ import { join } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { BatchSheetBody, ReleaseConfirmBody } from "@/components/scan/BatchSheet"
+import { BatchSheetBody, ReleaseConfirmBody, batchSheetBottomPadding } from "@/components/scan/BatchSheet"
 import { ClassPickerList } from "@/components/scan/ClassPicker"
+import { ApiError } from "@/lib/api"
+import { releaseErrorCopy } from "@/lib/marking/viewModel"
 import type { Batch, BatchPaper } from "@/lib/markingTypes"
 
 const noop = (): void => undefined
@@ -108,7 +110,22 @@ describe("ReleaseConfirmBody", () => {
     expect(confirm({ blocked: true })).toMatch(/<button(?![^>]*\sdisabled="")[^>]*>Not yet<\/button>/)
   })
   it("shows the failure above the buttons", () => {
-    expect(confirm({ error: true })).toContain("We couldn’t release these papers. Try again.")
+    expect(confirm({ error: "We couldn’t release these papers. Try again." })).toContain("We couldn’t release these papers. Try again.")
+    expect(confirm()).not.toContain("role=\"alert\"")
+  })
+  it("says nothing is ready, not 'try again', when the server refuses an empty release (409 nothing_to_release)", () => {
+    const refused = new ApiError(409, "No paper in this batch is ready to release yet.", { code: "nothing_to_release", message: "No paper in this batch is ready to release yet." })
+    expect(releaseErrorCopy(refused)).toBe("Nothing is ready to release yet.")
+    const html = confirm({ ready: 0, error: releaseErrorCopy(refused) })
+    expect(html).toContain("Nothing is ready to release yet.")
+    expect(html).not.toContain("Try again")
+  })
+  it("keeps 'try again' for every other release failure", () => {
+    const retry = "We couldn’t release these papers. Try again."
+    expect(releaseErrorCopy(new ApiError(500, "500 Internal Server Error"))).toBe(retry)
+    expect(releaseErrorCopy(new ApiError(409, "Conflict", { code: "something_else" }))).toBe(retry)
+    expect(releaseErrorCopy(new ApiError(403, "Forbidden", { code: "nothing_to_release" }))).toBe(retry)
+    expect(releaseErrorCopy(new TypeError("Failed to fetch"))).toBe(retry)
   })
   it("is never a native dialog or select", () => {
     const html = confirm()
@@ -134,11 +151,21 @@ describe("ClassPickerList", () => {
 })
 
 describe("BatchSheet footer", () => {
-  it("drops the sheet's bottom padding so the pinned Release footer ends flush with the sheet", () => {
-    const src = readFileSync(join(import.meta.dirname, "..", "..", "src", "components", "scan", "BatchSheet.tsx"), "utf8")
-    const sheet = src.match(/<SheetContent[\s\S]*?className="([^"]*)"/)?.[1] ?? ""
-    expect(sheet).toContain("pb-0")
-    expect(sheet).not.toMatch(/\bp-4\b/)
+  it("drops the sheet's bottom padding only for a loaded batch, so the pinned Release footer ends flush with the sheet", () => {
+    expect(batchSheetBottomPadding(true)).toBe("pb-0")
     expect(body()).toMatch(/sticky bottom-0[^"]*bg-surface\b/)
+  })
+
+  it("keeps the bottom padding, and the home-indicator inset, while the batch loads or fails", () => {
+    const padding = batchSheetBottomPadding(false)
+    expect(padding).not.toContain("pb-0")
+    expect(padding).toContain("env(safe-area-inset-bottom)")
+  })
+
+  it("lays the sheet out without a fixed bottom padding of its own (it comes from batchSheetBottomPadding)", () => {
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "src", "components", "scan", "BatchSheet.tsx"), "utf8")
+    const sheet = src.match(/<SheetContent[\s\S]*?className=\{cn\("([^"]*)"/)?.[1] ?? ""
+    expect(sheet).not.toMatch(/\bp-4\b|\bpb-/)
+    expect(src).toContain("batchSheetBottomPadding(Boolean(batch.data))")
   })
 })

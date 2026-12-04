@@ -3,6 +3,7 @@ import { CheckCircle, FileText } from "@phosphor-icons/react"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useBatch } from "@/lib/hooks/useMarkingApi"
+import { cn } from "@/lib/utils"
 import { BATCH_COPY, LINK_COPY, PAPER_STATE_COPY, RELEASE_COPY } from "@/lib/marking/linkCopy"
 import { linkLine, releaseConfirmCopy, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, BatchPaper } from "@/lib/markingTypes"
@@ -102,6 +103,14 @@ export function BatchSheetBody({ batch, thumbs, titles, onRelease, releaseHeld =
   )
 }
 
+/**
+ * The sheet's own bottom padding. A loaded batch pins its Release footer, which pads itself (and the home-indicator inset),
+ * so the sheet adds none and the footer ends flush with it. The loading and error states have no footer: they keep the padding.
+ */
+export function batchSheetBottomPadding(loaded: boolean): string {
+  return loaded ? "pb-0" : "pb-[calc(28px+env(safe-area-inset-bottom))]"
+}
+
 /** "Check names": one batch's papers in a bottom sheet. Counts and links stay current while it is open. */
 export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
   batchId: string | null
@@ -116,18 +125,16 @@ export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
         // The papers load after the sheet opens, so the close button is all there is to focus at first, and it would
         // open with its ring on. Focus the sheet itself instead.
         onOpenAutoFocus={(e) => { e.preventDefault(); if (e.target instanceof HTMLElement) e.target.focus() }}
-        className="mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pb-0 pt-2.5 sm:max-w-[560px]"
+        className={cn("mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pt-2.5 sm:max-w-[560px]", batchSheetBottomPadding(Boolean(batch.data)))}
       >
         <SheetTitle className="text-xl font-extrabold">{BATCH_COPY.sheetTitle}</SheetTitle>
         <SheetDescription className="-mt-2 text-sm text-on-surface-variant">{BATCH_COPY.sheetHint}</SheetDescription>
         {batch.data ? (
           <BatchSheetBody batch={batch.data} {...body} />
         ) : batch.isError ? (
-          <div className="pb-7">
-            <InlineAlert action={{ label: LINK_COPY.tryAgain, onClick: () => void batch.refetch() }}>{BATCH_COPY.loadFailed}</InlineAlert>
-          </div>
+          <InlineAlert action={{ label: LINK_COPY.tryAgain, onClick: () => void batch.refetch() }}>{BATCH_COPY.loadFailed}</InlineAlert>
         ) : (
-          <div aria-busy="true" className="grid gap-2 pb-7">
+          <div aria-busy="true" className="grid gap-2">
             {[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-20" />)}
           </div>
         )}
@@ -137,7 +144,7 @@ export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
 }
 
 /** The release confirm's words and buttons. Apart from the sheet so it renders (and tests) without a portal. */
-export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pending, blocked = false, error = false }: {
+export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pending, blocked = false, error = null }: {
   ready: number
   /** Papers still waiting for a name. */
   missing: number
@@ -146,7 +153,8 @@ export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pendin
   pending: boolean
   /** The count is not settled yet (the batch is loading) or files are still going up, so Release waits. */
   blocked?: boolean
-  error?: boolean
+  /** What went wrong with the last release, if it failed. */
+  error?: string | null
 }) {
   const copy = releaseConfirmCopy(ready, missing)
   return (
@@ -154,7 +162,7 @@ export function ReleaseConfirmBody({ ready, missing, onConfirm, onCancel, pendin
       <h3 className="text-xl font-extrabold">{copy.title}</h3>
       <p className="text-sm text-on-surface-variant">{copy.body}</p>
       {copy.missing ? <p className="text-sm font-semibold">{copy.missing}</p> : null}
-      {error ? <InlineAlert>{BATCH_COPY.releaseFailed}</InlineAlert> : null}
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className={btnOutline} disabled={pending} onClick={onCancel}>{copy.cancel}</button>
         <button type="button" className={btnPrimary} disabled={pending || blocked || ready === 0} onClick={onConfirm}>{pending ? RELEASE_COPY.pending : copy.confirm}</button>
@@ -172,7 +180,7 @@ export function ReleaseConfirmSheet({ open, onOpenChange, ready, missing, onConf
   onConfirm: () => void
   pending: boolean
   blocked?: boolean
-  error: boolean
+  error: string | null
 }) {
   const title = releaseConfirmCopy(ready, missing).title
   return (
