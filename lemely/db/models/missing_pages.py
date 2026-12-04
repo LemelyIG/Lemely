@@ -428,11 +428,7 @@ class ResultPublication(Base):
             unique=True,
             postgresql_where=sa.text("authority = 'automatic'"),
         ),
-        sa.Index(
-            "ix_publication_student",
-            "student_id",
-            postgresql_where=sa.text("retired_at IS NULL"),
-        ),
+        sa.Index("ix_publication_student", "student_id"),
         sa.Index("ix_publication_generation", "generation_id"),
         sa.Index(
             "ix_publication_attempt",

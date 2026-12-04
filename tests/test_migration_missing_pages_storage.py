@@ -27,6 +27,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
@@ -36,6 +37,7 @@ from sqlalchemy.orm import sessionmaker
 from lemely.db.base import Base
 from lemely.db.models import import_all_models
 from lemely.db.models.enums import Role
+from tests.ci_gate import require_or_fail_in_ci
 from tests.marking_fixtures import seed_teacher_paper, seed_upload, seed_user
 from tests.test_migration_tutoring_enums import current_revision, head_revision, upgrade_head
 
@@ -1240,8 +1242,9 @@ def test_a_default_privilege_for_the_client_roles_does_not_reach_the_new_tables(
     sm_, downgrade_to = migrated_sessionmaker_with_downgrade
     with sm_() as session:
         roles = {r[0] for r in session.execute(sa.text("SELECT rolname FROM pg_roles"))}
-    if not set(CLIENT_ROLES) <= roles:
-        pytest.skip("anon/authenticated do not exist on this server")
+    require_or_fail_in_ci(
+        set(CLIENT_ROLES) <= roles, "anon/authenticated do not exist on this server"
+    )
     downgrade_to(DOWN_REVISION)
     with sm_.begin() as session:
         session.execute(
@@ -1277,8 +1280,7 @@ def test_the_migration_fails_whole_when_a_revoke_does_not_stick(
     sm_, downgrade_to = migrated_sessionmaker_with_downgrade
     with sm_() as session:
         roles = {r[0] for r in session.execute(sa.text("SELECT rolname FROM pg_roles"))}
-    if "anon" not in roles:
-        pytest.skip("anon does not exist on this server")
+    require_or_fail_in_ci("anon" in roles, "anon does not exist on this server")
     downgrade_to(DOWN_REVISION)
     with sm_.begin() as session:
         session.execute(
@@ -1315,8 +1317,7 @@ def test_the_closing_check_raises_when_a_client_role_holds_a_privilege(
 ) -> None:
     with sm() as session:
         roles = {r[0] for r in session.execute(sa.text("SELECT rolname FROM pg_roles"))}
-    if "anon" not in roles:
-        pytest.skip("anon does not exist on this server")
+    require_or_fail_in_ci("anon" in roles, "anon does not exist on this server")
     migration = _migration_module()
     with sm() as session:
         session.execute(sa.text("GRANT SELECT ON feature_switches TO anon"))
@@ -1379,6 +1380,83 @@ def test_the_migration_gives_up_on_a_held_lock_instead_of_hanging(
                 ).scalar_one()
                 is None
             )
+
+
+def test_the_downgrade_also_gives_up_on_a_held_lock_instead_of_hanging(
+    migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
+) -> None:
+    """Dropping a table that references ``users`` needs a lock on ``users``; a held one blocks."""
+    sm_, downgrade_to = migrated_sessionmaker_with_downgrade
+    holder_ready = threading.Event()
+    release = threading.Event()
+
+    def hold() -> None:
+        with sm_() as session:
+            session.execute(sa.text("LOCK TABLE users IN ROW EXCLUSIVE MODE"))
+            holder_ready.set()
+            release.wait(30)
+            session.rollback()
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    try:
+        assert holder_ready.wait(10)
+        started = time.monotonic()
+        with pytest.raises(Exception, match=r"lock timeout|LockNotAvailable"):
+            downgrade_to(DOWN_REVISION)
+        assert time.monotonic() - started < 20
+    finally:
+        release.set()
+        thread.join()
+    with sm_() as session:
+        assert current_revision(session) == head_revision()  # nothing half-applied
+        for table in TABLES:
+            assert (
+                session.execute(
+                    sa.text("SELECT to_regclass(:t)"), {"t": f"public.{table}"}
+                ).scalar_one()
+                is not None
+            )
+
+
+def test_neither_direction_leaves_its_lock_timeout_for_a_later_migration(
+    migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
+) -> None:
+    """``env.py`` runs a whole ``alembic`` invocation in one transaction, so a ``SET LOCAL`` here
+    would still be in force for every migration chained after this one."""
+    sm_, downgrade_to = migrated_sessionmaker_with_downgrade
+    downgrade_to(DOWN_REVISION)
+    migration = _migration_module()
+    with sm_() as session:
+        connection = session.connection()
+        baseline = connection.execute(sa.text("SHOW lock_timeout")).scalar_one()
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+        after_upgrade = connection.execute(sa.text("SHOW lock_timeout")).scalar_one()
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.downgrade()
+        after_downgrade = connection.execute(sa.text("SHOW lock_timeout")).scalar_one()
+        session.rollback()
+    assert baseline == "0", "the fixture's connection already had a lock timeout"
+    assert after_upgrade == baseline
+    assert after_downgrade == baseline
+
+
+def test_the_student_index_serves_the_user_delete_cascade(sm: sessionmaker[Session]) -> None:
+    """``DELETE FROM users`` cascades ``DELETE ... WHERE student_id = $1``, which names no
+    ``retired_at`` condition, so only an index without a predicate can answer it."""
+    with sm() as session:
+        session.execute(sa.text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            row[0]
+            for row in session.execute(
+                sa.text("EXPLAIN DELETE FROM result_publications WHERE student_id = :s"),
+                {"s": uuid.uuid4()},
+            )
+        )
+        session.rollback()
+    assert "ix_publication_student" in plan, plan
+    assert "Seq Scan" not in plan, plan
 
 
 # --- downgrade and "no existing table changes" -------------------------------------------

@@ -26,6 +26,7 @@ from scripts.check_default_acl import (
     main,
     script_directory,
 )
+from tests.ci_gate import require_or_fail_in_ci
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -51,8 +52,10 @@ def server_url() -> sa.engine.URL:
         engine.dispose()
     except OperationalError:
         pytest.skip("local Postgres not reachable")
-    if not {"anon", "authenticated"} <= roles or me != "postgres":
-        pytest.skip("needs the Supabase roles and a connection as postgres")
+    require_or_fail_in_ci(
+        {"anon", "authenticated"} <= roles and me == "postgres",
+        "needs the Supabase roles and a connection as postgres",
+    )
     return url
 
 
@@ -70,6 +73,24 @@ def db_url(server_url: sa.engine.URL, monkeypatch: pytest.MonkeyPatch) -> Iterat
     finally:
         with admin.connect() as conn:
             conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture
+def other_owner(server_url: sa.engine.URL, db_url: str) -> Iterator[str]:
+    """A role ``postgres`` can become, whose default privileges are its own."""
+    role = f"lemely_acl_owner_{uuid.uuid4().hex[:8]}"
+    admin = sa.create_engine(server_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(sa.text(f'CREATE ROLE "{role}" NOLOGIN'))
+        conn.execute(sa.text(f'GRANT "{role}" TO postgres WITH INHERIT TRUE, SET TRUE'))
+    try:
+        yield role
+    finally:
+        # Default privileges live in the throwaway database, so release them there first.
+        _sql(db_url, f'DROP OWNED BY "{role}"')
+        with admin.connect() as conn:
+            conn.execute(sa.text(f'DROP ROLE IF EXISTS "{role}"'))
         admin.dispose()
 
 
@@ -140,6 +161,65 @@ def test_it_names_both_roles_when_both_are_granted(
     assert "anon, authenticated" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("statement", "grantee"),
+    [
+        # No IN SCHEMA: a database-wide default, which applies to public too.
+        ("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT ALL ON TABLES TO anon", "anon"),
+        (
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT ALL ON TABLES TO authenticated",
+            "authenticated",
+        ),
+        ("ALTER DEFAULT PRIVILEGES FOR ROLE postgres GRANT ALL ON TABLES TO PUBLIC", "PUBLIC"),
+        (
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+            "GRANT ALL ON TABLES TO PUBLIC",
+            "PUBLIC",
+        ),
+    ],
+    ids=["database-wide-anon", "database-wide-authenticated", "database-wide-public", "public"],
+)
+def test_a_database_wide_or_public_default_grant_fails_before_the_migration(
+    db_url: str, statement: str, grantee: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A default granted to everyone, or to a client role in every schema, reaches public tables."""
+    _sql(db_url, statement)
+    assert main([]) == 1
+    assert grantee in capsys.readouterr().err
+
+
+def test_a_default_grant_in_another_schema_is_not_this_checks_business(db_url: str) -> None:
+    """The new tables live in ``public``; a default for another schema never reaches them."""
+    _sql(
+        db_url,
+        "CREATE SCHEMA other_schema",
+        "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA other_schema "
+        "GRANT ALL ON TABLES TO anon, PUBLIC",
+    )
+    assert main([]) == 0
+
+
+def test_the_role_that_runs_the_migration_is_the_owner_checked(
+    other_owner: str, db_url: str
+) -> None:
+    """The check follows ``current_user``, not a hardcoded ``postgres``."""
+    _sql(
+        db_url,
+        f'ALTER DEFAULT PRIVILEGES FOR ROLE "{other_owner}" IN SCHEMA public '
+        "GRANT ALL ON TABLES TO anon",
+    )
+    engine = sa.create_engine(db_url)
+    with engine.connect() as conn:
+        conn.execute(sa.text(f'SET ROLE "{other_owner}"'))
+        assert check(conn, script_directory(REPO)) == ["anon"]
+        conn.execute(sa.text("RESET ROLE"))
+        conn.rollback()
+    with engine.connect() as conn:
+        # The control: as postgres the same database is clean, so only the owner differs.
+        assert check(conn, script_directory(REPO)) == []
+    engine.dispose()
+
+
 # --- greens ----------------------------------------------------------------------------------
 
 
@@ -163,41 +243,29 @@ def test_it_does_not_block_a_database_that_already_has_the_revision(
 
 
 def test_another_roles_default_privileges_are_not_this_checks_business(
-    server_url: sa.engine.URL, db_url: str
+    other_owner: str, db_url: str
 ) -> None:
     """Another role (``supabase_admin`` in production) keeps its own defaults."""
-    role = f"lemely_acl_owner_{uuid.uuid4().hex[:8]}"
-    admin = sa.create_engine(server_url, isolation_level="AUTOCOMMIT")
-    try:
-        with admin.connect() as conn:
-            conn.execute(sa.text(f'CREATE ROLE "{role}" NOLOGIN'))
-            conn.execute(sa.text(f'GRANT "{role}" TO postgres WITH INHERIT TRUE, SET TRUE'))
-        _sql(
-            db_url,
-            f'ALTER DEFAULT PRIVILEGES FOR ROLE "{role}" IN SCHEMA public '
-            "GRANT ALL ON TABLES TO anon",
-        )
-        engine = sa.create_engine(db_url)
-        with engine.connect() as conn:
-            # The control: the row exists, and it does grant anon.
-            held = conn.execute(
-                sa.text(
-                    "SELECT count(*) FROM pg_default_acl d "
-                    "CROSS JOIN LATERAL aclexplode(d.defaclacl) a "
-                    "JOIN pg_roles r ON r.oid = a.grantee "
-                    "WHERE pg_get_userbyid(d.defaclrole) = :o AND r.rolname = 'anon'"
-                ),
-                {"o": role},
-            ).scalar_one()
-        engine.dispose()
-        assert held > 0, "the other owner's grant was not recorded, so this proves nothing"
-        assert main([]) == 0
-    finally:
-        # Default privileges live in the throwaway database, so release them there first.
-        _sql(db_url, f'DROP OWNED BY "{role}"')
-        with admin.connect() as conn:
-            conn.execute(sa.text(f'DROP ROLE IF EXISTS "{role}"'))
-        admin.dispose()
+    _sql(
+        db_url,
+        f'ALTER DEFAULT PRIVILEGES FOR ROLE "{other_owner}" IN SCHEMA public '
+        "GRANT ALL ON TABLES TO anon",
+    )
+    engine = sa.create_engine(db_url)
+    with engine.connect() as conn:
+        # The control: the row exists, and it does grant anon.
+        held = conn.execute(
+            sa.text(
+                "SELECT count(*) FROM pg_default_acl d "
+                "CROSS JOIN LATERAL aclexplode(d.defaclacl) a "
+                "JOIN pg_roles r ON r.oid = a.grantee "
+                "WHERE pg_get_userbyid(d.defaclrole) = :o AND r.rolname = 'anon'"
+            ),
+            {"o": other_owner},
+        ).scalar_one()
+    engine.dispose()
+    assert held > 0, "the other owner's grant was not recorded, so this proves nothing"
+    assert main([]) == 0
 
 
 # --- it never writes --------------------------------------------------------------------------

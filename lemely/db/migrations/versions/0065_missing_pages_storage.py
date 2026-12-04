@@ -20,6 +20,8 @@ Locks. ``CREATE TABLE ... REFERENCES`` takes ``SHARE ROW EXCLUSIVE`` on ``users`
 ``uploads``, ``teacher_papers`` and ``attempts`` for the length of the DDL, which blocks their
 writes. ``SET LOCAL lock_timeout`` makes a held lock fail the migration, and with it the
 transaction, in five seconds instead of queueing every writer behind it; re-running is safe.
+Both directions ``RESET lock_timeout`` at the end, because ``env.py`` shares one transaction
+across the migrations of an invocation.
 
 Downgrade drops the four tables. The design's rollback never downgrades (a revert keeps this
 file), so it exists for the migration tests and for a database that has not used the feature.
@@ -516,12 +518,9 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("authority = 'automatic'"),
     )
-    op.create_index(
-        "ix_publication_student",
-        "result_publications",
-        ["student_id"],
-        postgresql_where=sa.text("retired_at IS NULL"),
-    )
+    # No predicate: the cascade from users runs ``DELETE ... WHERE student_id = $1``, which does not
+    # imply ``retired_at IS NULL``, so a partial index could not serve it.
+    op.create_index("ix_publication_student", "result_publications", ["student_id"])
     op.create_index("ix_publication_generation", "result_publications", ["generation_id"])
     op.create_index(
         "ix_publication_attempt",
@@ -541,10 +540,17 @@ def upgrade() -> None:
     revoke_client_access(connection)
     assert_closed_to_clients(connection)
 
+    # ``env.py`` runs every migration of an invocation in ONE shared transaction, so the SET LOCAL
+    # above would otherwise stay in force for each migration chained after this one.
+    op.execute("RESET lock_timeout")
+
 
 def downgrade() -> None:
     """Downgrade schema. Dropping a table drops its indexes and constraints."""
+    connection = op.get_bind()
+    connection.execute(sa.text("SET LOCAL lock_timeout = '5s'"))
     op.drop_table("result_publications")
     op.drop_table("marking_generations")
     op.drop_table("upload_scheme_versions")
     op.drop_table("feature_switches")
+    op.execute("RESET lock_timeout")
