@@ -67,8 +67,8 @@ def pg_sessionmaker() -> Iterator[sessionmaker[Session]]:
     with admin.connect() as conn:
         conn.execute(sa.text(f'CREATE DATABASE "{dbname}"'))
     engine = create_engine(make_url(base_url).set(database=dbname))
-    Base.metadata.create_all(engine)
     try:
+        Base.metadata.create_all(engine)
         yield sessionmaker(bind=engine, expire_on_commit=False, future=True)
     finally:
         engine.dispose()

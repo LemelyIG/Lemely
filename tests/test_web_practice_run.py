@@ -115,7 +115,7 @@ def test_mcq_check_is_instant_and_locks_the_answer(
 ) -> None:
     seeded = seed_practice_set(pg_sessionmaker)
     _wire(client, pg_sessionmaker, seeded.student_id)
-    client.get(f"{_base(seeded)}/run")
+    # The first Check can also open the submission.
     res = client.post(f"{_base(seeded)}/questions/{seeded.mcq_ref}/check", json={"answerText": "A"})
     assert res.status_code == 200
     body = res.json()
@@ -338,7 +338,8 @@ def test_the_fourth_failing_check_is_429_check_limit_reached(
     url = f"{_base(seeded)}/questions/{seeded.typed_ref}/check"
     for _ in range(3):
         assert client.post(url, json={"answerText": "9.22"}).status_code == 200
-    res = client.post(url, json={"answerText": "9.22"})
+    res = client.post(url, json={"answerText": "discarded"})
     assert res.status_code == 429
     assert res.json()["detail"] == "check_limit_reached"
     assert len(calls) == 3
+    assert _question(_run(client, seeded), seeded.typed_ref)["answerText"] == "9.22"

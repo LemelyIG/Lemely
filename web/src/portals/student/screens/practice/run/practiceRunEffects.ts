@@ -59,11 +59,13 @@ export interface Autosave {
 export function createAutosave(deps: AutosaveDeps): Autosave {
   const debounceMs = deps.debounceMs ?? AUTOSAVE_DEBOUNCE_MS
   let cache: CachedAnswers = deps.initial
+  let disposed = false
   const handles = new Map<string, unknown>()
   const chains = new Map<string, Promise<void>>()
   const busy = new Set<string>()
 
   const write = (ref: string, entry: LocalAnswer, dirty: boolean): void => {
+    if (disposed) return
     cache = { ...cache, [ref]: { ...entry, dirty } }
     deps.persist(cache)
   }
@@ -79,16 +81,16 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
   const enqueue = (ref: string): Promise<void> => {
     const runSave = async (): Promise<void> => {
       const entry = cache[ref]
-      if (!entry || !entry.dirty) return
+      if (disposed || !entry || !entry.dirty) return
       const sent: LocalAnswer = { answerText: entry.answerText, workingText: entry.workingText }
       deps.onStatus(ref, "saving")
       try {
         await deps.save(ref, buildRetrySavePayload(sent))
       } catch {
-        deps.onStatus(ref, "error")
+        if (!disposed) deps.onStatus(ref, "error")
         return
       }
-      if (!isCacheEntryUnchanged(cache[ref], sent)) return
+      if (disposed || !isCacheEntryUnchanged(cache[ref], sent)) return
       write(ref, sent, false)
       deps.onStatus(ref, "saved")
     }
@@ -107,6 +109,7 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
   return {
     cache: () => cache,
     edit(ref, entry) {
+      if (disposed) return
       write(ref, entry, true)
       cancel(ref)
       handles.set(
@@ -138,8 +141,31 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
       await Promise.all(refsToRetry(cache, busy).filter(canSave).map(enqueue))
     },
     dispose() {
+      disposed = true
       for (const ref of [...handles.keys()]) cancel(ref)
     },
+  }
+}
+
+export class CheckDeadlineError extends Error {}
+
+/** Bound a request even when it never settles (for example, while auth is being refreshed). */
+export async function withCheckDeadline<T>(
+  request: (signal: AbortSignal) => Promise<T>,
+  timers: Timers,
+): Promise<T> {
+  const controller = new AbortController()
+  let handle: unknown
+  const timeout = new Promise<never>((_, reject) => {
+    handle = timers.setTimeout(() => {
+      reject(new CheckDeadlineError("Check request timed out"))
+      controller.abort()
+    }, CHECK_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([request(controller.signal), timeout])
+  } finally {
+    timers.clearTimeout(handle)
   }
 }
 

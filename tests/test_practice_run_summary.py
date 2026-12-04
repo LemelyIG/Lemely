@@ -21,7 +21,7 @@ from lemely.db.models.enums import (
     QuizKind,
     XpSource,
 )
-from lemely.db.models.quizzes import Quiz
+from lemely.db.models.quizzes import Quiz, QuizQuestion
 from lemely.db.practice_run_repo import (
     PracticeRunNotFoundError,
     PracticeRunOwnershipError,
@@ -91,8 +91,10 @@ def test_unmarked_summary_carries_no_scores(pg_sessionmaker: sessionmaker[Sessio
     assert summary.question_count == 2
 
 
+@pytest.mark.parametrize("legacy_xp_key", [False, True])
 def test_marked_summary_reports_marks_back_mastery_next_topic_and_xp(
     pg_sessionmaker: sessionmaker[Session],
+    legacy_xp_key: bool,
 ) -> None:
     seeded = seed_practice_set(pg_sessionmaker)
     _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 3, "2 Waves": 7})
@@ -115,7 +117,11 @@ def test_marked_summary_reports_marks_back_mastery_next_topic_and_xp(
                 amount=30,
                 awarded_on=date(2026, 11, 15),
                 subject_code=SUBJECT,
-                dedupe_key=str(seeded.assignment_id),
+                dedupe_key=(
+                    str(seeded.assignment_id).upper()
+                    if legacy_xp_key
+                    else str(seeded.assignment_id)
+                ),
                 event_metadata={},
             )
         )
@@ -142,6 +148,19 @@ def test_marks_back_is_capped_at_the_target(pg_sessionmaker: sessionmaker[Sessio
     _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 1})
     taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker))
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
+    with pg_sessionmaker.begin() as session:
+        typed = session.scalars(
+            sa.select(QuizQuestion).where(
+                QuizQuestion.quiz_id == seeded.quiz_id,
+                QuizQuestion.question_ref == seeded.typed_ref,
+            )
+        ).one()
+        typed.question_type = "mcq"
+        typed.mcq_answer = "B"
+        typed.mcq_options = ["A", "B", "C", "D"]
+        typed.total_marks = 1
+        typed.mark_scheme_points = []
+    taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="B")
     submitted = taking.submit(seeded.student_id, seeded.assignment_id)
     QuizMarkingService(
         pg_sessionmaker,
@@ -152,6 +171,7 @@ def test_marks_back_is_capped_at_the_target(pg_sessionmaker: sessionmaker[Sessio
         seeded.student_id, seeded.assignment_id
     )
     assert summary.marks_to_win == 1
+    assert summary.awarded_marks == 2 > summary.marks_to_win
     assert summary.marks_back == 1
 
 

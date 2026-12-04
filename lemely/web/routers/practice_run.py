@@ -237,7 +237,6 @@ def check_question(
     response: Response,
     auth: Auth,
     service: RunService,
-    taking: Taking,
     launcher: Annotated[CheckLauncher, Depends(get_check_launcher)],
 ) -> PracticeCheckDTO:
     """Save the answer, lock it, and check it. 200 when the result is known, 202 while checking.
@@ -246,21 +245,17 @@ def check_question(
     body is ignored: a checked answer cannot change.
     """
     try:
-        existing = service.get_check(auth.user_id, assignment_id, question_ref)
-        if existing is None or existing.status == "failed":
-            taking.save_answer(
-                auth.user_id,
-                assignment_id,
-                question_ref,
-                answer_text=body.answerText,
-                working_text=body.workingText,
-            )
-            job = service.begin_check(auth.user_id, assignment_id, question_ref)
-            if job.start:
-                if job.is_mcq:
-                    service.perform_check(job)
-                else:
-                    launcher(service, job)
+        job = service.begin_check(
+            auth.user_id,
+            assignment_id,
+            question_ref,
+            submitted_answer=(body.answerText, body.workingText),
+        )
+        if job.start:
+            if job.is_mcq:
+                service.perform_check(job)
+            else:
+                launcher(service, job)
         row = service.get_check(auth.user_id, assignment_id, question_ref)
     except (PracticeRunError, QuizTakingError) as exc:
         _raise_for(exc)

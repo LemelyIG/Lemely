@@ -83,6 +83,7 @@ from lemely.core.loose_schemas import (
 )
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
 from lemely.core.schemas import (
+    ConfidenceBand,
     CorrectedQuestion,
     CorrectionResult,
     ExamMetadata,
@@ -661,10 +662,27 @@ def _correct_with_reuse(
             expects_pages=False,
         )
         by_id.update({cq.question_id: cq for cq in fresh.questions})
-    merged = [
-        _student_flagged(by_id[q.id]) if q.id in flagged_refs else by_id[q.id]
-        for q in scheme_questions
-    ]
+    merged = []
+    answers = {answer.question_id: answer.answer for answer in extracted.answers}
+    for q in scheme_questions:
+        corrected = by_id.get(q.id)
+        if corrected is None:
+            if q.marks > 0:
+                raise KeyError(q.id)
+            if q.id not in flagged_refs:
+                continue
+            # The marker skips zero-mark questions, but a flag must still reach review.
+            corrected = CorrectedQuestion(
+                question_id=q.id,
+                awarded_marks=0,
+                maximum_marks=0,
+                confidence=ConfidenceBand.LOW,
+                confidence_score=0,
+                needs_teacher_review=True,
+                student_answer=answers.get(q.id),
+                marker_source="missing",
+            )
+        merged.append(_student_flagged(corrected) if q.id in flagged_refs else corrected)
     return CorrectionResult(metadata=_quiz_exam_metadata(mark_scheme), questions=merged)
 
 

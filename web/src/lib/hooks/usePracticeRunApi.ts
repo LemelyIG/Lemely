@@ -47,9 +47,9 @@ export function usePracticeRun(id: string): UseQueryResult<PracticeRun, Error> {
 
 export function useCheckQuestion(
   id: string,
-): UseMutationResult<PracticeCheckResult, Error, { questionRef: string; body: PracticeCheckRequest }> {
+): UseMutationResult<PracticeCheckResult, Error, { questionRef: string; body: PracticeCheckRequest; signal?: AbortSignal }> {
   return useMutation({
-    mutationFn: ({ questionRef, body }) => postPracticeCheck(id, questionRef, body),
+    mutationFn: ({ questionRef, body, signal }) => postPracticeCheck(id, questionRef, body, signal),
   })
 }
 

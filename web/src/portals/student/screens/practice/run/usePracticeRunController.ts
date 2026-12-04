@@ -38,11 +38,13 @@ import {
   SUBMIT_STILL_CHECKING,
 } from "./practiceRunModel"
 import {
+  CheckDeadlineError,
   createAutosave,
   createFlagQueue,
   heldDraftsKey,
   practiceInvalidationKeys,
   startCheckPoll,
+  withCheckDeadline,
   type Autosave,
   type FlagQueue,
   type SaveStatus,
@@ -98,6 +100,7 @@ export function usePracticeRunController(run: PracticeRun) {
   const [submitting, setSubmitting] = useState(false)
   const submitPending = useRef(false)
   const starts = useRef(new Set<string>())
+  const unconfirmedStarts = useRef(new Set<string>())
   const [starting, setStarting] = useState<Record<string, boolean>>({})
   const [heldDrafts, setHeldDrafts] = useState<CachedAnswers>(() => heldRef.current)
   const setHeld = useCallback((next: CachedAnswers) => {
@@ -129,9 +132,12 @@ export function usePracticeRunController(run: PracticeRun) {
       autosaveRef.current = createAutosave({
         initial: initialCache.current,
         save: async (questionRef, body) => {
+          const owner = autosaveRef.current
           const saved = await saveRef.current({ questionRef, body })
+          if (autosaveRef.current !== owner) return
           const key = practiceRunKeys.run(id)
           await queryClient.cancelQueries({ queryKey: key, exact: true })
+          if (autosaveRef.current !== owner) return
           queryClient.setQueryData<PracticeRun>(key, (snapshot) => snapshot && ({
             ...snapshot,
             questions: snapshot.questions.map((q) => q.questionRef === questionRef ? {
@@ -174,7 +180,11 @@ export function usePracticeRunController(run: PracticeRun) {
 
   useEffect(() => {
     const autosave = getAutosave()
-    return () => autosave.dispose()
+    return () => {
+      initialCache.current = autosave.cache()
+      autosave.dispose()
+      autosaveRef.current = null
+    }
   }, [getAutosave])
 
   useEffect(() => {
@@ -252,9 +262,10 @@ export function usePracticeRunController(run: PracticeRun) {
   }, [state.checks, heldDrafts, starting, getAutosave, setHeld])
 
   async function reconcileLocked(ref: string) {
-    const snapshot = await fetchPracticeRun(id).catch(() => null)
+    const snapshot = await withCheckDeadline((signal) => fetchPracticeRun(id, signal), browserTimers).catch(() => null)
     const question = snapshot?.questions.find((q) => q.questionRef === ref)
-    if (question?.check?.status !== "checking" && question?.check?.status !== "checked") return false
+    if (!question) return null
+    if (question.check?.status !== "checking" && question?.check?.status !== "checked") return false
     queryClient.setQueryData(runKey, snapshot)
     const server = { answerText: question.answerText, workingText: question.workingText }
     // The screen now shows the server answer, so the unsaved draft must not stay in the autosave cache.
@@ -275,17 +286,32 @@ export function usePracticeRunController(run: PracticeRun) {
     const autosave = getAutosave()
     const answer = autosave.cache()[ref]?.dirty ? autosave.cache()[ref] : state.answers[ref]
     try {
+      if (unconfirmedStarts.current.has(ref)) {
+        const reconciled = await reconcileLocked(ref)
+        if (reconciled === null) {
+          toast({ variant: "error", title: "Couldn't confirm the check", description: "Check your connection and try again." })
+          return
+        }
+        unconfirmedStarts.current.delete(ref)
+        if (reconciled) return
+      }
       if (!(await autosave.flush([ref]))) {
         if (await reconcileLocked(ref)) return
         throw new Error(FLUSH_FAILED)
       }
-      const result = await checkQuestion.mutateAsync({ questionRef: ref, body: { answerText: answer?.answerText ?? null, workingText: answer?.workingText ?? null } })
+      const result = await withCheckDeadline((signal) => checkQuestion.mutateAsync({
+        questionRef: ref,
+        body: { answerText: answer?.answerText ?? null, workingText: answer?.workingText ?? null },
+        signal,
+      }), browserTimers)
       const reveal = currentRef.current === ref
       if (isCheckLimitReached(result)) dispatch({ type: "checkLimitReached", questionRef: ref, reveal })
       else dispatch({ type: "checkUpdated", check: result, reveal })
       invalidate()
     } catch (err) {
-      if (!(await reconcileLocked(ref))) toast({ variant: "error", title: "Couldn't check this one", description: studentSaveFailureMessage(err) })
+      const reconciled = await reconcileLocked(ref)
+      if (err instanceof CheckDeadlineError && reconciled === null) unconfirmedStarts.current.add(ref)
+      if (!reconciled) toast({ variant: "error", title: "Couldn't check this one", description: studentSaveFailureMessage(err) })
     } finally {
       starts.current.delete(ref)
       setStarting((pending) => ({ ...pending, [ref]: false }))

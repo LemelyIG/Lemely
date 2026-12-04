@@ -10,6 +10,7 @@ import type { PracticeCheck, PracticeRun, PracticeRunQuestion } from "@/lib/prac
 import { PracticeRun as PracticeRunScreen } from "@/portals/student/screens/practice/run/PracticeRun"
 import { PracticeStart } from "@/portals/student/screens/practice/run/PracticeStart"
 import { usePracticeRunController } from "@/portals/student/screens/practice/run/usePracticeRunController"
+import { CHECK_TIMEOUT_MS } from "@/portals/student/screens/practice/run/practiceRunModel"
 import { heldDraftsKey } from "@/portals/student/screens/practice/run/practiceRunEffects"
 
 // Mirrors the server's refusal detail (`quiz_taking_repo.submit`), so the test does not borrow the constant under test.
@@ -212,6 +213,65 @@ describe("practice run races", () => {
   // What the editor shows for q1 at the moment of a save; every save must match it.
   const onScreen = () => ctl.state.answers.q1.answerText
 
+  it("reconciles a check that started before its response timed out", async () => {
+    const response = deferred()
+    api.check.mockImplementation(() => response.promise.then(() => check("failed")))
+    api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "answer", check: check("checking") })))
+    await open(run(question("q1", { answerText: "answer" })))
+    await act(async () => ctl.onPrimary())
+    expect(api.fetchRun).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS))
+    expect(api.check.mock.calls[0][3].aborted).toBe(true)
+    expect(ctl.state.checks.q1.status).toBe("checking")
+    await act(async () => {
+      ctl.onPrimary()
+      response.release()
+    })
+    expect(api.check).toHaveBeenCalledTimes(1)
+    expect(ctl.state.checks.q1.status).toBe("checking")
+  })
+
+  it("does not resend a timed-out check while reconciliation is unavailable", async () => {
+    const response = deferred()
+    api.check.mockImplementation(() => response.promise.then(() => check("failed")))
+    api.fetchRun.mockRejectedValue(new Error("offline"))
+    await open(run(question("q1", { answerText: "answer" })))
+    await act(async () => ctl.onPrimary())
+    await act(async () => vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS))
+    await act(async () => ctl.onPrimary())
+    expect(api.check).toHaveBeenCalledTimes(1)
+    api.fetchRun.mockResolvedValue(run(question("q1", { answerText: "answer", check: check("checked") })))
+    await act(async () => ctl.onPrimary())
+    expect(api.check).toHaveBeenCalledTimes(1)
+    expect(ctl.state.checks.q1.status).toBe("checked")
+    response.release()
+  })
+
+  it("opens blank confirmation from the last question's footer", async () => {
+    const snapshot = run(question("q1", { answerText: "answer" }))
+    snapshot.questions[1] = question("q2")
+    await open(snapshot)
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onPrimary())
+    expect(ctl.state.sheet).toBe("blank")
+    expect(api.submit).not.toHaveBeenCalled()
+  })
+
+  it("closes the final reveal after submission fails so the footer can retry", async () => {
+    api.submit.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({})
+    api.check.mockResolvedValue(checkFor("q2", "checked"))
+    await open(run(question("q1", { answerText: "answer" })))
+    await act(async () => ctl.onGoTo(1))
+    await act(async () => ctl.onPrimary())
+    expect(ctl.state.revealRef).toBe("q2")
+    await act(async () => ctl.onNext())
+    expect(ctl.state.revealRef).toBeNull()
+    expect(ctl.state.submitError).toBeTruthy()
+    await act(async () => ctl.onPrimary())
+    expect(api.submit).toHaveBeenCalledTimes(2)
+    expect(api.navigate).toHaveBeenCalled()
+  })
+
   it("R1: after reconcile and a failed check, the draft is back on screen and submit saves only what is shown", async () => {
     await adoptServerAnswer()
     expect(ctl.state.checks.q1.status).toBe("failed")
@@ -226,7 +286,7 @@ describe("practice run races", () => {
     await adoptServerAnswer()
     api.check.mockResolvedValue(check("checked"))
     await act(async () => ctl.onPrimary())
-    expect(api.check).toHaveBeenCalledWith("a1", "q1", { answerText: onScreen(), workingText: null })
+    expect(api.check).toHaveBeenCalledWith("a1", "q1", { answerText: onScreen(), workingText: null }, expect.any(AbortSignal))
     expect(savedBodies().every((body) => body === onScreen())).toBe(true)
   })
 

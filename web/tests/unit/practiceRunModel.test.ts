@@ -131,6 +131,15 @@ describe("reducer", () => {
     expect(state.index).toBe(1)
   })
 
+  it("keeps the newer totals when an older check response arrives later", () => {
+    const state = initialRunState(run(), null)
+    const newer = runReducer(state, { type: "checkUpdated", check: check("q2", 2, 2, { combo: 2, bestCombo: 2, wonMarks: 4 }) })
+    const older = check("q1", 2, 2, { combo: 1, bestCombo: 1, wonMarks: 2 })
+    const result = runReducer(newer, { type: "checkUpdated", check: older })
+    expect([result.combo, result.bestCombo, result.wonMarks]).toEqual([2, 2, 4])
+    expect(result.checks.q1).toEqual(older)
+  })
+
   it("a timed-out check reads as failed locally", () => {
     let state = initialRunState(run(), null)
     state = runReducer(state, { type: "checkUpdated", check: check("q1", null, 2, { status: "checking" }) })

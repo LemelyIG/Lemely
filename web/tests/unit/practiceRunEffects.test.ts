@@ -151,6 +151,19 @@ describe("autosave flush and retry", () => {
     expect(auto.cache().q1.dirty).toBe(false)
   })
 
+  it("does not rewrite drafts or publish status when an in-flight save settles after disposal", async () => {
+    let resolve!: () => void
+    const { auto, persisted, statuses } = makeAutosave(vi.fn(() => new Promise<void>((done) => { resolve = done })))
+    auto.edit("q1", { answerText: "a", workingText: null })
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+    auto.dispose()
+    resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(persisted).toHaveLength(1)
+    expect(auto.cache().q1.dirty).toBe(true)
+    expect(statuses).toEqual(["q1:saving"])
+  })
+
   it("dispose cancels pending debounce timers", async () => {
     const { auto, save } = makeAutosave()
     auto.edit("q1", { answerText: "a", workingText: null })

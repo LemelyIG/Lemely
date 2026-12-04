@@ -102,6 +102,11 @@ export function PracticeRun({ run }: { run: Run }) {
             {ctl.submitting ? "Submitting…" : p.label}
             <Kbd className="ms-2 hidden bg-on-primary/20 text-current sidebar:inline">Enter</Kbd>
           </button>
+          {ctl.state.submitError && p.kind !== "finish" ? (
+            <button type="button" onClick={ctl.finishAnyway} disabled={ctl.submitting} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">
+              Retry submission
+            </button>
+          ) : null}
           {!ctl.online && p.kind === "waitOnline" ? (
             <button type="button" onClick={ctl.onSkip} className="min-h-11 justify-self-center px-3.5 font-sans text-[14px] font-semibold text-on-surface-variant">
               Skip to next question

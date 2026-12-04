@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 import structlog
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.practice_run import (
@@ -64,6 +65,7 @@ from lemely.db.models.quizzes import (
     QuizSubmission,
 )
 from lemely.db.quiz_marking_repo import build_quiz_mark_scheme, quiz_question_to_scheme_question
+from lemely.db.quiz_taking_repo import quiz_is_closed, upsert_quiz_answer
 from lemely.io.correction_ai import correct_paper
 from lemely.runtime.config import MarkingOptions
 
@@ -239,8 +241,9 @@ class PracticeRunService:
             _assignment, quiz = _load_owned(session, student_uuid, assignment_uuid)
             questions = _included_questions(session, quiz.id)
             submission = _find_submission(session, assignment_uuid, student_uuid)
-            answers = _answers_by_question(session, submission.id) if submission else {}
-            states = _states_by_question(session, submission.id) if submission else {}
+            answers, states = (
+                _answer_state_snapshot(session, quiz.id, submission.id) if submission else ({}, {})
+            )
             topics = _target_topics(quiz, questions)
             marks_to_win = _marks_to_win(session, student_uuid, quiz.subject_code, topics)
             status = (
@@ -383,41 +386,44 @@ class PracticeRunService:
         student_id: uuid.UUID | str,
         assignment_id: uuid.UUID | str,
         question_ref: str,
+        *,
+        submitted_answer: tuple[str | None, str | None] | None = None,
     ) -> CheckJob:
-        """Lock the saved answer and mark the check as running.
+        """Lock the answer and mark the check as running.
 
-        Call after the answer is saved through ``QuizTakingService.save_answer``.
-        A question already ``checking`` (and not stale) or ``checked`` returns
-        ``start=False``. The caller then runs nothing. A ``failed`` or stale row
-        is restarted.
-
-        Raises:
-            PracticeRunValidationError: ``unknown_question``; ``not_open``
-                (no submission yet, or already submitted or marked);
-                ``empty_answer``; ``retry`` (a concurrent insert won the race).
-            PracticeRunLimitError: ``check_limit_reached``. A model-backed check
-                (not multiple choice) has already started ``CHECK_ATTEMPT_LIMIT``
-                times for this question. Nothing is written and no model is called.
+        If supplied, save (answer text, working text) in the same transaction.
+        None in either field leaves its stored value unchanged.
+        A question already checking (within its lease) or checked returns
+        start=False without saving the submitted answer. Failed or stale
+        checks can be restarted, up to the model-backed attempt limit.
         """
         student_uuid = _as_uuid(student_id)
         assignment_uuid = _as_uuid(assignment_id)
-        now = self._now()
         with self._sessionmaker() as session, session.begin():
-            _assignment, quiz = _load_owned(session, student_uuid, assignment_uuid)
+            assignment, quiz = _load_owned(session, student_uuid, assignment_uuid)
             qq = _included_question(session, quiz.id, question_ref)
             submission = _find_submission(session, assignment_uuid, student_uuid, for_update=True)
-            if submission is None or submission.status not in _OPEN:
-                raise PracticeRunValidationError("not_open")
-            answer = session.scalars(
-                select(QuizAnswer).where(
-                    QuizAnswer.submission_id == submission.id,
-                    QuizAnswer.quiz_question_id == qq.id,
+            created = False
+            if submission is None and submitted_answer is not None:
+                # A first Check may arrive before GET /run or the first autosave.
+                created = (
+                    session.scalar(
+                        insert(QuizSubmission)
+                        .values(
+                            assignment_id=assignment_uuid,
+                            student_id=student_uuid,
+                            status=QuizSubmissionStatus.in_progress,
+                        )
+                        .on_conflict_do_nothing(index_elements=["assignment_id", "student_id"])
+                        .returning(QuizSubmission.id)
+                    )
+                    is not None
                 )
-            ).first()
-            answer_text = answer.answer_text if answer else None
-            working_text = answer.working_text if answer else None
-            if not (answer_text or "").strip() and not (working_text or "").strip():
-                raise PracticeRunValidationError("empty_answer")
+                submission = _find_submission(
+                    session, assignment_uuid, student_uuid, for_update=True
+                )
+            if submission is None:
+                raise PracticeRunValidationError("not_open")
             state = session.scalars(
                 select(PracticeQuestionState)
                 .where(
@@ -426,6 +432,9 @@ class PracticeRunService:
                 )
                 .with_for_update()
             ).first()
+            now = self._now()
+            if created:
+                submission.started_at = now
             is_mcq = qq.question_type == "mcq"
             if (
                 state is not None
@@ -434,6 +443,33 @@ class PracticeRunService:
                 and not state.holds_unscored_result()
             ):
                 return CheckJob(state_id=state.id, start=False, is_mcq=is_mcq, started_at=now)
+            if submission.status not in _OPEN:
+                raise PracticeRunValidationError("not_open")
+            answer: QuizAnswer | None
+            if submitted_answer is not None:
+                if quiz_is_closed(quiz.status, assignment.closes_at, now):
+                    raise PracticeRunValidationError(
+                        f"Assignment {assignment_uuid} is closed; answers can no longer be saved"
+                    )
+                answer = upsert_quiz_answer(
+                    session,
+                    submission.id,
+                    qq.id,
+                    now,
+                    answer_text=submitted_answer[0],
+                    working_text=submitted_answer[1],
+                )
+            else:
+                answer = session.scalars(
+                    select(QuizAnswer).where(
+                        QuizAnswer.submission_id == submission.id,
+                        QuizAnswer.quiz_question_id == qq.id,
+                    )
+                ).first()
+            answer_text = answer.answer_text if answer else None
+            working_text = answer.working_text if answer else None
+            if not (answer_text or "").strip() and not (working_text or "").strip():
+                raise PracticeRunValidationError("empty_answer")
             if not is_mcq and state is not None and state.check_attempts >= CHECK_ATTEMPT_LIMIT:
                 raise PracticeRunLimitError("check_limit_reached")
             if state is None:
@@ -462,7 +498,7 @@ class PracticeRunService:
 
         Short read session, then the model call outside any session, then a
         short write. A row that is no longer ``checking`` when the result
-        lands is left alone.
+        lands cannot publish its result, but still records the cost.
         """
         if not job.start:
             return
@@ -511,7 +547,7 @@ class PracticeRunService:
             corrected = correction.questions[0]
             if not marker_scored(corrected.marker_source):
                 # correct_paper absorbs a per-question marker failure into a 0-mark
-                # row nothing scored and returns normally. That is a failed check,
+                # row when nothing scored and returns normally. That is a failed check,
                 # not a result the final submit may reuse.
                 error = corrected.review_reason or "the marker returned no result"
                 corrected = None
@@ -530,9 +566,12 @@ class PracticeRunService:
         )
         with self._sessionmaker() as session, session.begin():
             row = session.get(PracticeQuestionState, state_id, with_for_update=True)
-            if row is None or not _owns_check(row, started_at):
+            if row is None:
                 return
             row.cost_usd += cost
+            now = self._now()
+            if not _owns_check(row, started_at) or row.is_stale(now):
+                return
             if corrected is None:
                 row.check_status = PracticeCheckStatus.failed
                 row.check_error = error
@@ -540,7 +579,7 @@ class PracticeRunService:
             row.check_status = PracticeCheckStatus.checked
             row.awarded_marks = corrected.awarded_marks
             row.corrected = corrected.model_dump(mode="json")
-            row.checked_at = self._now()
+            row.checked_at = now
             row.check_error = None
 
     def set_flag(
@@ -652,13 +691,36 @@ def _find_submission(
     return session.scalars(stmt).first()
 
 
-def _answers_by_question(session: Session, submission_id: uuid.UUID) -> dict[uuid.UUID, QuizAnswer]:
-    return {
-        a.quiz_question_id: a
-        for a in session.scalars(
-            select(QuizAnswer).where(QuizAnswer.submission_id == submission_id)
-        ).all()
-    }
+def _answer_state_snapshot(
+    session: Session, quiz_id: uuid.UUID, submission_id: uuid.UUID
+) -> tuple[dict[uuid.UUID, QuizAnswer], dict[uuid.UUID, PracticeQuestionState]]:
+    stmt = (
+        select(QuizAnswer, PracticeQuestionState)
+        .select_from(QuizQuestion)
+        .outerjoin(
+            QuizAnswer,
+            sa.and_(
+                QuizAnswer.quiz_question_id == QuizQuestion.id,
+                QuizAnswer.submission_id == submission_id,
+            ),
+        )
+        .outerjoin(
+            PracticeQuestionState,
+            sa.and_(
+                PracticeQuestionState.quiz_question_id == QuizQuestion.id,
+                PracticeQuestionState.submission_id == submission_id,
+            ),
+        )
+        .where(QuizQuestion.quiz_id == quiz_id, QuizQuestion.status == QuizQuestionStatus.included)
+    )
+    answers = {}
+    states = {}
+    for answer, state in session.execute(stmt):
+        if answer is not None:
+            answers[answer.quiz_question_id] = answer
+        if state is not None:
+            states[state.quiz_question_id] = state
+    return answers, states
 
 
 def _states_by_question(
@@ -841,7 +903,9 @@ def _xp_awarded(session: Session, student_uuid: uuid.UUID, assignment_uuid: uuid
         select(sa.func.coalesce(sa.func.sum(XpEvent.amount), 0)).where(
             XpEvent.user_id == student_uuid,
             XpEvent.source == XpSource.quiz_completed,
-            XpEvent.dedupe_key == str(assignment_uuid),
+            # Older submit routes stored the raw UUID from the request path.
+            sa.func.regexp_replace(sa.func.lower(XpEvent.dedupe_key), r"urn:|uuid:|[{}-]", "", "g")
+            == assignment_uuid.hex,
         )
     )
     return int(total or 0)

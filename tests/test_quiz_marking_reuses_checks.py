@@ -19,7 +19,7 @@ from lemely.db.models.practice_runs import (
     PracticeCheckStatus,
     PracticeQuestionState,
 )
-from lemely.db.models.quizzes import QuizAnswer
+from lemely.db.models.quizzes import QuizAnswer, QuizQuestion
 from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.quiz_marking_repo import STUDENT_FLAG_REVIEW_REASON, QuizMarkingService
 from lemely.db.quiz_taking_repo import QuizTakingService
@@ -188,6 +188,50 @@ def test_a_flagged_blank_question_is_queued(
             select(ReviewQueueItem).where(ReviewQueueItem.attempt_id == result.attempt_id)
         ).all()
     assert len(queued) == 1
+
+
+@pytest.mark.parametrize("flagged", [False, True])
+def test_reuse_handles_questions_the_marker_skips_at_zero_maximum_marks(
+    pg_sessionmaker: sessionmaker[Session], flagged: bool
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    with pg_sessionmaker.begin() as session:
+        question = session.scalars(
+            select(QuizQuestion).where(
+                QuizQuestion.quiz_id == seeded.quiz_id,
+                QuizQuestion.question_ref == seeded.typed_ref,
+            )
+        ).one()
+        question.total_marks = 0
+        question.mark_scheme_points = []
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None)
+    job = service.begin_check(
+        seeded.student_id, seeded.assignment_id, seeded.mcq_ref, submitted_answer=("A", None)
+    )
+    service.perform_check(job)
+    if flagged:
+        service.set_flag(seeded.student_id, seeded.assignment_id, seeded.typed_ref, True)
+
+    result = _submit_and_mark(pg_sessionmaker, seeded)
+
+    assert result.status == QuizSubmissionStatus.marked
+    with pg_sessionmaker() as session:
+        question_result = session.scalars(
+            select(QuestionResult).where(
+                QuestionResult.attempt_id == result.attempt_id,
+                QuestionResult.question_id == seeded.typed_ref,
+            )
+        ).one_or_none()
+        if flagged:
+            assert question_result is not None
+            assert question_result.review_reason == STUDENT_FLAG_REVIEW_REASON
+            assert session.scalars(
+                select(ReviewQueueItem).where(
+                    ReviewQueueItem.question_result_id == question_result.id
+                )
+            ).one()
+        else:
+            assert question_result is None
 
 
 def _spy_marker(seeded: SeededSet, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:

@@ -139,6 +139,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return { ...state, index: clamp(action.index, state.total), revealRef: null, sheet: null }
     case "checkUpdated": {
       const { [action.check.questionRef]: _cleared, ...limited } = state.limited
+      const useTotals = action.check.wonMarks >= state.wonMarks
       return {
         ...state,
         limited,
@@ -146,9 +147,9 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         revealRef: action.reveal === false ? state.revealRef : action.check.questionRef,
         answers: action.answer ? { ...state.answers, [action.check.questionRef]: action.answer } : state.answers,
         submitError: action.check.status === "checking" ? state.submitError : settledSubmitError(state.submitError),
-        combo: action.check.combo,
-        bestCombo: action.check.bestCombo,
-        wonMarks: action.check.wonMarks,
+        combo: useTotals ? action.check.combo : state.combo,
+        bestCombo: useTotals ? action.check.bestCombo : state.bestCombo,
+        wonMarks: useTotals ? action.check.wonMarks : state.wonMarks,
       }
     }
     case "checkLimitReached":
@@ -170,7 +171,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case "closeSheet":
       return { ...state, sheet: null }
     case "submitFailed":
-      return { ...state, sheet: null, submitError: action.message }
+      return { ...state, sheet: null, revealRef: null, submitError: action.message }
     case "clearSubmitError":
       return { ...state, submitError: null }
   }
@@ -267,6 +268,7 @@ export function primaryAction(run: PracticeRun, state: RunState, online: boolean
   const isLast = state.index === run.questions.length - 1
   if (c?.status === "checked" || (q && state.limited[q.questionRef])) return isLast ? { kind: "finish", label: "See my result", disabled: false } : { kind: "next", label: "Next question", disabled: false }
   if (c?.status === "checking") return { kind: "checking", label: "Checking…", disabled: true }
+  if (isLast && q && !canCheck(q, state.answers[q.questionRef])) return { kind: "finish", label: "See my result", disabled: false }
   if (!online) return { kind: "waitOnline", label: "Check when online", disabled: true }
   const label = c?.status === "failed" ? "Try again" : "Check"
   return { kind: "check", label, disabled: !q || !canCheck(q, state.answers[q.questionRef]) }

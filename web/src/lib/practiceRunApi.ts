@@ -18,8 +18,8 @@ export const practiceRunPaths = {
   summary: (id: string) => `/student/practice/${id}/summary`,
 } as const
 
-export function fetchPracticeRun(id: string): Promise<PracticeRun> {
-  return request<PracticeRun>(practiceRunPaths.run(id))
+export function fetchPracticeRun(id: string, signal?: AbortSignal): Promise<PracticeRun> {
+  return request<PracticeRun>(practiceRunPaths.run(id), signal ? { signal } : undefined)
 }
 
 /** A 429 `check_limit_reached` resolves to `{ limitReached: true }` so the screen can say
@@ -28,10 +28,12 @@ export async function postPracticeCheck(
   id: string,
   ref: string,
   body: PracticeCheckRequest,
+  signal?: AbortSignal,
 ): Promise<PracticeCheckResult> {
   try {
     return await request<PracticeCheck>(practiceRunPaths.check(id, ref), {
       method: "POST",
+      ...(signal ? { signal } : {}),
       body: JSON.stringify(body),
     })
   } catch (error) {

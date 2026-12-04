@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
@@ -183,7 +183,12 @@ def test_a_marker_transport_failure_fallback_is_a_failed_check_not_a_checked_one
         "mark_question",
         MagicMock(side_effect=ExternalServiceError("injected marker transport failure")),
     )
-    service = PracticeRunService(pg_sessionmaker, gemini_client=MagicMock())
+
+    @contextmanager
+    def cost_scope(_key: str) -> Any:
+        yield {"marker": 0.02}
+
+    service = PracticeRunService(pg_sessionmaker, gemini_client=MagicMock(), cost_scope=cost_scope)
     _taking(pg_sessionmaker).save_answer(
         seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="9.22"
     )
@@ -200,6 +205,7 @@ def test_a_marker_transport_failure_fallback_is_a_failed_check_not_a_checked_one
         assert row.corrected is None and row.awarded_marks is None and row.checked_at is None
         assert row.check_error is not None
         assert "injected marker transport failure" in row.check_error
+        assert row.cost_usd == pytest.approx(0.02)
     again = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.typed_ref)
     assert again.start
 
@@ -342,7 +348,12 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
     pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, marker_fails: bool
 ) -> None:
     seeded = seed_practice_set(pg_sessionmaker)
-    service = _service(pg_sessionmaker)
+
+    @contextmanager
+    def cost_scope(_key: str) -> Any:
+        yield {"marker": 0.02}
+
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, cost_scope=cost_scope)
     taking = _taking(pg_sessionmaker)
     taking.save_answer(
         seeded.student_id, seeded.assignment_id, seeded.typed_ref, answer_text="old answer"
@@ -376,6 +387,30 @@ def test_a_late_result_from_a_superseded_check_is_discarded(
         assert row.check_status == PracticeCheckStatus.checking
         assert row.awarded_marks is None and row.corrected is None
         assert row.checked_answer_text == "new answer"
+        assert row.cost_usd == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_completion_obeys_the_lease_boundary(
+    pg_sessionmaker: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch, expired: bool
+) -> None:
+    seeded = seed_practice_set(pg_sessionmaker)
+    now = datetime(2026, 11, 15, tzinfo=UTC)
+    service = PracticeRunService(pg_sessionmaker, gemini_client=None, now=lambda: now)
+    args = (seeded.student_id, seeded.assignment_id, seeded.typed_ref)
+    job = service.begin_check(*args, submitted_answer=("answer", None))
+
+    def mark(**_kwargs: Any) -> Any:
+        nonlocal now
+        now += CHECK_STALE_AFTER + timedelta(microseconds=int(expired))
+        return fake_correction(seeded.typed_ref, 0, 3)
+
+    monkeypatch.setattr(practice_run_repo, "correct_paper", mark)
+    service.perform_check(job)
+    check = service.get_check(*args)
+    assert check is not None
+    assert check.status == ("failed" if expired else "checked")
+    assert check.awarded_marks == (None if expired else 0)
 
 
 def test_a_delayed_worker_does_not_mark_its_replacement(
