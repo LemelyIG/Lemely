@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react"
-import { Check, LinkBreak, MagnifyingGlass } from "@phosphor-icons/react"
+import { Check, LinkBreak, MagnifyingGlass, X } from "@phosphor-icons/react"
 import { Popover } from "@/components/ui/popover"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
@@ -57,7 +57,21 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
   const current = Math.min(active, rows.length - 1)
   const activeId = `${uid}-o${current}`
   const noMatch = query.trim() !== "" && rows.length === 1
+  const [more, setMore] = useState(false)
 
+  useEffect(() => {
+    const el = list.current
+    if (!el) return
+    const measure = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4)
+    measure()
+    el.addEventListener("scroll", measure, { passive: true })
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
+    resize?.observe(el)
+    return () => {
+      el.removeEventListener("scroll", measure)
+      resize?.disconnect()
+    }
+  }, [rows.length])
   useEffect(() => {
     if (autoFocus) (search ? field.current : list.current)?.focus({ preventScroll: true })
   }, [autoFocus, search])
@@ -103,8 +117,22 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
             placeholder={PICKER_COPY.search}
             value={query}
             onChange={(e) => onQuery(e.target.value)}
-            className="min-h-11 w-full rounded-md border border-outline-variant bg-surface-container-lowest ps-9 pe-3 text-md placeholder:text-on-surface-variant"
+            className="min-h-11 w-full rounded-md border border-outline-variant bg-surface-container-lowest ps-9 pe-11 text-md placeholder:text-on-surface-variant [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
           />
+          {query !== "" ? (
+            <button
+              type="button"
+              aria-label={PICKER_COPY.clearSearch}
+              className="absolute end-0 top-0 grid size-11 place-items-center rounded-md text-on-surface-variant hover:text-on-surface"
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                onQuery("")
+                field.current?.focus({ preventScroll: true })
+              }}
+            >
+              <X aria-hidden weight="bold" className="size-4" />
+            </button>
+          ) : null}
         </label>
       ) : null}
       {noMatch ? <p className="px-3 py-1 text-sm text-on-surface-variant">{noResultCopy(query)}</p> : null}
@@ -115,11 +143,23 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
         tabIndex={search ? -1 : 0}
         aria-label={PICKER_COPY.title}
         aria-activedescendant={activeId}
-        className="grid max-h-[min(50dvh,22rem)] gap-0.5 overflow-y-auto rounded-md p-1"
+        className="grid max-h-[min(50dvh,22rem)] scroll-pb-12 gap-0.5 overflow-y-auto rounded-md px-1 pt-1 pb-0"
       >
         {rows.map((row, i) => {
           const selected = row.kind === "student" && row.option.studentId === selectedId
-          const state = selected ? "bg-primary-container" : i === current ? "bg-surface-container" : ""
+          const none = row.kind === "none"
+          // "Not in this list" stays pinned to the foot of the list so it is always in reach, on a solid
+          // surface with a fade above it while more students wait below.
+          const state = selected
+            ? "bg-primary-container"
+            : i === current
+              ? "bg-surface-container"
+              : none
+                ? "bg-[var(--picker-bg,var(--color-surface))]"
+                : ""
+          const pinned = none
+            ? "sticky bottom-0 z-10 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-[var(--picker-bg,var(--color-surface))] before:to-transparent before:opacity-0 before:transition-opacity before:duration-150 data-[more=true]:before:opacity-100"
+                : ""
           return (
             <Fragment key={row.kind === "student" ? row.option.studentId : "none"}>
               {row.kind === "none" ? <li role="presentation" aria-hidden className="mx-3 my-1 h-px bg-outline-variant" /> : null}
@@ -128,6 +168,7 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
                 role="option"
                 tabIndex={-1}
                 aria-selected={selected}
+                data-more={none ? more : undefined}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" && e.key !== " ") return
                   e.preventDefault()
@@ -136,7 +177,7 @@ export function StudentPickerList({ options, query, active, selectedId, onQuery,
                 }}
                 onClick={() => onChoose(choiceFor(row))}
                 onPointerMove={() => i !== current && onActive(i)}
-                className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-inner px-3 py-2 transition-colors duration-150 ${state}`}
+                className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-inner px-3 py-2 transition-colors duration-150 ${pinned} ${state}`}
               >
                 {row.kind === "student" ? (
                   <>
@@ -251,7 +292,7 @@ export function StudentPicker({ paperId, selectedId, onChoose, trigger }: {
       sheetTitle={PICKER_COPY.title}
       open={open}
       onOpenChange={setOpen}
-      contentClassName="w-80 max-w-[calc(100vw-2rem)]"
+      contentClassName="w-80 max-w-[calc(100vw-2rem)] [--picker-bg:var(--color-surface-container-lowest)]"
       renderTrigger={({ triggerProps }) =>
         trigger({
           ...triggerProps,

@@ -116,7 +116,7 @@ export function BatchSheet({ batchId, open, onOpenChange, ...body }: {
         // The papers load after the sheet opens, so the close button is all there is to focus at first, and it would
         // open with its ring on. Focus the sheet itself instead.
         onOpenAutoFocus={(e) => { e.preventDefault(); if (e.target instanceof HTMLElement) e.target.focus() }}
-        className="mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pt-2.5 sm:max-w-[560px]"
+        className="mx-auto flex max-h-[92dvh] flex-col gap-3 overflow-y-auto rounded-t-sheet px-4 pb-0 pt-2.5 sm:max-w-[560px]"
       >
         <SheetTitle className="text-xl font-extrabold">{BATCH_COPY.sheetTitle}</SheetTitle>
         <SheetDescription className="-mt-2 text-sm text-on-surface-variant">{BATCH_COPY.sheetHint}</SheetDescription>

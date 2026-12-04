@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -128,5 +130,15 @@ describe("ClassPickerList", () => {
   })
   it("is never a native select", () => {
     expect(renderToStaticMarkup(createElement(ClassPickerList, { classes, onPick: noop }))).not.toContain("<select")
+  })
+})
+
+describe("BatchSheet footer", () => {
+  it("drops the sheet's bottom padding so the pinned Release footer ends flush with the sheet", () => {
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "src", "components", "scan", "BatchSheet.tsx"), "utf8")
+    const sheet = src.match(/<SheetContent[\s\S]*?className="([^"]*)"/)?.[1] ?? ""
+    expect(sheet).toContain("pb-0")
+    expect(sheet).not.toMatch(/\bp-4\b/)
+    expect(body()).toMatch(/sticky bottom-0[^"]*bg-surface\b/)
   })
 })

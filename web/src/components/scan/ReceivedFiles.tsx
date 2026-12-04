@@ -1,5 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { CircleNotch } from "@phosphor-icons/react"
 import { formatFileSize } from "@/components/ui/file-drop"
+import { receivedSummary } from "@/lib/marking/receivedSummary"
 import { Icon } from "./scanIcons"
 
 export interface ReceivedFile { key: string; name: string; size: number; skipped: string | null; state: "sending" | "sent" | "failed"
@@ -22,12 +24,18 @@ export function ReceivedFiles({ files, note, onRetry }: {
   /** Offered on a file that could not be sent; it goes up again into the same upload. */
   onRetry?: (key: string) => void
 }) {
-  const received = files.filter((f) => !f.skipped && f.state !== "failed").length
+  const summary = receivedSummary(files)
   return (
     <div className="grid gap-3 rounded-card bg-surface-container-lowest px-5 py-5 ring-1 ring-inset ring-outline-variant">
-      <div className="flex items-center gap-3" role="status">
-        {received > 0 ? <span className="grid size-10 place-items-center rounded-pill bg-success text-on-primary"><Icon.Tick /></span> : null}
-        <b className="text-display-md text-primary">{received > 0 ? `${received} ${received === 1 ? "file" : "files"} received` : "No files sent"}</b>
+      <div className="flex items-center gap-3" role="status" data-state={summary.tone}>
+        {summary.tone === "done" ? (
+          <span className="grid size-10 place-items-center rounded-pill bg-success text-on-primary"><Icon.Tick /></span>
+        ) : summary.tone === "sending" ? (
+          <span aria-hidden className="grid size-10 place-items-center rounded-pill bg-primary-container text-primary">
+            <CircleNotch weight="bold" className="size-5 motion-safe:animate-spin" />
+          </span>
+        ) : null}
+        <b className="text-display-md text-primary">{summary.headline}</b>
       </div>
       <ul className="rounded-button bg-surface-container-low">
         {files.map((f) => (

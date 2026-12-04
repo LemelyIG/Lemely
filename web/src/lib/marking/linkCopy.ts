@@ -68,6 +68,7 @@ export const PICKER_COPY = {
   bestGuess: "Best guess",
   notInList: "Not in this list",
   search: "Search students",
+  clearSearch: "Clear search",
   noResult: (query: string): string => `No one called “${query}” in your classes.`,
   loadFailed: "We couldn’t load your students.",
   empty: "No students in your classes yet.",

@@ -22,9 +22,17 @@ const list = (over: Partial<Parameters<typeof RecentUploads>[0]> = {}): string =
 
 describe("ReceivedFiles", () => {
   const html = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "Marking runs on the server." }))
-  it("counts only files that were not skipped, singular and plural", () => {
-    expect(html).toContain("2 files received")
+  it("counts only files that finished sending, singular and plural", () => {
+    expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[0], { ...files[0], key: "a2" }], note: "" }))).toContain("2 files received")
     expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: files.slice(0, 1), note: "" }))).toContain("1 file received")
+  })
+  it("shows a sending state, not a tick, while files are still going up", () => {
+    expect(html).toContain("1 of 2 files received")
+    expect(html).not.toContain("bg-success")
+    expect(html).toContain('data-state="sending"')
+    const done = renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[0]], note: "" }))
+    expect(done).toContain("bg-success")
+    expect(done).toContain('data-state="done"')
   })
   it("says what happened to every file in words", () => {
     expect(html).toContain("skipped · not a PDF or image")

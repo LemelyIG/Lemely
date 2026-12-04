@@ -106,6 +106,22 @@ describe("StudentPickerList", () => {
     expect(html).toMatch(/aria-activedescendant="[^"]+"/)
     expect(html).toMatch(/aria-selected="true"[^>]*>(?:(?!<\/li>).)*Ahmed Saleh/)
   })
+  it("pins Not in this list to the foot of a long list so it is always in reach", () => {
+    const last = [...list(orderOptions(MANY)).matchAll(/<li[^>]*role="option"[^>]*>/g)].at(-1)?.[0] ?? ""
+    expect(last).toContain("sticky")
+    expect(last).toContain("bottom-0")
+    expect(last).toContain("bg-[var(--picker-bg,var(--color-surface))]")
+    const first = [...list(orderOptions(MANY)).matchAll(/<li[^>]*role="option"[^>]*>/g)][0]?.[0] ?? ""
+    expect(first).not.toContain("sticky")
+  })
+  it("replaces the browser's own search clear with a themed one that shows only once there is a query", () => {
+    const empty = list(MANY)
+    expect(empty).toContain("webkit-search-cancel-button")
+    expect(empty).not.toContain('aria-label="Clear search"')
+    const typed = list(MANY, { query: "am" })
+    expect(typed).toMatch(/<button[^>]*aria-label="Clear search"/)
+    expect(typed).toContain("webkit-search-cancel-button")
+  })
   it("is never a native select", () => {
     expect(list(MANY)).not.toContain("<select")
     expect(list(FOUR)).not.toContain("<select")
