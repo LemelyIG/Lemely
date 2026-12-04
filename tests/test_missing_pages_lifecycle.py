@@ -53,6 +53,7 @@ PHOTOS = "scan.pdf"  # what the seeded records report as their photos (original_
 PAPER = "0580/42/MJ24"
 CLAIM = life.make_claim_identity(PHOTOS, PAPER)
 STAMP = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+PARTIAL_OR_UNKNOWN = ["partial", "unverified_completeness"]  # the scopes that fail the record
 
 
 # --- plumbing -----------------------------------------------------------------
@@ -1315,13 +1316,25 @@ def test_expiry_on_a_deleted_record_finds_nothing_to_do(
     assert _expire(run) == []  # delete retires its claims itself (superseded); not this path
 
 
+@pytest.mark.parametrize("scope", PARTIAL_OR_UNKNOWN)
 def test_an_expired_main_claim_that_owns_the_run_frees_the_record_for_the_pinned_claim(
-    sm: sessionmaker[Session], switches_on: None, run: Run
+    sm: sessionmaker[Session], switches_on: None, run: Run, scope: str
 ) -> None:
-    run.claim(expires=timedelta(minutes=-1))
+    run.claim(expires=timedelta(minutes=-1), scope=scope)
     assert run.status() is UploadStatus.processing
     _expire(run)
     assert run.status() is UploadStatus.failed  # the pinned claim condition now admits
+
+
+def test_an_expired_complete_scope_main_claim_keeps_todays_record_status(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The same rule as a run that ends without a result (§4.1 "Record status after a run")."""
+    run = TeacherRun(sm)
+    generation = run.claim(expires=timedelta(minutes=-1), scope="complete")
+    assert [e.generation_id for e in _expire(run)] == [generation]
+    assert _row(sm, generation).state == "failed"
+    assert run.status() is UploadStatus.processing
 
 
 def test_an_expired_main_claim_leaves_a_record_an_ordinary_run_took_over(
@@ -1681,17 +1694,32 @@ def _end(run: Run, generation: uuid.UUID, token: uuid.UUID, state: str) -> None:
         )
 
 
+@pytest.mark.parametrize("scope", PARTIAL_OR_UNKNOWN)
 @pytest.mark.parametrize("state", ["held", "failed"])
-def test_a_main_run_that_ends_without_a_result_frees_the_record(
-    sm: sessionmaker[Session], switches_on: None, run: Run, state: str
+def test_a_partial_or_unknown_main_run_that_ends_without_a_result_frees_the_record(
+    sm: sessionmaker[Session], switches_on: None, run: Run, state: str, scope: str
 ) -> None:
     """Left ``processing`` it would strand the student's upload and the teacher's paper until the
-    ordinary stale clock, though the run is over and nothing was saved."""
-    generation, token = _acquired_claim(run)
+    ordinary stale clock, though the run is over and nothing was saved (§4.1 "Record status after
+    a run": a main partial or unknown run that holds or fails leaves the record ``failed``)."""
+    generation, token = _acquired_claim(run, scope=scope)
     assert run.status() is UploadStatus.processing
     _end(run, generation, token, state)
     assert _row(sm, generation).state == state
     assert run.status() is UploadStatus.failed  # the pinned claim condition now admits
+
+
+@pytest.mark.parametrize("state", ["held", "failed"])
+def test_a_complete_scope_main_run_that_ends_without_a_result_keeps_todays_status(
+    sm: sessionmaker[Session], switches_on: None, state: str
+) -> None:
+    """§4.1 "Record status after a run": complete runs keep today's behaviour, so the feature's
+    release never fails a record a complete (teacher) main run was marking."""
+    run = TeacherRun(sm)  # a student upload never has a complete-scope generation
+    generation, token = _acquired_claim(run, scope="complete")
+    _end(run, generation, token, state)
+    assert _row(sm, generation).state == state
+    assert run.status() is UploadStatus.processing
 
 
 def test_a_side_run_that_ends_without_a_result_never_touches_the_record_status(
@@ -1734,12 +1762,27 @@ def test_only_the_exact_owner_of_the_stamp_or_attempt_frees_the_record(
             locked,
             stamp=STAMP + timedelta(minutes=1),  # another run's stamp
             attempt=locked.official_attempt + 1,  # another run's attempt
+            scope="partial",
         )
     assert run.status() is UploadStatus.processing
     with sm.begin() as session:
         locked = _lock(session, run, switches=False)
-        life._fail_owned_record(session, locked, stamp=STAMP, attempt=locked.official_attempt)
+        life._fail_owned_record(
+            session, locked, stamp=STAMP, attempt=locked.official_attempt, scope="partial"
+        )
     assert run.status() is UploadStatus.failed
+
+
+def test_the_release_itself_ignores_a_complete_scope_even_for_the_exact_owner(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    """The scope rule lives in the release, not only in its callers (defence in depth)."""
+    with sm.begin() as session:
+        locked = _lock(session, run, switches=False)
+        life._fail_owned_record(
+            session, locked, stamp=STAMP, attempt=locked.official_attempt, scope="complete"
+        )
+    assert run.status() is UploadStatus.processing
 
 
 # --- a run's own proof cannot be relabelled either (§2.2) --------------------------------------
