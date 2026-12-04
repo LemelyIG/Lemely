@@ -48,6 +48,7 @@ from lemely.web.routers import (
     admin_billing_settings,
     admin_corpus,
     admin_marking,
+    admin_missing_pages,
     admin_reference,
     admin_release,
     admin_tutor_sanctions,
@@ -297,6 +298,7 @@ def create_app() -> FastAPI:
     app.include_router(email_unsubscribe.router)
     app.include_router(admin_waitlist.router)
     app.include_router(internal_jobs.router)
+    app.include_router(admin_missing_pages.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)
