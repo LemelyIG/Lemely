@@ -24,9 +24,12 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.schemas import ExamMetadata
+from lemely.db.attempt_repo import UPLOAD_DELETED_MESSAGE, UploadDeletedError
 from lemely.db.history_repo import parse_user_id
+from lemely.db.marking_progress_repo import begin_attempt_statement
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
+from lemely.db.models.marking import MarkingProgress
 from lemely.runtime.errors import RunStopError
 
 if TYPE_CHECKING:
@@ -701,6 +704,57 @@ def _started_at(upload: Upload) -> datetime:
 _KEEP_RUN_CLOCK = {"updated_at": Upload.updated_at}
 
 
+def claim_run_in(session: Session, upload_id: uuid.UUID, *, stale_after: timedelta) -> int | None:
+    """Claim the upload for a missing-pages main-lane run, inside the caller's transaction.
+
+    Admits the run the way :meth:`StudentUploadRepository.claim_run` does: one conditional
+    ``UPDATE`` that moves the upload to ``processing`` and stamps ``run_started_at``, the claim
+    token every ordinary write of a run is fenced by (:meth:`StudentUploadRepository.confirm_run`,
+    :meth:`~StudentUploadRepository.set_status`). The ordinary claim and this one therefore
+    exclude each other on the upload row. On top of it the marking-progress row, locked first, gets
+    its next attempt in the same transaction and that attempt is returned: it is what the claim's
+    generation pins (``marking_generations.run_attempt``). A caller that claims and then writes
+    more (the missing-pages main claim inserts its generation) commits or rolls back all of it
+    together, because this commits and rolls back nothing itself.
+
+    Returns the attempt number, ``None`` when a live run holds the upload.
+
+    Raises:
+        UploadDeletedError: the upload is gone or soft-deleted.
+    """
+    session.execute(
+        select(MarkingProgress.paper_id)
+        .where(MarkingProgress.paper_id == upload_id)
+        .with_for_update()
+    )
+    admitted = session.execute(
+        update(Upload)
+        .where(
+            Upload.id == upload_id,
+            Upload.deleted_at.is_(None),
+            or_(
+                Upload.status != UploadStatus.processing,
+                Upload.updated_at < func.now() - stale_after,
+            ),
+        )
+        .values(
+            status=UploadStatus.processing,
+            run_started_at=func.now(),
+            updated_at=func.now(),
+        )
+        .returning(Upload.id)
+        .execution_options(synchronize_session=False)
+    ).scalar_one_or_none()
+    if admitted is None:
+        if session.get(Upload, upload_id) is None:
+            raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
+        return None
+    attempt = session.execute(
+        begin_attempt_statement(upload_id, owner_kind="student", stage=None)
+    ).scalar_one()
+    return int(attempt)
+
+
 def _valid_metadata(
     upload_id: uuid.UUID, raw: object, *, log_invalid: bool = True
 ) -> ExamMetadata | None:
@@ -733,4 +787,5 @@ __all__ = [
     "StudentUploadRepository",
     "UploadDetail",
     "UploadRun",
+    "claim_run_in",
 ]
