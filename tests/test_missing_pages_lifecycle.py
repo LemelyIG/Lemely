@@ -1552,3 +1552,290 @@ def test_a_claim_identity_round_trips_and_refuses_a_separator() -> None:
     assert life.split_claim_identity("legacy-text") == ("legacy-text", "")
     with pytest.raises(ValueError, match="separator"):
         life.make_claim_identity("a\nb", "c")
+
+
+# --- the first progress row appears while a call queues for the upload (§4.1) -------------------
+
+NO_TOKEN: Any = None
+
+
+def _insert_first_progress(session: Session, run: StudentRun) -> None:
+    """What the pinned first official claim does under the upload lock: progress row, attempt 1."""
+    session.add(MarkingProgress(paper_id=run.upload, owner_kind="student"))
+    session.flush()
+    session.execute(
+        sa.update(MarkingProgress).where(MarkingProgress.paper_id == run.upload).values(attempt=1)
+    )
+
+
+def _while_the_first_claim_commits(run: StudentRun, work: Callable[[], Any]) -> dict[str, Any]:
+    """Run ``work`` so that it queues for the upload while the first official claim holds it.
+
+    ``work`` reads "no progress row" and then waits; the claim inserts the row and commits.
+    """
+    with run.sm.begin() as claim:
+        run.lock_row(claim)
+        thread, box = _in_thread(work)
+        assert wait_for_lock_waiters(run.sm, 1)
+        _insert_first_progress(claim, run)
+    _join(thread)
+    return box
+
+
+@pytest.mark.parametrize("lane", ["side", "main"])
+def test_a_worker_claimed_at_attempt_zero_is_refused_once_the_first_progress_row_appears(
+    sm: sessionmaker[Session], switches_on: None, lane: str
+) -> None:
+    """It read "no row, attempt 0" before queueing for the upload and must not write on that."""
+    run = StudentRun(sm)  # no progress row: attempt 0
+    generation, token = _acquired_claim(run, lane=lane)
+
+    def work() -> datetime:
+        with sm.begin() as session:
+            return life.write_progress(session, stage="reading", **_worker(generation, token))
+
+    box = _while_the_first_claim_commits(run, work)
+    assert isinstance(box.get("error"), life.StaleGenerationError), box
+    assert box["error"].reason == "attempt"
+    assert _row(sm, generation).progress is None
+
+
+def test_the_lock_reads_the_attempt_the_first_claim_committed_while_it_queued(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    run = StudentRun(sm)
+
+    def work() -> int:
+        with sm.begin() as session:
+            return _lock(session, run).official_attempt
+
+    box = _while_the_first_claim_commits(run, work)
+    assert box.get("value") == 1, box
+
+
+def test_expiry_leaves_a_record_the_first_official_claim_took_while_it_queued(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The expired claim was at attempt 0; the ordinary run now at attempt 1 owns the record."""
+    run = StudentRun(sm)
+    generation = run.claim(expires=timedelta(minutes=-1))
+
+    def work() -> list[life.ExpiredClaim]:
+        with sm.begin() as session:
+            return life.expire_claims_for(session, **run.ids)
+
+    box = _while_the_first_claim_commits(run, work)
+    assert [e.generation_id for e in box.get("value", [])] == [generation], box
+    assert run.status() is UploadStatus.processing
+
+
+def test_a_restart_keeps_what_the_caller_wrote_before_the_lock(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The restart rolls back to a savepoint, not the transaction: the caller's write commits."""
+    run, other = StudentRun(sm), StudentRun(sm)
+
+    def work() -> int:
+        with sm.begin() as session:
+            session.execute(
+                sa.update(Upload).where(Upload.id == other.upload).values(original_filename="x.pdf")
+            )
+            return _lock(session, run).official_attempt
+
+    box = _while_the_first_claim_commits(run, work)
+    assert box.get("value") == 1, box  # it did restart: the attempt is the committed row's
+    with sm() as session:
+        kept = session.execute(
+            sa.select(Upload.original_filename).where(Upload.id == other.upload)
+        ).scalar_one()
+    assert kept == "x.pdf"
+
+
+def test_the_lock_gives_up_after_three_laps_and_holds_nothing(
+    sm: sessionmaker[Session], switches_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = StudentRun(sm)
+    calls: list[bool] = []
+
+    def always_appears(session: Session, upload_id: uuid.UUID, *, lock: bool) -> int | None:
+        calls.append(lock)
+        return None if lock else 5  # never a row to lock, always a row once the upload is held
+
+    monkeypatch.setattr(life, "_progress_attempt", always_appears)
+    with sm.begin() as session:
+        with pytest.raises(life.LockOrderError) as caught:
+            _lock(session, run)
+        assert (caught.value.code, caught.value.status) == ("try_again", 503)
+        assert len(calls) == 2 * 3  # a locked read and a re-read per lap, three laps
+        with sm.begin() as probe:  # NOWAIT raises if the failed laps still hold the upload
+            run.lock_row(probe, nowait=True)
+
+
+# --- a main run that ends with no result frees its record (§4.1.1 "Expire", §4.1) ------------
+
+
+def _end(run: Run, generation: uuid.UUID, token: uuid.UUID, state: str) -> None:
+    with run.sm.begin() as session:
+        life.end_without_result(
+            session, state=state, reason="gate_failed", **_worker(generation, token)
+        )
+
+
+@pytest.mark.parametrize("state", ["held", "failed"])
+def test_a_main_run_that_ends_without_a_result_frees_the_record(
+    sm: sessionmaker[Session], switches_on: None, run: Run, state: str
+) -> None:
+    """Left ``processing`` it would strand the student's upload and the teacher's paper until the
+    ordinary stale clock, though the run is over and nothing was saved."""
+    generation, token = _acquired_claim(run)
+    assert run.status() is UploadStatus.processing
+    _end(run, generation, token, state)
+    assert _row(sm, generation).state == state
+    assert run.status() is UploadStatus.failed  # the pinned claim condition now admits
+
+
+def test_a_side_run_that_ends_without_a_result_never_touches_the_record_status(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    generation, token = _acquired_claim(run, lane="side")
+    _end(run, generation, token, "held")
+    assert run.status() is UploadStatus.processing
+
+
+@pytest.mark.parametrize("status", [UploadStatus.pending, UploadStatus.complete])
+def test_a_main_run_that_ends_leaves_a_record_that_is_not_processing(
+    sm: sessionmaker[Session], switches_on: None, status: UploadStatus
+) -> None:
+    for run in (StudentRun(sm, status=status), TeacherRun(sm, status=status)):
+        generation, token = _acquired_claim(run)
+        _end(run, generation, token, "held")
+        assert run.status() is status
+
+
+def test_an_old_run_that_ends_cannot_fail_the_record_an_ordinary_run_took_over(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    generation, token = _acquired_claim(run)
+    run.advance_official()  # an ordinary claim now owns the record
+    with pytest.raises(life.StaleGenerationError):
+        _end(run, generation, token, "failed")
+    assert run.status() is UploadStatus.processing
+    assert _row(sm, generation).state == "claimed"
+
+
+def test_only_the_exact_owner_of_the_stamp_or_attempt_frees_the_record(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    """The release's own predicate, not only the fence in front of it, names the owner."""
+    with sm.begin() as session:
+        locked = _lock(session, run, switches=False)
+        life._fail_owned_record(
+            session,
+            locked,
+            stamp=STAMP + timedelta(minutes=1),  # another run's stamp
+            attempt=locked.official_attempt + 1,  # another run's attempt
+        )
+    assert run.status() is UploadStatus.processing
+    with sm.begin() as session:
+        locked = _lock(session, run, switches=False)
+        life._fail_owned_record(session, locked, stamp=STAMP, attempt=locked.official_attempt)
+    assert run.status() is UploadStatus.failed
+
+
+# --- a run's own proof cannot be relabelled either (§2.2) --------------------------------------
+
+
+@pytest.mark.parametrize("basis", ["known_missing", "known_missing_zero"])
+def test_a_run_that_proved_pages_missing_cannot_finish_unknown(
+    sm: sessionmaker[Session], switches_on: None, run: Run, basis: str
+) -> None:
+    """Step B commits the basis on this generation; there is no earlier run to find."""
+    generation = run.claim(number=1, basis=basis, evidence="ev-1")
+    with sm.begin() as session:
+        locked, row = life.lock_generation(session, generation, switches=False)
+        assert life.known_missing_earlier(locked, row) is False  # nothing earlier: this is its own
+    with pytest.raises(repo.MissingPagesError) as caught:
+        _finish_basis_check(run, generation, "unknown")
+    assert caught.value.code == "missing_found_earlier"
+    for allowed in ("known_missing", "known_missing_zero", None):
+        _finish_basis_check(run, generation, allowed)
+
+
+@pytest.mark.parametrize("basis", ["unknown", None])
+def test_a_run_that_proved_nothing_may_still_finish_unknown(
+    sm: sessionmaker[Session], switches_on: None, run: Run, basis: str | None
+) -> None:
+    _finish_basis_check(run, run.claim(number=1, basis=basis), "unknown")
+
+
+def test_a_withdrawn_evidence_version_no_longer_pins_the_runs_own_proof(
+    sm: sessionmaker[Session], switches_on: None, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    generation = run.claim(number=1, basis="known_missing", evidence="ev-bad")
+    with pytest.raises(repo.MissingPagesError):
+        _finish_basis_check(run, generation, "unknown")
+    monkeypatch.setattr(repo, "EVIDENCE_DENYLIST", frozenset({"ev-bad"}))
+    _finish_basis_check(run, generation, "unknown")
+
+
+# --- a missing token is not a token (a null matches ``IS NULL``) -------------------------------
+
+
+@pytest.mark.parametrize("op", ["progress", "renew", "hold", "fail"])
+def test_no_token_writes_nothing_on_a_claim_nobody_acquired(
+    sm: sessionmaker[Session], switches_on: None, run: Run, op: str
+) -> None:
+    """``lease_token = NULL`` is ``IS NULL``, which every unacquired claim satisfies."""
+    generation = run.claim()  # claimed, never acquired: its token is NULL
+    before = _row(sm, generation)
+    assert before.lease_token is None
+    kwargs = _worker(generation, NO_TOKEN)
+    with pytest.raises(life.StaleGenerationError) as caught, sm.begin() as session:
+        if op == "progress":
+            life.write_progress(session, stage="reading", **kwargs)
+        elif op == "renew":
+            life.renew(session, **kwargs)
+        elif op == "hold":
+            life.end_without_result(session, state="held", reason="gate_failed", **kwargs)
+        else:
+            life.end_without_result(session, state="failed", reason="grading_failed", **kwargs)
+    assert caught.value.reason == "token"
+    after = _row(sm, generation)
+    assert (after.state, after.progress, after.lease_token, after.lease_expires_at) == (
+        "claimed",
+        None,
+        None,
+        before.lease_expires_at,
+    )
+    assert run.status() is UploadStatus.processing
+
+
+def test_no_token_writes_nothing_on_an_acquired_claim_either(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    generation, _ = _acquired_claim(run)
+    with pytest.raises(life.StaleGenerationError) as caught, sm.begin() as session:
+        life.write_progress(session, stage="reading", **_worker(generation, NO_TOKEN))
+    assert caught.value.reason == "token"
+    assert _row(sm, generation).progress is None
+
+
+def test_the_conditional_update_itself_matches_no_row_for_a_null_token(
+    sm: sessionmaker[Session], switches_on: None, run: Run
+) -> None:
+    """The defence below the fence: the update that every fenced write ends in."""
+    generation = run.claim()
+    with sm.begin() as session:
+        locked, row = life.lock_generation(session, generation)
+        assert (
+            life._extend(
+                session,
+                locked,
+                row,
+                token=NO_TOKEN,
+                acquiring=False,
+                policy=life.DEFAULT_POLICY,
+            )
+            is None
+        )
+    assert _row(sm, generation).lease_token is None
