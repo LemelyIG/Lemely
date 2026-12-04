@@ -21,8 +21,11 @@ from typing import TYPE_CHECKING
 import pytest
 import structlog.testing
 
+from lemely.db.class_repo import ClassService
+from lemely.db.invite_repo import InviteService
 from lemely.db.models.enums import BookingState, ModerationState, Role
 from lemely.db.models.tutoring import TutorReview
+from lemely.db.parent_repo import ParentLinkService
 from tests.test_booking_repo import (
     LINK,
     PLACE,
@@ -159,11 +162,24 @@ def test_pa1_lists_only_that_childs_bookings_with_its_own_cursor(
     assert refused.headers["cache-control"] == NO_STORE
 
 
-def test_pa_routes_403_not_linked_and_404_unknown_child(
-    sm: sessionmaker[Session], client: TestClient, w: World
+@pytest.mark.parametrize("case", ["unlinked", "revoked", "pending", "foreign", "nonexistent"])
+def test_pa_routes_answer_every_unlinked_child_with_one_identical_404(
+    sm: sessionmaker[Session], client: TestClient, w: World, case: str
 ) -> None:
     booking = add_booking(sm, w, state="accepted", starts_in=timedelta(days=3))
     stranger = add_parent(sm)  # linked to nobody
+    child = w.student
+    if case == "foreign":
+        add_parent(sm, w.student)  # the child's own parent, not the caller
+    elif case == "revoked":
+        stranger = add_parent(sm, w.student)
+        unlink(sm, stranger, w.student)
+    elif case == "pending":
+        InviteService(sm, ClassService(sm), ParentLinkService(sm)).mint_parent_invite(
+            w.student, reusable=False
+        )
+    elif case == "nonexistent":
+        child = uuid.uuid4()
     act_as(client, stranger, Role.parent)
     routes = [
         ("GET", lambda child: children(child), {"when": "upcoming"}),
@@ -173,14 +189,13 @@ def test_pa_routes_403_not_linked_and_404_unknown_child(
         ("POST", lambda child: f"{one(child, booking)}/complete", None),
     ]
     for method, path, params in routes:
-        not_linked = client.request(method, path(w.student), params=params)
+        refused = client.request(method, path(child), params=params)
         unknown = client.request(method, path(uuid.uuid4()), params=params)
-        assert not_linked.status_code == 403, (method, path(w.student), not_linked.text)
-        assert detail_code(not_linked) == "not_linked"
-        assert unknown.status_code == 404, (method, path(w.student), unknown.text)
-        assert detail_code(unknown) == "not_found"
-        for response in (not_linked, unknown):
-            assert response.headers["cache-control"] == NO_STORE
+        assert refused.status_code == unknown.status_code == 404, (method, refused.text)
+        assert detail_code(refused) == "child_not_found"
+        assert refused.content == unknown.content
+        assert dict(refused.headers) == dict(unknown.headers)
+        assert refused.headers["cache-control"] == NO_STORE
         assert client.request(method, path("not-a-uuid"), params=params).status_code == 422
     assert stored(sm, booking).state is BookingState.accepted
     assert len(routes) == 5  # non-vacuity: PA1-PA5
@@ -402,8 +417,8 @@ def test_authz_parent_actions_refused_after_unlink(
 
     for method, path, params in calls:
         response = client.request(method, path, params=params)
-        assert response.status_code == 403, (method, path, response.text)
-        assert detail_code(response) == "not_linked"
+        assert response.status_code == 404, (method, path, response.text)
+        assert detail_code(response) == "child_not_found"
         assert response.headers["cache-control"] == NO_STORE
     assert stored(sm, upcoming).state is BookingState.requested
     assert stored(sm, ended).state is BookingState.accepted

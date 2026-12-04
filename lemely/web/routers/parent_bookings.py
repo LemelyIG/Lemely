@@ -5,8 +5,8 @@
 
 * **The link, on every call (O7).** Each route first resolves ``child_id`` from the path through
   :func:`child_viewer`, which asks ``ParentLinkService.get_child`` whether the child is linked
-  to the caller *now*: 403 ``not_linked`` for a child who exists but is not linked, 404 for no
-  such user (the existing parent routes' split, SPEC §0). Nothing is cached, so a parent the
+  to the caller *now*: the one 404 ``child_not_found`` for any child not linked (unlinked, revoked,
+  pending, another family's, no such user). Nothing is cached, so a parent the
   child unlinked loses every route on the next call. Only then is the booking read, and only
   if it is that child's (``booking.student_id = child_id``, else the one booking 404).
 * **Read-only, except the parent's own requests.** PA1-PA3 read (no review fields, SC-12;
@@ -31,7 +31,6 @@ from lemely.db.booking_repo import (
     BookingService,
     When,
 )
-from lemely.db.class_repo import ClassService  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.db.models.enums import Role
 from lemely.db.notification_repo import (
     NotificationService,  # noqa: TC001 - FastAPI resolves it at runtime
@@ -41,7 +40,6 @@ from lemely.io.tutoring_areas import AreaCatalogue  # noqa: TC001 - FastAPI reso
 from lemely.web.booking_view import build_bookings_page_dto, build_notes_page_dto
 from lemely.web.deps import (
     AuthContext,
-    get_class_service,
     get_notification_service,
     get_parent_link_service,
     get_push_transport,
@@ -79,11 +77,10 @@ def child_viewer(
     child_id: uuid.UUID,
     auth: Annotated[AuthContext, Depends(require_parent)],
     links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    classes: Annotated[ClassService, Depends(get_class_service)],
 ) -> Actor:
     """The caller as the parent of ``child_id``, after checking the link on this call (O7)."""
     parent_id = uuid.UUID(auth.user_id)
-    require_linked_child(links, classes, parent_id=parent_id, child_id=child_id)
+    require_linked_child(links, parent_id=parent_id, child_id=child_id)
     return Actor(user_id=parent_id, party="parent", child_id=child_id)
 
 

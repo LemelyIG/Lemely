@@ -1723,13 +1723,13 @@ def test_rail_foot_names_the_exact_mark_that_reaches_a_stored_boundary(
     monkeypatch: pytest.MonkeyPatch, a_boundary: float, maximum: int, expected: str
 ) -> None:
     """Boundaries are stored as 2 dp percents: the rail line names the mark that earns the grade."""
-    from lemely.web.routers import student as student_router
+    from lemely.web import result_dto
 
     class _Store:
         def resolve(self, _metadata: ExamMetadata) -> tuple[dict[str, float], None]:
             return {"A": a_boundary}, None
 
-    monkeypatch.setattr(student_router, "GradeBoundaryStore", _Store)
+    monkeypatch.setattr(result_dto, "GradeBoundaryStore", _Store)
     metadata = ExamMetadata(
         subject_code="0625",
         paper_number=2,
@@ -1737,7 +1737,7 @@ def test_rail_foot_names_the_exact_mark_that_reaches_a_stored_boundary(
         session_month="May/June",
         session_year=2020,
     )
-    header = student_router._result_header_fields(metadata, 10, maximum)
+    header = result_dto.result_header_fields(metadata, 10, maximum)
     assert header["railFoot"] == f"A boundary sat at {expected}"
 
 

@@ -71,7 +71,9 @@ export function destinationFor(
 ): string {
   switch (notification.type) {
     case "announcement":
-      return "/student/announcements"
+      // A parent's notice (a teacher posted to their child's class) has no announcement screen
+      // to open: the parent inbox is where the push and the email both point.
+      return role === "parent" ? "/parent/notifications" : "/student/announcements"
     case "streak_warning":
       return "/student/profile"
     case "study_plan_reminder": {

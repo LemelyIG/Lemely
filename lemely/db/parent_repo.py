@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import delete, insert, select
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.email_outbox_repo import enqueue_in_session
 from lemely.db.models import ParentChildLink, User
 from lemely.db.models.enums import ParentLinkEvent
@@ -158,6 +159,11 @@ class ParentLinkService:
         """Wire the service to a session factory."""
         self._sessionmaker = sessionmaker
 
+    @property
+    def sessionmaker(self) -> sessionmaker[Session]:
+        """The session factory this service was built on (for post-commit fan-outs)."""
+        return self._sessionmaker
+
     # -- Introspection ------------------------------------------------------
 
     def linked_children(self, parent_id: uuid.UUID | str) -> list[ChildRow]:
@@ -185,10 +191,10 @@ class ParentLinkService:
 
         **The authz seam.** Returns ``None`` when no link row exists for this
         exact pair — callers use this to distinguish "linked" from "not
-        linked"; this method never raises for the not-linked case. Whether
-        that becomes a 403 (child exists but isn't linked to this parent) or
-        a 404 (no such child at all) is a router-layer decision, not this
-        service's — see ``lemely.web.routers.parent``.
+        linked"; this method never raises for the not-linked case. Routers
+        answer ``None`` with one 404 for every not-linked id (unlinked, revoked,
+        pending, another family's, or no such user), so the response never says
+        whether the id exists — see ``lemely.web.routers.parent``.
         """
         parent_uuid = _as_uuid(parent_id)
         child_uuid = _as_uuid(child_id)
@@ -362,10 +368,15 @@ class ParentLinkService:
         or complete holds the link ``FOR SHARE`` (step 4) and then inserts rows
         that reference the child; under ``FOR UPDATE`` here that insert would
         wait for this unlink while this unlink waits for its link: a deadlock.
+
+        The unlinked parent's consent lock is taken before either (it is a writer's first lock,
+        :mod:`lemely.db.consent_lock`), so a mail the sweeper has already decided to send to this
+        parent finishes sending first, and one it has not decided on yet sees the link gone.
         """
         student_uuid = _as_uuid(student_id)
         parent_uuid = _as_uuid(parent_id)
         with self._sessionmaker() as session, session.begin():
+            lock_recipient_consent_in_session(session, parent_uuid)
             session.execute(
                 select(User.id).where(User.id == student_uuid).with_for_update(key_share=True)
             )

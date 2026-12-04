@@ -160,10 +160,68 @@ export interface ChildOverview {
   atRiskFlags: ParentAtRiskFlag[]
 }
 
+// ── L11: ranked topics, paper series ───────────────────────────────────────
+
+export type TopicTrend = "better" | "worse" | "same"
+
+export interface TopicPaperLoss {
+  paperId: string
+  recordedAt: string
+  lostMarks: number
+}
+
+export interface TopicAssignment {
+  /** Display name only; null when the teacher has none. Never an email. */
+  teacherName: string | null
+  dueAt: string | null
+}
+
+export interface TopicDoing {
+  practisedThisWeek: number
+  practiceAwarded: number
+  practiceMaximum: number
+  inPlanThisWeek: boolean
+  flashcardsDue: number
+  assignment: TopicAssignment | null
+}
+
+/** Ranked by the backend (marks lost on the last `basisPapers` papers). Never re-sort. */
+export interface ParentTopic {
+  subjectCode: string
+  subjectName: string
+  topic: string
+  lostMarks: number
+  basisPapers: number
+  trend: TopicTrend
+  /** Newest first. */
+  papers: TopicPaperLoss[]
+  doing: TopicDoing
+}
+
+export interface SeriesPoint {
+  paperId: string
+  grade: string
+  awardedMarks: number
+  maximumMarks: number
+  percentage: number
+  recordedAt: string
+}
+
+export interface PaperSeries {
+  paperNumber: number
+  maximumMarks: number
+  /** Goal grade threshold in marks on the latest paper; null when the paper cannot award it. */
+  goalLine: number | null
+  /** Oldest first, at most five. */
+  points: SeriesPoint[]
+}
+
 // ── P-03: child subject detail ──────────────────────────────────────────────
 
 export interface SubjectPaper {
   paperId: string
+  /** The attempt behind this paper: the address of its read-only result. `null` for a file-store record, which has none. */
+  attemptId: string | null
   marks: string
   grade: string
   recordedAt: string
@@ -185,12 +243,22 @@ export interface SubjectDetail {
   /** null when not computable (already on A*, or no boundary row) — omit the panel. */
   boundaryDistance: GradeBoundaryDistance | null
   weakTopics: WeakTopic[]
+  childName: string
+  targetGrade: string | null
+  goalGrade: string
+  /** Most recently sat series first. */
+  series: PaperSeries[]
+  topics: ParentTopic[]
 }
 
 // ── P-04: child weaknesses ──────────────────────────────────────────────────
 
 export interface ChildWeaknesses {
   childId: string
+  displayName: string
+  /** Real past papers only. */
+  paperCount: number
+  topics: ParentTopic[]
   /** Ranked worst-accuracy-first by the backend; do not re-sort. */
   weakTopics: WeakTopic[]
 }

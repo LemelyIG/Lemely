@@ -206,6 +206,11 @@ class AnnouncementService:
         self._class_service = class_service
         self._now = now
 
+    @property
+    def sessionmaker(self) -> sessionmaker[Session]:
+        """The session factory this service was built on (for post-publish fan-outs)."""
+        return self._sessionmaker
+
     # -- Create -----------------------------------------------------------------
 
     def create(

@@ -426,6 +426,35 @@ def test_upload_then_correct_persists_attempt(
         assert {item.reason.value for item in items} == {"low_confidence"}
 
 
+def test_correct_hands_the_parents_hook_the_upload_and_the_stored_attempt(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hook keys ``paper_marked`` on the upload: an attempt id would re-send per re-mark."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        student, "_email_parents_of_marked_paper", lambda **kwargs: calls.append(kwargs)
+    )
+    api, student_id, _ = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert resp.status_code == 200, resp.text
+    assert "[DONE]" in resp.text, resp.text
+
+    with pg_sessionmaker() as session:
+        attempt_id = session.scalars(select(Attempt.id)).one()
+    (call,) = calls
+    assert call["upload_id"] == uuid.UUID(paper_id)
+    assert call["attempt_id"] == str(attempt_id)
+    assert call["student_id"] == student_id
+
+
 def test_correct_passes_the_resolved_mark_scheme_to_persist_correction(
     client: tuple[TestClient, str, StudentUploadRepository],
     monkeypatch: pytest.MonkeyPatch,

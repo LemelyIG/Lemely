@@ -115,6 +115,8 @@ EXPECTED_TABLES = {
     "tutoring_blocks",
     "waitlist_applicants",
     "waitlist_digest_log",
+    "parent_instant_email_prefs",
+    "parent_weekly_email_prefs",
     # Admin audit (lemely/db/models/admin_audit.py, migration 0057).
     "admin_audit_log",
     # Reference admin (lemely/db/models/reference_admin.py, migration 0064).

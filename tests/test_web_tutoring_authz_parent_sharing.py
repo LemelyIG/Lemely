@@ -1,9 +1,8 @@
 """Object-level rules for a parent's sharing views: O7 and O22 (SPEC §c.3), decision row 16 i.
 
 * **O7.** ``child_id`` must be linked to the caller, checked on every call through
-  ``ParentLinkService.get_child``: a user who exists but is not linked to the caller
-  is 403 ``not_linked``; an id no user has is 404 (SPEC §b.2 PA6/PA7 "200, 403,
-  404"; the split of ``routers/parent.py``).
+  ``ParentLinkService.get_child``: any id not linked to the caller now (unlinked, revoked,
+  pending, another family's, no such user) is the one 404 ``not_found``, with the same body.
 * **O22.** PA6/PA7 return exactly the child's own grants and log, never another
   child's, and never write a ``tutor_access_audit`` row.
 * The views are read-only: the student alone grants, revokes and sets the
@@ -21,7 +20,10 @@ from typing import TYPE_CHECKING
 import pytest
 import sqlalchemy as sa
 
+from lemely.db.class_repo import ClassService
+from lemely.db.invite_repo import InviteService
 from lemely.db.models.enums import Role
+from lemely.db.parent_repo import ParentLinkService
 from lemely.db.tutoring_preferences_repo import TutoringPreferencesRepository
 from tests.test_tutor_grant_repo import add_grant, add_student, audit_rows, link_parent
 from tests.test_web_parent_tutor_access import pa6, pa7, sharing_client, tutor_reads
@@ -35,14 +37,13 @@ from tests.tutoring_db import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
 
 NO_STORE = "private, no-store"
-NOT_LINKED = "not_linked"
-NOT_FOUND = "not_found"
+NOT_FOUND_BODY = {"detail": {"code": "not_found", "message": "Child not found."}}
 ROUTES = (pa6, pa7)
 
 
@@ -81,14 +82,14 @@ def relink(sm: sessionmaker[Session], parent: uuid.UUID, child: uuid.UUID) -> No
 
 
 # ---------------------------------------------------------------------------
-# O22 (with O7's 403/404 split)
+# O22 (with O7's uniform 404)
 # ---------------------------------------------------------------------------
 
 
-def test_authz_o22_other_child_403_unknown_404(
+def test_authz_o22_other_child_and_unknown_are_the_same_404(
     sm: sessionmaker[Session], client: TestClient
 ) -> None:
-    """A child not linked to the caller is 403 and shows nothing; an unknown id is 404."""
+    """A child not linked to the caller shows nothing and answers like an unknown id."""
     tutor = add_tutor(sm)
     mine = add_student(sm, display_name="Amelia")
     theirs = add_student(sm, display_name="Nour")
@@ -105,13 +106,12 @@ def test_authz_o22_other_child_403_unknown_404(
         own = client.get(route(mine))
         assert own.status_code == 200, (route, own.text)  # red case: the link opens the door
         other = client.get(route(theirs))
-        assert other.status_code == 403, (route, other.text)
-        assert other.json()["detail"]["code"] == NOT_LINKED
+        assert other.status_code == 404, (route, other.text)
         assert str(their_grant) not in other.text
         assert "Sara M." not in other.text
         unknown = client.get(route(uuid.uuid4()))
         assert unknown.status_code == 404, route
-        assert unknown.json()["detail"]["code"] == NOT_FOUND
+        assert unknown.json() == other.json() == NOT_FOUND_BODY
         malformed = client.get(route("not-a-uuid"))
         assert malformed.status_code == 422, route
         for response in (own, other, unknown, malformed):
@@ -157,12 +157,49 @@ def test_authz_o7_link_checked_on_every_call(sm: sessionmaker[Session], client: 
 
     unlink(sm, parent, child)
     refused = [client.get(route(child)) for route in ROUTES]
-    assert [r.status_code for r in refused] == [403, 403]
-    assert all(r.json()["detail"]["code"] == NOT_LINKED for r in refused)
+    assert [r.status_code for r in refused] == [404, 404]
+    assert all(r.json() == NOT_FOUND_BODY for r in refused)
     assert all(r.headers["cache-control"] == NO_STORE for r in refused)
 
     relink(sm, parent, child)
     assert [client.get(route(child)).status_code for route in ROUTES] == [200, 200]
+
+
+@pytest.mark.parametrize("case", ["unlinked", "revoked", "pending", "foreign", "nonexistent"])
+@pytest.mark.parametrize("route", ROUTES)
+def test_authz_o7_every_unlinked_child_is_one_identical_404(
+    sm: sessionmaker[Session],
+    client: TestClient,
+    route: Callable[[object], str],
+    case: str,
+) -> None:
+    """Unlinked, revoked, pending, foreign and nonexistent: same status, body and headers."""
+    tutor = add_tutor(sm)
+    mine = add_student(sm, display_name="Amelia")
+    parent = link_parent(sm, mine)
+    child = uuid.uuid4()
+    if case != "nonexistent":
+        child = add_student(sm, display_name="Nour")
+        add_grant(sm, child, tutor)
+        tutor_reads(client, tutor, child)
+    if case == "foreign":
+        link_parent(sm, child)
+    elif case == "revoked":
+        relink(sm, parent, child)
+        unlink(sm, parent, child)
+    elif case == "pending":
+        InviteService(sm, ClassService(sm), ParentLinkService(sm)).mint_parent_invite(
+            child, reusable=False
+        )
+    act_as(client, parent, Role.parent)
+
+    refused = client.get(route(child))
+    missing = client.get(route(uuid.uuid4()))
+
+    assert refused.status_code == missing.status_code == 404
+    assert refused.json() == NOT_FOUND_BODY
+    assert refused.content == missing.content
+    assert dict(refused.headers) == dict(missing.headers)
 
 
 # ---------------------------------------------------------------------------
