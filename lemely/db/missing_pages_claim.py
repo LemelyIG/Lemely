@@ -380,7 +380,19 @@ def _insert_generation(
     end: sa.ColumnElement[datetime],
     epochs: tuple[int, int],
 ) -> MarkingGeneration:
-    """Insert the ``claimed`` row: the consented snapshot, the epochs and the pins, one flush."""
+    """Insert the ``claimed`` row: the consented snapshot, the epochs and the pins, one flush.
+
+    Scheme reuse seam. A ``claimed`` row carries no ``scheme_version_id`` (migration 0065 asks for
+    one only from the readable states), and the claim does not know the full scheme identity: it
+    has the photos' name and the confirmed paper, not ``source_revision`` (the immutable object
+    version and byte hash) or the crops that make up ``input_identity`` (scan, crops, confirmed
+    paper). That identity exists where the run resolves its inputs, in the writer that stores the
+    first readable generation behind ``life.begin_fenced``, which also writes ``resolved_inputs``
+    and ``input_revision``. TODO(retention): there, call
+    ``scheme_retention.find_reusable_scheme(session, upload_id, source_revision)`` in the same
+    transaction that writes ``scheme_version_id``, and call ``mark_unused`` in any transaction that
+    ends the last live reference to a scheme.
+    """
     record = locked.record
     identity = life.make_claim_identity(request.photos, request.confirmed_paper)
     admission = request.admission
