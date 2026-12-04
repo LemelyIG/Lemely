@@ -124,3 +124,33 @@ def test_unknown_variant_is_refused():
         diagrams.draw_normal(_ctx(1), (300.0, 400.0), 0.0, variant="sideways")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="variant"):
         diagrams.draw_radial_lines(_ctx(1), (350.0, 350.0), 4, variant="wavy")  # type: ignore[arg-type]
+
+
+def _chord_deviation_mm(points: tuple[tuple[float, float], ...]) -> float:
+    a, b = np.asarray(points[0]), np.asarray(points[-1])
+    d = (b - a) / np.hypot(*(b - a))
+    rel = np.asarray(points) - a
+    return float(np.abs(rel[:, 0] * d[1] - rel[:, 1] * d[0]).max()) / MM
+
+
+def test_a_freehand_stroke_set_wobbles_where_a_ruled_one_does_not():
+    path = [(100.0, 100.0), (300.0, 130.0)]
+    ruled = diagrams.stroke_set(_ctx(1), 9, [path])[0]
+    free = diagrams.stroke_set(_ctx(1), 9, [path], ruled=False)[0]
+    assert _chord_deviation_mm(ruled.points) <= 0.5
+    assert _chord_deviation_mm(free.points) >= 0.15
+    assert free.points != ruled.points
+
+
+def test_a_freehand_stroke_set_is_accepted_on_the_geometry_it_will_ink():
+    path = [(100.0, 100.0), (300.0, 130.0)]
+    ctx = _ctx(1)
+    seen: list[float] = []
+
+    def accept(paths: list[np.ndarray]) -> bool:
+        deviation = _chord_deviation_mm(tuple(map(tuple, paths[0])))
+        seen.append(deviation)
+        return deviation >= 0.3
+
+    shape = diagrams.stroke_set(ctx, 9, [path], accept=accept, ruled=False)[0]
+    assert _chord_deviation_mm(shape.points) == pytest.approx(seen[-1])

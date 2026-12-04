@@ -85,23 +85,26 @@ def stroke_set(
     *,
     accept: Callable[[list[np.ndarray]], bool] | None = None,
     pens: Sequence[WriterPersona] | None = None,
+    ruled: bool = True,
 ) -> list[Shape]:
-    """Draw ruled strokes together, re-seeding until ``accept`` holds for the geometry drawn.
+    """Draw strokes together, re-seeding until ``accept`` holds for the geometry drawn.
 
     ``accept`` sees the centrelines the strokes will have (previewed without inking), so a
     stroke set is only inked once it meets its criterion. ``pens`` overrides the persona per
-    stroke (a pencil triangle on a pen graph).
+    stroke (a pencil triangle on a pen graph). ``ruled=False`` draws each as a freehand curve
+    through its points.
     """
+    preview = pen.ruled_path if ruled else pen.freehand_path
     for attempt in range(_ATTEMPTS):
         seeds = [_derive(ctx.seed, key, attempt * 8 + j) for j in range(len(paths))]
         if accept is not None and not accept(
-            [pen.ruled_path(p, sd) for p, sd in zip(paths, seeds, strict=True)]
+            [preview(p, sd) for p, sd in zip(paths, seeds, strict=True)]
         ):
             continue
         shapes = []
         for j, (points, sd) in enumerate(zip(paths, seeds, strict=True)):
             persona = pens[j] if pens else ctx.persona
-            drawn = pen.pen_path(ctx.canvas, ctx.dpi, points, persona, sd, ruled=True)
+            drawn = pen.pen_path(ctx.canvas, ctx.dpi, points, persona, sd, ruled=ruled)
             shapes.append(Shape(kind, drawn.points_pt, width_mm=drawn.width_mm))
         return shapes
     raise RuntimeError(f"no drawing met its criterion in {_ATTEMPTS} attempts")
