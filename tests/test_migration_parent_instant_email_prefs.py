@@ -63,9 +63,9 @@ def test_upgrade_downgrade_upgrade_round_trip(
 
 def test_single_alembic_head_includes_both_branches() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert script.get_heads() == ["0065_merge_parent_email_ref"]
+    assert script.get_heads() == ["0066_parent_kind_check_name"]
     revisions = {r.revision for r in script.walk_revisions()}
-    assert {REVISION, "0064_reference_admin"} <= revisions
+    assert {REVISION, "0064_reference_admin", "0065_merge_parent_email_ref"} <= revisions
 
 
 def test_primary_key_and_kind_check_exist(migrated_sessionmaker: sessionmaker[Session]) -> None:
