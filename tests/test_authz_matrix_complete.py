@@ -138,7 +138,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (43) ────────────────────
+    # ── PLATFORM_ADMIN (45) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
@@ -151,6 +151,8 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/quiz-submissions/attention"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/quiz-submissions/{submission_id}/retry-marking"): PLATFORM_ADMIN,
     ("GET", "/api/admin/pipeline"): PLATFORM_ADMIN,
     # D7.8 / spec §1.1: the account graph's missing first link — before these,
     # no production path created a `School` row or a `school_admin` account.

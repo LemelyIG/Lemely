@@ -240,3 +240,30 @@ export interface SeatInviteCode {
   schoolId: string | null
   classId: string | null
 }
+
+// ── Retry marking ───────────────────────────────────────────────────────────
+
+/**
+ * One submitted quiz whose marking needs a person (`GET /api/admin/quiz-submissions/attention`).
+ * `problem` is a fixed plain sentence from the API, never the stored error. `state` is
+ * `"marking"` while an admin's retry is running (the Retry button stays off then).
+ */
+export interface MarkingAttentionItem {
+  submissionId: string
+  studentName: string
+  quizTitle: string
+  submittedAt: string | null
+  lastAttemptAt: string | null
+  problem: string
+  state: "needs_retry" | "marking"
+}
+
+export interface MarkingAttentionList {
+  items: MarkingAttentionItem[]
+}
+
+/** The 202 of `POST /api/admin/quiz-submissions/{id}/retry-marking`: queued, not finished. */
+export interface RetryMarkingQueued {
+  submissionId: string
+  state: "queued"
+}

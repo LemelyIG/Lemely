@@ -413,6 +413,14 @@ class QuizSubmission(TimestampMixin, Base):
     __table_args__ = (
         sa.Index("uq_quiz_submissions", "assignment_id", "student_id", unique=True),
         sa.Index("ix_quiz_submissions_status", "assignment_id", "status"),
+        # Marking's own reads (the attention list, the stuck sweep): only rows still being
+        # marked, oldest submit first. Built concurrently by migration 0065.
+        sa.Index(
+            "ix_quiz_submissions_submitted",
+            "submitted_at",
+            "id",
+            postgresql_where=sa.text("status = 'submitted'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

@@ -89,9 +89,19 @@ def ping() -> dict[str, str]:
 
 
 def run_quiz_marking(
-    submission_id: str, marking_service: QuizMarkingService, *, recoverable: bool = True
+    submission_id: str,
+    marking_service: QuizMarkingService,
+    *,
+    recoverable: bool = True,
+    handoff: datetime | None = None,
 ) -> str:
     """Claim a quiz submission, then mark it under that claim.
+
+    ``handoff`` is the claim an admin's retry queued the task with
+    (``admin_marking.retry_marking``): the run takes that claim over
+    (:meth:`~lemely.db.quiz_marking_repo.QuizMarkingService.hand_off_claim`) instead of acquiring
+    one, so exactly one delivery marks. A retry is never recoverable: nothing re-queues it, so
+    its stop is always recorded on the row.
 
     ``"ran"``; ``"skipped"`` when a live claim is held elsewhere; ``"superseded"`` when this
     run's claim lapsed and a newer delivery took the job mid-run (this run stopped before its
@@ -105,14 +115,17 @@ def run_quiz_marking(
     # events reach no other student's open stream or teacher's live tracker.
     token = current_run_id.set(f"quiz:{submission_id}")
     try:
-        claim = marking_service.acquire_marking_claim(submission_id)
+        if handoff is None:
+            claim = marking_service.acquire_marking_claim(submission_id)
+        else:
+            claim = marking_service.hand_off_claim(submission_id, handoff)
         if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
         try:
             result = marking_service.mark_submission(submission_id, claim=claim)
         except Exception:
-            if not recoverable:
+            if not recoverable or handoff is not None:
                 try:
                     marking_service.record_interrupted(submission_id, claim)
                 except Exception:
@@ -124,7 +137,11 @@ def run_quiz_marking(
 
 
 def _run_quiz_marking_outcome(
-    submission_id: str, marking_service: QuizMarkingService, *, recoverable: bool = True
+    submission_id: str,
+    marking_service: QuizMarkingService,
+    *,
+    recoverable: bool = True,
+    handoff: datetime | None = None,
 ) -> str:
     """:func:`run_quiz_marking`, with a failure turned into ``"failed"`` (the answer stays 200).
 
@@ -132,7 +149,9 @@ def _run_quiz_marking_outcome(
     for state races (``QuizMarkingError``) and genuine bugs.
     """
     try:
-        return run_quiz_marking(submission_id, marking_service, recoverable=recoverable)
+        return run_quiz_marking(
+            submission_id, marking_service, recoverable=recoverable, handoff=handoff
+        )
     except QuizMarkingError as exc:
         log.warning("quiz_marking_trigger_rejected", submission_id=submission_id, error=str(exc))
     except Exception:
@@ -148,15 +167,30 @@ def quiz_marking(
     """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver)."""
     try:
         submission_id = str(uuid.UUID(body["submissionId"]))
+        handoff = _retry_claim(body)
     except (KeyError, ValueError) as exc:
         log.warning("quiz_marking_bad_payload")
         raise HTTPException(status_code=422, detail="submissionId must be a uuid") from exc
-    return {"outcome": _run_quiz_marking_outcome(submission_id, marking_service)}
+    return {"outcome": _run_quiz_marking_outcome(submission_id, marking_service, handoff=handoff)}
+
+
+def _retry_claim(payload: Payload) -> datetime | None:
+    """The claim an admin's retry queued the task with, or ``None`` for an ordinary job."""
+    raw = payload.get("claim")
+    if raw is None:
+        return None
+    claim = datetime.fromisoformat(str(raw))
+    if claim.tzinfo is None:
+        raise ValueError("claim must carry a timezone")
+    return claim
 
 
 def _run_inline(payload: Payload) -> None:
     _run_quiz_marking_outcome(
-        str(payload["submissionId"]), get_quiz_marking_service(), recoverable=False
+        str(payload["submissionId"]),
+        get_quiz_marking_service(),
+        recoverable=False,
+        handoff=_retry_claim(payload),
     )
 
 

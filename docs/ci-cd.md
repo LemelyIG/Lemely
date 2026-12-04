@@ -1111,8 +1111,23 @@ Recovery is bounded, because every run is paid for:
   submission's `marking_error`. The quiz stays `submitted`, the teacher sees the message, and nothing
   re-marks it. This includes submissions from before the claim column: turning the flag on never
   marks an old backlog.
-- A person restarts one with `python scripts/retry_quiz_marking.py <submission-id>` (one paid run,
-  any age; refused while a run is live). There is no button for it in the admin dashboard yet.
+- A person restarts one from the admin console: Platform → Marking lists submitted quizzes whose
+  marking failed or was lost, and each row's Retry marking button (platform admins, staging and
+  production) queues one paid run after a confirmation. It is refused while a run is live (a claim
+  under 45 minutes old with no error), for a marked quiz and for one not yet submitted. The route
+  (`POST /api/admin/quiz-submissions/{id}/retry-marking`) takes the restart claim and writes an
+  `admin_audit_log` row (action `quiz_marking.retry`, target `quiz_submission`; refusals too) in one
+  transaction, then queues the run on the usual marking path (Cloud Tasks with `MARKING_VIA_TASKS`,
+  else a thread). The task carries the claim, and the worker swaps it for its own in one
+  compare-and-set, so a task delivered twice marks once. A claim with a recorded `marking_error` is
+  never handed off. So when queueing is not confirmed (Cloud Tasks may have created the task and then
+  failed to answer), the route records a `marking_error` on the claim and answers 503 ("check this
+  list again in a minute"): a task that exists anyway runs nothing, and the next press is the only
+  paid run. If that task already took the claim, the run is left alone and audited `unconfirmed`.
+  Both the list and the sweep read the partial index `ix_quiz_submissions_submitted` (0065). Retry audit rows outlive a
+  user purge: they are the admin trail and hold no account data.
+- The fallback when the console is unavailable is `python scripts/retry_quiz_marking.py
+  <submission-id>` (same rules, marks in the calling process, writes no audit row).
 - A database error while checking the claim stops the run: no marks, nothing written. The claim lapses and the
   next takeover follows the rules above. Inline marking has no sweep, so there the stop is recorded
   as a `marking_error` instead.
@@ -1124,7 +1139,7 @@ otherwise be marked twice.
 Turning `MARKING_VIA_TASKS` off again sends new submissions back to a thread and stops the sweep's
 requeue and its ending of lost jobs (both run only while it is set). A submission still unmarked at
 that moment gets no automatic recovery, so let the worker queue empty first; anything left is
-restarted by hand with `scripts/retry_quiz_marking.py`.
+restarted from the admin console's Marking page (or `scripts/retry_quiz_marking.py`).
 
 The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
 column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so
