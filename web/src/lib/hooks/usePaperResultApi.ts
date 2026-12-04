@@ -28,6 +28,11 @@ export function usePaperResult(
   return useQuery(paperResultQuery(attemptId))
 }
 
+/** The result already in cache, or `undefined`; never a request. The parent shell reads its subject for the title and trail. */
+export function useCachedPaperResult(attemptId: string): PaperResult | undefined {
+  return useQuery({ ...paperResultQuery(attemptId), enabled: false }).data
+}
+
 /**
  * The server's own answer for this attempt, however fresh the cache thinks it is, written to the cache.
  * It rejects when the refetch fails, so a caller can tell "not there" from "could not look".

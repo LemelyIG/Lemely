@@ -11,42 +11,28 @@ grade/percentage/paper-count claim, and
 :class:`~lemely.io.grade_boundaries.GradeBoundaryStore` for boundary
 distance. Nothing here re-implements any of those.
 
-**Authz — copies ``teacher_student_detail``'s pattern and its honesty about
-what it is** (``lemely.web.routers.teacher``): :meth:`ParentLinkService.get_child`
-is the single seam that decides whether the authenticated parent may see a
-child's data. When it returns ``None``, this module distinguishes "child
-exists but isn't linked to this parent" (403) from "no such user at all"
-(404) via :meth:`~lemely.db.class_repo.ClassService.user_exists` — reused
-rather than re-implemented as a second method on :class:`ParentLinkService`,
-since it already does exactly this and does it generically (any user id, not
-student-specific). Its docstring still says "staff caller"; a parent caller
-now reaches it too, but the one-bit contract it documents is unchanged, so
-that wording was left as-is rather than edited for a caller this chunk adds
-(flagged in the P3.6a delivery notes for whoever next touches it).
+**Authz.** :meth:`ParentLinkService.get_child` is the single seam that decides
+whether the authenticated parent may see a child's data. When it returns
+``None`` the answer is one 404 (``{"detail": "Not found"}``) whatever the reason:
+never linked, revoked, pending invite, no such user, or an id that belongs to
+another role. There is deliberately no second lookup that could tell those apart,
+so a parent cannot use these routes to learn whether an id is a registered user.
+A malformed (non-UUID) ``child_id`` is a clean 422, never a 500 —
+:func:`ParentLinkService._as_uuid`'s ``ValueError`` is caught at every route. The
+router sends ``Cache-Control: private, no-store`` on every response, as the parent
+tutoring routes do.
 
-Note honestly what the 403-vs-404 split *is*: a user-existence oracle. An
-authenticated parent caller who probes an id learns whether it belongs to a
-real user, even when they may not see that user's data. This is the same
-accepted trade ``teacher_student_detail`` documents — ids are random 122-bit
-UUIDs, so enumerating them is infeasible rather than merely discouraged. No
-child *data* crosses the parent-link boundary either way. A malformed
-(non-UUID) ``child_id`` is a clean 422, never a 500 — :func:`ParentLinkService
-._as_uuid`'s ``ValueError`` is caught at every route.
-
-**Omitted from the wire on purpose (say so, never stub):** the UI spec's
-P-04 "constructive framing on what the child is doing about it (practice
-generated, sessions planned)" has no real data source reachable from a
-*parent-viewed* child — the study-plan/quiz-generation machinery is keyed by
-the authenticated caller, never by a caller-supplied child id, so there is
-nothing to honestly attach here without new plumbing outside this chunk's
-scope. See ``lemely.web.schemas_parent.ChildWeaknessesDTO``'s docstring.
-Acknowledgement state (D3.5) is likewise never surfaced here — it is
-teacher-facing only, and parents were never in D3.5's scope.
+**What the child is doing (L11).** P-04's "constructive framing on what the
+child is doing about it" now has a source: :mod:`lemely.core.parent_topics`
+reads practice from the child's own quiz records, and
+:class:`~lemely.db.child_topic_activity_repo.ChildTopicActivityReader` reads
+this week's study plan, due flashcards and open teacher assignments, always
+for a child id :func:`_authorized_child` has already cleared. Acknowledgement
+state (D3.5) is still never surfaced here; it is teacher-facing only.
 """
 
 from __future__ import annotations
 
-import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated
 
@@ -65,8 +51,12 @@ from lemely.core.history import (
     HistoryStoreProtocol,
     StudentHistory,
     grade_bearing,
+    is_grade_bearing,
     is_paper,
 )
+from lemely.core.parent_topics import RankedTopic, rank_topics
+from lemely.core.rounding import marks_for_percent
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader, TopicActivity
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
@@ -75,12 +65,14 @@ from lemely.io.det.profiles import get_profile
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.web.deps import (
     AuthContext,
+    get_child_topic_activity_reader,
     get_class_service,
     get_history_store,
     get_parent_link_service,
     get_student_profile_service,
     require_role,
 )
+from lemely.web.errors import NOT_FOUND_DETAIL
 from lemely.web.schemas_parent import (
     ChildActivityDTO,
     ChildClassDTO,
@@ -89,21 +81,32 @@ from lemely.web.schemas_parent import (
     ChildSummaryDTO,
     ChildWeaknessesDTO,
     GradeBoundaryDistanceDTO,
+    PaperSeriesDTO,
     ParentAtRiskFlagDTO,
+    ParentTopicDTO,
     RecentPaperDTO,
+    SeriesPointDTO,
     SubjectDetailDTO,
     SubjectOverviewDTO,
     SubjectPaperDTO,
     SubjectTrendPointDTO,
+    TopicAssignmentDTO,
+    TopicDoingDTO,
+    TopicPaperLossDTO,
     WeakTopicDTO,
 )
+from lemely.web.tutoring_http import TutoringRoute
 
 if TYPE_CHECKING:
     from lemely.core.at_risk import AtRiskFlag
     from lemely.core.history import HistoryStoreProtocol, PaperRecord
     from lemely.core.schemas import WeakArea
 
-router = APIRouter(prefix="/api/parent", dependencies=[Depends(require_role(Role.parent))])
+router = APIRouter(
+    prefix="/api/parent",
+    dependencies=[Depends(require_role(Role.parent))],
+    route_class=TutoringRoute,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -113,24 +116,22 @@ router = APIRouter(prefix="/api/parent", dependencies=[Depends(require_role(Role
 
 def _authorized_child(
     parent_link_service: ParentLinkService,
-    class_service: ClassService,
     auth: AuthContext,
     child_id: str,
 ) -> ChildRow:
-    """Return the linked child, or raise the 403/404/422 this module documents."""
+    """Return the actively linked child, or raise the one 404 / the 422 this module documents.
+
+    Every id that is not linked to the caller right now (never linked, revoked,
+    pending, no such user, a user of another role) is the same 404 with the same
+    body, so the response never says whether the id exists.
+    """
     try:
         child = parent_link_service.get_child(auth.user_id, child_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if child is not None:
-        return child
-    try:
-        exists = class_service.user_exists(child_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if not exists:
-        raise HTTPException(status_code=404, detail=f"Unknown child: {child_id}")
-    raise HTTPException(status_code=403, detail=f"Child {child_id} is not linked to this parent")
+    if child is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_DETAIL)
+    return child
 
 
 # ---------------------------------------------------------------------------
@@ -200,6 +201,64 @@ def _ranked_weak_topics(history: StudentHistory) -> list[WeakTopicDTO]:
     """
     report = aggregate_weaknesses_from_history(history)
     return [_weak_topic_dto(area) for area in sorted(report.weak_areas, key=lambda a: a.accuracy)]
+
+
+def _topic_dto(topic: RankedTopic, activity: TopicActivity) -> ParentTopicDTO:
+    assignment = activity.assignment
+    return ParentTopicDTO(
+        subjectCode=topic.subject_code,
+        subjectName=_subject_name(topic.subject_code),
+        topic=topic.topic,
+        lostMarks=topic.lost_marks,
+        basisPapers=topic.basis_papers,
+        trend=topic.trend,
+        papers=[
+            TopicPaperLossDTO(paperId=p.paper_id, recordedAt=p.recorded_at, lostMarks=p.lost_marks)
+            for p in topic.papers
+        ],
+        doing=TopicDoingDTO(
+            practisedThisWeek=topic.practice.count,
+            practiceAwarded=topic.practice.awarded_marks,
+            practiceMaximum=topic.practice.maximum_marks,
+            inPlanThisWeek=activity.in_plan_this_week,
+            flashcardsDue=activity.flashcards_due,
+            assignment=(
+                TopicAssignmentDTO(teacherName=assignment.teacher_name, dueAt=assignment.due_at)
+                if assignment is not None
+                else None
+            ),
+        ),
+    )
+
+
+def _topic_dtos(
+    history: StudentHistory,
+    *,
+    child_id: str,
+    reader: ChildTopicActivityReader,
+    now: datetime,
+    subject_code: str | None = None,
+) -> list[ParentTopicDTO]:
+    """Rank a child's topics (optionally one subject's) and attach their activity.
+
+    Callers pass ``child_id`` only after :func:`_authorized_child`. Plan, flashcard and assignment
+    activity is fetched only for ranked topics.
+    """
+    records = [
+        r
+        for r in history.records
+        if subject_code is None or r.metadata.subject_code == subject_code
+    ]
+    evidence = (
+        reader.practice_evidence_for(child_id, now=now, subject_code=subject_code)
+        if any(r.attempt_id is not None and not is_paper(r) for r in records)
+        else None
+    )
+    ranked = rank_topics(records, now=now, practice_evidence=evidence)
+    if not ranked:
+        return []
+    activity = reader.activity_for(child_id, [(t.subject_code, t.topic) for t in ranked], now=now)
+    return [_topic_dto(t, activity.get((t.subject_code, t.topic), TopicActivity())) for t in ranked]
 
 
 def _overall_trend(history: StudentHistory) -> float | None:
@@ -313,7 +372,7 @@ def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | 
     threshold_pct = boundaries.get(next_grade)
     if threshold_pct is None or record.maximum_marks <= 0:
         return None
-    threshold_marks = math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+    threshold_marks = marks_for_percent(threshold_pct, record.maximum_marks)
     marks_needed = max(threshold_marks - record.awarded_marks, 0)
     summary = (
         f"{marks_needed} marks from a {next_grade}"
@@ -321,6 +380,46 @@ def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | 
         else f"Already at the {next_grade} boundary"
     )
     return GradeBoundaryDistanceDTO(nextGrade=next_grade, marksNeeded=marks_needed, summary=summary)
+
+
+SERIES_POINTS = 5
+
+
+def _goal_line(record: PaperRecord, goal_grade: str) -> int | None:
+    """The goal grade's threshold in marks on ``record``, or ``None`` when unknowable."""
+    boundaries, _ = GradeBoundaryStore().resolve(record.metadata)
+    threshold_pct = boundaries.get(goal_grade)
+    if threshold_pct is None or record.maximum_marks <= 0:
+        return None
+    return marks_for_percent(threshold_pct, record.maximum_marks)
+
+
+def _paper_series(records: list[PaperRecord], goal_grade: str) -> list[PaperSeriesDTO]:
+    """Group grade-bearing ``records`` by paper number for the Steps path (L11)."""
+    by_number: dict[int, list[PaperRecord]] = {}
+    for record in records:
+        by_number.setdefault(record.metadata.paper_number, []).append(record)
+    series = [
+        PaperSeriesDTO(
+            paperNumber=number,
+            maximumMarks=number_records[-1].maximum_marks,
+            goalLine=_goal_line(number_records[-1], goal_grade),
+            points=[
+                SeriesPointDTO(
+                    paperId=_paper_id(r),
+                    grade=r.grade,
+                    awardedMarks=r.awarded_marks,
+                    maximumMarks=r.maximum_marks,
+                    percentage=r.percentage,
+                    recordedAt=r.recorded_at,
+                )
+                for r in number_records[-SERIES_POINTS:]
+            ],
+        )
+        for number, number_records in by_number.items()
+    ]
+    series.sort(key=lambda s: s.points[-1].recordedAt, reverse=True)
+    return series
 
 
 # ---------------------------------------------------------------------------
@@ -385,20 +484,19 @@ def parent_child_overview(
     child_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
 ) -> ChildOverviewDTO:
     """Return P-02: per-subject grades, recent papers, weaknesses, activity, at-risk.
 
-    Authz per :func:`_authorized_child` (403/404/422, see module docstring).
+    Authz per :func:`_authorized_child` (404/422, see module docstring).
     ``target`` is always ``null`` on every subject row — see
     ``SubjectOverviewDTO``'s docstring. ``recentPapers``/subject ``trend`` are
     grade-bearing only (a paper claim, D3.9); ``weakTopics`` folds *every*
     record, quizzes included, same as every other weakness surface in this
     codebase.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
     now = datetime.now(UTC)
     enrolments = {e.subject_code: e for e in profile_service.list_enrolments(child.child_id)}
@@ -460,9 +558,9 @@ def parent_child_subject(
     code: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+    activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
 ) -> SubjectDetailDTO:
     """Return P-03: one subject in depth for a linked child.
 
@@ -472,9 +570,10 @@ def parent_child_subject(
     ``predictedGrade``/``boundaryDistance`` are grade-bearing only (D3.9);
     ``weakTopics`` folds every record for this subject, quiz-origin included
     (a quiz keeps its real ``subject_code``, only its paper number/variant
-    are synthetic).
+    are synthetic). L11 adds ``series`` (grade-bearing, by paper number), the
+    goal and target, and this subject's ranked ``topics``.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
 
     subject_records = [r for r in history.records if r.metadata.subject_code == code]
@@ -482,6 +581,8 @@ def parent_child_subject(
     if not records:
         raise HTTPException(status_code=404, detail=f"No papers for subject {code}")
 
+    # Newest first. ``attemptId`` addresses the paper's read-only result
+    # (``GET /api/attempts/{attemptId}/result``), which is where a parent opens it.
     papers = [
         SubjectPaperDTO(
             paperId=_paper_id(r),
@@ -490,7 +591,8 @@ def parent_child_subject(
             recordedAt=r.recorded_at,
             attemptId=r.attempt_id,
         )
-        for r in reversed(records)
+        for r in reversed(history.records)
+        if r.metadata.subject_code == code and is_grade_bearing(r)
     ]
     subject_history = StudentHistory(student_id=history.student_id, records=subject_records)
 
@@ -498,15 +600,28 @@ def parent_child_subject(
         (e for e in profile_service.list_enrolments(child.child_id) if e.subject_code == code),
         None,
     )
+    target = profile_service.target_grades_for(child.child_id).get(code)
+    goal_grade = target if target in GRADE_ORDER else "A*"
     return SubjectDetailDTO(
         childId=str(child.child_id),
+        childName=child.display_name,
         subjectCode=code,
         subjectName=_subject_name(code),
         qualificationLevel=_qualification_level(enrolment),
         predictedGrade=records[-1].grade,
+        targetGrade=target,
+        goalGrade=goal_grade,
         papers=papers,
+        series=_paper_series(records, goal_grade),
         boundaryDistance=_grade_boundary_distance(records[-1]),
         weakTopics=_ranked_weak_topics(subject_history),
+        topics=_topic_dtos(
+            history,
+            child_id=str(child.child_id),
+            reader=activity_reader,
+            now=datetime.now(UTC),
+            subject_code=code,
+        ),
     )
 
 
@@ -520,18 +635,29 @@ def parent_child_weaknesses(
     child_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
     parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    class_service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+    activity_reader: Annotated[ChildTopicActivityReader, Depends(get_child_topic_activity_reader)],
 ) -> ChildWeaknessesDTO:
     """Return P-04: ranked weak topics for a linked child.
 
-    Authz per :func:`_authorized_child`. See ``ChildWeaknessesDTO``'s
-    docstring for the UI-spec field deliberately omitted (constructive
-    "what the child is doing about it" framing — no reachable data source).
+    Authz per :func:`_authorized_child`. ``weakTopics`` keeps its
+    worst-accuracy-first order; ``topics`` is L11's marks-lost ranking with
+    "what they're doing". ``paperCount`` counts real past papers only.
     """
-    child = _authorized_child(parent_link_service, class_service, auth, child_id)
+    child = _authorized_child(parent_link_service, auth, child_id)
     history = history_store.load(str(child.child_id))
-    return ChildWeaknessesDTO(childId=str(child.child_id), weakTopics=_ranked_weak_topics(history))
+    return ChildWeaknessesDTO(
+        childId=str(child.child_id),
+        displayName=child.display_name,
+        paperCount=sum(1 for r in history.records if is_paper(r)),
+        weakTopics=_ranked_weak_topics(history),
+        topics=_topic_dtos(
+            history,
+            child_id=str(child.child_id),
+            reader=activity_reader,
+            now=datetime.now(UTC),
+        ),
+    )
 
 
 __all__ = ["router"]

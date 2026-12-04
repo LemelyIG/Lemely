@@ -147,7 +147,8 @@ field are ignored by pydantic-settings, so a typo'd *env var* is silent — chec
 | `LEMELY_STORAGE__CORPUS_BUCKET` | `lemely-corpus` | **Always on a `gcs` deploy that uses admin corpus files.** The private bucket for verified exam files. `deploy.yml` sets `<project-id>-corpus-<env>` (override: `GCS_CORPUS_BUCKET`). One-year unlocked retention, and the runtime account can create and read but not delete or overwrite. Checked like the evidence bucket before first use: the default name, a public bucket or another project's bucket is refused. Must differ from every other bucket. |
 | `LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET` | `lemely-corpus-uploads` | Same rules, for uploads nobody has verified yet; objects are deleted after two days. `deploy.yml` sets `<project-id>-corpus-uploads-<env>` (override: `GCS_CORPUS_UPLOADS_BUCKET`). |
 | `LEMELY_STORAGE__GCS_PROJECT_NUMBER` | `None` | **Always on a `gcs` deploy that lets tutors upload documents.** This project's number (not its id): the `gcs` backend uses the evidence bucket only if this project owns it, and refuses it while this is unset (uploads and avatars are unaffected). `deploy.yml` derives it from the `GCP_WORKLOAD_IDENTITY_PROVIDER` variable (`projects/<number>/...`); by hand, `gcloud projects describe <project-id> --format='value(projectNumber)'`. Ignored by the `local` backend. See §5.10. |
-| `LEMELY_TUTORING__EMAIL_DAILY_CAP` | `60` | At most this many tutoring emails are sent in any 24 hours, because the free Resend tier allows 100 a day and shares them with sign-up mail. Sent rows beyond it are recorded as skipped. See §5.10 and `docs/email-delivery.md`. |
+| `LEMELY_TUTORING__EMAIL_DAILY_CAP` | `35` | At most this many tutoring emails are sent in any 24 hours. With the parents' cap below it is 70 of the free Resend tier's 100 a day, which sign-up and reset mail and the contact form share, so 30 are a reserve for them (not a guarantee). Rows beyond it are recorded as skipped and not retried. See §5.10 and `docs/email-delivery.md`. |
+| `LEMELY_TUTORING__PARENT_INSTANT_EMAIL_DAILY_CAP` | `35` | The same bound for the parents' instant emails (new marked paper, teacher message, something to look at), counted separately from the tutoring cap above. |
 | `LEMELY_STORAGE__SIGNED_URL_TTL_SECONDS` | `3600` | How long an avatar URL stays readable. Ignored by the `local` backend, which returns the bytes inline and so has nothing to expire. |
 | `LEMELY_STORAGE__GCS_PROJECT` | `None` | Only if Application Default Credentials cannot infer a project on their own (rare — a workload identity usually carries one). |
 | `LEMELY_GEMINI__TOTAL_USD_CEILING` | `8.0` | **CLI/Gradio only** — to change the hard spend cap those surfaces enforce (MISSION §8). The web process enforces no cap; see [§5.4](#54-performance-and-cost). |
@@ -1119,8 +1120,8 @@ unset number offline, and otherwise the backend's own privacy-and-owner check
 (`RESEND_API_KEY` in the pipeline), queued tutoring emails are recorded as
 `skipped` with reason `mock_provider`, startup logs a warning, and the admin
 approval queue (X-04) shows "Email delivery: mock". A deploy can look healthy while
-no booking email goes out. At most `[tutoring] email_daily_cap` (60) are sent a
-day; a failed email is not retried; delivery is one more job on the in-process
+no booking email goes out. At most `[tutoring] email_daily_cap` (35) are sent a
+day, and parents' instant emails have their own `[tutoring] parent_instant_email_daily_cap` (35); a skipped or failed email is not retried; delivery is one more job on the in-process
 sweeper (§5.2), so at `--min-instances=0` queued emails wait for the next
 Cloud Scheduler sweep call (every minute) or the next instance. See `docs/email-delivery.md`.
 

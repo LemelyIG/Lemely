@@ -27,7 +27,7 @@ import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, NoReturn, TypedDict
+from typing import Annotated, NoReturn
 
 import anyio
 import structlog
@@ -52,7 +52,7 @@ from lemely.core.history import (
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.metered_actions import MeteredAction
 from lemely.core.object_keys import sibling_scheme_key
-from lemely.core.rounding import exact_percent, marks_for_percent, percent_of, round_half_up
+from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -103,6 +103,7 @@ from lemely.web.deps import (
     require_verified_email,
 )
 from lemely.web.notify import notify_safely
+from lemely.web.parent_instant_emails import notify_parents_of_marked_paper
 
 # NotificationTransport is a **runtime** import for the same reason as the two
 # above: FastAPI resolves every ``Annotated[...]`` parameter through pydantic,
@@ -110,6 +111,7 @@ from lemely.web.notify import notify_safely
 # leaves an unresolvable ForwardRef that raises PydanticUserError on the
 # route's *first request* rather than at import (P5.6 chunk C1).
 from lemely.web.push import NotificationTransport
+from lemely.web.result_dto import build_result_dto, result_header_fields
 from lemely.web.routers.invites import parent_link_change_notices, tutor_class_join_notices
 from lemely.web.schemas import question_to_dto
 from lemely.web.schemas_classes import JoinClassRequestDTO, JoinClassResponseDTO
@@ -123,7 +125,6 @@ from lemely.web.schemas_parent import (
 from lemely.web.schemas_student import (
     ConfidenceSummaryDTO,
     CorrectRequest,
-    IntegrityRowDTO,
     MomentumDTO,
     MomentumPointDTO,
     OverviewDTO,
@@ -572,55 +573,6 @@ def _paper_label(record: PaperRecord) -> str:
     return f"{m.subject_code}/{m.paper_number}{m.paper_variant}{year}"
 
 
-class _ResultHeaderFields(TypedDict):
-    """Return shape of :func:`_result_header_fields`.
-
-    CamelCase, matching :class:`~lemely.web.schemas_student.ResultDTO`'s field
-    names directly. A plain ``dict[str, str | int]`` would force every
-    read-site to re-narrow the value type, so a TypedDict is used instead.
-    """
-
-    code: str
-    paper: str
-    session: str
-    boundaryYear: str
-    railLeft: int
-    railFoot: str
-
-
-def _result_header_fields(
-    metadata: ExamMetadata, awarded: int, maximum: int
-) -> _ResultHeaderFields:
-    """Compute the code/paper/session/boundaryYear/railLeft/railFoot header fields.
-
-    Shared by GET /student/result/{id} and the POST /student/correct SSE
-    complete frame — same boundary-store call, same format strings, so the two
-    paths are provably consistent rather than duplicated logic that could
-    silently drift.
-
-    Returns camelCase keys matching :class:`ResultDTO`'s field names directly —
-    ``student_result`` spreads them straight into the DTO constructor.
-    ``student_correct``'s SSE call site renames ``boundaryYear``/``railLeft``/
-    ``railFoot`` to snake_case explicitly when spreading these into
-    ``bus.publish(...)`` kwargs, since raw SSE frames use snake_case top-level
-    keys (``EventBus.publish`` forwards kwargs as-is, bypassing the DTO alias
-    layer that ``ResultDTO`` relies on).
-    """
-    boundaries, _ = GradeBoundaryStore().resolve(metadata)
-    a_pct = boundaries.get("A")
-    a_marks = marks_for_percent(a_pct, maximum) if a_pct is not None else None
-    rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
-    year = metadata.session_year
-    return {
-        "code": metadata.subject_code,
-        "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
-        "session": metadata.session_month + (f" {year}" if year else ""),
-        "boundaryYear": str(year) if year else "",
-        "railLeft": percent_of(awarded, maximum),
-        "railFoot": rail_foot,
-    }
-
-
 # ── Paper result (flagship) ───────────────────────────────────────────────────
 
 
@@ -655,55 +607,7 @@ def student_result(
     # silently wrap to a tail record (Python's negative indexing).
     if index < 0 or index >= len(history.records):
         raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
-    record = history.records[index]
-
-    max_marks = record.maximum_marks
-    header = _result_header_fields(record.metadata, record.awarded_marks, max_marks)
-    return ResultDTO(
-        code=header["code"],
-        paper=header["paper"],
-        session=header["session"],
-        markerLabel="",
-        headline=f"{record.awarded_marks} out of {record.maximum_marks}.",
-        summary="",
-        awarded=record.awarded_marks,
-        max=max_marks,
-        pct=round_half_up(record.percentage),
-        grade=record.grade,
-        boundaryYear=header["boundaryYear"],
-        railLeft=header["railLeft"],
-        railFoot=header["railFoot"],
-        railNote="",
-        theory=[],
-        integrity=_integrity_summary(record),
-        provenance=record.metadata.source_document or "",
-        attemptId=record.attempt_id,
-    )
-
-
-def _integrity_summary(record: PaperRecord) -> list[IntegrityRowDTO]:
-    """Integrity rows derivable from a history record (data-backed subset).
-
-    A history record has no per-question answers, so the plagiarism check
-    cannot run here — it runs in the live ``/correct`` flow. The one row we
-    *can* assert from the record is grade-boundary provenance, so the student
-    sees a real, non-fabricated integrity line rather than mock copy.
-    """
-    _, source = GradeBoundaryStore().resolve(record.metadata)
-    detail = {
-        "exact": "Official CAIE boundary matched for this exact variant.",
-        "subject_default": "Estimated from this subject's historical average boundary "
-        "(no exact-variant data for this session).",
-        "global_default": "Estimated from a global average boundary (no subject data).",
-    }[source]
-    return [
-        IntegrityRowDTO(
-            mark="check" if source == "exact" else "dash",
-            color="ok" if source == "exact" else "t2",
-            label="Grade boundary resolved",
-            detail=detail,
-        )
-    ]
+    return build_result_dto(history.records[index])
 
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
@@ -1019,6 +923,34 @@ def _alert_teachers_and_parents(
         log.exception("at_risk_alert_failed", student_id=str(student_id))
 
 
+def _email_parents_of_marked_paper(
+    *,
+    history_store: HistoryStoreProtocol,
+    parent_service: ParentLinkService,
+    student_id: str,
+    attempt_id: str,
+    upload_id: uuid.UUID,
+) -> None:
+    """Queue the parents' instant emails for the paper just stored. Never raises (L11)."""
+    try:
+        history = history_store.load(student_id)
+        record = next((r for r in reversed(history.records) if r.attempt_id == attempt_id), None)
+        if record is None:
+            # Not found: say nothing rather than email about some other, older paper.
+            return
+        notify_parents_of_marked_paper(
+            child_id=uuid.UUID(str(student_id)),
+            record=record,
+            history=history,
+            sessionmaker=parent_service.sessionmaker,
+            links=parent_service,
+            now=datetime.now(UTC),
+            upload_id=upload_id,
+        )
+    except Exception:
+        log.exception("parent_instant_email_failed", seam="parent_instant_email")
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1292,8 +1224,8 @@ def student_correct(
                 # lookup or a student-supplied sibling PDF, and — unlike
                 # ``mark_scheme.metadata`` itself, which is a distinct
                 # ``loose_schemas.MarkSchemeMetadata`` — it is already the
-                # ``ExamMetadata`` type ``_result_header_fields`` expects.
-                header = _result_header_fields(
+                # ``ExamMetadata`` type ``result_header_fields`` expects.
+                header = result_header_fields(
                     report.correction.metadata,
                     report.correction.awarded_marks,
                     report.correction.maximum_marks,
@@ -1334,6 +1266,18 @@ def student_correct(
                     rail_left=header["railLeft"],
                     rail_foot=header["railFoot"],
                     pct=round_half_up(report.grade_prediction.percentage),
+                )
+                # L11: the linked parents who opted in to a "new marked paper" (and
+                # "something to look at") email. Contained: it never raises. After the
+                # ``complete`` frame, not before: it takes per-parent advisory locks that a
+                # school-wide announcement fan-out can hold, and the student's result must
+                # not wait on that (the marks are already stored).
+                _email_parents_of_marked_paper(
+                    history_store=history_store,
+                    parent_service=parent_service,
+                    student_id=auth.user_id,
+                    attempt_id=str(attempt_id),
+                    upload_id=owned.id,
                 )
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and

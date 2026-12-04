@@ -102,6 +102,15 @@ describe("pushDestinationFor (the worker's click target)", () => {
     )
   })
 
+  it("sends a parent's announcement push to their inbox, and every other role as before", () => {
+    const announcement = { type: "announcement", payload: { announcementId: "a-1" } }
+    expect(pushDestinationFor(announcement, "parent")).toBe("/parent/notifications")
+    expect(pushDestinationFor(announcement, "student")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, "teacher")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, "school_admin")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, undefined)).toBe("/student/announcements")
+  })
+
   it("falls back to the root when the viewer's role is unknown or the payload is short", () => {
     // `/` routes by role, so it cannot 404 for whoever received the push.
     expect(pushDestinationFor({ type: "at_risk_alert", payload: {} }, undefined)).toBe("/")

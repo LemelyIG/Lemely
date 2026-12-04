@@ -3168,6 +3168,35 @@ const SURFACES = {
     },
   },
 
+  "parent-emails": {
+    prefix: "parent-emails",
+    route: "/parent/emails",
+    states: {
+      "right-away-mixed": { toggleRow: 0 },
+      "off-by-default": {},
+    },
+    session: PARENT_SESSION,
+    profile: PARENT_PROFILE,
+    async stub(page, state) {
+      const prefs = {
+        ...PREFS_FIXTURE,
+        atRiskAlert: false,
+        instantEmails: [
+          { kind: "paper_marked", label: "A new paper is marked", enabled: state.toggleRow === 0 },
+          { kind: "teacher_message", label: "A message from a teacher", enabled: false },
+          { kind: "look_at", label: "Something to look at", enabled: state.toggleRow === 0 },
+        ],
+        weeklySummaries: [
+          { childId: "child-1", childName: "Omar", subjectCode: "0580", subjectName: "Maths", enabled: true },
+          { childId: "child-1", childName: "Omar", subjectCode: "0625", subjectName: "Physics", enabled: false },
+        ],
+      }
+      await page.route("**/api/me/notification-preferences", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(prefs) }),
+      )
+    },
+  },
+
   "not-found": {
     prefix: "not-found",
     // The route is per state here, unlike every other surface: the whole point

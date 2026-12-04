@@ -8,8 +8,9 @@ Both routes are behind a verified email (SC-15) and built with
   allowed durations, minus the tutor's active bookings (``BookingService.slots``). A student's
   view also hides a tutor in an active block with them; parents hold no blocks (O11).
 * **SP6** asks for a session: a student for themselves (``studentId`` absent or their own id, else
-  403 ``not_self``), or a parent for a child linked to them now (403 ``not_linked``; 404 for no
-  such child; O6). The service re-checks the link under its lock, with every other guard, inside
+  403 ``not_self``), or a parent for a child linked to them now (the
+  one 404 ``child_not_found`` for any child not linked, O6). The service re-checks the link
+  under its lock, with every other guard, inside
   the write transaction (SPEC §a.4b). A parent never sends a first note (422
   ``note_not_allowed_for_parent``); the student's first note is written in the request's own
   transaction, never through ``post_note``.
@@ -52,7 +53,6 @@ from lemely.db.booking_repo import (
     parse_bookings_cursor,
     parse_notes_cursor,
 )
-from lemely.db.class_repo import ClassService  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.db.models.enums import Role
 from lemely.db.notification_repo import (
     NotificationService,  # noqa: TC001 - FastAPI resolves it at runtime
@@ -63,7 +63,6 @@ from lemely.io.tutoring_areas import AreaCatalogue  # noqa: TC001 - FastAPI reso
 from lemely.web.booking_view import booking_notices_for, build_booking_dto, build_slots_dto
 from lemely.web.deps import (
     AuthContext,
-    get_class_service,
     get_notification_service,
     get_parent_link_service,
     get_push_transport,
@@ -84,6 +83,10 @@ if TYPE_CHECKING:
 DEFAULT_SLOT_DAYS: Final = 14
 #: SPEC §0 "Paging": ``limit`` defaults to 20.
 DEFAULT_PAGE_SIZE: Final = 20
+#: The code of the one 404 for a parent's child who is not linked now. It differs from the
+#: hidden-tutor ``not_found`` so a screen can tell the two apart; it is the same for every
+#: unlinked state, and the caller already knows which id it sent.
+CHILD_NOT_FOUND_CODE: Final = "child_not_found"
 #: The service refusals that mean "a tutor this caller may not see" (SPEC §i.7).
 _HIDDEN_TUTOR_CODES: Final = frozenset({"tutor_not_listed", "blocked"})
 #: SP5's latest ``from``: a later one ends no window by today + 28 days, and its window end
@@ -195,22 +198,19 @@ def apply_transition(
 
 def require_linked_child(
     links: ParentLinkService,
-    classes: ClassService,
     *,
     parent_id: uuid.UUID,
     child_id: uuid.UUID,
 ) -> None:
     """O7: ``child_id`` is linked to ``parent_id`` at this moment, checked on every call.
 
-    Through ``ParentLinkService.get_child`` (the single ``parent_child_links`` query, F32). A
-    child who exists but is not linked is 403 ``not_linked``; no such user is 404, the existing
-    parent routes' split (SPEC §0 "Errors").
+    Through ``ParentLinkService.get_child`` (the single ``parent_child_links`` query, F32).
+    Any child not actively linked (unlinked, revoked, pending, another family's, no such user)
+    is the one 404 ``child_not_found``, so the answer never says whether the id exists.
     """
     if links.get_child(parent_id, child_id) is not None:
         return
-    if classes.user_exists(child_id):
-        raise booking_error(BookingRefused("not_linked", 403))
-    raise tutoring_error(404, "not_found", "Child not found.")
+    raise tutoring_error(404, CHILD_NOT_FOUND_CODE, "Child not found.")
 
 
 # ---------------------------------------------------------------------------
@@ -256,7 +256,6 @@ def _requester(
     auth: AuthContext,
     student_id_text: str | None,
     links: ParentLinkService,
-    classes: ClassService,
 ) -> tuple[Actor, uuid.UUID | None]:
     """The acting party and the booking's subject as sent (O6).
 
@@ -272,11 +271,11 @@ def _requester(
         except ValueError as exc:
             if auth.role == Role.student.value:
                 raise booking_error(BookingRefused("not_self", 403)) from exc
-            raise tutoring_error(404, "not_found", "Child not found.") from exc
+            raise tutoring_error(404, CHILD_NOT_FOUND_CODE, "Child not found.") from exc
     if auth.role == Role.student.value:
         return Actor(user_id=caller, party="student"), named
     if named is not None:
-        require_linked_child(links, classes, parent_id=caller, child_id=named)
+        require_linked_child(links, parent_id=caller, child_id=named)
     return Actor(user_id=caller, party="parent", child_id=named), named
 
 
@@ -288,7 +287,6 @@ def create_booking(
     service: Annotated[BookingService, Depends(get_booking_service)],
     areas: Annotated[AreaCatalogue, Depends(get_tutoring_areas)],
     links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    classes: Annotated[ClassService, Depends(get_class_service)],
     notifications: Annotated[NotificationService, Depends(get_notification_service)],
     transport: Annotated[NotificationTransport, Depends(get_push_transport)],
 ) -> BookingDTO:
@@ -305,7 +303,7 @@ def create_booking(
     aware = starts_at.utcoffset() is not None
     if aware and not _EARLIEST_START <= starts_at <= _LATEST_START:
         raise booking_error(BookingRefused("invalid_starts_at", 422))
-    requester, student_id = _requester(auth, body.studentId, links, classes)
+    requester, student_id = _requester(auth, body.studentId, links)
     try:
         row = service.create(
             requester=requester,
@@ -325,6 +323,7 @@ def create_booking(
 
 
 __all__ = [
+    "CHILD_NOT_FOUND_CODE",
     "DEFAULT_PAGE_SIZE",
     "DEFAULT_SLOT_DAYS",
     "apply_transition",

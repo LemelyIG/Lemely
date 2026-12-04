@@ -73,6 +73,7 @@ _MODE_TEXT: Final = {
     "other": "arranged in the session notes",
 }
 _NOTICE: Final = "Open Lemely to see the details."
+_UNSUBSCRIBE_LINE: Final = "Don\u2019t want these emails? Turn this one off."
 
 
 class InvalidEmailContext(ValueError):
@@ -94,6 +95,11 @@ class EmailContext(BaseModel, abc.ABC):
     subject: ClassVar[str]
     button: ClassVar[str]
     context_fields: ClassVar[frozenset[str]] = frozenset()
+    #: The parent instant-email kind that gates this template, or ``None``. A template with a
+    #: kind is gated by that opt-in flag alone, and its mail ends with an unsubscribe line.
+    instant_kind: ClassVar[str | None] = None
+    #: The closing line before the unsubscribe footer: where to look, and what is there.
+    closing: ClassVar[str] = _NOTICE
 
     @classmethod
     def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
@@ -683,6 +689,108 @@ class ChargeAfterPlanEnd(EmailContext):
         return "/billing"
 
 
+#: A child's name in an instant mail: a display name, never an address or markup. Anything the
+#: allow-list refuses is replaced by :data:`CHILD_NAME_FALLBACK` before a row is written.
+CHILD_NAME_FALLBACK: Final = "your child"
+
+
+def clean_name(value: str, *, max_length: int = 80) -> bool:
+    """Whether ``value`` is a name mail may carry (no control chars, address or URL shape)."""
+    if not 1 <= len(value) <= max_length or value != value.strip():
+        return False
+    return not any(unicodedata.category(c)[0] == "C" or c in _SUBJECT_FORBIDDEN for c in value)
+
+
+class _ParentInstant(EmailContext, abc.ABC):
+    """An instant mail to a parent. The copy says there is something to see, never what it is."""
+
+    child_id: uuid.UUID
+    child_name: str
+
+    @field_validator("child_name")
+    @classmethod
+    def _check_child_name(cls, value: str) -> str:
+        if not clean_name(value):
+            raise ValueError("child name contains a character mail must not carry")
+        return value
+
+    def detail(self) -> str | None:
+        return None
+
+
+class _ParentInstantSubject(_ParentInstant, abc.ABC):
+    """The instant mails that also name the subject."""
+
+    subject_name: str
+
+    @field_validator("subject_name")
+    @classmethod
+    def _check_subject(cls, value: str) -> str:
+        if not clean_name(value):
+            raise ValueError("subject name contains a character mail must not carry")
+        return value
+
+    def detail(self) -> str | None:
+        return f"It is {_possessive(self.child_name)} {self.subject_name} paper."
+
+    def path(self) -> str:
+        return f"/parent/children/{self.child_id}"
+
+
+def _possessive(name: str) -> str:
+    return f"{name}\u2019" if name.endswith("s") else f"{name}\u2019s"
+
+
+class ChildPaperMarked(_ParentInstantSubject):
+    template: ClassVar[str] = "child_paper_marked"
+    notification_type: ClassVar[NotificationType] = NotificationType.grade_ready
+    subject: ClassVar[str] = "A new marked paper"
+    button: ClassVar[str] = "Open Lemely"
+    instant_kind: ClassVar[str | None] = "paper_marked"
+
+    def lead(self) -> str:
+        return "There is a new marked paper to see."
+
+
+class ChildNeedsAttention(_ParentInstantSubject):
+    template: ClassVar[str] = "child_needs_attention"
+    notification_type: ClassVar[NotificationType] = NotificationType.grade_ready
+    subject: ClassVar[str] = "Something to look at"
+    button: ClassVar[str] = "Open Lemely"
+    instant_kind: ClassVar[str | None] = "look_at"
+
+    def lead(self) -> str:
+        return "There is something to look at."
+
+
+class TeacherMessageForChild(_ParentInstant):
+    template: ClassVar[str] = "teacher_message_for_child"
+    notification_type: ClassVar[NotificationType] = NotificationType.announcement
+    subject: ClassVar[str] = "A message from a teacher"
+    button: ClassVar[str] = "Open Lemely"
+    instant_kind: ClassVar[str | None] = "teacher_message"
+
+    #: The parent's inbox shows the title of the post and nothing else, so the closing line says
+    #: that, rather than promising the message itself.
+    closing: ClassVar[str] = "Open Lemely to see the title of the post."
+
+    #: Where the post went. A post to a class or a school is not about one child, so the mail
+    #: says only that it reached the child's class or school.
+    audience: Literal["class", "school"] = "class"
+    #: Every child of this parent in the audience (ids only, ``child_id`` first). The send-time
+    #: link check passes while any of them is still linked, and names the first that is.
+    audience_child_ids: tuple[uuid.UUID, ...] = ()
+
+    def lead(self) -> str:
+        return "There is a message from a teacher."
+
+    def detail(self) -> str | None:
+        return f"It went to {_possessive(self.child_name)} {self.audience}."
+
+    def path(self) -> str:
+        return "/parent/notifications"
+
+
 _TEMPLATE_CLASSES: Final[tuple[type[EmailContext], ...]] = (
     BookingRequested,
     BookingRequestedFamily,
@@ -703,6 +811,9 @@ _TEMPLATE_CLASSES: Final[tuple[type[EmailContext], ...]] = (
     PlanTermsEnds,
     PlanTermsCancelled,
     ChargeAfterPlanEnd,
+    ChildPaperMarked,
+    TeacherMessageForChild,
+    ChildNeedsAttention,
 )
 
 #: Every template, keyed by the name stored in ``email_outbox.template``.
@@ -761,10 +872,20 @@ def validate_context(template: str, context: Mapping[str, object]) -> dict[str, 
 
 
 def render_email(
-    template: str, context: Mapping[str, object], *, app_base_url: str
+    template: str,
+    context: Mapping[str, object],
+    *,
+    app_base_url: str,
+    unsubscribe_url: str | None = None,
 ) -> tuple[str, str, str]:
-    """Return ``(subject, html_body, text_body)``; every value is HTML-escaped in the HTML part."""
+    """Return ``(subject, html_body, text_body)``; every value is HTML-escaped in the HTML part.
+
+    ``unsubscribe_url`` is appended as one footer line to a template that has an
+    ``instant_kind``; every other template ignores it.
+    """
     parsed = _parse(template, context)
+    if parsed.instant_kind is None or unsubscribe_url is None:
+        unsubscribe_url = None
     link = urljoin(app_base_url, parsed.path())
     subject = parsed.subject
     lead = parsed.lead()
@@ -775,6 +896,15 @@ def render_email(
         if detail is None
         else (
             f'<p style="margin:0 0 16px;font-size:15px;line-height:1.55;">{html.escape(detail)}</p>'
+        )
+    )
+    unsubscribe_html = (
+        ""
+        if unsubscribe_url is None
+        else (
+            '<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#52606d;">'
+            f'<a href="{html.escape(unsubscribe_url, quote=True)}" style="color:#52606d;">'
+            f"{html.escape(_UNSUBSCRIBE_LINE)}</a></p>"
         )
     )
     html_body = (
@@ -795,11 +925,17 @@ def render_email(
         '<p style="margin:0 0 24px;font-size:13px;line-height:1.5;word-break:break-all;">'
         f'<a href="{safe_link}" style="color:#2563eb;">{safe_link}</a></p>'
         '<p style="margin:0;font-size:13px;line-height:1.5;color:#52606d;">'
-        f"{html.escape(_NOTICE)}</p>"
+        f"{html.escape(parsed.closing)}</p>"
+        f"{unsubscribe_html}"
         "</div></body></html>"
     )
     detail_text = "" if detail is None else f"{detail}\n\n"
-    text_body = f"{subject}\n\n{lead}\n\n{detail_text}{link}\n\n{_NOTICE}\n"
+    unsubscribe_text = (
+        "" if unsubscribe_url is None else f"\n{_UNSUBSCRIBE_LINE}\n{unsubscribe_url}\n"
+    )
+    text_body = (
+        f"{subject}\n\n{lead}\n\n{detail_text}{link}\n\n{parsed.closing}\n{unsubscribe_text}"
+    )
     return subject, html_body, text_body
 
 
@@ -836,8 +972,12 @@ class TransactionalEmailProvider(Protocol):
         context: Mapping[str, object],
         *,
         outbox_id: uuid.UUID | None = None,
+        unsubscribe_url: str | None = None,
     ) -> None:
-        """Send, raising on failure. ``outbox_id`` is for logs only."""
+        """Send, raising on failure. ``outbox_id`` is for logs only.
+
+        ``unsubscribe_url`` is passed only for a template with an ``instant_kind``.
+        """
         ...
 
 
@@ -853,6 +993,7 @@ class MockTransactionalEmailProvider:
         context: Mapping[str, object],
         *,
         outbox_id: uuid.UUID | None = None,
+        unsubscribe_url: str | None = None,
     ) -> None:
         """Log the outbox id and template. Never the address and never the context."""
         log.info(
@@ -889,10 +1030,14 @@ class ResendTransactionalEmailProvider:
         context: Mapping[str, object],
         *,
         outbox_id: uuid.UUID | None = None,
+        unsubscribe_url: str | None = None,
     ) -> None:
         """Validate, render and POST one mail. Error text never contains ``to``."""
         subject, html_body, text_body = render_email(
-            template, context, app_base_url=self._settings.app_base_url
+            template,
+            context,
+            app_base_url=self._settings.app_base_url,
+            unsubscribe_url=unsubscribe_url,
         )
         payload: dict[str, object] = {
             "from": f"{self._settings.from_name} <{self._settings.from_address}>",

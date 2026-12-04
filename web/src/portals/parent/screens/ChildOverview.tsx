@@ -14,6 +14,7 @@ import { subjectIdentifier } from "@/lib/subjectIdentifier"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { accuracyTone, TONE_TO_SEVERITY } from "@/lib/severity"
 import { relativeTime } from "@/lib/utils"
+import { ChildSwitcher } from "@/portals/parent/ChildSwitcher"
 import type { ParentAtRiskFlag, SubjectOverview, WeakTopic } from "@/lib/parentTypes"
 
 /*
@@ -232,6 +233,11 @@ export function ChildOverview() {
 
   return (
     <div className="flex flex-col gap-8">
+      {/* The switcher is outside the query state, so a parent can reach the other child while this one loads or fails.
+          Nameless: the h1 below is this child's name. -mb-4 closes half the section gap under the row. */}
+      <div data-child-head="" className="-mb-4 flex justify-end empty:hidden">
+        <ChildSwitcher nameless />
+      </div>
       <QueryState
         query={query}
         srHeading="Child overview"
@@ -249,7 +255,7 @@ export function ChildOverview() {
           return (
             <>
               <div className="flex flex-col gap-1">
-                <h1 className="text-display-lg text-on-surface">{data.displayName}</h1>
+                <h1 className="min-w-0 text-display-lg text-on-surface">{data.displayName}</h1>
                 <p className="text-body-md text-on-surface-variant">
                   How they're getting on, from their marked papers.
                 </p>

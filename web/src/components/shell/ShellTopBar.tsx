@@ -143,10 +143,9 @@ export function ShellTopBar({
             "min-w-0 truncate text-title-bar text-on-surface lm-native-inline-title",
             // The acting chip sits right after the title and takes the push to the end itself.
             !actingAs && "me-auto",
-            // A child pill in the bar (parent) takes the room: the title is the page's own h1 again just below, so it steps aside on small web phones.
-            !native && "[header:has([data-child-switcher])_&]:max-phone:hidden",
           )}
         >
+
           {title}
         </p>
         {actingAs ? (

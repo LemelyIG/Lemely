@@ -58,6 +58,7 @@ from lemely.web.routers import (
     classes,
     client_errors,
     contact,
+    email_unsubscribe,
     exam_calendar,
     flashcards,
     friends,
@@ -270,7 +271,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         BodyLimitMiddleware,
         limit=waitlist.MAX_BODY_BYTES,
-        paths=waitlist.BODY_LIMITED_PATHS,
+        paths=waitlist.BODY_LIMITED_PATHS | email_unsubscribe.BODY_LIMITED_PATHS,
         methods=frozenset({"POST", "PATCH"}),
     )
     app.include_router(meta.router)
@@ -279,6 +280,7 @@ def create_app() -> FastAPI:
     app.include_router(client_errors.router)
     app.include_router(contact.router)
     app.include_router(waitlist.router)
+    app.include_router(email_unsubscribe.router)
     app.include_router(admin_waitlist.router)
     app.include_router(internal_jobs.router)
     app.include_router(auth.router)

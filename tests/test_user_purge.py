@@ -1915,6 +1915,9 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         },
         # currency is a three-letter code; the generic fill is a thirteen-letter word.
         "credit_conversion_rates": {"currency": "ZZZ"},
+        # Parent preferences require a recognized instant kind and a four-digit subject code.
+        "parent_instant_email_prefs": {"kind": "paper_marked"},
+        "parent_weekly_email_prefs": {"subject_code": "0580"},
         # reference data: closed vocabularies and content hashes.
         "reference_changesets": {"kind": "publish", "request_sha256": "a" * 64},
         "reference_drafts": {"op": "delete", "status": "discarded"},

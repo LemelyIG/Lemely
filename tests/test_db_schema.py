@@ -145,6 +145,8 @@ EXPECTED_TABLES = {
     # Waitlist (lemely/db/models/waitlist.py, migrations 0052-0054 on the develop chain).
     "waitlist_applicants",
     "waitlist_digest_log",
+    "parent_instant_email_prefs",
+    "parent_weekly_email_prefs",
     # Reference admin (lemely/db/models/reference_admin.py, migration 0064).
     "reference_changesets",
     "reference_change_rows",

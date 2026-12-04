@@ -579,4 +579,6 @@ def test_failure_rows_are_not_counted_by_the_daily_cap_query(pg: sessionmaker[Se
             )
         )
         assert sent_rows == 2  # non-vacuity: both rows are sent and inside the window
-        assert count_sent_since_in_session(session, sent_at.replace(year=2000)) == 0
+        since = sent_at.replace(year=2000)
+        assert count_sent_since_in_session(session, since, instant=False) == 0
+        assert count_sent_since_in_session(session, since, instant=True) == 0

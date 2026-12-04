@@ -14,8 +14,16 @@ Per tick, at most ``batch`` rows are handled, **each in its own transaction**:
    the template's notification type off is ``skipped``; the mock provider is
    ``skipped`` with ``last_error='mock_provider'`` and never ``sent`` (SC-6); a 24 h sent count at
    or above ``[tutoring] email_daily_cap`` is ``skipped`` (counted under an advisory lock, so
-   replicas cannot overshoot); billing notices are exempt from the cap and out of its count (UD-9);
-3. send, and mark ``sent`` or ``failed`` with ``attempts = 1``. A ``skipped`` row keeps
+   replicas cannot overshoot); billing notices are exempt from the cap and out of its count (UD-9).
+   A parent instant mail counts against its own
+   ``[tutoring] parent_instant_email_daily_cap``, and only instant rows are counted for it, so
+   neither budget can use up the other's; an instant mail also needs its parent still linked to
+   the child (``skipped``, ``unlinked``);
+3. for a real provider, hold the daily-cap lock and then the recipient's consent lock
+   (:mod:`lemely.db.consent_lock`) until the transaction ends, and decide consent and link
+   **again** under them, so an opt-out or unlink committed up to that moment is honoured and one
+   attempted during the send waits for it;
+4. send, and mark ``sent`` or ``failed`` with ``attempts = 1``. A ``skipped`` row keeps
    ``attempts = 0``: it was never handed to the provider.
 
 Any unexpected exception while one claimed row is handled marks **that row** ``failed``
@@ -36,10 +44,12 @@ from typing import TYPE_CHECKING, Final, Literal
 
 import structlog
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.email_outbox_repo import (
     PLACEHOLDER_EMAIL_DOMAIN,
     claim_next_pending_in_session,
     count_sent_since_in_session,
+    first_linked_child_in_session,
     lock_daily_cap_in_session,
     mark_in_session,
     recipient_in_session,
@@ -53,15 +63,17 @@ from lemely.io.notify_email import (
     scrub_error,
     validate_context,
 )
+from lemely.web.parent_instant_emails import child_display_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import uuid
+    from collections.abc import Callable, Mapping
     from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.db.email_outbox_repo import OutboxRow
-    from lemely.io.notify_email import TransactionalEmailProvider
+    from lemely.io.notify_email import EmailContext, TransactionalEmailProvider
     from lemely.runtime.config import Settings
 
 log = structlog.get_logger(__name__)
@@ -86,7 +98,8 @@ def doctor_lines(settings: Settings) -> list[str]:
         return [f"WARNING: {MOCK_WARNING}"]
     return [
         "Tutoring email delivery: provider configured "
-        f"(daily cap {settings.tutoring.email_daily_cap})"
+        f"(daily caps: tutoring {settings.tutoring.email_daily_cap}, "
+        f"parents' instant {settings.tutoring.parent_instant_email_daily_cap})"
     ]
 
 
@@ -96,6 +109,8 @@ def _deliver_one(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    instant_daily_cap: int = 35,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus | None:
     """Claim and finish one row in the caller's transaction. ``None`` when nothing is pending.
 
@@ -112,7 +127,13 @@ def _deliver_one(
     try:
         with session.begin_nested():
             return _decide_and_send(
-                session, row, provider=provider, daily_cap=daily_cap, moment=moment
+                session,
+                row,
+                provider=provider,
+                daily_cap=daily_cap,
+                moment=moment,
+                instant_daily_cap=instant_daily_cap,
+                unsubscribe_url_for=unsubscribe_url_for,
             )
     except Exception as exc:
         reason = f"error:{type(exc).__name__}"
@@ -123,6 +144,37 @@ def _deliver_one(
         return EmailOutboxStatus.failed
 
 
+def _consent_decision(
+    session: Session, row: OutboxRow, template_class: type[EmailContext]
+) -> tuple[str | None, Mapping[str, object]]:
+    """Why ``row`` must not be mailed (``None`` when it may be) and the context to mail it with.
+
+    Read fresh on every call: the recipient may have switched the type off (R2), or a parent may
+    have been unlinked, since the row was written or since the last call.
+    """
+    if not template_enabled_in_session(session, row.recipient_user_id, row.template):
+        # Switched off since the row was written (R2): the user asked not to be told.
+        return "preference_off", row.context
+    if template_class.instant_kind is None:
+        return None, row.context
+    # The mail names a child, so that child must still be one this parent sees. A message to a
+    # class reaches a parent once for all their children in it: if the named one has been
+    # unlinked, the mail names another that is still linked, and is skipped only when none is.
+    named = row.context.get("child_id")
+    audience = row.context.get("audience_child_ids")
+    candidates = [named, *(audience if isinstance(audience, list) else [])]
+    child = first_linked_child_in_session(session, row.recipient_user_id, candidates)
+    if child is None:
+        return "unlinked", row.context
+    if str(child) == str(named):
+        return None, row.context
+    return None, {
+        **row.context,
+        "child_id": str(child),
+        "child_name": child_display_name(session, child),
+    }
+
+
 def _decide_and_send(
     session: Session,
     row: OutboxRow,
@@ -130,6 +182,8 @@ def _decide_and_send(
     provider: TransactionalEmailProvider,
     daily_cap: int,
     moment: datetime,
+    instant_daily_cap: int = 35,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> EmailOutboxStatus:
     """Decide the claimed ``row``'s outcome, send it if it is due, and mark it."""
 
@@ -143,7 +197,8 @@ def _decide_and_send(
         )
         return status
 
-    if EMAIL_TEMPLATES.get(row.template) is None:
+    template_class = EMAIL_TEMPLATES.get(row.template)
+    if template_class is None:
         # A row a later release wrote before a rollback, or a manual insert: nothing here can
         # render it or knows which preference gates it, and it must not block the queue.
         return finish(EmailOutboxStatus.failed, "unknown_template")
@@ -156,14 +211,23 @@ def _decide_and_send(
         return finish(EmailOutboxStatus.skipped, "placeholder_address")
     if not recipient.email_verified:
         return finish(EmailOutboxStatus.skipped, "unverified_recipient")
-    if not template_enabled_in_session(session, row.recipient_user_id, row.template):
-        # Switched off since the row was written (R2): the user asked not to be told.
-        return finish(EmailOutboxStatus.skipped, "preference_off")
+    # A first, lock-free decision: a row that is already off or unlinked never waits for a lock.
+    skip, mail_context = _consent_decision(session, row, template_class)
+    if skip is not None:
+        return finish(EmailOutboxStatus.skipped, skip)
+
+    # Only an instant (parent opt-in) mail carries an unsubscribe link, so a provider that has not
+    # learned the argument keeps working for every other template.
+    extra: dict[str, str] = {}
+    if template_class.instant_kind is not None and unsubscribe_url_for is not None:
+        extra["unsubscribe_url"] = unsubscribe_url_for(
+            row.recipient_user_id, template_class.instant_kind
+        )
 
     if not provider.delivers_out_of_band:
         # Nothing leaves the building, so say so (SC-6). The provider only logs id and template.
         try:
-            provider.send(address, row.template, row.context, outbox_id=row.id)
+            provider.send(address, row.template, mail_context, outbox_id=row.id, **extra)
         except Exception as exc:
             return finish(
                 EmailOutboxStatus.failed,
@@ -171,19 +235,30 @@ def _decide_and_send(
             )
         return finish(EmailOutboxStatus.skipped, "mock_provider")
 
-    if row.template not in BILLING_EMAIL_TEMPLATES:
-        # Billing notices are exempt from the daily cap (UD-9): not skipped by it, and not counted
-        # toward it (``count_sent_since_in_session`` leaves them out), so they take no lock.
-        # Held until this transaction ends, i.e. until the send is marked and so counted (R3).
+    # Billing notices are exempt from the daily cap (UD-9): not skipped by it, and not counted
+    # toward it (``count_sent_since_in_session`` leaves them out), so they take no cap lock.
+    capped = row.template not in BILLING_EMAIL_TEMPLATES
+    if capped:
+        # Held until this transaction ends, i.e. until the send below is marked and so counted (R3).
         lock_daily_cap_in_session(session)
-        if count_sent_since_in_session(session, moment - CAP_WINDOW) >= daily_cap:
+    # Then the recipient's consent lock, held to the same end: a preference, opt-in flag or link
+    # change waits for the handoff instead of landing during it. The decision above was made
+    # without it, so it is made again now that no change can slip in before the send.
+    lock_recipient_consent_in_session(session, row.recipient_user_id)
+    skip, mail_context = _consent_decision(session, row, template_class)
+    if skip is not None:
+        return finish(EmailOutboxStatus.skipped, skip)
+    if capped:
+        is_instant = template_class.instant_kind is not None
+        cap = instant_daily_cap if is_instant else daily_cap
+        if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:
             return finish(EmailOutboxStatus.skipped, "daily_cap")
     try:
-        context = validate_context(row.template, row.context)
+        context = validate_context(row.template, mail_context)
     except InvalidEmailContext:
         return finish(EmailOutboxStatus.failed, "invalid_context")
     try:
-        provider.send(address, row.template, context, outbox_id=row.id)
+        provider.send(address, row.template, context, outbox_id=row.id, **extra)
     except Exception as exc:
         return finish(
             EmailOutboxStatus.failed,
@@ -199,16 +274,26 @@ def deliver_tutoring_email(
     daily_cap: int,
     now: Callable[[], datetime],
     batch: int = 20,
+    instant_daily_cap: int = 35,
+    unsubscribe_url_for: Callable[[uuid.UUID, str], str] | None = None,
 ) -> int:
     """Deliver up to ``batch`` pending rows, one transaction each. Returns rows handled.
 
     "Handled" counts every terminal outcome (``sent``, ``failed``, ``skipped``). The loop ends
-    early when no unlocked pending row is left.
+    early when no unlocked pending row is left. ``unsubscribe_url_for`` builds the opt-out link a
+    parent instant mail ends with; it is given to the provider for those templates only.
     """
     outcomes: Counter[str] = Counter()
     for _ in range(batch):
         with sessionmaker() as session, session.begin():
-            status = _deliver_one(session, provider=provider, daily_cap=daily_cap, moment=now())
+            status = _deliver_one(
+                session,
+                provider=provider,
+                daily_cap=daily_cap,
+                moment=now(),
+                instant_daily_cap=instant_daily_cap,
+                unsubscribe_url_for=unsubscribe_url_for,
+            )
         if status is None:
             break
         outcomes[status.value] += 1

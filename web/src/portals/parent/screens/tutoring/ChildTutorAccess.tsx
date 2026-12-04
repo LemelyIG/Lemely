@@ -288,7 +288,7 @@ function AccessBody({ childId, childName }: { childId: string; childName: string
 export function ChildTutorAccess() {
   const { childId = "" } = useParams()
   return (
-    <ChildScope key={childId} childId={childId} srHeading="Tutor access">
+    <ChildScope key={childId} childId={childId} srHeading="Tutor access" nameless>
       {(child) => <AccessBody childId={child.childId} childName={child.displayName} />}
     </ChildScope>
   )

@@ -33,15 +33,17 @@ lint` (oxlint) clean — zero new warnings beyond the pre-existing
   yet" message — never fabricates a boundary.
 
 ## C-4 — Confidence indicator
-`confidence-indicator.tsx` — `ConfidenceIndicator({ tier, className })` (per-
+`confidence-indicator.tsx` — `ConfidenceIndicator({ tier, className, voice })` (per-
 question compact) and `ConfidenceIndicatorSummary({ confident, uncertain,
-needsReview })` (per-paper aggregate).
+needsReview, voice })` (per-paper aggregate).
 - Three tiers (`confident` / `uncertain` / `needs-review`), each with its own
   icon (`CheckCircle` / `WarningCircle` / `Flag`) plus the `confidence-*`
   color tokens — quiet/unfilled when confident, filled+bordered+labeled when
   not. Survives greyscale.
 - Tap-to-expand plain-language explanation (a real disclosure, not
   hover-only, so it works on touch).
+- `voice`: `student` (default, "your teacher") or `parent` ("their teacher"),
+  for the parent's read-only paper screen; `QuestionRow` passes it through.
 - The most novel component per the UI spec — this is the primary trust
   surface for the marking product.
 
@@ -54,7 +56,7 @@ needsReview })` (per-paper aggregate).
 - Renders as `<button>` when `onClick` is given (drills into evidence).
 
 ## C-6 — Question row
-`question-row.tsx` — `QuestionRow({ number, awarded, available, state, confidence, topic, expanded, onToggle, children })`
+`question-row.tsx` — `QuestionRow({ number, awarded, available, state, confidence, topic, expanded, onToggle, children, voice })`
 - Composes C-2 (inline `MarkDisplay`) and C-4 (compact `ConfidenceIndicator`).
 - `state`: `correct` / `partial` / `wrong`, each with its own icon
   (`CheckCircle` / `CircleHalf` / `XCircle`) over the `mark-*` tokens — the
@@ -425,6 +427,17 @@ stores that the client refuses.
   combobox over a multiselectable listbox (44px options, `aria-activedescendant`,
   Esc closes the picker before the dialog). It is waitlist-specific, not a catalogue
   primitive.
+
+## Listbox select (themed single-choice picker)
+- `web/src/components/ui/listbox-select.tsx` — `ListboxSelect({ label, options, value, onChange, children, triggerClassName, className, align, defaultOpen })`;
+  keyboard rules in `web/src/lib/listboxModel.ts` (pure, unit-tested).
+- Replaces the OS-native `<select>` picker where a dropdown must match the design (standing rule). WAI-ARIA select-only
+  combobox: a real `<button role="combobox">` named by `label` (its content is the value), focus stays on it, the active
+  option is named by `aria-activedescendant`. Arrows open then move (no wrap), Home/End, Enter/Space open then choose,
+  Escape closes with focus kept, Tab closes without choosing (choosing can navigate). 44px options, logical edges
+  (`align="end"` default), `lm-in` entry under `motion-safe`.
+- Small lists only: no typeahead, scrolling engine or virtualisation. First user: the parent `ChildSwitcher`. `Select`
+  (native) stays for long lists and forms where the OS picker is the better control.
 
 ## Known follow-ups for the P2.5.3 retrofit
 - Two pre-token-system components duplicate new library components and

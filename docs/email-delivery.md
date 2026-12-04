@@ -166,7 +166,8 @@ export LEMELY_EMAIL__CONTACT_ADDRESS="contact@lemelyig.com"
 page FAQ composer (`POST /api/contact`, `lemely/web/routers/contact.py`). The
 visitor's address is set as `Reply-To` on that mail, so replying answers them
 directly. The route is anonymous and capped at 3 messages per IP per 10 minutes
-and 60 per day overall, which keeps it inside Resend's 100/day free tier.
+and 60 per day overall. That allowance is not set aside out of Resend's 100/day free tier:
+the two tutoring caps below already hold 70 of it.
 
 ### 5. Confirm
 
@@ -209,7 +210,7 @@ sent for a transaction that rolled back.
 | Provider seam for these mails (`TransactionalEmailProvider`) | `lemely/io/notify_email.py` |
 | Delivery job, mock-mode reporting, doctor lines | `lemely/web/tutoring_email.py` (`deliver_tutoring_email`) |
 | Where it runs | one more job in the sweeper pass, `Sweeper._sweep` (`lemely/web/scheduled_notifications.py`) |
-| Daily cap setting | `[tutoring] email_daily_cap` (`LEMELY_TUTORING__EMAIL_DAILY_CAP`), default 60 |
+| Daily cap settings | `[tutoring] email_daily_cap` (`LEMELY_TUTORING__EMAIL_DAILY_CAP`), default 35, for booking and safeguarding mail; `[tutoring] parent_instant_email_daily_cap` (`LEMELY_TUTORING__PARENT_INSTANT_EMAIL_DAILY_CAP`), default 35, for the parents' instant mail; billing notices are exempt from both and not counted |
 | Tests | `tests/test_email_outbox_repo.py`, `tests/test_tutoring_email.py`, `tests/test_notify_email.py` |
 
 How it behaves, as built:
@@ -223,9 +224,18 @@ How it behaves, as built:
   the row's transaction, so a crash between send and commit puts the row back to
   `pending` and a rare duplicate is possible. While no instance is running
   (`--min-instances=0`), rows wait.
-- **The daily cap is 60 in any 24 hours.** The free Resend tier is 100 a day and is
-  shared with sign-up and reset mail above. Rows past the cap are `skipped`. The
-  count is taken under an advisory lock so replicas cannot overshoot it.
+- **There are two daily caps, 35 each, in any 24 hours.** `email_daily_cap` counts
+  booking and safeguarding mail. `parent_instant_email_daily_cap` counts the parents'
+  instant mail (a new marked paper, a message from a teacher, something to look at).
+  Each counts only its own kind, so neither can use up the other's. Together they are
+  70 of the free Resend tier's 100 a day, which sign-up and reset mail above and the
+  contact form share. That leaves 30 a day as a reserve for account and contact mail.
+  It is a reserve, not a guarantee: the contact form's own limit (60 a day) draws on the
+  same quota. Full caps every day are 2,100 of the 3,000 mails a month. Rows past their
+  cap are `skipped`, and a `skipped` or `failed` row is never retried, so on a busy day
+  a sign-up or reset mail can still be lost (it is only an `ERROR` log). The count is
+  taken under an advisory lock so replicas cannot overshoot it. `lemely doctor` prints
+  both caps.
 - Emails carry no note text, meeting link or address.
 
 **Mock versus real.** The same rule as above applies: no `[email] api_key` means

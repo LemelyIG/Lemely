@@ -121,7 +121,7 @@ test.describe("F1 parent shell", () => {
 
     await nav.getByRole("link", { name: "Topics", exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/parent/children/${childId}/topics$`))
-    await expect(page.getByRole("heading", { name: "What to work on next" })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole("heading", { name: "Topics to work on" })).toBeVisible({ timeout: 15_000 })
     await expect(nav.getByRole("link", { name: "Topics", exact: true })).toHaveAttribute("aria-current", "page")
 
     await nav.getByRole("link", { name: "Tutoring", exact: true }).click()

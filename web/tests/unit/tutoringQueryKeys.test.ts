@@ -61,6 +61,7 @@ interface HookOptions {
   queryFn?: () => Promise<unknown>
   mutationFn?: (variables: unknown) => Promise<unknown>
   onSuccess?: (data: unknown, variables: unknown, ...rest: unknown[]) => unknown
+  onError?: (error: Error, variables: unknown, ...rest: unknown[]) => unknown
   networkMode?: string
   staleTime?: number
   gcTime?: number
@@ -780,5 +781,26 @@ describe("a booking action always sends a body (R7)", () => {
     await runHook(name).mutationFn!({ bookingId: "b1", childId: "c1", body: { reason: "Ill" } })
     const init = vi.mocked(request).mock.calls[0][1] as RequestInit
     expect(init.body).toBe('{"reason":"Ill"}')
+  })
+})
+
+describe("SP6 · a booking refused because the child is not linked", () => {
+  /** The keys `useCreateBooking`'s onError marks stale for `error`. */
+  function staleAfter(error: Error): unknown[] {
+    const client = new QueryClient()
+    harness.client = client
+    const spy = vi.spyOn(client, "invalidateQueries")
+    runHook("useCreateBooking").onError!(error, { studentId: "c1" })
+    return spy.mock.calls.map((call) => call[0]?.queryKey)
+  }
+
+  it("reloads the parent's list of children, so the picker drops that child", () => {
+    const refused = new ApiError(404, "not found", { code: "child_not_found", message: "Child not found." })
+    expect(staleAfter(refused)).toEqual([["parent", "children"]])
+  })
+
+  it("leaves every cache alone for any other refusal", () => {
+    expect(staleAfter(new ApiError(404, "not found", { code: "not_found" }))).toEqual([])
+    expect(staleAfter(new ApiError(409, "conflict", { code: "slot_taken" }))).toEqual([])
   })
 })

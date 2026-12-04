@@ -35,6 +35,7 @@ import { ApiError } from "@/lib/api"
 export const TUTORING_ERROR_CODES = [
   // Booking request (SP6)
   "not_linked",
+  "child_not_found",
   "not_self",
   "tutor_not_listed",
   "blocked",
@@ -134,6 +135,7 @@ export interface TutoringError {
  */
 export const TUTORING_ERROR_COPY: Readonly<Record<TutoringErrorCode, string>> = {
   not_linked: "This child is not linked to your account.",
+  child_not_found: "This child isn't linked to your account.",
   not_self: "You can only book a session for yourself.",
   tutor_not_listed: "This tutor is not taking requests right now.",
   blocked: "You can't do this with this tutor.",

@@ -37,6 +37,7 @@ from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.auth_token_repo import AuthTokenService
 from lemely.db.billing_observability_repo import JobRunRecorder
 from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader
 from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.cooldown_repo import DbCooldownStore
@@ -54,7 +55,9 @@ from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.otp_repo import DbOtpStore
 from lemely.db.paper_result_repo import PaperResultService
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
 from lemely.db.question_bank_repo import QuestionBankService
@@ -92,6 +95,7 @@ from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
 from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueuer
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
+from lemely.web.unsubscribe_token import unsubscribe_url_builder
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -875,6 +879,16 @@ def get_parent_link_service() -> ParentLinkService:
 
 
 @lru_cache(maxsize=1)
+def get_child_topic_activity_reader() -> ChildTopicActivityReader:
+    """Return the process-wide :class:`ChildTopicActivityReader` (lane L11).
+
+    Read-only and keyed by a child id the parent router has already authorised
+    through the parent link. Tests override this dependency.
+    """
+    return ChildTopicActivityReader(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
 def get_notification_prefs_service() -> NotificationPreferencesService:
     """Return the process-wide :class:`NotificationPreferencesService` singleton (P3.6 chunk B).
 
@@ -884,6 +898,17 @@ def get_notification_prefs_service() -> NotificationPreferencesService:
     Postgres database.
     """
     return NotificationPreferencesService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_parent_instant_email_service() -> ParentInstantEmailService:
+    """Return the process-wide :class:`ParentInstantEmailService` (lane L11)."""
+    return ParentInstantEmailService(get_sessionmaker(get_settings()))
+
+
+def get_parent_weekly_email_service() -> ParentWeeklyEmailService:
+    """Return the process-wide :class:`ParentWeeklyEmailService` (lane L11)."""
+    return ParentWeeklyEmailService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -965,6 +990,8 @@ def get_sweeper() -> Sweeper:
         seat_allowances=True,
         usage_metering=settings.usage.enforce,
         job_recorder=JobRunRecorder(get_sessionmaker(settings)),
+        parent_instant_email_daily_cap=settings.tutoring.parent_instant_email_daily_cap,
+        email_unsubscribe_url_for=unsubscribe_url_builder(settings),
     )
 
 
@@ -1712,7 +1739,9 @@ def reset_singletons() -> None:
     get_class_service.cache_clear()
     get_exam_cells_repo.cache_clear()
     get_parent_link_service.cache_clear()
+    get_child_topic_activity_reader.cache_clear()
     get_notification_prefs_service.cache_clear()
+    get_parent_instant_email_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
