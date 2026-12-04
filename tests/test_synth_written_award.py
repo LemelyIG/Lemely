@@ -1,0 +1,892 @@
+"""Offline rubric truth derived from the same content the renderer sees."""
+# ruff: noqa: RUF001 - answers use the multiplication and minus signs students write
+
+from __future__ import annotations
+
+import importlib.util
+import random
+from typing import Any
+
+import pytest
+
+from lemely.core.loose_schemas import AnswerPoint, Question, QuestionType
+from lemely.io.correction_ai import _group_capped_total
+
+
+def _engine() -> Any:
+    assert importlib.util.find_spec("scripts.synth_written.award") is not None, (
+        "award engine missing"
+    )
+    from scripts.synth_written import award
+
+    return award
+
+
+def _point(id: str, kind: str, value: int = 1, **fields: Any) -> dict[str, Any]:
+    return {"id": id, "kind": kind, "value": value, **fields}
+
+
+def _rubric(*points: dict[str, Any], tariff: int = 1, **fields: Any) -> dict[str, Any]:
+    return {"leaf_id": "1a", "tariff": tariff, "points": list(points), **fields}
+
+
+def _spec(
+    *, answers: tuple[str, ...] = (), work: tuple[str, ...] = (), **fields: Any
+) -> dict[str, Any]:
+    blocks = [{"region": "working", "lines": list(work)}] if work else []
+    blocks.extend({"region": "answer", "text": answer} for answer in answers)
+    return {"leaf_id": "1a", "class": "test", "blocks": blocks, **fields}
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        (("  more   energy  ",), True),
+        (("higher energy",), True),
+        (("no more energy",), False),
+        (("more energy", "less energy"), False),
+        (("more energy", "the ramp is steep"), True),
+    ],
+)
+def test_b_uses_authored_accept_forms_and_contradictions(answers, expected):
+    p1 = _point(
+        "p1", "B", evidence_any=["more energy", "higher energy"], contradicts_any=["less energy"]
+    )
+    assert _engine().award(_rubric(p1), _spec(answers=answers)) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("work", "answer", "expected"),
+    [
+        ((), "24", (False, False)),
+        (("F = ma",), "28", (True, False)),
+        (("F = ma",), "24", (True, True)),
+        (("F = ma + 1",), "24", (False, False)),
+    ],
+)
+def test_m_can_score_without_a_but_dependent_a_cannot_score_without_m(work, answer, expected):
+    m = _point("m", "M", evidence_any=["F = ma"])
+    a = _point("a", "A", target={"value": 24}, depends_on=["m"])
+    assert _engine().award(_rubric(m, a, tariff=2), _spec(answers=(answer,), work=work)) == dict(
+        zip(("m", "a"), expected, strict=True)
+    )
+
+
+def test_a_can_imply_m_only_when_explicitly_standalone():
+    a = _point("a", "A", target={"value": 24}, standalone=True, implies=["m"])
+    m = _point("m", "M", evidence_any=["method"])
+    assert _engine().award(_rubric(m, a, tariff=2), _spec(answers=("24",))) == {
+        "m": True,
+        "a": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("answers", "work", "expected", "marks"),
+    [
+        (("24 N",), (), {"a": True, "c": True}, 2),
+        (("28 N",), ("F = ma",), {"a": False, "c": True}, 1),
+        (("24 N", "28 N"), (), {"a": False, "c": False}, 0),
+    ],
+)
+def test_physics_a2_implies_c1_but_the_leaf_cap_prevents_three_marks(
+    answers, work, expected, marks
+):
+    a = _point(
+        "a",
+        "A",
+        2,
+        target={"quantity": "force", "value": 24, "unit": "N", "unit_required": True},
+        implies=["c"],
+    )
+    c = _point("c", "C", evidence_any=["F = ma"])
+    result = _engine().evaluate(_rubric(c, a, tariff=2, cap=2), _spec(answers=answers, work=work))
+    assert result.awards == expected
+    assert result.official_marks == marks
+    if len(answers) > 1:
+        assert result.reasons["a"].startswith("contradiction")
+
+
+def test_two_answers_inside_tolerance_are_not_a_contradiction():
+    p1 = _point("p1", "A", standalone=True, target={"value": 24, "tol_abs": 0.5})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=("24", "24.2")))
+    assert result.awards == {"p1": True}
+
+
+@pytest.mark.parametrize(
+    ("text", "printed_unit", "expected"),
+    [
+        ("2.4 × 10¹ m/s", None, True),
+        ("23.5 m s⁻¹", None, True),
+        ("24.5", "m/s", True),
+        ("24.501 m/s", None, False),
+        ("24", None, False),
+        ("24 s", "m/s", False),
+        ("24 M/S", None, False),
+    ],
+)
+def test_numeric_tolerance_units_and_printed_units(text, printed_unit, expected):
+    p1 = _point(
+        "p1",
+        "A",
+        standalone=True,
+        target={
+            "value": 24,
+            "tol_abs": 0.5,
+            "unit": "m/s",
+            "unit_required": True,
+            "unit_aliases": ["m s⁻¹"],
+        },
+    )
+    spec = _spec()
+    spec["blocks"].append({"region": "unit_line", "text": text, "printed_unit": printed_unit})
+    assert _engine().award(_rubric(p1), spec) == {"p1": expected}
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("24", True), ("48/2", False), ("24.1", False)])
+def test_cao_requires_exact_value_even_inside_normal_tolerance(answer, expected):
+    p1 = _point("p1", "A", target={"value": 24, "tol_abs": 0.5})
+    assert _engine().award(_rubric(p1, flags={"cao": True}), _spec(answers=(answer,))) == {
+        "p1": expected
+    }
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("24", True), ("25", False)])
+def test_b_can_be_an_independent_value_mark(answer, expected):
+    p1 = _point("p1", "B", target={"value": 24})
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+def test_compute_supports_sqrt_and_checks_the_typed_rounding():
+    p1 = _point("p1", "A", standalone=True, target={"value": 1.41, "tol_abs": 0.01})
+    rubric = _rubric(p1, inputs={"x": 2}, compute="sqrt(x)")
+    assert _engine().award(rubric, _spec(answers=("1.42",))) == {"p1": True}
+    assert _engine().award(rubric, _spec(answers=("1.43",))) == {"p1": False}
+    with pytest.raises(ValueError, match="does not match computed"):
+        _engine().award(rubric | {"compute": "sqrt(x) + 1"}, _spec(answers=("1.42",)))
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("-1", True), ("0.25", True), ("2", False)])
+def test_listed_range_is_inclusive(answer, expected):
+    p1 = _point("p1", "A", standalone=True, target={"range": [-1, 1]})
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+def _ecf_rubric() -> dict[str, Any]:
+    m = _point("m", "M", evidence_any=["2 × {v}"])
+    a = _point("a", "A", target={"value": 6}, depends_on=["m"])
+    return _rubric(
+        a,
+        m,
+        tariff=2,
+        inputs={"v": 3},
+        compute="2*v",
+        ft_from={"leaf": "1b", "symbol": "v"},
+        ft_guard="v != 0",
+    )
+
+
+@pytest.mark.parametrize(
+    ("earlier", "answer", "work", "expected", "ft_value"),
+    [
+        (("4",), "8", "2 × 4", {"a": True, "m": True}, 4),
+        (("4",), "6", "2 × 3", {"a": True, "m": True}, None),
+        (("4",), "6", "2 × 4", {"a": False, "m": True}, 4),
+        (("4",), "8", "2 × 3", {"a": False, "m": True}, None),
+        (("0",), "0", "2 × 0", {"a": False, "m": False}, None),
+        (("4", "5"), "8", "2 × 4", {"a": False, "m": False}, None),
+        (("4",), "7", "2 × 5", {"a": False, "m": False}, None),
+    ],
+)
+def test_ecf_uses_wrong_earlier_value_only_for_the_matching_guarded_method(
+    earlier, answer, work, expected, ft_value
+):
+    engine = _engine()
+    prior_rubric = _rubric(_point("p1", "A", standalone=True, target={"value": 3}))
+    previous = engine.evaluate(
+        dict(prior_rubric, leaf_id="1b"), _spec(answers=earlier, leaf_id="1b")
+    )
+    assert previous.official_marks == 0
+    result = engine.evaluate(
+        _ecf_rubric(), _spec(answers=(answer,), work=(work,)), {"1b": previous}
+    )
+    assert result.awards == expected
+    assert result.ft_value == ft_value
+
+
+def test_a_correct_earlier_value_never_opens_the_follow_through_branch():
+    engine = _engine()
+    previous = engine.evaluate(
+        _rubric(_point("p1", "A", standalone=True, target={"value": 2}), leaf_id="1b"),
+        _spec(answers=("2",), leaf_id="1b"),
+    )
+    assert previous.official_marks == 1
+    rubric = _rubric(
+        _point("a", "A", standalone=True, target={"value": 1.41, "tol_abs": 0.01}),
+        inputs={"v": 2},
+        compute="sqrt(v)",
+        ft_from={"leaf": "1b", "symbol": "v"},
+        ft_guard="v > 0",
+    )
+    # 1.421 is inside sqrt(2) ± 0.01 but outside the scheme's 1.41 ± 0.01: with a correct
+    # earlier value only the scheme's own answer counts.
+    result = engine.evaluate(rubric, _spec(answers=("1.421",)), {"1b": previous})
+    assert result.awards == {"a": False}
+    assert result.ft_value is None
+
+
+def test_cao_never_uses_follow_through():
+    engine = _engine()
+    previous = engine.evaluate(
+        _rubric(_point("p1", "A", standalone=True, target={"value": 3}), leaf_id="1b"),
+        _spec(answers=("4",), leaf_id="1b"),
+    )
+    assert engine.award(
+        dict(_ecf_rubric(), flags={"cao": True}),
+        _spec(answers=("8",), work=("2 × 4",)),
+        {"1b": previous},
+    ) == {
+        "a": False,
+        "m": True,
+    }
+
+
+@pytest.mark.parametrize("seen_dependency", [False, True])
+def test_dep_and_special_case_points_require_authored_evidence(seen_dependency):
+    p1 = _point("p1", "M", evidence_any=["method"])
+    p2 = _point("p2", "dep", depends_on=["p1"], evidence_any=["step"])
+    p3 = _point("p3", "SC", evidence_any=["special case"])
+    work = ("step", "special case") + (("method",) if seen_dependency else ())
+    result = _engine().evaluate(_rubric(p1, p2, p3, tariff=2), _spec(work=work))
+    assert result.awards == {
+        "p1": seen_dependency,
+        "p2": seen_dependency,
+        "p3": not seen_dependency,  # the special case counts only when it beats the main scheme
+    }
+    assert result.official_marks == (2 if seen_dependency else 1)
+
+
+@pytest.mark.parametrize(
+    ("work", "isw", "expected"),
+    [
+        ((), False, True),
+        (("wrong formula", "= 24"), True, False),
+        (("= 24", "wrong formula"), True, True),
+        (("= 24", "wrong formula"), False, False),
+    ],
+)
+def test_nfww_only_isw_ignores_wrong_work_after_a_correct_value(work, isw, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    rubric = _rubric(p1, flags={"isw": isw, "nfww": True}, wrong_work_any=["wrong formula"])
+    assert _engine().award(rubric, _spec(answers=("24",), work=work)) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected", "canonical"),
+    [
+        (("24",), True, "24"),
+        (("24", "28"), False, "28"),
+        (("28", "24"), True, "24"),
+        (("24", "?"), True, "24"),
+        (("24", ""), True, "24"),
+    ],
+)
+def test_struck_answer_only_ignored_when_replaced(answers, expected, canonical):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    result = _engine().evaluate(
+        _rubric(p1), _spec(answers=answers, strikes=[{"block": 0, "line": 0}])
+    )
+    assert result.awards == {"p1": expected}
+    assert result.canonical_answer == canonical
+
+
+def test_working_replacement_explicitly_identifies_which_line_to_ignore():
+    p1 = _point("p1", "M", evidence_any=["method"])
+    spec = _spec(work=("method", "unrelated working"), strikes=[{"block": 0, "line": 0}])
+    assert _engine().award(_rubric(p1), spec) == {"p1": True}
+    spec["strikes"][0]["replaced_by"] = {"block": 0, "line": 1}
+    assert _engine().award(_rubric(p1), spec) == {"p1": False}
+
+
+@pytest.mark.parametrize("answer", ["", "?", "—"])
+def test_blank_even_if_metadata_claims_a_full_award(answer):
+    p1 = _point("p1", "dep", depends_on=["p2"])
+    p2 = _point("p2", "B", evidence_any=["point"])
+    result = _engine().evaluate(
+        _rubric(p1, p2, tariff=2), _spec(answers=(answer,), awards={"p1": True, "p2": True})
+    )
+    assert result.blank
+    assert result.official_marks == 0
+    assert result.awards == {"p1": False, "p2": False}
+
+
+@pytest.mark.parametrize(
+    ("kind", "select_count", "awarded", "expected"),
+    [
+        ("either_or", 1, ("one", "two"), 2),
+        ("any_n", 2, ("one", "two", "four"), 6),
+        ("any_n", 2, ("one", "two"), 3),
+        ("any_n", 2, ("two",), 2),
+    ],
+)
+def test_official_groups_take_the_best_earned_members(kind, select_count, awarded, expected):
+    points = [
+        _point(id, "B", marks, evidence_any=[id])
+        for id, marks in [("one", 1), ("two", 2), ("four", 4)]
+    ]
+    group = {
+        "id": "g",
+        "kind": kind,
+        "members": ["one", "two", "four"],
+        "select_count": select_count,
+    }
+    tariff = 4 if kind == "either_or" else 6
+    assert (
+        _engine()
+        .evaluate(_rubric(*points, tariff=tariff, groups=[group]), _spec(work=awarded))
+        .official_marks
+        == expected
+    )
+
+
+def test_parsed_engine_cap_matches_production_on_200_seeded_verdict_sets():
+    engine = _engine()
+    rng = random.Random(20261204)
+    for index in range(200):
+        points = [
+            _point(f"p{i}", "B", rng.randrange(1, 5), evidence_any=[f"line {i}"]) for i in range(8)
+        ]
+        layout = [rng.choice(["independent", "alternative", "optional"]) for _ in points]
+        parsed = [
+            AnswerPoint(
+                id=p["id"],
+                point=p["id"],
+                marks=p["value"],
+                is_alternative=kind == "alternative",
+                is_optional=kind == "optional",
+            )
+            for p, kind in zip(points, layout, strict=True)
+        ]
+        if rng.random() < 0.2:  # a repeated parsed id: production keeps the first
+            parsed.append(parsed[rng.randrange(len(parsed))].model_copy(update={"marks": 9}))
+        select_count = rng.choice([None, 1, 2])
+        tariff = rng.randrange(1, 24)
+        question = Question.model_construct(
+            id="1a",
+            type=QuestionType.RECALL,
+            marks=tariff,
+            answer_points=parsed,
+            select_count=select_count,
+        )
+        earned = [(p["id"], p["evidence_any"][0]) for p in points if rng.getrandbits(1)]
+        official_tariff = sum(p["value"] for p in points)
+        rubric = _rubric(
+            *points,
+            tariff=official_tariff,
+            parsed_scheme={"marks": tariff, "select_count": select_count, "answer_points": parsed},
+            scheme_fidelity="mismatch",
+            fidelity_note="fixture deliberately varies parsed caps",
+        )
+        engine_result = engine.evaluate(rubric, _spec(work=tuple(text for _, text in earned)))
+        capped, _ = _group_capped_total(question, {id for id, _ in earned})
+        assert engine_result.scheme_marks == capped, index
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"points": [_point("p1", "B", evidence_any=["yes"])] * 2}, "duplicate"),
+        ({"points": [_point("p1", "dep", depends_on=["missing"])]}, "unknown point"),
+        (
+            {
+                "points": [
+                    _point("p1", "dep", depends_on=["p2"]),
+                    _point("p2", "dep", depends_on=["p1"]),
+                ]
+            },
+            "cycle",
+        ),
+        ({"points": [_point("p1", "A", target={"value": 24})]}, "standalone"),
+        ({"points": [_point("p1", "B", evidence_any=["yes"])], "cap": 2}, "cap"),
+        ({"ft_from": {"leaf": "1b", "symbol": "v"}}, "ft_guard"),
+        ({"compute": "__import__('os').getcwd()"}, "unsupported expression"),
+        ({"compute": "7"}, "does not match computed"),
+        ({"compute": "2**99999"}, "unsupported expression"),
+        (
+            {
+                "points": [
+                    _point("p1", "A", standalone=True, target={"value": 24}),
+                    _point("p2", "M", evidence_any=["{u}"]),
+                ],
+                "tariff": 2,
+            },
+            "placeholder",
+        ),
+        ({"scheme_fidelity": "clean"}, "parsed scheme"),
+        ({"scheme_fidelity": "mismatch"}, "fidelity_note"),
+    ],
+)
+def test_malformed_rubric_fails_closed(overrides, message):
+    rubric = _rubric(_point("p1", "A", standalone=True, target={"value": 24})) | overrides
+    with pytest.raises(ValueError, match=message):
+        _engine().award(rubric, _spec(answers=("24",)))
+
+
+def test_malformed_strike_or_mismatched_leaf_fails_closed():
+    rubric = _rubric(_point("p1", "B", evidence_any=["yes"]))
+    with pytest.raises(ValueError, match="strike"):
+        _engine().award(rubric, _spec(answers=("yes",), strikes=[{"block": 0, "line": 5}]))
+    with pytest.raises(ValueError, match="leaf"):
+        _engine().award(rubric, _spec(answers=("yes",), leaf_id="unrelated"))
+
+
+def test_truth_row_fixes_marks_reasons_and_independent_content_hashes():
+    engine = _engine()
+    a = _point("p1", "A", 2, standalone=True, target={"value": 24})
+    rubric = _rubric(
+        a,
+        tariff=2,
+        scheme_fidelity="mismatch",
+        fidelity_note="A2 was stored as one mark",
+        parsed_scheme={"marks": 2, "answer_points": [AnswerPoint(id="p1", point="24 A2", marks=1)]},
+    )
+    spec = _spec(answers=("24",), ambiguous=True, source="scripted")
+    manifest = {"writer": "w01", "seed": 4101}
+    row = engine.truth_row(rubric, spec, paper_id="paper", page=4, render=manifest)
+    assert row["schema"] == "synth-written-truth/1"
+    assert row["leaf_id"] == "1a"
+    assert row["official_marks"] == row["tariff"] == 2
+    assert row["scheme_marks"] == 1
+    assert row["scheme_fidelity"] == "mismatch"
+    assert row["canonical_answer"] == "24"
+    assert row["class"] == "test"
+    assert row["ambiguous"] is True
+    assert row["render"] == manifest
+    assert [(p["point_id"], p["kind"], p["awarded"]) for p in row["points"]] == [("p1", "A", True)]
+    assert row["points"][0]["why"]
+    reordered = engine.truth_row(
+        dict(reversed(list(rubric.items()))), spec, paper_id="paper", page=4, render=manifest
+    )
+    changed = engine.truth_row(
+        rubric, _spec(answers=("25",)), paper_id="paper", page=4, render=manifest
+    )
+    assert reordered == row
+    assert changed["official_marks"] == 0
+    assert changed["rubric_sha256"] == row["rubric_sha256"]
+    assert changed["spec_sha256"] != row["spec_sha256"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [("1 200", True), ("12 000", False), ("1200", True), ("1 20", False), ("1 2000", False)],
+)
+def test_space_grouped_thousands_parse_as_one_number(answer, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 1200})
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [("3/4", True), ("6/8", False), ("0.75", True), ("1.5/2", False), ("3/4 ", True)],
+)
+def test_cao_refuses_an_unsimplified_fraction(answer, expected):
+    p1 = _point("p1", "A", target={"value": "3/4"})
+    assert _engine().award(_rubric(p1, flags={"cao": True}), _spec(answers=(answer,))) == {
+        "p1": expected
+    }
+
+
+def test_without_cao_an_unsimplified_fraction_still_earns():
+    p1 = _point("p1", "A", standalone=True, target={"value": "3/4"})
+    assert _engine().award(_rubric(p1), _spec(answers=("6/8",))) == {"p1": True}
+
+
+@pytest.mark.parametrize(
+    ("isw", "later", "expected"),
+    [
+        (False, None, True),
+        (False, "= 12", False),
+        (True, "= 12", True),
+        (False, "= 24", True),
+        (False, "so it doubles", True),
+    ],
+)
+def test_isw_decides_whether_later_wrong_working_spoils_the_answer(isw, later, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = _spec(answers=("24",), work=("F = 0.16 × 18 / 0.12",))
+    if later is not None:
+        spec["blocks"].append({"region": "working", "lines": [later]})
+    result = _engine().evaluate(_rubric(p1, flags={"isw": isw}), spec)
+    assert result.awards == {"p1": expected}
+    if not expected:
+        assert "isw" in result.reasons["p1"]
+
+
+def test_wrong_value_in_working_before_the_answer_is_not_spoiling():
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = _spec(answers=("24",), work=("= 12", "= 24"))
+    assert _engine().award(_rubric(p1), spec) == {"p1": True}
+
+
+@pytest.mark.parametrize(
+    ("work", "expected_marks", "expected_awards"),
+    [
+        (("method", "24"), 2, {"m": True, "a": True, "sc": False}),
+        (("method",), 1, {"m": True, "a": False, "sc": False}),
+        (("special case",), 1, {"m": False, "a": False, "sc": True}),
+        (("method", "special case"), 1, {"m": True, "a": False, "sc": False}),
+        (("special case 2",), 2, {"m": False, "a": False, "sc": False, "sc2": True}),
+    ],
+)
+def test_special_case_replaces_the_main_scheme_and_never_adds_to_it(
+    work, expected_marks, expected_awards
+):
+    m = _point("m", "M", evidence_any=["method"])
+    a = _point("a", "B", evidence_any=["24"])
+    sc = _point("sc", "SC", evidence_any=["special case"])
+    points = [m, a, sc]
+    if "sc2" in expected_awards:
+        points.append(_point("sc2", "SC", 2, evidence_any=["special case 2"]))
+    result = _engine().evaluate(_rubric(*points, tariff=2), _spec(work=work))
+    assert result.official_marks == expected_marks
+    assert result.awards == expected_awards
+    if work == ("method", "special case"):
+        assert "special case" in result.reasons["sc"]
+
+
+def test_special_case_marks_cannot_make_an_unreachable_tariff_reachable():
+    m = _point("m", "M", evidence_any=["method"])
+    sc = _point("sc", "SC", evidence_any=["special case"])
+    with pytest.raises(ValueError, match="unreachable"):
+        _engine().award(_rubric(m, sc, tariff=2), _spec(work=("method",)))
+
+
+def test_reachable_award_sets_include_a_point_implied_without_its_own_dependencies():
+    m1 = _point("m1", "M", evidence_any=["m1"])
+    m2 = _point("m2", "M", evidence_any=["m2"], depends_on=["m1"])
+    a = _point("a", "A", target={"value": 24}, standalone=True, implies=["m2"])
+    rubric = _engine().Rubric.model_validate(_rubric(m1, m2, a, tariff=3))
+    sets = [frozenset(chosen) for chosen in _engine()._reachable_award_sets(rubric)]
+    result = _engine().evaluate(rubric, _spec(answers=("24",)))
+    assert result.awards == {"m1": False, "m2": True, "a": True}  # m2 implied, m1 never seen
+    assert frozenset({"a", "m2"}) in sets
+    assert frozenset({"a"}) not in sets  # a correct answer always carries what it implies
+    assert frozenset({"m2"}) not in sets  # m2 on its own still needs m1
+
+
+def test_special_case_points_cannot_join_a_group():
+    points = [
+        _point("b", "B", evidence_any=["b"]),
+        _point("s", "SC", evidence_any=["s"]),
+    ]
+    group = {"id": "g", "kind": "either_or", "members": ["b", "s"]}
+    with pytest.raises(ValueError, match="special case"):
+        _engine().award(_rubric(*points, groups=[group]), _spec(work=("b",)))
+
+
+def _either_or_rubric(parsed_alternative: bool) -> dict[str, Any]:
+    points = [_point(pid, "B", evidence_any=[pid]) for pid in ("p1", "p2", "p3")]
+    parsed = [
+        AnswerPoint(id="p1", point="p1", marks=1),
+        AnswerPoint(id="p2", point="p2", marks=1),
+        AnswerPoint(id="p3", point="p3", marks=1, is_alternative=parsed_alternative),
+    ]
+    return _rubric(
+        *points,
+        tariff=2,
+        groups=[{"id": "g", "kind": "either_or", "members": ["p2", "p3"]}],
+        parsed_scheme={"marks": 2, "answer_points": parsed},
+        scheme_fidelity="clean",
+    )
+
+
+def test_clean_fidelity_is_checked_on_every_reachable_award_set_not_just_this_response():
+    engine = _engine()
+    # Only p1 is written, where parsed and official agree (1 == 1); but p2 + p3 together
+    # earn 1 officially and 2 from a parsed scheme that lost the either/or flag.
+    with pytest.raises(ValueError, match="clean"):
+        engine.evaluate(_either_or_rubric(parsed_alternative=False), _spec(work=("p1",)))
+    result = engine.evaluate(_either_or_rubric(parsed_alternative=True), _spec(work=("p2", "p3")))
+    assert result.official_marks == result.scheme_marks == 1
+
+
+def _parity_case(rng: random.Random) -> tuple[dict[str, Any], Question, list[str]]:
+    """A well-formed rubric whose groups production's flags can express exactly."""
+    points: list[dict[str, Any]] = []
+    parsed: list[AnswerPoint] = []
+    groups: list[dict[str, Any]] = []
+    tariff = 0
+
+    def add(pid: str, value: int, *, is_alternative: bool = False, is_optional: bool = False):
+        points.append(_point(pid, "B", value, evidence_any=[f"line {pid}"]))
+        parsed.append(
+            AnswerPoint(
+                id=pid,
+                point=pid,
+                marks=value,
+                is_alternative=is_alternative,
+                is_optional=is_optional,
+            )
+        )
+
+    for i in range(rng.randrange(0, 4)):
+        value = rng.randrange(1, 4)
+        add(f"i{i}", value)
+        tariff += value
+    for g in range(rng.randrange(0, 3)):  # either/or groups before pools: flags chain backwards
+        value = rng.randrange(1, 4)
+        members = [f"e{g}_{m}" for m in range(rng.randrange(2, 4))]
+        for index, pid in enumerate(members):
+            add(pid, value, is_alternative=index > 0)
+        groups.append({"id": f"e{g}", "kind": "either_or", "members": members})
+        tariff += value
+    select_count = None
+    if rng.random() < 0.6:  # one pool: production has one select_count per question
+        value = rng.randrange(1, 3)
+        members = [f"o{m}" for m in range(rng.randrange(2, 6))]
+        select_count = rng.randrange(1, len(members) + 1)
+        for pid in members:
+            add(pid, value, is_optional=True)
+        groups.append(
+            {"id": "pool", "kind": "any_n", "members": members, "select_count": select_count}
+        )
+        tariff += value * select_count
+    if not points:
+        add("i0", 1)
+        tariff = 1
+    question = Question.model_construct(
+        id="1a",
+        type=QuestionType.RECALL,
+        marks=tariff,
+        answer_points=parsed,
+        select_count=select_count,
+    )
+    earned = [p["id"] for p in points if rng.getrandbits(1)]
+    return _rubric(*points, tariff=tariff, groups=groups), question, earned
+
+
+def test_official_group_cap_matches_group_capped_total_on_200_seeded_rubrics():
+    engine = _engine()
+    rng = random.Random(20261205)
+    for index in range(200):
+        rubric, question, earned = _parity_case(rng)
+        work = tuple(f"line {pid}" for pid in earned)
+        official = engine.evaluate(rubric, _spec(work=work)).official_marks
+        capped, _ = _group_capped_total(question, set(earned))
+        assert official == capped, (index, rubric, earned)
+
+
+@pytest.mark.parametrize(
+    ("fixed", "values", "kind", "select_count", "tariff", "earned", "official", "production"),
+    [
+        # either/or worth its best member: two low alternatives do not add up to the high one
+        ((), (2, 1, 1), "either_or", None, 2, ("p1", "p2"), 1, 2),
+        # any 2 from unequal tariffs: the 2 best earned, not min(2 largest tariffs, earned sum)
+        ((), (3, 2, 2, 2), "any_n", 2, 5, ("p1", "p2", "p3"), 4, 5),
+        # "B1 B1 + any 2 from three, max 3": two pool points earn 2, though the fixed B marks
+        # leave the pool 1 mark of "room" in production
+        ((1, 1), (1, 1, 1), "any_n", 2, 3, ("p0", "p1"), 2, 1),
+    ],
+)
+def test_suspected_production_group_cap_bugs_keep_the_cambridge_official_mark(
+    fixed, values, kind, select_count, tariff, earned, official, production
+):
+    """Official marks follow Cambridge; ``scheme_marks`` follows production; both are reported."""
+    ids = [f"p{i}" for i in range(len(values))]
+    fixed_ids = [f"f{i}" for i in range(len(fixed))]
+    points = [
+        _point(pid, "B", v, evidence_any=[pid])
+        for pid, v in zip([*fixed_ids, *ids], [*fixed, *values], strict=True)
+    ]
+    group = {"id": "g", "kind": kind, "members": ids, "select_count": select_count}
+    parsed = [
+        AnswerPoint(id=pid, point=pid, marks=v) for pid, v in zip(fixed_ids, fixed, strict=True)
+    ]
+    parsed += [
+        AnswerPoint(
+            id=pid,
+            point=pid,
+            marks=v,
+            is_alternative=kind == "either_or" and i > 0,
+            is_optional=kind == "any_n",
+        )
+        for i, (pid, v) in enumerate(zip(ids, values, strict=True))
+    ]
+    rubric = _rubric(
+        *points,
+        tariff=tariff,
+        groups=[group],
+        parsed_scheme={"marks": tariff, "select_count": select_count, "answer_points": parsed},
+        scheme_fidelity="mismatch",
+        fidelity_note="production's group cap differs from the MS rule on this structure",
+    )
+    question = Question.model_construct(
+        id="1a",
+        type=QuestionType.RECALL,
+        marks=tariff,
+        answer_points=parsed,
+        select_count=select_count,
+    )
+    result = _engine().evaluate(rubric, _spec(work=earned))
+    assert result.official_marks == official
+    assert result.scheme_marks == production == _group_capped_total(question, set(earned))[0]
+
+
+def _normal_rubric() -> dict[str, Any]:
+    normal = _point(
+        "normal",
+        "B",
+        criteria=[
+            {"measure": "angle_to_surface_deg", "min": 88, "max": 92},
+            {"measure": "start_offset_mm", "max": 1.5},
+        ],
+    )
+    label = _point("label", "B", evidence_any=["normal"])
+    return _rubric(normal, label, tariff=2)
+
+
+def _drawing(**measures: float) -> dict[str, Any]:
+    return {"region": "diagram", "measures": measures}
+
+
+@pytest.mark.parametrize(
+    ("measures", "expected"),
+    [
+        ({"angle_to_surface_deg": 90.4, "start_offset_mm": 0.3}, True),
+        ({"angle_to_surface_deg": 88.0, "start_offset_mm": 1.5}, True),
+        ({"angle_to_surface_deg": 75.0, "start_offset_mm": 0.3}, False),
+        ({"angle_to_surface_deg": 90.0, "start_offset_mm": 4.0}, False),
+        ({"angle_to_surface_deg": 90.0}, False),
+    ],
+)
+def test_drawing_criteria_are_withheld_when_the_drawn_geometry_breaks_them(measures, expected):
+    spec = _spec()
+    spec["blocks"].append(_drawing(**measures))
+    result = _engine().evaluate(_normal_rubric(), spec)
+    assert result.awards == {"normal": expected, "label": False}
+    assert not result.blank
+    if not expected:
+        assert (
+            "angle_to_surface_deg" in result.reasons["normal"]
+            or "start_offset_mm" in (result.reasons["normal"])
+        )
+
+
+def test_two_drawings_must_both_meet_a_criterion_and_labels_select_one():
+    spec = _spec()
+    good = {"angle_to_surface_deg": 90.0, "start_offset_mm": 0.1}
+    spec["blocks"] += [_drawing(**good), _drawing(**(good | {"angle_to_surface_deg": 70.0}))]
+    assert _engine().award(_normal_rubric(), spec)["normal"] is False
+    labelled = _normal_rubric()
+    for criterion in labelled["points"][0]["criteria"]:
+        criterion["label"] = "at P"
+    spec["blocks"][0]["label"] = "at P"
+    assert _engine().award(labelled, spec)["normal"] is True
+
+
+def test_struck_drawing_counts_unless_replaced():
+    spec = _spec()
+    bad = {"angle_to_surface_deg": 70.0, "start_offset_mm": 0.1}
+    good = {"angle_to_surface_deg": 90.0, "start_offset_mm": 0.1}
+    spec["blocks"] += [_drawing(**bad), _drawing(**good)]
+    strike: dict[str, Any] = {"block": 0, "line": 0}
+    spec["strikes"] = [strike]
+    assert _engine().award(_normal_rubric(), spec)["normal"] is False
+    strike["replaced_by"] = {"block": 1, "line": 0}
+    assert _engine().award(_normal_rubric(), spec)["normal"] is True
+
+
+def test_table_cells_are_evidence_and_never_final_answers():
+    heading = _point("heading", "B", evidence_any=["t / s"], contradicts_any=["t s"])
+    dp = _point("dp", "B", criteria=[{"measure": "cells_written", "min": 3}])
+    value = _point("v", "A", standalone=True, target={"value": 12.5})
+    rubric = _rubric(heading, dp, value, tariff=3)
+    spec = _spec(answers=("12.5",))
+    spec["blocks"].append(  # after the answer: a table value never spoils it (no isw here)
+        {"region": "table", "lines": ["t / s", "12.5", "= 9"], "measures": {"cells_written": 3.0}}
+    )
+    assert _engine().award(rubric, spec) == {"heading": True, "dp": True, "v": True}
+    spec["blocks"][-1]["measures"] = {"cells_written": 2.0}
+    spec["blocks"][-1]["lines"][0] = "t s"
+    assert _engine().award(rubric, spec) == {"heading": False, "dp": False, "v": True}
+    table_only = _spec()
+    table_only["blocks"].append({"region": "table", "lines": ["12.5"]})
+    assert _engine().award(rubric, table_only)["v"] is False
+
+
+def test_text_written_on_a_drawing_is_evidence_and_can_be_struck_separately():
+    labels = _point("labels", "B", evidence_any=["t / s"], contradicts_any=["s / t"])
+    line = _point("line", "B", criteria=[{"measure": "labels_drawn", "min": 2}])
+    rubric = _rubric(labels, line, tariff=2)
+    spec = _spec()
+    spec["blocks"].append(
+        {"region": "grid", "lines": ["s / t", "t / s"], "measures": {"labels_drawn": 2.0}}
+    )
+    assert _engine().award(rubric, spec) == {"labels": False, "line": True}
+    spec["strikes"] = [{"block": 0, "line": 1, "replaced_by": {"block": 0, "line": 2}}]
+    result = _engine().evaluate(rubric, spec)
+    assert result.awards == {"labels": True, "line": True}
+    assert result.canonical_answer == ""
+    assert result.final_value is None
+
+
+@pytest.mark.parametrize(
+    ("compute", "typed", "answer", "expected"),
+    [
+        ("12 * sin_deg(40)", 7.71, "7.71", True),
+        ("12 * cos_deg(40)", 9.19, "9.19", True),
+        ("atan_deg(3 / 4)", 36.9, "36.9", True),
+        ("acos_deg((49 + 64 - 25) / (2 * 7 * 8))", 38.2, "38.2", True),
+        ("log10(1000)", 3, "3", True),
+        ("ln(exp(2))", 2, "2", True),
+        ("12 * sin_deg(40)", 7.71, "7.8", False),
+    ],
+)
+def test_compute_supports_degree_trigonometry_and_logs(compute, typed, answer, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": typed, "tol_abs": 0.05})
+    rubric = _rubric(p1, compute=compute)
+    assert _engine().award(rubric, _spec(answers=(answer,))) == {"p1": expected}
+
+
+def test_trigonometric_compute_still_checks_the_typed_rounding():
+    p1 = _point("p1", "A", standalone=True, target={"value": 7.8})
+    with pytest.raises(ValueError, match="does not match computed"):
+        _engine().award(_rubric(p1, compute="12 * sin_deg(40)"), _spec(answers=("7.8",)))
+
+
+@pytest.mark.parametrize(
+    ("point", "message"),
+    [
+        (
+            _point("p", "B", evidence_any=["x"], criteria=[{"measure": "m", "max": 1}]),
+            "exactly one",
+        ),
+        (
+            _point(
+                "p",
+                "A",
+                standalone=True,
+                target={"value": 1},
+                criteria=[{"measure": "m", "max": 1}],
+            ),
+            "criteria",
+        ),
+        (
+            _point("p", "M", evidence_any=["x"], criteria=[{"measure": "m", "max": 1}]),
+            "exactly one",
+        ),
+        (_point("p", "B", criteria=[{"measure": "m"}]), "bound"),
+        (_point("p", "B", criteria=[{"measure": "m", "min": 2, "max": 1}]), "low to high"),
+    ],
+)
+def test_malformed_criteria_fail_closed(point, message):
+    with pytest.raises(ValueError, match=message):
+        _engine().award(_rubric(point), _spec(work=("x",)))
+
+
+def test_missing_parsed_scheme_does_not_invent_scheme_mark_or_fidelity():
+    rubric = _rubric(_point("p1", "B", evidence_any=["yes"]))
+    row = _engine().truth_row(rubric, _spec(answers=("yes",)), paper_id="paper", page=1, render={})
+    assert row["official_marks"] == 1
+    assert row["scheme_marks"] is None
+    assert row["scheme_fidelity"] == "unverified"

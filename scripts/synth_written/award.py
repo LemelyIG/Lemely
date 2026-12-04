@@ -1,0 +1,1275 @@
+"""Deterministic award engine: truth marks from a rubric and the rendered response.
+
+Every expected mark in the synthetic written set comes from :func:`evaluate`.
+It is pure (no I/O, no randomness, no model calls) and reads only what the
+renderer draws: the response spec's blocks and strikes. Mark claims carried in
+the spec as metadata (``awards``, ``dropped``) are never read.
+
+Matching rules (plan §3.2):
+
+* Evidence (``evidence_any``, ``contradicts_any``, ``wrong_work_any``) matches a
+  whole written line after whitespace is collapsed. It is case-sensitive and
+  never a substring match, so ``no more energy`` does not earn ``more energy``
+  and ``F = ma + 1`` does not earn ``F = ma``. The renderer must put each
+  evidence form on its own line. ``{name}`` in evidence is filled from the
+  rubric ``inputs`` (or, on the follow-through branch, from the earlier leaf's
+  written value).
+* Final answers are the counted, non-blank lines of ``answer``/``unit_line``
+  blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b`` and
+  standard form, as rationals); units are compared case-sensitively against
+  ``unit`` and ``unit_aliases``, falling back to the block's ``printed_unit``.
+  Table cells and text written on a drawing are evidence, never final answers.
+* Two different numeric final answers where one is right is a contradiction
+  and earns nothing for value points. Without ``isw``, a wrong value stated in
+  working after the answer spoils it; under ``cao`` an unsimplified fraction
+  earns nothing.
+* Drawing, graph, chart and table ``criteria`` read the renderer's own
+  ``measures`` on ``grid``/``diagram``/``table`` blocks: every counted block that
+  measured the quantity must lie inside the bounds, and one must have measured it.
+* Kinds: ``B`` (evidence or an independent value), ``M`` and ``C`` (evidence),
+  ``A`` (value, gated by ``depends_on`` unless ``standalone``, ``cao`` or it
+  only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
+  optional own evidence), ``SC`` (evidence). An awarded ``A`` awards every
+  point in its ``implies``.
+* Official marks: independent points add, each authored group adds its
+  ``select_count`` best earned members, special-case points replace the main
+  scheme when they earn more (never add to it), and the total is clamped at
+  ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded point set
+  through production's parsed-scheme group cap
+  (:func:`lemely.core.point_groups.group_points`).
+* Follow-through: with ``ft_from``, a second branch re-evaluates the leaf on
+  the earlier leaf's written value, only when that value is wrong, single and
+  passes ``ft_guard``. The branch is used only when it earns strictly more.
+  Under ``cao`` value points cannot earn on that branch.
+* Crossed out: a struck working line, cell or drawing counts unless the strike
+  names ``replaced_by``; a struck final answer counts unless another final
+  answer is still written.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import math
+import operator
+import re
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from typing import TYPE_CHECKING, Any, Literal
+
+import sympy
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
+
+from lemely.core.loose_schemas import AnswerPoint  # noqa: TC001
+from lemely.core.point_groups import group_capped_points_total, group_points
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
+TRUTH_SCHEMA = "synth-written-truth/1"
+
+type Number = StrictInt | StrictFloat | StrictStr
+Kind = Literal["B", "M", "A", "C", "SC", "dep"]
+
+_BLANK_MARKS = frozenset({"", "?", "-", "\N{EM DASH}", "\N{EN DASH}", "\N{MINUS SIGN}"})
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+# Space-grouped thousands (``1 200``, the CAIE style) come before bare digit runs.
+_NUMBER = r"[+\-\N{MINUS SIGN}]?(?:(?:\d{1,3}(?: \d{3})+|\d+)(?:\.\d*)?|\.\d+)"
+_VALUE = re.compile(
+    rf"^=?\s*(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
+    r"(?:\s*[\N{MULTIPLICATION SIGN}x*]\s*10\s*"
+    r"(?:\^\s*(?P<e>[+\-\N{MINUS SIGN}]?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
+    r"(?P<rest>.*)$"
+)
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
+_NOT_A_UNIT = re.compile(r"\d|=|^[\N{MULTIPLICATION SIGN}x*/÷+\-\N{MINUS SIGN}^]")
+
+_MAX_EXPRESSION = 300
+_MAX_CLEAN_POINTS = 14
+_MAX_EXPONENT = 64
+_DEGREE = sympy.pi / 180
+_FUNCTIONS: dict[str, Callable[[Any], Any]] = {
+    "sqrt": sympy.sqrt,
+    # Cambridge angles are in degrees, so the trigonometry says so in its name.
+    "sin_deg": lambda x: sympy.sin(x * _DEGREE),
+    "cos_deg": lambda x: sympy.cos(x * _DEGREE),
+    "tan_deg": lambda x: sympy.tan(x * _DEGREE),
+    "asin_deg": lambda x: sympy.asin(x) / _DEGREE,
+    "acos_deg": lambda x: sympy.acos(x) / _DEGREE,
+    "atan_deg": lambda x: sympy.atan(x) / _DEGREE,
+    "log10": lambda x: sympy.log(x, 10),
+    "ln": sympy.log,
+    "exp": sympy.exp,
+}
+_PRECISION = 60
+"""Significant digits for a computed value that is not rational (trigonometry, logs, roots)."""
+_CONSTANTS: dict[str, Any] = {"pi": sympy.pi}
+_ARITHMETIC: dict[type[ast.operator], Callable[[Any, Any], Any]] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
+
+
+# --------------------------------------------------------------------------- numbers
+
+
+def _normalise(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _is_blank(text: str) -> bool:
+    return _normalise(text) in _BLANK_MARKS
+
+
+def _fraction(value: object) -> Fraction:
+    """An authored or written number as an exact rational; bools and non-finite refused."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        raise ValueError(f"not a number: {value!r}")
+    text = (
+        (repr(value) if isinstance(value, float) else str(value))
+        .strip()
+        .replace("\N{MINUS SIGN}", "-")
+    )
+    if isinstance(value, str) and re.fullmatch(r"[+\-]?\d{1,3}(?: \d{3})+(?:\.\d*)?", text):
+        text = text.replace(" ", "")
+    try:
+        return Fraction(text)
+    except (ValueError, ZeroDivisionError) as exc:
+        raise ValueError(f"not a finite number: {value!r}") from exc
+
+
+def _sym(value: Fraction) -> sympy.Expr:
+    return sympy.Rational(value.numerator, value.denominator)
+
+
+def _display(value: object) -> str:
+    return repr(value) if isinstance(value, float) else str(value).strip()
+
+
+def _half_unit(value: object) -> Fraction:
+    """Half a unit in the last written decimal place of an authored value."""
+    try:
+        exponent = Decimal(_display(value)).as_tuple().exponent
+    except InvalidOperation:
+        return Fraction(0)
+    return Fraction(1, 2) * Fraction(10) ** exponent if isinstance(exponent, int) else Fraction(0)
+
+
+@dataclass(frozen=True)
+class _Parsed:
+    value: Fraction
+    text: str
+    rest: str
+    unsimplified: bool = False
+    """Written as ``a/b`` that is not in lowest terms (or not over whole numbers)."""
+
+
+def _parse_value(text: str) -> _Parsed | None:
+    match = _VALUE.match(_normalise(text))
+    if match is None:
+        return None
+    value = _fraction(match["a"])
+    unsimplified = False
+    if match["b"] is not None:
+        divisor = _fraction(match["b"])
+        if divisor == 0:
+            return None
+        whole = value.denominator == 1 and divisor.denominator == 1
+        unsimplified = not whole or divisor <= 1 or Fraction(value, divisor).denominator != divisor
+        value /= divisor
+    exponent = match["e"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
+    if exponent:
+        value *= Fraction(10) ** int(exponent.replace("\N{MINUS SIGN}", "-"))
+    return _Parsed(value, match["number"].strip(), _normalise(match["rest"]), unsimplified)
+
+
+def _line_value(text: str) -> Fraction | None:
+    """The value of a working line that states one (``= 24 N``), else None."""
+    parsed = _parse_value(text)
+    if parsed is None or _NOT_A_UNIT.search(parsed.rest):
+        return None
+    return parsed.value
+
+
+# --------------------------------------------------------------------------- expressions
+
+
+def _parse_expression(source: str) -> ast.expr:
+    if len(source) > _MAX_EXPRESSION:
+        raise ValueError(f"unsupported expression (longer than {_MAX_EXPRESSION} characters)")
+    try:
+        return ast.parse(source, mode="eval").body
+    except SyntaxError as exc:
+        raise ValueError(f"unsupported expression {source!r}") from exc
+
+
+def _as_number(value: object) -> sympy.Expr:
+    if isinstance(value, bool) or not isinstance(value, sympy.Expr):
+        raise ValueError("unsupported expression: a number was expected")
+    return value
+
+
+def _as_bool(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("unsupported expression: a comparison was expected")
+    return value
+
+
+def _compare(op: ast.cmpop, left: sympy.Expr, right: sympy.Expr) -> bool:
+    diff = sympy.simplify(left - right)
+    decided: bool | None
+    if isinstance(op, ast.Eq):
+        decided = diff.is_zero
+    elif isinstance(op, ast.NotEq):
+        decided = None if diff.is_zero is None else not diff.is_zero
+    elif isinstance(op, ast.Lt):
+        decided = diff.is_negative
+    elif isinstance(op, ast.LtE):
+        decided = diff.is_nonpositive
+    elif isinstance(op, ast.Gt):
+        decided = diff.is_positive
+    elif isinstance(op, ast.GtE):
+        decided = diff.is_nonnegative
+    else:
+        raise ValueError(f"unsupported expression operator {type(op).__name__}")
+    if decided is None:
+        raise ValueError("expression comparison cannot be decided")
+    return bool(decided)
+
+
+def _evaluate(node: ast.expr, names: Mapping[str, sympy.Expr]) -> sympy.Expr | bool:
+    """Whitelisted arithmetic and comparisons over exact sympy numbers."""
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        return _sym(_fraction(node.value))
+    if isinstance(node, ast.Name):
+        if node.id in names:
+            return names[node.id]
+        if node.id in _CONSTANTS:
+            return _CONSTANTS[node.id]
+        raise ValueError(f"unknown name {node.id!r} in expression")
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _as_bool(_evaluate(node.operand, names))
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd | ast.USub):
+        operand = _as_number(_evaluate(node.operand, names))
+        return -operand if isinstance(node.op, ast.USub) else operand
+    if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+        left = _as_number(_evaluate(node.left, names))
+        right = _as_number(_evaluate(node.right, names))
+        return _ARITHMETIC[type(node.op)](left, right)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+        base = _as_number(_evaluate(node.left, names))
+        exponent = _as_number(_evaluate(node.right, names))
+        if not (exponent.is_Rational and abs(exponent) <= _MAX_EXPONENT):
+            raise ValueError(
+                f"unsupported expression: exponent must be a rational within ±{_MAX_EXPONENT}"
+            )
+        return base**exponent
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _FUNCTIONS
+        and len(node.args) == 1
+        and not node.keywords
+    ):
+        return _FUNCTIONS[node.func.id](_as_number(_evaluate(node.args[0], names)))
+    if isinstance(node, ast.Compare):
+        values = [_as_number(_evaluate(item, names)) for item in (node.left, *node.comparators)]
+        return all(
+            _compare(op, left, right)
+            for op, left, right in zip(node.ops, values[:-1], values[1:], strict=True)
+        )
+    if isinstance(node, ast.BoolOp):
+        results = (_as_bool(_evaluate(item, names)) for item in node.values)
+        return all(results) if isinstance(node.op, ast.And) else any(results)
+    raise ValueError(f"unsupported expression element {type(node).__name__}")
+
+
+def _number(source: str, names: Mapping[str, sympy.Expr]) -> sympy.Expr:
+    result = _as_number(_evaluate(_parse_expression(source), names))
+    if result.is_real is not True or result.is_finite is not True:
+        raise ValueError(f"expression {source!r} is not a finite real number")
+    if not result.is_Rational:  # comparisons with a tolerance must always be decidable
+        result = sympy.Float(result.evalf(_PRECISION), _PRECISION)
+    return result
+
+
+def _truth(source: str, names: Mapping[str, sympy.Expr]) -> bool:
+    return _as_bool(_evaluate(_parse_expression(source), names))
+
+
+def _names(inputs: Mapping[str, object]) -> dict[str, sympy.Expr]:
+    return {name: _sym(_fraction(value)) for name, value in inputs.items()}
+
+
+# --------------------------------------------------------------------------- rubric DSL
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Target(_Model):
+    quantity: str | None = None
+    value: Number | None = None
+    range: tuple[Number, Number] | None = None
+    tol_abs: Number | None = None
+    unit: str | None = None
+    unit_required: StrictBool = False
+    unit_aliases: list[str] = Field(default_factory=list)
+    compute: str | None = None
+    """Point-level expression overriding the rubric ``compute`` for this value."""
+
+    @model_validator(mode="after")
+    def _shape(self) -> Target:
+        if (self.value is None) == (self.range is None):
+            raise ValueError("a target needs exactly one of value or range")
+        for number in (self.value, self.tol_abs, *(self.range or ())):
+            if number is not None:
+                _fraction(number)
+        if self.range is not None:
+            if _fraction(self.range[0]) > _fraction(self.range[1]):
+                raise ValueError("a target range must run low to high")
+            if self.tol_abs is not None or self.compute is not None:
+                raise ValueError("a range target takes no tol_abs or compute")
+        if self.tol_abs is not None and _fraction(self.tol_abs) < 0:
+            raise ValueError("tol_abs must not be negative")
+        if (self.unit_required or self.unit_aliases) and self.unit is None:
+            raise ValueError("unit_required and unit_aliases need a unit")
+        return self
+
+
+class Criterion(_Model):
+    """A drawing, graph, chart or table criterion over one renderer-measured quantity."""
+
+    measure: str = Field(min_length=1)
+    label: str | None = None
+    """Only blocks with this ``label`` are measured; ``None`` reads every drawing block."""
+    min: Number | None = None
+    max: Number | None = None
+
+    @model_validator(mode="after")
+    def _shape(self) -> Criterion:
+        if self.min is None and self.max is None:
+            raise ValueError(f"criterion {self.measure!r} needs a min or max bound")
+        if (
+            self.min is not None
+            and self.max is not None
+            and _fraction(self.min) > _fraction(self.max)
+        ):
+            raise ValueError(f"criterion {self.measure!r} bounds must run low to high")
+        return self
+
+    def describe(self) -> str:
+        low = "-inf" if self.min is None else _display(self.min)
+        high = "inf" if self.max is None else _display(self.max)
+        return f"{self.measure} in [{low}, {high}]"
+
+
+class Point(_Model):
+    id: str = Field(min_length=1)
+    kind: Kind
+    value: StrictInt = Field(ge=0)
+    evidence_any: list[str] = Field(default_factory=list)
+    contradicts_any: list[str] = Field(default_factory=list)
+    criteria: list[Criterion] = Field(default_factory=list)
+    """Every criterion must hold on the drawn geometry (plan section 6)."""
+    target: Target | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    implies: list[str] = Field(default_factory=list)
+    standalone: StrictBool = False
+
+    @model_validator(mode="after")
+    def _shape(self) -> Point:
+        name = f"point {self.id!r}"
+        if any(not _normalise(text) for text in (*self.evidence_any, *self.contradicts_any)):
+            raise ValueError(f"{name}: empty evidence text")
+        if self.target is not None and self.kind not in ("A", "B"):
+            raise ValueError(f"{name}: only A and B points take a target")
+        if self.contradicts_any and self.kind != "B":
+            raise ValueError(f"{name}: only B points take contradicts_any")
+        if (self.implies or self.standalone) and self.kind != "A":
+            raise ValueError(f"{name}: only A points take implies or standalone")
+        if self.depends_on and self.kind == "B":
+            raise ValueError(f"{name}: a B point is independent and cannot depend on points")
+        if self.contradicts_any and not self.evidence_any:
+            raise ValueError(f"{name}: contradicts_any needs evidence_any")
+        sources = sum(map(bool, (self.evidence_any, self.criteria, self.target is not None)))
+        if self.kind == "A":
+            if self.target is None or self.evidence_any or self.criteria:
+                raise ValueError(f"{name}: an A point needs a target and no evidence or criteria")
+            if self.standalone and self.depends_on:
+                raise ValueError(f"{name}: a standalone A point cannot also depend on points")
+        elif self.kind == "B":
+            if sources != 1:
+                raise ValueError(
+                    f"{name}: a B point needs exactly one of evidence_any, criteria or target"
+                )
+        elif self.kind == "dep":
+            if not self.depends_on or sources > 1:
+                raise ValueError(
+                    f"{name}: a dep point needs depends_on and at most one of evidence or criteria"
+                )
+        elif sources != 1:
+            raise ValueError(
+                f"{name}: a {self.kind} point needs exactly one of evidence or criteria"
+            )
+        return self
+
+
+class Group(_Model):
+    id: str = Field(min_length=1)
+    kind: Literal["either_or", "any_n"]
+    members: list[str] = Field(min_length=2)
+    select_count: StrictInt | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _shape(self) -> Group:
+        if len(set(self.members)) != len(self.members):
+            raise ValueError(f"group {self.id!r}: duplicate member")
+        if self.kind == "either_or" and self.select_count not in (None, 1):
+            raise ValueError(f"group {self.id!r}: an either_or group selects exactly 1")
+        if self.kind == "any_n" and (
+            self.select_count is None or self.select_count > len(self.members)
+        ):
+            raise ValueError(f"group {self.id!r}: an any_n group needs select_count <= members")
+        return self
+
+    @property
+    def count(self) -> int:
+        return self.select_count or 1
+
+
+class FtFrom(_Model):
+    leaf: str = Field(min_length=1)
+    symbol: str = Field(min_length=1)
+
+
+class Flags(_Model):
+    cao: StrictBool = False
+    nfww: StrictBool = False
+    isw: StrictBool = False
+
+
+class CommonError(_Model):
+    """Authoring hint for the response sampler; the engine never reads ``awards``."""
+
+    id: str = Field(min_length=1)
+    desc: str
+    compute: str | None = None
+    awards: dict[str, StrictInt] = Field(default_factory=dict)
+
+
+class ParsedScheme(_Model):
+    marks: StrictInt = Field(ge=0)
+    select_count: StrictInt | None = None
+    answer_points: list[AnswerPoint]
+
+
+class Rubric(_Model):
+    leaf_id: str = Field(min_length=1)
+    tariff: StrictInt = Field(ge=1)
+    points: list[Point] = Field(min_length=1)
+    cap: StrictInt | None = Field(default=None, ge=1)
+    groups: list[Group] = Field(default_factory=list)
+    inputs: dict[str, Number] = Field(default_factory=dict)
+    compute: str | None = None
+    ft_from: FtFrom | None = None
+    ft_guard: str | None = None
+    flags: Flags = Field(default_factory=Flags)
+    wrong_work_any: list[str] = Field(default_factory=list)
+    common_errors: list[CommonError] = Field(default_factory=list)
+    paraphrases: list[str] = Field(default_factory=list)
+    answer_type: str | None = None
+    ambiguous: StrictBool = False
+    parsed_scheme: ParsedScheme | None = None
+    scheme_fidelity: Literal["clean", "mismatch", "unverified"] = "unverified"
+    fidelity_note: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Rubric:
+        _check_references(self)
+        _check_graph(self)
+        _check_tariff(self)
+        _check_expressions(self)
+        _check_fidelity(self)
+        return self
+
+
+def _check_references(rubric: Rubric) -> None:
+    ids = [point.id for point in rubric.points]
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"duplicate point id in leaf {rubric.leaf_id!r}")
+    known = set(ids)
+    by_id = {point.id: point for point in rubric.points}
+    referenced = [
+        *(ref for point in rubric.points for ref in (*point.depends_on, *point.implies)),
+        *(member for group in rubric.groups for member in group.members),
+        *(ref for error in rubric.common_errors for ref in error.awards),
+    ]
+    for ref in referenced:
+        if ref not in known:
+            raise ValueError(f"unknown point {ref!r} referenced in leaf {rubric.leaf_id!r}")
+    members = [member for group in rubric.groups for member in group.members]
+    if len(members) != len(set(members)):
+        raise ValueError("a point belongs to at most one group")
+    special = _special(rubric)
+    if special & set(members):
+        raise ValueError("special case (SC) points cannot join a group")
+    for point in rubric.points:
+        if point.kind != "SC" and special & set(point.depends_on):
+            raise ValueError(f"point {point.id!r}: only special case points may depend on SC")
+    for point in rubric.points:
+        for implied in point.implies:
+            target = by_id[implied]
+            if target.kind not in ("C", "M") or implied in point.depends_on:
+                raise ValueError(
+                    f"point {point.id!r} may only imply C or M points it does not need"
+                )
+            if target.kind == "M" and not point.standalone:
+                raise ValueError(f"point {point.id!r} implies an M point, so it must be standalone")
+
+
+def _check_graph(rubric: Rubric) -> None:
+    needs: dict[str, set[str]] = {point.id: set(point.depends_on) for point in rubric.points}
+    for point in rubric.points:
+        for implied in point.implies:
+            needs[implied].add(point.id)
+    state: dict[str, int] = {}
+
+    def visit(node: str) -> None:
+        if state.get(node) == 1:
+            raise ValueError(f"dependency cycle through point {node!r}")
+        if state.get(node) == 2:
+            return
+        state[node] = 1
+        for nxt in sorted(needs[node]):
+            visit(nxt)
+        state[node] = 2
+
+    for node in needs:
+        visit(node)
+    for point in rubric.points:
+        gated = point.depends_on or point.standalone or point.implies or rubric.flags.cao
+        if point.kind == "A" and not gated:
+            raise ValueError(
+                f"point {point.id!r}: an A point needs depends_on, standalone, implies or cao"
+            )
+
+
+def _subtotal(rubric: Rubric, earned: set[str]) -> int:
+    """Independent points add; each group adds its ``count`` best earned members."""
+    values = {point.id: point.value for point in rubric.points}
+    grouped = {member for group in rubric.groups for member in group.members}
+    independent = sum(
+        value for pid, value in values.items() if pid in earned and pid not in grouped
+    )
+    from_groups = sum(
+        sum(sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count])
+        for group in rubric.groups
+    )
+    return independent + from_groups
+
+
+def _special(rubric: Rubric) -> set[str]:
+    return {point.id for point in rubric.points if point.kind == "SC"}
+
+
+def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
+    """``(main scheme, special case)`` subtotals; an SC replaces the main scheme.
+
+    Cambridge mark schemes write special cases as an alternative route to the main
+    scheme ("B2 for 3.5, or SC1 for 7"; "If 0 scored, SC1 for ..."), so SC marks never
+    add to marks the main scheme earned: the leaf takes the better of the two.
+    """
+    earned, special = set(awarded), _special(rubric)
+    return _subtotal(rubric, earned - special), _subtotal(rubric, earned & special)
+
+
+def _official(rubric: Rubric, awarded: Iterable[str]) -> int:
+    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded)))
+
+
+def _check_tariff(rubric: Rubric) -> None:
+    if rubric.cap is not None and rubric.cap > rubric.tariff:
+        raise ValueError(f"cap {rubric.cap} exceeds tariff {rubric.tariff}")
+    reachable = _official(rubric, (point.id for point in rubric.points))
+    if reachable < rubric.tariff:
+        raise ValueError(f"tariff {rubric.tariff} is unreachable: the points reach {reachable}")
+
+
+def _binding(rubric: Rubric, point: Point) -> str | None:
+    """The expression a value target is computed from, if any."""
+    target = point.target
+    if target is None or target.value is None:
+        return None
+    if target.compute is not None:
+        return target.compute
+    return rubric.compute if point.kind == "A" else None
+
+
+def _check_expressions(rubric: Rubric) -> None:
+    for name in rubric.inputs:
+        if not name.isidentifier() or name in _FUNCTIONS or name in _CONSTANTS:
+            raise ValueError(f"input name {name!r} is not usable in an expression")
+    names = _names(rubric.inputs)
+    if rubric.ft_from is not None:
+        if rubric.ft_guard is None:
+            raise ValueError("ft_from needs an ft_guard (the chain's triviality guard)")
+        if rubric.compute is None or rubric.ft_from.symbol not in rubric.inputs:
+            raise ValueError("ft_from needs compute and its symbol in inputs")
+        if any(p.kind == "A" and p.target and p.target.range for p in rubric.points):
+            raise ValueError("ft_from cannot recompute a range target")
+        if not _truth(rubric.ft_guard, names):
+            raise ValueError("ft_guard is false for the rubric's own inputs")
+    elif rubric.ft_guard is not None:
+        raise ValueError("ft_guard without ft_from")
+    if rubric.compute is not None:
+        _number(rubric.compute, names)
+    for error in rubric.common_errors:
+        if error.compute is not None:
+            _number(error.compute, names)
+    for point in rubric.points:
+        expression = _binding(rubric, point)
+        if expression is not None and point.target is not None:
+            computed = _number(expression, names)
+            typed = point.target.value
+            slack = _half_unit(typed)
+            if sympy.Abs(_sym(_fraction(typed)) - computed) > _sym(slack):
+                raise ValueError(
+                    f"point {point.id!r}: value {typed} does not match computed {computed}"
+                )
+        for template in (*point.evidence_any, *point.contradicts_any):
+            for placeholder in _PLACEHOLDER.findall(template):
+                if placeholder not in rubric.inputs:
+                    raise ValueError(f"point {point.id!r}: unknown placeholder {{{placeholder}}}")
+
+
+def _check_fidelity(rubric: Rubric) -> None:
+    if rubric.scheme_fidelity == "mismatch" and not (rubric.fidelity_note or "").strip():
+        raise ValueError("scheme_fidelity 'mismatch' needs a fidelity_note")
+    if rubric.scheme_fidelity != "unverified" and rubric.parsed_scheme is None:
+        raise ValueError(f"scheme_fidelity {rubric.scheme_fidelity!r} needs a parsed scheme")
+    if rubric.scheme_fidelity == "clean" and rubric.parsed_scheme is not None:
+        parsed = {point.id for point in rubric.parsed_scheme.answer_points}
+        missing = sorted(point.id for point in rubric.points if point.id not in parsed)
+        if missing:
+            raise ValueError(f"scheme_fidelity 'clean' but parsed scheme lacks {missing}")
+        _check_clean_everywhere(rubric, rubric.parsed_scheme)
+
+
+def _reachable_award_sets(rubric: Rubric) -> Iterable[set[str]]:
+    """Every point set :func:`_branch` can award: what some response can earn.
+
+    A chosen point has its ``depends_on`` chosen or is implied by a chosen point, and a
+    chosen point's ``implies`` are chosen too (the fixpoint's two rules).
+    """
+    ids = [point.id for point in rubric.points]
+    if len(ids) > _MAX_CLEAN_POINTS:
+        raise ValueError(
+            f"scheme_fidelity 'clean' cannot be verified over more than {_MAX_CLEAN_POINTS} points"
+        )
+    implied_by: dict[str, set[str]] = {pid: set() for pid in ids}
+    for point in rubric.points:
+        for implied in point.implies:
+            implied_by[implied].add(point.id)
+    needs = [(point.id, {*point.depends_on}, {*point.implies}) for point in rubric.points]
+    for mask in range(1 << len(ids)):
+        chosen = {pid for bit, pid in enumerate(ids) if mask >> bit & 1}
+        if all(
+            (deps <= chosen or implied_by[pid] & chosen) and implied <= chosen
+            for pid, deps, implied in needs
+            if pid in chosen
+        ):
+            yield chosen
+
+
+def _check_clean_everywhere(rubric: Rubric, parsed: ParsedScheme) -> None:
+    for chosen in _reachable_award_sets(rubric):
+        awards = {point.id: point.id in chosen for point in rubric.points}
+        settled, _ = _settle_special(rubric, awards, dict.fromkeys(awards, ""))
+        official, scheme = _official(rubric, chosen), _scheme_marks(parsed, settled)
+        if official != scheme:
+            raise ValueError(
+                f"scheme_fidelity 'clean' is false: earning {sorted(chosen)} gives official "
+                f"{official} but parsed scheme {scheme}"
+            )
+
+
+# --------------------------------------------------------------------------- response spec
+
+
+class _Ref(_Model):
+    block: StrictInt = Field(ge=0)
+    line: StrictInt = Field(ge=0)
+
+
+class Strike(_Ref):
+    replaced_by: _Ref | None = None
+
+
+_ANSWER_REGIONS = frozenset({"answer", "unit_line"})
+_DRAWING_REGIONS = frozenset({"grid", "diagram"})
+_DRAWN = "\x00drawn"
+"""Row 0 of a grid or diagram block, so a strike can name the drawing itself."""
+
+
+class Block(BaseModel):
+    """One region the renderer fills: text lines, a table, or a measured drawing."""
+
+    model_config = ConfigDict(extra="allow", frozen=True)
+
+    region: Literal["working", "answer", "unit_line", "table", "grid", "diagram"]
+    lines: list[str] | None = None
+    text: str | None = None
+    printed_unit: str | None = None
+    label: str | None = None
+    measures: dict[str, StrictInt | StrictFloat] | None = None
+    """Criterion measurements from the renderer's own geometry (never from pixels)."""
+
+    @model_validator(mode="after")
+    def _shape(self) -> Block:
+        region = self.region
+        if any(not math.isfinite(v) for v in (self.measures or {}).values()):
+            raise ValueError(f"a {region} block has a non-finite measure")
+        drawn = region in _DRAWING_REGIONS or region == "table"
+        if not drawn and (self.measures is not None or self.label is not None):
+            raise ValueError(f"a {region} block takes no measures or label")
+        if region in ("working", "table"):
+            if self.lines is None or self.text is not None or self.printed_unit is not None:
+                raise ValueError(f"a {region} block holds lines only")
+        elif region in _DRAWING_REGIONS:
+            if not self.measures or self.text is not None:
+                raise ValueError(f"a {region} block holds measures and optional label lines")
+            if self.printed_unit is not None:
+                raise ValueError(f"a {region} block takes no printed_unit")
+        elif self.text is None or self.lines is not None:
+            raise ValueError(f"a {region} block holds text only")
+        return self
+
+    def rows(self) -> list[str]:
+        if self.region in _DRAWING_REGIONS:  # row 0 is the drawing, then text written on it
+            return [_DRAWN, *(self.lines or [])]
+        return list(self.lines) if self.lines is not None else (self.text or "").split("\n")
+
+
+class ResponseSpec(BaseModel):
+    model_config = ConfigDict(extra="allow", frozen=True, populate_by_name=True)
+
+    leaf_id: str
+    response_class: str = Field(alias="class")
+    blocks: list[Block] = Field(default_factory=list)
+    strikes: list[Strike] = Field(default_factory=list)
+    ambiguous: StrictBool = False
+    source: str | None = None
+    llm: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _Line:
+    region: str
+    text: str
+    raw: str
+    printed_unit: str | None
+    order: int
+    """Position in spec order (blocks, then lines), so "later working" is decidable."""
+    block: int
+
+
+def _counted_lines(spec: ResponseSpec) -> list[_Line]:
+    rows = [block.rows() for block in spec.blocks]
+
+    def where(ref: _Ref) -> tuple[int, int]:
+        if ref.block >= len(rows) or ref.line >= len(rows[ref.block]):
+            raise ValueError(f"strike reference block {ref.block} line {ref.line} names no line")
+        return ref.block, ref.line
+
+    struck: dict[tuple[int, int], Strike] = {where(strike): strike for strike in spec.strikes}
+    for key, strike in struck.items():
+        if strike.replaced_by is not None:
+            replacement = where(strike.replaced_by)
+            if replacement == key or replacement in struck:
+                raise ValueError("strike replaced_by must name a different, unstruck line")
+            if _is_blank(rows[replacement[0]][replacement[1]]):
+                raise ValueError("strike replaced_by names a blank line")
+    answer_written = any(
+        not _is_blank(text) and (b, i) not in struck
+        for b, block in enumerate(spec.blocks)
+        if block.region in _ANSWER_REGIONS
+        for i, text in enumerate(rows[b])
+    )
+    counted: list[_Line] = []
+    for b, block in enumerate(spec.blocks):
+        for i, raw in enumerate(rows[b]):
+            strike = struck.get((b, i))
+            replaced = strike is not None and (
+                strike.replaced_by is not None
+                or (block.region in _ANSWER_REGIONS and answer_written)
+            )
+            if not replaced:
+                counted.append(
+                    _Line(block.region, _normalise(raw), raw, block.printed_unit, len(counted), b)
+                )
+    return counted
+
+
+@dataclass(frozen=True)
+class _Content:
+    """What the response shows once strikes are settled: text by role, and drawings."""
+
+    answers: list[_Line]
+    working: list[_Line]
+    tables: list[_Line]
+    """Evidence-only text: table cells and labels written on a drawing (never final answers)."""
+    drawn: list[Block]
+    """Counted grid and diagram blocks."""
+    measured: list[Block]
+    """Every counted block that carries measures: drawings plus measured tables."""
+
+
+def _content(spec: ResponseSpec) -> _Content:
+    counted = _counted_lines(spec)
+    text = [line for line in counted if line.raw != _DRAWN and not _is_blank(line.text)]
+    drawn = [spec.blocks[line.block] for line in counted if line.raw == _DRAWN]
+    tables = [block for block in spec.blocks if block.region == "table" and block.measures]
+    return _Content(
+        answers=[line for line in text if line.region in _ANSWER_REGIONS],
+        working=[line for line in text if line.region == "working"],
+        tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
+        drawn=drawn,
+        measured=[*drawn, *tables],
+    )
+
+
+# --------------------------------------------------------------------------- evaluation
+
+
+@dataclass(frozen=True)
+class AwardResult:
+    leaf_id: str
+    awards: dict[str, bool]
+    reasons: dict[str, str]
+    official_marks: int
+    scheme_marks: int | None
+    scheme_fidelity: str
+    blank: bool
+    crossed_out: bool
+    canonical_answer: str
+    canonical_working: str
+    final_value: Fraction | None
+    """The single numeric final answer, or None when blank, non-numeric or conflicting."""
+    final_text: str | None
+    ft_from: str | None
+    ft_value: Fraction | None
+    ft_text: str | None
+
+
+@dataclass(frozen=True)
+class _Goal:
+    value: Any = None
+    low: Fraction | None = None
+    high: Fraction | None = None
+    tol: Fraction = Fraction(0)
+    blocked: str | None = None
+
+    def accepts(self, candidate: Fraction) -> bool:
+        if self.blocked is not None:
+            return False
+        if self.low is not None and self.high is not None:
+            return self.low <= candidate <= self.high
+        return bool(sympy.Abs(_sym(candidate) - self.value) <= _sym(self.tol))
+
+    def describe(self) -> str:
+        if self.low is not None:
+            return f"[{self.low}, {self.high}]"
+        return f"{self.value}±{self.tol}" if self.tol else f"exactly {self.value}"
+
+
+def _typed_goal(target: Target, *, cao: bool) -> _Goal:
+    if target.range is not None:
+        return _Goal(low=_fraction(target.range[0]), high=_fraction(target.range[1]))
+    tol = Fraction(0) if cao or target.tol_abs is None else _fraction(target.tol_abs)
+    return _Goal(value=_sym(_fraction(target.value)), tol=tol)
+
+
+def _unit_ok(target: Target, rest: str, printed: str | None) -> tuple[bool, str]:
+    units = {_normalise(unit) for unit in (target.unit, *target.unit_aliases) if unit}
+    if rest:
+        return (True, "") if rest in units else (False, f"unit {rest!r} not accepted")
+    if target.unit is None or not target.unit_required:
+        return True, ""
+    if printed is not None and _normalise(printed) in units:
+        return True, ""
+    return False, "required unit missing"
+
+
+def _nfww(rubric: Rubric, goal: _Goal, working: list[_Line]) -> str | None:
+    wrong = {_normalise(text) for text in rubric.wrong_work_any}
+    hits = [i for i, line in enumerate(working) if line.text in wrong]
+    if not hits:
+        return None
+    if rubric.flags.isw:
+        first_right = next(
+            (
+                i
+                for i, line in enumerate(working)
+                if (value := _line_value(line.text)) is not None and goal.accepts(value)
+            ),
+            None,
+        )
+        if first_right is not None and min(hits) > first_right:
+            return None
+    return f"nfww: wrong working {working[hits[0]].raw.strip()!r}"
+
+
+def _spoiled(goal: _Goal, answers: list[_Line], working: list[_Line]) -> str | None:
+    """Without isw, a wrong value stated in working after the answer spoils it."""
+    first = min(line.order for line in answers)
+    for line in working:
+        value = _line_value(line.text) if line.order > first else None
+        if value is not None and not goal.accepts(value):
+            return f"no isw: later working {line.raw.strip()!r} spoils the answer"
+    return None
+
+
+def _value_status(
+    rubric: Rubric, point: Point, goal: _Goal, answers: list[_Line], working: list[_Line]
+) -> tuple[bool, str]:
+    if goal.blocked is not None:
+        return False, goal.blocked
+    if point.target is None:
+        raise ValueError(f"point {point.id!r} has no target")
+    numeric = [(line, parsed) for line in answers if (parsed := _parse_value(line.text))]
+    if not numeric:
+        return False, "no numeric final answer"
+    verdicts = {goal.accepts(parsed.value) for _, parsed in numeric}
+    if verdicts == {True, False}:  # a right and a wrong value offered together
+        shown = ", ".join(parsed.text for _, parsed in numeric)
+        return False, f"contradiction: answers {shown} offered together"
+    for line, parsed in numeric:
+        if not goal.accepts(parsed.value):
+            return False, f"value {parsed.text} outside {goal.describe()}"
+        if rubric.flags.cao and parsed.unsimplified:
+            return False, f"cao: {parsed.text} is not in its simplest form"
+        ok, why = _unit_ok(point.target, parsed.rest, line.printed_unit)
+        if not ok:
+            return False, why
+    if rubric.flags.nfww and (why := _nfww(rubric, goal, working)):
+        return False, why
+    if not rubric.flags.isw and (why := _spoiled(goal, answers, working)):
+        return False, why
+    return True, f"value {numeric[0][1].text} within {goal.describe()}"
+
+
+def _fill(template: str, display: Mapping[str, str]) -> str:
+    return _normalise(_PLACEHOLDER.sub(lambda match: display[match[1]], template))
+
+
+def _criteria_status(point: Point, measured: Sequence[Block]) -> tuple[bool, str]:
+    """Every criterion holds on every counted drawing that measured it (and one did)."""
+    for criterion in point.criteria:
+        values = [
+            block.measures[criterion.measure]
+            for block in measured
+            if block.measures is not None
+            and criterion.measure in block.measures
+            and (criterion.label is None or block.label == criterion.label)
+        ]
+        if not values:
+            return False, f"{criterion.measure} not drawn"
+        low = None if criterion.min is None else _fraction(criterion.min)
+        high = None if criterion.max is None else _fraction(criterion.max)
+        for value in values:
+            exact = _fraction(value)
+            if (low is not None and exact < low) or (high is not None and exact > high):
+                return False, f"{criterion.measure} = {value} outside {criterion.describe()}"
+    return True, "criteria met: " + "; ".join(c.describe() for c in point.criteria)
+
+
+def _branch(
+    rubric: Rubric,
+    content: _Content,
+    display: Mapping[str, str],
+    goals: Mapping[str, _Goal],
+) -> tuple[dict[str, bool], dict[str, str]]:
+    answers, working = content.answers, content.working
+    written = {line.text for line in (*working, *answers, *content.tables)}
+    base: dict[str, bool] = {}
+    why: dict[str, str] = {}
+    for point in rubric.points:
+        if point.target is not None:
+            base[point.id], why[point.id] = _value_status(
+                rubric, point, goals[point.id], answers, working
+            )
+            continue
+        if point.criteria:
+            base[point.id], why[point.id] = _criteria_status(point, content.measured)
+            continue
+        found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
+        against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
+        if not point.evidence_any:
+            base[point.id], why[point.id] = True, "no own evidence required"
+        elif found is None:
+            base[point.id], why[point.id] = False, "evidence not written"
+        elif against is not None:
+            base[point.id], why[point.id] = False, f"contradicted by {_fill(against, display)!r}"
+        else:
+            base[point.id], why[point.id] = True, f"evidence {_fill(found, display)!r}"
+    implied_by: dict[str, list[str]] = {}
+    for point in rubric.points:
+        for implied in point.implies:
+            implied_by.setdefault(implied, []).append(point.id)
+    awarded = dict.fromkeys(base, False)
+    changed = True
+    while changed:  # least fixpoint: every rule is monotone in the other awards
+        changed = False
+        for point in rubric.points:
+            gate = all(awarded[need] for need in point.depends_on)
+            via = next((src for src in implied_by.get(point.id, []) if awarded[src]), None)
+            new = (base[point.id] and gate) or via is not None
+            if new != awarded[point.id]:
+                awarded[point.id], changed = new, True
+                if via is not None and not (base[point.id] and gate):
+                    why[point.id] = f"implied by {via}"
+    for point in rubric.points:
+        missing = [need for need in point.depends_on if not awarded[need]]
+        if base[point.id] and missing and not awarded[point.id]:
+            why[point.id] = f"{why[point.id]}; needs {', '.join(missing)} (not awarded)"
+    return awarded, why
+
+
+def _follow_through(
+    rubric: Rubric,
+    prior_awards: Mapping[str, AwardResult] | None,
+    own_display: Mapping[str, str],
+    content: _Content,
+) -> tuple[dict[str, bool], dict[str, str], AwardResult] | None:
+    ft, guard = rubric.ft_from, rubric.ft_guard
+    if ft is None or guard is None:
+        return None
+    if prior_awards is None or ft.leaf not in prior_awards:
+        raise ValueError(f"ft_from leaf {ft.leaf!r} has no prior award result")
+    prior = prior_awards[ft.leaf]
+    earlier = prior.final_value
+    if (
+        earlier is None
+        or prior.final_text is None
+        or earlier == _fraction(rubric.inputs[ft.symbol])
+    ):
+        return None
+    names = {**_names(rubric.inputs), ft.symbol: _sym(earlier)}
+    goals: dict[str, _Goal] = {}
+    try:
+        if not _truth(guard, names):
+            return None
+        for point in rubric.points:
+            if point.target is None:
+                continue
+            expression = _binding(rubric, point)
+            if expression is None:
+                goals[point.id] = _typed_goal(point.target, cao=rubric.flags.cao)
+            elif rubric.flags.cao:
+                goals[point.id] = _Goal(blocked="cao: no follow-through on the value")
+            else:
+                tol = (
+                    _fraction(point.target.tol_abs)
+                    if point.target.tol_abs is not None
+                    else Fraction(0)
+                )
+                goals[point.id] = _Goal(value=_number(expression, names), tol=tol)
+    except ValueError:
+        return None
+    display = {**own_display, ft.symbol: prior.final_text}
+    awarded, why = _branch(rubric, content, display, goals)
+    return awarded, why, prior
+
+
+def _final_value(answers: list[_Line]) -> tuple[Fraction | None, str | None]:
+    numeric = [parsed for line in answers if (parsed := _parse_value(line.text))]
+    if len({parsed.value for parsed in numeric}) != 1:
+        return None, None
+    return numeric[0].value, numeric[0].text
+
+
+def _scheme_marks(parsed: ParsedScheme, awards: Mapping[str, bool]) -> int:
+    """Production's group cap over the parsed scheme, for the truly earned point ids."""
+    points: list[AnswerPoint] = []
+    seen: set[str] = set()
+    for point in parsed.answer_points:  # first occurrence wins, as production dedupes
+        if point.id not in seen:
+            seen.add(point.id)
+            points.append(point)
+    groups = group_points(points, total=parsed.marks, select_count=parsed.select_count)
+    earned = [
+        (point.marks, key, cap)
+        for point, (key, cap) in zip(points, groups, strict=True)
+        if awards.get(point.id, False)
+    ]
+    return group_capped_points_total(earned, total=parsed.marks)
+
+
+def _as_rubric(rubric: Rubric | Mapping[str, Any]) -> Rubric:
+    return rubric if isinstance(rubric, Rubric) else Rubric.model_validate(dict(rubric))
+
+
+def _as_spec(spec: ResponseSpec | Mapping[str, Any]) -> ResponseSpec:
+    return spec if isinstance(spec, ResponseSpec) else ResponseSpec.model_validate(dict(spec))
+
+
+def evaluate(
+    rubric: Rubric | Mapping[str, Any],
+    response_spec: ResponseSpec | Mapping[str, Any],
+    prior_awards: Mapping[str, AwardResult] | None = None,
+) -> AwardResult:
+    """Award every point of one leaf from what the response actually shows."""
+    model = _as_rubric(rubric)
+    spec = _as_spec(response_spec)
+    if spec.leaf_id != model.leaf_id:
+        raise ValueError(
+            f"response leaf {spec.leaf_id!r} does not match rubric leaf {model.leaf_id!r}"
+        )
+    content = _content(spec)
+    answers, working = content.answers, content.working
+    blank = not (answers or working or content.tables or content.drawn)
+    ft_prior: AwardResult | None = None
+    if blank:
+        awards = {point.id: False for point in model.points}
+        reasons = {point.id: "blank response" for point in model.points}
+    else:
+        display = {name: _display(value) for name, value in model.inputs.items()}
+        goals = {
+            point.id: _typed_goal(point.target, cao=model.flags.cao)
+            for point in model.points
+            if point.target is not None
+        }
+        awards, reasons = _branch(model, content, display, goals)
+        ft = _follow_through(model, prior_awards, display, content)
+        if ft is not None and _official(model, _earned(ft[0])) > _official(model, _earned(awards)):
+            awards, reasons, ft_prior = ft
+        awards, reasons = _settle_special(model, awards, reasons)
+    official = _official(model, _earned(awards))
+    scheme = None if model.parsed_scheme is None else _scheme_marks(model.parsed_scheme, awards)
+    if model.scheme_fidelity == "clean" and scheme != official:
+        raise ValueError(
+            f"scheme_fidelity 'clean' is false here: parsed scheme gives {scheme}, "
+            f"official {official}"
+        )
+    final_value, final_text = _final_value(answers)
+    return AwardResult(
+        leaf_id=model.leaf_id,
+        awards=awards,
+        reasons=reasons,
+        official_marks=official,
+        scheme_marks=scheme,
+        scheme_fidelity=model.scheme_fidelity,
+        blank=blank,
+        crossed_out=bool(spec.strikes),
+        canonical_answer="\n".join(line.raw.strip() for line in answers),
+        canonical_working="\n".join(line.raw.strip() for line in (*working, *content.tables)),
+        final_value=final_value,
+        final_text=final_text,
+        ft_from=model.ft_from.leaf if ft_prior is not None and model.ft_from else None,
+        ft_value=ft_prior.final_value if ft_prior is not None else None,
+        ft_text=ft_prior.final_text if ft_prior is not None else None,
+    )
+
+
+def _settle_special(
+    rubric: Rubric, awards: dict[str, bool], reasons: dict[str, str]
+) -> tuple[dict[str, bool], dict[str, str]]:
+    """Keep only the side that counts: the main scheme, or the special case if it earns more."""
+    special = _special(rubric)
+    if not any(awards[pid] for pid in special):
+        return awards, reasons
+    main, case = _sides(rubric, _earned(awards))
+    if case > main:
+        drop, why = (
+            (pid for pid in awards if pid not in special),
+            (f"main scheme not used: the special case earns {case} > {main}"),
+        )
+    else:
+        drop, why = iter(special), f"special case not used: the main scheme earns {main}"
+    awards, reasons = dict(awards), dict(reasons)
+    for pid in drop:
+        if awards[pid]:
+            awards[pid], reasons[pid] = False, f"{reasons[pid]}; {why}"
+    return awards, reasons
+
+
+def _earned(awards: Mapping[str, bool]) -> list[str]:
+    return [pid for pid, ok in awards.items() if ok]
+
+
+def award(
+    rubric: Rubric | Mapping[str, Any],
+    response_spec: ResponseSpec | Mapping[str, Any],
+    prior_awards: Mapping[str, AwardResult] | None = None,
+) -> dict[str, bool]:
+    """``{point_id: awarded}`` for one leaf (plan §3.2)."""
+    return dict(evaluate(rubric, response_spec, prior_awards).awards)
+
+
+def _sha256(data: object) -> str:
+    text = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def truth_row(
+    rubric: Rubric | Mapping[str, Any],
+    response_spec: ResponseSpec | Mapping[str, Any],
+    prior_awards: Mapping[str, AwardResult] | None = None,
+    *,
+    paper_id: str,
+    page: int,
+    render: Mapping[str, Any],
+) -> dict[str, Any]:
+    """One ``truth/<stem>.jsonl`` row (plan §7), written only from :func:`evaluate`."""
+    model = _as_rubric(rubric)
+    spec = _as_spec(response_spec)
+    result = evaluate(model, spec, prior_awards)
+    return {
+        "schema": TRUTH_SCHEMA,
+        "paper_id": paper_id,
+        "leaf_id": model.leaf_id,
+        "page": page,
+        "tariff": model.tariff,
+        "official_marks": result.official_marks,
+        "scheme_marks": result.scheme_marks,
+        "scheme_fidelity": model.scheme_fidelity,
+        "fidelity_note": model.fidelity_note,
+        "points": [
+            {
+                "point_id": point.id,
+                "kind": point.kind,
+                "awarded": result.awards[point.id],
+                "why": result.reasons[point.id],
+            }
+            for point in model.points
+        ],
+        "class": spec.response_class,
+        "source": spec.source,
+        "answer_type": model.answer_type,
+        "ft_from": result.ft_from,
+        "ft_value": result.ft_text,
+        "crossed_out": result.crossed_out,
+        "blank": result.blank,
+        "canonical_answer": result.canonical_answer,
+        "canonical_working": result.canonical_working,
+        "llm": spec.llm,
+        "ambiguous": model.ambiguous or spec.ambiguous,
+        "render": dict(render),
+        "rubric_sha256": _sha256(model.model_dump(mode="json")),
+        "spec_sha256": _sha256(spec.model_dump(mode="json", by_alias=True)),
+    }
