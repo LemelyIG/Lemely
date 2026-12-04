@@ -44,6 +44,9 @@ def server_url() -> sa.engine.URL:
     from lemely.runtime.config import DatabaseSettings
 
     url = make_url(DatabaseSettings().url).set(database="postgres")
+    reachable = True
+    roles: set[str] = set()
+    me = ""
     try:
         engine = sa.create_engine(url)
         with engine.connect() as conn:
@@ -51,7 +54,8 @@ def server_url() -> sa.engine.URL:
             me = conn.execute(sa.text("SELECT current_user")).scalar_one()
         engine.dispose()
     except OperationalError:
-        pytest.skip("local Postgres not reachable")
+        reachable = False
+    require_or_fail_in_ci(reachable, "local Postgres not reachable")
     require_or_fail_in_ci(
         {"anon", "authenticated"} <= roles and me == "postgres",
         "needs the Supabase roles and a connection as postgres",
