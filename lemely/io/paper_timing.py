@@ -14,7 +14,6 @@ syllabus PDF named in ``source_document``.
 
 from __future__ import annotations
 
-import threading
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
@@ -22,19 +21,10 @@ import sqlalchemy as sa
 from lemely.core.placement import PaperTiming
 from lemely.db.models.catalogue import SyllabusPaper
 from lemely.db.session import get_sessionmaker
+from lemely.io.reference_version import VersionedCache
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
-
-_lock = threading.Lock()
-_cache: dict[tuple[str, str], dict[int, PaperTiming]] | None = None
-
-
-def invalidate_reference_cache() -> None:
-    """Drop the process cache. Called by the seeding and ingest paths."""
-    global _cache
-    with _lock:
-        _cache = None
 
 
 def _load(session: Session) -> dict[tuple[str, str], dict[int, PaperTiming]]:
@@ -54,30 +44,27 @@ def _load(session: Session) -> dict[tuple[str, str], dict[int, PaperTiming]]:
     return out
 
 
+_cache = VersionedCache(_load)
+
+
+def invalidate_reference_cache() -> None:
+    """Drop this process's cache at once. Other processes follow ``reference_version``."""
+    _cache.invalidate()
+
+
 def load_paper_timings(
     session: Session | None = None,
 ) -> dict[tuple[str, str], dict[int, PaperTiming]]:
     """Every timing, keyed ``(board, subject_code)`` → ``paper_number``.
 
-    Cached per process: call :func:`invalidate_reference_cache` after
-    anything that writes ``syllabus_papers`` (currently only migration 0024's
-    one-time insert, which runs before this process is up). Neither the
-    seeder nor any other runtime path writes this table today, so neither
-    calls the invalidator — doing so would be a no-op dressed up as caution.
+    Cached per process and checked against ``reference_version``, so a write to
+    ``syllabus_papers`` by any process is seen here within 30 seconds. A caller's
+    ``session`` is read directly and never cached: its transaction may hold
+    writes it later rolls back.
     """
-    global _cache
-    with _lock:
-        if _cache is not None:
-            return _cache
-    loaded = _load(session) if session is not None else _load_with_own_session()
-    with _lock:
-        _cache = loaded
-    return loaded
-
-
-def _load_with_own_session() -> dict[tuple[str, str], dict[int, PaperTiming]]:
-    with get_sessionmaker()() as session:
+    if session is not None:
         return _load(session)
+    return _cache.get(get_sessionmaker())
 
 
 def get_paper_timings(

@@ -374,9 +374,13 @@ def render_example_toml() -> str:
     lines.append(
         f"tutor_evidence_signed_url_ttl_seconds = {s.storage.tutor_evidence_signed_url_ttl_seconds}"
     )
+    lines.append("# Admin corpus files: verified files, and uploads nobody has verified yet. Two")
+    lines.append("# private buckets; on gcs both defaults are refused, like the evidence bucket's.")
+    lines.append(f'corpus_bucket = "{s.storage.corpus_bucket}"')
+    lines.append(f'corpus_uploads_bucket = "{s.storage.corpus_uploads_bucket}"')
     lines.append('# gcs_project = "my-gcp-project"  # only if ADC can\'t infer one')
-    lines.append("# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required")
-    lines.append("# for evidence storage on gcs: unset, every evidence operation is refused.")
+    lines.append("# The project NUMBER (not its id) that must own the evidence and corpus")
+    lines.append("# buckets. Required on gcs: unset, evidence and corpus operations are refused.")
     lines.append("# gcs_project_number = 123456789012")
     lines.append("")
 

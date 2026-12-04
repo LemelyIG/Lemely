@@ -41,6 +41,10 @@ class Subject(TimestampMixin, Base):
     # for such a subject rather than building a `SyllabusTaxonomy` whose
     # required `source_url` would have to be faked.
     source_url: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )
 
     papers: Mapped[list[Paper]] = relationship(
         "Paper", back_populates="subject", cascade="all, delete-orphan"
@@ -218,6 +222,10 @@ class ExamDate(TimestampMixin, Base):
     duration_minutes: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     source: Mapped[str] = mapped_column(sa.String, nullable=False)
     """Provenance of the row: which published timetable stated this date."""
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )
 
 
 __all__ = ["ExamDate", "MarkScheme", "Paper", "Subject"]

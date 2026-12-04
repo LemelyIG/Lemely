@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://admin.lemelyig.com"],
+    "method": ["PUT", "POST"],
+    "responseHeader": ["Content-Type", "Content-Range", "Range"],
+    "maxAgeSeconds": 3600
+  }
+]

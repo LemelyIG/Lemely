@@ -31,6 +31,8 @@ from lemely.web.edge import BodyLimitMiddleware
 from lemely.web.routers import (
     access,
     admin,
+    admin_corpus,
+    admin_reference,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
     admin_tutoring_reports,
@@ -301,6 +303,8 @@ def create_app() -> FastAPI:
     if tasks_settings.serve_task_routes:
         app.include_router(internal_tasks.backend_router)
     app.include_router(paper_result.router)
+    app.include_router(admin_corpus.router)
+    app.include_router(admin_reference.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:
