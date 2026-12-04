@@ -9,6 +9,7 @@ import { studentRoute } from "@/portals/student"
 import { parentRoute } from "@/portals/parent"
 import { marketingRoute, dataHandlingRoute, publicPageRoutes, waitlistConfirmRoute, MarketingLanding } from "@/portals/marketing"
 import { platformAdminRoute, schoolAdminRoute } from "@/portals/admin"
+import { isAdminHost } from "@/lib/adminEnv"
 import { useAuth } from "@/lib/auth/AuthContext"
 import { RequireAuth, portalPathForRole } from "@/lib/auth/RequireAuth"
 import { DEFAULT_TITLE, DEFAULT_DESCRIPTION } from "@/lib/meta/documentMeta"
@@ -65,6 +66,9 @@ import { SessionEnded } from "@/portals/misc/SessionEnded"
 // that keeps a slow-loading DeviceSettings chunk from blanking an
 // already-rendered Login screen if a session is mid-navigation between them.
 const Login = lazy(() => import("@/portals/auth/Login").then((m) => ({ default: m.Login })))
+const EmailUnsubscribe = lazy(() =>
+  import("@/portals/public/EmailUnsubscribe").then((m) => ({ default: m.EmailUnsubscribe })),
+)
 const DeviceSettings = lazy(() =>
   import("@/portals/settings/DeviceSettings").then((m) => ({ default: m.DeviceSettings })),
 )
@@ -185,15 +189,20 @@ const ALL_ROLES = [
  *
  * `MarketingLanding` is rendered rather than redirected to, so a first-time
  * visitor's first paint is the page itself and not a second navigation.
+ *
+ * The admin host has neither: here and in the two routes below it goes to
+ * `/platform`, which signs a reader in inline (`RequireAuth`).
  */
 function Root() {
   const { session } = useAuth()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (!session) return <MarketingLanding />
   return <Navigate to={portalPathForRole(session.role)} replace />
 }
 
 function LoginRoute({ children }: { children: React.ReactNode }) {
   const { session } = useAuth()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (session) return <Navigate to={portalPathForRole(session.role)} replace />
   return children
 }
@@ -210,6 +219,7 @@ function LoginRoute({ children }: { children: React.ReactNode }) {
 function SessionEndedRoute({ children }: { children: React.ReactNode }) {
   const { session } = useAuth()
   const [searchParams] = useSearchParams()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (!session) return children
   const next = safeNextPath(searchParams.get("next"))
   return <Navigate to={next ?? portalPathForRole(session.role)} replace />
@@ -371,6 +381,21 @@ export const appRoutes: RouteObject[] = [
   ...publicPageRoutes.map((route) => ({ ...route, errorElement })),
   /* The waitlist confirmation link: public like the landing, deliberately outside `AccessGate`. */
   { ...waitlistConfirmRoute, path: "/waitlist/confirm", errorElement },
+  /*
+   * L11: where the footer line of a parent's instant email lands. Public and outside every gate
+   * (the reader may be signed out). It changes nothing on arrival; only its button POSTs. No
+   * description: it is not a page to find, and the screen sets its own `noindex`.
+   */
+  {
+    path: "/email/unsubscribe",
+    errorElement,
+    handle: { title: "Turn off emails", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <Suspense fallback={<RouteSkeleton />}>
+        <EmailUnsubscribe />
+      </Suspense>
+    ),
+  },
   /*
    * G-16 and G-17 (tutor marketplace, T22). Public, no `RequireAuth`. Both carry a
    * description, as every signed-out route does (`documentMeta.test.ts` pins which).

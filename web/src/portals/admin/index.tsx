@@ -15,6 +15,7 @@ import {
   ChatText,
   Flag,
   ListChecks,
+  Books,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -31,7 +32,13 @@ import { RouteSkeleton } from "@/components/ui/route-skeleton"
 import { ScreenOutlet } from "@/components/ui/screen-outlet"
 import { PortalNotFound } from "@/portals/misc/NotFound"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
+import { isAdminHost } from "@/lib/adminEnv"
 import { useProfile } from "@/lib/hooks/useMeApi"
+import { cn } from "@/lib/utils"
+import { EnvPill } from "@/components/ui/env-pill"
+import { AdminSignOut } from "./AdminSignOut"
+import { DangerBar } from "./environment/DangerBar"
+import { EnvSwitch } from "./environment/EnvSwitch"
 import {
   platformNavItems,
   resolveAdminTrail,
@@ -68,6 +75,10 @@ const PlatformConsole = lazy(() =>
 const Activations = lazy(() =>
   import("./screens/Activations").then((m) => ({ default: m.Activations })),
 )
+// Lazy like every screen here: the index bundle sits close to its budget.
+const ReferenceData = lazy(() =>
+  import("./screens/reference/ReferenceData").then((m) => ({ default: m.ReferenceData })),
+)
 const PipelineHealth = lazy(() =>
   import("./screens/PipelineHealth").then((m) => ({ default: m.PipelineHealth })),
 )
@@ -103,6 +114,7 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   moderation: ChatText,
   reports: Flag,
   waitlist: ListChecks,
+  reference: Books,
 }
 
 /*
@@ -248,15 +260,27 @@ function SidebarFooter({ lane }: { lane: AdminLane }) {
         <span className="text-body-sm text-on-surface-variant">Devices and notifications</span>
       </Link>
       <UserBlock />
+      <AdminSignOut />
     </div>
   )
 }
 
+/** The environment switch and its production warnings: the platform lane on the admin host, nowhere else. */
+function hasEnvChrome(lane: AdminLane): boolean {
+  return lane === "platform" && isAdminHost()
+}
+
 function Sidebar({ lane }: { lane: AdminLane }) {
+  const envChrome = hasEnvChrome(lane)
   return (
     // A well, per DESIGN.md §3.1: `--paper-sunk`'s stated use is "sidebars,
     // table headers, code blocks, inset areas".
-    <aside className="hidden sidebar:flex w-sidebar flex-none bg-surface-container-low border-e border-outline-variant px-4 py-[22px] flex-col gap-[26px] sticky top-0 h-screen">
+    <aside
+      className={cn(
+        "hidden sidebar:flex w-sidebar flex-none bg-surface-container-low border-e border-outline-variant px-4 py-[22px] flex-col gap-[26px] sticky top-0 h-screen",
+        envChrome && "lm-admin-tint",
+      )}
+    >
       {/* The lane name sits under the wordmark rather than replacing it. An
           administrator needs to know which console they are in — the two
           look alike and the nav lists are short — but they are still in
@@ -267,6 +291,8 @@ function Sidebar({ lane }: { lane: AdminLane }) {
           {lane === "school" ? "School admin" : "Platform admin"}
         </div>
       </BrandLockup>
+
+      {envChrome ? <EnvSwitch /> : null}
 
       <div className="lm-scroll min-h-0 flex-1 overflow-y-auto">
         <AdminNav lane={lane} />
@@ -300,6 +326,7 @@ function AdminTopBar({ lane, onOpenNav }: { lane: AdminLane; onOpenNav: () => vo
       {/* One crumb means the trail is just the page's own name, which the page
           heading already says. Rendering nothing beats repeating the <h1>. */}
       {trail.length > 1 ? <Breadcrumbs items={trail} /> : null}
+      {hasEnvChrome(lane) ? <EnvPill className="ms-auto sidebar:hidden" /> : null}
     </div>
   )
 }
@@ -310,6 +337,8 @@ function AdminLayout({ lane }: { lane: AdminLane }) {
   // calls `useLocation()` independently for its own breadcrumb trail.
   const location = useLocation()
   const queryClient = useQueryClient()
+  const envChrome = hasEnvChrome(lane)
+  const topBar = <AdminTopBar lane={lane} onOpenNav={() => setNavOpen(true)} />
 
   return (
     // `bg-surface`: the shell owns its own ground rather than depending on
@@ -324,11 +353,26 @@ function AdminLayout({ lane }: { lane: AdminLane }) {
         title="Lemely"
         footer={<SidebarFooter lane={lane} />}
       >
-        <AdminNav lane={lane} />
+        {envChrome ? (
+          <div className="flex flex-col gap-5">
+            <EnvSwitch />
+            <AdminNav lane={lane} />
+          </div>
+        ) : (
+          <AdminNav lane={lane} />
+        )}
       </NavDrawer>
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <AdminTopBar lane={lane} onOpenNav={() => setNavOpen(true)} />
+      <div className={cn("flex-1 min-w-0 flex flex-col", envChrome && "lm-admin-tint lm-admin-frame")}>
+        {envChrome ? (
+          // One sticky block, so the bar and the top bar never cover each other.
+          <div className="sticky top-0 z-nav flex flex-col">
+            {topBar}
+            <DangerBar className="sidebar:order-first" />
+          </div>
+        ) : (
+          topBar
+        )}
         {/* `<main>` is the content area only, not the whole column: the skip
             link's target must not contain the navigation it skips. */}
         <main
@@ -449,6 +493,11 @@ export const platformAdminRoute: RouteObject = {
       path: "waitlist",
       element: <Waitlist />,
       handle: { title: "Platform waitlist", skeleton: "list" },
+    },
+    {
+      path: "reference",
+      element: <ReferenceData />,
+      handle: { title: "Reference data", skeleton: "list" },
     },
     {
       path: "pipeline",

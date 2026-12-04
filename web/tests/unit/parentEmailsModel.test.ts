@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { NotificationPreferences } from "@/lib/notificationPrefs"
 import { ApiError } from "@/lib/api"
 import { settingsSaveFailureMessage } from "@/lib/settingsOutcome"
+import { PARENT_INBOX_EMPTY } from "@/lib/staffInbox"
 import {
   RIGHT_AWAY,
   WEEKLY_SUB,
@@ -51,6 +52,10 @@ describe("emailsView", () => {
       ["Weekly summary · Nour", [["Maths", true]]],
     ])
     expect(view.weekly?.[0].rows[0]).toMatchObject({ key: "c1::0580", childId: "c1", subjectCode: "0580", sub: WEEKLY_SUB })
+  })
+  it("promises no delivery day or schedule while the weekly sender is not built", () => {
+    expect(WEEKLY_SUB).toBe("Not sent yet · grade, topics, papers")
+    expect(WEEKLY_SUB).not.toMatch(/sunday|every|each|weekly/i)
   })
   it("hides weekly for a role without it and keeps an empty list as empty", () => {
     expect(emailsView(prefs({ weeklySummaries: null })).weekly).toBeNull()
@@ -111,5 +116,23 @@ describe("right-away rows", () => {
       "A message from a teacher",
       "Something to look at",
     ])
+  })
+
+  it("asks for the teacher-message opt-in in the words of what is sent", () => {
+    const teacher = RIGHT_AWAY.find((r) => r.kind === "teacher_message")
+    // The mail goes out for a school-wide post as well as a class post, so the consent says both.
+    expect(teacher?.sub).toBe("When a teacher posts to your child’s class or school")
+    expect(teacher?.sub).not.toContain("about your child")
+  })
+
+  it("keeps new copy on curly apostrophes", () => {
+    for (const row of RIGHT_AWAY) {
+      expect(`${row.label} ${row.sub}`).not.toContain("'")
+    }
+  })
+
+  it("is the row the empty inbox names, so a rename cannot leave the inbox pointing at nothing", () => {
+    const teacher = RIGHT_AWAY.find((r) => r.kind === "teacher_message")
+    expect(PARENT_INBOX_EMPTY.body).toContain(`“${teacher?.label}”`)
   })
 })

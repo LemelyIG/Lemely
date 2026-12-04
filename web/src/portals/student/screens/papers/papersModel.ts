@@ -3,6 +3,7 @@
  * Pure on purpose: the screen draws what this decides (state, filters, order, copy, links).
  */
 import { ApiError } from "@/lib/api"
+import { exactPercent, percentOf } from "@/lib/percent"
 import type { PaperHistoryRow } from "@/lib/studentTypes"
 import { gradeColorVar, links, plural, type TipView } from "../subject/subjectModel"
 
@@ -89,7 +90,7 @@ export function activeFilterCount(f: PapersFilters): number {
   return [f.paper, f.variant, f.session].filter((v) => v !== null).length + (f.period !== "any" ? 1 : 0)
 }
 
-const percent = (h: PaperHistoryRow) => (h.maximum > 0 ? (h.awarded / h.maximum) * 100 : 0)
+const percent = (h: PaperHistoryRow) => exactPercent(h.awarded, h.maximum)
 const time = (h: PaperHistoryRow) => new Date(h.recordedAt).getTime() || 0
 const newerFirst = (a: PaperHistoryRow, b: PaperHistoryRow) => time(b) - time(a) || Number(b.id) - Number(a.id)
 
@@ -188,7 +189,7 @@ export function rowViews(history: PaperHistoryRow[], _now: Date): PaperRowView[]
     colorVar: gradeColorVar(h.grade),
     title: h.label,
     marks: `${h.awarded}/${h.maximum}`,
-    pct: `${Math.round(percent(h))}%`,
+    pct: `${percentOf(h.awarded, h.maximum)}%`,
     date: dayLabel(h.recordedAt),
     confidence: confidenceLine(h.confidence),
     corrected: h.teacherCorrected > 0 ? `Teacher re-marked ${plural(h.teacherCorrected, "question")}` : null,
@@ -224,7 +225,7 @@ const side = (h: PaperHistoryRow): CompareSide => ({
   grade: h.grade,
   colorVar: gradeColorVar(h.grade),
   marks: `${h.awarded}/${h.maximum}`,
-  pct: `${Math.round(percent(h))}%`,
+  pct: `${percentOf(h.awarded, h.maximum)}%`,
   date: dayLabel(h.recordedAt),
   to: links.result(h.id),
 })
@@ -234,7 +235,7 @@ export function compareView(history: PaperHistoryRow[], selected: string[], _now
   const picked = selected.map((id) => history.find((h) => h.id === id))
   if (picked.some((h) => !h)) return null
   const [earlier, later] = (picked as PaperHistoryRow[]).sort((a, b) => newerFirst(b, a))
-  const diff = Math.round(percent(later)) - Math.round(percent(earlier))
+  const diff = percentOf(later.awarded, later.maximum) - percentOf(earlier.awarded, earlier.maximum)
   return {
     earlier: side(earlier),
     later: side(later),

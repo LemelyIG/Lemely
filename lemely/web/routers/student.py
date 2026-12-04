@@ -51,6 +51,7 @@ from lemely.core.history import (
 )
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.object_keys import sibling_scheme_key
+from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -100,6 +101,7 @@ from lemely.web.deps import (
     require_verified_email,
 )
 from lemely.web.notify import notify_safely
+from lemely.web.parent_instant_emails import notify_parents_of_marked_paper
 
 # NotificationTransport is a **runtime** import for the same reason as the two
 # above: FastAPI resolves every ``Annotated[...]`` parameter through pydantic,
@@ -207,7 +209,7 @@ def _weak_threads(weaknesses: WeaknessReport, *, limit: int | None = None) -> li
         areas = areas[:limit]
     threads: list[WeakThreadDTO] = []
     for area in areas:
-        pct = round(area.accuracy * 100.0)
+        pct = round_half_up(area.accuracy * 100.0)
         threads.append(
             WeakThreadDTO(topic=area.topic, acc=f"{pct}%", width=pct, color=_bar_color(pct))
         )
@@ -292,9 +294,11 @@ def _subjects(
     for code, records in sorted(by_code.items()):
         awarded = sum(r.awarded_marks for r in records)
         maximum = sum(r.maximum_marks for r in records)
-        pct = round((awarded / maximum) * 100.0) if maximum else 0
+        exact = exact_percent(awarded, maximum)
+        pct = percent_of(awarded, maximum)
         boundaries, _ = boundary_store.resolve(records[-1].metadata)
-        delta = round(records[-1].percentage - records[0].percentage)
+        # The difference of the two shown percents, so "+N" matches the rows under it.
+        delta = round_half_up(records[-1].percentage) - round_half_up(records[0].percentage)
         enrolment = enrolments.get(code)
         rows.append(
             SubjectRowDTO(
@@ -309,7 +313,7 @@ def _subjects(
                 pct=pct,
                 papers=len(records),
                 trend=f"{'+' if delta >= 0 else ''}{delta}",
-                grade=_grade_for(float(pct), boundaries),
+                grade=_grade_for(exact, boundaries),
                 barColor=_bar_color(pct),
                 trendUp=delta >= 0,
             )
@@ -417,9 +421,10 @@ def student_subject(
     boundary_store = GradeBoundaryStore()
     awarded = sum(r.awarded_marks for r in records)
     maximum = sum(r.maximum_marks for r in records)
-    pct = round((awarded / maximum) * 100.0) if maximum else 0
+    exact = exact_percent(awarded, maximum)
+    pct = percent_of(awarded, maximum)
     boundaries, _ = boundary_store.resolve(records[-1].metadata)
-    delta = round(records[-1].percentage - records[0].percentage)
+    delta = round_half_up(records[-1].percentage) - round_half_up(records[0].percentage)
 
     # One breakdown per distinct paper number. Each attempt keeps its FULL-history
     # index (the result route's address); each paper resolves its own boundary
@@ -433,13 +438,13 @@ def student_subject(
         attempts = [record for _, record in indexed_attempts]
         bars = [
             PaperBarDTO(
-                value=round(a.percentage),
+                value=round_half_up(a.percentage),
                 label=f"p{i + 1}",
                 highlight=i == len(attempts) - 1,
             )
             for i, a in enumerate(attempts)
         ]
-        mean_pct = round(sum(a.percentage for a in attempts) / len(attempts))
+        mean_pct = round_half_up(sum(a.percentage for a in attempts) / len(attempts))
         latest = attempts[-1]
         paper_boundaries, paper_source = boundary_store.resolve(latest.metadata)
         goal = goal_line(paper_boundaries, paper_source, latest.metadata, latest.maximum_marks)
@@ -464,10 +469,10 @@ def student_subject(
     topic_map = [
         TopicTileDTO(
             name=area.topic,
-            acc=f"{round(area.accuracy * 100.0)}%",
-            color=_bar_color(area.accuracy * 100.0),
+            acc=f"{round_half_up(area.accuracy * 100.0)}%",
+            color=_bar_color(round_half_up(area.accuracy * 100.0)),
             weak=area.accuracy < 0.70,
-            accuracy=round(area.accuracy * 100.0),
+            accuracy=round_half_up(area.accuracy * 100.0),
             marksToWin=to_win.get(area.topic, 0),
         )
         for area in sorted(weaknesses.weak_areas, key=lambda a: a.accuracy)
@@ -501,9 +506,9 @@ def student_subject(
                 paper=_paper_label(record),
                 note="",
                 marks=f"{record.awarded_marks}/{record.maximum_marks}",
-                pct=f"{round(record.percentage)}%",
+                pct=f"{round_half_up(record.percentage)}%",
                 grade=record.grade,
-                gradeColor=_bar_color(record.percentage),
+                gradeColor=_bar_color(round_half_up(record.percentage)),
                 tab=f"p{record.metadata.paper_number}",
                 awarded=record.awarded_marks,
                 maximum=record.maximum_marks,
@@ -531,7 +536,7 @@ def student_subject(
             else None
         ),
         intro=f"{len(records)} papers corrected.",
-        forecast=_grade_for(float(pct), boundaries),
+        forecast=_grade_for(exact, boundaries),
         weightedMean=str(pct),
         weightedMeanDelta=f"{'+' if delta >= 0 else ''}{delta} since first paper",
     )
@@ -908,6 +913,34 @@ def _alert_teachers_and_parents(
         log.exception("at_risk_alert_failed", student_id=str(student_id))
 
 
+def _email_parents_of_marked_paper(
+    *,
+    history_store: HistoryStoreProtocol,
+    parent_service: ParentLinkService,
+    student_id: str,
+    attempt_id: str,
+    upload_id: uuid.UUID,
+) -> None:
+    """Queue the parents' instant emails for the paper just stored. Never raises (L11)."""
+    try:
+        history = history_store.load(student_id)
+        record = next((r for r in reversed(history.records) if r.attempt_id == attempt_id), None)
+        if record is None:
+            # Not found: say nothing rather than email about some other, older paper.
+            return
+        notify_parents_of_marked_paper(
+            child_id=uuid.UUID(str(student_id)),
+            record=record,
+            history=history,
+            sessionmaker=parent_service.sessionmaker,
+            links=parent_service,
+            now=datetime.now(UTC),
+            upload_id=upload_id,
+        )
+    except Exception:
+        log.exception("parent_instant_email_failed", seam="parent_instant_email")
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1195,7 +1228,19 @@ def student_correct(
                     boundary_year=header["boundaryYear"],
                     rail_left=header["railLeft"],
                     rail_foot=header["railFoot"],
-                    pct=round(report.grade_prediction.percentage),
+                    pct=round_half_up(report.grade_prediction.percentage),
+                )
+                # L11: the linked parents who opted in to a "new marked paper" (and
+                # "something to look at") email. Contained: it never raises. After the
+                # ``complete`` frame, not before: it takes per-parent advisory locks that a
+                # school-wide announcement fan-out can hold, and the student's result must
+                # not wait on that (the marks are already stored).
+                _email_parents_of_marked_paper(
+                    history_store=history_store,
+                    parent_service=parent_service,
+                    student_id=auth.user_id,
+                    attempt_id=str(attempt_id),
+                    upload_id=owned.id,
                 )
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and

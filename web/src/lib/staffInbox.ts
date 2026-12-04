@@ -1,9 +1,10 @@
 /*
  * What the teacher and parent inboxes decide (push-delivery spec §6).
  *
- * Per-portal screens, not a shared one: only `at_risk_alert` ever reaches
- * these two roles, and the same alert reads differently to each — a teacher
- * sees a student they teach, a parent sees their own child. What the two
+ * Per-portal screens, not a shared one: `at_risk_alert` and the tutoring
+ * notices reach these two roles, and a parent also gets a notice when a teacher
+ * posts to their child's class. The same alert reads differently to each — a
+ * teacher sees a student they teach, a parent sees their own child. What the two
  * screens share is this module, not chrome: the decisions the web runner can
  * pin (it has no DOM), so a screen that misroutes a row or hides mark-all
  * fails a test rather than a reader.
@@ -151,5 +152,7 @@ export const TEACHER_INBOX_EMPTY = {
 
 export const PARENT_INBOX_EMPTY = {
   heading: "Nothing yet",
-  body: "When your child may need support, it will appear here.",
+  // A teacher's post reaches a parent's inbox only once they switch on the "A message from a
+  // teacher" email (Emails settings, off by default), so it is offered as a choice, not promised.
+  body: "When your child may need support, it will appear here. If you turn on “A message from a teacher” in Emails, a post to their class or school can appear here too.",
 }

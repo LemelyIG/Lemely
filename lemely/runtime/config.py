@@ -63,6 +63,25 @@ def _blank_to_none(value: object) -> object:
     return value
 
 
+_ENVIRONMENTS = frozenset({"staging", "production"})
+
+
+def _known_environment(value: object) -> object:
+    """``staging``/``production``, else ``None`` (read only), never a boot failure (D1).
+
+    An unknown value is logged by its length and type only: it is configuration
+    text and the log need not repeat it.
+    """
+    value = _blank_to_none(value)
+    if value is None or (isinstance(value, str) and value in _ENVIRONMENTS):
+        return value
+    length = len(value) if isinstance(value, str | list | tuple) else None
+    structlog.get_logger(__name__).warning(
+        "environment_unknown", length=length, type=type(value).__name__
+    )
+    return None
+
+
 #: An optional secret where a blank env var means "not set" — see :func:`_blank_to_none`.
 OptionalSecret = Annotated[SecretStr | None, BeforeValidator(_blank_to_none)]
 #: The plain-text counterpart, for credential fields that are deliberately not secrets.
@@ -683,6 +702,20 @@ class DatabaseSettings(BaseModel):
     pool_timeout_seconds: int = Field(default=5, ge=1)
 
 
+DEFAULT_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"  # noqa: S105
+"""The published development JWT secret: right for a laptop, never for a deployed service."""
+
+
+def jwt_secret_problem(secret: str) -> str | None:
+    """Why ``secret`` must not sign tokens on a deployed service, or ``None``."""
+    stripped = secret.strip()
+    if stripped == DEFAULT_JWT_SECRET:
+        return "it is the published development default"
+    if len(stripped.encode()) < 32:
+        return "it is empty or shorter than 32 bytes"
+    return None
+
+
 class SupabaseSettings(BaseModel):
     """Supabase Auth (GoTrue) validation + admin settings.
 
@@ -697,7 +730,7 @@ class SupabaseSettings(BaseModel):
     # Base URL of the local Supabase API gateway (Kong).
     url: str = "http://127.0.0.1:54321"
     # Shared HS256 secret GoTrue signs local JWTs with (well-known local default).
-    jwt_secret: SecretStr = SecretStr("super-secret-jwt-token-with-at-least-32-characters-long")
+    jwt_secret: SecretStr = SecretStr(DEFAULT_JWT_SECRET)
     # Expected `aud` claim for user tokens.
     jwt_audience: str = "authenticated"
     # Public anon key (client-side). Populated from `supabase status` for local dev.
@@ -1092,6 +1125,9 @@ class SandboxSettings(BaseModel):
 #: :class:`~lemely.io.storage_gcs.GcsStorageBackend` refuses every operation on
 #: it, at first use rather than at startup (SC-22).
 DEFAULT_TUTOR_EVIDENCE_BUCKET = "lemely-tutor-evidence"
+#: Placeholders too, refused by :class:`~lemely.io.storage_gcs.GcsCorpusStore` the same way.
+DEFAULT_CORPUS_BUCKET = "lemely-corpus"
+DEFAULT_CORPUS_UPLOADS_BUCKET = "lemely-corpus-uploads"
 
 
 class StorageSettings(BaseModel):
@@ -1155,6 +1191,11 @@ class StorageSettings(BaseModel):
     # on purpose: the link is minted per open, served as an attachment, and a
     # leaked one should die in minutes.
     tutor_evidence_signed_url_ttl_seconds: int = Field(default=300, ge=1)
+    # Admin corpus files: verified files in one private bucket (never deleted or
+    # overwritten by the app), unverified browser uploads in another (emptied
+    # after two days). Checked like the evidence bucket; must be two buckets.
+    corpus_bucket: str = Field(default=DEFAULT_CORPUS_BUCKET, min_length=1)
+    corpus_uploads_bucket: str = Field(default=DEFAULT_CORPUS_UPLOADS_BUCKET, min_length=1)
     # GCP project id for the GCS client. Optional: Application Default
     # Credentials usually carry (or can infer) a project on their own; set
     # this only when ADC's own inference is wrong or absent (e.g. a
@@ -1255,13 +1296,23 @@ class TutoringSettings(BaseModel):
 
     ``email_daily_cap`` bounds the tutoring-email outbox job: once this many
     tutoring mails were sent in the last 24 hours, further pending rows are
-    marked ``skipped`` rather than sent. The default of 60 sits below Resend's
-    100/day free quota, which account mail (:class:`EmailSettings`) shares, so
-    a burst of bookings can never starve a verification or reset mail.
+    marked ``skipped`` rather than sent. A skipped row is final: it is not retried.
+
+    ``parent_instant_email_daily_cap`` is the same bound for the parents' instant emails (a new
+    marked paper, a message from a teacher, something to look at), counted on their own: only
+    instant mails count against it, and they never count against ``email_daily_cap``, so a busy
+    day of parent mail cannot drop a booking mail, nor the reverse.
+
+    The defaults are 35 each: 70 of Resend's 100/day free quota, which account mail
+    (:class:`EmailSettings`: sign-up and reset) and the contact form share. That leaves 30 a day
+    as a reserve for them. It is a reserve, not a guarantee: the contact form's own daily limit
+    draws on the same quota, and a provider refusal marks a row ``failed``, which is not retried
+    either.
     """
 
     model_config = ConfigDict(extra="forbid")
-    email_daily_cap: int = Field(default=60, ge=0)
+    email_daily_cap: int = Field(default=35, ge=0)
+    parent_instant_email_daily_cap: int = Field(default=35, ge=0)
 
 
 class EdgeSettings(BaseModel):
@@ -1298,6 +1349,43 @@ class WaitlistSettings(BaseModel):
     # public and reaches the SPA through ``GET /api/waitlist/config``.
     turnstile_secret_key: OptionalSecret = None
     turnstile_site_key: OptionalCredential = None
+
+
+class TasksSettings(BaseModel):
+    """Background work run as Cloud Tasks requests on the ``lemely-worker`` service.
+
+    ``backend="inline"`` (the default, and the only mode for local dev and tests) runs a
+    job on a daemon thread in this process, which is today's behaviour. ``"cloud"`` creates
+    an HTTP task that Cloud Tasks delivers to ``worker_url`` with an OIDC token for
+    ``invoker_service_account`` and the ``X-Cron-Secret`` header set to ``secret``.
+    ``serve_worker_routes`` mounts ``/api/internal/tasks/*`` and is true only on the worker
+    service. ``serve_task_routes`` mounts the same secret-guarded routes on the backend, which
+    receives flashcard-deck tasks (``backend_url``, queue ``flashcards_queue``) so they never
+    wait behind marking on the worker's queue; unlike the worker flag it leaves the sweeper on,
+    except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
+    (``POST /sweep``) and the in-process loop is off.
+    ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
+    leaves marking on a thread in the API process. The backend routes check the secret and a
+    verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
+    Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
+    ``secret`` in ``lemely.toml``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    backend: Literal["inline", "cloud"] = "inline"
+    secret: OptionalSecret = None
+    project: str | None = None
+    location: str = "us-central1"
+    queue: str = "lemely-local-worker"
+    worker_url: str | None = None
+    flashcards_queue: str = "lemely-local-flashcards"
+    backend_url: str | None = None
+    invoker_service_account: str | None = None
+    serve_worker_routes: bool = False
+    serve_task_routes: bool = False
+    marking_via_tasks: bool = False
+    # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
+    dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
 
 
 class AccessSettings(BaseModel):
@@ -1446,6 +1534,12 @@ class Settings(BaseSettings):
         # field-name key as an extra input. Allow both field name and aliases.
         populate_by_name=True,
     )
+    # Which deployment this is. Reference data is writable only in staging, and
+    # unset is read only (lemely/reference_admin/gate.py); it never blocks boot,
+    # so a misspelt value is also unset (D1).
+    environment: Annotated[
+        Literal["staging", "production"] | None, BeforeValidator(_known_environment)
+    ] = None
     gradio: GradioSettings = GradioSettings()
     paths: PathsSettings = PathsSettings()
     logging: LoggingSettings = LoggingSettings()
@@ -1463,6 +1557,7 @@ class Settings(BaseSettings):
     tutoring: TutoringSettings = TutoringSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
     flashcard_worker_secret: OptionalSecret = None
+    tasks: TasksSettings = TasksSettings()
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
     database: DatabaseSettings = DatabaseSettings()

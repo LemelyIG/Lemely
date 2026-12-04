@@ -113,8 +113,10 @@ describe("ConfirmModal (Task 7)", () => {
     expect(modal).toMatch(/presentation === "action-sheet"[\s\S]*<h2 id=\{titleId\} className="sr-only">/)
     expect(modal).toMatch(/<p id=\{descriptionId\} className="sr-only">/)
   })
-  it("stays non-dismissible (no scrim close, no drag, no grabber)", () => {
-    expect(src).toContain("dismissible={false}")
+  it("stays non-dismissible unless a caller opts in (no scrim close, no drag, no grabber)", () => {
+    expect(src).toMatch(/\n  dismissible = false,\n/)
+    expect(src.match(/\n\s+dismissible=\{dismissible\}\n/g)).toHaveLength(3)
+    expect(src).not.toMatch(/\n\s+dismissible=\{true\}\n/)
   })
   it("Modal focuses [data-autofocus] before the first focusable, and Cancel carries it", () => {
     const modal = read("components/ui/use-dialog-focus.ts") // the focus code moved here in Task 9

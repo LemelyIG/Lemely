@@ -48,12 +48,14 @@ export function Weaknesses() {
   // The shell remounts a screen whenever pathname or search changes, which would drop focus from the
   // chip or row and cut the sheet's close short. So changes after load ride in history state (same URL,
   // back still closes the sheet); ?subject and ?topic only seed a deep link such as the Subject screen's.
-  const nav = (location.state ?? {}) as { subject?: string; topic?: string | null }
+  type TopicNavigation = { subject?: string; topic?: string | null; subjectCode?: string }
+  const nav = (location.state ?? {}) as TopicNavigation
   const filter = initialFilter(nav.subject ?? params.get("subject"), topics)
   const visible = applyFilter(topics, filter)
   const rows = rankRows(visible, { withSubject: true, withBar: false, now })
   const requested = nav.topic === undefined ? params.get("topic") : nav.topic
-  const openTopic = visible.find((t) => t.topic === requested) ?? (wide ? visible[0] : undefined)
+  const openTopic = visible.find((t) => t.topic === requested && (!nav.subjectCode || t.subjectCode === nav.subjectCode))
+    ?? (wide ? visible[0] : undefined)
   const shown = useRef<{ topic: ParentTopic; detail: SheetModel } | null>(null)
   const detail = openTopic ? sheetModel(openTopic, childName, now) : null
 
@@ -61,10 +63,10 @@ export function Weaknesses() {
   if (openTopic && detail) shown.current = { topic: openTopic, detail }
   const sheet = shown.current
 
-  const go = (next: { subject?: string; topic?: string | null }, replace: boolean) =>
+  const go = (next: TopicNavigation, replace: boolean) =>
     navigate(`${location.pathname}${location.search}`, { replace, state: { ...nav, ...next } })
-  const setFilter = (code: string) => go({ subject: code, topic: null }, true)
-  const select = (topic: string | null) => go({ topic }, wide || topic === null)
+  const setFilter = (code: string) => go({ subject: code, topic: null, subjectCode: undefined }, true)
+  const select = (topic: string | null, subjectCode?: string) => go({ topic, subjectCode }, wide || topic === null)
 
   const filterRow = <SubjectFilter chips={chips} value={filter} onChange={setFilter} />
 
@@ -94,7 +96,7 @@ export function Weaknesses() {
               rows={rows}
               selectedKey={wide && openTopic ? topicKey(openTopic) : null}
               tones={tones}
-              onSelect={(row) => select(row.topic)}
+              onSelect={(row) => select(row.topic, row.subjectCode)}
             />
           </div>
           {wide && openTopic && detail ? (

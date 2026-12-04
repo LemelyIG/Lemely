@@ -11,11 +11,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import select
 
 from lemely.core.schemas import WeakArea
 from lemely.db.child_topic_activity_repo import TopicActivity, TopicAssignment
-from lemely.db.models.enums import Role
-from lemely.web.deps import get_child_topic_activity_reader
+from lemely.db.history_repo import DbHistoryStore
+from lemely.db.models.attempts import Attempt, QuestionResult
+from lemely.db.models.enums import AttemptOrigin, ConfidenceBand, MarkerSource, Role
+from lemely.web.deps import get_child_topic_activity_reader, get_history_store
 from tests.test_web_parent import (  # noqa: F401
     _auth_as,
     _link,
@@ -138,6 +141,49 @@ def test_practice_this_week_comes_from_quiz_records(
         1,
         6,
         10,
+    )
+
+
+def test_a_perfect_quiz_without_weak_areas_counts_on_the_parent_route(
+    client: TestClient,  # noqa: F811
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    parent = _seed_user(pg_sessionmaker, Role.parent)
+    child = _seed_user(pg_sessionmaker, Role.student)
+    _link(pg_sessionmaker, parent_id=parent, child_id=child)
+    history = DbHistoryStore(pg_sessionmaker)
+    client.app.dependency_overrides[get_history_store] = lambda: history  # type: ignore[union-attr]
+    history.append(str(child), _paper(student_id=child, topic="Vectors"))
+    history.append(
+        str(child),
+        _quiz(student_id=child, maximum=10, percentage=100).model_copy(update={"weak_areas": []}),
+    )
+    with pg_sessionmaker.begin() as session:
+        quiz = session.scalars(
+            select(Attempt).where(Attempt.user_id == child, Attempt.origin == AttemptOrigin.quiz)
+        ).one()
+        for question_id, topic, marks in [("q1", "Vectors", 6), ("q2", "Waves", 4)]:
+            session.add(
+                QuestionResult(
+                    attempt_id=quiz.id,
+                    question_id=question_id,
+                    awarded_marks=marks,
+                    maximum_marks=marks,
+                    confidence_band=ConfidenceBand.high,
+                    confidence_score=1,
+                    marker_source=MarkerSource.ai,
+                    topic=topic,
+                )
+            )
+
+    _auth_as(client, parent, Role.parent)
+    response = client.get(f"/api/parent/children/{child}/weaknesses")
+    assert response.status_code == 200
+    doing = response.json()["topics"][0]["doing"]
+    assert (doing["practisedThisWeek"], doing["practiceAwarded"], doing["practiceMaximum"]) == (
+        1,
+        6,
+        6,
     )
 
 

@@ -82,8 +82,8 @@ describe("dueWords", () => {
 describe("practiceLine", () => {
   const doing = { ...NONE, practisedThisWeek: 2, practiceAwarded: 7, practiceMaximum: 9 }
   it("adds marks back only when asked", () => {
-    expect(practiceLine(doing, false)).toBe("Practised twice this week")
-    expect(practiceLine(doing, true)).toBe("Practised twice this week · 7 of 9 marks won back")
+    expect(practiceLine(doing, false)).toBe("Practised twice in the past seven days")
+    expect(practiceLine(doing, true)).toBe("Practised twice in the past seven days · 7 of 9 marks won back")
     expect(practiceLine(NONE, true)).toBeNull()
   })
 })
@@ -91,7 +91,7 @@ describe("practiceLine", () => {
 describe("rowDoing", () => {
   it("prefers practice, then plan, then cards, then the assignment's due date", () => {
     expect(rowDoing({ ...NONE, practisedThisWeek: 1, inPlanThisWeek: true })).toBe(
-      "Practised once this week",
+      "Practised once in the past seven days",
     )
     expect(rowDoing({ ...NONE, inPlanThisWeek: true, flashcardsDue: 3 })).toBe("In this week’s plan")
     expect(rowDoing({ ...NONE, flashcardsDue: 1 })).toBe("1 flashcard due")
@@ -126,7 +126,7 @@ describe("doingLines", () => {
       NOW,
     )
     expect(lines).toEqual([
-      { kind: "practice", text: "Practised twice this week · 7 of 9 marks won back" },
+      { kind: "practice", text: "Practised twice in the past seven days · 7 of 9 marks won back" },
       { kind: "plan", text: "In this week’s plan" },
       { kind: "flashcards", text: "4 flashcards due" },
       { kind: "assigned", text: "Ms Adel set Vectors practice, due Friday" },

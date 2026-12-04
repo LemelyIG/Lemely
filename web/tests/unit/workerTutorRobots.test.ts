@@ -516,7 +516,7 @@ describe("wrangler.jsonc", () => {
     expect(config.assets.not_found_handling).toBe("single-page-application")
     // No deploy target replaces the top-level assets block.
     const targets = Object.entries(config.env)
-    expect(targets.map(([name]) => name).sort()).toEqual(["production", "staging"])
+    expect(targets.map(([name]) => name).sort()).toEqual(["admin", "production", "staging"])
     for (const [name, target] of targets) {
       expect(target.assets, `env.${name} overrides assets`).toBeUndefined()
     }

@@ -39,33 +39,24 @@ import { cn } from "@/lib/utils"
 
 export type ConfidenceTier = "confident" | "uncertain" | "needs-review" | "not-marked"
 
-/**
- * Who is reading. The student reads about "your teacher"; a parent reading their
- * child's paper (L11, read-only) reads "their teacher", since the teacher is the
- * child's, not the parent's. Defaults to the student everywhere.
- */
-export type ConfidenceVoice = "student" | "parent"
-
-const teacherFor = (voice: ConfidenceVoice) => (voice === "parent" ? "their teacher" : "your teacher")
-
 interface TierMeta {
   label: string
   icon: Icon
-  /** Optional: a tier with nothing TRUE to add says nothing. See above. Takes "your teacher" or "their teacher". */
-  explanation?: (teacher: string) => string
+  /** Optional: a tier with nothing TRUE to add says nothing. See above. */
+  explanation?: string
 }
 
 const tierMeta: Record<ConfidenceTier, TierMeta> = {
   confident: {
     label: "Confident",
     icon: CheckCircle,
-    explanation: () => "We're confident about this mark.",
+    explanation: "We're confident about this mark.",
   },
   uncertain: {
     label: "Uncertain",
     icon: WarningCircle,
-    explanation: (teacher) =>
-      `We're not fully certain about this one. It's a close call, and ${teacher} may take a look.`,
+    explanation:
+      "We're not fully certain about this one. It's a close call, and your teacher may take a look.",
   },
   "needs-review": {
     label: "Needs review",
@@ -84,7 +75,7 @@ const tierMeta: Record<ConfidenceTier, TierMeta> = {
   "not-marked": {
     label: "Not marked",
     icon: Minus,
-    explanation: () => "This question was left blank. No marker, human or AI, looked at it.",
+    explanation: "This question was left blank. No marker, human or AI, looked at it.",
   },
 }
 
@@ -98,14 +89,12 @@ const tierClasses: Record<ConfidenceTier, string> = {
 export interface ConfidenceIndicatorProps {
   tier: ConfidenceTier
   className?: string
-  voice?: ConfidenceVoice
 }
 
 /** Per-question compact confidence chip with a tap-to-expand explanation. */
-export function ConfidenceIndicator({ tier, className, voice = "student" }: ConfidenceIndicatorProps) {
+export function ConfidenceIndicator({ tier, className }: ConfidenceIndicatorProps) {
   const [open, setOpen] = useState(false)
   const meta = tierMeta[tier]
-  const explanation = meta.explanation?.(teacherFor(voice))
   const Icon = meta.icon
   // "not-marked" stays quiet alongside "confident" — it is deliberately
   // neither a pass nor a warning (US-039 finding G), so it gets none of the
@@ -117,7 +106,7 @@ export function ConfidenceIndicator({ tier, className, voice = "student" }: Conf
   // opens an empty tooltip is worse than no affordance. `aria-expanded` and
   // the disclosure are both gated on the same condition, so the accessible
   // name never promises a disclosure that isn't there.
-  if (!explanation) {
+  if (!meta.explanation) {
     return (
       <span
         className={cn("relative inline-flex", className)}
@@ -143,7 +132,7 @@ export function ConfidenceIndicator({ tier, className, voice = "student" }: Conf
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={`Confidence: ${meta.label}. ${explanation}`}
+        aria-label={`Confidence: ${meta.label}. ${meta.explanation}`}
         className={cn(
           "inline-flex items-center gap-1 rounded-full border border-transparent cursor-pointer transition-[color,background-color,transform] active:scale-[0.98]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
@@ -166,7 +155,7 @@ export function ConfidenceIndicator({ tier, className, voice = "student" }: Conf
           // and `PracticeResult` via `QuestionRow`.
           className="absolute z-dropdown top-full mt-1.5 start-0 w-56 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5 text-body-md text-on-surface-variant shadow-sm"
         >
-          {explanation}
+          {meta.explanation}
         </div>
       )}
     </span>
@@ -187,7 +176,6 @@ export interface ConfidenceIndicatorSummaryProps {
    */
   notMarked?: number
   className?: string
-  voice?: ConfidenceVoice
 }
 
 /** Per-paper aggregated confidence summary with a plain-language explainer. */
@@ -197,9 +185,7 @@ export function ConfidenceIndicatorSummary({
   needsReview,
   notMarked = 0,
   className,
-  voice = "student",
 }: ConfidenceIndicatorSummaryProps) {
-  const teacher = teacherFor(voice)
   const [open, setOpen] = useState(false)
   // `scored` — not `total` — because `notMarked` questions were never scored
   // by any marker and must not appear in either half of "confident about X
@@ -227,7 +213,7 @@ export function ConfidenceIndicatorSummary({
             <>
               We're confident about {confident} of {scored} question{scored === 1 ? "" : "s"}.
               {flagged > 0 &&
-                ` ${flagged} ${flagged === 1 ? "is" : "are"} flagged for ${teacher}.`}
+                ` ${flagged} ${flagged === 1 ? "is" : "are"} flagged for your teacher.`}
             </>
           ) : (
             "No questions on this paper were marked."
@@ -248,7 +234,7 @@ export function ConfidenceIndicatorSummary({
       {open && (
         <p className="text-sm text-on-surface-variant mt-2.5 mb-0 ps-7">
           Confidence tells you how sure we are about each mark. Low-confidence marks are
-          flagged for {teacher}. Questions left blank have no confidence to report,
+          flagged for your teacher. Questions left blank have no confidence to report,
           because no marker looked at them.
         </p>
       )}

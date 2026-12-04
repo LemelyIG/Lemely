@@ -92,7 +92,7 @@ from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -197,6 +197,7 @@ class AttemptRepository:
         correction: CorrectionResult,
         weaknesses: WeaknessReport,
         recorded_at: str | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Persist a marked quiz submission (P3.5 chunk F1, ``docs/quiz-model.md`` §4).
 
@@ -222,6 +223,9 @@ class AttemptRepository:
                 the quiz's questions.
             weaknesses: The weakness summary for this submission.
             recorded_at: ISO timestamp for the attempt; defaults to now (UTC).
+            before_commit: Called with the session and the new attempt id inside the same
+                transaction, after every row is added. Quiz marking advances the submission
+                here under its claim token; raising rolls the attempt back with it.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
@@ -237,6 +241,7 @@ class AttemptRepository:
             origin=AttemptOrigin.quiz,
             upload_id=None,
             recorded_at=recorded_at,
+            before_commit=before_commit,
         )
 
     def question_result_ids(self, attempt_id: uuid.UUID) -> dict[str, uuid.UUID]:
@@ -277,6 +282,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None,
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
 
@@ -436,6 +442,8 @@ class AttemptRepository:
                             reason=reason,
                         )
                     )
+            if before_commit is not None:
+                before_commit(session, attempt_id)
         return attempt_id
 
 

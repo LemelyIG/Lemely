@@ -138,13 +138,16 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (25) ────────────────────
+    # ── PLATFORM_ADMIN (43) ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
     # the platform console is a different door rather than a wider one
     # (D1.6/D1.10).
     ("GET", "/api/admin/overview"): PLATFORM_ADMIN,
+    # Admin console re-auth. Also needs the stored role, which is row-level
+    # (tests/test_reauth.py) and invisible to this sweep.
+    ("POST", "/api/auth/reauth"): PLATFORM_ADMIN,
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,
@@ -182,6 +185,25 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/tutoring/moderation"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/reviews/{review_id}/moderate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/replies/{reply_id}/moderate"): PLATFORM_ADMIN,
+    # Corpus files (writes also need staging: require_reference_writes).
+    ("GET", "/api/admin/reference/corpus_files/{sha256}/link"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads/{upload_id}/finalize"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/reference/corpus_files/uploads/{upload_id}/content"): PLATFORM_ADMIN,
+    # Reference console (writes and the draft list also need staging).
+    ("GET", "/api/admin/reference/summary"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/drafts"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/drafts/{draft_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/publish"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets/{changeset_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/rows"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/row"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/coverage"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/export"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/drafts"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/import"): PLATFORM_ADMIN,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
@@ -202,14 +224,11 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # unshared state visible again. Same guard, same reasoning — the two
     # roles that manage a class, never platform_admin.
     ("GET", "/api/classes/{class_id}/papers"): TEACHER_OR_SCHOOL_ADMIN,
-    # ── PARENT (13) ────────────────────
+    # ── PARENT (11) ────────────────────
     ("GET", "/api/parent/children"): PARENT,
     ("GET", "/api/parent/children/{child_id}"): PARENT,
     ("GET", "/api/parent/children/{child_id}/subjects/{code}"): PARENT,
     ("GET", "/api/parent/children/{child_id}/weaknesses"): PARENT,
-    # L11: read-only paper result and its per-question rows, link-scoped.
-    ("GET", "/api/parent/children/{child_id}/papers/{paper_id}"): PARENT,
-    ("GET", "/api/parent/children/{child_id}/attempts/{attempt_id}/questions"): PARENT,
     # Tutoring PA1-PA5 (SPEC §c.1): the child link is checked on every call (O7);
     # cancel and complete only for the parent who requested the booking (O8).
     ("GET", "/api/parent/children/{child_id}/bookings"): PARENT,
@@ -222,7 +241,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # tests/test_web_tutoring_authz_parent_sharing.py).
     ("GET", "/api/parent/children/{child_id}/tutor-grants"): PARENT,
     ("GET", "/api/parent/children/{child_id}/tutor-access-log"): PARENT,
-    # ── PUBLIC (23) ────────────────────
+    # ── PUBLIC (24) ────────────────────
     ("POST", "/api/auth/login"): PUBLIC,
     # Whether sign-in is restricted (a boolean, never the domains): read before any account exists.
     ("GET", "/api/access/config"): PUBLIC,
@@ -268,6 +287,10 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/waitlist/confirm"): PUBLIC,
     ("POST", "/api/internal/waitlist/digest"): PUBLIC,
     ("POST", "/api/internal/flashcards/generate"): PUBLIC,
+    # L11: the one-click opt-out of a parent instant email. Anonymous by design (the reader of
+    # an email may be signed out); the signed token is the credential. POST only, throttled
+    # per caller, one 400 for every invalid token (lemely/web/routers/email_unsubscribe.py).
+    ("POST", "/api/email/unsubscribe"): PUBLIC,
     # D7.3/spec §1.2: G-08's pre-account preview. Public and unauthenticated
     # by design - a visitor sees what a code joins *before* creating an
     # account, and `InviteService.preview` is written to be paranoid about
@@ -279,7 +302,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/public/tutors"): PUBLIC,
     ("GET", "/api/public/tutors/{tutor_id}"): PUBLIC,
     ("GET", "/api/public/tutoring-areas"): PUBLIC,
-    # ── STUDENT_OR_PARENT (6) ────────────────────
+    # ── STUDENT_OR_PARENT (8) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -421,7 +444,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
     ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
-    # ── STUDENT (91) ────────────────────
+    # ── STUDENT (92) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -482,6 +505,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
+    ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
+    ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (
         "GET",
@@ -535,6 +561,24 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/uploads/{paper_id}"): STUDENT,
     ("GET", "/api/student/widget"): STUDENT,
     ("GET", "/api/student/xp"): STUDENT,
+}
+
+WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Marking worker (lemely/web/routers/internal_tasks.py ``worker_router``): mounted only on
+    # the lemely-worker service (tasks.serve_worker_routes), behind Cloud Run IAM (OIDC) and the
+    # X-Cron-Secret header. Not user routes.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/quiz-marking"): PUBLIC,
+}
+
+BACKEND_TASK_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Backend task routes (``backend_router``, tasks.serve_task_routes): flashcard decks and the
+    # sweep chain. The backend is public, so the guard is in the app: the X-Cron-Secret header and a
+    # verified Google ID token (audience tasks.backend_url, caller tasks.invoker_service_account);
+    # marking is deliberately not served on it.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/flashcards/generate"): PUBLIC,
+    ("POST", "/api/internal/tasks/sweep"): PUBLIC,
 }
 
 
@@ -595,6 +639,7 @@ _PLACEHOLDERS = {
     "question_ref": "1a",
     "reason": "declining_trend",
     "paper_id": "0",
+    "dataset": "grade_boundaries",
 }
 
 
@@ -644,6 +689,29 @@ def test_every_route_is_declared() -> None:
     declared = set(EXPECTED)
     assert actual - declared == set(), "route(s) added with no authz declaration"
     assert declared - actual == set(), "stale authz declaration(s) for deleted route(s)"
+
+
+@pytest.mark.parametrize(
+    ("worker", "extra"), [(True, WORKER_EXPECTED), (False, BACKEND_TASK_EXPECTED)]
+)
+def test_task_service_routes_are_declared(
+    worker_app_factory, worker: bool, extra: dict[tuple[str, str], str | frozenset[str]]
+) -> None:
+    """Each task service adds exactly its own routes to the API's, with that guard."""
+    app = worker_app_factory(worker=worker, secret="s", backend_routes=not worker).app
+    routes = _flatten(app.router)
+    actual = {
+        (method, route.path)
+        for route in routes
+        for method in route.methods
+        if method not in {"HEAD", "OPTIONS"}
+    }
+    assert actual == set(EXPECTED) | set(extra)
+    for route in routes:
+        for method in route.methods:
+            key = (method, route.path)
+            if key in extra:
+                assert extra[key] == _wired_guard(route)
 
 
 # ── 2. The declared guard is the wired guard ──────────────────────────────────
@@ -748,8 +816,8 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # client-error sink + the three public tutoring routes (P1 directory, P2
     # card, P3 areas) + the landing page contact form + the five waitlist routes
     # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
-    # + the secret-guarded flashcard generation worker trigger.
-    assert len(_NON_PUBLIC) == len(ROUTES) - 23
+    # + the secret-guarded flashcard generation scheduler trigger + the L11 unsubscribe route.
+    assert len(_NON_PUBLIC) == len(ROUTES) - 24
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9
     assert len(_REAL_TOKEN_CASES) >= 20

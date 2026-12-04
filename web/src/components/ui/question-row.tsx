@@ -10,7 +10,7 @@ import {
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { MarkDisplay } from "./mark-display"
-import { ConfidenceIndicator, type ConfidenceTier, type ConfidenceVoice } from "./confidence-indicator"
+import { ConfidenceIndicator, type ConfidenceTier } from "./confidence-indicator"
 import { Popover } from "./popover"
 import { useLongPress } from "@/lib/gestures/useLongPress"
 
@@ -68,8 +68,6 @@ export interface QuestionRowProps {
    * (`.lm-red-pen`, DESIGN.md §3.6). Callers pass this for a wrong answer
    * only; correct and partial rows stay `"plain"` (the default). */
   register?: "plain" | "red-pen"
-  /** Who reads the confidence chip's explanation (C-4 `voice`). Default student. */
-  voice?: ConfidenceVoice
 }
 
 export function QuestionRow({
@@ -86,7 +84,6 @@ export function QuestionRow({
   practiceHref,
   onShare,
   register = "plain",
-  voice,
 }: QuestionRowProps) {
   const [internalOpen, setInternalOpen] = useState(false)
   const open = expanded ?? internalOpen
@@ -156,7 +153,7 @@ export function QuestionRow({
               )}
             </button>
             <span className="ms-auto flex items-center gap-2 flex-none">
-              <ConfidenceIndicator tier={confidence} voice={voice} />
+              <ConfidenceIndicator tier={confidence} />
               {hasMenu ? (
                 <button
                   type="button"

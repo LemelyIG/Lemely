@@ -37,6 +37,7 @@ function heading(): FakeHeading {
 const BODY = { body: true }
 const env = {
   activeEl: BODY as unknown,
+  focusChanges: [] as (() => void)[],
   changes: [] as (() => void)[],
   timeouts: [] as (() => void)[],
   cancelled: false,
@@ -47,6 +48,10 @@ const env = {
       env.changes.push(onChange)
       return () => void (env.cancelled = true)
     },
+    watchFocus(onFocus: () => void) {
+      env.focusChanges.push(onFocus)
+      return () => void (env.focusChanges = [])
+    },
     after(fn: () => void) {
       env.timeouts.push(fn)
       return () => void (env.cancelled = true)
@@ -56,6 +61,7 @@ const env = {
 function reset() {
   env.activeEl = BODY
   env.changes = []
+  env.focusChanges = []
   env.timeouts = []
   env.cancelled = false
 }
@@ -113,6 +119,18 @@ describe("focusHeadingWhenReady", () => {
     env.changes.forEach((fn) => fn())
     env.changes.forEach((fn) => fn())
     expect(current.focusCount).toBe(1)
+  })
+  it("leaves focus alone after the user focuses another control while waiting", () => {
+    reset()
+    let current: ReturnType<typeof heading> | null = null
+    focusHeadingWhenReady({ querySelector: () => current }, env.api)
+    env.activeEl = { link: true }
+    env.focusChanges.forEach((fn) => fn())
+    // The control can disappear too, but that must not revive the focus request.
+    env.activeEl = BODY
+    current = heading()
+    env.changes.forEach((fn) => fn())
+    expect(current.focusCount).toBe(0)
   })
   it("follows a loading h1 that is replaced by the loaded one", () => {
     reset()

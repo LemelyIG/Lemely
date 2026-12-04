@@ -41,9 +41,10 @@ from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
-    get_quiz_marking_service,
     get_quiz_taking_service,
+    get_task_enqueuer,
 )
+from lemely.web.tasks import TaskSpec
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -134,27 +135,27 @@ def _use_taking_service(client: TestClient, taking_service: QuizTakingService) -
 
 
 class _RecordingMarkingService:
-    """A stand-in for :class:`QuizMarkingService` that never touches Gemini.
+    """A stand-in task backend that never touches Gemini or the marking service.
 
-    Route-level tests care only that the submit endpoint *triggers* marking
+    Route-level tests care only that the submit endpoint *enqueues* marking
     and returns without waiting for it — real marking correctness (the
     synthetic-metadata trap, the review-queue fan-out, ...) is exercised
     against the real ``QuizMarkingService`` in ``tests/test_quiz_marking_repo.py``.
-    ``event`` lets a test wait deterministically for the background thread to
-    call in, instead of a flaky sleep loop.
+    ``event`` is set the moment a task is enqueued.
     """
 
     def __init__(self) -> None:
         self.calls: list[uuid.UUID] = []
         self.event = threading.Event()
 
-    def mark_submission(self, submission_id: uuid.UUID) -> None:
-        self.calls.append(submission_id)
+    def enqueue(self, spec: TaskSpec) -> bool:
+        self.calls.append(uuid.UUID(str(spec.payload["submissionId"])))
         self.event.set()
+        return True
 
 
 def _use_marking_service(client: TestClient, marking_service: _RecordingMarkingService) -> None:
-    client.app.dependency_overrides[get_quiz_marking_service] = (  # type: ignore[union-attr]
+    client.app.dependency_overrides[get_task_enqueuer] = (  # type: ignore[union-attr]
         lambda: marking_service
     )
 
@@ -519,12 +520,10 @@ def test_submit_route_triggers_background_marking(
     taking_service: QuizTakingService,
     marking_service: _RecordingMarkingService,
 ) -> None:
-    """The response must not block on marking, but marking must still fire.
+    """Submit must enqueue marking (one task for this submission) and still return 200.
 
-    Waits on the fake service's ``threading.Event`` (set the moment its
-    ``mark_submission`` is called) rather than a sleep loop — deterministic
-    without coupling the test to how long the background thread takes to
-    schedule.
+    The fake enqueuer sets its ``threading.Event`` synchronously during the
+    request; the wait is only a guard against it never being called.
     """
     _use_taking_service(client, taking_service)
     _use_marking_service(client, marking_service)

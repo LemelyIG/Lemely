@@ -360,6 +360,9 @@ describe("header", () => {
 describe("nextExamDate", () => {
   const calendar = (dates: string[], availability: "dated" | "no_timetable" = "dated"): StudentExamCalendar => ({
     availability: "available",
+    examLocation: "EG",
+    examLocationName: "Egypt",
+    examZone: "3",
     entries: [
       {
         subjectCode: "0580",

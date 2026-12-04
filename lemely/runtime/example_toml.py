@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from lemely.runtime.config import AccessSettings, NotificationsSettings, Settings
+from lemely.runtime.config import AccessSettings, DatabaseSettings, NotificationsSettings, Settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -64,12 +64,6 @@ def render_example_toml() -> str:
     s = Settings()
     lines: list[str] = [_HEADER.rstrip(), ""]
 
-    lines.append("# Shared secret for POST /api/internal/flashcards/generate, the scheduled")
-    lines.append("# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint")
-    lines.append("# answers 404 and AI decks time out. NEVER put it in this file: deployed it is")
-    lines.append("# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.")
-    lines.append('# flashcard_worker_secret = "..."')
-    lines.append("")
     lines.append("[gradio]")
     lines.append(f'host = "{s.gradio.host}"')
     lines.append(f"port = {s.gradio.port}")
@@ -323,7 +317,10 @@ def render_example_toml() -> str:
     lines.append("[database]")
     lines.append("# Full SQLAlchemy URL. Default targets the local Supabase Postgres")
     lines.append("# (`supabase start`). Override via LEMELY_DATABASE__URL in production.")
-    lines.append(f'url = "{s.database.url}"')
+    # The shipped default, not the live value: the test session points
+    # LEMELY_DATABASE__URL at its own throwaway database, and an example file documents what
+    # ships, not what this process's environment happens to say (see `sweeper_enabled` below).
+    lines.append(f'url = "{DatabaseSettings().url}"')
     lines.append(f"echo = {str(s.database.echo).lower()}")
     lines.append(f"pool_size = {s.database.pool_size}")
     lines.append(f"max_overflow = {s.database.max_overflow}")
@@ -380,9 +377,13 @@ def render_example_toml() -> str:
     lines.append(
         f"tutor_evidence_signed_url_ttl_seconds = {s.storage.tutor_evidence_signed_url_ttl_seconds}"
     )
+    lines.append("# Admin corpus files: verified files, and uploads nobody has verified yet. Two")
+    lines.append("# private buckets; on gcs both defaults are refused, like the evidence bucket's.")
+    lines.append(f'corpus_bucket = "{s.storage.corpus_bucket}"')
+    lines.append(f'corpus_uploads_bucket = "{s.storage.corpus_uploads_bucket}"')
     lines.append('# gcs_project = "my-gcp-project"  # only if ADC can\'t infer one')
-    lines.append("# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required")
-    lines.append("# for evidence storage on gcs: unset, every evidence operation is refused.")
+    lines.append("# The project NUMBER (not its id) that must own the evidence and corpus")
+    lines.append("# buckets. Required on gcs: unset, evidence and corpus operations are refused.")
     lines.append("# gcs_project_number = 123456789012")
     lines.append("")
 
@@ -603,8 +604,13 @@ def render_example_toml() -> str:
     lines.append("[tutoring]")
     lines.append("# Tutoring-marketplace mail is sent by one sweeper job. Once this many")
     lines.append("# tutoring mails went out in the last 24 hours, further ones are skipped, not")
-    lines.append("# sent. 60 sits below Resend's 100/day free quota, which account mail shares.")
+    lines.append("# sent, and never retried. Together with the parents' cap below this is 70 of")
+    lines.append("# Resend's 100/day free quota, which account mail and the contact form share:")
+    lines.append("# a reserve of 30, not a guarantee.")
     lines.append(f"email_daily_cap = {s.tutoring.email_daily_cap}")
+    lines.append("# Parents' instant emails (new marked paper, teacher message, something to look")
+    lines.append("# at) have their own budget of the same kind; the two never use each other up.")
+    lines.append(f"parent_instant_email_daily_cap = {s.tutoring.parent_instant_email_daily_cap}")
     lines.append("")
 
     lines.append("[access]")
@@ -632,6 +638,15 @@ def render_example_toml() -> str:
     lines.append("# the site key is public and is served to the page by GET /api/waitlist/config.")
     lines.append('# turnstile_secret_key = "..."')
     lines.append('# turnstile_site_key = "0x4AAAA..."')
+    lines.append("")
+    lines.append("[tasks]")
+    lines.append('# Background work as Cloud Tasks requests on the lemely-worker service. "inline"')
+    lines.append('# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.')
+    lines.append(
+        "# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it"
+    )
+    lines.append("# in this file.")
+    lines.append('# backend = "inline"')
     lines.append("")
 
     lines.append("[edge]")

@@ -20,13 +20,19 @@ from fastapi.responses import JSONResponse
 
 from lemely import __version__
 from lemely.io.model_table import configured_models
-from lemely.runtime.config import anthropic_key_missing_tags, log_marking_flags
+from lemely.runtime.config import (
+    anthropic_key_missing_tags,
+    jwt_secret_problem,
+    log_marking_flags,
+)
 from lemely.runtime.errors import AccessRestrictedError, EmptyGradeBoundaryStoreError
 from lemely.web.deps import access_restricted_detail, get_settings, get_sweeper
 from lemely.web.edge import BodyLimitMiddleware
 from lemely.web.routers import (
     access,
     admin,
+    admin_corpus,
+    admin_reference,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
     admin_tutoring_reports,
@@ -38,14 +44,17 @@ from lemely.web.routers import (
     classes,
     client_errors,
     contact,
+    email_unsubscribe,
     exam_calendar,
     flashcards,
     friends,
+    internal_tasks,
     invites,
     leaderboard,
     me,
     meta,
     notifications,
+    paper_result,
     parent,
     parent_bookings,
     parent_tutor_access,
@@ -86,6 +95,7 @@ from lemely.web.routers import (
     xp,
 )
 from lemely.web.scheduled_notifications import run_sweeper
+from lemely.web.tasks import missing_cloud_settings
 from lemely.web.tutoring_email import MOCK_WARNING, email_delivery_mode
 
 if TYPE_CHECKING:
@@ -131,6 +141,10 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ``TestClient(app)``, which is why every pre-existing test is unaffected.
     """
     settings = get_settings()
+    if os.environ.get("K_SERVICE"):
+        problem = jwt_secret_problem(settings.supabase.jwt_secret.get_secret_value())
+        if problem is not None:
+            raise RuntimeError(f"LEMELY_SUPABASE__JWT_SECRET: {problem}; refusing to start.")
     log_marking_flags(settings.grading.marking_options())
     if (
         settings.access.restricted
@@ -153,9 +167,34 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "those calls will fail until it is configured",
             ", ".join(missing_claude),
         )
+    if (
+        os.environ.get("K_SERVICE")
+        and settings.tasks.backend == "inline"
+        and settings.tasks.marking_via_tasks
+    ):
+        raise RuntimeError(
+            "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
+            "refusing to start."
+        )
+    if settings.tasks.backend == "cloud":
+        # Fail at boot, not on the first marking request, when the deploy is misconfigured.
+        missing_tasks = missing_cloud_settings(settings.tasks)
+        if missing_tasks:
+            raise RuntimeError(
+                f"[tasks] backend=cloud needs: {', '.join(missing_tasks)}: refusing to start."
+            )
+    if settings.tasks.serve_worker_routes or settings.tasks.serve_task_routes:
+        log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
-    if settings.notifications.sweeper_enabled:
+    # The worker never sweeps: the API service already does, and two would race. With
+    # backend=cloud and the task routes served, the sweep is a self-rescheduling Cloud Task
+    # (POST /sweep), not this loop; a cloud backend without the route keeps the loop.
+    if (
+        settings.notifications.sweeper_enabled
+        and not settings.tasks.serve_worker_routes
+        and not (settings.tasks.backend == "cloud" and settings.tasks.serve_task_routes)
+    ):
         task = asyncio.create_task(
             run_sweeper(
                 get_sweeper(),
@@ -195,7 +234,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         BodyLimitMiddleware,
         limit=waitlist.MAX_BODY_BYTES,
-        paths=waitlist.BODY_LIMITED_PATHS,
+        paths=waitlist.BODY_LIMITED_PATHS | email_unsubscribe.BODY_LIMITED_PATHS,
         methods=frozenset({"POST", "PATCH"}),
     )
     app.include_router(meta.router)
@@ -204,6 +243,7 @@ def create_app() -> FastAPI:
     app.include_router(client_errors.router)
     app.include_router(contact.router)
     app.include_router(waitlist.router)
+    app.include_router(email_unsubscribe.router)
     app.include_router(admin_waitlist.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)
@@ -259,6 +299,14 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    tasks_settings = get_settings().tasks
+    if tasks_settings.serve_worker_routes:
+        app.include_router(internal_tasks.worker_router)
+    if tasks_settings.serve_task_routes:
+        app.include_router(internal_tasks.backend_router)
+    app.include_router(paper_result.router)
+    app.include_router(admin_corpus.router)
+    app.include_router(admin_reference.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

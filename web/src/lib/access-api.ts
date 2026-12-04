@@ -14,6 +14,7 @@
  * `ApiError` that `request` throws, so it works on any authenticated call's failure.
  */
 
+import { apiBase } from '@/lib/adminEnv'
 import { ApiError } from '@/lib/api'
 import { matchAccessRestricted, setAccessRestrictedHandler, type AccessRestrictedReason } from '@/lib/accessRestricted'
 
@@ -47,7 +48,7 @@ export class AccessConfigError extends Error {
 export async function getAccessConfig(): Promise<AccessConfig> {
   let res: Response
   try {
-    res = await fetch('/api/access/config', { headers: { Accept: 'application/json' } })
+    res = await fetch(`${apiBase()}/access/config`, { headers: { Accept: 'application/json' } })
   } catch {
     throw new AccessConfigError(0)
   }

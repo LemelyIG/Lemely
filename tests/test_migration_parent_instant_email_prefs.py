@@ -50,18 +50,22 @@ def test_upgrade_downgrade_upgrade_round_trip(
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     downgrade_to(DOWN_REVISION)
     with sm() as session:
-        assert current_revision(session) == DOWN_REVISION
+        heads = MigrationContext.configure(session.connection()).get_current_heads()
+        assert set(heads) == {DOWN_REVISION, "0064_reference_admin"}
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is False
         assert session.execute(_EXISTS, {"t": "parent_weekly_email_prefs"}).scalar_one() is True
+        assert session.execute(_EXISTS, {"t": "reference_changesets"}).scalar_one() is True
     upgrade_head()
     with sm() as session:
         assert current_revision(session) == head_revision()
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is True
 
 
-def test_single_alembic_head() -> None:
+def test_single_alembic_head_includes_both_branches() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert len(script.get_heads()) == 1
+    assert script.get_heads() == ["0065_merge_parent_email_ref"]
+    revisions = {r.revision for r in script.walk_revisions()}
+    assert {REVISION, "0064_reference_admin"} <= revisions
 
 
 def test_primary_key_and_kind_check_exist(migrated_sessionmaker: sessionmaker[Session]) -> None:

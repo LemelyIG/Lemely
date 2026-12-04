@@ -1,0 +1,195 @@
+name: Grant platform admin
+run-name: "Grant platform admin: ${{ inputs.environment }} (${{ inputs.mode }}${{ format('{0}', inputs.dry_run) == 'false' && '' || ', dry run' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
+      mode:
+        description: Grant the role, or revoke it (the first step after a wrong grant)
+        type: choice
+        required: true
+        default: grant
+        options:
+          - grant
+          - revoke
+      email:
+        description: Email of an existing, verified, unused account
+        type: string
+        required: true
+      dry_run:
+        description: Check only, change nothing
+        type: boolean
+        default: true
+      expected_user_id:
+        description: User id reported by the dry run (required unless dry run)
+        type: string
+        required: false
+      revoke_to_role:
+        description: Revoke only - the role to set (the role before the grant is not stored)
+        type: choice
+        required: false
+        default: none
+        options:
+          - none
+          - student
+          - teacher
+      allow_last_admin:
+        description: Revoke only - allow revoking the last platform admin
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grant-platform-admin-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Production only from main
+        env:
+          TARGET: ${{ inputs.environment }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$TARGET" = "production" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Production grants must be dispatched from main."
+            exit 1
+          fi
+      - name: Check the expected user id
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPECTED_USER_ID: ${{ inputs.expected_user_id }}
+        run: |
+          UUID='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+          if [ "$DRY_RUN" != "false" ] && [ -z "$EXPECTED_USER_ID" ]; then
+            exit 0
+          fi
+          if [[ ! "$EXPECTED_USER_ID" =~ $UUID ]]; then
+            echo "::error::expected_user_id must be the user id reported by the dry run."
+            exit 1
+          fi
+      - name: Check the mode
+        env:
+          MODE: ${{ inputs.mode }}
+          REVOKE_TO_ROLE: ${{ inputs.revoke_to_role }}
+          ALLOW_LAST_ADMIN: ${{ inputs.allow_last_admin }}
+        run: |
+          case "$MODE" in
+            grant)
+              if [ "$REVOKE_TO_ROLE" != "none" ] || [ "$ALLOW_LAST_ADMIN" = "true" ]; then
+                echo "::error::revoke_to_role and allow_last_admin are for a revoke."
+                exit 1
+              fi
+              ;;
+            revoke)
+              if [ "$REVOKE_TO_ROLE" != "student" ] && [ "$REVOKE_TO_ROLE" != "teacher" ]; then
+                echo "::error::A revoke needs revoke_to_role: student or teacher."
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::mode must be grant or revoke."
+              exit 1
+              ;;
+          esac
+      # What the approver sees before approving. The full address is read from the event file,
+      # as below, and only its masked form is written.
+      - name: Summarise the request
+        env:
+          TARGET: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPECTED_USER_ID: ${{ inputs.expected_user_id }}
+          REVOKE_TO_ROLE: ${{ inputs.revoke_to_role }}
+          ALLOW_LAST_ADMIN: ${{ inputs.allow_last_admin }}
+        run: |
+          EMAIL="$(jq -er '.inputs.email | strings | gsub("\\A\\s+|\\s+\\z"; "")
+            | select(test("\\A[!-$&-?A-~]+@[A-Za-z0-9.-]+\\z"))' "$GITHUB_EVENT_PATH")" || {
+            echo "::error::The email input is not a valid address."
+            exit 1
+          }
+          echo "::add-mask::$EMAIL"
+          echo "::add-mask::${EMAIL,,}"
+          MASKED="${EMAIL,,}"
+          MASKED="${MASKED:0:1}***@${MASKED##*@}"
+          TITLE="Platform admin: $MODE"
+          if [ "$DRY_RUN" != "false" ]; then TITLE="$TITLE (dry run)"; fi
+          # Indented, so markdown shows it as it is.
+          printf '%s\n\n' "### $TITLE" >> "$GITHUB_STEP_SUMMARY"
+          printf '    %s\n' "mode: $MODE" "dry_run: $DRY_RUN" "environment: $TARGET" \
+            "account: $MASKED" "expected user id: ${EXPECTED_USER_ID:-not given}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MODE" = "revoke" ]; then
+            printf '    %s\n' "revoke to: $REVOKE_TO_ROLE" \
+              "allow last admin: $ALLOW_LAST_ADMIN" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  approve:
+    needs: guard
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production-gate' || 'no-gate' }}
+    steps:
+      - env:
+          TARGET: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
+        run: echo "Platform admin $MODE on $TARGET."
+
+  grant:
+    needs: approve
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      # Public logs print a step's env before it runs, so the address is read from the event
+      # file here and masked first. Anything that could break out of the mask command (line
+      # breaks, whitespace, percent-escapes) is refused.
+      - name: Mask the email address
+        run: |
+          EMAIL="$(jq -er '.inputs.email | strings | gsub("\\A\\s+|\\s+\\z"; "")
+            | select(test("\\A[!-$&-?A-~]+@[A-Za-z0-9.-]+\\z"))' "$GITHUB_EVENT_PATH")" || {
+            echo "::error::The email input is not a valid address."
+            exit 1
+          }
+          echo "::add-mask::$EMAIL"
+          echo "::add-mask::${EMAIL,,}"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[db]"
+      - name: Configure database URL
+        env:
+          RAW_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DB_URL_PSYCOPG="$(printf '%s' "$RAW_DB_URL" | sed -E 's#^postgresql://#postgresql+psycopg://#')"
+          echo "::add-mask::$DB_URL_PSYCOPG"
+          echo "LEMELY_DATABASE__URL=$DB_URL_PSYCOPG" >> "$GITHUB_ENV"
+      - name: Grant platform admin
+        env:
+          ADMIN_EMAIL: ${{ inputs.email }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPECTED_USER_ID: ${{ inputs.expected_user_id }}
+          MODE: ${{ inputs.mode }}
+          REVOKE_TO_ROLE: ${{ inputs.revoke_to_role }}
+          ALLOW_LAST_ADMIN: ${{ inputs.allow_last_admin }}
+          LEMELY_SUPABASE__URL: ${{ secrets.SUPABASE_URL }}
+          LEMELY_SUPABASE__SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ "$DRY_RUN" = "false" ]; then
+            python -m scripts.grant_platform_admin
+          else
+            python -m scripts.grant_platform_admin --dry-run
+          fi

@@ -59,14 +59,14 @@ describe("parentShellTrail (ported from ParentTrail, index.tsx:178-225)", () => 
 
 describe("parentShellTrail for a paper", () => {
   it("is Overview then Paper, so the top bar has a way back", () => {
-    expect(parentShellTrail("/parent/children/c1/papers/7", { childId: "c1", hasChildList: false, subjectLabel: null })).toEqual([
+    expect(parentShellTrail("/parent/children/c1/papers/att-7", { childId: "c1", hasChildList: false, subjectLabel: null })).toEqual([
       { label: "Overview", to: "/parent/children/c1" },
       { label: "Paper" },
     ])
   })
   it("once the paper's subject is known, the subject sits between them as a link", () => {
     expect(
-      parentShellTrail("/parent/children/c1/papers/7", {
+      parentShellTrail("/parent/children/c1/papers/att-7", {
         childId: "c1",
         hasChildList: false,
         subjectLabel: "Physics",
@@ -79,7 +79,7 @@ describe("parentShellTrail for a paper", () => {
     ])
   })
   it("the paper's top bar title is its subject once known", () => {
-    expect(parentPageTitle("/parent/children/c1/papers/7", "Physics")).toBe("Physics")
+    expect(parentPageTitle("/parent/children/c1/papers/att-7", "Physics")).toBe("Physics")
   })
 })
 
@@ -92,7 +92,7 @@ describe("parentPageTitle", () => {
     ["/parent/children/c1/tutoring", "Tutoring"],
     ["/parent/children/c1/tutor-access", "Who they share with"],
     ["/parent/children/c1/sessions/b9", "Session details"],
-    ["/parent/children/c1/papers/7", "Paper result"],
+    ["/parent/children/c1/papers/att-7", "Paper result"],
     ["/parent/notifications", "Notifications"],
     ["/parent/tutors", "Tutors"],
     ["/parent/tutors/t1", "Tutor profile"],
@@ -118,7 +118,7 @@ describe("switchChildPath (index.tsx:120-124, plus topics)", () => {
     expect(switchChildPath("/parent/children/c1/subjects/0625", "c2")).toBe("/parent/children/c2")
   })
   it("a paper never follows the switch: its id belongs to the first child's history", () => {
-    expect(switchChildPath("/parent/children/c1/papers/7", "c2")).toBe("/parent/children/c2")
+    expect(switchChildPath("/parent/children/c1/papers/att-7", "c2")).toBe("/parent/children/c2")
   })
 })
 

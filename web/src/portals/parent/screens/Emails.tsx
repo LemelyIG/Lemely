@@ -114,7 +114,7 @@ export function EmailsView({
           const view = emailsView(data)
           return <>
       {view.weekly?.length === 0 ? (
-        <p className="m-0 text-dense-lg leading-[1.4] font-medium text-on-surface-variant">Weekly summaries start once your child has a subject on Lemely.</p>
+        <p className="m-0 text-dense-lg leading-[1.4] font-medium text-on-surface-variant">Weekly email choices appear here once your child has a subject on Lemely.</p>
       ) : null}
       {view?.weekly?.map((group) => (
         <section key={group.childId} className="grid" aria-label={group.heading}>

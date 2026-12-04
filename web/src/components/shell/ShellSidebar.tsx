@@ -1,5 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
-import { useId, type ReactNode } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { BrandLockup } from "@/components/ui/brand-lockup"
 import type { NavShellItem } from "@/components/ui/nav-shells"
@@ -8,6 +8,7 @@ import { ShellIcon } from "./icons"
 import { ShellAvatar } from "./ShellAvatar"
 import { ShellNavList } from "./ShellNavList"
 import { SHELL_FOCUS_RING, SHELL_ICON_BUTTON } from "./shellStyles"
+import { scrollEdges, scrollFadeMask } from "./scrollFade"
 
 export interface ShellSidebarGroup {
   id: string
@@ -36,10 +37,44 @@ export interface ShellSidebarProps {
 export type ShellSidebarContent = Omit<ShellSidebarProps, "variant" | "onClose">
 
 const RAIL =
-  "lm-scroll sticky top-0 hidden h-dvh w-shell-sidebar flex-none overflow-y-auto overscroll-contain bg-surface-container-lowest px-3 pt-[18px] pb-3 shadow-[1px_0_0_var(--color-outline-variant)] rtl:shadow-[-1px_0_0_var(--color-outline-variant)] shell-lg:flex"
+  "sticky top-0 hidden h-dvh w-shell-sidebar flex-none overflow-hidden bg-surface-container-lowest px-3 pt-[18px] pb-3 shadow-[1px_0_0_var(--color-outline-variant)] rtl:shadow-[-1px_0_0_var(--color-outline-variant)] shell-lg:flex"
 
 const DRAWER =
-  "lm-scroll flex min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-[18px] pb-3 max-shell-sm:pt-3 max-shell-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]"
+  "flex min-h-0 flex-1 overflow-hidden px-3 pt-[18px] pb-3 max-shell-sm:pt-3 max-shell-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]"
+
+/** The nav and tree region: the only part of the sidebar that scrolls. A soft
+ * fade marks whichever edge has content scrolled out of view. */
+function ScrollRegion({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ top: false, bottom: false })
+  const measure = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const next = scrollEdges(el.scrollTop, el.clientHeight, el.scrollHeight)
+    setEdges((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next))
+  }, [])
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [measure])
+  const mask = scrollFadeMask(edges)
+  return (
+    <div
+      ref={ref}
+      onScroll={measure}
+      data-shell-scroll
+      style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      className="lm-scroll -mx-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3"
+    >
+      <div className="flex flex-col gap-4">{children}</div>
+    </div>
+  )
+}
 
 function Group({ group }: { group: ShellSidebarGroup }) {
   const labelId = useId()
@@ -76,10 +111,12 @@ export function ShellSidebar({ variant, navLabel, homeTo, homeLabel, items, grou
           </button>
         ) : null}
       </div>
-      {rail && lead ? <div className="flex px-0.5">{lead}</div> : null}
-      <ShellNavList items={items} />
-      {groups?.map((group) => <Group key={group.id} group={group} />)}
-      <div className="mt-auto flex flex-col gap-3 border-t border-outline-variant pt-4">
+      <ScrollRegion>
+        {rail && lead ? <div className="flex px-0.5">{lead}</div> : null}
+        <ShellNavList items={items} />
+        {groups?.map((group) => <Group key={group.id} group={group} />)}
+      </ScrollRegion>
+      <div className="flex flex-none flex-col gap-3 border-t border-outline-variant pt-4">
         {footerAction ? (
           <div className={cn("flex flex-col [&>*]:justify-center", !rail && "max-shell-sm:hidden")}>{footerAction}</div>
         ) : null}

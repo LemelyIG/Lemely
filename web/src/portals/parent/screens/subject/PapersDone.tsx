@@ -5,7 +5,7 @@ import type { SubjectDetail } from "@/lib/parentTypes"
 import { paperRows } from "../model/subjectModel"
 import { gradeTextClass } from "./gradeTone"
 
-/** Each row opens that paper's read-only result; `HairRow` draws the chevron for a row that goes somewhere. */
+/** Each row with an attempt opens that paper's read-only result; `HairRow` draws the chevron for a row that goes somewhere. */
 export function PapersDone({ detail }: { detail: SubjectDetail }) {
   const [expanded, setExpanded] = useState(false)
   const { rows, moreLabel } = paperRows(detail, expanded)

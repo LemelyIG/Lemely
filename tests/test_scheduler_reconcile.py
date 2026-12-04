@@ -377,18 +377,94 @@ def test_the_committed_job_file_is_valid_and_starts_with_the_waitlist_digest() -
     assert len({j.id for j in jobs}) == len(jobs)
 
 
+def test_worker_related_scheduler_jobs_use_the_backend_oidc_identity() -> None:
+    jobs = rc.load_desired(ROOT / ".github/scheduler-jobs.json")
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin="https://backend.run.app",
+        oidc_service_account="runtime@p.iam.gserviceaccount.com",
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    for job in plan.create:
+        flags = rc._command("create", job, "p", "us-central1")
+        if job.job.id == "waitlist-digest":
+            assert job.uri.startswith("https://staging.lemelyig.com/")
+            assert all(not flag.startswith("--oidc-") for flag in flags)
+        else:
+            assert job.uri == "https://backend.run.app" + job.job.path
+            assert "--oidc-token-audience=https://backend.run.app" in flags
+            assert "--oidc-service-account-email=runtime@p.iam.gserviceaccount.com" in flags
+    assert {job.job.id for job in plan.create} >= {"flashcard-generation", "sweep-heal"}
+
+
+@pytest.mark.parametrize(
+    ("origin", "account"),
+    [(None, "runtime@p.iam.gserviceaccount.com"), ("https://backend.run.app", None), (None, None)],
+)
+def test_an_oidc_job_without_its_identity_is_skipped_never_created_unauthenticated(
+    origin: str | None, account: str | None
+) -> None:
+    jobs = rc.load_desired(ROOT / ".github/scheduler-jobs.json")
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin=origin,
+        oidc_service_account=account,
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    assert [job.job.id for job in plan.create] == ["waitlist-digest"]
+    assert sorted(plan.skipped) == [
+        "lemely-staging-flashcard-generation",
+        "lemely-staging-sweep-heal",
+    ]
+
+
+def test_an_oidc_audience_has_no_trailing_slash() -> None:
+    jobs = [job for job in rc.load_desired(ROOT / ".github/scheduler-jobs.json") if job.oidc]
+    plan = rc.plan(
+        jobs,
+        [],
+        environment="staging",
+        host="https://staging.lemelyig.com",
+        oidc_origin="https://backend.run.app/",
+        oidc_service_account="runtime@p.iam.gserviceaccount.com",
+        secrets={job.secret: "test-secret" for job in jobs},
+    )
+    flags = rc._command("update", plan.create[0], "p", "us-central1")
+    assert "--oidc-token-audience=https://backend.run.app" in flags
+
+
+def _full_reconcile_start() -> int:
+    """Where the full reconcile runs the script (the identity step runs it earlier)."""
+    step = DEPLOY.index("- name: Reconcile Cloud Scheduler jobs")
+    return DEPLOY.index("python3 scripts/scheduler_reconcile.py", step)
+
+
+def test_the_deploy_hands_the_reconcile_the_backend_identity() -> None:
+    start = _full_reconcile_start()
+    step = DEPLOY[start : start + 1400]
+    assert '--oidc-origin "' in step and '--oidc-service-account "' in step
+    # The service must know its own URL whatever the queue backend is: the legacy scheduler
+    # route verifies the token's audience against it.
+    line = next(x for x in DEPLOY.splitlines() if "LEMELY_TASKS__BACKEND_URL=" in x)
+    assert "TASKS_BACKEND" not in line
+
+
 def test_every_job_secret_is_mapped_into_the_reconcile_step_of_deploy_yml() -> None:
-    start = DEPLOY.index("python3 scripts/scheduler_reconcile.py")
+    start = _full_reconcile_start()
     step = DEPLOY[DEPLOY.rindex("      - name:", 0, start) : start]
     for job in rc.load_desired(ROOT / ".github/scheduler-jobs.json"):
         assert f"{job.secret}: ${{{{ secrets.{job.secret} }}}}" in step, job.secret
 
 
 def test_the_reconcile_step_targets_the_public_host_and_runs_after_the_serving_check() -> None:
-    assert DEPLOY.index("Verify the serving revision runs this commit") < DEPLOY.index(
-        "python3 scripts/scheduler_reconcile.py"
-    )
-    start = DEPLOY.index("python3 scripts/scheduler_reconcile.py")
+    start = _full_reconcile_start()
+    assert DEPLOY.index("Verify the serving revision runs this commit") < start
     step = DEPLOY[start : start + 600]
     assert "lemelyig.com" in step and "staging.lemelyig.com" in step
     assert "--environment" in step and "resolve-env.outputs.environment" in step
@@ -409,3 +485,87 @@ def test_validation_rejects_bad_job_files(tmp_path: Path) -> None:
     path.write_text(json.dumps({"jobs": [base, base]}))
     with pytest.raises(rc.ReconcileError):
         rc.load_desired(path)
+
+
+# -- identity before traffic moves ------------------------------------------
+
+OIDC_ARGS = [
+    "--oidc-origin",
+    "https://backend.run.app/",
+    "--oidc-service-account",
+    "runtime@p.iam.gserviceaccount.com",
+]
+
+
+def _identity(
+    actual: list[dict[str, object]], monkeypatch: pytest.MonkeyPatch, *args: str
+) -> tuple[int, list[list[str]]]:
+    monkeypatch.delenv("FLASHCARD_WORKER_SECRET", raising=False)
+    run = _list_runner(actual)
+    jobs_file = str(ROOT / ".github/scheduler-jobs.json")
+    code = rc.main([*ARGS, "--identity-only", *args, "--jobs-file", jobs_file], run=run)
+    return code, run.commands
+
+
+def test_identity_only_gives_the_existing_job_its_token_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both revisions must accept the job it leaves: the secret header is not touched."""
+    actual = [
+        managed("staging", "flashcard-generation"),
+        managed("staging", "waitlist-digest"),
+        managed("staging", "gone"),
+    ]
+    code, commands = _identity(actual, monkeypatch, *OIDC_ARGS)
+    assert code == 0
+    assert [c[3] for c in commands] == ["list", "update"]  # no create, no delete
+    assert commands[1] == [
+        "gcloud",
+        "scheduler",
+        "jobs",
+        "update",
+        "http",
+        "lemely-staging-flashcard-generation",
+        "--project=proj",
+        "--location=us-central1",
+        "--uri=https://backend.run.app/api/internal/flashcards/generate",
+        "--oidc-service-account-email=runtime@p.iam.gserviceaccount.com",
+        "--oidc-token-audience=https://backend.run.app",
+        "--quiet",
+    ]
+
+
+def test_identity_only_with_no_existing_job_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code, commands = _identity([], monkeypatch, *OIDC_ARGS)
+    assert code == 0
+    assert [c[3] for c in commands] == ["list"]
+
+
+def test_identity_only_fails_on_a_job_it_does_not_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    code, commands = _identity(
+        [unmanaged("lemely-staging-flashcard-generation")], monkeypatch, *OIDC_ARGS
+    )
+    assert code == 1
+    assert [c[3] for c in commands] == ["list"]
+
+
+def test_identity_only_needs_an_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    code, commands = _identity([managed("staging", "flashcard-generation")], monkeypatch)
+    assert code == 1
+    assert all(c[3] == "list" for c in commands)
+
+
+def test_the_jobs_get_their_identity_before_the_new_revision_takes_traffic() -> None:
+    """The new revision refuses a secret-only call; the old one ignores the extra token."""
+    identity = DEPLOY.index("--identity-only")
+    assert DEPLOY.index("  deploy-backend:") < identity < DEPLOY.index("      - id: deploy\n")
+    step = DEPLOY[DEPLOY.rindex("      - name:", 0, identity) : identity + 900]
+    step = step[: step.index("\n\n")]
+    assert "continue-on-error" not in step and "TASKS_BACKEND" not in step  # inline deploys too
+    assert "secrets." not in step
+    full = DEPLOY[_full_reconcile_start() :]
+    for flag in ("--oidc-origin ", "--oidc-service-account "):
+        value = next(x for x in full.splitlines() if flag in x).strip().rstrip("\\").strip()
+        assert value in step  # the same identity the full reconcile keeps

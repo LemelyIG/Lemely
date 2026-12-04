@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from lemely.db.models.parent_prefs import ParentWeeklyEmailPref
+from lemely.db.write_scope import write_scope
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -43,9 +44,18 @@ class ParentWeeklyEmailService:
         return {(child, subject): enabled for child, subject, enabled in rows}
 
     def set_flags(
-        self, parent_id: uuid.UUID | str, updates: Iterable[tuple[uuid.UUID | str, str, bool]]
+        self,
+        parent_id: uuid.UUID | str,
+        updates: Iterable[tuple[uuid.UUID | str, str, bool]],
+        *,
+        session: Session | None = None,
     ) -> None:
-        """Upsert each ``(child_id, subject_code, enabled)`` for ``parent_id``, atomically."""
+        """Upsert each ``(child_id, subject_code, enabled)`` for ``parent_id``, atomically.
+
+        Inside ``session`` when given (the caller owns the commit), else in its own transaction.
+        The pairs must be distinct: one statement cannot upsert the same row twice, so a repeat
+        is the caller's to reject first (``validate_weekly_updates`` does).
+        """
         pid = _as_uuid(parent_id)
         values = [
             {
@@ -63,8 +73,8 @@ class ParentWeeklyEmailService:
             index_elements=["parent_id", "child_id", "subject_code"],
             set_={"enabled": statement.excluded.enabled, "updated_at": func.now()},
         )
-        with self._sessionmaker.begin() as session:
-            session.execute(statement)
+        with write_scope(self._sessionmaker, session) as target:
+            target.execute(statement)
 
 
 __all__ = ["DEFAULT_WEEKLY_ENABLED", "ParentWeeklyEmailService"]

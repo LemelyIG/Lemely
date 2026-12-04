@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from lemely.db.base import Base
+from lemely.db.exam_zones import EXAM_ZONES_SQL
 from lemely.db.models.enums import ExamBoard, QualificationLevel, SessionMonth, TimestampMixin
 
 
@@ -40,6 +41,10 @@ class Subject(TimestampMixin, Base):
     # for such a subject rather than building a `SyllabusTaxonomy` whose
     # required `source_url` would have to be faked.
     source_url: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )
 
     papers: Mapped[list[Paper]] = relationship(
         "Paper", back_populates="subject", cascade="all, delete-orphan"
@@ -157,7 +162,12 @@ class ExamDate(TimestampMixin, Base):
             "session_month",
             "session_year",
             "paper_variant",
+            "zone",
             name="uq_exam_dates_variant",
+        ),
+        sa.CheckConstraint(
+            f"zone IS NULL OR zone IN ({EXAM_ZONES_SQL})",
+            name="ck_exam_dates_zone",
         ),
         sa.CheckConstraint("paper_number > 0", name="ck_exam_dates_paper_number_positive"),
         sa.CheckConstraint("length(paper_variant) > 0", name="ck_exam_dates_variant_nonempty"),
@@ -199,6 +209,10 @@ class ExamDate(TimestampMixin, Base):
     The grain is the variant, not the number, because variants of one paper
     can sit on different days in different zones — storing at number grain
     would force the ingester to pick one real date and discard the others."""
+    zone: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    """Cambridge administrative zone ('1'..'6' or 'uk'). ``NULL`` only on legacy
+    rows ingested before zones were modelled: their zone is unknown and is never
+    guessed, so they are never served to a student."""
     exam_date: Mapped[date] = mapped_column(sa.Date, nullable=False)
     starts_at_local: Mapped[str | None] = mapped_column(sa.String, nullable=True)
     """Local start time as the timetable prints it, or ``None`` when it does
@@ -208,6 +222,10 @@ class ExamDate(TimestampMixin, Base):
     duration_minutes: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     source: Mapped[str] = mapped_column(sa.String, nullable=False)
     """Provenance of the row: which published timetable stated this date."""
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )
 
 
 __all__ = ["ExamDate", "MarkScheme", "Paper", "Subject"]

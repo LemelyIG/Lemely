@@ -9,6 +9,8 @@ wrappers make these injectable into routers and overridable in tests via
 
 from __future__ import annotations
 
+import hmac
+import os
 import random
 import time
 import uuid
@@ -17,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
 
 from lemely.auth.email import EmailProvider, MockEmailProvider, ResendEmailProvider
@@ -25,7 +27,7 @@ from lemely.auth.gotrue import HttpGoTrueBackend
 from lemely.auth.mirror import DbUserMirror, UserMirror
 from lemely.auth.service import AuthService
 from lemely.auth.sms import MockSmsProvider
-from lemely.auth.tokens import decode_token
+from lemely.auth.tokens import TokenError, decode_elevated_token, decode_token
 from lemely.core.access import is_allowed_email
 from lemely.db.admin_repo import PlatformAdminService
 from lemely.db.announcement_repo import AnnouncementService
@@ -50,6 +52,7 @@ from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.otp_repo import DbOtpStore
+from lemely.db.paper_result_repo import PaperResultService
 from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
@@ -78,15 +81,18 @@ from lemely.io.flashcard_generation import FlashcardGenerator
 from lemely.io.gemini import GeminiClient
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.notify_email import build_transactional_provider
-from lemely.io.storage import StorageBackend
+from lemely.io.storage import StorageBackend, build_corpus_store, default_corpus_store
 from lemely.io.storage_gcs import GcsStorageBackend
 from lemely.io.storage_local import LocalFileStorageBackend
+from lemely.reference_admin.gate import reference_writable
 from lemely.runtime.config import Settings, llm_key_configured, load_settings
 from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
 from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
+from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueuer
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
+from lemely.web.unsubscribe_token import unsubscribe_url_builder
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,7 +100,7 @@ if TYPE_CHECKING:
     from lemely.auth.cooldown import CooldownStoreProtocol
     from lemely.core.history import HistoryStoreProtocol
     from lemely.core.self_review import EvidenceJudge
-    from lemely.io.storage import StorageBackend
+    from lemely.io.storage import CorpusStore, StorageBackend
 
 
 @lru_cache(maxsize=1)
@@ -205,6 +211,12 @@ def get_storage_backend() -> StorageBackend:
 
 
 @lru_cache(maxsize=1)
+def get_corpus_store() -> CorpusStore:
+    """Return the process-wide :class:`CorpusStore` singleton; offline, like the backend above."""
+    return build_corpus_store(get_settings())
+
+
+@lru_cache(maxsize=1)
 def get_device_registry() -> DeviceRegistry:
     """Return the process-wide device/session registry singleton (D1.11).
 
@@ -274,6 +286,24 @@ def get_resend_verification_cooldown_store() -> CooldownStoreProtocol:
     )
 
 
+_REAUTH_COOLDOWN_SECONDS = 5
+
+
+@lru_cache(maxsize=1)
+def get_reauth_cooldown_store() -> CooldownStoreProtocol:
+    """Return the process-wide per-user throttle on ``POST /auth/reauth`` password attempts.
+
+    Keyed by the caller's ``user_id``. Postgres-backed under its own ``purpose``, for the same
+    reason as :func:`get_signup_and_reset_cooldown_store`.
+    """
+    return DbCooldownStore(
+        get_sessionmaker(get_settings()),
+        clock=lambda: datetime.now(UTC),
+        purpose="reauth",
+        min_seconds=_REAUTH_COOLDOWN_SECONDS,
+    )
+
+
 @lru_cache(maxsize=1)
 def get_auth_service() -> AuthService:
     """Return the process-wide :class:`AuthService` singleton.
@@ -311,6 +341,36 @@ def get_auth_service() -> AuthService:
         email=get_email_provider(),
         tokens=get_auth_token_service(),
     )
+
+
+@lru_cache(maxsize=1)
+def get_inline_enqueuer() -> InlineEnqueuer:
+    """The process-wide thread-backed enqueuer, shared so its once-per-name memory is too."""
+    return InlineEnqueuer()
+
+
+@lru_cache(maxsize=1)
+def get_task_enqueuer() -> TaskEnqueuer:
+    """The process-wide background-task enqueuer (FastAPI dependency; override it in tests)."""
+    settings = get_settings()
+    if settings.tasks.backend == "cloud":
+        return CloudTasksEnqueuer(settings.tasks)
+    return get_inline_enqueuer()
+
+
+def get_marking_enqueuer(
+    settings: Annotated[Settings, Depends(get_settings)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+) -> TaskEnqueuer:
+    """Where quiz marking runs: the worker queue only when ``tasks.marking_via_tasks`` is set.
+
+    ``backend=cloud`` alone moves flashcards and the sweep, never marking, so marking can be
+    cut back to a thread (today's behaviour) without turning the whole backend off. Any
+    non-Cloud enqueuer (inline, a test fake) is used as given.
+    """
+    if isinstance(enqueuer, CloudTasksEnqueuer) and not settings.tasks.marking_via_tasks:
+        return get_inline_enqueuer()
+    return enqueuer
 
 
 @lru_cache(maxsize=1)
@@ -519,6 +579,16 @@ def get_self_review_service() -> SelfReviewService:
         get_sessionmaker(settings),
         judge=build_self_review_judge(settings, get_gemini_client()),
     )
+
+
+@lru_cache(maxsize=1)
+def get_paper_result_service() -> PaperResultService:
+    """Return the process-wide :class:`PaperResultService` singleton (lane L7, S1 result).
+
+    Session factory only: visibility (owner student or linked parent) is decided
+    inside the service against ``parent_child_links`` directly.
+    """
+    return PaperResultService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -863,6 +933,8 @@ def get_sweeper() -> Sweeper:
         bucket=settings.storage.bucket,
         email_provider=build_transactional_provider(settings),
         email_daily_cap=settings.tutoring.email_daily_cap,
+        parent_instant_email_daily_cap=settings.tutoring.parent_instant_email_daily_cap,
+        email_unsubscribe_url_for=unsubscribe_url_builder(settings),
     )
 
 
@@ -1082,6 +1154,69 @@ def require_role(*allowed: Role) -> Callable[[AuthContext], AuthContext]:
         return auth
 
     return _guard
+
+
+def require_stored_platform_admin(
+    auth: Annotated[AuthContext, Depends(require_role(Role.platform_admin))],
+    mirror: Annotated[UserMirror, Depends(get_user_mirror)],
+) -> AuthContext:
+    """A platform admin by token *and* by the row: a demoted admin's live token is refused."""
+    try:
+        user = mirror.get_by_id(uuid.UUID(auth.user_id))
+    except ValueError:
+        user = None
+    if user is None or user.role is not Role.platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role is not permitted to access this resource",
+        )
+    return auth
+
+
+def require_reference_writes(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """A platform admin where reference data may be written; elsewhere **409** ``edit_in_staging``.
+
+    Authentication and the role are judged first, so the answer never tells a stranger which
+    environment this is.
+    """
+    if not reference_writable(settings, os.environ.get("K_SERVICE")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "edit_in_staging"}
+        )
+    return auth
+
+
+def require_elevated(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    elevated: Annotated[str | None, Header(alias="X-Lemely-Elevated")] = None,
+) -> AuthContext:
+    """A platform admin who re-entered their password in *this* session within ten minutes.
+
+    The elevated token adds to the bearer and never replaces it: it must name the bearer's own
+    user and session. A bearer without a session can match nothing.
+
+    Raises:
+        HTTPException: **403** ``{"code": "elevation_required"}`` for every refusal, whatever the
+            cause.
+    """
+    refused = HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail={"code": "elevation_required"}
+    )
+    if auth.session_id is None or not elevated:
+        raise refused
+    try:
+        claims = decode_elevated_token(elevated, settings)
+    except TokenError as exc:
+        raise refused from exc
+    same_user = hmac.compare_digest(claims.sub.encode(), auth.user_id.encode())
+    same_session = hmac.compare_digest(claims.session_id.encode(), auth.session_id.encode())
+    if not (same_user and same_session):
+        raise refused
+    return auth
 
 
 def require_verified_email(
@@ -1366,6 +1501,8 @@ def reset_singletons() -> None:
     get_teacher_paper_repo.cache_clear()
     get_scheme_corpus_repo.cache_clear()
     get_storage_backend.cache_clear()
+    get_corpus_store.cache_clear()
+    default_corpus_store.cache_clear()
     get_device_registry.cache_clear()
     get_auth_service.cache_clear()
     get_seat_service.cache_clear()
@@ -1379,6 +1516,7 @@ def reset_singletons() -> None:
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
+    get_paper_result_service.cache_clear()
     get_at_risk_ack_service.cache_clear()
     get_question_bank_service.cache_clear()
     get_quiz_service.cache_clear()
@@ -1410,6 +1548,7 @@ def reset_singletons() -> None:
     get_auth_token_service.cache_clear()
     get_signup_and_reset_cooldown_store.cache_clear()
     get_resend_verification_cooldown_store.cache_clear()
+    get_reauth_cooldown_store.cache_clear()
     # PR 1 chunk C: the client-error rate limiters — same reasoning as the two
     # comments above, the promise is *all* cached singletons.
     get_client_error_limiters.cache_clear()

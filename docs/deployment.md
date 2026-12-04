@@ -134,12 +134,16 @@ field are ignored by pydantic-settings, so a typo'd *env var* is silent — chec
 | `LEMELY_NOTIFICATIONS__SWEEPER_ENABLED` | `true` | Set `false` to run an API instance that never sweeps (a second replica behind a load balancer, or a one-off maintenance container). The test suite sets it. See §5.2 for the Cloud Run caveat; `__SWEEP_POLL_SECONDS` (60), `__STREAK_WARNING_HOUR` (19) and `__STUDY_PLAN_REMINDER_HOUR` (8) are its companions. |
 | `LEMELY_EMAIL__APP_BASE_URL` | `https://lemelyig.com` | The origin emailed verification/reset links are built on. Links are minted as frontend routes (`/verify-email/<token>`), so without an origin a mail client resolves them to `http:///…` — unreachable. `deploy.yml` sets it per environment (`staging.lemelyig.com` vs `lemelyig.com`). Rejected at startup unless it has both a scheme and a host. |
 | `LEMELY_EMAIL__API_KEY` | `None` | To actually send verification / password-reset mail (Resend). Absent is a **supported** state: `lemely.web.deps` wires the offline mock, which logs the link and code and lets the auth routes return them, so sign-up works with no mail service. Setting it flips both halves — mail sends *and* the routes stop returning the live credentials. Optional companions: `__FROM_ADDRESS` (`noreply@lemelyig.com`), `__FROM_NAME` (`Lemely`), `__REPLY_TO`, `__CONTACT_ADDRESS` (`contact@lemelyig.com`, the inbox that receives landing-page FAQ questions from `POST /api/contact`). On the deployed pipeline this is not set by hand: it is the `RESEND_API_KEY` Actions environment secret, which `deploy.yml` passes through as this variable. See `docs/email-delivery.md` for the Cloudflare DNS records and `docs/ci-cd.md` for the secret. |
+| `LEMELY_ENVIRONMENT` | `None` | `staging` or `production`; `deploy.yml` sets it. The admin console writes reference data only when this is `staging` and, on Cloud Run, the service is `lemely-backend-staging`. Unset, production or a mismatch is read only; a misspelt value is treated as unset (read only, one `environment_unknown` warning) and never stops the service. For local editing, set `staging`. The gate trusts this label only: staging's `LEMELY_DATABASE__URL` must never point at the production database (the owner's responsibility). |
 | `LEMELY_STORAGE__BACKEND` | `local` | Set `gcs` for any deploy that isn't local dev/Compose/CI — see [§5.1](#51-the-single-replica-constraint-is-lifted). `local` writes under `paths.output_dir/storage` on the container's own disk. There is no Supabase Storage backend; that code was deleted (DS7). |
 | `LEMELY_STORAGE__BUCKET` | `lemely-uploads` | **Always on a real deploy.** The bucket (`gcs`) or directory name (`local`) for scans and mark schemes. `deploy.yml` sets it per environment to `<project-id>-uploads-<env>`; GCS bucket names are one global namespace, so the default is a placeholder no project owns. **The bucket must already exist** — no application code path creates it; `scripts/gcp-bootstrap.sh` does. Empty is rejected at startup. |
 | `LEMELY_STORAGE__AVATAR_BUCKET` | `lemely-avatars` | Same rules, for profile pictures — a separate bucket because avatars are meant to persist and the uploads bucket carries a 90-day delete rule. `deploy.yml` sets `<project-id>-avatars-<env>`. |
 | `LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET` | `lemely-tutor-evidence` | **Always on a real deploy that lets tutors upload documents.** A separate private bucket for tutor qualification documents (personal data, opened only by a platform admin through a `LEMELY_STORAGE__TUTOR_EVIDENCE_SIGNED_URL_TTL_SECONDS` (default `300`) link). Same rules as the other buckets: it must already exist, and the default is a placeholder no project owns. `deploy.yml` sets it per environment to `<project-id>-tutor-evidence-<env>` (override: the `GCS_TUTOR_EVIDENCE_BUCKET` environment variable) and `scripts/gcp-bootstrap.sh` creates that bucket private, but only when an operator runs the script. Unlike the other two, the `gcs` backend refuses the default name outright and checks that the bucket is private and owned by `LEMELY_STORAGE__GCS_PROJECT_NUMBER` before its first use; see §5.10. |
+| `LEMELY_STORAGE__CORPUS_BUCKET` | `lemely-corpus` | **Always on a `gcs` deploy that uses admin corpus files.** The private bucket for verified exam files. `deploy.yml` sets `<project-id>-corpus-<env>` (override: `GCS_CORPUS_BUCKET`). One-year unlocked retention, and the runtime account can create and read but not delete or overwrite. Checked like the evidence bucket before first use: the default name, a public bucket or another project's bucket is refused. Must differ from every other bucket. |
+| `LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET` | `lemely-corpus-uploads` | Same rules, for uploads nobody has verified yet; objects are deleted after two days. `deploy.yml` sets `<project-id>-corpus-uploads-<env>` (override: `GCS_CORPUS_UPLOADS_BUCKET`). |
 | `LEMELY_STORAGE__GCS_PROJECT_NUMBER` | `None` | **Always on a `gcs` deploy that lets tutors upload documents.** This project's number (not its id): the `gcs` backend uses the evidence bucket only if this project owns it, and refuses it while this is unset (uploads and avatars are unaffected). `deploy.yml` derives it from the `GCP_WORKLOAD_IDENTITY_PROVIDER` variable (`projects/<number>/...`); by hand, `gcloud projects describe <project-id> --format='value(projectNumber)'`. Ignored by the `local` backend. See §5.10. |
-| `LEMELY_TUTORING__EMAIL_DAILY_CAP` | `60` | At most this many tutoring emails are sent in any 24 hours, because the free Resend tier allows 100 a day and shares them with sign-up mail. Sent rows beyond it are recorded as skipped. See §5.10 and `docs/email-delivery.md`. |
+| `LEMELY_TUTORING__EMAIL_DAILY_CAP` | `35` | At most this many tutoring emails are sent in any 24 hours. With the parents' cap below it is 70 of the free Resend tier's 100 a day, which sign-up and reset mail and the contact form share, so 30 are a reserve for them (not a guarantee). Rows beyond it are recorded as skipped and not retried. See §5.10 and `docs/email-delivery.md`. |
+| `LEMELY_TUTORING__PARENT_INSTANT_EMAIL_DAILY_CAP` | `35` | The same bound for the parents' instant emails (new marked paper, teacher message, something to look at), counted separately from the tutoring cap above. |
 | `LEMELY_STORAGE__SIGNED_URL_TTL_SECONDS` | `3600` | How long an avatar URL stays readable. Ignored by the `local` backend, which returns the bytes inline and so has nothing to expire. |
 | `LEMELY_STORAGE__GCS_PROJECT` | `None` | Only if Application Default Credentials cannot infer a project on their own (rare — a workload identity usually carries one). |
 | `LEMELY_GEMINI__TOTAL_USD_CEILING` | `8.0` | **CLI/Gradio only** — to change the hard spend cap those surfaces enforce (MISSION §8). The web process enforces no cap; see [§5.4](#54-performance-and-cost). |
@@ -155,8 +159,8 @@ field are ignored by pydantic-settings, so a typo'd *env var* is silent — chec
 > because the backend validates HS256 tokens against exactly this shared secret
 > (`config.py:171`). **A cloud deploy MUST set `LEMELY_SUPABASE__JWT_SECRET` to the
 > project's real secret** (Supabase dashboard → Settings → API → JWT Secret).
-> Nothing in the code refuses to boot with the default value, so no error will tell
-> you that you forgot.
+> When Cloud Run sets `K_SERVICE`, the backend refuses to start if the JWT secret
+> is the published default, empty, or shorter than 32 bytes.
 
 ---
 
@@ -211,6 +215,67 @@ host and accept the [CORS work in §4](#4-when-you-actually-do-need-cors).
      ./scripts/gcp-bootstrap.sh
    ```
 
+   The same run creates the private tutor evidence bucket (§5.10) and the two
+   corpus buckets (`<project-id>-corpus-<env>`, `<project-id>-corpus-uploads-<env>`).
+   Re-run it on a project bootstrapped before they existed: `deploy.yml` fails its
+   bucket checks (which run after the Cloud Scheduler reconcile) until all of them
+   exist, are private and belong to this project; `lemely doctor` shows the corpus
+   pair on its advisory `corpus_storage` line. The script never shortens, removes or
+   locks the corpus retention policy, and stops at a corpus bucket that another
+   project owns, whose locked policy is too short, or on which the runtime account
+   holds a role that can delete or overwrite (it names the binding to remove). It
+   also reads the project's IAM policy and stops, naming the removal command, when
+   a runtime account holds a project role that can delete objects: owner, editor,
+   storage admin/objectAdmin/objectUser, or any other role (custom ones included)
+   whose permissions contain `storage.objects.delete` or cannot be read. Only direct
+   grants are visible to it: grants through groups, folders or the organization are
+   the owner's to check. An uploads bucket must have no retention policy (it would
+   block discard and the two-day lifecycle rule): the script stops at one, printing
+   the `--clear-retention-period` command for an unlocked policy and asking for
+   another bucket when the policy is locked. It never removes the policy itself.
+   `deploy.yml` refuses a corpus bucket named like the scans, avatar or evidence
+   bucket before it reads any bucket.
+
+   Browser upload resume is unproven until tried in staging: start a large upload
+   at `https://admin.lemelyig.com`, cut the network, and confirm the page reads the
+   `Range` header of the `308` status reply and continues from that offset. In GCS
+   CORS, `responseHeader` is both the preflight's `Access-Control-Allow-Headers` and
+   the reply's `Access-Control-Expose-Headers` (cross-origin, "Components of a CORS
+   configuration"), so the uploads bucket's CORS file lists `Content-Type` and
+   `Content-Range` (sent by the PUT; a resumed or status-check PUT sends
+   `Content-Range`) and `Range` (not CORS-safelisted; the `308` "contains a Range
+   header", performing-resumable-uploads). GCS also says the JSON API does not
+   evaluate the bucket CORS configuration, so if the header stays hidden, restart the
+   upload from zero rather than guess the offset.
+
+   What finalize's check does and does not prove (`lemely/io/corpus_verify.py`).
+   Corpus files are PDF, PNG, JPEG, CSV or MP3; ZIP files are not accepted. Creating
+   an upload declared `application/zip` answers 422 `invalid` with reason
+   `zip_not_accepted` before any storage call, and finalize refuses bytes that are a
+   ZIP whatever type was declared (a ZIP signature at the start, or a real end record
+   whose central directory sits right before it in the last 64 KiB, as when an
+   archive is appended to another file). A bulk ZIP is unpacked in the admin's
+   browser and each file uploaded on its own. PDFs with embedded files or attachments (including C2PA content
+   credentials), JavaScript, launch, form-submit or import actions, XFA or rich
+   media are refused (`pdf_embedded`, `pdf_active`); links (`/URI`) are allowed,
+   since official papers carry them. The file's raw bytes are searched as well as
+   the objects MuPDF loads (mapped, never read whole; every pattern bounded, so
+   time and memory stay linear), names matched in any `#xx` spelling and object
+   streams inflated up to four times the file's size. Past that, or for an object
+   stream whose `/Length`, `/Filter` or `/DecodeParms` is indirect, repeated or a
+   filter it does not undo, a PDF is refused as `pdf_too_complex`. A stream whose
+   `/Length` does not land on its `endstream` is searched up to that `endstream`:
+   its first 64 KiB for any refused name, the rest for names inside a dictionary. This may refuse an unusual official paper, which
+   then has to be re-saved without them.
+
+   Admin limits (`lemely/reference_admin/limits.py`, `uploads.py`): one publish takes
+   1 to 2,000 drafts; an import is at most 8 MiB / 5,000 rows; a corpus file is at
+   most 100 MiB (a PDF 1–500 pages). A finalize has a 110 s budget, under
+   Cloudflare's 125 s proxy timeout: each blocking step gets what is left of it, and
+   one that overruns is abandoned and the attempt reopened (safe, because the copy
+   into the corpus bucket is create-only and the record step is fenced), so the
+   admin retries rather than seeing a proxy error.
+
    There is no longer a Supabase Storage backend; that code was deleted (DS7).
 6. Apply the schema — see [§3.4](#34-migrations-are-a-separate-gated-step), and do
    **not** simply let the container do it.
@@ -239,6 +304,12 @@ app, whichever host you pick:
 - **A host that sleeps idle containers will drop in-flight correction jobs**, since
   they live in process memory. Not a data-loss bug — the attempt is already
   committed — but a student watching the progress stream sees it stall.
+
+The Cloud Tasks worker is a second Cloud Run service (`lemely-worker-<env>`, same image) that
+runs queued background work. It is IAM-only: Cloud Tasks and the deploy smoke test call it with an
+identity token, and the Cloudflare Worker never does. Its request timeout is 1800 s, the Cloud Tasks
+maximum, with one request per instance. It exists only when `TASKS_BACKEND=cloud`; see
+`docs/ci-cd.md` ("Cloud Tasks worker").
 
 Deploy order: backend first (it must be healthy for the web image's healthcheck
 model to make sense), then web with `proxy_pass` pointed at the backend's internal
@@ -294,13 +365,18 @@ Run once per environment, after migrations and before any grading traffic:
 python scripts/ingest_thresholds.py
 ```
 
-Or from CI, which is the same script with the environment's `SUPABASE_DB_URL`
-already to hand: Actions tab → **deploy** → Run workflow → pick the environment
-and tick **"Also ingest CAIE grade thresholds"**. That job is dispatch-only and
-off by default, and it asserts afterwards that at least one *verified* row
-landed — the script itself exits 0 even when every document was unreadable
-(`verified=0`), so the exit code alone is not evidence the environment can
-grade.
+Or from CI, use Actions → **Load reference data** → Run workflow, select the
+staging or production environment, and enable **Load grade boundaries**. The
+workflow can also load the committed mark-scheme corpus; see `corpus/README.md`
+for coverage and limitations. Production uses the configured environment gate.
+The workflow asserts that at least one verified threshold exists: the script
+itself can exit 0 when every document was unreadable, so the exit code alone is
+not evidence the environment can grade. The existing deploy workflow also offers
+threshold ingestion as a dispatch option.
+
+The same workflow loads the reviewed exam dates in `exam-dates/`; a merge to
+`develop` that changes them loads staging automatically. See
+`docs/exam-date-ingestion.md`.
 
 It targets the three subjects this build supports (`--subjects 0580 0606 0625` is
 the default) and reads `LEMELY_DATABASE__URL` the same way Alembic does. It makes
@@ -343,6 +419,79 @@ alone here — see that doc's own notes on this gap). Until it is, treat this as
 manual one-time step per environment, same as creating the Storage bucket in §3.2.
 
 ---
+
+### 3.6 Admin console
+
+`admin.lemelyig.com` serves one console with separate staging and production
+sign-ins. Each tab starts on staging unless it already holds an environment
+choice. A production banner identifies the live environment.
+
+1. Confirm that staging and production use different `SUPABASE_JWT_SECRET`
+   values. Each must be at least 32 bytes and differ from the published local
+   Supabase secret. Cloud Run refuses to start with a missing or unsafe value.
+2. In Cloudflare Zero Trust, create a self-hosted Access application for
+   `admin.lemelyig.com` with an empty path. Use an eight-hour session and
+   HttpOnly cookies. Allow the named admins and require MFA where supported.
+   Keep broad allow and bypass policies off this application.
+3. Set the GitHub Actions repository variables `CLOUDFLARE_ACCESS_TEAM_DOMAIN`
+   (the team hostname without `https://`) and `ADMIN_ACCESS_AUD` (the Access
+   application's audience tag). Check that `admin.lemelyig.com` has no DNS
+   record. Cloudflare creates the record when Wrangler adds the custom domain.
+4. Give the existing `CLOUDFLARE_API_TOKEN` permission to create the Worker and
+   its route, plus account-level **Access: Apps and Policies Read**. Verify the
+   deploy identity can describe both Cloud Run services.
+5. Set the repository variable `ADMIN_CONSOLE_ENABLED=true`, then run a
+   deployment of either environment (a manual run always deploys the console;
+   pushes deploy it only when admin files change). In a private window, check that the console prompts
+   for Cloudflare Access sign-in. After signing in, check that each environment
+   accepts its own Lemely admin account. Reload the page if Access expires.
+
+For the first account in each environment, use the **Grant platform admin**
+workflow:
+
+1. Wait until the deploy that carries the grant's sign-in checks serves 100% of
+   traffic in that environment, and at least 5 minutes have passed since then.
+   An older revision still serving could let a session opened with the old
+   password through.
+2. Sign up a dedicated student or teacher account and verify its email. Leave
+   the phone field empty and do not add a second factor or another sign-in
+   method: the grant refuses an account with any way in other than email. Do
+   not finish onboarding or use the account; any data it owns makes the grant
+   refuse.
+3. Run the workflow with `dry_run` on. The run log reports the account's user
+   ID. Staging and production accounts have different IDs, so do a dry run in
+   each environment.
+4. Run it again with `dry_run` off and that ID in `expected_user_id`. A
+   production grant runs from `main` and waits for `production-gate` approval.
+   The approver should check the run summary: environment, mode and masked
+   address.
+5. The grant resets notification preferences and replaces the password. The
+   account owner then uses **Forgot password** to set a new one before signing
+   in to the console. Do not reset
+   the password while a grant is running. If a reset link was used in the last
+   15 minutes, the grant refuses: wait 15 minutes and run it again. Each reset
+   restarts that wait.
+
+A grant to the wrong account is serious. The existing `/api/admin` routes trust
+the role in the access token until it expires, up to an hour after sign-in.
+The re-authentication and elevated routes read the stored role on every
+request, so they stop at once. Changing the role in the database therefore does
+not end admin access straight away; signing out every session does.
+
+To take the role back, run the same workflow with `mode` set to `revoke`. This
+is the first step after a wrong grant. It follows the same rules as a grant:
+dry run first, `expected_user_id` on the real run, production only from `main`
+and only after `production-gate` approval, and a run summary for the approver.
+Set `revoke_to_role` to `student` or `teacher`. The role the account had before
+the grant is not stored, so the workflow refuses to guess.
+
+The revoke sets that role, signs out every session (refresh tokens included),
+cancels any unused reset or verification links and removes push subscriptions.
+Every request checks that its session is still live, so tokens from those
+sessions stop working straight away. Only a token minted without a session,
+which normal sign-in never issues, would last until it expires. The password is
+not changed. The workflow will not revoke the last platform admin in an
+environment unless `allow_last_admin` is on; grant another account first.
 
 ## 4. When you actually do need CORS
 
@@ -754,7 +903,7 @@ directory name, and ignores the number. The signed links use the same signing
 path as avatars, which the script already enables with
 `roles/iam.serviceAccountTokenCreator` on the runtime account.
 
-**Two places show a bad evidence bucket before a tutor does.** The last step of
+**Two places show a bad evidence bucket before a tutor does.** A step near the end of
 `deploy.yml`'s `deploy-backend` job reads the bucket as the deploy account and
 fails the deploy unless it is private and owned by the number the service was
 given, so a deploy whose bootstrap was not re-run is red, not green with uploads
@@ -768,8 +917,8 @@ unset number offline, and otherwise the backend's own privacy-and-owner check
 (`RESEND_API_KEY` in the pipeline), queued tutoring emails are recorded as
 `skipped` with reason `mock_provider`, startup logs a warning, and the admin
 approval queue (X-04) shows "Email delivery: mock". A deploy can look healthy while
-no booking email goes out. At most `[tutoring] email_daily_cap` (60) are sent a
-day; a failed email is not retried; delivery is one more job on the in-process
+no booking email goes out. At most `[tutoring] email_daily_cap` (35) are sent a
+day, and parents' instant emails have their own `[tutoring] parent_instant_email_daily_cap` (35); a skipped or failed email is not retried; delivery is one more job on the in-process
 sweeper (§5.2), so at `--min-instances=0` queued emails wait for the next
 instance. See `docs/email-delivery.md`.
 
@@ -850,9 +999,15 @@ replaces it).
     the number gcp-bootstrap.sh prints; §5.10)
 [ ] Tutoring: the staging curl -sI checklist in §5.10 run after the first worker deploy
 [ ] Tutoring: a Cloudflare WAF rate-limit rule on /api/public/* (or accept the 60 s cache only)
-[ ] scripts/gcp-bootstrap.sh run once (creates the three buckets per
-    environment, grants objectAdmin, grants serviceAccountTokenCreator for
-    signed URLs, applies the 90-day rule to uploads, and creates the billing budget)
+[ ] scripts/gcp-bootstrap.sh run once (creates the five buckets per
+    environment, grants objectAdmin on uploads, avatars, tutor evidence and
+    corpus uploads but only objectCreator + objectViewer on the corpus bucket
+    (one-year retention, no delete or overwrite), grants serviceAccountTokenCreator
+    for signed URLs, applies the 90-day rule to uploads and the two-day rule to
+    corpus uploads, sets the corpus-uploads CORS in staging only, and creates the
+    billing budget)
+[ ] LEMELY_STORAGE__CORPUS_BUCKET + __CORPUS_UPLOADS_BUCKET match the buckets that
+    exist (deploy.yml sets <project-id>-corpus-<env> and <project-id>-corpus-uploads-<env>)
 [ ] LEMELY_STORAGE__BUCKET + __AVATAR_BUCKET + __TUTOR_EVIDENCE_BUCKET match the
     buckets that exist (deploy.yml sets <project-id>-{uploads,avatars,tutor-evidence}-<env>
     by default)

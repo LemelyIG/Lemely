@@ -7,11 +7,11 @@ import { ApiError } from "@/lib/api"
 import type { InstantEmailKind, NotificationPreferences } from "@/lib/notificationPrefs"
 import { settingsSaveFailureMessage } from "@/lib/settingsOutcome"
 
-export const WEEKLY_SUB = "Sundays · grade, topics, papers"
+export const WEEKLY_SUB = "Not sent yet · grade, topics, papers"
 
 export const RIGHT_AWAY: readonly { kind: InstantEmailKind; label: string; sub: string }[] = [
   { kind: "paper_marked", label: "A new paper is marked", sub: "Within a few minutes of marking" },
-  { kind: "teacher_message", label: "A message from a teacher", sub: "When a teacher sends a message about your child" },
+  { kind: "teacher_message", label: "A message from a teacher", sub: "When a teacher posts to your child’s class or school" },
   { kind: "look_at", label: "Something to look at", sub: "When Lemely spots a big drop in marks" },
 ]
 
@@ -76,7 +76,9 @@ export function emailsView(prefs: NotificationPreferences): EmailsView {
           key: r.kind,
           kind: r.kind,
           label: r.label,
-          sub: r.sub,
+          sub: r.kind === "teacher_message" && !prefs.announcement
+            ? `${r.sub} · Requires announcement notifications`
+            : r.sub,
           checked: stored.find((e) => e.kind === r.kind)?.enabled ?? false,
         }))
   return { weekly, rightAway }

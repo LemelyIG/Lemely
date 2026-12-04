@@ -73,6 +73,10 @@ class ComponentThreshold(TimestampMixin, Base):
     #: False it is the ciegt page they came from instead — never the PDF's
     #: URL, since that document was never actually read for this row.
     source_url: Mapped[str] = mapped_column(sa.String, nullable=False)
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )
 
 
 class OptionThreshold(TimestampMixin, Base):
@@ -124,3 +128,7 @@ class OptionThreshold(TimestampMixin, Base):
         sa.Boolean, nullable=False, server_default=sa.text("false")
     )
     source_url: Mapped[str] = mapped_column(sa.String, nullable=False)
+    #: The changeset that last wrote the row, or NULL when no admin has (migration 0064).
+    admin_changeset_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
+    )

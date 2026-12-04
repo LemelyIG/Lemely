@@ -14,7 +14,7 @@ import { useFocusHeadingAfterSwitch } from "@/lib/focusHeading"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useCachedChildSubject, useChildren } from "@/lib/hooks/useParentApi"
-import { useCachedParentPaper } from "@/lib/hooks/useParentPaperApi"
+import { useCachedPaperResult } from "@/lib/hooks/usePaperResultApi"
 import { useCachedReference } from "@/lib/hooks/useReferenceApi"
 import { subjectNameFor } from "@/lib/reference"
 import { PARENT_INBOX_EMPTY, STAFF_INBOX_ERROR, staffDestinationFor, unreadBadgeLabel } from "@/lib/staffInbox"
@@ -54,7 +54,7 @@ const PARENT_ACCOUNT_LINKS: readonly AccountLink[] = [
 export function ParentShell() {
   const location = useLocation()
   useFocusHeadingAfterSwitch()
-  const { childId: paramChild, code, paperId } = useParams<{ childId?: string; code?: string; paperId?: string }>()
+  const { childId: paramChild, code, attemptId } = useParams<{ childId?: string; code?: string; attemptId?: string }>()
   const { data } = useChildren()
   const profile = useProfile()
   const unread = unreadBadgeLabel(useNotificationCounts().data)
@@ -70,9 +70,9 @@ export function ParentShell() {
   const childId = resolveChildId(knownChild, childIds, lastChild)
   const subject = useCachedChildSubject(paramChild ?? "", code ?? "")
   // A paper page knows its subject once the paper is in cache (the screen fetched it); never a request from here.
-  const paper = useCachedParentPaper(paramChild ?? "", paperId ?? "")
+  const paper = useCachedPaperResult(attemptId ?? "")
   const reference = useCachedReference()
-  const paperSubjectCode = paper ? paper.code.split("/")[0] : null
+  const paperSubjectCode = paper?.subjectCode ?? null
   const subjectLabel = paperSubjectCode ? subjectNameFor(reference, paperSubjectCode) : (subject?.subjectName ?? code ?? null)
   const path = location.pathname
   const tabs = parentTabs(childId)

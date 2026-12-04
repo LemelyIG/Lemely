@@ -4,12 +4,6 @@
 # Nested keys use double-underscore in env vars (e.g. LEMELY_GRADIO__PORT=9000).
 # All sections use extra='forbid'; unknown keys raise a validation error at startup.
 
-# Shared secret for POST /api/internal/flashcards/generate, the scheduled
-# flashcard writer (sent in an X-Cron-Secret header). Unset, the endpoint
-# answers 404 and AI decks time out. NEVER put it in this file: deployed it is
-# the LEMELY_FLASHCARD_WORKER_SECRET environment variable.
-# flashcard_worker_secret = "..."
-
 [gradio]
 host = "127.0.0.1"
 port = 7860
@@ -255,9 +249,13 @@ avatar_max_bytes = 5242880  # 5 MiB
 # bucket, opened only by an admin through a short-lived signed URL.
 tutor_evidence_bucket = "lemely-tutor-evidence"
 tutor_evidence_signed_url_ttl_seconds = 300
+# Admin corpus files: verified files, and uploads nobody has verified yet. Two
+# private buckets; on gcs both defaults are refused, like the evidence bucket's.
+corpus_bucket = "lemely-corpus"
+corpus_uploads_bucket = "lemely-corpus-uploads"
 # gcs_project = "my-gcp-project"  # only if ADC can't infer one
-# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required
-# for evidence storage on gcs: unset, every evidence operation is refused.
+# The project NUMBER (not its id) that must own the evidence and corpus
+# buckets. Required on gcs: unset, evidence and corpus operations are refused.
 # gcs_project_number = 123456789012
 
 [push]
@@ -455,8 +453,13 @@ study_plan_reminder_hour = 8
 [tutoring]
 # Tutoring-marketplace mail is sent by one sweeper job. Once this many
 # tutoring mails went out in the last 24 hours, further ones are skipped, not
-# sent. 60 sits below Resend's 100/day free quota, which account mail shares.
-email_daily_cap = 60
+# sent, and never retried. Together with the parents' cap below this is 70 of
+# Resend's 100/day free quota, which account mail and the contact form share:
+# a reserve of 30, not a guarantee.
+email_daily_cap = 35
+# Parents' instant emails (new marked paper, teacher message, something to look
+# at) have their own budget of the same kind; the two never use each other up.
+parent_instant_email_daily_cap = 35
 
 [access]
 # Who may sign up, log in or call an authenticated route while Lemely is not
@@ -478,6 +481,13 @@ allowed_email_domains = []
 # the site key is public and is served to the page by GET /api/waitlist/config.
 # turnstile_secret_key = "..."
 # turnstile_site_key = "0x4AAAA..."
+
+[tasks]
+# Background work as Cloud Tasks requests on the lemely-worker service. "inline"
+# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.
+# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it
+# in this file.
+# backend = "inline"
 
 [edge]
 # Shared secret the Cloudflare Worker sends as X-Lemely-Edge-Secret. Where a route

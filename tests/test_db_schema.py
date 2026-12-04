@@ -49,6 +49,7 @@ EXPECTED_TABLES = {
     "subjects",
     "papers",
     "mark_schemes",
+    "mark_challenges",
     "plan_tiers",
     "subscriptions",
     "uploads",
@@ -116,6 +117,15 @@ EXPECTED_TABLES = {
     "waitlist_digest_log",
     "parent_instant_email_prefs",
     "parent_weekly_email_prefs",
+    # Admin audit (lemely/db/models/admin_audit.py, migration 0057).
+    "admin_audit_log",
+    # Reference admin (lemely/db/models/reference_admin.py, migration 0064).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -147,6 +157,15 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "tutor_access_audit",
     "tutor_evidence_uploads",
     "waitlist_digest_log",  # keyed by day; one row per claimed digest
+    "admin_audit_log",  # append-only (migration 0057)
+    # Migration 0064: change rows are append-only, ``reference_version`` is one counter, and the
+    # rest carry ``created_at`` only (a draft's edits are counted by ``revision``).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 
@@ -308,6 +327,21 @@ def test_migration_chain_has_one_head_joining_billing_and_waitlist() -> None:
         "0059_payment_applied_marker",
         "0054_waitlist_email_confirmation",
     }
+
+
+def test_0063_merge_joins_mark_challenges_and_exam_zones() -> None:
+    """``0063_merge_exam_zones`` joins the two heads that were each chained from 0061."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
+    heads = script_dir.get_heads()
+    assert len(heads) == 1, f"expected exactly one Alembic head, found {len(heads)}: {heads}"
+    ancestry = {r.revision for r in script_dir.iterate_revisions(heads[0], "base")}
+    assert "0063_merge_exam_zones" in ancestry
+    revision = script_dir.get_revision("0063_merge_exam_zones")
+    assert revision is not None
+    assert set(revision.down_revision) == {"0055_mark_challenges", "0062_exam_zones"}
 
 
 def test_every_enum_column_binds_its_value_not_its_member_name() -> None:

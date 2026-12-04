@@ -33,7 +33,6 @@ state (D3.5) is still never surfaced here; it is teacher-facing only.
 
 from __future__ import annotations
 
-import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated
 
@@ -56,11 +55,11 @@ from lemely.core.history import (
     is_paper,
 )
 from lemely.core.parent_topics import RankedTopic, rank_topics
+from lemely.core.rounding import marks_for_percent
 from lemely.db.child_topic_activity_repo import ChildTopicActivityReader, TopicActivity
 from lemely.db.class_repo import ClassService
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ChildRow, ParentLinkService
-from lemely.db.self_review_repo import SelfReviewError, SelfReviewService
 from lemely.db.student_profile_repo import StudentProfileService, SubjectEnrolmentRow
 from lemely.io.det.profiles import get_profile
 from lemely.io.grade_boundaries import GradeBoundaryStore
@@ -70,14 +69,10 @@ from lemely.web.deps import (
     get_class_service,
     get_history_store,
     get_parent_link_service,
-    get_self_review_service,
     get_student_profile_service,
     require_role,
 )
 from lemely.web.errors import NOT_FOUND_DETAIL
-from lemely.web.result_dto import build_result_dto
-from lemely.web.routers.student_self_review import _question_dto, _raise_for
-from lemely.web.schemas import QuestionResultDTO
 from lemely.web.schemas_parent import (
     ChildActivityDTO,
     ChildClassDTO,
@@ -100,7 +95,6 @@ from lemely.web.schemas_parent import (
     TopicPaperLossDTO,
     WeakTopicDTO,
 )
-from lemely.web.schemas_student import ResultDTO
 from lemely.web.tutoring_http import TutoringRoute
 
 if TYPE_CHECKING:
@@ -247,15 +241,20 @@ def _topic_dtos(
 ) -> list[ParentTopicDTO]:
     """Rank a child's topics (optionally one subject's) and attach their activity.
 
-    Callers pass ``child_id`` only after :func:`_authorized_child`. No ranked
-    topic means no activity query at all.
+    Callers pass ``child_id`` only after :func:`_authorized_child`. Plan, flashcard and assignment
+    activity is fetched only for ranked topics.
     """
     records = [
         r
         for r in history.records
         if subject_code is None or r.metadata.subject_code == subject_code
     ]
-    ranked = rank_topics(records, now=now)
+    evidence = (
+        reader.practice_evidence_for(child_id, now=now, subject_code=subject_code)
+        if any(r.attempt_id is not None and not is_paper(r) for r in records)
+        else None
+    )
+    ranked = rank_topics(records, now=now, practice_evidence=evidence)
     if not ranked:
         return []
     activity = reader.activity_for(child_id, [(t.subject_code, t.topic) for t in ranked], now=now)
@@ -373,7 +372,7 @@ def _grade_boundary_distance(record: PaperRecord) -> GradeBoundaryDistanceDTO | 
     threshold_pct = boundaries.get(next_grade)
     if threshold_pct is None or record.maximum_marks <= 0:
         return None
-    threshold_marks = math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+    threshold_marks = marks_for_percent(threshold_pct, record.maximum_marks)
     marks_needed = max(threshold_marks - record.awarded_marks, 0)
     summary = (
         f"{marks_needed} marks from a {next_grade}"
@@ -392,7 +391,7 @@ def _goal_line(record: PaperRecord, goal_grade: str) -> int | None:
     threshold_pct = boundaries.get(goal_grade)
     if threshold_pct is None or record.maximum_marks <= 0:
         return None
-    return math.ceil((threshold_pct / 100.0) * record.maximum_marks)
+    return marks_for_percent(threshold_pct, record.maximum_marks)
 
 
 def _paper_series(records: list[PaperRecord], goal_grade: str) -> list[PaperSeriesDTO]:
@@ -582,18 +581,17 @@ def parent_child_subject(
     if not records:
         raise HTTPException(status_code=404, detail=f"No papers for subject {code}")
 
-    # ``resultId`` is the record's index in the child's FULL history, the same
-    # addressing ``GET /student/result/{id}`` uses, so it must be taken before
-    # the subject and grade-bearing filters drop anything.
+    # Newest first. ``attemptId`` addresses the paper's read-only result
+    # (``GET /api/attempts/{attemptId}/result``), which is where a parent opens it.
     papers = [
         SubjectPaperDTO(
             paperId=_paper_id(r),
-            resultId=str(i),
             marks=f"{r.awarded_marks}/{r.maximum_marks}",
             grade=r.grade,
             recordedAt=r.recorded_at,
+            attemptId=r.attempt_id,
         )
-        for i, r in reversed(list(enumerate(history.records)))
+        for r in reversed(history.records)
         if r.metadata.subject_code == code and is_grade_bearing(r)
     ]
     subject_history = StudentHistory(student_id=history.student_id, records=subject_records)
@@ -625,68 +623,6 @@ def parent_child_subject(
             subject_code=code,
         ),
     )
-
-
-# ---------------------------------------------------------------------------
-# Paper result and per-question rows (L11) · read-only.
-# ---------------------------------------------------------------------------
-
-
-def _result_index(value: str) -> int:
-    """A record index, or the fixed 404 for anything that is not a non-negative integer."""
-    try:
-        index = int(value)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=f"No paper {value}") from exc
-    if index < 0:
-        raise HTTPException(status_code=404, detail=f"No paper {value}")
-    return index
-
-
-@router.get("/children/{child_id}/papers/{paper_id}", response_model=ResultDTO)
-def parent_child_paper(
-    child_id: str,
-    paper_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
-    parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
-) -> ResultDTO:
-    """A linked child's paper result, read-only.
-
-    The link check runs first; the history read then uses ``child.child_id``
-    from :func:`_authorized_child`, never the path value or the caller. A quiz
-    record is not grade-bearing (D3.9), so it 404s exactly like a missing index.
-    """
-    child = _authorized_child(parent_link_service, auth, child_id)
-    index = _result_index(paper_id)
-    records = history_store.load(str(child.child_id)).records
-    if index >= len(records) or not grade_bearing([records[index]]):
-        raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
-    return build_result_dto(records[index])
-
-
-@router.get(
-    "/children/{child_id}/attempts/{attempt_id}/questions",
-    response_model=list[QuestionResultDTO],
-)
-def parent_child_attempt_questions(
-    child_id: str,
-    attempt_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(Role.parent))],
-    parent_link_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    service: Annotated[SelfReviewService, Depends(get_self_review_service)],
-) -> list[QuestionResultDTO]:
-    """The per-question rows of one of a linked child's attempts.
-
-    ``SelfReviewService.list_questions`` checks the attempt belongs to the id
-    passed, so another student's attempt is the same fixed 404 as a missing one.
-    """
-    child = _authorized_child(parent_link_service, auth, child_id)
-    try:
-        rows = service.list_questions(child.child_id, attempt_id)
-    except SelfReviewError as exc:
-        _raise_for(exc)
-    return [_question_dto(row) for row in rows]
 
 
 # ---------------------------------------------------------------------------

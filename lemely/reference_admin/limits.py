@@ -1,0 +1,19 @@
+"""Size and count limits of the reference admin console (plan "Limits")."""
+
+from __future__ import annotations
+
+MIB = 1024 * 1024
+
+IMPORT_MAX_BYTES = 8 * MIB
+IMPORT_MAX_ROWS = 5_000
+DRAFT_BODY_MAX_BYTES = 8 * MIB
+PUBLISH_BODY_MAX_BYTES = 8 * MIB
+PUBLISH_MAX_DRAFTS = 2_000
+PAGE_SIZE_MAX = 200
+
+CORPUS_FILE_MAX_BYTES = 100 * MIB
+PDF_MIN_PAGES = 1
+PDF_MAX_PAGES = 500
+
+UPLOAD_ATTEMPT_SECONDS = 24 * 60 * 60
+SIGNED_READ_SECONDS = 300

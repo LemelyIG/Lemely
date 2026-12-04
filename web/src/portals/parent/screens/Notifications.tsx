@@ -26,10 +26,12 @@ import { formatAge } from "@/portals/student/screens/Notifications"
 import { cn } from "@/lib/utils"
 
 /*
- * The parent's inbox (push-delivery spec §6). Only `at_risk_alert` reaches a
- * parent, raised by `_alert_teachers_and_parents` for their own child, so a
- * row links to that child's overview. The API is the same role-agnostic
- * `/api/notifications` the other two inboxes read.
+ * The parent's inbox (push-delivery spec §6). `at_risk_alert` (raised by
+ * `_alert_teachers_and_parents` for their own child) links to that child's
+ * overview, and the family-side tutoring notices link to their screens. The
+ * teacher-message notice (`announcement`) has nowhere to open, because a parent
+ * cannot read the post, so it renders as a plain row with its title.
+ * The API is the same role-agnostic `/api/notifications` the other two inboxes read.
  *
  * A per-portal screen, not a shared one: "a student you teach" and "your
  * child" are different sentences about the same row, and P-01's parent has

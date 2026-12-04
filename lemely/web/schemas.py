@@ -57,9 +57,9 @@ class QuestionResultDTO(ApiModel):
     #: ``GradeResultDTO``, which develop's ``4945b307`` deleted as dead along
     #: with ``correction_to_dto``, and the surviving ones on
     #: ``schemas_practice.py``/``schemas_quiz.py`` -- is not this. The frontend's
-    #: review signal is ``reviewReason`` (``markingConfidence.ts::confidenceTierFor``,
-    #: ``questionFilter.ts::isFlagged``), which used to mean "any non-null
-    #: reviewReason needs a human" -- true for every case *except* US-039's
+    #: review signal is ``reviewReason`` (``markingConfidence.ts::confidenceTierFor``),
+    #: which used to mean "any non-null reviewReason needs a human" -- true for every
+    #: case *except* US-039's
     #: unflagged blank, which sets a `review_reason` message precisely so the
     #: DB/queue can tell a genuine blank apart from every other blank-shaped
     #: state, while deliberately leaving `needs_teacher_review=False`. Without

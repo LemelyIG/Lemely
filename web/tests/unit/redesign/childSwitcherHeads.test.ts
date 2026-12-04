@@ -118,7 +118,12 @@ describe("the shell carries no child switcher", () => {
 })
 
 describe("every child route is accounted for in the route table", () => {
-  /** Where each child route's head gets its switcher; a new child route must be added here or this test goes red. */
+  /**
+   * Where each child route's head gets its switcher; a new child route must be added here or this test goes red.
+   * `"none"` marks a route whose screen has no head: the paper result is develop's single `ChildPaperResult`
+   * (shared body with the student page), reached from the subject page and carrying the shell's "Your children"
+   * crumb; a switch there would only land on the other child's overview.
+   */
   const HEAD: Record<string, string> = {
     "children/:childId": "portals/parent/screens/ChildOverview.tsx",
     "children/:childId/subjects/:code": "portals/parent/screens/SubjectDetail.tsx",
@@ -127,7 +132,7 @@ describe("every child route is accounted for in the route table", () => {
     "children/:childId/tutoring": "portals/parent/screens/tutoring/ChildTutoring.tsx",
     "children/:childId/sessions/:bookingId": "portals/parent/screens/tutoring/ParentSessionDetail.tsx",
     "children/:childId/tutor-access": "portals/parent/screens/tutoring/ChildTutorAccess.tsx",
-    "children/:childId/papers/:paperId": "portals/parent/screens/ParentPaperResult.tsx",
+    "children/:childId/papers/:attemptId": "none",
   }
   const childRoutes = (parentRoute.children ?? []).map((r) => r.path ?? "").filter((p) => p.startsWith("children/:childId"))
   it("the table lists exactly the mounted child routes", () => {
@@ -135,7 +140,7 @@ describe("every child route is accounted for in the route table", () => {
   })
   it("each screen renders the switcher through ParentPageHead, ChildScope or its own head", () => {
     for (const [route, file] of Object.entries(HEAD)) {
-      if (file === "redirect") continue
+      if (file === "redirect" || file === "none") continue
       const source = read(file.replace(/^\//, ""))
       const viaHead = /<ParentPageHead\b/.test(source) || /<ChildSwitcher\b/.test(source) || /<ChildScope\b/.test(source)
       expect(viaHead, `${route} (${file}) has no head switcher`).toBe(true)

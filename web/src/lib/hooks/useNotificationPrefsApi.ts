@@ -60,6 +60,9 @@ export function useUpdateNotificationPreferences(): UseMutationResult<
 > {
   const queryClient = useQueryClient()
   return useMutation({
+    // Every response replaces the full cache entry. Keep writes in request order,
+    // including saves from different switches or instances of the settings screen.
+    scope: { id: PREFS_KEY.join("/") },
     mutationFn: (update: NotificationPreferencesUpdate) =>
       request<NotificationPreferences>("/me/notification-preferences", {
         method: "PUT",

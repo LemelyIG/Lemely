@@ -3,7 +3,7 @@
 :func:`rank_topics` turns a child's history into the "Topics costing marks"
 list. For every subject it takes the topics that lost marks on that subject's
 last three papers, ranks them by marks lost, and adds a Better/Worse/Same
-trend and the child's own practice on the topic this week. Pure: no I/O, and
+trend and the child's own practice on the topic over the past seven days. Pure: no I/O, and
 ``now`` is injected.
 
 **Basis.** Past papers only (:func:`~lemely.core.history.is_paper`). A
@@ -17,8 +17,8 @@ carries it, against the one before, with
 record reads as "same".
 
 **Practice.** Quiz-origin records of the same subject from the last seven
-days whose ``weak_areas`` carry the topic. ``awarded_marks`` and
-``maximum_marks`` sum that topic's marks across those records.
+days with question evidence for the topic. Legacy records with no question
+evidence use their stored weaknesses. Marks sum across those attempts.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Literal
 from lemely.core.history import PaperRecord, is_paper
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from lemely.core.schemas import WeakArea
 
@@ -52,7 +52,7 @@ class TopicPaperLoss:
 
 @dataclass(frozen=True, slots=True)
 class PracticeTally:
-    """This week's practice on a topic."""
+    """Practice on a topic in the past seven days."""
 
     count: int = 0
     awarded_marks: int = 0
@@ -102,13 +102,24 @@ def _trend(pool: list[PaperRecord], topic: str) -> Trend:
     return "same"
 
 
-def _practice(records: list[PaperRecord], topic: str, now: datetime) -> PracticeTally:
+def _practice(
+    records: list[PaperRecord],
+    topic: str,
+    now: datetime,
+    evidence: Mapping[str, Mapping[str, PracticeTally]] | None,
+) -> PracticeTally:
     count = awarded = maximum = 0
     for record in records:
         if is_paper(record):
             continue
         when = _parse(record.recorded_at)
         if when is None or not (now - PRACTICE_WINDOW <= when <= now):
+            continue
+        if evidence is not None and record.attempt_id is not None and record.attempt_id in evidence:
+            if tally := evidence[record.attempt_id].get(topic):
+                count += 1
+                awarded += tally.awarded_marks
+                maximum += tally.maximum_marks
             continue
         area = _area(record, topic)
         if area is None:
@@ -119,7 +130,12 @@ def _practice(records: list[PaperRecord], topic: str, now: datetime) -> Practice
     return PracticeTally(count=count, awarded_marks=awarded, maximum_marks=maximum)
 
 
-def rank_topics(records: Sequence[PaperRecord], *, now: datetime) -> list[RankedTopic]:
+def rank_topics(
+    records: Sequence[PaperRecord],
+    *,
+    now: datetime,
+    practice_evidence: Mapping[str, Mapping[str, PracticeTally]] | None = None,
+) -> list[RankedTopic]:
     """Rank every subject's costly topics, most marks lost first.
 
     ``records`` is a child's history in recorded order (oldest first), as
@@ -150,7 +166,7 @@ def rank_topics(records: Sequence[PaperRecord], *, now: datetime) -> list[Ranked
                     basis_papers=len(basis),
                     trend=_trend(pool, topic),
                     papers=tuple(paper_losses),
-                    practice=_practice(subject_records, topic, now),
+                    practice=_practice(subject_records, topic, now, practice_evidence),
                 )
             )
     ranked.sort(key=lambda t: (-t.lost_marks, t.subject_code, t.topic))
