@@ -1,4 +1,4 @@
-"""Graphs on a ruled grid: scale, plotted crosses, best-fit line, gradient triangle (plan section 6).
+"""Graphs on a ruled grid: scale, crosses, best-fit line, gradient triangle (plan section 6).
 
 ``GridMap`` is the data-to-page transform of a grid, either chosen here (blank P6 grid) or
 read from printed axes (``lattice`` records it). Each drawing function takes a ``variant``:
