@@ -37,6 +37,7 @@ from lemely.db.missing_pages_repo import FeatureOffError, NotFoundError, ShapeEr
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.marking import MarkingProgress
+from lemely.db.models.missing_pages import MarkingGeneration
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
@@ -120,9 +121,10 @@ def test_claim_in_takes_its_policy_with_no_default() -> None:
     param = inspect.signature(mpc.claim_in).parameters["policy"]
     assert param.kind is inspect.Parameter.KEYWORD_ONLY
     assert param.default is inspect.Parameter.empty
-    param = inspect.signature(mpc.claim).parameters["policy"]
-    assert param.kind is inspect.Parameter.KEYWORD_ONLY
-    assert param.default is inspect.Parameter.empty
+    for entry in (mpc.claim, mpc.claim_and_acquire_in, mpc.claim_and_acquire):
+        param = inspect.signature(entry).parameters["policy"]
+        assert param.kind is inspect.Parameter.KEYWORD_ONLY
+        assert param.default is inspect.Parameter.empty
 
 
 # --- T2: a malformed request is refused before any database call ----------------------------
@@ -638,8 +640,8 @@ def test_the_refusals_come_in_the_documented_order(
     for number in (1, 2):
         world.claim_row(number=number, state="failed", acquired_ago=timedelta(hours=1), lane="side")
     faults.append(("try_later", lambda: _delete_generations(sm, world, state="failed")))
-    faults.append(("photos_changed", lambda: request_args.update(photos=PHOTOS)))
-    faults.append(("consent_mismatch", lambda: request_args.pop("digest")))
+    faults.append(("pages_changed", lambda: request_args.update(photos=PHOTOS)))
+    faults.append(("consent_changed", lambda: request_args.pop("digest")))
     monkeypatch.setattr(repo, "EVIDENCE_DENYLIST", frozenset({EVIDENCE}))
     faults.append(
         ("evidence_withdrawn", lambda: monkeypatch.setattr(repo, "EVIDENCE_DENYLIST", frozenset()))
@@ -905,7 +907,7 @@ def test_changed_photos_refuse_the_claim(
     world = _world(sm, kind)
     with pytest.raises(repo.MissingPagesError) as raised:
         _claim(sm, world.request(photos="other.pdf"))
-    assert raised.value.code == "photos_changed"
+    assert raised.value.code == "pages_changed"
     assert world.generations() == []
 
 
@@ -916,7 +918,7 @@ def test_a_list_the_person_did_not_see_refuses_the_claim(
     world = _world(sm, kind)
     with pytest.raises(repo.MissingPagesError) as raised:
         _claim(sm, world.request(admission=known_early(), digest=mpc.list_digest(seen)))
-    assert raised.value.code == "consent_mismatch"
+    assert raised.value.code == "consent_changed"
     assert world.generations() == []
 
 
@@ -1804,4 +1806,124 @@ def test_a_claim_the_database_picks_as_a_deadlock_victim_is_503_try_again(
     assert isinstance(error, mpc.LockBusyError), claim_box
     assert (error.status, error.code) == (503, "try_again")
     assert "error" not in holder_box, holder_box.get("error")
+    assert world.generations() == []
+
+
+# --- T16: a student side run acquires at the request, so it never waits in line (v17 §4.1.1) -----
+#
+# "A student side run acquires at request start and renews while it waits" (owner decision, Q7):
+# its generation is claimed and acquired in the one request, so the lease is a real, renewable
+# lease rather than the 20-minute queue window. Teacher runs and main-lane runs stay queued.
+
+
+def _claim_and_acquire(
+    sm: sessionmaker[Session], request: mpc.ClaimRequest, **over: Any
+) -> mpc.Admitted:
+    args: dict[str, Any] = {"inputs_of": inputs_of, "policy": POLICY}
+    args.update(over)
+    return mpc.claim_and_acquire(sm, request, **args)
+
+
+def _age_lease(sm: sessionmaker[Session], generation_id: uuid.UUID, by: timedelta) -> None:
+    """Move a claim's lease clock back as if ``by`` had passed (the database clock is the clock)."""
+    with sm.begin() as session:
+        session.execute(
+            sa.update(MarkingGeneration)
+            .where(MarkingGeneration.id == generation_id)
+            .values(
+                lease_expires_at=MarkingGeneration.lease_expires_at - by,
+                lease_acquired_at=MarkingGeneration.lease_acquired_at - by,  # NULL stays NULL
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+
+def test_a_student_side_claim_is_acquired_in_the_same_request(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    world = _official(sm, "student")
+    admitted = _claim_and_acquire(sm, world.request())
+    assert admitted.lane == "side"
+    assert admitted.acquired is not None
+    row = _only(world)
+    assert row.state == "claimed"
+    assert row.lease_token == admitted.acquired.lease_token
+    assert row.lease_acquired_at is not None
+    assert admitted.lease_expires_at == row.lease_expires_at == admitted.acquired.lease_expires_at
+    # a lease of the policy's length, not the 20-minute window of a claim nobody acquired
+    assert abs(_window(row) - POLICY.lease) < timedelta(seconds=2)
+    assert POLICY.lease != life.queue_window(lane="side", teacher=False)
+
+
+def test_a_student_side_run_that_waits_past_twenty_minutes_keeps_its_lease(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The v17 §4.1.1 red. It waits for the process's run slot and renews while it does."""
+    world = _official(sm, "student")
+    admitted = _claim_and_acquire(sm, world.request())
+    assert admitted.acquired is not None
+    token = admitted.acquired.lease_token
+    for _ in range(3):  # three waits of 14 minutes, each ended by a renewal: 42 minutes in all
+        _age_lease(sm, admitted.generation_id, timedelta(minutes=14))
+        with sm.begin() as session:
+            life.renew(
+                session,
+                generation_id=admitted.generation_id,
+                lease_token=token,
+                inputs_of=inputs_of,
+                policy=POLICY,
+            )
+    with pytest.raises(repo.MissingPagesError) as raised:
+        _claim(sm, world.request())  # a later request does not find an expired queue entry
+    assert raised.value.code == "already_running"
+    row = gen_row(sm, admitted.generation_id)
+    assert (row.state, row.lease_token) == ("claimed", token)
+
+
+def test_the_same_wait_ends_a_student_side_claim_that_nobody_acquired(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The control for the test above: a queued claim has only its 20-minute window."""
+    world = _official(sm, "student")
+    queued = _claim(sm, world.request())
+    _age_lease(sm, queued.generation_id, timedelta(minutes=21))
+    _claim(sm, world.request())  # expires the old claim first, then admits this one
+    old = gen_row(sm, queued.generation_id)
+    assert (old.state, old.hold_reason) == ("failed", "queue_expired")
+
+
+@pytest.mark.parametrize(
+    ("kind_", "lane"), [("teacher", "side"), ("teacher", "main"), ("student", "main")]
+)
+def test_only_a_student_side_claim_is_acquired_at_the_request(
+    sm: sessionmaker[Session], switches_on: None, kind_: str, lane: str
+) -> None:
+    world = _official(sm, kind_) if lane == "side" else _world(sm, kind_)
+    admitted = _claim_and_acquire(sm, world.request())
+    assert admitted.lane == lane
+    assert admitted.acquired is None
+    row = _only(world)
+    assert (row.state, row.lease_token, row.lease_acquired_at) == ("claimed", None, None)
+    assert admitted.lease_expires_at == row.lease_expires_at
+
+
+def test_a_student_side_acquire_that_matches_nothing_is_try_later_and_leaves_no_queued_row(
+    sm: sessionmaker[Session], switches_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The claim and the acquire are one transaction: if the acquire loses, the claim rolls back."""
+    world = _official(sm, "student")
+    monkeypatch.setattr(mpc.life, "acquire", lambda *_args, **_kw: None)
+    with pytest.raises(life.TryLaterError) as raised:
+        _claim_and_acquire(sm, world.request())
+    assert (raised.value.status, raised.value.code) == (429, "try_later")
+    assert world.generations() == []
+
+
+def test_claim_and_acquire_raises_the_refusals_claim_raises(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    world = _official(sm, "student", status=UploadStatus.processing)  # a side run, not lost
+    with pytest.raises(repo.MissingPagesError) as raised:
+        _claim_and_acquire(sm, world.request())
+    assert raised.value.code == "already_running"
     assert world.generations() == []
