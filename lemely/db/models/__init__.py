@@ -84,6 +84,14 @@ from lemely.db.models.quizzes import (
     QuizQuestion,
     QuizSubmission,
 )
+from lemely.db.models.reference_admin import (
+    CorpusFile,
+    CorpusUpload,
+    ReferenceChangeRow,
+    ReferenceChangeset,
+    ReferenceDraft,
+    ReferenceVersion,
+)
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.models.study_plan import StudyPlanSession as StudyPlanSessionTable
@@ -120,6 +128,7 @@ def import_all_models() -> None:
         otp_challenges,
         profiles,
         quizzes,
+        reference_admin,
         study_plan,
         teacher_papers,
         team,
@@ -165,6 +174,8 @@ __all__ = [
     "ClassPaperExclusion",
     "ComponentThreshold",
     "ConfidenceBand",
+    "CorpusFile",
+    "CorpusUpload",
     "DeckOrigin",
     "Device",
     "DifficultySource",
@@ -205,6 +216,10 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ReferenceChangeRow",
+    "ReferenceChangeset",
+    "ReferenceDraft",
+    "ReferenceVersion",
     "ReviewQueueItem",
     "ReviewReason",
     "ReviewStatus",

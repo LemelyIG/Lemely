@@ -26,7 +26,8 @@ import { describe, expect, it } from "vitest"
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url))
 
-const headersFile = readFileSync(join(ROOT, "public/_headers"), "utf8")
+/** The every-host rule only: the admin host's own policy is asserted in `headers.test.ts`. */
+const headersFile = /^\/\*\n(?:[ \t].*\n?)+/m.exec(readFileSync(join(ROOT, "public/_headers"), "utf8"))?.[0] ?? ""
 const nginxConf = readFileSync(join(ROOT, "nginx.conf"), "utf8")
 const proxySource = readFileSync(join(ROOT, "worker/proxy.ts"), "utf8")
 const indexSource = readFileSync(join(ROOT, "worker/index.ts"), "utf8")

@@ -23,5 +23,8 @@ export function screenKey(location: { pathname: string; search: string }): strin
   // The review queue is one screen: moving between its rows, or filtering it, must not remount it. It owns
   // the undo hold for the last decision, and a remount flushes that decision at once and drops the toast.
   if (/^\/teacher\/review(\/[^/]+)?\/?$/.test(location.pathname)) return "/teacher/review"
+  // Admin reference data keeps its tab, filters, search and view in the address. Changing one is not arriving
+  // somewhere new: a remount would replay the entrance and drop focus from the control just used.
+  if (/^\/platform\/reference\/?$/.test(location.pathname)) return "/platform/reference"
   return location.pathname + location.search
 }

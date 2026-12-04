@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
 from lemely.auth.gotrue import HttpGoTrueBackend
 from lemely.auth.mirror import DbUserMirror
@@ -51,6 +52,7 @@ from lemely.db.parent_repo import ParentLinkService
 from lemely.db.session import get_sessionmaker, session_scope
 from lemely.db.usage_catalogue_repo import ensure_usage_catalogue
 from lemely.io import syllabus_topics
+from lemely.reference_admin.guards import lock_reference
 from lemely.runtime.config import Settings, load_settings
 from lemely.runtime.errors import AuthError, LemelyError
 
@@ -330,7 +332,9 @@ def seed_reference_data(settings: Settings | None = None) -> int:
     that drifted since the migration ran (e.g. a corrected ``name``) is
     corrected here too, not silently left alone. Existing columns this build
     does not declare (``syllabus_version``, ``source_url``) are left
-    untouched.
+    untouched. A subject an admin published through the console
+    (``admin_changeset_id`` set, D5) is skipped: its rows are locked first so
+    a seed that waited on a publish sees the admin's version.
 
     Invalidates :mod:`lemely.io.syllabus_topics`'s process cache — its loader
     queries ``Subject``, the exact table this upserts — so a long-lived
@@ -344,31 +348,46 @@ def seed_reference_data(settings: Settings | None = None) -> int:
     """
     settings = settings or load_settings()
     with session_scope(settings) as session:
+        # D19 lock order: the shared reference lock before any subject row, as a
+        # publish takes the exclusive one before its rows (no lock-order deadlock).
+        lock_reference(session, shared=True)
         to_upsert = subjects_to_upsert(set())
         existing_subjects = {
             subject.code: subject
             for subject in session.scalars(
-                select(Subject).where(Subject.code.in_(spec.code for spec in to_upsert))
+                select(Subject)
+                .where(Subject.code.in_(spec.code for spec in to_upsert))
+                .order_by(Subject.code)
+                .with_for_update(key_share=True)
             )
         }
         added = 0
         for spec in to_upsert:
             subject = existing_subjects.get(spec.code)
             if subject is None:
-                session.add(
-                    Subject(
+                new_id = session.scalar(
+                    insert(Subject)
+                    .values(
                         code=spec.code,
                         name=spec.name,
                         board=spec.board,
                         qualification_level=spec.qualification_level,
                         active=True,
                     )
+                    .on_conflict_do_nothing(index_elements=[Subject.code])
+                    .returning(Subject.id)
                 )
-                added += 1
-            else:
-                subject.name = spec.name
-                subject.qualification_level = spec.qualification_level
-                subject.active = True
+                if new_id is not None:
+                    added += 1
+                    continue
+                subject = session.scalars(
+                    select(Subject).where(Subject.code == spec.code).with_for_update(key_share=True)
+                ).one()
+            if subject.admin_changeset_id is not None:
+                continue
+            subject.name = spec.name
+            subject.qualification_level = spec.qualification_level
+            subject.active = True
         # Billing spec §4.1: version-1 usage rates, estimators and signup packs.
         ensure_usage_catalogue(session, now=datetime.now(UTC))
     syllabus_topics.invalidate_reference_cache()

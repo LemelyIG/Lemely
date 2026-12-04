@@ -16,10 +16,15 @@ implementation detail.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING, Protocol
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import TYPE_CHECKING, BinaryIO, Final, Literal, Protocol
+
+from lemely.runtime.errors import LemelyError
 
 if TYPE_CHECKING:
-    from lemely.runtime.config import Settings
+    from lemely.runtime.config import Settings, StorageSettings
 
 
 class StorageObjectNotFoundError(KeyError):
@@ -87,6 +92,136 @@ class StorageBackend(Protocol):
         must not fail just because object storage is unreachable.
         """
         ...
+
+
+#: Which of the two corpus buckets an object is in. ``uploads`` holds what a browser
+#: sent and nobody has verified; ``corpus`` holds verified files, for good.
+CorpusArea = Literal["uploads", "corpus"]
+
+#: How long a corpus download link works. Short: it is minted per open, for an admin.
+CORPUS_SIGNED_READ_SECONDS: Final = 300
+
+_OBJECT_KEY: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+_MAX_OBJECT_KEY: Final = 512
+
+
+class CorpusObjectTooLargeError(LemelyError):
+    """A corpus object is larger than the caller allows. Retrying cannot help."""
+
+
+@dataclass(frozen=True)
+class ObjectStat:
+    """What identifies one stored version of an object. ``crc32c`` is base64, as GCS sends it."""
+
+    generation: int
+    size: int
+    crc32c: str
+
+
+class CorpusStore(Protocol):
+    """Exam files: a browser uploads, the server verifies, and a verified file is immutable.
+
+    Separate from :class:`StorageBackend` because the rules differ. There are two
+    buckets. ``start_upload`` and ``discard`` touch only the uploads bucket,
+    ``signed_read`` only the corpus bucket, and ``promote`` copies from the first
+    to the second. Nothing deletes from or overwrites in the corpus bucket, and
+    this protocol has no operation that could.
+
+    Every method raises ``ValueError`` for an unsafe object key,
+    :class:`~lemely.runtime.errors.ExternalServiceError` when storage is
+    unavailable or a bucket is refused, and :class:`StorageObjectNotFoundError`
+    when the named generation is not there (unless it says otherwise).
+    """
+
+    def start_upload(self, path: str, *, size: int, content_type: str, origin: str | None) -> str:
+        """Return a URL the browser at ``origin`` can create ``path`` through, once.
+
+        The URL is a credential: never log or store it. ``size`` is only what the
+        caller declared; check it with :meth:`stat` afterwards.
+        """
+        ...
+
+    def stat(self, path: str, *, area: CorpusArea = "uploads") -> ObjectStat | None:
+        """Return the live object's identity, or ``None`` when there is none."""
+        ...
+
+    def download_to(
+        self,
+        path: str,
+        dest: BinaryIO,
+        *,
+        generation: int,
+        max_bytes: int,
+        area: CorpusArea = "uploads",
+    ) -> str:
+        """Stream exactly ``generation`` into ``dest`` and return its SHA-256 (hex).
+
+        Raises :class:`CorpusObjectTooLargeError` before writing past ``max_bytes``.
+        """
+        ...
+
+    def promote(
+        self, src: str, dest: str, *, generation: int, timeout: float | None = None
+    ) -> bool:
+        """Copy upload ``src`` at ``generation`` to corpus ``dest``; never overwrites.
+
+        ``False`` means ``dest`` already exists and is untouched: the caller must
+        compare it. A lost response followed by a retry also reads as ``False``.
+        ``timeout`` (seconds) bounds the whole copy, retries included; past it,
+        :class:`~lemely.runtime.errors.ExternalServiceError`.
+        """
+        ...
+
+    def discard(self, path: str, *, generation: int) -> None:
+        """Delete that generation of an *upload*. One already gone is not an error."""
+        ...
+
+    def signed_read(self, path: str, *, filename: str, content_type: str) -> str:
+        """Return a link that downloads corpus object ``path`` as an attachment for 300 s."""
+        ...
+
+
+def require_object_key(path: str) -> str:
+    """Return ``path`` if it is a plain relative key, else raise ``ValueError``.
+
+    Segments of ASCII letters, digits, ``.``, ``_`` and ``-``, none starting with a
+    dot, so no traversal, no absolute path, no separators a client could smuggle.
+    """
+    if len(path) > _MAX_OBJECT_KEY or _OBJECT_KEY.fullmatch(path) is None:
+        raise ValueError(f"Unsafe corpus object key {path!r}.")
+    return path
+
+
+def corpus_buckets_refusal(
+    corpus_bucket: str, uploads_bucket: str, other_buckets: tuple[str, ...]
+) -> str | None:
+    """Why these bucket names cannot be used together, else ``None``. Offline.
+
+    The uploads bucket is emptied by a lifecycle rule and by ``discard``, so if it
+    were also the corpus bucket, verified files would be deleted. The scans, avatar
+    and evidence buckets have deleters of their own, so neither corpus bucket may be
+    one of them. Compared trimmed and case-folded.
+    """
+
+    def fold(name: str) -> str:
+        return name.strip().lower()
+
+    corpus, uploads = fold(corpus_bucket), fold(uploads_bucket)
+    if corpus != uploads and not {corpus, uploads} & {fold(n) for n in other_buckets}:
+        return None
+    return (
+        "LEMELY_STORAGE__CORPUS_BUCKET and LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET must name two "
+        f"different buckets that nothing else uses (got {corpus_bucket!r} and {uploads_bucket!r})."
+    )
+
+
+def corpus_disposition(filename: str) -> str:
+    """``Content-Disposition: attachment`` for a stored filename, safe in a header."""
+    from lemely.io.evidence_files import attachment_disposition
+
+    encodable = filename.encode("utf-8", "ignore").decode("utf-8")
+    plain = "".join(c for c in encodable if c.isprintable() and c not in '/\\"')
+    return attachment_disposition(plain.strip(" .") or "file")
 
 
 def check_storage(settings: Settings, *, no_network: bool) -> tuple[bool, str]:
@@ -171,9 +306,101 @@ def check_tutor_evidence_storage(settings: Settings, *, no_network: bool) -> tup
     return True, f"gcs://{bucket} (private; owned by project {number})"
 
 
+def corpus_other_buckets(config: StorageSettings) -> tuple[str, ...]:
+    """The buckets neither corpus bucket may be: scans, avatars, tutor evidence."""
+    return (config.bucket, config.avatar_bucket, config.tutor_evidence_bucket)
+
+
+def build_corpus_store(settings: Settings) -> CorpusStore:
+    """Construct the configured corpus backend without network access."""
+    config = settings.storage
+    other_buckets = corpus_other_buckets(config)
+    if config.backend == "gcs":
+        from lemely.io.storage_gcs import GcsCorpusStore
+
+        return GcsCorpusStore(
+            project=config.gcs_project,
+            corpus_bucket=config.corpus_bucket,
+            uploads_bucket=config.corpus_uploads_bucket,
+            project_number=config.gcs_project_number,
+            other_buckets=other_buckets,
+        )
+    from lemely.io.storage_local import LocalCorpusStore
+
+    return LocalCorpusStore(
+        settings.paths.output_dir / "storage",
+        corpus_bucket=config.corpus_bucket,
+        uploads_bucket=config.corpus_uploads_bucket,
+        other_buckets=other_buckets,
+    )
+
+
+@lru_cache(maxsize=1)
+def default_corpus_store() -> CorpusStore:
+    """Return the corpus backend for callers outside the web layer."""
+    from lemely.runtime.config import load_settings
+
+    return build_corpus_store(load_settings())
+
+
+def check_corpus_storage(settings: Settings, *, no_network: bool) -> tuple[bool, str]:
+    """``lemely doctor``'s corpus check: ``(passed, detail)``, for both corpus buckets.
+
+    ``local``: the two names are separate and their directories writable. ``gcs``: the
+    checks the corpus store runs before its first operation on each bucket. Separate
+    names, no placeholder and a project number are judged offline; unless
+    ``no_network``, each bucket must then be private and belong to that project.
+    """
+    config = settings.storage
+    corpus, uploads = config.corpus_bucket, config.corpus_uploads_bucket
+    others = corpus_other_buckets(config)
+    if config.backend == "local":
+        refusal = corpus_buckets_refusal(corpus, uploads, others)
+        if refusal is not None:
+            return False, refusal
+        directories = [settings.paths.output_dir / "storage" / name for name in (corpus, uploads)]
+        try:
+            for directory in directories:
+                directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return False, str(exc)
+        ok = all(os.access(directory, os.W_OK) for directory in directories)
+        return ok, " + ".join(str(directory) for directory in directories)
+
+    from lemely.io.storage_gcs import GcsCorpusStore
+
+    store = GcsCorpusStore(
+        project=config.gcs_project,
+        corpus_bucket=corpus,
+        uploads_bucket=uploads,
+        project_number=config.gcs_project_number,
+        other_buckets=others,
+    )
+    names = f"gcs://{corpus} + gcs://{uploads}"
+    try:
+        store.check_buckets(network=not no_network)
+    except Exception as exc:  # any probe failure (refusal, ADC, network) surfaces as the detail
+        return False, f"{names}: {exc}"
+    if no_network:
+        return True, f"{names} (privacy and owner not probed: --no-network)"
+    return True, f"{names} (private; owned by project {config.gcs_project_number})"
+
+
 __all__ = [
+    "CORPUS_SIGNED_READ_SECONDS",
+    "CorpusArea",
+    "CorpusObjectTooLargeError",
+    "CorpusStore",
+    "ObjectStat",
     "StorageBackend",
     "StorageObjectNotFoundError",
+    "build_corpus_store",
+    "check_corpus_storage",
     "check_storage",
     "check_tutor_evidence_storage",
+    "corpus_buckets_refusal",
+    "corpus_disposition",
+    "corpus_other_buckets",
+    "default_corpus_store",
+    "require_object_key",
 ]

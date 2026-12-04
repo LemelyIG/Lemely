@@ -104,6 +104,18 @@ For each of `staging` and `production` the script also creates, idempotently:
   (`lemely-backend-<env>@<project-id>.iam.gserviceaccount.com`), holding
   `roles/storage.objectAdmin` on that bucket only — never a project-level
   storage role.
+- The two admin corpus buckets (`docs/deployment.md` §3.2, the bootstrap step):
+  `<project-id>-corpus-uploads-<env>` for unverified uploads (objects deleted
+  after two days, runtime `objectAdmin`, browser CORS in staging only, headers
+  `Content-Type`, `Content-Range`, `Range`) and `<project-id>-corpus-<env>` for
+  verified files (one-year unlocked retention, no lifecycle or CORS, runtime
+  `objectCreator` + `objectViewer` only, so it can neither delete nor overwrite).
+  The bootstrap refuses to continue while a runtime account holds a delete-capable
+  role on that bucket or, directly, on the project; group, folder and organization
+  grants it cannot see, so the project owner checks those.
+  `deploy.yml` sets `LEMELY_ENVIRONMENT` to the environment it deploys and checks
+  both buckets after the rollout; only staging writes reference data, and
+  staging's database URL must never point at production.
 
 Plus, once per project: the Artifact Registry repo, the Workload Identity
 Federation pool + provider (locked to the `LemelyIG/Lemely` repo specifically
@@ -276,8 +288,15 @@ Repo → **Settings → Secrets and variables → Actions**:
 
 ### Admin console deployment
 
-`deploy-admin` runs after the production smoke test when the repository variable
-`ADMIN_CONSOLE_ENABLED` is `true`. It resolves both Cloud Run backends, checks the
+`deploy-admin` runs after the smoke test of either environment's run (staging from
+`develop`, production from `main`) when the repository variable
+`ADMIN_CONSOLE_ENABLED` is `true` and the push changed admin files. The
+`admin-changes` job decides that: admin screens and clients, the shared shell and
+components, the admin Worker and its proxy, `wrangler.jsonc`, `_headers`, the web
+package files and `deploy.yml`. A manual run, or a push it can't compare (first or
+forced push), always deploys. Both runs deploy the same Worker, so the last
+deploy to finish is what admins get; a job-level concurrency group keeps two from
+overlapping. It resolves both Cloud Run backends, checks the
 configured Access application through Cloudflare's API, deploys `lemely-web-admin`,
 and checks that the console and both API prefixes redirect to Access sign-in.
 
@@ -485,6 +504,14 @@ the cap of one run, because it needs every term at its worst at once: both
 workers at their limits, the parse worker at its limit, and the run holding
 ten 16 Mpx pages and running `scan_hygiene` on one. With the cap, a second run
 adds nothing; without it, each run in flight would add 959.0 MiB.
+
+Not in the table: an admin corpus finalize (`lemely/reference_admin/uploads.py`)
+copies the upload to a temporary file before checking it, up to 100 MiB, and
+Cloud Run's `/tmp` is in memory, so it counts against the same 2 GiB. One
+finalize runs at a time per process, only in staging (production refuses
+reference writes), and within a 110 s budget (under Cloudflare's 125 s proxy
+timeout), so production's budget is unchanged. Its PDF and image
+checks run in the extraction worker, within that worker's limit.
 
 The interactive worker went from 576 / 704 MiB to 640 / 768 MiB on
 2026-10-05, by the 1.5x-growth rule: a crop of a whole page of a 160 Mpx

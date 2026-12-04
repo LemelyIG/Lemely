@@ -19,10 +19,15 @@ export function useEnvSwitch(): (next: AdminEnv, pressed: Element) => Promise<vo
       // A cancelled fade rejects; the switch goes ahead either way.
       await fade?.finished.catch(() => undefined)
     })
-    if (result === "busy") {
+    if (result === "busy" || result === "unsaved") {
       markArrival(false)
       ;(fade as Animation | null)?.cancel()
-      toast({ title: "Wait for the current save to finish, then switch." })
+      toast({
+        title:
+          result === "unsaved"
+            ? "Save or discard your changes, then switch."
+            : "Wait for the current save to finish, then switch.",
+      })
     }
   }
 }

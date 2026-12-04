@@ -367,11 +367,14 @@ jobs:
           flags: --no-allow-unauthenticated --service-account=lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com --max-instances=3 --min-instances=0 --concurrency=1 --memory=2Gi --cpu=1 --timeout=1800 --port=8000 --execution-environment=gen2
           env_vars: |-
             LEMELY_RUN_MIGRATIONS=0
+            LEMELY_ENVIRONMENT=${{ needs.resolve-env.outputs.environment }}
             LEMELY_STORAGE__BACKEND=gcs
             LEMELY_STORAGE__GCS_PROJECT=${{ vars.GCP_PROJECT_ID }}
             LEMELY_STORAGE__BUCKET=${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__AVATAR_BUCKET=${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_BUCKET=${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET=${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
             LEMELY_LOGGING__FORMAT=json
             LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}
@@ -511,7 +514,7 @@ jobs:
       # still serving checks only its secret header and ignores the token. So the existing jobs
       # get their identity here, before the new revision can take traffic, for `inline` too: a
       # rollout that fails later leaves a job both revisions accept. Only the URI and the
-      # identity change (never the secret header); the full reconcile below still runs last.
+      # identity change (never the secret header); the full reconcile below still runs.
       - name: Give the Cloud Scheduler jobs their identity
         run: |
           python3 scripts/scheduler_reconcile.py \
@@ -695,11 +698,14 @@ jobs:
           # service is never left without a driver; see the sweep-driver step.
           env_vars: |-
             LEMELY_RUN_MIGRATIONS=0
+            LEMELY_ENVIRONMENT=${{ needs.resolve-env.outputs.environment }}
             LEMELY_STORAGE__BACKEND=gcs
             LEMELY_STORAGE__GCS_PROJECT=${{ vars.GCP_PROJECT_ID }}
             LEMELY_STORAGE__BUCKET=${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__AVATAR_BUCKET=${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET=${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_BUCKET=${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+            LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET=${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
             LEMELY_STORAGE__GCS_PROJECT_NUMBER=${{ steps.project-number.outputs.number }}
             LEMELY_LOGGING__FORMAT=json
             LEMELY_GRADING__EQUIVALENCE_GATE=${{ vars.GRADING_EQUIVALENCE_GATE || 'false' }}
@@ -874,6 +880,52 @@ jobs:
           EXPECTED_BUCKET="${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}"
           echo "$BODY" | grep -q "\"bucket\":\"${EXPECTED_BUCKET}\"" || { echo "health reports the wrong bucket (expected ${EXPECTED_BUCKET})"; exit 1; }
 
+      # Cloud Scheduler jobs, reconciled from .github/scheduler-jobs.json by
+      # scripts/scheduler_reconcile.py: missing jobs are created, existing ones are
+      # rewritten (so a rotated secret propagates), and managed jobs no longer in the
+      # file are deleted, which is how a rename or a removal takes effect. Only jobs named
+      # lemely-<environment>-* that carry the `managed-by=lemely-deploy` description marker
+      # are ever deleted (Cloud Scheduler has no labels), so nothing else in the project can
+      # be touched. A job whose secret is empty is skipped with a warning and left alone, except a
+      # `required` job (the sweep), where it is an error; the preflight step in the migrate job
+      # already stopped the deploy before any migration or traffic switch in that case.
+      # Runs after the serving-revision and health checks, but before the independent
+      # bucket checks so they cannot prevent billing scheduler reconciliation.
+      # The URI is the public host (the Worker path, like every
+      # other API call), except for `oidc` jobs, which call the backend's own URL with a Google
+      # identity token. Each job's secret must also be mapped below: add the
+      # `NAME: ${{ secrets.NAME }}` line when adding a job that names a new one.
+      - name: Reconcile Cloud Scheduler jobs
+        id: reconcile
+        env:
+          WAITLIST_DIGEST_SECRET: ${{ secrets.WAITLIST_DIGEST_SECRET }}
+          SWEEP_JOBS_SECRET: ${{ secrets.SWEEP_JOBS_SECRET }}
+          FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
+          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+        run: |
+          # The sweep-heal job needs the Cloud Tasks backend: elsewhere its route is not
+          # mounted, so an empty secret makes the reconcile skip it (and never delete it).
+          if [ "${{ vars.TASKS_BACKEND }}" != "cloud" ]; then
+            export TASKS_SECRET=""
+          fi
+          python3 scripts/scheduler_reconcile.py \
+            --environment "${{ needs.resolve-env.outputs.environment }}" \
+            --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --location us-central1 \
+            --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \
+            --oidc-service-account "lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
+
+      # The revision deployed above runs with its in-process sweep loop off, because the sweep
+      # job was found working before the deploy. If the reconcile then failed, that job may now
+      # be missing or broken, and nothing would run billing passes. Say so, and give the command
+      # that turns the loop back on until a deploy reconciles the job again.
+      - name: Report a missing billing sweep driver
+        if: failure() && steps.reconcile.outcome == 'failure' && steps.sweep-driver.outputs.sweeper_enabled == 'false'
+        run: |
+          echo "::error::billing sweep driver absent: the Cloud Scheduler reconcile failed while the new revision runs with LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false, so no billing or notification sweep may be running. Check lemely-${{ needs.resolve-env.outputs.environment }}-sweep in Cloud Scheduler, or turn the in-process loop back on until the next deploy: gcloud run services update lemely-backend-${{ needs.resolve-env.outputs.environment }} --region=us-central1 --project=${{ vars.GCP_PROJECT_ID }} --update-env-vars=LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=true"
+          exit 1
+
       # The tutor evidence bucket, judged the way the backend judges it before
       # its first evidence operation (lemely/io/storage_gcs.py, SC-22): public
       # access prevention enforced, uniform bucket-level access on, and owned by
@@ -912,50 +964,56 @@ jobs:
             exit 1
           fi
 
-      # Cloud Scheduler jobs, reconciled from .github/scheduler-jobs.json by
-      # scripts/scheduler_reconcile.py: missing jobs are created, existing ones are
-      # rewritten (so a rotated secret propagates), and managed jobs no longer in the
-      # file are deleted, which is how a rename or a removal takes effect. Only jobs named
-      # lemely-<environment>-* that carry the `managed-by=lemely-deploy` description marker
-      # are ever deleted (Cloud Scheduler has no labels), so nothing else in the project can
-      # be touched. A job whose secret is empty is skipped with a warning and left alone, except a
-      # `required` job (the sweep), where it is an error; the preflight step in the migrate job
-      # already stopped the deploy before any migration or traffic switch in that case.
-      # Runs last, after the serving-revision and health checks, so a bad rollout never
-      # rewrites a schedule or a secret. The URI is the public host (the Worker path, like every
-      # other API call), except for `oidc` jobs, which call the backend's own URL with a Google
-      # identity token. Each job's secret must also be mapped below: add the
-      # `NAME: ${{ secrets.NAME }}` line when adding a job that names a new one.
-      - name: Reconcile Cloud Scheduler jobs
-        id: reconcile
+      # The two corpus buckets (exam files), judged the same way for the same
+      # reasons. The names are the same expressions as the env_vars above.
+      - name: Verify the corpus buckets are private and this project's
         env:
-          WAITLIST_DIGEST_SECRET: ${{ secrets.WAITLIST_DIGEST_SECRET }}
-          SWEEP_JOBS_SECRET: ${{ secrets.SWEEP_JOBS_SECRET }}
-          FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
-          TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          CORPUS_BUCKET: ${{ vars.GCS_CORPUS_BUCKET || format('{0}-corpus-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+          CORPUS_UPLOADS_BUCKET: ${{ vars.GCS_CORPUS_UPLOADS_BUCKET || format('{0}-corpus-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+          EXPECTED_NUMBER: ${{ steps.project-number.outputs.number }}
+          # The other stores' buckets, same expressions as the env_vars above: each has
+          # deleters of its own, so the backend refuses a corpus bucket named like one.
+          SCANS_BUCKET: ${{ vars.GCS_UPLOADS_BUCKET || format('{0}-uploads-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+          AVATAR_BUCKET: ${{ vars.GCS_AVATAR_BUCKET || format('{0}-avatars-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
+          EVIDENCE_BUCKET: ${{ vars.GCS_TUTOR_EVIDENCE_BUCKET || format('{0}-tutor-evidence-{1}', vars.GCP_PROJECT_ID, needs.resolve-env.outputs.environment) }}
         run: |
-          # The sweep-heal job needs the Cloud Tasks backend: elsewhere its route is not
-          # mounted, so an empty secret makes the reconcile skip it (and never delete it).
-          if [ "${{ vars.TASKS_BACKEND }}" != "cloud" ]; then
-            export TASKS_SECRET=""
+          set -euo pipefail
+          # Compared as the backend compares them (corpus_buckets_refusal): trimmed, case-folded.
+          fold() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+          CORPUS="$(fold "$CORPUS_BUCKET")"
+          UPLOADS="$(fold "$CORPUS_UPLOADS_BUCKET")"
+          if [ "$CORPUS" = "$UPLOADS" ]; then
+            echo "::error::The corpus and corpus uploads buckets are both $CORPUS_BUCKET. They must differ: uploads are deleted after two days. The backend refuses both."
+            exit 1
           fi
-          python3 scripts/scheduler_reconcile.py \
-            --environment "${{ needs.resolve-env.outputs.environment }}" \
-            --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
-            --project "${{ vars.GCP_PROJECT_ID }}" \
-            --location us-central1 \
-            --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \
-            --oidc-service-account "lemely-backend-${{ needs.resolve-env.outputs.environment }}@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com"
-
-      # The revision deployed above runs with its in-process sweep loop off, because the sweep
-      # job was found working before the deploy. If the reconcile then failed, that job may now
-      # be missing or broken, and nothing would run billing passes. Say so, and give the command
-      # that turns the loop back on until a deploy reconciles the job again.
-      - name: Report a missing billing sweep driver
-        if: failure() && steps.reconcile.outcome == 'failure' && steps.sweep-driver.outputs.sweeper_enabled == 'false'
-        run: |
-          echo "::error::billing sweep driver absent: the Cloud Scheduler reconcile failed while the new revision runs with LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false, so no billing or notification sweep may be running. Check lemely-${{ needs.resolve-env.outputs.environment }}-sweep in Cloud Scheduler, or turn the in-process loop back on until the next deploy: gcloud run services update lemely-backend-${{ needs.resolve-env.outputs.environment }} --region=us-central1 --project=${{ vars.GCP_PROJECT_ID }} --update-env-vars=LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=true"
-          exit 1
+          for OTHER in "$SCANS_BUCKET" "$AVATAR_BUCKET" "$EVIDENCE_BUCKET"; do
+            if [ "$(fold "$OTHER")" = "$CORPUS" ] || [ "$(fold "$OTHER")" = "$UPLOADS" ]; then
+              echo "::error::The corpus buckets ($CORPUS_BUCKET, $CORPUS_UPLOADS_BUCKET) must not be the scans, avatar or tutor evidence bucket ($OTHER): those have deleters of their own. The backend refuses them."
+              exit 1
+            fi
+          done
+          TOKEN="$(gcloud auth print-access-token)"
+          echo "::add-mask::$TOKEN"
+          for BUCKET in "$CORPUS_BUCKET" "$CORPUS_UPLOADS_BUCKET"; do
+            if ! BODY="$(curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+                           -H "Authorization: Bearer $TOKEN" \
+                           "https://storage.googleapis.com/storage/v1/b/${BUCKET}?fields=projectNumber,iamConfiguration")"; then
+              echo "::error::Cannot read the settings of gs://$BUCKET as the deploy account. Run scripts/gcp-bootstrap.sh: it creates the bucket private and grants the deploy account legacyBucketReader on it."
+              exit 1
+            fi
+            PREVENTION="$(printf '%s' "$BODY" | jq -r '.iamConfiguration.publicAccessPrevention // "unset"')"
+            UNIFORM="$(printf '%s' "$BODY" | jq -r '.iamConfiguration.uniformBucketLevelAccess.enabled // false')"
+            OWNER="$(printf '%s' "$BODY" | jq -r '.projectNumber // "none"')"
+            echo "gs://$BUCKET: public access prevention $PREVENTION, uniform bucket-level access $UNIFORM, owning project number $OWNER"
+            if [ "$PREVENTION" != "enforced" ] || [ "$UNIFORM" != "true" ]; then
+              echo "::error::gs://$BUCKET is not private: public access prevention is $PREVENTION and uniform bucket-level access is $UNIFORM; both must be on. The backend refuses it. Run scripts/gcp-bootstrap.sh."
+              exit 1
+            fi
+            if [ "$OWNER" != "$EXPECTED_NUMBER" ]; then
+              echo "::error::gs://$BUCKET has owning project number $OWNER, not this project's $EXPECTED_NUMBER. The backend refuses it. Do not use it; see docs/deployment.md section 5.10."
+              exit 1
+            fi
+          done
 
   # Runs in parallel with deploy-backend (both need `migrate` and the quick
   # `edge-secret` job, nothing else), so the SPA build and Worker deploy overlap
@@ -1107,13 +1165,66 @@ jobs:
           fi
           exit 1
 
-  # The admin console's Worker (admin.lemelyig.com). It reaches both environments, so it ships
-  # with production only, after production is known to answer, and only once the owner has put
-  # Cloudflare Access on the hostname and set ADMIN_CONSOLE_ENABLED. That must be a REPO variable:
-  # a job's `if` is evaluated before its environment's variables exist.
+  # Did this push touch what the admin Worker serves? A manual run always says yes, and so does a
+  # push whose previous commit can't be compared (first push, force push): redeploying the same
+  # console is harmless, a stale one is not.
+  admin-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Look for admin changes
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          DEPLOY=false
+          if [ "$EVENT" != "push" ]; then
+            DEPLOY=true
+            echo "Manual run: the admin Worker deploys."
+          elif ! [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            DEPLOY=true
+            echo "No previous commit to compare with (${BEFORE:-none}): the admin Worker deploys."
+          else
+            CHANGED="$(git diff --name-only "$BEFORE" "$AFTER")"
+            while IFS= read -r FILE; do
+              case "$FILE" in
+                web/src/portals/admin/*|web/src/lib/admin*|web/src/lib/corpus*|web/src/lib/zipEntries*|\
+                web/src/components/*|web/src/main.tsx|web/src/routes.tsx|web/src/App.tsx|web/src/index.css|\
+                web/src/lib/api*|web/src/lib/auth/*|\
+                web/worker/admin.ts|web/worker/adminTarget.ts|web/worker/accessJwt.ts|web/worker/proxy.ts|\
+                web/wrangler.jsonc|web/public/_headers|web/package.json|web/package-lock.json|\
+                .github/workflows/deploy.yml)
+                  echo "Admin change: $FILE"
+                  DEPLOY=true
+                  ;;
+              esac
+            done <<< "$CHANGED"
+          fi
+          echo "deploy=$DEPLOY" >> "$GITHUB_OUTPUT"
+
+  # The admin console's Worker (admin.lemelyig.com). It reaches both environments and ships from
+  # either environment's run, after that run's smoke test, when the push changed admin files (or
+  # on a manual run), and only once the owner has put Cloudflare Access on the hostname and set
+  # ADMIN_CONSOLE_ENABLED. That must be a REPO variable: a job's `if` is evaluated before its
+  # environment's variables exist. Both runs deploy the same Worker, so the last one to finish is
+  # what admins get; the job-level group keeps two deploys from overlapping.
   deploy-admin:
-    needs: [resolve-env, smoke-test]
-    if: needs.resolve-env.outputs.environment == 'production' && vars.ADMIN_CONSOLE_ENABLED == 'true'
+    needs: [resolve-env, smoke-test, admin-changes]
+    if: vars.ADMIN_CONSOLE_ENABLED == 'true' && needs.admin-changes.outputs.deploy == 'true'
+    concurrency:
+      group: deploy-admin
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # A build and one Worker deploy: minutes. Bounded so a hung step cannot hold a runner for hours.
     timeout-minutes: 15

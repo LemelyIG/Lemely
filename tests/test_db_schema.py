@@ -145,6 +145,13 @@ EXPECTED_TABLES = {
     # Waitlist (lemely/db/models/waitlist.py, migrations 0052-0054 on the develop chain).
     "waitlist_applicants",
     "waitlist_digest_log",
+    # Reference admin (lemely/db/models/reference_admin.py, migration 0064).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -191,6 +198,14 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "signup_allowance_off_periods",
     "plan_tier_terms",
     "waitlist_digest_log",  # keyed by day; one row per claimed digest
+    # Migration 0064: change rows are append-only, ``reference_version`` is one counter, and the
+    # rest carry ``created_at`` only (a draft's edits are counted by ``revision``).
+    "reference_changesets",
+    "reference_change_rows",
+    "reference_drafts",
+    "reference_version",
+    "corpus_files",
+    "corpus_uploads",
 }
 
 

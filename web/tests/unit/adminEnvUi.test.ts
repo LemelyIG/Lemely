@@ -126,7 +126,9 @@ describe("DangerBar", () => {
   it("renders the bar's message in production and makes it inert in staging", async () => {
     adminEnv.setAdminEnv("production")
     const live = await render("DangerBar")
-    expect(live).toContain("You are editing production. Students see every publish.")
+    expect(live).toContain("You are in production. What happens here reaches students.")
+    // Reference data is read only in production: the bar must not promise editing.
+    expect(live.replace(/<[^>]+>/g, " ")).not.toMatch(/\bedit/i)
     expect(live).toContain("lemelyig.com")
     expect(live).toContain("Back to staging")
     expect(live).not.toContain("inert")
@@ -327,6 +329,11 @@ describe("the switch action", () => {
   it("refuses while a save is in flight, in words", () => {
     expect(source).toContain('"Wait for the current save to finish, then switch."')
     expect(source).toMatch(/=== "busy"/)
+  })
+
+  it("refuses with unsaved work, in words", () => {
+    expect(source).toContain('"Save or discard your changes, then switch."')
+    expect(source).toMatch(/=== "unsaved"/)
   })
 
   it("puts focus on the remounted switch once, and only after a switch", async () => {

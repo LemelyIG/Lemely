@@ -37,6 +37,7 @@ from lemely.db.models import User
 from lemely.db.models.enums import Role
 from lemely.db.session import get_engine
 from lemely.runtime.config import DatabaseSettings, Settings
+from tests.ambient_database import without_ambient_database_url
 from tests.auth_fakes import (
     FakeAuthTokenService,
     FakeEmailProvider,
@@ -67,9 +68,11 @@ def db_settings() -> Iterator[tuple[Settings, sessionmaker[Session]]]:
         conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
     url = base.set(database=name).render_as_string(hide_password=False)
     engine = create_engine(url)
-    data = Settings().model_dump()
-    data["database"]["url"] = url
-    settings = Settings.model_validate(data)
+    # The session's ambient database URL outranks the explicit one below; hide it while building.
+    with without_ambient_database_url():
+        data = Settings().model_dump()
+        data["database"]["url"] = url
+        settings = Settings.model_validate(data)
     try:
         Base.metadata.create_all(engine)
         yield settings, sessionmaker(bind=engine, expire_on_commit=False, future=True)

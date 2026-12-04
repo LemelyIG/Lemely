@@ -18,6 +18,7 @@ faked; ``verify_row`` is pure and needs neither network nor database.
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
@@ -413,3 +414,92 @@ def test_a_non_positive_max_mark_is_rejected_by_the_database(pg_engine: sa.Engin
                 source_url="https://example.invalid/gt.pdf",
             )
         )
+
+
+def test_ingest_skips_admin_row_and_updates_the_rest(
+    pg_engine: sa.Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D5: a row an admin published (``admin_changeset_id`` set) is never
+    overwritten by an ingest; its neighbours still are, and the skip is counted."""
+    with pg_engine.begin() as conn:
+        conn.execute(sa.text("DELETE FROM component_thresholds"))
+        conn.execute(sa.text("DELETE FROM option_thresholds"))
+        changeset = conn.execute(
+            sa.text(
+                "INSERT INTO reference_changesets "
+                "(kind, datasets, summary, reason, request_id, request_sha256) "
+                "VALUES ('publish', ARRAY['grade_boundaries'], '{}'::jsonb, 'fix', "
+                "gen_random_uuid(), repeat('a', 64)) RETURNING id"
+            )
+        ).scalar_one()
+        for paper, owner in ((1, changeset), (2, None)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO component_thresholds (board, subject_code, session_month, "
+                    "session_year, paper_number, paper_variant, max_mark, thresholds, "
+                    "verified, source_url, admin_changeset_id) VALUES ('caie', '0606', "
+                    "'may_june', 2024, :p, 1, 80, '{\"A\": 70}', true, 'https://x', :o)"
+                ),
+                {"p": paper, "o": owner},
+            )
+        for code, owner in (("AX", changeset), ("AY", None)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO option_thresholds (board, subject_code, session_month, "
+                    "session_year, option_code, component_numbers, thresholds, source_url, "
+                    "admin_changeset_id) VALUES ('caie', '0606', 'may_june', 2024, :c, "
+                    "'[11]', '{\"A\": 70}', 'https://x', :o)"
+                ),
+                {"c": code, "o": owner},
+            )
+
+    rows = [
+        _row({"A": 53, "B": 38}),
+        dataclasses.replace(_row({"A": 54, "B": 39}), paper_number=2),
+    ]
+    monkeypatch.setattr("scripts.ingest_thresholds.fetch_rows", lambda _code: rows)
+    monkeypatch.setattr(
+        "scripts.ingest_thresholds.parse_threshold_pdf",
+        lambda _pdf: (
+            [
+                ParsedComponent(
+                    paper_number=1, paper_variant=1, max_mark=80, thresholds={"A": 53, "B": 38}
+                ),
+                ParsedComponent(
+                    paper_number=2, paper_variant=1, max_mark=80, thresholds={"A": 54, "B": 39}
+                ),
+            ],
+            [
+                ParsedOption(
+                    option_code=code,
+                    component_numbers=[11],
+                    max_mark_after_weighting=80,
+                    thresholds={"A": 60},
+                )
+                for code in ("AX", "AY")
+            ],
+        ),
+    )
+    try:
+        report = ingest(
+            ["0606"], session_factory=sessionmaker(bind=pg_engine), fetch_pdf=lambda _u: b"x"
+        )
+        with pg_engine.connect() as conn:
+            components = dict(
+                conn.execute(
+                    sa.text("SELECT paper_number, thresholds FROM component_thresholds")
+                ).all()
+            )
+            options = dict(
+                conn.execute(sa.text("SELECT option_code, thresholds FROM option_thresholds")).all()
+            )
+    finally:
+        with pg_engine.begin() as conn:
+            conn.execute(sa.text("DELETE FROM component_thresholds"))
+            conn.execute(sa.text("DELETE FROM option_thresholds"))
+            # reference_changesets is append-only; the orphan changeset is harmless.
+
+    assert (report.components_written, report.components_protected) == (1, 1)
+    assert (report.options_written, report.options_protected) == (1, 1)
+    assert components == {1: {"A": 70}, 2: {"A": 54, "B": 39}}
+    assert options == {"AX": {"A": 70}, "AY": {"A": 60}}

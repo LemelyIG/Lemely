@@ -9,7 +9,6 @@ because CAIE renumbers topics between syllabus cycles.
 
 from __future__ import annotations
 
-import threading
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
@@ -19,21 +18,12 @@ from lemely.core.topics import SyllabusTaxonomy, TopicNode, topic_sort_key
 from lemely.db.models.academic import Subject
 from lemely.db.models.catalogue import SubjectTopic
 from lemely.db.session import get_sessionmaker
+from lemely.io.reference_version import VersionedCache
 
 if TYPE_CHECKING:
     import uuid
 
     from sqlalchemy.orm import Session
-
-_lock = threading.Lock()
-_cache: dict[tuple[str, str], SyllabusTaxonomy] | None = None
-
-
-def invalidate_reference_cache() -> None:
-    """Drop the process cache. Called by the seeding and ingest paths."""
-    global _cache
-    with _lock:
-        _cache = None
 
 
 def _build_nodes(
@@ -83,21 +73,23 @@ def _load(session: Session) -> dict[tuple[str, str], SyllabusTaxonomy]:
     return out
 
 
+_cache = VersionedCache(_load)
+
+
+def invalidate_reference_cache() -> None:
+    """Drop this process's cache at once. Other processes follow ``reference_version``."""
+    _cache.invalidate()
+
+
 def load_taxonomies(session: Session | None = None) -> dict[tuple[str, str], SyllabusTaxonomy]:
-    """Every taxonomy, keyed ``(board, subject_code)``. Cached per process."""
-    global _cache
-    with _lock:
-        if _cache is not None:
-            return _cache
-    loaded = _load(session) if session is not None else _load_with_own_session()
-    with _lock:
-        _cache = loaded
-    return loaded
+    """Every taxonomy, keyed ``(board, subject_code)``. Cached per process.
 
-
-def _load_with_own_session() -> dict[tuple[str, str], SyllabusTaxonomy]:
-    with get_sessionmaker()() as session:
+    A caller's ``session`` is read directly and never cached: its transaction may
+    hold writes it later rolls back.
+    """
+    if session is not None:
         return _load(session)
+    return _cache.get(get_sessionmaker())
 
 
 def get_taxonomy(
