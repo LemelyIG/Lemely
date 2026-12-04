@@ -24,6 +24,7 @@ from lemely.core.label_sequence import (
     BoundStream,
     UnalignedReason,
 )
+from lemely.core.loose_schemas import MCQAnswer
 from lemely.core.schemas import ExtractedAnswer, SourceBox
 from lemely.io.extraction_coerce import (
     _coerce_answer_text,
@@ -39,6 +40,8 @@ from lemely.io.prompts.label_binding import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from pydantic.json_schema import JsonSchemaValue
 
     from lemely.core.binding import BindingStatus
@@ -51,6 +54,13 @@ _KINDS = ("printed", "handwritten")
 _PLACEMENTS = ("position", "arrow", "uncertain")
 _JOIN_ANSWERS = "; "
 _JOIN_WORKINGS = "\n"
+
+#: The explicit non-letter values of ``mcq_choice``: no option left chosen, and two or more.
+MCQ_BLANK = "blank"
+MCQ_MULTIPLE = "multiple"
+_MCQ_LETTERS = tuple(option.value for option in MCQAnswer)
+#: What a ``mcq_choice`` that was there but not text is kept as. It is no option, so it is refused.
+_MCQ_UNREADABLE = "unreadable"
 
 
 def _nullable(schema: JsonSchemaValue) -> JsonSchemaValue:
@@ -67,7 +77,8 @@ _ITEM_SCHEMA: JsonSchemaValue = {
     "type": "object",
     "description": (
         "One thing on the script. A label item fills text and kind. An answer item fills "
-        "answer, working_out, confidence and placed_by."
+        "answer, working_out, confidence and placed_by, and on a multiple-choice question "
+        "mcq_choice."
     ),
     "properties": {
         "type": {"type": "string", "enum": ["label", "answer"]},
@@ -79,6 +90,9 @@ _ITEM_SCHEMA: JsonSchemaValue = {
         "working_out": _nullable({"type": "string"}),
         "confidence": _nullable({"type": "number", "minimum": 0.0, "maximum": 1.0}),
         "placed_by": _nullable({"type": "string", "enum": list(_PLACEMENTS)}),
+        "mcq_choice": _nullable(
+            {"type": "string", "enum": [*_MCQ_LETTERS, MCQ_BLANK, MCQ_MULTIPLE]}
+        ),
     },
     "required": ["type", "page", "box"],
 }
@@ -206,6 +220,25 @@ def _confidence(value: object) -> float:
         return 0.0
 
 
+def _read_choice(value: object) -> str | None:
+    """``value`` as the reader's ``mcq_choice``: a letter, ``blank``, ``multiple``, or as given.
+
+    ``None`` and blank text are no choice. Case and white space are not told apart for the
+    three kinds of value the schema offers. Anything else is kept as the reader wrote it
+    (``"E"``, ``"ringed D"``), and a value that is not text is kept as ``"unreadable"``:
+    ``_final_choice`` checks the choice against the question's options, and neither is one.
+    """
+    text, unread = _read_text(value)
+    if unread:
+        return _MCQ_UNREADABLE
+    if text is None:
+        return None
+    text = text.strip()
+    if text.casefold() in (MCQ_BLANK, MCQ_MULTIPLE):
+        return text.casefold()
+    return text.upper() if text.upper() in _MCQ_LETTERS else text
+
+
 def _parse_label(
     raw: dict[object, object], page: int, box: list[int] | None
 ) -> tuple[SeenLabel | None, list[str]]:
@@ -246,7 +279,9 @@ def _parse_answer(
         answer, answer_unread = _read_text(raw.get("text"))
         under_text = answer is not None
     unreadable = answer_unread or working_unread
-    if answer is None and working_out is None and not unreadable:
+    # A choice with no description is still a mark the reader saw, so it is kept.
+    mcq_choice = _read_choice(raw.get("mcq_choice"))
+    if answer is None and working_out is None and mcq_choice is None and not unreadable:
         return None, ["empty_answer"]  # the reader reported no writing here
 
     placement = raw.get("placed_by")
@@ -266,6 +301,7 @@ def _parse_answer(
             confidence=_confidence(raw.get("confidence")),
             box=box,
             placed_by=placed_by,
+            mcq_choice=mcq_choice,
         ),
         [
             *(["unreadable_answer"] if unreadable else []),
@@ -529,12 +565,62 @@ def _status(leaf: BoundLeaf) -> BindingStatus:
     return "unverified"
 
 
-def _to_answer(leaf: BoundLeaf, page_count: int) -> ExtractedAnswer:
+def _final_choice(writings: list[SeenWriting], options: frozenset[str]) -> str | None:
+    """A multiple-choice leaf's final answer from its blocks' ``mcq_choice``, or ``None``.
+
+    The answer is one letter of ``options``, ``MCQ_MULTIPLE`` or ``""`` (blank). Nothing
+    is worked out from what the reader described: a block with no ``mcq_choice`` counts
+    only when its ``answer`` is already a bare option letter. ``None`` says the choice
+    cannot be taken as given, so the leaf keeps the text the reader wrote and the marker
+    refuses it ("invalid MCQ answer"), which sends it to review with no mark. That is
+    any block whose choice is not one of ``options``, ``blank`` or ``multiple`` (or that
+    has none and is no bare letter), and a lettered block beside a ``blank`` one: the
+    reader's own blocks disagree on whether anything was chosen.
+    """
+    letters: set[str] = set()
+    blank = multiple = False
+    for writing in writings:
+        choice = writing.mcq_choice
+        if choice is None:
+            bare = writing.answer.strip().upper()
+            choice = bare if bare in options else None
+        if choice in options:
+            letters.add(choice)
+        elif choice == MCQ_MULTIPLE:
+            multiple = True
+        elif choice == MCQ_BLANK:
+            blank = True
+        else:
+            return None
+    if multiple or len(letters) > 1:
+        return MCQ_MULTIPLE
+    if letters:
+        return None if blank else next(iter(letters))
+    return ""
+
+
+def _to_answer(
+    leaf: BoundLeaf, page_count: int, options: frozenset[str] | None = None
+) -> ExtractedAnswer:
+    """The leaf's blocks as one answer.
+
+    On a multiple-choice leaf (``options`` given) the answer is the validated final choice
+    (``_final_choice``) and what the reader described goes to ``working_out``, as evidence
+    for a teacher, never read by code. Anything else joins the blocks as written.
+    """
     answers = [w.answer for w in leaf.writings if w.answer.strip()]
     workings = [w.working_out for w in leaf.writings if w.working_out and w.working_out.strip()]
+    final = None if options is None else _final_choice(leaf.writings, options)
+    if final is not None:
+        workings = [
+            text
+            for w in leaf.writings
+            for text in (w.answer, w.working_out)
+            if text and text.strip() and text.strip().upper() != final
+        ]
     return ExtractedAnswer(
         question_id=leaf.question_id,
-        answer=_JOIN_ANSWERS.join(answers),
+        answer=_JOIN_ANSWERS.join(answers) if final is None else final,
         confidence=min(_confidence(w.confidence) for w in leaf.writings),
         source_box=_source_box(leaf.writings, page_count),
         working_out=_JOIN_WORKINGS.join(workings) if workings else None,
@@ -544,15 +630,29 @@ def _to_answer(leaf: BoundLeaf, page_count: int) -> ExtractedAnswer:
     )
 
 
-def to_bound_read(bound: BoundStream, *, page_count: int, drops: dict[str, int]) -> BoundRead:
+def to_bound_read(
+    bound: BoundStream,
+    *,
+    page_count: int,
+    drops: dict[str, int],
+    mcq_options: Mapping[str, frozenset[str]] | None = None,
+) -> BoundRead:
     """Turn a bound stream into answers. It only converts: no id is assigned here.
 
     An aligned leaf with writing becomes one answer, with the id ``bind_stream`` gave
     the leaf. An aligned leaf with no writing is a blank answer and becomes nothing.
     Unbound writing stays unbound. ``drops`` is the ``StreamRead.drops`` of the read the
     stream was bound from, carried along so that it can be reported with the answers.
+    ``mcq_options`` maps the id of each multiple-choice leaf to its option letters
+    (``binding_gate.mcq_option_letters``); the answer of such a leaf is its validated
+    final choice (``_to_answer``).
     """
-    answers = [_to_answer(leaf, page_count) for leaf in bound.leaves if leaf.writings]
+    options = mcq_options or {}
+    answers = [
+        _to_answer(leaf, page_count, options.get(leaf.question_id))
+        for leaf in bound.leaves
+        if leaf.writings
+    ]
     return BoundRead(
         answers=answers,
         unbound=list(bound.unbound),

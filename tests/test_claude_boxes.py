@@ -582,13 +582,16 @@ class LegacyReaderTests(unittest.TestCase):
 
 
 # Cache keys of LabelBinder.cache_key on a Gemini model, three fake pages, the 0625_w24_ms_41
-# scheme and extra_cache_key "k", computed from the tree at the commit before this change
-# (git archive HEAD, PYTHONPATH pinned to it). A Gemini key must not move.
+# scheme and extra_cache_key "k". A Gemini key must not move for a Claude-only change. They were
+# re-pinned once, for label binding prompt VERSION "4" (the ``mcq_choice`` field and rule): a
+# change to the prompt or the reply schema moves every key by design, which is what VERSION is
+# for. Before that they were 277feb9ef2937c4e, f3b5c9d2bc31edc4, ca3385d8ff457a0b and
+# 53cec6db471b9319.
 _GEMINI_KEYS_BEFORE = {
-    (None, "extraction"): "277feb9ef2937c4e",
-    (None, "binding_second_read"): "f3b5c9d2bc31edc4",
-    (_GEMINI, "extraction"): "ca3385d8ff457a0b",
-    (_GEMINI, "binding_second_read"): "53cec6db471b9319",
+    (None, "extraction"): "19de81e0e1780a2c",
+    (None, "binding_second_read"): "2faa641e0582e91b",
+    (_GEMINI, "extraction"): "79caa7e859a02a5f",
+    (_GEMINI, "binding_second_read"): "bbc47bf17b311d8c",
 }
 
 
