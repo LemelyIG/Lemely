@@ -54,26 +54,51 @@ sys.path.insert(0, str(REPO_ROOT))
 import fitz  # noqa: E402  (after the path insert)
 import structlog  # noqa: E402
 
-from lemely.core.binding import SeenLabel, SeenWriting  # noqa: E402
-from lemely.core.binding_gate import GateThresholds, check_second_read  # noqa: E402
-from lemely.core.label_sequence import bind_stream  # noqa: E402
+from lemely.core.binding import (  # noqa: E402
+    BindingCheck,
+    SeenLabel,
+    SeenWriting,
+    StreamItem,
+)
+from lemely.core.binding_gate import (  # noqa: E402
+    GateThresholds,
+    SkippedParts,
+    check_duplicate_ids,
+    check_label_coverage,
+    check_second_read,
+    check_shape,
+    check_shift,
+    check_unknown_ids,
+    skipped_parts,
+)
+from lemely.core.label_sequence import BoundStream, bind_stream  # noqa: E402
 from lemely.core.loose_schemas import MarkScheme  # noqa: E402
 from lemely.core.schemas import ExtractedAnswers  # noqa: E402
-from lemely.io.binding.label_binder import parse_stream_items, to_bound_read  # noqa: E402
-from lemely.io.binding.orchestrate import (  # noqa: E402
-    _MIN_READ_LABEL_COVERAGE,
-    _label_checks,
-    _label_coverage,
-    _Read,
-    _skipped,
+from lemely.io.binding.label_binder import (  # noqa: E402
+    BoundRead,
+    parse_stream_items,
+    to_bound_read,
 )
 
 structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.CRITICAL))
 
-MAIN = Path("/home/sico/Code/Lemely")
-QP_ROOT = Path(
-    os.environ.get("MPS_QP_ROOT", MAIN / ".claude/worktrees/qp-corpus/Sources/question-papers")
-)
+
+def _main_checkout(root: Path) -> Path:
+    """The main checkout of the repository ``root`` belongs to (``root`` itself unless it is a linked worktree).
+
+    A linked worktree's ``.git`` is a file naming ``<main>/.git/worktrees/<name>``.
+    """
+    pointer = root / ".git"
+    if not pointer.is_file():
+        return root
+    text = pointer.read_text().strip()
+    if not text.startswith("gitdir:"):
+        return root
+    return Path(text.removeprefix("gitdir:").strip()).parents[2]
+
+
+MAIN = _main_checkout(REPO_ROOT)
+QP_ROOT = Path(os.environ.get("MPS_QP_ROOT", REPO_ROOT / "corpus/question-papers"))
 SCHEMES = Path(os.environ.get("MPS_SCHEMES", REPO_ROOT / "corpus/mark-schemes"))
 CACHE_ROOT = Path(os.environ.get("MPS_CACHE_ROOT", MAIN / "BUILD/accuracy-runs"))
 REFERENCE = Path(os.environ.get("MPS_REFERENCE", CACHE_ROOT / "claude-c-reference"))
@@ -92,6 +117,71 @@ HAND_FILLED = {"2b_i": 7, "2b_ii": 7, "4b_ii": 11, "4b_iii": 11, "8c_ii": 19, "8
 POS_ARGS = (62, 130)
 # The real 0625/41 scan has no printed page 5 (a blank page); scan page index -> printed page.
 W24_41_PRINT: Callable[[int], int] = lambda s: s + 1 if s < 4 else s + 2  # noqa: E731
+
+
+# ------------------------------------------------- what the gate does with one read
+# Local copies of the per-read pieces ``lemely.io.binding.orchestrate`` keeps private
+# (``_Read``, ``_label_coverage``, ``_label_checks``, ``_skipped`` and their constants),
+# taken as they stood at c9c0002a. They are frozen on purpose: this is a replay, and a
+# later refactor of ``orchestrate`` must not move its numbers. The checks themselves
+# (``check_*``, ``skipped_parts``) are the public ones from ``lemely.core.binding_gate``.
+
+# A read whose bound leaves are fewer than this share of the paper's leaves is a stub.
+_MIN_READ_LABEL_COVERAGE = 0.3
+# Reasons in ``StreamRead.drops`` for a reply item left out that may have been writing.
+_LOST_ITEM_REASONS = ("malformed_item", "unknown_type")
+
+
+@dataclass(frozen=True, slots=True)
+class _Read:
+    """One read of the script: what ``bind_stream`` made of it, as records and as bound."""
+
+    bound: BoundRead
+    writings: dict[str, list[SeenWriting]]
+    doubts: dict[str, list[str]] = field(default_factory=dict)
+    stream: BoundStream | None = None
+    items: tuple[StreamItem, ...] = ()
+    stub: bool = False
+
+
+def _label_coverage(bound: BoundStream) -> float:
+    """The share of the paper's leaves whose label the read bound (1.0 for no leaves)."""
+    total = len(bound.leaves) + len(bound.unaligned_ids)
+    return len(bound.leaves) / total if total else 1.0
+
+
+def _label_checks(
+    read: BoundRead,
+    mark_scheme: MarkScheme,
+    thresholds: GateThresholds,
+    skipped: SkippedParts | None = None,
+) -> list[BindingCheck]:
+    """G1, G2, G5, G6 and G7 over one bound read."""
+    extracted = ExtractedAnswers(paper_id="", source_scan="", answers=read.answers)
+    return [
+        check_unknown_ids(extracted, mark_scheme),
+        check_duplicate_ids(extracted),
+        check_label_coverage(
+            extracted,
+            mark_scheme,
+            read.unaligned_ids,
+            read.unplaced_labels,
+            thresholds,
+            listing_suspects=read.listing_suspects,
+            lost_items=sum(read.drops.get(reason, 0) for reason in _LOST_ITEM_REASONS),
+            unaligned_reasons=read.unaligned_reasons,
+            skipped=skipped,
+        ),
+        check_shape(extracted, mark_scheme, thresholds),
+        *check_shift(extracted, mark_scheme, thresholds),
+    ]
+
+
+def _skipped(read: _Read | None, other: _Read | None, mark_scheme: MarkScheme) -> SkippedParts:
+    """The parts of ``read`` that both reads show the student skipped on a handwritten sheet."""
+    if read is None or other is None or read.stream is None or other.stream is None:
+        return SkippedParts()
+    return skipped_parts(read.stream, other.stream, mark_scheme)
 
 
 # --------------------------------------------------------------------------- statistics
@@ -1825,20 +1915,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         rows = cmd_cells(args)
         _write(
             args.out,
-            "cells" + (args.chunk.split("/")[0].join(["_", ""]) if args.chunk else ""),
+            "cells" + (f"_{args.chunk.split('/')[0]}" if args.chunk else ""),
             rows,
         )
         print(HEADER)
         print("\n".join(fmt_cell(r) for r in rows))
         sc = SCRIPTS[args.script]
         for r7, strict in [] if args.chunk else itertools.product((False, True), (False, True)):
-            if True:
-                print(
-                    "exhaustive single wrong number",
-                    f"R7={r7}",
-                    f"strict_anchor={strict}",
-                    exhaustive_single(sc, r7, strict),
-                )
+            print(
+                "exhaustive single wrong number",
+                f"R7={r7}",
+                f"strict_anchor={strict}",
+                exhaustive_single(sc, r7, strict),
+            )
     if args.stage in ("heldout", "all"):
         cmd_heldout(args)
     if args.stage in ("regress", "all"):
