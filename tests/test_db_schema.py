@@ -171,6 +171,10 @@ EXPECTED_TABLES = {
     "anomaly_scan_fingerprints",
     "admin_alerts",
     "admin_alert_emails",
+    "feature_switches",
+    "upload_scheme_versions",
+    "marking_generations",
+    "result_publications",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -200,6 +204,11 @@ EXPECTED_TABLES = {
 # is one upserted row per job whose ``last_*`` columns are its own timestamps.
 # ``plan_tier_terms`` is the append-only history of a tier's terms (``created_at`` only; the same
 # trigger as the audit log).
+# The four missing-pages tables (migration 0065, design v17 §6.1) carry the timestamps their
+# design names instead of a generic pair: ``changed_at`` (feature_switches); ``created_at`` and
+# ``retired_at`` (upload_scheme_versions, immutable once written); ``created_at`` and
+# ``finished_at`` (marking_generations); ``published_at`` and ``retired_at``
+# (result_publications). None is updated in place under an ``updated_at``.
 TABLES_WITHOUT_TIMESTAMPS = {
     "otp_challenges",
     "auth_cooldowns",
@@ -243,6 +252,10 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "anomaly_scan_fingerprints",
     "admin_alerts",
     "admin_alert_emails",
+    "feature_switches",
+    "upload_scheme_versions",
+    "marking_generations",
+    "result_publications",
 }
 
 

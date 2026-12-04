@@ -315,6 +315,9 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("reference_drafts", "import_id"): "groups the drafts of one import; it names no account",
     ("automation_runs", "lease_token"): "random token of the tick that holds the run's lease; it "
     "names no account and the run is kept (triggered_by is SET NULL)",
+    ("marking_generations", "lease_token"): "random token minted for the one worker that acquires "
+    "a missing-pages run, so a late result cannot overwrite a newer run; it names no user and the "
+    "row is deleted with its record (teacher_papers.id and uploads.id cascade)",
 }
 
 
