@@ -438,9 +438,10 @@ choice. A production banner identifies the live environment.
    record. Cloudflare creates the record when Wrangler adds the custom domain.
 4. Give the existing `CLOUDFLARE_API_TOKEN` permission to create the Worker and
    its route, plus account-level **Access: Apps and Policies Read**. Verify the
-   production deploy identity can describe both Cloud Run services.
-5. Set the repository variable `ADMIN_CONSOLE_ENABLED=true`, then run the
-   production deployment. In a private window, check that the console prompts
+   deploy identity can describe both Cloud Run services.
+5. Set the repository variable `ADMIN_CONSOLE_ENABLED=true`, then run a
+   deployment of either environment (a manual run always deploys the console;
+   pushes deploy it only when admin files change). In a private window, check that the console prompts
    for Cloudflare Access sign-in. After signing in, check that each environment
    accepts its own Lemely admin account. Reload the page if Access expires.
 
