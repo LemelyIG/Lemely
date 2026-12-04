@@ -70,6 +70,7 @@ from lemely.db.models.enums import (
     Role,
     UploadStatus,
 )
+from lemely.db.models.missing_pages import MarkingGeneration, ResultPublication
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
@@ -268,6 +269,146 @@ def _stored_report(report: AccuracyReport) -> dict[str, object]:
     return report.model_dump(mode="json", exclude=_NOT_STORED)  # type: ignore[arg-type]  # nested exclude
 
 
+def claim_run_in(session: Session, paper_id: uuid.UUID, *, stale_after: timedelta) -> bool:
+    """:meth:`TeacherPaperRepository.claim_run` inside the caller's transaction.
+
+    The same single conditional UPDATE, with no commit or rollback of its own: a caller that
+    claims the paper and then writes more (the missing-pages main claim inserts its generation)
+    commits or rolls back all of it together.
+    """
+    cutoff = datetime.now(UTC) - stale_after
+    stmt = (
+        sa.update(TeacherPaper)
+        .where(
+            TeacherPaper.id == paper_id,
+            # An UPDATE carries no loader criterion, so a deleted paper is
+            # excluded here, not by the session listener.
+            TeacherPaper.deleted_at.is_(None),
+            or_(
+                TeacherPaper.status.in_(
+                    [UploadStatus.pending, UploadStatus.failed, UploadStatus.complete]
+                ),
+                sa.and_(
+                    TeacherPaper.status == UploadStatus.processing,
+                    TeacherPaper.updated_at < cutoff,
+                ),
+            ),
+        )
+        .values(
+            status=UploadStatus.processing,
+            run_started_at=sa.func.now(),
+            stage="detect",
+            progress_index=None,
+            progress_total=None,
+            error=None,
+        )
+    )
+    return _rowcount(session.execute(stmt)) == 1
+
+
+def _record_key(
+    teacher_paper_id: uuid.UUID | None, upload_id: uuid.UUID | None
+) -> tuple[str, uuid.UUID]:
+    """The column that names the one record (a paper or an upload) and its id."""
+    if teacher_paper_id is not None and upload_id is None:
+        return "teacher_paper_id", teacher_paper_id
+    if upload_id is not None and teacher_paper_id is None:
+        return "upload_id", upload_id
+    raise ValueError("name exactly one of teacher_paper_id and upload_id")
+
+
+def retire_feature_generations_in(
+    session: Session,
+    *,
+    teacher_paper_id: uuid.UUID | None = None,
+    upload_id: uuid.UUID | None = None,
+) -> None:
+    """A real result now exists: no main partial or unknown generation may stand beside it.
+
+    Design v17 §4.2, the generation half. Call it inside the transaction that commits the
+    official result, after the record's lock (the paper, or the upload) and before any
+    review-row or attempt write, because v17 §4.1 takes the record's generations by id after the
+    record and before those rows. The record's generations are locked in id order, then:
+
+    * the current main partial or unknown generation becomes ``replaced``, keeping its content;
+    * a main claim or draft that never finished becomes ``superseded`` and its content is
+      cleared, which is the state the table's ``cleared`` check demands of a row that ended
+      without a result. An expired claim goes the same way: its worker is fenced out either way.
+
+    Side rows, rows that already ended and complete-scope rows are left alone. This is cleanup
+    that only restricts, so it reads no feature switch and runs whether the feature is on or off.
+    On a record with no generations it locks and matches nothing. Nothing here is caught: an
+    error fails the caller's transaction like any other write in it.
+    """
+    column, record_id = _record_key(teacher_paper_id, upload_id)
+    on_record = getattr(MarkingGeneration, column) == record_id
+    session.execute(
+        sa.select(MarkingGeneration.id)
+        .where(on_record)
+        .order_by(MarkingGeneration.id)
+        .with_for_update()
+    )
+    main_feature = (
+        on_record,
+        MarkingGeneration.lane == "main",
+        MarkingGeneration.scope != "complete",
+    )
+    session.execute(
+        sa.update(MarkingGeneration)
+        .where(*main_feature, MarkingGeneration.state == "current")
+        .values(state="replaced")
+        .execution_options(synchronize_session=False)
+    )
+    session.execute(
+        sa.update(MarkingGeneration)
+        .where(*main_feature, MarkingGeneration.state.in_(("claimed", "draft")))
+        .values(
+            state="superseded",
+            # SQL NULL, not the JSON ``null`` an unadorned ``None`` would store.
+            report=sa.null(),
+            report_sha256=None,
+            resolved_inputs=sa.null(),
+            scope_snapshot=sa.null(),
+            mark_scheme=sa.null(),
+            metadata_=sa.null(),
+            page_crops=sa.null(),
+            progress=sa.null(),
+            awarded_marks=None,
+            supplied_marks=None,
+            flagged_leaf_ids=[],
+            review_row_ids=[],
+            finished_at=sa.func.coalesce(MarkingGeneration.finished_at, sa.func.clock_timestamp()),
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+def retire_partial_publications_in(
+    session: Session,
+    *,
+    teacher_paper_id: uuid.UUID | None = None,
+    upload_id: uuid.UUID | None = None,
+) -> None:
+    """Retire the record's live partial publication with reason ``official_result``.
+
+    Design v17 §4.2, the publication half, and the last step of the official write: v17 §4.1
+    takes publications after the attempt and review rows. The unique index allows one live
+    partial per record, so this locks that one row. Official publications are not touched. Like
+    :func:`retire_feature_generations_in` it reads no switch and does not catch an error.
+    """
+    column, record_id = _record_key(teacher_paper_id, upload_id)
+    session.execute(
+        sa.update(ResultPublication)
+        .where(
+            getattr(ResultPublication, column) == record_id,
+            ResultPublication.kind == "partial",
+            ResultPublication.retired_at.is_(None),
+        )
+        .values(retired_at=sa.func.clock_timestamp(), retire_reason="official_result")
+        .execution_options(synchronize_session=False)
+    )
+
+
 def teacher_paper_visible(viewer_id: uuid.UUID, viewer_role: Role) -> ColumnElement[bool]:
     """The DS11 visibility predicate for :class:`TeacherPaper`, as a WHERE clause.
 
@@ -420,36 +561,8 @@ class TeacherPaperRepository:
         held in this process. A ``processing`` row is reclaimable only once
         its ``updated_at`` is older than the stale window (a dead run).
         """
-        cutoff = datetime.now(UTC) - self._stale_after
-        stmt = (
-            sa.update(TeacherPaper)
-            .where(
-                TeacherPaper.id == paper_id,
-                # An UPDATE carries no loader criterion, so a deleted paper is
-                # excluded here, not by the session listener.
-                TeacherPaper.deleted_at.is_(None),
-                or_(
-                    TeacherPaper.status.in_(
-                        [UploadStatus.pending, UploadStatus.failed, UploadStatus.complete]
-                    ),
-                    sa.and_(
-                        TeacherPaper.status == UploadStatus.processing,
-                        TeacherPaper.updated_at < cutoff,
-                    ),
-                ),
-            )
-            .values(
-                status=UploadStatus.processing,
-                run_started_at=sa.func.now(),
-                stage="detect",
-                progress_index=None,
-                progress_total=None,
-                error=None,
-            )
-        )
         with self._sm.begin() as session:
-            result = session.execute(stmt)
-            return _rowcount(result) == 1
+            return claim_run_in(session, paper_id, stale_after=self._stale_after)
 
     def set_stage(self, paper_id: uuid.UUID, stage: str) -> None:
         """Move to ``stage`` and clear the counter (``updated_at`` moves — liveness)."""
@@ -515,6 +628,9 @@ class TeacherPaperRepository:
                     progress_total=None,
                 )
             )
+            # An official result now exists: retire this paper's feature rows after the paper
+            # lock and before the review rows (v17 §4.2, lock order §4.1). No switch is read.
+            retire_feature_generations_in(session, teacher_paper_id=paper_id)
             # A regrade calls `finish` again on the same paper. Clear this
             # paper's still-open rows first so the queue reflects the run that
             # just finished, not the union of every run ever made. Rows a
@@ -533,6 +649,8 @@ class TeacherPaperRepository:
             session.flush()
             session.refresh(paper)
             sync_released_attempt_in(session, paper, self._attempts())
+            # Publications come after the review and attempt rows (v17 §4.1).
+            retire_partial_publications_in(session, teacher_paper_id=paper_id)
 
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.
@@ -868,5 +986,8 @@ __all__ = [
     "TeacherPaperDeletedError",
     "TeacherPaperRepository",
     "TeacherPaperRow",
+    "claim_run_in",
+    "retire_feature_generations_in",
+    "retire_partial_publications_in",
     "teacher_paper_visible",
 ]

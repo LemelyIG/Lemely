@@ -394,33 +394,7 @@ class StudentUploadRepository:
             UploadDeletedError: the upload is gone or soft-deleted.
         """
         with self._sm.begin() as session:
-            session.execute(
-                select(MarkingProgress.paper_id)
-                .where(MarkingProgress.paper_id == upload_id)
-                .with_for_update()
-            )
-            admitted = session.execute(
-                update(Upload)
-                .where(
-                    Upload.id == upload_id,
-                    Upload.deleted_at.is_(None),
-                    or_(
-                        Upload.status != UploadStatus.processing,
-                        Upload.updated_at < func.now() - stale_after,
-                    ),
-                )
-                .values(status=UploadStatus.processing, updated_at=func.now())
-                .returning(Upload.id)
-                .execution_options(synchronize_session=False)
-            ).scalar_one_or_none()
-            if admitted is None:
-                if session.get(Upload, upload_id) is None:
-                    raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
-                return None
-            attempt = session.execute(
-                begin_attempt_statement(upload_id, owner_kind="student", stage=None)
-            ).scalar_one()
-            return int(attempt)
+            return claim_run_in(session, upload_id, stale_after=stale_after)
 
     def set_status(
         self, upload_id: uuid.UUID, status: UploadStatus, *, run_attempt: int | None = None
@@ -534,6 +508,46 @@ class StudentUploadRepository:
 _KEEP_RUN_CLOCK = {"updated_at": Upload.updated_at}
 
 
+def claim_run_in(session: Session, upload_id: uuid.UUID, *, stale_after: timedelta) -> int | None:
+    """:meth:`StudentUploadRepository.claim_run` inside the caller's transaction.
+
+    The same statements in the same order, with no commit or rollback of its own: a caller that
+    claims the upload and then writes more (the missing-pages main claim inserts its generation)
+    commits or rolls back all of it together. Returns the attempt number, ``None`` when a live
+    run holds the upload.
+
+    Raises:
+        UploadDeletedError: the upload is gone or soft-deleted.
+    """
+    session.execute(
+        select(MarkingProgress.paper_id)
+        .where(MarkingProgress.paper_id == upload_id)
+        .with_for_update()
+    )
+    admitted = session.execute(
+        update(Upload)
+        .where(
+            Upload.id == upload_id,
+            Upload.deleted_at.is_(None),
+            or_(
+                Upload.status != UploadStatus.processing,
+                Upload.updated_at < func.now() - stale_after,
+            ),
+        )
+        .values(status=UploadStatus.processing, updated_at=func.now())
+        .returning(Upload.id)
+        .execution_options(synchronize_session=False)
+    ).scalar_one_or_none()
+    if admitted is None:
+        if session.get(Upload, upload_id) is None:
+            raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
+        return None
+    attempt = session.execute(
+        begin_attempt_statement(upload_id, owner_kind="student", stage=None)
+    ).scalar_one()
+    return int(attempt)
+
+
 def _holds_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> bool:
     """Lock the upload's progress row ``FOR UPDATE``; ``True`` iff it carries ``run_attempt``.
 
@@ -574,4 +588,4 @@ def _to_run(upload: Upload) -> UploadRun:
     )
 
 
-__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadDetail", "UploadRun"]
+__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadDetail", "UploadRun", "claim_run_in"]

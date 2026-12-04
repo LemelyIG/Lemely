@@ -89,6 +89,10 @@ from lemely.db.question_points import derive_point_rows
 from lemely.db.review_queue_rules import low_confidence_review_needed, review_reasons_for
 from lemely.db.review_repo import attempt_has_reviewer
 from lemely.db.session import INCLUDE_DELETED
+from lemely.db.teacher_paper_repo import (
+    retire_feature_generations_in,
+    retire_partial_publications_in,
+)
 from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
@@ -433,6 +437,9 @@ class AttemptRepository:
             if run_attempt is not None:
                 _lock_current_run(session, upload_id, run_attempt)
             _lock_live_upload(session, upload_id)
+            # A real result now exists for this upload: retire its feature rows, generations
+            # first (v17 §4.2, lock order §4.1). No switch is read.
+            retire_feature_generations_in(session, upload_id=upload_id)
         session.add(attempt)
         # Flush so ``attempt.id`` and every ``question_result.id`` are
         # populated before we build the review-queue rows that reference them.
@@ -498,6 +505,9 @@ class AttemptRepository:
                         reason=reason,
                     )
                 )
+        if upload_id is not None:
+            # Publications last, after the attempt and review rows (v17 §4.1).
+            retire_partial_publications_in(session, upload_id=upload_id)
         return attempt_id
 
 
