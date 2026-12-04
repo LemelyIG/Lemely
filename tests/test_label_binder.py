@@ -71,6 +71,9 @@ _ADDED_TO_SYSTEM = (
     "holds for writing the student tied to a part with an arrow or a note: it goes after that\n"
     "part's label, never before it.\n\n"
 )
+# Version "4": the rule for a multiple-choice answer, inserted after the option rule.
+_ADDED_MCQ_RULE_START = "  - For a multiple-choice question (its printed options are lettered"
+_ADDED_MCQ_RULE_END = "  - Crossed-out work:"
 _ADDED_TO_USER = "A label is always listed before the writing that sits under it, never after it. "
 # The one rule of the measured prompt that this prompt replaces: what to write for a drawing.
 _MEASURED_DRAWING_RULE = (
@@ -239,6 +242,7 @@ def test_reply_schema_has_no_question_id_property(tmp_path: Path) -> None:
             "working_out",
             "confidence",
             "placed_by",
+            "mcq_choice",
         }
         assert not [n for n in names if "question" in n or n == "id" or n.endswith("_id")]
         assert "question_id" not in json.dumps(sent)
@@ -287,7 +291,8 @@ def test_reply_schema_descriptions_survive_dash_oo() -> None:
     assert json.loads(result.stdout) == {
         "top": "Question labels and student writing as one list in reading order. No question ids.",
         "item": "One thing on the script. A label item fills text and kind. An answer item "
-        "fills answer, working_out, confidence and placed_by.",
+        "fills answer, working_out, confidence and placed_by, and on a multiple-choice "
+        "question mcq_choice.",
     }
 
 
@@ -337,13 +342,19 @@ def test_system_prompt_says_a_label_precedes_its_writing() -> None:
 def test_prompts_are_the_measured_prompts_plus_the_listed_additions() -> None:
     """Every difference from the prompt that was measured is named here.
 
-    Two additions, and one rule replaced: the rule for a drawing (version "3", pinned in
-    ``tests/test_label_binding_prompt.py``). With the additions taken out and the measured
+    Three additions, and one rule replaced: the rule for a drawing (version "3", pinned in
+    ``tests/test_label_binding_prompt.py``). The third addition is the multiple-choice rule
+    of version "4" (``mcq_choice``). With the additions taken out and the measured
     drawing rule put back, the prompt is the measured one to the byte.
     """
     assert LABEL_BINDING_SYSTEM_PROMPT.count(_ADDED_TO_SYSTEM) == 1
     assert LABEL_BINDING_SYSTEM_PROMPT.count(_DRAWING_RULE_START) == 1
-    without_additions = LABEL_BINDING_SYSTEM_PROMPT.replace(_ADDED_TO_SYSTEM, "")
+    assert LABEL_BINDING_SYSTEM_PROMPT.count(_ADDED_MCQ_RULE_START) == 1
+    mcq_start = LABEL_BINDING_SYSTEM_PROMPT.index(_ADDED_MCQ_RULE_START)
+    mcq_end = LABEL_BINDING_SYSTEM_PROMPT.index(_ADDED_MCQ_RULE_END, mcq_start)
+    without_additions = (
+        LABEL_BINDING_SYSTEM_PROMPT[:mcq_start] + LABEL_BINDING_SYSTEM_PROMPT[mcq_end:]
+    ).replace(_ADDED_TO_SYSTEM, "")
     start = without_additions.index(_DRAWING_RULE_START)
     end = without_additions.index(_DRAWING_RULE_END, start)
     assert without_additions[start:end] != _MEASURED_DRAWING_RULE
@@ -1191,7 +1202,7 @@ def test_the_call_is_an_extraction_call_carrying_every_page(tmp_path: Path) -> N
     _, genai, spy = _read(tmp_path, [_label("1")], page_count=3, scheme=scheme)
     sent = spy.call_args.kwargs
     assert sent["task_tag"] == "extraction"
-    assert sent["prompt_version"] == LABEL_BINDING_PROMPT_VERSION == "3"
+    assert sent["prompt_version"] == LABEL_BINDING_PROMPT_VERSION == "4"
     assert sent["system_prompt"] == LABEL_BINDING_SYSTEM_PROMPT
     assert sent["user_prompt"] == build_label_binding_user_prompt(scheme, page_count=3)
     assert sent["image_parts"] == [b"page-0", b"page-1", b"page-2"]

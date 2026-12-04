@@ -26,6 +26,14 @@ is made of (lines, arrowheads, meetings, plotted points, labels), a fault is sta
 plainly as anything else, a word that sums up how regular the drawing is is forbidden
 with the words that judge it, and "none" is written only of things counted. Neither
 version of the rule has been measured.
+
+VERSION "4" adds the rule for a multiple-choice answer: ``mcq_choice``, one option letter, or
+"blank", or "multiple", validated in ``lemely.io.binding.label_binder`` against the question's
+options and marked from, with ``answer`` kept only as evidence. It also says a tick or a cross
+on an option is the student's own mark. On the M-ALL smoke run the reader wrote descriptions
+("Ringed option D; option C crossed out.") that the MCQ marker refused (194 of 480), and on
+four papers marked with ticks or crosses it wrote no answer at all (158 of 175 absent
+answers). Unmeasured.
 """
 
 from __future__ import annotations
@@ -36,7 +44,7 @@ from lemely.core.label_sequence import collapse_numbered_items
 from lemely.core.loose_schemas import MarkScheme, Question
 from lemely.io.providers import is_anthropic_model
 
-VERSION = "3"
+VERSION = "4"
 
 #: Version of the box contract a Claude read is sent (``CLAUDE_BOX_ADDENDUM``) and of the
 #: conversion that follows (``lemely.io.llm.box_convention``). It joins the Claude cache
@@ -193,6 +201,16 @@ One answer item for each block of the student's own handwriting or drawing.
     side of the lamp; the wire from the lamp to the circle with 'A' stops short of the
     circle, leaving a gap; cannot tell which end of the cell has the longer stroke."
   - For a ringed or ticked option, give the option chosen.
+  - For a multiple-choice question (its printed options are lettered A, B, C, D), also fill
+    `mcq_choice`, from the student's final mark only: "A", "B", "C" or "D" for the one
+    option that mark picks out, whether it is a ring, a tick, a cross, an underline,
+    shading or a line, in any ink or in pencil. "multiple" when marks on two or more
+    options still stand and none was crossed out or replaced by a later mark. "blank" when
+    the student's marks leave no option picked. A choice the student crossed out or
+    rubbed out is not the final mark. `answer` then says briefly what you saw ("ring around
+    C; cross over B"). Leave `mcq_choice` null for every question that is not multiple
+    choice. A tick or a cross on an option is the student's own mark, and is an answer item
+    like a ring is, even though a marker's ticks and crosses are not.
   - Crossed-out work: `answer` is the final attempt that is not crossed out; an earlier
     crossed-out attempt that is still legible goes in `working_out`.
 - `working_out`: the working that belongs to the block -- equations, substituted values,
