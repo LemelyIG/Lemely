@@ -574,13 +574,17 @@ request with too little left refuses before taking any lock.
 
 **Busy.** A busy database (lock wait, statement, transaction or idle timeout,
 deadlock, serialization failure) answers `busy_retry`: **503 in production, 409
-in staging**. Both mean "try again"; the console retries by code.
+in staging**. Both mean "try again"; the console retries by code. One
+exception: staging a release file answers 409 `busy_retry` in production too
+when another request holds that file; the console retries it the same way.
 
 **Owner steps for the first release** (once per project):
 
 1. Deploy staging, then production. Check that production's service has
    `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET` set and that its corpus and
-   corpus-uploads buckets exist.
+   corpus-uploads buckets exist. Check that both databases run PostgreSQL 17
+   or later (`SHOW server_version_num;` gives 170000 or more); on older
+   versions every release, rollback and restore fails.
 2. In staging, upload and publish one PDF with its row; release that file and
    row; open it in production; roll the release back and restore it. Then merge
    the change that removes production from **Load reference data** (§3.5).
