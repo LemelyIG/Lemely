@@ -24,16 +24,20 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import sqlalchemy as sa
 
-from lemely.db import deletion_repo, upload_repo
+from lemely.db import attempt_repo, deletion_repo, teacher_paper_repo, upload_repo
 from lemely.db import missing_pages_claim as mpc
+from lemely.db import missing_pages_drain as drain_mod
 from lemely.db import missing_pages_lifecycle as life
 from lemely.db import missing_pages_repo as repo
+from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.missing_pages_repo import FeatureOffError, NotFoundError, ShapeError
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.runtime.config import GradingSettings, load_settings
 from lemely.web import deps
+from tests.b8_s2_fixtures import assert_cleared, make_generation
 from tests.marking_fixtures import seed_user, wait_for_lock_waiters
 from tests.mp_claim_support import (
     EVIDENCE,
@@ -50,13 +54,18 @@ from tests.mp_claim_support import (
     inputs_of,
     join,
     known_early,
+    paper_row,
     progress_attempt,
+    progress_row,
     seed_attempt,
     seed_school_admin,
     set_switches,
     throwaway_database,
     upload_progress,
+    upload_row,
 )
+from tests.test_attempt_repo import _report as student_report
+from tests.test_teacher_paper_repo import _report as teacher_report
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1028,3 +1037,362 @@ def test_a_school_admin_of_the_uploaders_school_and_a_platform_admin_may_claim_a
         actor = make(world)
         _claim(sm, world.request(actor_id=actor, actor_role=role))
         assert _only(world).consent_by == actor
+
+
+# --- T13: a first-ever claim against a delete, both orders, two connections (req. 9) ------------
+
+
+def _delete_record(sm: sessionmaker[Session], world: World) -> Any:
+    """Delete the world's record through the real S5 service the claim must order with."""
+    if world.kind == "student":
+        return deletion_repo.PaperDeletionService(sm).delete_upload(
+            str(world.actor), str(world.record_id)
+        )
+    return deletion_repo.TeacherPaperDeletionService(sm).delete(
+        str(world.actor), str(world.record_id)
+    )
+
+
+def _pause_delete_after_it_marks_the_record(
+    monkeypatch: pytest.MonkeyPatch, inside: threading.Event, release: threading.Event
+) -> None:
+    """Stop a delete after ``deleted_at`` is set and before it commits, holding the record lock."""
+    original = deletion_repo._retire_live_publications
+
+    def paused(*args: Any, **kw: Any) -> Any:
+        inside.set()
+        assert release.wait(15)
+        return original(*args, **kw)
+
+    monkeypatch.setattr(deletion_repo, "_retire_live_publications", paused)
+
+
+def _record_deleted_at(sm: sessionmaker[Session], world: World) -> datetime | None:
+    if world.kind == "student":
+        return upload_row(sm, world.record_id).deleted_at
+    return paper_row(sm, world.record_id).deleted_at
+
+
+def test_a_delete_that_queues_behind_a_first_ever_claim_fences_the_claim(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    """T13a/c. The claim holds the record; a student's first claim also inserts the progress row."""
+    world = _world(sm, kind)  # no progress row, no attempt, no report
+    inside, release = threading.Event(), threading.Event()
+    claim_thread, claim_box = _hold_claim_open(sm, world, inside, release)
+    assert inside.wait(10)
+    delete_thread, delete_box = in_thread(lambda: _delete_record(sm, world))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(claim_thread)
+    join(delete_thread)  # joins inside the bound: no deadlock (40P01) and no lock timeout
+    assert "error" not in claim_box, claim_box.get("error")
+    assert "error" not in delete_box, delete_box.get("error")
+    row = _only(world)
+    assert (row.state, row.hold_reason) == ("superseded", "record_deleted")
+    assert _record_deleted_at(sm, world) is not None
+    assert _acquire(sm, row.id) is None
+    if kind == "student":
+        assert progress_attempt(sm, world.record_id) == 2  # the claim's 1, then the delete's lease
+    else:
+        assert world.status() is UploadStatus.failed  # a first run with no report freed the paper
+
+
+def test_a_claim_that_queues_behind_a_delete_finds_nothing_and_creates_nothing(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    kind: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T13b/d. The claim waits for the record lock and then finds the record deleted."""
+    world = _world(sm, kind)
+    inside, release = threading.Event(), threading.Event()
+    _pause_delete_after_it_marks_the_record(monkeypatch, inside, release)
+    delete_thread, delete_box = in_thread(lambda: _delete_record(sm, world))
+    assert inside.wait(10)
+    before = world.status()
+    claim_thread, claim_box = in_thread(lambda: _claim(sm, world.request()))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(delete_thread)
+    join(claim_thread)
+    assert "error" not in delete_box, delete_box.get("error")
+    assert isinstance(claim_box.get("error"), NotFoundError), claim_box
+    assert world.generations() == []
+    assert world.status() is before  # nothing was written to the record
+    if kind == "student":
+        assert progress_row(sm, world.record_id) is None  # no first attempt was begun
+
+
+# --- T14: the claim and every other writer of a record, both orders, no deadlock (v17 §4.1) ----
+
+
+def _events() -> tuple[threading.Event, threading.Event]:
+    return threading.Event(), threading.Event()
+
+
+def _official_world(sm: sessionmaker[Session], kind: str, status: UploadStatus) -> World:
+    """A record at ``status`` with a run at attempt 1 (or a stamp) and no official result yet."""
+    if kind == "student":
+        return StudentWorld(sm, attempt=1, status=status)
+    return TeacherWorld(sm, status=status, stamp=STAMP)
+
+
+def _record_official_result(sm: sessionmaker[Session], world: World, *, attempt: int) -> Any:
+    """The ordinary writer of an official result: a student's persist, a teacher's finish."""
+    if world.kind == "student":
+        return AttemptRepository(sm).persist_correction(
+            user_id=str(world.actor),
+            report=student_report(),
+            upload_id=world.record_id,
+            run_attempt=attempt,
+        )
+    repository = TeacherPaperRepository(sm, stale_after=POLICY.teacher_main_stale_after)
+    return repository.finish(world.record_id, teacher_report())
+
+
+def _pause_official_result(
+    monkeypatch: pytest.MonkeyPatch, kind: str, inside: threading.Event, release: threading.Event
+) -> None:
+    """Stop the official-result writer after its last write and before it commits, locks held."""
+    module = attempt_repo if kind == "student" else teacher_paper_repo
+    original = module.retire_partial_publications_in
+
+    def paused(*args: Any, **kw: Any) -> Any:
+        inside.set()
+        assert release.wait(15)
+        return original(*args, **kw)
+
+    monkeypatch.setattr(module, "retire_partial_publications_in", paused)
+
+
+def test_an_official_result_that_commits_first_makes_the_claim_a_side_run(
+    sm: sessionmaker[Session], switches_on: None, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = _official_world(sm, kind, UploadStatus.complete)
+    inside, release = _events()
+    _pause_official_result(monkeypatch, kind, inside, release)
+    official_thread, official_box = in_thread(lambda: _record_official_result(sm, world, attempt=1))
+    assert inside.wait(10)
+    claim_thread, claim_box = in_thread(lambda: _claim(sm, world.request()))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(official_thread)
+    join(claim_thread)  # inside the bound: no deadlock (40P01) and no lock timeout
+    assert "error" not in official_box, official_box.get("error")
+    assert "error" not in claim_box, claim_box.get("error")
+    assert claim_box["value"].lane == "side"
+    assert _only(world).lane == "side"
+
+
+def test_an_official_result_that_queues_behind_a_claim_supersedes_it(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    """After the result the claim is ``superseded``, and the next claim is a side run."""
+    world = _official_world(sm, kind, UploadStatus.failed)
+    inside, release = _events()
+    claim_thread, claim_box = _hold_claim_open(sm, world, inside, release)
+    assert inside.wait(10)
+    attempt = 2  # the claim's own attempt: a student result must name the run it belongs to
+    official_thread, official_box = in_thread(
+        lambda: _record_official_result(sm, world, attempt=attempt)
+    )
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(claim_thread)
+    join(official_thread)
+    assert "error" not in claim_box, claim_box.get("error")
+    assert "error" not in official_box, official_box.get("error")
+    row = _only(world)
+    assert row.state == "superseded"
+    assert_cleared(row)
+    assert _acquire(sm, row.id) is None
+    world.set_status(UploadStatus.complete)  # a student's route sets this after the persist
+    assert _claim(sm, world.request()).lane == "side"
+
+
+@pytest.mark.parametrize("lane", ["main", "side"])
+def test_an_acquire_that_commits_first_leaves_a_second_claim_already_running(
+    sm: sessionmaker[Session], switches_on: None, kind: str, lane: str
+) -> None:
+    """A main claim also owns the record's status; a side claim has only the live-claim check."""
+    world = _official(sm, kind) if lane == "side" else _world(sm, kind)
+    first = _claim(sm, world.request())
+    inside, release = _events()
+
+    def hold_acquire() -> life.Acquired | None:
+        with sm.begin() as session:
+            got = life.acquire(
+                session, generation_id=first.generation_id, inputs_of=inputs_of, policy=POLICY
+            )
+            inside.set()
+            assert release.wait(15)
+        return got
+
+    acquire_thread, acquire_box = in_thread(hold_acquire)
+    assert inside.wait(10)
+    claim_thread, claim_box = in_thread(lambda: _claim(sm, world.request()))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(acquire_thread)
+    join(claim_thread)
+    assert "error" not in acquire_box, acquire_box.get("error")
+    acquired = acquire_box["value"]
+    assert acquired is not None
+    error = claim_box.get("error")
+    assert isinstance(error, repo.MissingPagesError) and error.code == "already_running"
+    row = _only(world)  # the second claim wrote nothing and left the first alone
+    assert (row.state, row.lease_token) == ("claimed", acquired.lease_token)
+
+
+def test_a_claim_that_cleans_up_an_expired_claim_beats_a_worker_acquiring_it(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    world, expired = _owned_by_expired_main(sm, kind)
+    inside, release = _events()
+    claim_thread, claim_box = _hold_claim_open(sm, world, inside, release)
+    assert inside.wait(10)
+    acquire_thread, acquire_box = in_thread(lambda: _acquire(sm, expired))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(claim_thread)
+    join(acquire_thread)
+    assert "error" not in claim_box, claim_box.get("error")
+    assert "error" not in acquire_box, acquire_box.get("error")
+    assert acquire_box["value"] is None  # the worker finds the row already ended
+    ended = gen_row(sm, expired)
+    assert (ended.state, ended.hold_reason) == ("failed", "queue_expired")
+    assert isinstance(claim_box["value"], mpc.Admitted)
+
+
+def test_a_drain_that_runs_after_a_claim_counts_and_supersedes_it(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    world = _world(sm, kind)
+    inside, release = _events()
+    claim_thread, claim_box = _hold_claim_open(sm, world, inside, release)
+    assert inside.wait(10)
+    off_thread, off_box = in_thread(lambda: _switch_off(sm))
+    assert wait_for_lock_waiters(sm, 1)  # the off queues behind the claim's switch share
+    release.set()
+    join(claim_thread)
+    join(off_thread)
+    assert "error" not in claim_box and "error" not in off_box
+    with sm.begin() as session:
+        preview = drain_mod.preview_drain(session, repo.MAIN_SWITCH)
+    assert preview.claims_to_supersede >= 1  # the claim is counted
+    with sm.begin() as session:
+        result = drain_mod.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=preview.epoch)
+    assert result.claims_superseded == preview.claims_to_supersede
+    assert result.runs_released >= 1
+    row = _only(world)
+    assert row.state == "superseded"
+    assert world.status() is not UploadStatus.processing  # the record went back to ordinary work
+
+
+def test_a_claim_that_queues_behind_a_drain_is_refused_and_creates_nothing(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    world = _world(sm, kind)
+    _switch_off(sm)
+    with sm.begin() as session:
+        epoch = drain_mod.preview_drain(session, repo.MAIN_SWITCH).epoch
+    inside, release = _events()
+
+    def hold_drain() -> drain_mod.DrainResult:
+        with sm.begin() as session:
+            result = drain_mod.drain(session, repo.MAIN_SWITCH, actor_id=None, epoch=epoch)
+            inside.set()
+            assert release.wait(15)
+        return result
+
+    drain_thread, drain_box = in_thread(hold_drain)
+    assert inside.wait(10)
+    claim_thread, claim_box = in_thread(lambda: _claim(sm, world.request()))
+    assert wait_for_lock_waiters(sm, 1)  # the claim queues behind the drain's exclusive switch lock
+    release.set()
+    join(drain_thread)
+    join(claim_thread)
+    assert "error" not in drain_box, drain_box.get("error")
+    assert isinstance(claim_box.get("error"), FeatureOffError), claim_box
+    assert world.generations() == []
+
+
+def _draft_main(sm: sessionmaker[Session], world: World) -> uuid.UUID:
+    """A draft main partial the record's owner may publish (generation 1)."""
+    student = world.kind == "student"
+    return make_generation(
+        sm,
+        state="draft",
+        number=1,
+        upload=world.record_id if student else None,
+        paper=None if student else world.record_id,
+    )
+
+
+def _publish(
+    sm: sessionmaker[Session],
+    world: World,
+    generation_id: uuid.UUID,
+    *,
+    inside: threading.Event | None = None,
+    release: threading.Event | None = None,
+) -> repo.Published | repo.Replayed:
+    student = world.actor if world.kind == "student" else None
+    with sm.begin() as session:
+        result = repo.publish_in(
+            session,
+            generation_id=generation_id,
+            scope="partial",
+            student_id=student,
+            actor_id=world.actor,
+            authority="owner_consent" if student else "teacher_publish",
+            acknowledged_leaf_ids=frozenset(),
+            idempotency_key=uuid.uuid4().hex,
+            input_revision_of=lambda _record: "rev",
+        )
+        if inside is not None and release is not None:
+            inside.set()
+            assert release.wait(15)
+    return result
+
+
+def test_a_publish_that_commits_first_leaves_the_claim_admitted_behind_it(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    world = _world(sm, kind)
+    draft = _draft_main(sm, world)
+    inside, release = _events()
+    publish_thread, publish_box = in_thread(
+        lambda: _publish(sm, world, draft, inside=inside, release=release)
+    )
+    assert inside.wait(10)
+    claim_thread, claim_box = in_thread(lambda: _claim(sm, world.request()))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(publish_thread)
+    join(claim_thread)
+    assert "error" not in publish_box, publish_box.get("error")
+    assert "error" not in claim_box, claim_box.get("error")
+    assert gen_row(sm, draft).state == "current"  # a published partial is not an official result
+    assert claim_box["value"].lane == "main"
+    assert [g.generation for g in world.generations()] == [1, 2]
+
+
+def test_a_publish_that_queues_behind_a_claim_is_stale(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    world = _world(sm, kind)
+    draft = _draft_main(sm, world)
+    inside, release = _events()
+    claim_thread, claim_box = _hold_claim_open(sm, world, inside, release)
+    assert inside.wait(10)
+    publish_thread, publish_box = in_thread(lambda: _publish(sm, world, draft))
+    assert wait_for_lock_waiters(sm, 1)
+    release.set()
+    join(claim_thread)
+    join(publish_thread)
+    assert "error" not in claim_box, claim_box.get("error")
+    error = publish_box.get("error")
+    assert isinstance(error, repo.MissingPagesError) and error.code == "stale_generation"
+    assert gen_row(sm, draft).state == "draft"  # the newer claim overtook it, nothing was written
