@@ -14,6 +14,7 @@ restore still works.
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -993,6 +994,27 @@ def test_a_teacher_restore_waits_for_a_switch_off_in_flight(sm: sessionmaker[Ses
     thread.join(timeout=20)
     assert not failures
     assert not _live(sm, p)
+
+
+def test_a_non_owner_teacher_restore_takes_no_switch_lock_and_is_refused(
+    sm: sessionmaker[Session],
+) -> None:
+    """The owner is checked before the switch rows: a stranger must not queue behind a switch.
+
+    The paper holds a retired partial, so the owner's restore takes the shared switch lock. With a
+    concurrent exclusive switch lock held, the stranger is answered straight away (404), not after
+    the five-second lock timeout (409).
+    """
+    p = paper_world(sm)
+    _tdelete(p)
+    stranger = seed_user(sm, Role.teacher)
+    started = time.monotonic()
+    with sm.begin() as holder:
+        repo.lock_switches(holder, exclusive=True)
+        with pytest.raises(PaperNotFoundError):
+            _tsvc(sm).restore(str(stranger), str(p.paper), current_input_revision=REVISION)
+    assert time.monotonic() - started < 3  # well under the 5 s lock_timeout
+    assert paper_row(sm, p.paper).deleted_at is not None  # nothing was written
 
 
 def test_an_ordinary_teacher_restore_takes_no_feature_lock(sm: sessionmaker[Session]) -> None:

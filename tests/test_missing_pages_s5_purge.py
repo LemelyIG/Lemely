@@ -32,6 +32,7 @@ from tests.mp_s5_support import (
     count_rows,
     generation,
     now,
+    progress_row,
     seed_attempt,
     throwaway_database,
     upload_row,
@@ -135,6 +136,41 @@ def test_an_expired_no_attempt_upload_loses_its_objects_row_and_feature_rows(
     assert not storage.holds(_scheme_path(path))
     assert not _present(sm, w)
     assert _feature_rows(sm, w) == (0, 0, 0)
+
+
+def test_a_whole_upload_purge_takes_its_progress_row_with_it(sm: sessionmaker[Session]) -> None:
+    """``marking_progress`` has no foreign key: the purge must delete the row itself."""
+    storage = Storage()
+    w = _expired_upload(sm, storage)
+    assert progress_row(sm, w.upload) is not None  # the fixture does carry one
+    assert _purge(sm, storage) >= 1
+    assert not _present(sm, w)
+    assert progress_row(sm, w.upload) is None
+
+
+def test_a_whole_upload_purge_through_its_attempt_takes_the_progress_row_too(
+    sm: sessionmaker[Session],
+) -> None:
+    storage = Storage()
+    w = _expired_attempt_upload(sm, storage, age=timedelta(days=RETENTION_DAYS + 2))
+    assert progress_row(sm, w.upload) is not None
+    _purge(sm, storage)
+    assert not _present(sm, w)
+    assert progress_row(sm, w.upload) is None
+
+
+def test_purging_one_attempt_of_a_surviving_upload_keeps_its_progress_row(
+    sm: sessionmaker[Session],
+) -> None:
+    """Only a whole-upload purge removes the row: here the upload stays with a live attempt."""
+    storage = Storage()
+    w = upload_world(sm, publish=False)
+    expired = seed_attempt(sm, w.owner, w.upload, deleted_at=now() - _EXPIRED)
+    seed_attempt(sm, w.owner, w.upload)  # a live sibling keeps the upload
+    assert _purge(sm, storage) >= 1
+    assert count_rows(sm, Attempt, id=expired) == 0
+    assert _present(sm, w)
+    assert progress_row(sm, w.upload) is not None
 
 
 def test_the_scan_object_goes_before_the_row(sm: sessionmaker[Session]) -> None:
@@ -247,6 +283,7 @@ def test_an_upload_restored_after_its_objects_go_keeps_its_row_and_logs_it(
         assert _purge(sm, storage) == 0
     assert _present(sm, w)
     assert all(n > 0 for n in _feature_rows(sm, w))
+    assert progress_row(sm, w.upload) is not None
     assert any(e["event"] == "purge_paper_changed_after_object_delete" for e in logs)
 
 

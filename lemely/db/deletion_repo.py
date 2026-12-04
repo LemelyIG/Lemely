@@ -1356,6 +1356,8 @@ class TeacherPaperDeletionService:
         now = datetime.now(UTC)
 
         with self._sessionmaker.begin() as session:
+            # Before any lock: a stranger must not take the switch lock, or queue behind one.
+            self._owned_deleted_paper(session, owner, parsed_id)
             switches = None
             if _has_delete_retired_partial(session, paper_id=parsed_id):
                 _set_lock_timeout(session)
@@ -1439,6 +1441,21 @@ class TeacherPaperDeletionService:
                 for paper in session.scalars(stmt)
                 if paper.deleted_at is not None
             ]
+
+    @staticmethod
+    def _owned_deleted_paper(session: Session, owner: uuid.UUID, paper_id: uuid.UUID) -> None:
+        """An unlocked look: the paper is this teacher's and deleted, else a 404.
+
+        Only to decide what to lock first; the owner and the deletion are read again under the
+        paper lock.
+        """
+        row = session.execute(
+            select(TeacherPaper.uploaded_by, TeacherPaper.deleted_at)
+            .where(TeacherPaper.id == paper_id)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).one_or_none()
+        if row is None or row.uploaded_by != owner or row.deleted_at is None:
+            raise PaperNotFoundError("No such paper")
 
     def _lock_paper(self, session: Session, paper_id: uuid.UUID) -> TeacherPaper:
         """Lock the batch row, then the paper row, deleted or not; a missing row is a 404."""
