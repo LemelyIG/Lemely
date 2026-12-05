@@ -46,7 +46,7 @@ export function EmailRow({
         className="before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
         checked={checked}
         onCheckedChange={onChange}
-        aria-busy={busy || undefined}
+        state={busy ? "loading" : undefined}
       />
     </li>
   )
