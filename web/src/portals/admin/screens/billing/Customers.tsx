@@ -37,8 +37,10 @@ export function Customers() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The hint sits under the whole row, not inside the field's wrapper, so the button lines up
+          with the input itself (items-end on label + input) rather than with label + input + hint. */}
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-col gap-1.5"
         role="search"
         aria-label="Find a customer"
         onSubmit={(e) => {
@@ -46,23 +48,27 @@ export function Customers() {
           setParams(draft.trim() ? { q: draft.trim() } : {})
         }}
       >
-        <div className="min-w-64 flex-1">
-          <Input
-            label="Find a customer"
-            hint="Name, email, user id, payment id or Paymob order id"
-            type="search"
-            autoComplete="off"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
+        <div className="flex items-end gap-3">
+          <div className="min-w-0 max-w-xl flex-1">
+            <Input
+              label="Find a customer"
+              type="search"
+              autoComplete="off"
+              aria-describedby="customer-search-hint"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </div>
+          <Button type="submit" variant="primary">
+            Search
+          </Button>
         </div>
-        <Button type="submit" variant="primary">
-          Search
-        </Button>
+        <p id="customer-search-hint" className="m-0 max-w-xl text-body-sm text-on-surface-variant">
+          Name, email, user id, payment id or Paymob order id.
+          {!searched ? " Type at least two characters." : null}
+        </p>
       </form>
-      {!searched ? (
-        <p className="m-0 text-body-sm text-on-surface-variant">Type at least two characters.</p>
-      ) : search.status === "error" && isForbidden(search.error) ? (
+      {!searched ? null : search.status === "error" && isForbidden(search.error) ? (
         <ErrorState kicker={null} heading="You can't search customers" body="Billing is for platform admins. Ask one to look this customer up." />
       ) : (
         <QueryState
