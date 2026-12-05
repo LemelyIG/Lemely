@@ -47,7 +47,9 @@ Matching rules (plan §3.2):
   Under ``cao`` value points cannot earn on that branch.
 * Crossed out: a struck working line, cell or drawing counts unless the strike
   names ``replaced_by``; a struck final answer counts unless another final
-  answer is still written.
+  answer is still written, and a struck answer replaced by a working line hands
+  that line its place as the answer. ``crossed_out`` is true only when a strike
+  was replaced (crossed out then corrected), not for any struck line.
 """
 
 from __future__ import annotations
@@ -832,7 +834,13 @@ class _Line:
     block: int
 
 
-def _counted_lines(spec: ResponseSpec) -> list[_Line]:
+def _counted_lines(spec: ResponseSpec) -> tuple[list[_Line], bool]:
+    """The lines that still count, and whether any strike was a correction (was replaced).
+
+    A struck answer line replaced by a working line hands that line its place: it becomes
+    a line of the struck answer block, so ``28`` struck and corrected to ``= 24`` in the
+    working reads as the final answer ``= 24``.
+    """
     rows = [block.rows() for block in spec.blocks]
 
     def where(ref: _Ref) -> tuple[int, int]:
@@ -841,6 +849,7 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
         return ref.block, ref.line
 
     struck: dict[tuple[int, int], Strike] = {where(strike): strike for strike in spec.strikes}
+    moved: dict[tuple[int, int], int] = {}  # working line -> the answer block it now belongs to
     for key, strike in struck.items():
         if strike.replaced_by is not None:
             replacement = where(strike.replaced_by)
@@ -848,6 +857,11 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
                 raise ValueError("strike replaced_by must name a different, unstruck line")
             if _is_blank(rows[replacement[0]][replacement[1]]):
                 raise ValueError("strike replaced_by names a blank line")
+            if (
+                spec.blocks[key[0]].region in _ANSWER_REGIONS
+                and spec.blocks[replacement[0]].region == "working"
+            ):
+                moved.setdefault(replacement, key[0])
     answer_written = any(
         not _is_blank(text) and (b, i) not in struck
         for b, block in enumerate(spec.blocks)
@@ -855,6 +869,7 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
         for i, text in enumerate(rows[b])
     )
     counted: list[_Line] = []
+    corrected = False
     for b, block in enumerate(spec.blocks):
         for i, raw in enumerate(rows[b]):
             strike = struck.get((b, i))
@@ -862,11 +877,15 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
                 strike.replaced_by is not None
                 or (block.region in _ANSWER_REGIONS and answer_written)
             )
-            if not replaced:
-                counted.append(
-                    _Line(block.region, _normalise(raw), raw, block.printed_unit, len(counted), b)
-                )
-    return counted
+            if replaced:
+                corrected = True
+                continue
+            home = moved.get((b, i), b)
+            role = spec.blocks[home]
+            counted.append(
+                _Line(role.region, _normalise(raw), raw, role.printed_unit, len(counted), home)
+            )
+    return counted, corrected
 
 
 @dataclass(frozen=True)
@@ -881,10 +900,12 @@ class _Content:
     """Counted grid and diagram blocks."""
     measured: list[Block]
     """Every counted block that carries measures: drawings plus measured tables."""
+    corrected: bool
+    """Some strike was replaced: crossed out and then corrected."""
 
 
 def _content(spec: ResponseSpec) -> _Content:
-    counted = _counted_lines(spec)
+    counted, corrected = _counted_lines(spec)
     text = [line for line in counted if line.raw != _DRAWN and not _is_blank(line.text)]
     drawn = [spec.blocks[line.block] for line in counted if line.raw == _DRAWN]
     tables = [block for block in spec.blocks if block.region == "table" and block.measures]
@@ -894,6 +915,7 @@ def _content(spec: ResponseSpec) -> _Content:
         tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
         drawn=drawn,
         measured=[*drawn, *tables],
+        corrected=corrected,
     )
 
 
@@ -910,6 +932,7 @@ class AwardResult:
     scheme_fidelity: str
     blank: bool
     crossed_out: bool
+    """Some strike was replaced (crossed out then corrected); an unreplaced strike is not one."""
     canonical_answer: str
     canonical_working: str
     final_value: Fraction | None
@@ -1235,7 +1258,7 @@ def evaluate(
         scheme_marks=scheme,
         scheme_fidelity=model.scheme_fidelity,
         blank=blank,
-        crossed_out=bool(spec.strikes),
+        crossed_out=content.corrected,
         canonical_answer="\n".join(line.raw.strip() for line in answers),
         canonical_working="\n".join(line.raw.strip() for line in (*working, *content.tables)),
         final_value=final_value,

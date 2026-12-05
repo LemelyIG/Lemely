@@ -1002,3 +1002,38 @@ _POUNDS = {"value": 250, "unit": "pounds", "unit_aliases": ["pound"]}
 def test_a_currency_prefix_is_read_as_the_unit(answer, target, expected):
     p1 = _point("p1", "A", standalone=True, target=target)
     assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+def test_a_struck_answer_replaced_by_working_takes_the_replacement_as_its_answer():
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = _spec(
+        answers=("28",),
+        work=("= 24",),
+        strikes=[{"block": 1, "line": 0, "replaced_by": {"block": 0, "line": 0}}],
+    )
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": True}
+    assert result.canonical_answer == "= 24"
+    assert result.final_value == 24
+    assert result.crossed_out is True
+
+
+@pytest.mark.parametrize(
+    ("work", "answers", "strikes", "expected"),
+    [
+        (("= 12", "= 24"), ("24",), [{"block": 0, "line": 0}], False),
+        ((), ("28\n24",), [{"block": 0, "line": 0}], True),
+        (
+            ("= 12", "= 24"),
+            ("24",),
+            [{"block": 0, "line": 0, "replaced_by": {"block": 0, "line": 1}}],
+            True,
+        ),
+        (("= 24",), ("24",), [], False),
+        ((), ("28",), [{"block": 0, "line": 0}], False),
+    ],
+)
+def test_crossed_out_means_struck_and_replaced(work, answers, strikes, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=answers, work=work, strikes=strikes))
+    assert result.crossed_out is expected
