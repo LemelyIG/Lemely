@@ -9,7 +9,8 @@ else is written next to it.
 A leaf whose answer is too long for its region carries on in the next region of the same kind when
 the geometry named a continuation page for the leaf (``LeafGeometry.continued_to``) and that
 region is plain answer space, not a labelled prompt of its own; otherwise the build stops. Only a
-"does not fit" refusal ever causes this: any other geometry error stops the build as it is.
+``compose.FitError`` ever causes this: any other geometry error stops the build as it is, whatever
+words its message holds.
 Nothing is ever clipped, a refused leaf leaves neither ink on the pages nor a file on disk, and a
 set is built beside its destination and moved in only once every paper is done and checked.
 """
@@ -32,7 +33,7 @@ import numpy as np
 from PIL import ImageChops
 
 from scripts.mall_smoke import make_synthetic as m
-from scripts.synth_written import award, capture, compose, sources
+from scripts.synth_written import award, capture, compose, geometry, sources
 from scripts.synth_written.diagrams import Ctx, Drawn
 from scripts.synth_written.hw.render import STRIKE_KINDS
 
@@ -55,13 +56,12 @@ _MAX_SPLITS = 8
 _P_PAINT = 0x7A
 _P_STRIKE_KIND = 0x7B
 _PAINT_PAD_PT = 4.0  # how far past its region a painter's ink may reach (pen width, arrow tips)
-_THIN_RULE_PT = 2.0  # a printed line this thin is an answer rule, not part of a figure
+_THIN_RULE_PT = 2.0  # a printed stroke this thin is an answer rule if it is as long as one
 _FRAME_PAD_PT = 2.0
 # A painter's measure must equal the spec's: painters do not round and a JSON round trip is exact,
 # so this only forgives the last digits of a sum taken in another order, whatever the unit.
 MEASURE_REL_TOL = 1e-9
 MEASURE_ABS_TOL = 1e-12
-_FIT_MARK = "does not fit"  # what every "the text is too big for the space" refusal of compose says
 
 _LEADER = re.compile(r"^[.…_\s]+$")  # a dotted answer rule is text in the layer, not print
 
@@ -172,10 +172,22 @@ def figure_boxes(qp_pdf: Path) -> dict[int, list[BBox]]:
     return boxes
 
 
-def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry) -> bool:
+def answer_rule_lengths(qp_pdf: Path) -> dict[int, float]:
+    """Each page's shortest stroke taken as an answer rule (1-based pages): 40% of its text width.
+
+    This is the geometry stage's own figure, so a stroke is a rule here exactly when it is there.
+    """
+    with fitz.open(qp_pdf) as doc:
+        return {
+            number: geometry._rule_length(geometry._words(doc[number - 1]))
+            for number in range(1, doc.page_count + 1)
+        }
+
+
+def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry, rule_length: float) -> bool:
     """Whether handwriting for ``leaf`` must keep clear of a printed figure part at ``box``."""
-    if box[3] - box[1] <= _THIN_RULE_PT:
-        return False  # an answer rule drawn as a line
+    if box[3] - box[1] <= _THIN_RULE_PT and box[2] - box[0] >= rule_length:
+        return False  # an answer rule drawn as a line; a short thin stroke is part of a figure
     for region in leaf.regions:
         if region.page != page:
             continue
@@ -190,16 +202,21 @@ def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry) -> bool:
     return True
 
 
-def leaf_obstacles(
+def leaf_figures(
     leaf: LeafGeometry,
-    printed: Mapping[int, Sequence[BBox]],
     figures: Mapping[int, Sequence[BBox]],
+    rule_lengths: Mapping[int, float],
 ) -> dict[int, list[BBox]]:
-    """What ``leaf``'s handwriting must keep clear of: printed words and the figures near it."""
-    found = {page: list(boxes) for page, boxes in printed.items()}
-    for page, boxes in figures.items():
-        found.setdefault(page, []).extend(box for box in boxes if _is_obstacle(box, page, leaf))
-    return found
+    """The printed figure parts ``leaf``'s handwriting must keep clear of, by page.
+
+    Left out: an answer rule drawn as a line (thin and at least ``rule_lengths[page]`` long), the
+    leaf's own gridlines and table borders, and a frame round its answer space. A thin stroke that
+    is shorter than a rule (an arrow shaft, a dimension line, a short axis) is part of a figure.
+    """
+    return {
+        page: [box for box in boxes if _is_obstacle(box, page, leaf, rule_lengths[page])]
+        for page, boxes in figures.items()
+    }
 
 
 def _check_leaves(paper: PaperInput) -> None:
@@ -251,11 +268,6 @@ def _derive(seed: int, leaf_id: str, block: int, purpose: int = _P_PAINT) -> int
     return int(np.random.SeedSequence([seed, key, block, purpose]).generate_state(1)[0])
 
 
-def _is_fit_error(err: ValueError) -> bool:
-    """Whether compose refused because the text is too big for the space, which a spill can cure."""
-    return _FIT_MARK in str(err)
-
-
 def _pieces(block: Mapping[str, Any]) -> list[Any] | None:
     """What a block can be cut between: its lines, or the words of its text."""
     if "lines" in block:
@@ -288,14 +300,10 @@ class _Layout:
         paper: PaperInput,
         leaf: LeafGeometry,
         printed: Mapping[int, Sequence[BBox]],
+        figures: Mapping[int, Sequence[BBox]],
     ) -> None:
-        self.canvases, self.dpi, self.paper, self.leaf, self.printed = (
-            canvases,
-            dpi,
-            paper,
-            leaf,
-            printed,
-        )
+        self.canvases, self.dpi, self.paper, self.leaf = canvases, dpi, paper, leaf
+        self.printed, self.figures = printed, figures
         self.snapshot = _Snapshot(canvases, dpi, leaf)
         self.spec = paper.specs[leaf.leaf_id]
         self.spilled = False
@@ -312,18 +320,17 @@ class _Layout:
             self.leaf,
             spec,
             printed=self.printed,
+            figures=self.figures,
         )
 
     def _fits(self, blocks: list[dict[str, Any]], strikes: list[dict[str, Any]]) -> bool:
         """Whether ``blocks`` can be inked; the pages are left as they were found.
 
-        A refusal that is not "does not fit" is a geometry error and is raised, not answered.
+        Any refusal but a ``compose.FitError`` is a geometry error and is raised, not answered.
         """
         try:
             self._compose(blocks, strikes)
-        except ValueError as err:
-            if not _is_fit_error(err):
-                raise
+        except compose.FitError:
             return False
         finally:
             self.snapshot.restore()
@@ -427,7 +434,7 @@ class _Layout:
                 return self._compose(blocks, strikes)
             except ValueError as err:
                 self.snapshot.restore()
-                if not _is_fit_error(err):
+                if not isinstance(err, compose.FitError):
                     raise
                 spilled = self._spill(blocks, strikes)
                 if spilled is None:
@@ -437,12 +444,80 @@ class _Layout:
         raise AssemblyError(f"leaf {self.leaf.leaf_id}: more than {_MAX_SPLITS} spills")
 
 
+def _plan_drawn(
+    paper: PaperInput, leaf: LeafGeometry, blocks: Sequence[Mapping[str, Any]],
+    painters: Mapping[str, Painter],
+) -> list[tuple[int, Region, Painter]]:  # fmt: skip
+    """Each drawn block of ``leaf`` (by its index in ``blocks``) with its region and painter.
+
+    Blocks of one kind take that kind's regions in order, as text blocks do.
+    """
+    stem, leaf_id = paper.stem, leaf.leaf_id
+    plan: list[tuple[int, Region, Painter]] = []
+    taken: dict[str, int] = {}
+    for i, block in enumerate(blocks):
+        kind = block["region"]
+        if kind not in DRAWN_REGIONS:
+            continue
+        if kind not in painters:
+            raise AssemblyError(f"{stem}: no painter for a {kind!r} block of leaf {leaf_id}")
+        matching = [r for r in leaf.regions if r.kind == kind]
+        used = taken.get(kind, 0)
+        if used >= len(matching):
+            raise AssemblyError(f"{stem} leaf {leaf_id}: no {kind!r} region left for block {i}")
+        taken[kind] = used + 1
+        plan.append((i, matching[used], painters[kind]))
+    return plan
+
+
+def _painter_ctx(
+    paper: PaperInput, dpi: int, canvas: Image.Image, leaf_id: str, block_index: int
+) -> Ctx:
+    """The context a painter draws block ``block_index`` of ``leaf_id`` in: the build's own seed."""
+    return Ctx(canvas, dpi, paper.persona, _derive(paper.seed, leaf_id, block_index))
+
+
+def painter_measures(
+    paper: PaperInput, leaf_id: str, block_index: int, painters: Mapping[str, Painter]
+) -> dict[str, float]:
+    """What the painter measures for block ``block_index`` of ``leaf_id``, as the build will.
+
+    A drawn block's spec must carry every measure its painter reports, to the digit (see
+    ``_require_measures``); take them from here. The painter runs on a render of the page with the
+    seed, persona, region and block the build gives it, so what this returns passes that check by
+    construction, and a spec built with another paper seed does not. The block is the one already in
+    ``paper.specs`` (its own ``measures``, if any, are ignored by the painters).
+    """
+    leaf = next((lf for lf in paper.leaves if lf.leaf_id == leaf_id), None)
+    if leaf is None or leaf_id not in paper.specs:
+        raise AssemblyError(f"{paper.stem}: no leaf {leaf_id!r} in the geometry")
+    blocks = [dict(block) for block in paper.specs[leaf_id].get("blocks", ())]
+    if not 0 <= block_index < len(blocks):
+        raise AssemblyError(f"{paper.stem} leaf {leaf_id}: no block {block_index}")
+    plan = _plan_drawn(paper, leaf, blocks, painters)
+    drawn = {i: (region, painter) for i, region, painter in plan}
+    if block_index not in drawn:
+        raise AssemblyError(
+            f"{paper.stem} leaf {leaf_id}: block {block_index} is a "
+            f"{blocks[block_index]['region']!r} block, which is not drawn by a painter"
+        )
+    region, painter = drawn[block_index]
+    dpi = capture.render_dpi(paper.profile)
+    with fitz.open(paper.qp_pdf) as doc:
+        if not 1 <= region.page <= doc.page_count:
+            raise AssemblyError(f"{paper.stem} leaf {leaf_id}: no page {region.page} to draw on")
+        canvas = m.render_page(doc[region.page - 1], dpi)
+    ctx = _painter_ctx(paper, dpi, canvas, leaf_id, block_index)
+    return dict(painter(ctx, region, blocks[block_index]).measures)
+
+
 def _lay_out(
     canvases: dict[int, Image.Image],
     dpi: int,
     paper: PaperInput,
     leaf: LeafGeometry,
     printed: Mapping[int, Sequence[BBox]],
+    figures: Mapping[int, Sequence[BBox]],
     painters: Mapping[str, Painter],
 ) -> LeafRecord:
     stem, leaf_id = paper.stem, leaf.leaf_id
@@ -462,27 +537,17 @@ def _lay_out(
             kind = blocks[strike["block"]]["region"]
             raise AssemblyError(f"{stem} leaf {leaf_id}: a strike names a {kind!r} block")
         strikes.append({**strike, "block": renumber.get(strike["block"], strike["block"])})
-    plan: list[tuple[int, Region, Painter]] = []
-    taken: dict[str, int] = {}
-    for i in drawn_at:
-        kind = blocks[i]["region"]
-        if kind not in painters:
-            raise AssemblyError(f"{stem}: no painter for a {kind!r} block of leaf {leaf_id}")
-        matching = [r for r in leaf.regions if r.kind == kind]
-        used = taken.get(kind, 0)
-        if used >= len(matching):
-            raise AssemblyError(f"{stem} leaf {leaf_id}: no {kind!r} region left for block {i}")
-        taken[kind] = used + 1
-        if matching[used].page not in canvases:
-            raise AssemblyError(f"{stem} leaf {leaf_id}: no canvas for page {matching[used].page}")
-        plan.append((i, matching[used], painters[kind]))
-    layout = _Layout(canvases, dpi, paper, leaf, printed)
+    plan = _plan_drawn(paper, leaf, blocks, painters)
+    for _, region, _ in plan:
+        if region.page not in canvases:
+            raise AssemblyError(f"{stem} leaf {leaf_id}: no canvas for page {region.page}")
+    layout = _Layout(canvases, dpi, paper, leaf, printed, figures)
     try:
         placed = layout.text([blocks[i] for i in text_at], strikes)
         measures: list[dict[str, float]] = []
         for i, region, painter in plan:
             canvas = canvases[region.page]
-            ctx = Ctx(canvas, dpi, paper.persona, _derive(paper.seed, leaf_id, i))
+            ctx = _painter_ctx(paper, dpi, canvas, leaf_id, i)
             before = canvas.copy()
             measured = dict(painter(ctx, region, blocks[i]).measures)
             _require_measures(blocks[i], measured)
@@ -512,6 +577,10 @@ def _require_measures(block: Mapping[str, Any], measured: Mapping[str, float]) -
     contradict its truth row. The painter and the spec must name the same measures and agree on
     each to ``MEASURE_REL_TOL``: the award engine reads a measure a block lacks as "not drawn", so
     a measure only the painter reports would earn a point on the scan that the truth withholds.
+
+    A spec's measures must therefore come from ``painter_measures``, which runs the painter with
+    the seed and region this build uses; a spec written from the rubric's keys alone, or taken
+    under another paper seed, is refused here.
     """
     scored = block.get("measures") or {}
     for key, want in scored.items():
@@ -570,8 +639,11 @@ def assemble_paper(
                 raise AssemblyError(f"{paper.stem}: page {number} is rotated; geometry is not")
             canvases[number] = m.render_page(page, dpi)
             sizes.append((float(page.rect.width), float(page.rect.height)))
+    rules = answer_rule_lengths(paper.qp_pdf)
     records = [
-        _lay_out(canvases, dpi, paper, leaf, leaf_obstacles(leaf, printed, figures), painters or {})
+        _lay_out(
+            canvases, dpi, paper, leaf, printed, leaf_figures(leaf, figures, rules), painters or {}
+        )
         for leaf in paper.leaves
     ]
     captured = [
@@ -625,13 +697,19 @@ _SOURCES = ("scripted", "llm")
 
 @dataclass(frozen=True)
 class Coverage:
-    """How many leaves of each kind the truth rows hold, against what the plan asks."""
+    """How many leaves of each kind the truth rows hold, against what the plan asks.
+
+    ``counts`` holds the rows that count toward a floor. ``ambiguous`` holds, per category, the
+    rows that would have counted but were marked ``ambiguous`` (plan section 7: kept in the data,
+    out of the headline); they never make up a shortfall.
+    """
 
     counts: Mapping[str, int]
     minimums: Mapping[str, int]
     total: int = 0
     shares: Mapping[str, int] = field(default_factory=dict)
     enforce_shares: bool = True
+    ambiguous: Mapping[str, int] = field(default_factory=dict)
 
     @property
     def shortfalls(self) -> dict[str, tuple[int, int]]:
@@ -658,8 +736,10 @@ class Coverage:
         for key, floor in self.minimums.items():
             state = "SHORT" if self.counts[key] < floor else "ok"
             note = f"  (plan {MINIMUMS[key]})" if floor != MINIMUMS[key] else ""
+            held = self.ambiguous.get(key, 0)
             lines.append(
-                f"{key:<16} {_LABELS[key]:<32} {self.counts[key]:>4} / {floor:<4} {state}{note}"
+                f"{key:<16} {_LABELS[key]:<32} {self.counts[key]:>4} / {floor:<4} "
+                f"{state:<5} {held:>3} ambiguous{note}"
             )
         for key, limit in SHARE_LIMITS.items():
             have = self.shares.get(key, 0) / self.total if self.total else 0.0
@@ -668,6 +748,25 @@ class Coverage:
             note = "" if self.enforce_shares else "  (not enforced)"
             lines.append(f"{label} {have:>5.1%} / max {limit:.0%} {state}{note}")
         return "\n".join(lines)
+
+
+def _categories(row: Mapping[str, Any]) -> list[str]:
+    """The coverage categories one truth row belongs to (a blank leaf only to ``blank``)."""
+    if row.get("blank"):
+        return ["blank"]
+    found = []
+    kinds = {point.get("kind") for point in row.get("points", ())}
+    if row.get("ft_from"):
+        found.append("ecf")
+    if {"M", "A"} <= kinds:
+        found.append("method_accuracy")
+    if row.get("answer_type") in ("drawing", "graph", "table", "chart"):
+        found.append(row["answer_type"])
+    if row.get("crossed_out"):
+        found.append("crossed_out")
+    if row.get("class") == "full_paraphrase" or row.get("source") == "llm":
+        found.append("paraphrase")
+    return found
 
 
 def check_coverage(
@@ -685,6 +784,10 @@ def check_coverage(
     * ``crossed_out``: something was struck out on an answered leaf;
     * ``paraphrase``: an answered leaf in the student's own words, which is the
       ``full_paraphrase`` class and every LLM-written answer.
+
+    A row marked ``ambiguous`` stays out of every floor (plan section 7: in the data, out of the
+    headline) and is counted in ``Coverage.ambiguous`` instead, which the table shows in a column
+    of its own. It is still a scan in the set, so ``total`` and the shares count it.
 
     Every row must say whether its answer was ``scripted`` or ``llm``: a row that does not would
     count as scripted and hide from the LLM share, so it is refused with a ``CoverageError``.
@@ -707,6 +810,7 @@ def check_coverage(
         )
     floors = {**MINIMUMS, **overrides}
     counts = dict.fromkeys(MINIMUMS, 0)
+    held = dict.fromkeys(MINIMUMS, 0)
     total = llm = overflow = 0
     for row in rows:
         total += 1
@@ -718,26 +822,16 @@ def check_coverage(
             )
         llm += row.get("source") == "llm"
         overflow += row.get("class") == "overflow"
-        if row.get("blank"):
-            counts["blank"] += 1
-            continue
-        kinds = {point.get("kind") for point in row.get("points", ())}
-        if row.get("ft_from"):
-            counts["ecf"] += 1
-        if {"M", "A"} <= kinds:
-            counts["method_accuracy"] += 1
-        if row.get("answer_type") in ("drawing", "graph", "table", "chart"):
-            counts[row["answer_type"]] += 1
-        if row.get("crossed_out"):
-            counts["crossed_out"] += 1
-        if row.get("class") == "full_paraphrase" or row.get("source") == "llm":
-            counts["paraphrase"] += 1
+        tally = held if row.get("ambiguous") else counts
+        for category in _categories(row):
+            tally[category] += 1
     return Coverage(
         counts,
         floors,
         total,
         {"llm": llm, "overflow": overflow},
         enforce_shares=not allow_below_plan,
+        ambiguous=held,
     )
 
 

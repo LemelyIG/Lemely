@@ -91,7 +91,7 @@ def test_working_lines_stay_in_the_band_with_a_seeded_indent_and_pitch():
 
 def test_a_working_block_taller_than_its_band_does_not_fit():
     band = Region("working", 1, (100.0, 300.0, 480.0, 340.0))
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(band), _spec({"region": "working", "lines": WORK_LINES}))
 
 
@@ -125,7 +125,7 @@ def test_the_printed_unit_is_never_repeated():
 
 
 def test_an_answer_wider_than_its_rule_does_not_fit():
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(UNIT), _spec({"region": "unit_line", "text": "twenty eight " * 6}))
 
 
@@ -140,11 +140,11 @@ def test_each_input_line_goes_on_its_own_rule_and_wrapped_rows_take_the_next():
     assert (np.abs(third.astype(int) - 255).sum(axis=2) > 60).sum() == 0
 
     many = "the force is the change in momentum divided by the time taken " * 6
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(RULES), _spec({"region": "answer", "lines": [many]}))
     _, wrapped = _compose(
         _leaf(RULES),
-        _spec({"region": "answer", "lines": ["the force is the change in momentum divided"]}),
+        _spec({"region": "answer", "lines": ["the force is the change in momentum"]}),
     )
     assert wrapped.blocks[0].rows == 1
 
@@ -217,17 +217,11 @@ def test_a_struck_line_gets_more_ink_and_its_kind_is_recorded():
     ((line, kind),) = struck.blocks[0].strikes
     assert line == 1 and kind in ("single", "double", "scribble")
     assert plain.blocks[0].strikes == ()
-    kept = _ink(plain_canvas)[
-        round(plain.blocks[0].line_bboxes[0][1] * k) : round(plain.blocks[0].line_bboxes[0][3] * k)
-    ]
-    assert np.array_equal(
-        kept,
-        _ink(struck_canvas)[
-            round(plain.blocks[0].line_bboxes[0][1] * k) : round(
-                plain.blocks[0].line_bboxes[0][3] * k
-            )
-        ],
+    # line 0 down to its baseline: below that its descenders meet the strike on line 1
+    above = slice(
+        round(plain.blocks[0].line_bboxes[0][1] * k), round(plain.blocks[0].baselines_pt[0] * k)
     )
+    assert np.array_equal(_ink(plain_canvas)[above], _ink(struck_canvas)[above])
 
 
 def test_a_strike_must_name_a_real_block_and_line():
@@ -325,7 +319,7 @@ def test_rules_that_are_unevenly_spaced_refuse_a_wrapped_line():
         (100.0, 500.0, 480.0, 577.0),
         ((100.0, 520.0, 480.0), (100.0, 540.0, 480.0), (100.0, 575.0, 480.0)),
     )
-    many = "the force is the change in momentum divided by the time taken " * 3
+    many = "the force is the change in momentum divided by the time taken the force is the change"
     with pytest.raises(ValueError, match="unevenly"):
         _compose(_leaf(uneven), _spec({"region": "answer", "lines": [many]}))
     _compose(_leaf(uneven), _spec({"region": "answer", "lines": ["short", "lines"]}))
@@ -333,7 +327,7 @@ def test_rules_that_are_unevenly_spaced_refuse_a_wrapped_line():
 
 def test_writing_that_rises_far_above_a_low_band_does_not_fit():
     low = Region("answer", 1, (200.0, 452.0, 420.0, 452.0), ((200.0, 450.0, 420.0),))
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(low), _spec({"region": "answer", "text": "28"}))
 
 
@@ -374,7 +368,7 @@ def test_an_answer_region_without_a_rule_is_refused():
 
 def test_a_line_that_runs_to_more_rows_than_can_be_measured_does_not_fit():
     tall = Region("working", 1, (100.0, 50.0, 480.0, 780.0))
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(tall), _spec({"region": "working", "lines": ["word " * 400]}))
 
 
@@ -406,7 +400,71 @@ def test_all_three_strike_kinds_are_drawn_across_seeds():
 
 def test_a_word_wider_than_its_line_cannot_wrap_and_does_not_fit():
     word = "9" * 90
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(WORKING), _spec({"region": "working", "lines": [word]}))
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(compose.FitError, match="does not fit"):
         _compose(_leaf(UNIT), _spec({"region": "unit_line", "text": word}))
+
+
+# ----------------------------------------------------------------------------- typed refusals
+
+
+def test_a_fit_refusal_is_a_fit_error_that_is_still_a_value_error():  # N9
+    assert issubclass(compose.FitError, ValueError)
+    band = Region("working", 1, (100.0, 300.0, 480.0, 340.0))
+    with pytest.raises(compose.FitError):
+        _compose(_leaf(band), _spec({"region": "working", "lines": WORK_LINES}))
+
+
+def test_a_collision_whose_text_says_does_not_fit_is_not_a_fit_error():  # N9
+    # the message of a collision quotes the student's text, so a reader of messages would take
+    # this for a fit refusal; the type tells them apart
+    words = "does not fit"
+    on_the_rule = (210.0, 440.0, 250.0, 452.0)
+    with pytest.raises(ValueError, match="printed text") as caught:
+        compose.compose_leaf(
+            {1: _blank()}, DPI, PERSONA, 5, _leaf(UNIT),
+            _spec({"region": "unit_line", "text": words}),
+            printed={1: [on_the_rule]},
+        )  # fmt: skip
+    assert "does not fit" in str(caught.value)
+    assert not isinstance(caught.value, compose.FitError)
+
+
+# ----------------------------------------------------------------------------- printed figures
+
+
+def test_a_line_that_would_land_on_a_printed_figure_says_so_and_is_not_a_fit_error():  # M-a
+    on_the_rule = (210.0, 440.0, 250.0, 452.0)
+    with pytest.raises(ValueError, match="printed figure") as caught:
+        compose.compose_leaf(
+            {1: _blank()}, DPI, PERSONA, 5, _leaf(UNIT),
+            _spec({"region": "unit_line", "text": "28"}),
+            figures={1: [on_the_rule]},
+        )  # fmt: skip
+    assert "printed text" not in str(caught.value)
+    assert not isinstance(caught.value, compose.FitError)
+    with pytest.raises(ValueError, match="printed figure"):
+        compose.compose_leaf(
+            {1: _blank()}, DPI, PERSONA, 5, _leaf(WORKING),
+            _spec({"region": "working", "lines": WORK_LINES}),
+            figures={1: [(100.0, 330.0, 480.0, 360.0)]},
+        )  # fmt: skip
+
+
+def test_a_figure_beside_on_another_page_or_far_from_the_ink_does_not_block_it():  # M-a
+    compose.compose_leaf(
+        {1: _blank()}, DPI, PERSONA, 5, _leaf(UNIT),
+        _spec({"region": "unit_line", "text": "28"}),
+        figures={1: [(210.0, 300.0, 250.0, 330.0)], 2: [(210.0, 440.0, 250.0, 452.0)]},
+    )  # fmt: skip
+
+
+def test_text_and_figure_collisions_are_told_apart_when_both_are_there():  # M-a
+    box = (210.0, 440.0, 250.0, 452.0)
+    with pytest.raises(ValueError, match="printed text"):
+        compose.compose_leaf(
+            {1: _blank()}, DPI, PERSONA, 5, _leaf(UNIT),
+            _spec({"region": "unit_line", "text": "28"}),
+            printed={1: [box]}, figures={1: [box]},
+        )  # fmt: skip

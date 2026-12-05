@@ -27,6 +27,16 @@ if TYPE_CHECKING:
 
 BBox = tuple[float, float, float, float]
 
+
+class FitError(ValueError):
+    """The text is too big for the space it was given, so a caller may carry it on elsewhere.
+
+    Every other refusal (a printed word or figure in the way, a repeated unit, a bad spec) is a
+    plain ``ValueError``: telling the two apart by message would misread a collision whose
+    message quotes the student's own words.
+    """
+
+
 TEXT_REGIONS = ("working", "answer", "unit_line")
 PITCH_PT = (14.0, 18.0)
 MAX_INDENT_PT = 12.0
@@ -96,15 +106,20 @@ def _repeats_unit(text: str, unit: str) -> bool:
     return bool(re.search(rf"(?<![A-Za-z]){re.escape(_compact(unit))}$", _compact(text), re.I))
 
 
-def _check_clear(box: BBox, printed: Sequence[BBox], text: str) -> None:
-    for p in printed:
-        if not (
-            box[2] <= p[0] + _CLEAR_PT
-            or box[0] >= p[2] - _CLEAR_PT
-            or box[3] <= p[1] + _CLEAR_PT
-            or box[1] >= p[3] - _CLEAR_PT
-        ):
-            raise ValueError(f"{text[:30]!r} would land on printed text")
+def _lands_on(box: BBox, other: BBox) -> bool:
+    return not (
+        box[2] <= other[0] + _CLEAR_PT
+        or box[0] >= other[2] - _CLEAR_PT
+        or box[3] <= other[1] + _CLEAR_PT
+        or box[1] >= other[3] - _CLEAR_PT
+    )
+
+
+def _check_clear(box: BBox, printed: Sequence[BBox], figures: Sequence[BBox], text: str) -> None:
+    if any(_lands_on(box, p) for p in printed):
+        raise ValueError(f"{text[:30]!r} would land on printed text")
+    if any(_lands_on(box, f) for f in figures):
+        raise ValueError(f"{text[:30]!r} would land on a printed figure")
 
 
 def _measure(
@@ -131,7 +146,7 @@ def _measure(
         pitch_pt=pitch_pt, strikes=strikes, wrap=True,
     )  # fmt: skip
     if seen.clipped:
-        raise ValueError(f"{text[:30]!r} does not fit: it runs to more than {_PROBE_ROWS} rows")
+        raise FitError(f"{text[:30]!r} does not fit: it runs to more than {_PROBE_ROWS} rows")
     box = seen.line_bboxes[0]
     return _Measured(
         (box[0] - base[0], box[1] - base[1], box[2] - base[0], box[3] - base[1]),
@@ -179,6 +194,7 @@ def _place_working(
     lines: tuple[str, ...],
     strikes: Mapping[int, str | None],
     printed: Sequence[BBox],
+    figures: Sequence[BBox],
 ) -> PlacedBlock:
     layout = _rng(seed_of[0], _P_LAYOUT)
     pitch = float(layout.uniform(*PITCH_PT))
@@ -198,10 +214,12 @@ def _place_working(
         baseline = y0 + _MARGIN_PT - seen.box[1] if i == 0 else baseline + pitch * rows_prev
         top, bottom = baseline + seen.box[1], baseline + seen.box[3]
         if bottom > y1 or seen.box[2] > width + 1e-6:
-            raise ValueError(
+            raise FitError(
                 f"{text[:30]!r} does not fit the {x1 - x0:.0f} x {y1 - y0:.0f} pt working band"
             )
-        _check_clear((origin_x + seen.box[0], top, origin_x + seen.box[2], bottom), printed, text)
+        _check_clear(
+            (origin_x + seen.box[0], top, origin_x + seen.box[2], bottom), printed, figures, text
+        )
         boxes.append(
             _ink(canvas, dpi, persona, text, (origin_x, baseline), width, pitch, seed, marks)
         )
@@ -224,6 +242,7 @@ def _place_answer(
     lines: tuple[str, ...],
     strikes: Mapping[int, str | None],
     printed: Sequence[BBox],
+    figures: Sequence[BBox],
 ) -> PlacedBlock:
     layout = _rng(seed_of[0], _P_LAYOUT)
     indent = float(layout.uniform(0.0, MAX_ANSWER_INDENT_PT))
@@ -244,7 +263,7 @@ def _place_answer(
         marks, record = _strike_for(strikes, i, seed)
         seen = _measure(dpi, persona, text, width, pitch, seed, marks)
         if row + seen.rows > len(rules):
-            raise ValueError(
+            raise FitError(
                 f"{text[:30]!r} does not fit: {len(rules)} rule(s), {row + seen.rows} needed"
             )
         spanned = np.diff([rule[1] for rule in rules[row : row + seen.rows]])
@@ -253,10 +272,11 @@ def _place_answer(
         baseline = rules[row][1] - lift
         top = baseline + seen.box[1]
         if top < region.bbox[1] - _RISE_SLACK_PT or seen.box[2] > width + 1e-6:
-            raise ValueError(f"{text[:30]!r} does not fit the {width:.0f} pt rule")
+            raise FitError(f"{text[:30]!r} does not fit the {width:.0f} pt rule")
         _check_clear(
             (origin_x + seen.box[0], top, origin_x + seen.box[2], baseline + seen.box[3]),
             printed,
+            figures,
             text,
         )
         boxes.append(
@@ -294,13 +314,16 @@ def compose_leaf(
     spec: Mapping[str, Any],
     *,
     printed: Mapping[int, Sequence[BBox]] | None = None,
+    figures: Mapping[int, Sequence[BBox]] | None = None,
 ) -> Composed:
     """Ink every block of ``spec`` into ``leaf``'s regions, on the canvases in place.
 
-    ``printed`` maps a page to the boxes of its printed text; a line that would land on one is
-    refused. Deterministic in the arguments, and the randomness is keyed by the leaf, so
-    composing one leaf never changes how another is drawn. Block errors that do not need the
-    page (regions, units, strikes) are raised before anything is inked.
+    ``printed`` maps a page to the boxes of its printed text and ``figures`` to those of the
+    printed figure parts the leaf must keep clear of; a line that would land on either is
+    refused, each with a message of its own. A line too big for its space is a ``FitError``.
+    Deterministic in the arguments, and the randomness is keyed by the leaf, so composing one leaf
+    never changes how another is drawn. Block errors that do not need the page (regions, units,
+    strikes) are raised before anything is inked.
     """
     if spec["leaf_id"] != leaf.leaf_id:
         raise ValueError(f"spec is for leaf {spec['leaf_id']!r}, not {leaf.leaf_id!r}")
@@ -337,7 +360,7 @@ def compose_leaf(
         placed.append(
             place(
                 canvases[region.page], dpi, persona, seed_of, region, block_lines[n], strikes[n],
-                (printed or {}).get(region.page, ()),
+                (printed or {}).get(region.page, ()), (figures or {}).get(region.page, ()),
             )
         )  # fmt: skip
     return Composed(leaf.leaf_id, tuple(placed))

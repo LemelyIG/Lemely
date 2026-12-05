@@ -22,9 +22,10 @@ import pytest
 from PIL import Image
 
 from scripts.mall_smoke import make_synthetic as m
-from scripts.synth_written import assemble, award, capture
+from scripts.synth_written import assemble, award, capture, tables
 from scripts.synth_written.geometry import LeafGeometry, Region, locate_leaves
 from scripts.synth_written.hw.persona import make_persona
+from scripts.synth_written.lattice import Cell
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -618,41 +619,149 @@ def test_a_strike_on_a_drawn_block_cannot_be_drawn_and_is_refused(qp, tmp_path: 
         )
 
 
-def test_the_real_table_writer_works_as_a_painter(qp, tmp_path: Path):
-    from scripts.synth_written import tables
+TABLE_BLOCK = {"region": "table", "lines": ["12.5", "13.0"]}
+TABLE_MEASURES = {
+    "cells_written",
+    "inconsistent_entries",
+    "max_centre_offset_x",
+    "max_centre_offset_y",
+}
 
-    path, leaves = qp
-    cell = type(leaves[0].regions[0])("table", 2, (100.0, 300.0, 220.0, 340.0))
-    with_table = [
-        LeafGeometry(lf.leaf_id, lf.page, lf.tariff, (*lf.regions, cell), lf.continued_to)
+
+def _with_table(leaves: list[LeafGeometry]) -> list[LeafGeometry]:
+    table = Region("table", 2, (100.0, 300.0, 300.0, 340.0))
+    return [
+        LeafGeometry(lf.leaf_id, lf.page, lf.tariff, (*lf.regions, table), lf.continued_to)
         if lf.leaf_id == "3"
         else lf
         for lf in leaves
     ]
 
-    seen: list[dict[str, float]] = []
 
-    def painter(ctx, region, block):
-        drawn = tables.write_cell(ctx, region.bbox, block["lines"][0])
-        seen.append(dict(drawn.measures))
-        return drawn
+def _table_painter(ctx, region, block):
+    """The real ``tables.write_table`` on one row of two cells, one entry of the block in each."""
+    x0, y0, x1, y1 = region.bbox
+    mid = (x0 + x1) / 2
+    cells = [[Cell((x0, y0, mid, y1), "", True), Cell((mid, y0, x1, y1), "", True)]]
+    return tables.write_table(ctx, cells, None, [[block["lines"][0]], [block["lines"][1]]])
 
-    bare = _overflow_specs({"region": "table", "lines": ["12.5"]})
-    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*'inside'.*spec"):  # A2
-        assemble.assemble_paper(
-            _paper(path, with_table, bare), tmp_path / "bare", painters={"table": painter}
-        )
-    # a spec that carries what the writer measures is built, and the writer reproduces it exactly
-    specs = _overflow_specs({"region": "table", "lines": ["12.5"], "measures": seen[0]})
-    result = assemble.assemble_paper(
-        _paper(path, with_table, specs), tmp_path, painters={"table": painter}
-    )
+
+_TABLE_RUBRIC = {
+    "leaf_id": "3",
+    "tariff": 1,
+    "answer_type": "table",
+    "points": [
+        {
+            "id": "p1",
+            "kind": "B",
+            "value": 1,
+            "criteria": [{"measure": "inconsistent_entries", "max": 0}],
+        }
+    ],
+}
+
+
+def test_a_real_table_leaf_is_built_from_the_helpers_measures(qp, tmp_path: Path):  # A2, A5
+    # The whole production path for one table leaf: the real writer measures four things, the
+    # rubric scores one of them, the truth row is scored on the spec, and the build checks the
+    # scan against that spec. The spec takes the writer's own numbers from ``painter_measures``.
+    path, leaves = qp
+    leaves = _with_table(leaves)
+    painters = {"table": _table_painter}
+    draft = _paper(path, leaves, _overflow_specs(TABLE_BLOCK))
+    measured = assemble.painter_measures(draft, "3", 0, painters)
+    assert set(measured) == TABLE_MEASURES
+    specs = _overflow_specs({**TABLE_BLOCK, "measures": measured})
+    row = _real_row(_TABLE_RUBRIC, specs["3"])
+    assert [p["awarded"] for p in row["points"]] == [True]
+    result = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path, painters=painters)
     record = next(r for r in result.leaves if r.leaf_id == "3")
-    assert record.drawn == (seen[0],) == (seen[1],)
-    assert record.drawn[0]["inside"] == 1.0
+    assert record.drawn == (measured,)
     dpi = capture.render_dpi("scanner-clean")
     mask2 = _diff(_scan_pages(result.path)[1], _plain_pages(path, dpi)[1])
-    assert _ink_in(mask2, cell.bbox, dpi) > 50
+    assert _ink_in(mask2, (100.0, 300.0, 300.0, 340.0), dpi) > 50
+
+
+def test_a_spec_that_names_only_what_the_rubric_scores_is_refused_for_a_real_table(
+    qp, tmp_path: Path
+):  # A2: the spec here is written without asking the painter
+    path, leaves = qp
+    specs = _overflow_specs({**TABLE_BLOCK, "measures": {"inconsistent_entries": 0.0}})
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*reported \[.*'cells_written'"):
+        assemble.assemble_paper(
+            _paper(path, _with_table(leaves), specs), tmp_path, painters={"table": _table_painter}
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_spec_with_the_writers_four_measures_and_invented_numbers_is_refused(
+    qp, tmp_path: Path
+):  # A2: literal numbers, not the writer's
+    path, leaves = qp
+    invented = {
+        "cells_written": 2.0,
+        "inconsistent_entries": 0.0,
+        "max_centre_offset_x": 0.0,
+        "max_centre_offset_y": 0.0,
+    }
+    specs = _overflow_specs({**TABLE_BLOCK, "measures": invented})
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*max_centre_offset_x.*on 0\.0"):
+        assemble.assemble_paper(
+            _paper(path, _with_table(leaves), specs), tmp_path, painters={"table": _table_painter}
+        )
+
+
+def test_measures_taken_with_another_seed_are_refused_at_the_build(qp, tmp_path: Path):  # A5
+    path, leaves = qp
+    leaves = _with_table(leaves)
+    painters = {"table": _table_painter}
+    draft = _paper(path, leaves, _overflow_specs(TABLE_BLOCK), seed=11)
+    mine = assemble.painter_measures(draft, "3", 0, painters)
+    theirs = assemble.painter_measures(dataclasses.replace(draft, seed=12), "3", 0, painters)
+    assert mine != theirs  # the writer's offsets are seeded
+    specs = _overflow_specs({**TABLE_BLOCK, "measures": theirs})
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*truth was scored on"):
+        assemble.assemble_paper(
+            _paper(path, leaves, specs, seed=11), tmp_path / "other", painters=painters
+        )
+    assemble.assemble_paper(
+        _paper(path, leaves, _overflow_specs({**TABLE_BLOCK, "measures": mine}), seed=11),
+        tmp_path / "mine",
+        painters=painters,
+    )
+
+
+def test_painter_measures_runs_the_painter_exactly_as_the_build_does(qp, tmp_path: Path):  # A5
+    path, leaves = qp
+    seen: list[tuple[Any, ...]] = []
+
+    def painter(ctx, region, block):
+        seen.append((ctx.seed, ctx.dpi, ctx.persona, region, dict(block)))
+        return assemble.Drawn((), {"max_offset_squares": 0.2})
+
+    # the grid is block 1 of the leaf, after a text block: its seed counts that block
+    specs = _overflow_specs({"region": "working", "lines": ["y = m x + c"]}, GRID_BLOCK)
+    paper = _paper(path, _with_grid(leaves), specs)
+    got = assemble.painter_measures(paper, "3", 1, {"grid": painter})
+    assemble.assemble_paper(paper, tmp_path, painters={"grid": painter})
+    assert got == {"max_offset_squares": 0.2}
+    assert len(seen) == 2 and seen[0] == seen[1]
+    assert seen[0][1] == capture.render_dpi("scanner-clean")
+
+
+def test_painter_measures_refuses_what_the_build_would_not_draw(qp, tmp_path: Path):  # A5
+    path, leaves = qp
+    specs = _overflow_specs({"region": "working", "lines": ["x"]}, GRID_BLOCK)
+    paper = _paper(path, _with_grid(leaves), specs)
+    painters = {"grid": _measuring(max_offset_squares=0.2)}
+    for args, message in (
+        (("zz", 1, painters), "no leaf 'zz'"),
+        (("3", 7, painters), "no block 7"),
+        (("3", 0, painters), "block 0.*working.*not drawn"),
+        (("3", 1, {}), "no painter for a 'grid'"),
+    ):
+        with pytest.raises(assemble.AssemblyError, match=message):
+            assemble.painter_measures(paper, *args)
 
 
 # ----------------------------------------------------------------------------- coverage
@@ -1028,7 +1137,7 @@ def test_a_printed_figure_in_the_working_band_is_an_obstacle(qp, tmp_path: Path,
     path, leaves = qp  # the leaves come from the plain paper; only the printed page differs
     figure_qp = tmp_path / "figure.pdf"
     _make_qp(figure_qp, art)
-    with pytest.raises(assemble.AssemblyError, match="printed text"):
+    with pytest.raises(assemble.AssemblyError, match="printed figure"):  # M-a: not "printed text"
         assemble.assemble_paper(_paper(figure_qp, leaves), tmp_path / "scans")
     assert not (tmp_path / "scans").exists() or list((tmp_path / "scans").iterdir()) == []
 
@@ -1044,35 +1153,96 @@ def test_figure_boxes_find_vector_art_and_images_but_not_dotted_rules(qp, tmp_pa
     assert all(abs(box[0] - 95) < 1 and abs(box[3] - 200) < 1 for box in found[1])
 
 
-def test_obstacles_leave_out_thin_rules_the_leafs_own_drawn_regions_and_frames():  # I6
+def test_figures_leave_out_answer_rules_the_leafs_own_drawn_regions_and_frames():  # I6, M-a
     work = Region("working", 1, (100.0, 100.0, 300.0, 200.0))
     grid = Region("grid", 1, (100.0, 300.0, 300.0, 500.0))
     leaf = LeafGeometry("x", 1, 1, (work, grid))
-    word = (1.0, 1.0, 2.0, 2.0)
+    shaft = (60.0, 220.0, 120.0, 220.0)
     figures = {
         1: [
-            (50.0, 205.0, 550.0, 206.0),  # an answer rule drawn as a line
+            (50.0, 205.0, 550.0, 206.0),  # an answer rule drawn as a line: thin and long
+            (10.0, 600.0, 410.0, 600.0),  # a thin line exactly as long as a rule is
             (120.0, 320.0, 140.0, 480.0),  # a gridline inside the leaf's own grid
             (90.0, 90.0, 310.0, 210.0),  # the printed frame round the working band
             (400.0, 100.0, 500.0, 190.0),  # a figure
+            shaft,  # thin but short: an arrow shaft, a dimension line
         ],
         2: [(0.0, 0.0, 10.0, 10.0)],
     }
-    got = assemble.leaf_obstacles(leaf, {1: [word]}, figures)
-    assert got == {1: [word, (400.0, 100.0, 500.0, 190.0)], 2: [(0.0, 0.0, 10.0, 10.0)]}
+    got = assemble.leaf_figures(leaf, figures, {1: 400.0, 2: 400.0})
+    assert got == {1: [(400.0, 100.0, 500.0, 190.0), shaft], 2: [(0.0, 0.0, 10.0, 10.0)]}
 
 
-def test_only_a_does_not_fit_error_is_ever_spilled(qp, tmp_path: Path, monkeypatch):  # M1
+def _text_width_rule(pdf: Path, page: int) -> float:
+    """40% of a page's text width, as the geometry stage takes an answer rule, found afresh."""
+    with fitz.open(pdf) as doc:
+        spans = [(float(w[0]), float(w[2])) for w in doc[page - 1].get_text("words")]
+    if not spans:
+        return 40.0
+    return max(40.0, 0.4 * (max(x1 for _, x1 in spans) - min(x0 for x0, _ in spans)))
+
+
+def test_answer_rule_lengths_are_forty_percent_of_each_pages_text_width(qp, tmp_path: Path):  # M-a
+    path, _ = qp
+    got = assemble.answer_rule_lengths(path)
+    assert got == {
+        1: pytest.approx(_text_width_rule(path, 1)),
+        2: pytest.approx(_text_width_rule(path, 2)),
+    }
+    assert got[1] > 150.0 and got[2] < got[1]  # page 2 is only dotted lines and one bracket
+    empty = tmp_path / "empty.pdf"
+    doc = fitz.open()
+    doc.new_page(width=600, height=800)
+    doc.save(empty)
+    doc.close()
+    assert assemble.answer_rule_lengths(empty) == {1: 40.0}
+
+
+def _stroke_pdf(qp, tmp_path: Path, length: float) -> Path:
+    """The paper with a thin stroke of ``length`` pt across leaf 1's first working line."""
+    path, leaves = qp
+    control = assemble.assemble_paper(_paper(path, leaves), tmp_path / "control")
+    record = next(r for r in control.leaves if r.leaf_id == "1")
+    x0, y0, _, y1 = record.placed[0].line_bboxes[0]
+    y = (y0 + y1) / 2
+
+    def stroke(page: fitz.Page) -> None:
+        page.draw_line((x0 - 5.0, y), (x0 - 5.0 + length, y), color=(0, 0, 0), width=1)
+
+    drawn = tmp_path / "stroke.pdf"
+    _make_qp(drawn, stroke)
+    return drawn
+
+
+def test_a_short_thin_stroke_is_an_obstacle_and_a_long_one_is_an_answer_rule(
+    qp, tmp_path: Path
+):  # M-a
+    path, leaves = qp
+    rule = _text_width_rule(path, 1)
+    assert rule > 60.0  # a stroke this long is an arrow shaft or a dimension line, not a rule
+    short = _stroke_pdf(qp, tmp_path / "short", 60.0)
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 1.*would land on a printed figure"):
+        assemble.assemble_paper(_paper(short, leaves), tmp_path / "short" / "scans")
+    long = _stroke_pdf(qp, tmp_path / "long", rule + 20.0)
+    assemble.assemble_paper(_paper(long, leaves), tmp_path / "long" / "scans")  # the control
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["'x' would land on printed text", "'does not fit' would land on printed text"],
+    ids=["plain", "student-text-says-does-not-fit"],  # N9: the type decides, not the words
+)
+def test_only_a_fit_error_is_ever_spilled(qp, tmp_path: Path, monkeypatch, message: str):  # M1, N9
     path, leaves = qp
     real = assemble.compose.compose_leaf
     calls: list[int] = []
 
-    def crowded(canvases, dpi, persona, seed, leaf, spec, *, printed=None):
+    def crowded(canvases, dpi, persona, seed, leaf, spec, *, printed=None, figures=None):
         if leaf.leaf_id == "3":
             calls.append(1)
         if leaf.leaf_id == "3" and sum(len(b["text"].split()) for b in spec["blocks"]) > 2:
-            raise ValueError("'x' would land on printed text")
-        return real(canvases, dpi, persona, seed, leaf, spec, printed=printed)
+            raise ValueError(message)
+        return real(canvases, dpi, persona, seed, leaf, spec, printed=printed, figures=figures)
 
     monkeypatch.setattr(assemble.compose, "compose_leaf", crowded)
     specs = _overflow_specs({"region": "answer", "text": "a b c d"})
@@ -1455,3 +1625,106 @@ def test_exactly_three_percent_of_the_overflow_class_is_allowed_and_more_is_not(
     assemble.require_coverage([*base, *(_row(5000 + n) for n in range(23)), *nine])
     with pytest.raises(assemble.CoverageError, match=r"overflow share 3\.3% > 3%"):
         assemble.require_coverage([*base, *(_row(5000 + n) for n in range(22)), *ten])  # 3.3%
+
+
+# ----------------------------------------------------------------------------- fourth review of T7
+# The owner's decisions of 2026-12-05 on what the third review left open.
+
+
+def test_a_collision_on_text_that_says_does_not_fit_is_a_collision_not_a_spill(
+    qp, tmp_path: Path
+):  # N9
+    # compose's message quotes the student's words; reading messages took this collision for a
+    # "too big for its space" refusal, spilled around it and built a scan that hid it
+    path, leaves = qp
+    lines = ["F = m v / t", "does not fit"]
+    specs = _overflow_specs({"region": "working", "lines": lines})
+    control = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path / "control")
+    record = next(r for r in control.leaves if r.leaf_id == "3")
+    assert [b.lines for b in record.placed] == [tuple(lines)] and not record.spilled
+    x0, _, _, y1 = record.placed[0].line_bboxes[1]
+
+    def printed_word(page: fitz.Page) -> None:
+        page.insert_text((x0, y1 - 3.0), "XX", fontsize=7)
+
+    crowded = tmp_path / "crowded.pdf"
+    _make_qp(crowded, printed_word)
+    with pytest.raises(assemble.AssemblyError, match="'does not fit' would land on printed text"):
+        assemble.assemble_paper(_paper(crowded, leaves, specs), tmp_path / "scans")
+    assert not (tmp_path / "scans").exists() or list((tmp_path / "scans").iterdir()) == []
+
+
+def test_a_collision_met_while_looking_for_where_to_cut_is_raised_as_it_is(
+    qp, tmp_path: Path
+):  # N9
+    # the answer needs four rows for three rules, so the build looks for a cut. The whole answer is
+    # refused for its rows before it is checked against the page, so only the search, which tries
+    # each head on its own, can meet the printed word that lies beyond the first words. A head's
+    # message quotes its own first words, which read "does not fit": a collision, not a place to cut
+    path, leaves = qp
+    text = "does not fit " + _text(15)
+    specs = _overflow_specs({"region": "answer", "text": text})
+    control = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path / "control")
+    record = next(r for r in control.leaves if r.leaf_id == "3")
+    assert record.spilled and record.placed[0].lines[0].startswith("does not fit")
+    x0, y0, _, _ = record.placed[0].line_bboxes[0]
+
+    def printed_word(page: fitz.Page) -> None:
+        page.insert_text((x0 + 100.0, y0 + 9.0), "XX", fontsize=7)
+
+    crowded = tmp_path / "crowded.pdf"
+    _make_qp(crowded, printed_word)
+    with pytest.raises(
+        assemble.AssemblyError, match=r"'does not fit.*' would land on printed text"
+    ):
+        assemble.assemble_paper(_paper(crowded, leaves, specs), tmp_path / "scans")
+    assert not (tmp_path / "scans").exists() or list((tmp_path / "scans").iterdir()) == []
+
+
+def _ambiguous(rows: list[dict[str, Any]], category: str) -> None:
+    """Mark the first row of ``category`` ambiguous, as the adjudicator would."""
+    kind = _CATEGORY_ROW[category]
+    row = next(r for r in rows if all(r.get(k) == v for k, v in kind.items()))
+    row["ambiguous"] = True
+
+
+def test_an_ambiguous_row_does_not_count_toward_a_floor_and_has_a_column_of_its_own():  # N8
+    rows = _rows_at(assemble.MINIMUMS)
+    assert assemble.check_coverage(rows).shortfalls == {}
+    _ambiguous(rows, "ecf")
+    _ambiguous(rows, "blank")
+    report = assemble.check_coverage(rows)
+    assert report.counts["ecf"] == 29 and report.counts["blank"] == 39
+    assert report.shortfalls == {"ecf": (29, 30), "blank": (39, 40)}
+    assert report.ambiguous["ecf"] == 1 and report.ambiguous["blank"] == 1
+    assert sum(report.ambiguous.values()) == 2
+    with pytest.raises(assemble.CoverageError, match=r"ecf 29 < 30; blank 39 < 40"):
+        assemble.require_coverage(rows)
+    lines = report.table().splitlines()
+    assert "1 ambiguous" in next(ln for ln in lines if ln.startswith("ecf"))
+    assert "0 ambiguous" in next(ln for ln in lines if ln.startswith("graph"))
+    # they are still scans in the set: the shares are of every leaf built
+    assert report.total == len(rows)
+
+
+def test_extra_ambiguous_rows_never_make_up_a_shortfall():  # N8
+    rows = _rows_at(assemble.MINIMUMS, short="table")
+    extra = _row(9000, **_CATEGORY_ROW["table"], ambiguous=True)
+    report = assemble.check_coverage([*rows, extra])
+    assert report.shortfalls == {"table": (14, 15)}
+    assert report.ambiguous["table"] == 1
+
+
+def test_a_truth_row_the_award_engine_marks_ambiguous_is_read_by_its_own_key():  # N8
+    point = {"id": "p1", "kind": "B", "value": 1, "evidence_any": ["heat"]}
+    rubric = {"leaf_id": "1a", "tariff": 1, "answer_type": "graph", "points": [point]}
+
+    def spec(**more: Any) -> dict[str, Any]:
+        blocks = [{"region": "answer", "text": "heat"}]
+        return {"leaf_id": "1a", "class": "full", "source": "scripted", "blocks": blocks, **more}
+
+    sure = _real_row(rubric, spec())
+    unsure = _real_row(rubric, spec(ambiguous=True))
+    assert sure["ambiguous"] is False and unsure["ambiguous"] is True
+    report = assemble.check_coverage([sure, unsure])
+    assert report.counts["graph"] == 1 and report.ambiguous["graph"] == 1
