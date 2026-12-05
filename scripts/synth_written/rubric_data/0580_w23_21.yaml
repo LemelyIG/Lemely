@@ -1,0 +1,1172 @@
+paper_id: 0580_w23_21
+leaves:
+  - leaf_id: "1"
+    tariff: 2
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official M1 for x + 41 + 41 = 180 (x1) is missing from the parsed leaf; parsed has only p1 (98, 2 marks)"
+    inputs: {t: 41}
+    compute: "180 - 2*t"
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 2
+        standalone: true
+        implies: [x1]
+        target: {value: 98, unit: "°", unit_aliases: [degrees, deg]}
+      - id: x1
+        kind: M
+        value: 1
+        evidence_any:
+          - "x + 41 + 41 = 180"
+          - "41 + 41 + x = 180"
+          - "x + 82 = 180"
+          - "x = 180 - 41 - 41"
+          - "x = 180 - 82"
+          - "180 - 41 - 41"
+          - "180 - 82"
+          - "180 - 2 × 41"
+          - "180 - 41 - 41 = 98"
+          - "180 - 82 = 98"
+          - "180 - 2 × 41 = 98"
+          - "x = 180 - 41 - 41 = 98"
+          - "x = 180 - 82 = 98"
+    common_errors:
+      - {id: e_one, desc: "subtracts only one 41 degrees", compute: "180 - t", awards: {p1: 0, x1: 0}}
+      - {id: e_half, desc: "treats 41 as the apex angle and halves the rest", compute: "(180 - t)/2", awards: {p1: 0, x1: 0}}
+
+  - leaf_id: "2a"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        target: {value: 27, unit: min, unit_aliases: [minutes, mins]}
+
+  - leaf_id: "2b"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        target: {value: 15, unit: min, unit_aliases: [minutes, mins]}
+
+  - leaf_id: "2c"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        target: {value: 25, unit: min, unit_aliases: [minutes, mins]}
+
+  - leaf_id: "3a"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    inputs: {r: 8, s: 3}
+    compute: "r - s"
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 1
+        standalone: true
+        target: {value: 5}
+    common_errors:
+      - {id: e_add, desc: "adds 3 to 8", compute: "r + s", awards: {p1: 0}}
+
+  - leaf_id: "3b"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    inputs: {a: 63, b: 7, c: 10}
+    compute: "a/b*c"
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 1
+        standalone: true
+        target: {value: 90}
+    common_errors:
+      - {id: e_ratio, desc: "multiplies 63 by 10 and does not divide by 7", compute: "a*c", awards: {p1: 0}}
+
+  - leaf_id: "4"
+    tariff: 3
+    status: unsupported
+    reason: "same-leaf follow-through between table cells"
+
+  - leaf_id: "5a"
+    tariff: 2
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 for the partly factorised 7(6mk - 5m) or m(42k - 35) as final answer (x1) is missing from the parsed leaf (p1 only, 2 marks). The official 'correct answer seen and then spoiled' B1 is not distinguishable from a final answer by line evidence."
+    points:
+      - id: p1
+        kind: B
+        value: 2
+        evidence_any:
+          - "7m(6k - 5)"
+          - "7m (6k - 5)"
+          - "7 m (6k - 5)"
+          - "7m(6k-5)"
+          - "7m × (6k - 5)"
+          - "(6k - 5)7m"
+          - "(6k - 5) × 7m"
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "7(6mk - 5m)"
+          - "7 (6mk - 5m)"
+          - "7(6mk-5m)"
+          - "m(42k - 35)"
+          - "m (42k - 35)"
+          - "m(42k-35)"
+
+  - leaf_id: "5b"
+    tariff: 1
+    answer_type: algebra
+    scheme_fidelity: clean
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        evidence_any:
+          - "(h + 12)(h - 12)"
+          - "(h - 12)(h + 12)"
+          - "(h+12)(h-12)"
+          - "(h-12)(h+12)"
+          - "(h + 12) (h - 12)"
+          - "(h - 12) (h + 12)"
+
+  - leaf_id: "6a"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        target: {value: 4800}
+
+  - leaf_id: "6b"
+    tariff: 1
+    answer_type: graph
+    scheme_fidelity: clean
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        criteria:
+          - {measure: max_offset_squares, max: 0.4}
+          - {measure: bad_points, max: 0}
+
+  - leaf_id: "6c"
+    tariff: 1
+    answer_type: short_text
+    scheme_fidelity: clean
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        evidence_any: ["positive", "Positive", "positive correlation", "Positive correlation"]
+
+  - leaf_id: "7"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    inputs: {e: 161.2, r: 0.62}
+    compute: "e/r"
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 1
+        standalone: true
+        target: {value: 260, unit: "Singapore dollars", unit_aliases: ["Singapore dollar", SGD]}
+    common_errors:
+      - {id: e_times, desc: "multiplies by 0.62 instead of dividing", compute: "e*r", awards: {p1: 0}}
+
+  - leaf_id: "8"
+    tariff: 1
+    answer_type: numeric
+    scheme_fidelity: clean
+    compute: "(7 + 3/11) * (3 + 3/10)"
+    flags: {cao: true, isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 1
+        target: {value: 24}
+    common_errors:
+      - {id: e_parts, desc: "multiplies whole numbers and fractions separately", compute: "7*3 + (3/11)*(3/10)", awards: {p1: 0}}
+      - {id: e_add, desc: "adds the mixed numbers instead of multiplying", compute: "(7 + 3/11) + (3 + 3/10)", awards: {p1: 0}}
+
+  - leaf_id: "9"
+    tariff: 2
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official partial marks are missing from the parsed leaf (p1 only, 2 marks): x1 B1 answer 2 or 7, x2 M1 2 x 7, x3/x4/x5 both prime factorisations. Official 'or 2 correct factor trees or tables' is not expressible (drawn trees). Value 14 is a gcd, which the compute grammar cannot evaluate, so it is typed from the hand-checked HCF of 140 and 126."
+    groups: [{id: g1, kind: either_or, members: [x1, x2, x5]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 2
+        standalone: true
+        target: {value: 14}
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any: ["2", "7"]
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any: ["2 × 7", "7 × 2", "2 x 7", "7 x 2", "2 * 7", "7 * 2"]
+      - id: x3
+        kind: B
+        value: 0
+        evidence_any:
+          - "140 = 2 × 2 × 5 × 7"
+          - "140 = 2 x 2 x 5 x 7"
+          - "140 = 2² × 5 × 7"
+          - "140 = 2^2 × 5 × 7"
+          - "2 × 2 × 5 × 7"
+          - "2 x 2 x 5 x 7"
+          - "2² × 5 × 7"
+      - id: x4
+        kind: B
+        value: 0
+        evidence_any:
+          - "126 = 2 × 3 × 3 × 7"
+          - "126 = 2 x 3 x 3 x 7"
+          - "126 = 2 × 3² × 7"
+          - "126 = 2 × 3^2 × 7"
+          - "2 × 3 × 3 × 7"
+          - "2 x 3 x 3 x 7"
+          - "2 × 3² × 7"
+      - id: x5
+        kind: dep
+        value: 1
+        depends_on: [x3, x4]
+
+  - leaf_id: "10a"
+    tariff: 1
+    answer_type: algebra
+    scheme_fidelity: clean
+    points:
+      - id: p1
+        kind: B
+        value: 1
+        evidence_any: ["n^6", "n⁶"]
+
+  - leaf_id: "10b"
+    tariff: 2
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 for kx^4 or 4x^k as final answer (x1) is missing from the parsed leaf (p1 only, 2 marks). 'Correct answer seen and then spoiled' is approximated by contradicts_any on the listed wrong forms."
+    points:
+      - id: p1
+        kind: B
+        value: 2
+        evidence_any: ["4x^4", "4x⁴", "4 x^4", "4 x⁴"]
+        contradicts_any:
+          - "2x^4"
+          - "2x⁴"
+          - "6x^4"
+          - "6x⁴"
+          - "10x^4"
+          - "10x⁴"
+          - "16x^4"
+          - "16x⁴"
+          - "4x^3"
+          - "4x³"
+          - "4x^8"
+          - "4x⁸"
+          - "4x^12"
+          - "4x¹²"
+          - "4x^2"
+          - "4x²"
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "2x^4"
+          - "2x⁴"
+          - "6x^4"
+          - "6x⁴"
+          - "10x^4"
+          - "10x⁴"
+          - "16x^4"
+          - "16x⁴"
+          - "4x^3"
+          - "4x³"
+          - "4x^8"
+          - "4x⁸"
+          - "4x^12"
+          - "4x¹²"
+          - "4x^2"
+          - "4x²"
+
+  - leaf_id: "10c"
+    tariff: 2
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 for ky^8 or 9y^k as final answer (x1) is missing from the parsed leaf (p1 only, 2 marks). 'Correct answer seen and spoiled' is approximated by contradicts_any on the listed wrong forms."
+    points:
+      - id: p1
+        kind: B
+        value: 2
+        evidence_any: ["9y^8", "9y⁸", "9 y^8", "9 y⁸"]
+        contradicts_any:
+          - "3y^8"
+          - "3y⁸"
+          - "27y^8"
+          - "27y⁸"
+          - "81y^8"
+          - "81y⁸"
+          - "243y^8"
+          - "243y⁸"
+          - "97.2y^8"
+          - "97.2y⁸"
+          - "9y^4"
+          - "9y⁴"
+          - "9y^10"
+          - "9y¹⁰"
+          - "9y^40"
+          - "9y⁴⁰"
+          - "9y^50"
+          - "9y⁵⁰"
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "3y^8"
+          - "3y⁸"
+          - "27y^8"
+          - "27y⁸"
+          - "81y^8"
+          - "81y⁸"
+          - "243y^8"
+          - "243y⁸"
+          - "97.2y^8"
+          - "97.2y⁸"
+          - "9y^4"
+          - "9y⁴"
+          - "9y^10"
+          - "9y¹⁰"
+          - "9y^40"
+          - "9y⁴⁰"
+          - "9y^50"
+          - "9y⁵⁰"
+
+  - leaf_id: "11"
+    tariff: 3
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official M1 M1 (two routes, x1/x2 or x3/x4) are missing from the parsed leaf (p1 only, 3 marks); the answer x >= 11 is p1"
+    groups: [{id: g1, kind: either_or, members: [x1, x2, x3, x4, r1, r2]}]
+    points:
+      - id: p1
+        kind: B
+        value: 3
+        evidence_any: ["x ≥ 11", "x ⩾ 11", "x >= 11", "x≥11", "11 ≤ x", "11 <= x"]
+      - id: x1
+        kind: M
+        value: 1
+        evidence_any:
+          - "8x - 12 ≥ 43 + 3x"
+          - "8x - 12 ⩾ 43 + 3x"
+          - "8x - 12 >= 43 + 3x"
+          - "8x - 12 - 3x ≥ 43"
+          - "8x - 3x - 12 ≥ 43"
+          - "5x - 12 ≥ 43"
+          - "5x - 12 >= 43"
+          - "8x - 3x ≥ 43 + 12"
+          - "8x - 3x >= 43 + 12"
+          - "5x ≥ 43 + 12"
+          - "5x ≥ 55"
+          - "5x >= 55"
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any:
+          - "8x - 3x ≥ 43 + 12"
+          - "8x - 3x ⩾ 43 + 12"
+          - "8x - 3x >= 43 + 12"
+          - "8x - 3x ≥ 55"
+          - "8x - 3x >= 55"
+          - "5x ≥ 43 + 12"
+          - "5x >= 43 + 12"
+          - "5x ≥ 55"
+          - "5x >= 55"
+          - "43 + 12 ≤ 8x - 3x"
+      - id: x3
+        kind: M
+        value: 1
+        evidence_any:
+          - "2x - 3 ≥ 43/4 + 3x/4"
+          - "2x - 3 ⩾ 43/4 + 3x/4"
+          - "2x - 3 >= 43/4 + 3x/4"
+          - "2x - 3 ≥ 10.75 + 0.75x"
+          - "2x - 3 >= 10.75 + 0.75x"
+          - "2x - 3 ≥ 10.75 + 3x/4"
+          - "2x - 3 ≥ 43/4 + 0.75x"
+      - id: x4
+        kind: M
+        value: 1
+        evidence_any:
+          - "2x - 3x/4 ≥ 43/4 + 3"
+          - "2x - 3x/4 ⩾ 43/4 + 3"
+          - "2x - 3x/4 >= 43/4 + 3"
+          - "2x - 0.75x ≥ 10.75 + 3"
+          - "2x - 0.75x >= 10.75 + 3"
+          - "2x - 3x/4 ≥ 55/4"
+          - "5x/4 ≥ 55/4"
+          - "5x/4 ≥ 13.75"
+          - "1.25x ≥ 13.75"
+          - "1.25x >= 13.75"
+      - id: r1
+        kind: dep
+        value: 2
+        depends_on: [x1, x2]
+      - id: r2
+        kind: dep
+        value: 2
+        depends_on: [x3, x4]
+
+  - leaf_id: "12"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official A1 for 38/90 oe seen (x1) and SC1 for k/90 or the answer 19/45 with insufficient working when M0 (x2) are missing from the parsed leaf (p1 M1, p2 A2 only)"
+    inputs: {hi: 42, lo: 4, den: 90}
+    compute: "(hi - lo)/den"
+    flags: {cao: true, isw: true}
+    points:
+      - id: p1
+        kind: M
+        value: 1
+        evidence_any:
+          - "42.22... - 4.22..."
+          - "42.222... - 4.222..."
+          - "42.2222... - 4.2222..."
+          - "42.22… - 4.22…"
+          - "100x - 10x = 42.22... - 4.22..."
+          - "100x - 10x = 38"
+          - "90x = 38"
+          - "x = 38/90"
+      - id: p2
+        kind: A
+        value: 2
+        depends_on: [p1]
+        target: {value: "19/45"}
+      - id: x1
+        kind: dep
+        value: 1
+        depends_on: [p1]
+        evidence_any: ["38/90", "x = 38/90", "19/45", "x = 19/45", "76/180"]
+      - id: x2
+        kind: SC
+        value: 1
+        evidence_any:
+          - "19/45"
+          - "x = 19/45"
+          - "38/90"
+          - "x = 38/90"
+          - "4/90"
+          - "42/90"
+          - "x = 42/90"
+          - "76/180"
+    common_errors:
+      - {id: e_nosub, desc: "forgets to subtract and writes 42/90", compute: "hi/den", awards: {p1: 0, p2: 0}}
+      - {id: e_99, desc: "divides 38 by 99 as if 0.42 were recurring in both digits", compute: "(hi - lo)/99", awards: {p2: 0}}
+
+  - leaf_id: "13"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B2 for the unrounded or wrongly rounded values and M1 for the method are missing from the parsed leaf (p1 only, 3 marks); official B1 for the candidate's own more accurate value correctly rounded cannot be expressed (an arbitrary wrong value), so the leaf is ambiguous"
+    ambiguous: true
+    inputs: {n: 27000, r: 3, k: 4}
+    compute: "n * (1 - r/100)**k"
+    groups: [{id: g1, kind: either_or, members: [x1, x2]}]
+    flags: {cao: true, isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 3
+        standalone: true
+        implies: [x2]
+        target: {value: 23903}
+      - id: x1
+        kind: B
+        value: 2
+        evidence_any:
+          - "23900"
+          - "23 900"
+          - "23902"
+          - "23 902"
+          - "23902.9"
+          - "23 902.9"
+          - "23902.91"
+          - "23 902.91"
+          - "23902.906"
+          - "23 902.906"
+          - "23902.9059"
+          - "23 902.9059"
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any:
+          - "27000 × (1 - 3/100)^4"
+          - "27000 × (1 - 0.03)^4"
+          - "27000 × 0.97^4"
+          - "27000 × (0.97)^4"
+          - "27000(1 - 3/100)^4"
+          - "27000(0.97)^4"
+          - "27000 × (97/100)^4"
+          - "27 000 × (1 - 3/100)^4"
+          - "27 000 × 0.97^4"
+          - "27000 × 0.97⁴"
+          - "27000 × (1 - 3/100)⁴"
+    common_errors:
+      - {id: e_simple, desc: "takes 3% of the original off four times", compute: "n * (1 - 4*r/100)", awards: {p1: 0, x1: 0, x2: 0}}
+      - {id: e_five, desc: "uses five years instead of four", compute: "n * (1 - r/100)**5", awards: {p1: 0, x1: 0, x2: 0}}
+      - {id: e_growth, desc: "increases by 3% instead of decreasing", compute: "n * (1 + r/100)**k", awards: {p1: 0, x1: 0, x2: 0}}
+
+  - leaf_id: "14a"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official partial marks are missing from the parsed leaf (p1 only, 3 marks): x1 B2 x = 4, x2 B1 answer 4, x3 M1 equation, x4 B1FT region A n B"
+    inputs: {total: 52, out: 15, mid: 5, right: 12, k: 5}
+    compute: "(total - out - mid - right)/k + mid"
+    groups: [{id: g1, kind: either_or, members: [x1, x2, x3, x4, r2]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 3
+        standalone: true
+        target: {value: 9}
+      - id: x1
+        kind: B
+        value: 2
+        evidence_any: ["x = 4", "x=4"]
+      - id: x2
+        kind: B
+        value: 1
+        evidence_any: ["4"]
+      - id: x3
+        kind: M
+        value: 1
+        evidence_any:
+          - "5x + x + 5 + 12 - x + 15 = 52"
+          - "5x + (x + 5) + (12 - x) + 15 = 52"
+          - "15 + 5x + x + 5 + 12 - x = 52"
+          - "5x + 32 = 52"
+          - "5x = 20"
+      - id: x4
+        kind: B
+        value: 1
+        evidence_any:
+          - "x + 5"
+          - "A ∩ B = x + 5"
+          - "n(A ∩ B) = x + 5"
+      - id: r2
+        kind: dep
+        value: 2
+        depends_on: [x3, x4]
+    common_errors:
+      - {id: e_x, desc: "gives x instead of the intersection", compute: "(total - out - mid - right)/k", awards: {p1: 0}}
+      - {id: e_forget, desc: "leaves 15 out of the total", compute: "(total - mid - right)/k + mid", awards: {p1: 0, x1: 0, x2: 0, x3: 0}}
+
+  - leaf_id: "14b"
+    tariff: 1
+    status: unsupported
+    reason: "shaded Venn region"
+
+  - leaf_id: "15"
+    tariff: 5
+    status: unsupported
+    reason: "dashed and solid boundary lines and inequality region"
+
+  - leaf_id: "16"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: parsed leaf 16 is one 3-mark point; official B2 for one bound (x1 lower, x2 upper) and M1 for the bound method (x3) are missing. Two final answers on one leaf make a value target read as a contradiction, so both bounds are line evidence and nfww is carried by contradicts_any."
+    inputs: {w: 11, h: 9.5, dw: 0.5, dh: 0.05}
+    compute: "2*(w - dw) + 2*(h - dh)"
+    groups: [{id: g1, kind: either_or, members: [x1, x2, x3, p1]}]
+    flags: {nfww: true, isw: true}
+    wrong_work_any:
+      - "2 × 10 + 2 × 9 = 39.9"
+      - "2 × 12 + 2 × 10 = 42.1"
+      - "2 × 11 + 2 × 9.5 = 39.9"
+      - "2 × 11 + 2 × 9.5 = 42.1"
+    points:
+      - id: p1
+        kind: dep
+        value: 3
+        depends_on: [x1, x2]
+      - id: x1
+        kind: B
+        value: 2
+        evidence_any: ["39.9", "39.90", "= 39.9", "Lower bound = 39.9", "lower bound = 39.9"]
+        contradicts_any: ["2 × 10 + 2 × 9 = 39.9", "2 × 11 + 2 × 9.5 = 39.9"]
+      - id: x2
+        kind: B
+        value: 2
+        evidence_any: ["42.1", "42.10", "= 42.1", "Upper bound = 42.1", "upper bound = 42.1"]
+        contradicts_any: ["2 × 12 + 2 × 10 = 42.1", "2 × 11 + 2 × 9.5 = 42.1"]
+      - id: x3
+        kind: M
+        value: 1
+        evidence_any:
+          - "11 + 0.5"
+          - "9.5 + 0.05"
+          - "11 - 0.5"
+          - "9.5 - 0.05"
+          - "11 + 0.5 = 11.5"
+          - "9.5 + 0.05 = 9.55"
+          - "11 - 0.5 = 10.5"
+          - "9.5 - 0.05 = 9.45"
+    common_errors:
+      - {id: e_half, desc: "uses 0.5 as the error for both lengths", compute: "2*(w - dw) + 2*(h - dw)", awards: {x1: 0, x2: 0}}
+      - {id: e_given, desc: "uses the given values without bounds", compute: "2*w + 2*h", awards: {x1: 0, x2: 0, x3: 0}}
+
+  - leaf_id: "17"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official partial marks are missing from the parsed leaf (p1 only, 3 marks): B2 equations or OAB = 33 or AOB = 114, B2 pairs 70 and 37 or 53 and 20, B1 any correct relevant angle. 'Any correct relevant angle' cannot be listed in full, so the leaf is ambiguous."
+    ambiguous: true
+    inputs: {b: 53, a: 20}
+    compute: "180 - b - a - 2*(90 - b)"
+    groups: [{id: g1, kind: either_or, members: [x1, z1, z2, x5]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 3
+        standalone: true
+        target: {value: 33, unit: "°", unit_aliases: [degrees, deg]}
+      - id: x1
+        kind: B
+        value: 2
+        evidence_any:
+          - "254 + 20 + x + 53 = 360"
+          - "53 + 20 + x + 37 + 37 = 180"
+          - "x + 53 + 20 + 37 + 37 = 180"
+          - "x + 20 + 53 + 37 + 37 = 180"
+          - "x + 147 = 180"
+          - "x + 20 + 53 + 254 = 360"
+          - "x + 327 = 360"
+          - "x = 360 - 254 - 20 - 53"
+          - "x = 180 - 53 - 20 - 37 - 37"
+          - "OAB = 33"
+          - "angle OAB = 33"
+          - "∠OAB = 33"
+          - "AOB = 114"
+          - "angle AOB = 114"
+          - "∠AOB = 114"
+      - id: y1
+        kind: B
+        value: 0
+        evidence_any: ["70", "ACD = 70", "angle ACD = 70", "∠ACD = 70", "DCA = 70", "angle DCA = 70"]
+      - id: y2
+        kind: B
+        value: 0
+        evidence_any:
+          - "37"
+          - "OCB = 37"
+          - "angle OCB = 37"
+          - "∠OCB = 37"
+          - "BCO = 37"
+          - "angle BCO = 37"
+          - "OBC = 37"
+          - "angle OBC = 37"
+      - id: z1
+        kind: dep
+        value: 2
+        depends_on: [y1, y2]
+      - id: y3
+        kind: B
+        value: 0
+        evidence_any: ["BAC = 53", "angle BAC = 53", "∠BAC = 53", "CAB = 53", "angle CAB = 53"]
+      - id: y4
+        kind: B
+        value: 0
+        evidence_any: ["OAC = 20", "angle OAC = 20", "∠OAC = 20", "CAO = 20", "angle CAO = 20"]
+      - id: z2
+        kind: dep
+        value: 2
+        depends_on: [y3, y4]
+      - id: x5
+        kind: B
+        value: 1
+        evidence_any:
+          - "OCB = 37"
+          - "angle OCB = 37"
+          - "OBC = 37"
+          - "angle OBC = 37"
+          - "BOC = 106"
+          - "angle BOC = 106"
+          - "AOC = 140"
+          - "angle AOC = 140"
+          - "OCD = 90"
+          - "OCE = 90"
+          - "angle OCD = 90"
+          - "angle OCE = 90"
+          - "ACD = 70"
+          - "angle ACD = 70"
+          - "BAC = 53"
+          - "angle BAC = 53"
+          - "OAC = 20"
+          - "angle OAC = 20"
+          - "37"
+          - "70"
+          - "106"
+          - "140"
+    common_errors:
+      - {id: e_no_tangent, desc: "ignores the tangent-radius right angle", compute: "180 - b - a", awards: {p1: 0}}
+      - {id: e_once, desc: "uses the 37 degree angle once instead of twice", compute: "180 - b - a - (90 - b)", awards: {p1: 0}}
+
+  - leaf_id: "18"
+    tariff: 3
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official M2 (x1) and M1 (x2) are missing from the parsed leaf (p1 only, 3 marks). The MS accepts 29.7 or 29.66[...]; the range [29.66, 29.7] is the hull, and no value in its gap is produced by a correct calculation."
+    inputs: {a: 8.3, c: 16.2, ang: 105}
+    compute: "asin_deg(a*sin_deg(ang)/c)"
+    groups: [{id: g1, kind: either_or, members: [x1, x2]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 3
+        standalone: true
+        implies: [x1]
+        target: {range: [29.66, 29.7], unit: "°", unit_aliases: [degrees, deg]}
+      - id: x1
+        kind: M
+        value: 2
+        evidence_any:
+          - "sin y = 8.3 sin 105 / 16.2"
+          - "sin y = 8.3 sin105/16.2"
+          - "sin y = 8.3 × sin 105 / 16.2"
+          - "sin y = (8.3 × sin 105) / 16.2"
+          - "sin y = (8.3 sin 105)/16.2"
+          - "sin y = 8.3 × sin(105) / 16.2"
+          - "sin(y) = 8.3 × sin(105) / 16.2"
+          - "sin y = (sin 105 × 8.3) / 16.2"
+          - "sin y = sin 105 × 8.3 / 16.2"
+          - "y = sin⁻¹(8.3 × sin 105 / 16.2)"
+          - "y = sin^-1(8.3 × sin 105 / 16.2)"
+          - "y = sin⁻¹((8.3 × sin 105) / 16.2)"
+          - "y = sin^-1((8.3 × sin 105) / 16.2)"
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any:
+          - "16.2 / sin 105 = 8.3 / sin y"
+          - "16.2/sin 105 = 8.3/sin y"
+          - "16.2 / sin(105) = 8.3 / sin(y)"
+          - "8.3 / sin y = 16.2 / sin 105"
+          - "8.3/sin y = 16.2/sin 105"
+          - "sin y / 8.3 = sin 105 / 16.2"
+          - "sin y/8.3 = sin 105/16.2"
+          - "sin y / 8.3 = sin(105) / 16.2"
+          - "sin 105 / 16.2 = sin y / 8.3"
+          - "sin 105 / 16.2 = sin y/8.3"
+    common_errors:
+      - {id: e_noinv, desc: "stops at the sine ratio and forgets the inverse sine", compute: "a*sin_deg(ang)/c", awards: {p1: 0, x1: 0}}
+      - {id: e_cos, desc: "uses cos 105 in the sine rule", compute: "asin_deg(a*cos_deg(ang)/c)", awards: {p1: 0, x1: 0, x2: 0}}
+
+  - leaf_id: "19a"
+    tariff: 2
+    answer_type: graph
+    scheme_fidelity: clean
+    fidelity_note: "official B1 for a correct cosine shape through (0, 1) on its own is not separable from the full sketch by the renderer's single max_deviation_squares measure, and 'close to' and 'reasonably close to' are judgement tolerances, so the leaf is ambiguous"
+    ambiguous: true
+    points:
+      - id: p1
+        kind: B
+        value: 2
+        criteria:
+          - {measure: max_deviation_squares, max: 0.5}
+
+  - leaf_id: "19b"
+    tariff: 2
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 (x1, correct acute angle seen) and M1 for 360 - their acute angle (x2) are missing from the parsed leaf (p1 only, 2 marks). M1 on the candidate's own wrong acute angle is not expressible, so the leaf is ambiguous. The MS accepts 282.1 or 282.12...; the range [282.1, 282.1299] is the hull of those."
+    ambiguous: true
+    inputs: {c: 0.21, full: 360}
+    compute: "full - acos_deg(c)"
+    groups: [{id: g1, kind: either_or, members: [x1, x2]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 2
+        standalone: true
+        target: {range: [282.1, 282.1299], unit: "°", unit_aliases: [degrees, deg]}
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "77.9"
+          - "77.88"
+          - "77.87"
+          - "77.878"
+          - "77.877"
+          - "77.8776"
+          - "x = 77.9"
+          - "x = 77.88"
+          - "x = 77.87"
+          - "x = 77.878"
+          - "x = 77.877"
+          - "x = 77.8776"
+          - "cos⁻¹(0.21) = 77.9"
+          - "cos⁻¹(0.21) = 77.88"
+          - "cos⁻¹(0.21) = 77.877"
+          - "cos⁻¹ 0.21 = 77.88"
+          - "cos^-1(0.21) = 77.9"
+          - "cos^-1(0.21) = 77.88"
+          - "cos^-1(0.21) = 77.877"
+          - "282.13"
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any:
+          - "360 - 77.9"
+          - "360 - 77.88"
+          - "360 - 77.87"
+          - "360 - 77.878"
+          - "360 - 77.877"
+          - "360 - 77.8776"
+          - "360 - cos⁻¹(0.21)"
+          - "360 - cos^-1(0.21)"
+          - "x = 360 - 77.9"
+          - "x = 360 - 77.88"
+          - "x = 360 - 77.87"
+          - "x = 360 - cos⁻¹(0.21)"
+          - "x = 360 - cos^-1(0.21)"
+          - "360 - 77.9 = 282.1"
+          - "360 - 77.88 = 282.12"
+          - "360 - 77.87 = 282.13"
+    common_errors:
+      - {id: e_acute, desc: "gives the acute angle and does not find the reflex angle", compute: "acos_deg(c)", awards: {p1: 0, x2: 0}}
+      - {id: e_180, desc: "subtracts from 180 instead of 360", compute: "180 - acos_deg(c)", awards: {p1: 0, x2: 0}}
+
+  - leaf_id: "20a"
+    tariff: 3
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 for 10x(x - 6) (x1) and B1 for (x - 6)(x + 5) (x2) are missing from the parsed leaf (p1 only, 3 marks)"
+    points:
+      - id: p1
+        kind: B
+        value: 3
+        evidence_any:
+          - "10x/(x + 5)"
+          - "10x / (x + 5)"
+          - "10x/(x+5)"
+          - "10x / (x+5)"
+          - "(10x)/(x + 5)"
+          - "(10x)/(x+5)"
+          - "(10x) / (x + 5)"
+          - "10x/(5 + x)"
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "10x(x - 6)"
+          - "10x (x - 6)"
+          - "10x(x-6)"
+          - "10x(x - 6)/(x - 6)(x + 5)"
+          - "10x(x - 6)/((x - 6)(x + 5))"
+          - "10x(x - 6) / (x - 6)(x + 5)"
+          - "10x(x - 6) / ((x - 6)(x + 5))"
+          - "10x(x - 6)/(x + 5)(x - 6)"
+          - "10x(x - 6)/((x + 5)(x - 6))"
+          - "10x(x - 6) / ((x + 5)(x - 6))"
+          - "(10x(x - 6))/((x - 6)(x + 5))"
+      - id: x2
+        kind: B
+        value: 1
+        evidence_any:
+          - "(x - 6)(x + 5)"
+          - "(x + 5)(x - 6)"
+          - "(x-6)(x+5)"
+          - "(x+5)(x-6)"
+          - "10x(x - 6)/(x - 6)(x + 5)"
+          - "10x(x - 6)/((x - 6)(x + 5))"
+          - "10x(x - 6) / (x - 6)(x + 5)"
+          - "10x(x - 6) / ((x - 6)(x + 5))"
+          - "10x(x - 6)/(x + 5)(x - 6)"
+          - "10x(x - 6)/((x + 5)(x - 6))"
+          - "10x(x - 6) / ((x + 5)(x - 6))"
+          - "(10x(x - 6))/((x - 6)(x + 5))"
+
+  - leaf_id: "20b"
+    tariff: 3
+    answer_type: algebra
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official B1 for the common denominator (x1) and B1 for 7(8x - 1) + 5(x + 3) or better (x2), both isw, are missing from the parsed leaf (p1 only, 3 marks)"
+    points:
+      - id: p1
+        kind: B
+        value: 3
+        evidence_any:
+          - "(61x + 8)/((x + 3)(8x - 1))"
+          - "(61x + 8) / ((x + 3)(8x - 1))"
+          - "(61x + 8)/(x + 3)(8x - 1)"
+          - "(61x + 8) / (x + 3)(8x - 1)"
+          - "(61x+8)/((x+3)(8x-1))"
+          - "(61x + 8)/((8x - 1)(x + 3))"
+          - "(61x + 8) / ((8x - 1)(x + 3))"
+          - "(8 + 61x)/((x + 3)(8x - 1))"
+      - id: x1
+        kind: B
+        value: 1
+        evidence_any:
+          - "(x + 3)(8x - 1)"
+          - "(8x - 1)(x + 3)"
+          - "(x+3)(8x-1)"
+          - "(7(8x - 1) + 5(x + 3))/((x + 3)(8x - 1))"
+          - "(7(8x - 1) + 5(x + 3)) / ((x + 3)(8x - 1))"
+          - "(7(8x - 1) + 5(x + 3))/(x + 3)(8x - 1)"
+          - "[7(8x - 1) + 5(x + 3)]/[(x + 3)(8x - 1)]"
+          - "(56x - 7 + 5x + 15)/((x + 3)(8x - 1))"
+          - "(56x - 7 + 5x + 15) / ((x + 3)(8x - 1))"
+          - "(61x + 8)/((x + 3)(8x - 1))"
+          - "(61x + 8) / ((x + 3)(8x - 1))"
+          - "(61x + 8)/(x + 3)(8x - 1)"
+          - "(61x + 8) / (x + 3)(8x - 1)"
+          - "(61x+8)/((x+3)(8x-1))"
+          - "(61x + 8)/((8x - 1)(x + 3))"
+          - "(8 + 61x)/((x + 3)(8x - 1))"
+      - id: x2
+        kind: B
+        value: 1
+        evidence_any:
+          - "7(8x - 1) + 5(x + 3)"
+          - "5(x + 3) + 7(8x - 1)"
+          - "7(8x-1) + 5(x+3)"
+          - "56x - 7 + 5x + 15"
+          - "61x + 8"
+          - "8 + 61x"
+          - "(7(8x - 1) + 5(x + 3))/((x + 3)(8x - 1))"
+          - "(7(8x - 1) + 5(x + 3)) / ((x + 3)(8x - 1))"
+          - "(7(8x - 1) + 5(x + 3))/(x + 3)(8x - 1)"
+          - "[7(8x - 1) + 5(x + 3)]/[(x + 3)(8x - 1)]"
+          - "(56x - 7 + 5x + 15)/((x + 3)(8x - 1))"
+          - "(56x - 7 + 5x + 15) / ((x + 3)(8x - 1))"
+          - "(61x + 8)/((x + 3)(8x - 1))"
+          - "(61x + 8) / ((x + 3)(8x - 1))"
+          - "(61x + 8)/(x + 3)(8x - 1)"
+          - "(61x + 8) / (x + 3)(8x - 1)"
+          - "(61x+8)/((x+3)(8x-1))"
+          - "(61x + 8)/((8x - 1)(x + 3))"
+          - "(8 + 61x)/((x + 3)(8x - 1))"
+
+  - leaf_id: "21"
+    tariff: 4
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official M3, M2 (two routes), M1 and SC1 for 59.7 are missing from the parsed leaf (p1 only, 4 marks). The MS accepts 55.9 or 55.85...; the range [55.85, 55.9] is the hull, and no value in its gap is produced by a correct calculation."
+    inputs: {ab: 15.1, bc: 4.5, cg: 9.2}
+    compute: "atan_deg(ab/sqrt(bc**2 + cg**2))"
+    groups: [{id: g1, kind: either_or, members: [x1, x2a, x2b, x3]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 4
+        standalone: true
+        implies: [x1]
+        target: {range: [55.85, 55.9], unit: "°", unit_aliases: [degrees, deg]}
+      - id: x1
+        kind: M
+        value: 3
+        evidence_any:
+          - "tan BHA = 15.1 / √(4.5² + 9.2²)"
+          - "tan BHA = 15.1/√(4.5² + 9.2²)"
+          - "tan x = 15.1 / √(4.5² + 9.2²)"
+          - "tan x = 15.1/√(4.5² + 9.2²)"
+          - "tan(BHA) = 15.1/√(4.5² + 9.2²)"
+          - "tan x = 15.1 / √(4.5^2 + 9.2^2)"
+          - "tan x = 15.1/√(4.5^2 + 9.2^2)"
+          - "tan BHA = 15.1 / √(4.5^2 + 9.2^2)"
+          - "x = tan⁻¹(15.1 / √(4.5² + 9.2²))"
+          - "x = tan⁻¹(15.1/√(4.5² + 9.2²))"
+          - "x = tan^-1(15.1 / √(4.5² + 9.2²))"
+          - "x = tan^-1(15.1/√(4.5^2 + 9.2^2))"
+          - "BHA = tan⁻¹(15.1 / √(4.5² + 9.2²))"
+          - "BHA = tan^-1(15.1/√(4.5^2 + 9.2^2))"
+          - "tan x = 15.1 / 10.24"
+          - "tan x = 15.1/10.24"
+          - "tan x = 15.1 / 10.2"
+          - "tan x = 15.1/10.2"
+          - "tan BHA = 15.1 / 10.24"
+          - "tan x = 1.474"
+          - "tan x = 1.47"
+          - "tan BHA = 1.474"
+          - "sin x = 15.1 / √(4.5² + 9.2² + 15.1²)"
+          - "sin x = 15.1/√(4.5² + 9.2² + 15.1²)"
+          - "sin BHA = 15.1 / √(4.5² + 9.2² + 15.1²)"
+          - "sin x = 15.1 / 18.2"
+          - "sin x = 15.1/18.2"
+          - "sin x = 15.1 / 18.25"
+      - id: x2a
+        kind: M
+        value: 2
+        evidence_any:
+          - "AH² = 4.5² + 9.2²"
+          - "AH^2 = 4.5^2 + 9.2^2"
+          - "AH² = 20.25 + 84.64"
+          - "AH² = 104.89"
+          - "AH^2 = 104.89"
+          - "4.5² + 9.2²"
+          - "4.5^2 + 9.2^2"
+          - "4.5² + 9.2² = 104.89"
+          - "4.5^2 + 9.2^2 = 104.89"
+          - "AH = √(4.5² + 9.2²)"
+          - "AH = √(4.5^2 + 9.2^2)"
+          - "AH = 10.24"
+          - "AH = 10.2"
+          - "AH = 10.2416"
+          - "√(4.5² + 9.2²)"
+          - "√(4.5² + 9.2²) = 10.24"
+          - "√104.89"
+      - id: x2b
+        kind: M
+        value: 2
+        evidence_any:
+          - "BH² = 4.5² + 9.2² + 15.1²"
+          - "BH^2 = 4.5^2 + 9.2^2 + 15.1^2"
+          - "BH² = 332.9"
+          - "BH^2 = 332.9"
+          - "4.5² + 9.2² + 15.1²"
+          - "4.5^2 + 9.2^2 + 15.1^2"
+          - "4.5² + 9.2² + 15.1² = 332.9"
+          - "BH = √(4.5² + 9.2² + 15.1²)"
+          - "BH = √(4.5^2 + 9.2^2 + 15.1^2)"
+          - "BH = √332.9"
+          - "BH = 18.2"
+          - "BH = 18.25"
+          - "BH = 18.245"
+          - "BH = 18.2454"
+          - "√332.9"
+      - id: x3
+        kind: M
+        value: 1
+        evidence_any: ["BHA", "angle BHA", "∠BHA", "x = BHA", "x = angle BHA", "angle BHA = x"]
+      - id: x4
+        kind: SC
+        value: 1
+        evidence_any:
+          - "59.7"
+          - "59.71"
+          - "59.72"
+          - "59.719"
+          - "59.7196"
+          - "BHD = 59.7"
+          - "BHD = 59.71"
+          - "BHD = 59.72"
+          - "angle BHD = 59.7"
+          - "angle BHD = 59.71"
+          - "angle BHD = 59.72"
+    common_errors:
+      - {id: e_bhd, desc: "finds the angle with the base ABCD plane diagonal BD instead (angle BHD)", compute: "atan_deg(sqrt(ab**2 + bc**2)/cg)", awards: {p1: 0, x1: 0, x4: 1}}
+      - {id: e_bc, desc: "uses BC instead of AH as the adjacent side", compute: "atan_deg(ab/bc)", awards: {p1: 0, x1: 0}}
+
+  - leaf_id: "22"
+    tariff: 4
+    answer_type: numeric
+    scheme_fidelity: mismatch
+    fidelity_note: "collapsed partial marks: official M3 and the alternative M1 + M1 route are missing from the parsed leaf (p1 only, 4 marks). The MS accepts 110 or 110.3...; the range [110, 110.3999] is the hull, and no value in its gap is produced by a correct calculation (pi or 3.142)."
+    inputs: {r: 13.6, ang: 41}
+    compute: "2*(2*(1/2*r**2*sin_deg(ang)) - ang/360*pi*r**2)"
+    groups: [{id: g1, kind: either_or, members: [x1, x2, x3, r]}]
+    flags: {isw: true}
+    points:
+      - id: p1
+        kind: A
+        value: 4
+        standalone: true
+        implies: [x1]
+        target: {range: [110, 110.3999], unit: "cm²", unit_aliases: [cm2, "cm^2", "square centimetres"]}
+      - id: x1
+        kind: M
+        value: 3
+        evidence_any:
+          - "2 × (2 × (1/2 × 13.6² × sin 41) - (41/360 × π × 13.6²))"
+          - "2 × (2(1/2 × 13.6² × sin 41) - (41/360 × π × 13.6²))"
+          - "2(2(1/2 × 13.6² × sin 41) - (41/360 × π × 13.6²))"
+          - "2(2 × 1/2 × 13.6² × sin 41 - 41/360 × π × 13.6²)"
+          - "2 × (13.6² × sin 41 - 41/360 × π × 13.6²)"
+          - "2(13.6² × sin 41 - 41/360 × π × 13.6²)"
+          - "2 × (13.6² × sin 41 - (41/360) × π × 13.6²)"
+          - "2(1/2 × 13.6² × sin 41) - (41/360 × π × 13.6²)"
+          - "2 × (1/2 × 13.6² × sin 41) - 41/360 × π × 13.6²"
+          - "13.6² × sin 41 - 41/360 × π × 13.6²"
+          - "13.6² × sin 41 - (41/360 × π × 13.6²)"
+          - "2 × 13.6² × sin 41 - 2 × 41/360 × π × 13.6²"
+          - "4 × (1/2 × 13.6² × sin 41) - 2 × (41/360 × π × 13.6²)"
+          - "4 × 1/2 × 13.6² × sin 41 - 2 × 41/360 × π × 13.6²"
+          - "2 × (2(1/2 × 13.6^2 × sin 41) - (41/360 × π × 13.6^2))"
+          - "2 × (13.6^2 × sin 41 - 41/360 × π × 13.6^2)"
+          - "13.6^2 × sin 41 - 41/360 × π × 13.6^2"
+          - "2(1/2 × 13.6^2 × sin 41) - (41/360 × π × 13.6^2)"
+      - id: x2
+        kind: M
+        value: 1
+        evidence_any:
+          - "1/2 × 13.6² × sin 41"
+          - "1/2 × 13.6 × 13.6 × sin 41"
+          - "0.5 × 13.6² × sin 41"
+          - "0.5 × 13.6 × 13.6 × sin 41"
+          - "(1/2) × 13.6² × sin 41"
+          - "1/2 × 13.6^2 × sin 41"
+          - "13.6² × sin 41"
+          - "13.6 × 13.6 × sin 41"
+          - "13.6^2 × sin 41"
+          - "2 × 1/2 × 13.6² × sin 41"
+          - "1/2 × 13.6² × sin 41 = 60.67"
+          - "13.6² × sin 41 = 121.3"
+      - id: x3
+        kind: M
+        value: 1
+        evidence_any:
+          - "41/360 × π × 13.6²"
+          - "(41/360) × π × 13.6²"
+          - "41/360 × π × 13.6^2"
+          - "(41/360) × π × 13.6^2"
+          - "2 × 41/360 × π × 13.6²"
+          - "2 × (41/360 × π × 13.6²)"
+          - "41/360 × π × 13.6² = 66.18"
+          - "41/360 × π × 13.6² = 66.2"
+      - id: r
+        kind: dep
+        value: 2
+        depends_on: [x2, x3]
+    common_errors:
+      - {id: e_half, desc: "omits the final doubling", compute: "2*(1/2*r**2*sin_deg(ang)) - ang/360*pi*r**2", awards: {p1: 0, x1: 0}}
+      - {id: e_one_segment, desc: "subtracts one segment from the rhombus instead of the lens", compute: "r**2*sin_deg(ang) - (ang/360*pi*r**2 - 1/2*r**2*sin_deg(ang))", awards: {p1: 0, x1: 0}}

@@ -122,6 +122,68 @@ def test_load_rubrics_injects_the_parsed_scheme_into_each_leaf(tmp_path):
     assert [p.id for p in two_b.parsed_scheme.answer_points] == ["p1", "p2"]
 
 
+def test_unsupported_leaf_is_reported_but_cannot_feed_truth_rows(tmp_path):
+    data = _paper()
+    data["leaves"][1] = {
+        "leaf_id": "2b",
+        "tariff": 2,
+        "status": "unsupported",
+        "reason": "same-leaf table follow-through",
+    }
+    assert _check(tmp_path, data) == []
+    loaded = rubrics.load_rubrics(STEM, data_dir=tmp_path, scheme=_parsed())
+    assert [leaf.leaf_id for leaf in loaded] == ["1a", "3"]
+    excluded = rubrics.unsupported_leaves(STEM, data_dir=tmp_path, scheme=_parsed())
+    assert [(leaf.paper_id, leaf.leaf_id, leaf.tariff, leaf.reason) for leaf in excluded] == [
+        (STEM, "2b", 2, "same-leaf table follow-through")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"reason": ""}, "unsupported reason must be a nonempty single line"),
+        ({"reason": "   "}, "unsupported reason must be a nonempty single line"),
+        ({"reason": "one\ntwo"}, "unsupported reason must be a nonempty single line"),
+        ({"tariff": 1}, "unsupported tariff must equal the parsed leaf's 2"),
+        ({"tariff": True}, "unsupported tariff must equal the parsed leaf's 2"),
+        ({"status": "unsuported"}, "answer_type is required"),
+        ({"points": []}, "unsupported stub must contain exactly"),
+    ],
+)
+def test_invalid_unsupported_stub_is_rejected(tmp_path, changes, message):
+    stub = {
+        "leaf_id": "2b",
+        "tariff": 2,
+        "status": "unsupported",
+        "reason": "same-leaf table follow-through",
+    }
+    stub.update(changes)
+    data = _paper()
+    data["leaves"][1] = stub
+    assert any(p.startswith("2b:") and message in p for p in _check(tmp_path, data))
+    with pytest.raises(rubrics.RubricError):
+        rubrics.load_rubrics(STEM, data_dir=tmp_path, scheme=_parsed())
+
+
+@pytest.mark.parametrize("tariff", [True, 1.0])
+def test_a_stub_tariff_must_be_an_int_even_when_it_equals_the_parsed_marks(tmp_path, tariff):
+    # True == 1 and 1.0 == 1, so only the type check can reject these on the 1-mark leaf "3".
+    data = _paper()
+    data["leaves"][2] = {
+        "leaf_id": "3",
+        "tariff": tariff,
+        "status": "unsupported",
+        "reason": "shaded Venn region",
+    }
+    assert any(
+        p.startswith("3:") and "unsupported tariff must equal the parsed leaf's 1" in p
+        for p in _check(tmp_path, data)
+    )
+    with pytest.raises(rubrics.RubricError):
+        rubrics.load_rubrics(STEM, data_dir=tmp_path, scheme=_parsed())
+
+
 def test_load_rubrics_refuses_a_paper_with_problems(tmp_path):
     data = _paper()
     _leaf_of(data, "3")["tariff"] = 2
@@ -285,6 +347,36 @@ def test_a_follow_through_on_an_earlier_leaf_is_accepted(tmp_path):
     assert _check(tmp_path, data) == []
 
 
+def test_a_follow_through_cannot_start_from_an_unsupported_leaf(tmp_path):
+    data = _paper()
+    data["leaves"][0] = {
+        "leaf_id": "1a",
+        "tariff": 2,
+        "status": "unsupported",
+        "reason": "same-leaf table follow-through",
+    }
+    leaf = _leaf_of(data, "2b")
+    leaf["ft_from"] = {"leaf": "1a", "symbol": "v"}
+    leaf["ft_guard"] = "v > 0"
+    problems = _check(tmp_path, data)
+    assert any(p.startswith("2b:") and "ft_from" in p and "unsupported" in p for p in problems)
+
+
+def test_an_unsupported_leaf_later_in_the_file_still_blocks_follow_through(tmp_path):
+    data = _paper()
+    data["leaves"][0] = {
+        "leaf_id": "1a",
+        "tariff": 2,
+        "status": "unsupported",
+        "reason": "same-leaf table follow-through",
+    }
+    data["leaves"].reverse()
+    leaf = _leaf_of(data, "2b")
+    leaf["ft_from"] = {"leaf": "1a", "symbol": "v"}
+    leaf["ft_guard"] = "v > 0"
+    assert any(p.startswith("2b:") and "unsupported" in p for p in _check(tmp_path, data))
+
+
 def test_an_unknown_criterion_measure_is_a_problem(tmp_path):
     data = _paper()
     leaf = _leaf_of(data, "3")
@@ -331,6 +423,275 @@ def test_every_problem_is_reported_not_just_the_first(tmp_path):
     _leaf_of(data, "2b")["points"][0]["target"]["value"] = 28
     del _leaf_of(data, "1a")["points"][0]["evidence_any"]
     assert len(_check(tmp_path, data)) >= 3
+
+
+def _stub(leaf_id: str, tariff: int, reason: str) -> dict[str, Any]:
+    return {"leaf_id": leaf_id, "tariff": tariff, "status": "unsupported", "reason": reason}
+
+
+@pytest.mark.parametrize(
+    ("reason", "capability"),
+    [
+        ("same-leaf follow-through between table cells", "table_follow_through"),
+        ("in-leaf table follow through", "table_follow_through"),
+        ("shaded Venn region", "venn_shading"),
+        ("dashed and solid boundary lines and inequality region", "inequality_region"),
+        ("shade the region of the inequality on a Venn diagram", "inequality_region"),
+        ("translation of a shape on a grid", "transformations"),
+        ("enlargement with a negative scale factor", "transformations"),
+        ("sketch of a trigonometric curve", "sketch"),
+        ("something no renderer draws", "other"),
+    ],
+)
+def test_a_stub_reason_names_its_capability(reason, capability):
+    assert rubrics.capability_of(reason) == capability
+    leaf = rubrics.UnsupportedLeaf("0580_w23_21", "1a", 2, reason)
+    assert leaf.capability == capability
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "step-up transformer coil drawing",
+        "turning effect of a rotating coil",
+        "sketch the reflected graph",
+        "translational kinetic energy of a gas molecule",
+        "rotational motion of a flywheel",
+    ],
+)
+def test_a_capability_keyword_must_be_a_whole_word(reason):
+    assert rubrics.capability_of(reason) in {"sketch", "other"}
+    assert rubrics.capability_of(reason) != "transformations"
+
+
+def test_a_sketch_with_a_reflected_curve_is_still_a_sketch():
+    assert rubrics.capability_of("sketch the reflected graph") == "sketch"
+
+
+@pytest.mark.parametrize(
+    ("paper_id", "capability"),
+    [("0580_w23_21", "transformations"), ("0625_s23_42", "other")],
+)
+def test_reflection_is_a_transformation_only_on_a_mathematics_paper(paper_id, capability):
+    reason = "ray diagram of reflection in a plane mirror"
+    assert rubrics.UnsupportedLeaf(paper_id, "1a", 2, reason).capability == capability
+
+
+def test_report_lists_each_unsupported_leaf_with_its_marks_and_capability(tmp_path):
+    data = _paper()
+    data["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    data["leaves"][1] = _stub("2b", 2, "inequality region")
+    lines = rubrics.report_paper(STEM, data_dir=_write(tmp_path, data), scheme=_parsed())
+    assert lines == [
+        f"{STEM}: ok",
+        "  unsupported 1a: 2 marks [venn_shading] shaded Venn region",
+        "  unsupported 2b: 2 marks [inequality_region] inequality region",
+    ]
+
+
+def test_report_says_one_mark_for_a_single_mark_stub(tmp_path):
+    data = _paper()
+    data["leaves"][2] = _stub("3", 1, "shaded Venn region")
+    lines = rubrics.report_paper(STEM, data_dir=_write(tmp_path, data), scheme=_parsed())
+    assert lines[1] == "  unsupported 3: 1 mark [venn_shading] shaded Venn region"
+
+
+def test_report_with_no_stubs_is_just_the_status_line(tmp_path):
+    lines = rubrics.report_paper(STEM, data_dir=_write(tmp_path, _paper()), scheme=_parsed())
+    assert lines == [f"{STEM}: ok"]
+
+
+def test_report_still_lists_valid_stubs_beside_problems(tmp_path):
+    data = _paper()
+    data["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    _leaf_of(data, "3")["answer_type"] = "essay"
+    lines = rubrics.report_paper(STEM, data_dir=_write(tmp_path, data), scheme=_parsed())
+    assert lines[0] == f"{STEM}: 1 problem(s)"
+    assert any(line.startswith("  3: answer_type") for line in lines)
+    assert "  unsupported 1a: 2 marks [venn_shading] shaded Venn region" in lines
+
+
+OTHER_STEM = "0580_w23_21"
+
+
+def _other_scheme() -> schemes.ParsedScheme:
+    return schemes.ParsedScheme(
+        OTHER_STEM,
+        2,
+        "1" * 64,
+        (
+            schemes.ParsedLeaf("1", 1, (_point("p1", 1, "B"),)),
+            schemes.ParsedLeaf("2", 1, (_point("p1", 1, "B"),)),
+        ),
+    )
+
+
+def _other_paper() -> dict[str, Any]:
+    supported = {
+        "leaf_id": "1",
+        "tariff": 1,
+        "answer_type": "short_text",
+        "scheme_fidelity": "clean",
+        "points": [{"id": "p1", "kind": "B", "value": 1, "evidence_any": ["gravity"]}],
+    }
+    return {"paper_id": OTHER_STEM, "leaves": [supported, _stub("2", 1, "shaded Venn region")]}
+
+
+def _write(tmp_path: Path, data: dict[str, Any], stem: str = STEM) -> Path:
+    (tmp_path / f"{stem}.yaml").write_text(yaml.safe_dump(data, allow_unicode=True))
+    return tmp_path
+
+
+def test_coverage_totals_unsupported_marks_per_capability_across_papers(tmp_path):
+    first = _paper()
+    first["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    first["leaves"][1] = _stub("2b", 2, "inequality region")
+    _write(tmp_path, first)
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    coverage = rubrics.coverage(
+        [STEM, OTHER_STEM],
+        data_dir=tmp_path,
+        parsed={STEM: _parsed(), OTHER_STEM: _other_scheme()},
+    )
+    assert coverage.papers == (STEM, OTHER_STEM)
+    assert coverage.skipped == ()
+    assert (coverage.total_marks, coverage.unsupported_marks) == (7, 5)
+    assert coverage.unsupported_share == pytest.approx(5 / 7)
+    assert [(c.capability, c.leaves, c.marks) for c in coverage.by_capability] == [
+        ("venn_shading", 2, 3),
+        ("inequality_region", 1, 2),
+    ]
+    assert coverage.by_capability[0].share_of(coverage.total_marks) == pytest.approx(3 / 7)
+
+
+def test_coverage_counts_a_repeated_stem_once(tmp_path):
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    coverage = rubrics.coverage(
+        [OTHER_STEM, OTHER_STEM], data_dir=tmp_path, parsed={OTHER_STEM: _other_scheme()}
+    )
+    assert coverage.papers == (OTHER_STEM,)
+    assert (coverage.total_marks, coverage.unsupported_marks) == (2, 1)
+    assert [(c.capability, c.leaves, c.marks) for c in coverage.by_capability] == [
+        ("venn_shading", 1, 1)
+    ]
+
+
+def test_coverage_with_no_stubs_is_zero_unsupported(tmp_path):
+    _write(tmp_path, _paper())
+    coverage = rubrics.coverage([STEM], data_dir=tmp_path, parsed={STEM: _parsed()})
+    assert (coverage.total_marks, coverage.unsupported_marks) == (5, 0)
+    assert coverage.by_capability == ()
+    assert coverage.unsupported_share == 0
+
+
+def test_coverage_leaves_a_paper_with_problems_out_of_the_totals(tmp_path):
+    broken = _paper()
+    broken["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    _leaf_of(broken, "3")["answer_type"] = "essay"
+    _write(tmp_path, broken)
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    missing = "0580_w24_23"
+    coverage = rubrics.coverage(
+        [STEM, OTHER_STEM, missing],
+        data_dir=tmp_path,
+        parsed={STEM: _parsed(), OTHER_STEM: _other_scheme()},
+    )
+    assert coverage.papers == (OTHER_STEM,)
+    assert coverage.skipped == (STEM, missing)
+    assert (coverage.total_marks, coverage.unsupported_marks) == (2, 1)
+
+
+def test_coverage_with_no_counted_paper_has_a_zero_share(tmp_path):
+    coverage = rubrics.coverage([STEM], data_dir=tmp_path, parsed={STEM: _parsed()})
+    assert (coverage.total_marks, coverage.unsupported_share) == (0, 0)
+    assert coverage.skipped == (STEM,)
+
+
+def test_format_coverage_prints_the_share_of_marks_per_capability(tmp_path):
+    first = _paper()
+    first["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    first["leaves"][1] = _stub("2b", 2, "inequality region")
+    _write(tmp_path, first)
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    coverage = rubrics.coverage(
+        [STEM, OTHER_STEM, "0580_w24_23"],
+        data_dir=tmp_path,
+        parsed={STEM: _parsed(), OTHER_STEM: _other_scheme()},
+    )
+    assert rubrics.format_coverage(coverage) == [
+        "coverage: 5 of 7 marks unsupported (71.4%) across 2 paper(s)",
+        "  venn_shading: 2 leaves, 3 marks (42.9%)",
+        "  inequality_region: 1 leaf, 2 marks (28.6%)",
+        "skipped, not counted: 0580_w24_23",
+    ]
+
+
+def test_main_check_prints_stubs_and_the_coverage_summary(tmp_path, capsys):
+    data = _paper()
+    data["leaves"][0] = _stub("1a", 2, "shaded Venn region")
+    _write(tmp_path, data)
+    code = rubrics.main(["check", STEM], data_dir=tmp_path, parsed={STEM: _parsed()})
+    out = capsys.readouterr().out.splitlines()
+    assert code == 0
+    assert out == [
+        f"{STEM}: ok",
+        "  unsupported 1a: 2 marks [venn_shading] shaded Venn region",
+        "coverage: 2 of 5 marks unsupported (40.0%) across 1 paper(s)",
+        "  venn_shading: 1 leaf, 2 marks (40.0%)",
+    ]
+
+
+def test_main_coverage_prints_only_the_summary(tmp_path, capsys):
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    code = rubrics.main(
+        ["coverage", OTHER_STEM], data_dir=tmp_path, parsed={OTHER_STEM: _other_scheme()}
+    )
+    assert code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "coverage: 1 of 2 marks unsupported (50.0%) across 1 paper(s)",
+        "  venn_shading: 1 leaf, 1 mark (50.0%)",
+    ]
+
+
+def test_main_counts_a_repeated_stem_once(tmp_path, capsys):
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    code = rubrics.main(
+        ["coverage", OTHER_STEM, OTHER_STEM],
+        data_dir=tmp_path,
+        parsed={OTHER_STEM: _other_scheme()},
+    )
+    assert code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "coverage: 1 of 2 marks unsupported (50.0%) across 1 paper(s)",
+        "  venn_shading: 1 leaf, 1 mark (50.0%)",
+    ]
+
+
+def test_main_coverage_fails_when_it_skips_a_paper(tmp_path, capsys):
+    _write(tmp_path, _other_paper(), OTHER_STEM)
+    missing = "0580_w24_23"
+    code = rubrics.main(
+        ["coverage", OTHER_STEM, missing],
+        data_dir=tmp_path,
+        parsed={OTHER_STEM: _other_scheme()},
+    )
+    assert code == 1
+    assert capsys.readouterr().out.splitlines()[-1] == f"skipped, not counted: {missing}"
+
+
+@pytest.mark.parametrize("args", [[], ["check"], ["verify", STEM]])
+def test_main_prints_usage_for_a_missing_or_unknown_command(args, capsys):
+    assert rubrics.main(args) == 2
+    assert capsys.readouterr().out.startswith("usage: python -m scripts.synth_written.rubrics")
+
+
+def test_main_check_fails_when_a_paper_has_problems(tmp_path, capsys):
+    data = _paper()
+    _leaf_of(data, "3")["answer_type"] = "essay"
+    _write(tmp_path, data)
+    code = rubrics.main(["check", STEM], data_dir=tmp_path, parsed={STEM: _parsed()})
+    assert code == 1
+    assert capsys.readouterr().out.startswith(f"{STEM}: 1 problem(s)")
 
 
 @pytest.mark.parametrize("stem", schemes.PAPERS)
