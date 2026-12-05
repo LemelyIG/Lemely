@@ -19,7 +19,10 @@ Matching rules (plan §3.2):
   numbers such as ``36 2/3`` and standard form, ``2.04 x 10^8`` or ``2.04e+8``, as
   rationals); units are compared
   case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
-  ``printed_unit``. A negative may start with a hyphen, minus sign or en dash, and a
+  ``printed_unit``. A right value with no unit on the answer line (and no printed unit) takes
+  the unit of the last working line stating that same value (``= 11.5 m/s`` in the working,
+  ``11.5`` as the answer); a unit written on the answer line, right or wrong, is never
+  replaced by the working's. A negative may start with a hyphen, minus sign or en dash, and a
   currency symbol before the number (``$27.80``) counts as its unit.
   A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
   ignore it, as they ignore a line that starts with a letter. Table cells and text
@@ -1044,9 +1047,28 @@ def _currency_ok(symbol: str, units: set[str]) -> bool:
     return any(word in unit.lower() for unit in units for word in words)
 
 
+def _worked_line(parsed: _Parsed, working: Sequence[_Line]) -> _Parsed | None:
+    """The last working line that states the answer's value, read as a value with its unit."""
+    for line in reversed(working):
+        worked = _parse_value(line.text)
+        if worked is not None and worked.value == parsed.value:
+            return worked
+    return None
+
+
 def _unit_ok(
-    target: Target, rest: str, printed: str | None, currency: str | None = None
+    target: Target,
+    rest: str,
+    printed: str | None,
+    currency: str | None = None,
+    worked: _Parsed | None = None,
 ) -> tuple[bool, str]:
+    """Whether the unit written with a value suits the target.
+
+    A bare value with no printed unit is also accepted when ``worked`` (the last working line
+    stating the same value) carries a suitable unit. A unit on the answer line, right or wrong,
+    is never replaced by one from the working.
+    """
     units = {_normalise(unit) for unit in (target.unit, *target.unit_aliases) if unit}
     if currency is not None and not _currency_ok(currency, units):
         return False, f"currency {currency!r} not accepted"
@@ -1056,7 +1078,13 @@ def _unit_ok(
         return True, ""
     if target.unit is None or not target.unit_required:
         return True, ""
-    if printed is not None and _normalise(printed) in units:
+    if printed is not None and _normalise(printed):
+        return (True, "") if _normalise(printed) in units else (False, "required unit missing")
+    if worked is not None and (
+        _currency_ok(worked.currency, units)
+        if worked.currency is not None
+        else bool(worked.rest) and worked.rest in units
+    ):
         return True, ""
     return False, "required unit missing"
 
@@ -1109,7 +1137,13 @@ def _value_status(
             return False, f"value {parsed.text} outside {goal.describe()}"
         if rubric.flags.cao and parsed.unsimplified:
             return False, f"cao: {parsed.text} is not in its simplest form"
-        ok, why = _unit_ok(point.target, parsed.rest, line.printed_unit, parsed.currency)
+        ok, why = _unit_ok(
+            point.target,
+            parsed.rest,
+            line.printed_unit,
+            parsed.currency,
+            _worked_line(parsed, working),
+        )
         if not ok:
             return False, why
     if rubric.flags.nfww and (why := _nfww(rubric, goal, working)):

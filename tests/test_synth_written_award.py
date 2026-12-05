@@ -1233,3 +1233,57 @@ def test_a_credited_working_answer_takes_the_printed_unit_of_the_blank_answer_li
     spec = {"leaf_id": "1a", "class": "test", "blocks": [work, printed]}
     assert _engine().award(_rubric(p1), spec) == {"p1": True}
     assert _engine().award(_rubric(p1), spec | {"blocks": [work, bare]}) == {"p1": False}
+
+
+_SPEED = {"value": 11.5, "unit": "m/s", "unit_required": True, "unit_aliases": ["m s⁻¹"]}
+
+
+@pytest.mark.parametrize(
+    ("work", "answer", "expected"),
+    [
+        (("v = d / t", "= 11.5 m/s"), "11.5", True),  # 0625_s25_43/1a: unit only in the working
+        (("= 11.50 m s⁻¹",), "11.5", True),  # same value, another spelling and a unit alias
+        (("= 11.5 m/s", "= 12"), "11.5", True),  # a later line with another value is not the one
+        (("= 11.5 m/s",), "= 11.5", True),
+        (("= 11.5 s", "= 11.5 m/s"), "11.5", True),  # the last line stating the value decides
+        (("= 11.5 m/s",), "11.5 m/s", True),  # a unit on the answer line is read as before
+        (("= 11.5 m/s",), "11.5 kg", False),  # a wrong unit on the answer line is not rescued
+        (("= 11.5 m/s", "= 11.5 s"), "11.5", False),  # the last line stating the value is wrong
+        (("= 11.5 m/s", "= 11.5"), "11.5", False),  # ... or has no unit at all
+        (("= 11.5",), "11.5", False),  # no unit anywhere
+        (("= 12 m/s",), "11.5", False),  # the unit belongs to another value
+        (("v = 11.5 m/s",), "11.5", False),  # not a line that states a value (it starts with v)
+        ((), "11.5", False),
+    ],
+)
+def test_a_unit_written_only_in_the_working_is_credited(work, answer, expected):
+    p1 = _point("p1", "A", standalone=True, target=_SPEED)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,), work=work)) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [(None, True), ("", True), ("m/s", True), ("s", False)],
+)
+def test_a_printed_unit_on_the_answer_line_is_not_overridden_by_the_working(printed, expected):
+    p1 = _point("p1", "A", standalone=True, target=_SPEED)
+    work = {"region": "working", "lines": ["= 11.5 m/s"]}
+    answer = {"region": "unit_line", "text": "11.5", "printed_unit": printed}
+    spec = {"leaf_id": "1a", "class": "test", "blocks": [work, answer]}
+    assert _engine().award(_rubric(p1), spec) == {"p1": expected}
+
+
+def test_a_unit_in_the_working_does_not_rescue_a_value_the_target_refuses():
+    p1 = _point("p1", "A", standalone=True, target=_SPEED | {"value": 12})
+    work = ("= 11.5 m/s",)
+    assert _engine().award(_rubric(p1), _spec(answers=("11.5",), work=work)) == {"p1": False}
+
+
+def test_a_currency_written_only_in_the_working_is_the_unit():
+    target = {"value": 27.8, "unit": "dollars", "unit_required": True}
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=("27.80",), work=("= $27.80",))) == {
+        "p1": True
+    }
+    pounds = _spec(answers=("27.80",), work=("= \N{POUND SIGN}27.80",))
+    assert _engine().award(_rubric(p1), pounds) == {"p1": False}
