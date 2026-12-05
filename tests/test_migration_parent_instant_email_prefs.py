@@ -51,7 +51,7 @@ def test_upgrade_downgrade_upgrade_round_trip(
     downgrade_to(DOWN_REVISION)
     with sm() as session:
         heads = MigrationContext.configure(session.connection()).get_current_heads()
-        assert set(heads) == {DOWN_REVISION, "0064_reference_admin"}
+        assert set(heads) == {DOWN_REVISION, "0065_merge_reference_billing"}
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is False
         assert session.execute(_EXISTS, {"t": "reference_changesets"}).scalar_one() is True
     upgrade_head()
@@ -62,7 +62,12 @@ def test_upgrade_downgrade_upgrade_round_trip(
 
 def test_single_alembic_head_includes_both_branches() -> None:
     script = ScriptDirectory.from_config(Config("alembic.ini"))
-    # Later migrations stack on the merge, so pin one head with the merge below it.
     assert len(script.get_heads()) == 1
     revisions = {r.revision for r in script.walk_revisions()}
-    assert {REVISION, "0064_reference_admin", "0065_merge_parent_email_ref"} <= revisions
+    assert {
+        REVISION,
+        "0064_reference_admin",
+        "0065_merge_parent_email_ref",
+        "0066_merge_billing_parent_email",
+        "0068_reference_release",
+    } <= revisions

@@ -1,9 +1,13 @@
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
+import { EstimateRange } from "@/components/billing/estimate-range"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { QueryState } from "@/components/ui/query-state"
 import { useToast } from "@/components/ui/toast"
+import { billingPaths } from "@/lib/billingPaths"
+import { useBillingSummary } from "@/lib/hooks/useBillingApi"
 import { useExamCalendar } from "@/lib/hooks/useAnnouncementApi"
 import { useStudentProfile } from "@/lib/hooks/useMeApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
@@ -13,11 +17,14 @@ import {
   useRebuildStudyPlans,
   useStudyPlanWeek,
 } from "@/lib/hooks/useStudyPlanApi"
+import { invalidateUsage } from "@/lib/hooks/useUsageApi"
 import { useXpProfile } from "@/lib/hooks/useXpApi"
+import { useMeteredGate } from "@/lib/meteredGate"
 import { subjectNameFor } from "@/lib/reference"
 import type { StudyPlanOverviewDTO } from "@/lib/studyPlanTypes"
+import { parseUsageBlock } from "@/lib/usageBlock"
 import { BasedOn } from "./BasedOn"
-import { COPY, nextExamForSubject } from "./planCopy"
+import { COPY, GATE_REASON_ID, nextExamForSubject } from "./planCopy"
 import {
   chipsControl,
   confirmRebuild,
@@ -102,6 +109,8 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
   const complete = useCompleteStudyPlanSession()
   const move = useMoveStudyPlanSession()
   const rebuild = useRebuildStudyPlans()
+  const queryClient = useQueryClient()
+  const billing = useBillingSummary()
   const { reset: resetComplete } = complete
   const [confirmCodes, setConfirmCodes] = useState<string[] | null>(null)
   const [nextWeekReady, setNextWeekReady] = useState(false)
@@ -125,6 +134,14 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
       }),
     [overview, filter, reference.data, profile.data, calendar.data, xp.data, now],
   )
+
+  // One gate for every rebuild. Each subject is its own POST that the server meters as `study_plan`
+  // on that subject (a 0-0 estimate: the plan is deterministic, so what the meter decides is the payer).
+  // A rebuild is one call per subject, never more than one metered unit each, so one estimate on the
+  // first subject in scope stands for the rebuild; a 402 on any later subject is caught below.
+  const gateCode = screen.kind === "firstRun" ? screen.codesToBuild[0] : "scopeCodes" in screen ? screen.scopeCodes[0] : undefined
+  const planGate = useMeteredGate(gateCode ? { action: "study_plan", subjectCode: gateCode } : null)
+  const blocked = planGate.block !== null
 
   const all: SessionVM[] = screen.kind === "plan" || screen.kind === "weekDone" ? screen.all : []
   const fromParam = sessionId ? (all.find((s) => s.id === sessionId) ?? null) : null
@@ -187,15 +204,37 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
     })
 
   // `onSettled` is how the confirm dialog learns the rebuild is over, so it can stay open and show it running.
-  const runRebuild = (codes: string[], onSettled?: () => void) =>
-    rebuild.mutate({ subjectCodes: codes }, onSettled ? { onSettled } : undefined)
+  // Every settle refreshes the meter, a partly failed rebuild included: the plans before the failing subject were metered.
+  const runRebuild = (codes: string[], onSettled?: () => void) => {
+    if (planGate.block) return onSettled?.()
+    rebuild.mutate(
+      { subjectCodes: codes },
+      {
+        onError: (err) => void planGate.captureError(err),
+        onSettled: () => {
+          invalidateUsage(queryClient)
+          onSettled?.()
+        },
+      },
+    )
+  }
   const askRebuild = (codes: string[]) => {
+    if (planGate.block) return
     const scope = all.filter((s) => codes.includes(s.subjectCode))
     if (scope.some((s) => s.status === "done")) setConfirmCodes(codes)
     else runRebuild(codes)
   }
-  const planNextWeek = (codes: string[]) =>
-    rebuild.mutate({ subjectCodes: codes, week: "next" }, nextWeekCallbacks({ setReady: setNextWeekReady, toast }))
+  const planNextWeek = (codes: string[]) => {
+    if (planGate.block) return
+    rebuild.mutate(
+      { subjectCodes: codes, week: "next" },
+      {
+        ...nextWeekCallbacks({ setReady: setNextWeekReady, toast }),
+        onError: (err) => void planGate.captureError(err),
+        onSettled: () => invalidateUsage(queryClient),
+      },
+    )
+  }
 
   const onDay = (date: string) => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -229,7 +268,18 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
   }
 
   const rebuilding = rebuild.isPending && rebuild.variables?.week !== "next"
-  const rebuildError = rebuildFailure(rebuild)
+  // A 402 is the gate's notice, not a failed-rebuild line.
+  const rebuildError = rebuild.isError && !parseUsageBlock(rebuild.error) ? rebuildFailure(rebuild) : null
+  const estimate = (
+    <div id={GATE_REASON_ID}>
+      <EstimateRange
+        gate={planGate}
+        audience="student"
+        paths={billingPaths({ role: "student" })}
+        managedByName={billing.data?.managedByName ?? null}
+      />
+    </div>
+  )
   const notices = screenNotices({ kind: screen.kind, missingNote, rebuiltHere: rebuiltHere(rebuild), rebuilding, rebuildError })
 
   return (
@@ -238,24 +288,27 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
       {notices.missing ? <NotInWeekNote rebuilt={notices.missingRebuilt} /> : null}
       {notices.rebuilding ? <RebuildingBanner /> : null}
       {notices.actionError ? <ActionError message={notices.actionError} /> : null}
+      {estimate}
 
       {screen.kind === "firstRun" ? (
-        <FirstRun building={rebuild.isPending} error={rebuildError} onBuild={() => runRebuild(screen.codesToBuild)} />
+        <FirstRun building={rebuild.isPending} blocked={blocked} error={rebuildError} onBuild={() => runRebuild(screen.codesToBuild)} />
       ) : null}
       {screen.kind === "needPaper" ? <NeedPaper copy={screen.copy} placementCode={screen.placementCode} /> : null}
       {screen.kind === "nothingScheduled" ? (
         <>
           <NothingScheduled
+            blocked={blocked}
             practiceCode={screen.practiceCode}
             pending={screen.pending}
             busy={rebuild.isPending}
             onBuild={(code) => runRebuild([code])}
           />
-          <BasedOn line={screen.basedOn} rebuilding={rebuilding} onRebuild={() => askRebuild(screen.scopeCodes)} />
+          <BasedOn line={screen.basedOn} blocked={blocked} rebuilding={rebuilding} onRebuild={() => askRebuild(screen.scopeCodes)} />
         </>
       ) : null}
       {screen.kind === "weekDone" ? (
         <WeekDone
+          blocked={blocked}
           body={screen.body}
           stats={screen.stats}
           practiceCode={screen.practiceCode}
@@ -270,6 +323,7 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
       {screen.kind === "plan" ? (
         <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10">
           <PlanList
+            blocked={blocked}
             body={screen.body}
             wide={wide}
             selectedId={selected?.id ?? null}
@@ -286,7 +340,7 @@ function PlanContent({ overview }: { overview: StudyPlanOverviewDTO }) {
         </div>
       ) : null}
       {screen.kind === "plan" && wide ? (
-        <BasedOn line={screen.body.basedOn} rebuilding={rebuilding} onRebuild={() => askRebuild(screen.scopeCodes)} className="pb-5" />
+        <BasedOn line={screen.body.basedOn} blocked={blocked} rebuilding={rebuilding} onRebuild={() => askRebuild(screen.scopeCodes)} className="pb-5" />
       ) : null}
 
       <SessionSheet session={sheetSession} onClose={closeSheet} {...actionsFor(sheetSession)} />

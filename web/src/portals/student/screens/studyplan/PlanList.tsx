@@ -19,6 +19,8 @@ export interface PlanListProps {
   selectedId: string | null
   movingId: string | null
   rebuilding: boolean
+  /** The usage gate refuses a rebuild: the rebuild and build controls stay, aria-disabled. */
+  blocked?: boolean
   onOpen: (id: string) => void
   onMoveToday: (id: string) => void
   onMoveAllToday: (ids: string[]) => void
@@ -140,9 +142,9 @@ export function PlanList(p: PlanListProps) {
         </section>
       ) : null}
 
-      <PendingNotes pending={body.pending} busy={p.rebuilding} onBuild={p.onBuild} />
+      <PendingNotes pending={body.pending} busy={p.rebuilding} blocked={p.blocked ?? false} onBuild={p.onBuild} />
 
-      {!p.wide ? <BasedOn line={body.basedOn} rebuilding={p.rebuilding} onRebuild={p.onRebuild} /> : null}
+      {!p.wide ? <BasedOn line={body.basedOn} rebuilding={p.rebuilding} blocked={p.blocked ?? false} onRebuild={p.onRebuild} /> : null}
     </div>
   )
 }

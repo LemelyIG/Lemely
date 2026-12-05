@@ -639,8 +639,9 @@ def test_scheduler_reconcile_runs_before_both_bucket_checks() -> None:
         i
         for i, step in enumerate(steps)
         if "scripts/scheduler_reconcile.py" in step.get("run", "")
-        # The identity-only pass (before the backend deploys) changes no schedule.
+        # Identity setup and sweep-driver detection do not reconcile schedules.
         and "--identity-only" not in step.get("run", "")
+        and "--sweep-driver" not in step.get("run", "")
     ]
     assert len(reconcile) == 1
     serving = _step_index("serving")

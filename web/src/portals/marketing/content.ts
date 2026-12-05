@@ -108,3 +108,28 @@ export const features = [
     mobileDescription: 'Any weak topic into a worksheet, with its mark scheme.',
   },
 ] as const
+
+/** Route metadata stays eager; policy bodies only load when their route renders. */
+export const publicPageMetadata = {
+  about: {
+    path: '/about',
+    title: 'About Us',
+    metaTitle: 'Cambridge past paper marking and revision',
+    description: 'Lemely marks handwritten Cambridge IGCSE, O Level and A Level past papers and helps you turn question-by-question feedback into a revision plan.',
+  },
+  terms: {
+    path: '/terms',
+    title: 'Terms & Conditions',
+    description: 'The rules for using Lemely, submitting work, managing subscriptions and credits, and getting help with your account or a purchase.',
+  },
+  refund: {
+    path: '/refund-policy',
+    title: 'Refund Policy',
+    description: 'How to ask about a Lemely payment and what happens if we issue a refund.',
+  },
+  privacy: {
+    path: '/privacy',
+    title: 'Privacy Policy',
+    description: 'What Lemely collects, who can see it and how to ask about your personal information.',
+  },
+} satisfies Record<string, { path: string; title: string; metaTitle?: string; description: string }>

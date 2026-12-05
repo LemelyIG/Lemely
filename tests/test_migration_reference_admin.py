@@ -647,11 +647,12 @@ def test_downgrade_refuses_when_changesets_exist(
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     with sm.begin() as s:
         _change_row(s, _changeset(s))
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match="reference_changesets"):
         downgrade_to(DOWN_REVISION)
     with sm() as s:
         assert s.execute(sa.text("SELECT count(*) FROM reference_change_rows")).scalar_one() == 1
-        assert s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
+        assert REVISION in MigrationContext.configure(s.connection()).get_current_heads()
 
 
 def test_downgrade_refuses_when_drafts_are_pending(

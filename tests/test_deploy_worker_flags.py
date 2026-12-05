@@ -67,18 +67,23 @@ def test_worker_serves_task_routes_and_does_not_sweep() -> None:
     assert env["LEMELY_NOTIFICATIONS__SWEEPER_ENABLED"] == "false"
     assert env["LEMELY_TASKS__SECRET"] == "${{ secrets.TASKS_SECRET }}"
     assert _worker_step()["with"]["revision_traffic"] == "LATEST=100"
-    # A copy of the backend's list, plus the worker-only lines.
+    # Shared runtime settings match; payment and scheduler credentials stay on the backend.
     worker_only = {
         "LEMELY_TASKS__SERVE_WORKER_ROUTES",
         "LEMELY_TASKS__SECRET",
         "LEMELY_NOTIFICATIONS__SWEEPER_ENABLED",
     }
+    backend_only = {
+        "LEMELY_FLASHCARD_WORKER_SECRET",
+        "LEMELY_NOTIFICATIONS__JOBS_SECRET",
+        "LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS",
+    }
     backend = _env(_backend_step())
-    assert {k: v for k, v in _env(_worker_step()).items() if k not in worker_only} == {
+    assert {k: v for k, v in env.items() if k not in worker_only} == {
         k: v
         for k, v in backend.items()
-        # The worker serves no flashcard route, so it does not hold that route's secret.
-        if not k.startswith("LEMELY_TASKS__") and k != "LEMELY_FLASHCARD_WORKER_SECRET"
+        if not k.startswith(("LEMELY_TASKS__", "LEMELY_PAYMOB__"))
+        and k not in backend_only | worker_only
     }
 
 

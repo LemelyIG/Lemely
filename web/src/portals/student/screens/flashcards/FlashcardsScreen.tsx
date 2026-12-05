@@ -1,3 +1,4 @@
+import { parseUsageBlock, usageBlockCopy } from "@/lib/usageBlock"
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V4 */
 import { Plus } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
@@ -38,9 +39,10 @@ export function FlashcardsScreen() {
   const reference = useReference()
   const { toast } = useToast()
   // Hook-level onError: every deck's failed retry toasts, not only the latest one's.
-  const retry = useRetryGeneration(() =>
-    toast({ variant: "error", title: "Couldn’t retry that deck", description: "Try again in a moment." }),
-  )
+  const retry = useRetryGeneration((error) => {
+    const block = parseUsageBlock(error)
+    toast({ variant: "error", title: "Couldn’t retry that deck", description: block ? usageBlockCopy(block.reason, "student").body : "Try again in a moment." })
+  })
   const retrying = useRetryingDeckIds()
   const wide = useIsWide()
 
