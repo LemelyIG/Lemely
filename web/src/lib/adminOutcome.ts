@@ -177,6 +177,40 @@ export function activationDecisionFailureMessage(err: unknown): string {
   return adminMutationFailureMessage(err)
 }
 
+// ── Retry marking ───────────────────────────────────────────────────────────
+
+/**
+ * The server refused the retry for a reason a second press cannot change (already marked, still
+ * running, not submitted). Anything else is shown in the dialog with the Retry button kept.
+ */
+export function isRetryRefusal(err: unknown): boolean {
+  return statusOf(err) === 409
+}
+
+/** The run may have been queued anyway, so the reader is sent to the list, not told to retry. */
+const RETRY_UNCONFIRMED =
+  "We couldn't confirm the retry started. Check this list again in a minute before trying again."
+
+/**
+ * A "Retry marking" request did not come back as queued.
+ *
+ * A 409 (already marked, still running, not submitted) and the 503 (the queue did not confirm
+ * the run) carry a plain sentence written for this console, so it is shown as it is. Any other
+ * detail is not, since only those two are written for a reader. A 4xx means the server turned
+ * the request away, so nothing was queued. No answer at all, a 5xx, or a thrown non-HTTP error
+ * cannot prove that: the paid run may have been queued, so those never say trying again is safe.
+ */
+export function retryMarkingFailureMessage(err: unknown): string {
+  const status = statusOf(err)
+  const detail = err instanceof ApiError ? err.detail : undefined
+  if ((status === 409 || status === 503) && typeof detail === "string" && detail.trim() !== "") {
+    return detail
+  }
+  if (status === 404) return "That quiz is no longer listed. Nothing has changed."
+  if (status !== null && status >= 400 && status < 500) return generalFailure(err)
+  return RETRY_UNCONFIRMED
+}
+
 // ── Schools (Task 22, D7.8) ─────────────────────────────────────────────────
 
 /**

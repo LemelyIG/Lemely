@@ -1,7 +1,7 @@
 """The admin audit log (spec §4.7): one append-only row per admin money or catalogue action.
 
-``lemely.db.admin_billing_repo.audited`` is the only writer. A trigger rejects UPDATE
-and DELETE (the function names the table, so ``plan_tier_terms`` reuses it). Migration
+A trigger rejects UPDATE and DELETE (the function names the table, so ``plan_tier_terms``
+reuses it). Migration
 ``0057_admin_audit_log`` installs it on real databases; the ``after_create`` listeners below
 install the same SQL on ``create_all`` databases (the test harness), so both paths enforce
 one rule.

@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import { Button } from "@/components/ui/button"
 import { Modal } from "@/components/ui/modal"
+import type { AdminEnv } from "@/lib/adminEnv"
 import { haptic } from "@/lib/haptics"
 import { useNativeFrame } from "@/lib/useNativeFrame"
 import { cn } from "@/lib/utils"
@@ -56,6 +57,7 @@ export function ConfirmModal({
   error = null,
   dismissible = false,
   historyEntry = true,
+  env,
   onConfirm,
   onCancel,
 }: {
@@ -85,6 +87,8 @@ export function ConfirmModal({
    * those gestures mean Cancel, never Confirm. Do not pass it for a destructive action. */
   dismissible?: boolean
   historyEntry?: boolean
+  /** The backend the confirmed action goes to; see `Modal`'s `env`. */
+  env?: AdminEnv
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -108,6 +112,7 @@ export function ConfirmModal({
         size="sm"
         dismissible={dismissible}
         historyEntry={historyEntry}
+        env={env}
         hideCloseButton
         presentation="action-sheet"
       >
@@ -157,6 +162,7 @@ export function ConfirmModal({
         size="sm"
         dismissible={dismissible}
         historyEntry={historyEntry}
+        env={env}
         hideCloseButton
         footerLayout="actions"
         footer={
@@ -192,6 +198,7 @@ export function ConfirmModal({
       size="sm"
       dismissible={dismissible}
       historyEntry={historyEntry}
+      env={env}
       hideCloseButton
       footer={
         <div className="flex flex-wrap justify-end gap-2">
