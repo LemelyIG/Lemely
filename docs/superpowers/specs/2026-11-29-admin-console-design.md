@@ -5,6 +5,9 @@ Date: 2026-11-29 · Status: approved · Mock: v7 (artifact `iorprato5ix25iwletpn
 > Corrected 2026-11-30 against origin/develop `a5465232` while planning PR 1.
 > Corrected passages are marked **[corrected]**. The phase-specific plans define
 > the delivery contracts for reference data, releases and automations.
+> Corrected again 2026-12-04 when releases shipped (phase 3): passages marked
+> **[corrected]** (Rn) follow decision Rn of the releases plan
+> (`2026-12-01-admin-releases.md`) and its owner decisions of 1 Dec 2026.
 
 ## Goal
 
@@ -163,6 +166,23 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - `release_uploads` (used in production only): `release_id`, `seq`, `dataset`,
   `rows jsonb`, `sha256`, `created_by`, `created_at`. Rows are purged after
   commit, or after 24 h.
+  - **[corrected]** (migration `0068_reference_release`) Three tables instead:
+    `release_transfers` (`direction` outgoing for a staging bundle, incoming for a
+    production transfer; `manifest jsonb`, `manifest_sha256`, `status` open |
+    committed | abandoned, `changeset_id`, `created_by` SET NULL on purge,
+    `expires_at` 24 h), `release_chunks` (`transfer_id`, `dataset`, `seq`,
+    `body bytea` ≤ 4 MiB, `sha256`) and `release_files` (`transfer_id`,
+    `sha256`, `upload_id`, `status` needed | staged | promoted, `error`, plus the
+    staged file's facts). Chunks are deleted on commit and with expired
+    transfers; a committed transfer is kept, without chunks, as the release's
+    record.
+  - **[corrected]** (R11, R24) `reference_changesets` gains `release_no int
+    unique` (set exactly when `kind = 'release'`; `R-NNNN` is formatted from it,
+    `max + 1` under the exclusive reference lock, not a sequence), `source jsonb`
+    (manifest hash, bundle id, staging `referenceVersion`, `previewSha256`) and
+    `kept jsonb` (rows a `keepBlocked` rollback left alone). A release's
+    `request_id`/`request_sha256` are the transfer id and `previewSha256`.
+    Released corpus rows get `origin = 'release'`.
 - `reference_anomaly_acks`: `rule`, `dataset`, `natural_key jsonb`, `acked_by`,
   `reason`, `created_at`. Unique on (rule, dataset, natural_key).
 - `automation_jobs`:
@@ -242,6 +262,17 @@ All paths are under `/api/admin/reference`.
   requires elevation. **[corrected]** (plan D18) The body is
   `{requestId, reason?}`; in this phase rollback is all-or-nothing, and a row
   changed since is a 409 naming the blocked rows.
+  **[corrected]** (R13–R16) `POST /changesets/{id}/rollback/preview {}` works in
+  either environment and lists blocked rows (`teacher`, `changed` with the later
+  `byRelease`, `in_use`, `object_missing`) with a `previewSha256`; one preview
+  per admin at a time, then a 5 s cooldown (429 `too_many_requests`). Staging
+  rollback keeps the phase-2 body. Production rollback needs elevation and
+  `{requestId, previewSha256, reason?, keepBlocked?=false}`: any blocked row is
+  409 `rollback_blocked` unless `keepBlocked` is true, in which case the rest is
+  undone and the blocked rows are recorded in `kept`; a changed preview is 409
+  `preview_stale`. History rows carry `releaseNo`, a derived `status` (live,
+  rolled_back, superseded) and `revertTargetId`, the newest link of the revert
+  chain, which is what Roll back or Restore names.
 - Releases:
   - Staging only: `GET /release/bundle?datasets=` returns
     `{datasets:{id:{schema_version, rows_sha256, count}}, chunks}`, then
@@ -256,6 +287,33 @@ All paths are under `/api/admin/reference`.
     mark-scheme payloads can get close to that.
   - Commit applies every dataset in one transaction and writes a release
     changeset `R-NNNN` plus its audit row.
+  - **[corrected]** (R1, R2, R9–R12, R17) The shipped routes, all under
+    `/api/admin/reference/release`:
+    - Staging only: `POST /bundles {datasets}` stores the bundle from one
+      REPEATABLE READ export and returns `{manifest, manifestSha256, expiresAt}`;
+      `GET /bundles/{id}/chunks/{dataset}/{seq}` returns chunk bytes (≤ 4 MiB);
+      `POST /bundles/{id}/links {sha256}` issues one 900 s copy link for a file
+      of that bundle (R10: links are never inside chunks).
+    - Production only (`environment = production` **and** `K_SERVICE =
+      lemely-backend-production`; an unset `K_SERVICE` is refused, else 409
+      `release_in_production`): `POST /transfers`, `GET /transfers/{id}`,
+      `PUT /transfers/{id}/chunks/{dataset}/{seq}` (raw bytes, header
+      `X-Chunk-Sha256`), `DELETE /transfers/{id}`, `POST /transfers/{id}/files
+      {sha256, url}` (R9: production downloads and verifies the file into its
+      uploads bucket before preview), `POST /transfers/{id}/preview {accept}`,
+      `GET /transfers/{id}/rows` and `POST /transfers/{id}/commit {previewSha256,
+      accept, reason?}` (elevated; 201 changeset, or 202 `promoting` while held
+      files are promoted, resent until 201).
+    - Comparison is three-way (R3–R8): `added`, `changed`, `removed`, `adopted`,
+      `unchanged`, `drift`, `kept`. Removals and drift block until their list
+      hash is accepted; teacher rows are always kept. `previewSha256` binds the
+      manifest, next number, every row's live and target state and the accepted
+      lists; anything different under the lock is 409 `preview_stale` (R12).
+    - Limits: chunk 4 MiB, bundle 48 MiB / 50,000 rows / 64 chunks,
+      20,000 changed rows and 500 files per release, transfer life 24 h. Each
+      request has a 110 s budget (under Cloudflare's 125 s); the commit
+      transaction gets at most 90 s of it, enforced by PostgreSQL's
+      `transaction_timeout`, and lock waits are 5 s.
 - Every mutation writes `admin_audit_log`: action `reference.publish`,
   `reference.release`, `reference.rollback`, `reference.anomaly_ack`,
   `automation.mode`, or `automation.run`; `target_kind=reference_changeset` or
@@ -312,6 +370,18 @@ All paths are under `/api/admin/reference`.
   - Objects are copied before the transaction. If the copy fails, nothing is
     committed, and the copied orphans are harmless because content-addressed
     objects get reused on retry.
+  - **[corrected]** (R9, R10) Links are not in the chunks. For each file
+    production lacks, the console asks staging for one link (`POST
+    /bundles/{id}/links`, 900 s, signed by staging's runtime account over its
+    corpus bucket only) and hands it to production (`POST /transfers/{id}/files`).
+    Production accepts only a bare V4 GET link to
+    `storage.googleapis.com/<release source bucket>/sha256/<aa>/<sha256>` (the
+    bucket is `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET`, staging's corpus bucket;
+    unset refuses every link), follows no redirects and no proxy, checks size and
+    hash, and holds the file in its own uploads bucket (`staged`). Commit
+    promotes held files into the corpus bucket (up to 45 s per call; 202
+    `promoting` until none remain) and only then opens the transaction. The link
+    is a credential: only the links route returns it and nothing logs it.
 - **Rollback:** objects are immutable and never deleted by a release or
   rollback, so restoring old rows always finds its files.
 - **Orphan cleanup:** a weekly staging automation, `corpus_gc`, lists objects
@@ -334,6 +404,12 @@ All paths are under `/api/admin/reference`.
   signature and expiry, and that `sub` and `session_id` match the access token.
 - It is required on production release commits and rollbacks, and on future
   high-risk actions.
+- **[corrected]** (R1, R16) The release commit and the production rollback
+  route check the environment gate first (409), then elevation (403
+  `elevation_required`). Previews, transfers and staging rollback need no
+  elevation. An elevated token sent as the bearer token is 401. Release,
+  rollback and restore share the same confirmation: re-auth, the 3 s read lock
+  and the 10 s cancel window.
 - The client keeps the elevated token in memory per environment and drives the
   "Elevated · 9:58" chip from it.
 
@@ -399,6 +475,12 @@ Hallmark stamp.
   ("~N students": active enrolments in the affected subjects), and history with
   Roll back / Restore. It needs the admin host, because it reads both
   environments. Elsewhere it links to `admin.lemelyig.com`.
+  **[corrected]** (R17–R20) Building and preview work from either environment;
+  commit and rollback buttons need production active. Impact is the distinct
+  enrolled students in the affected subjects, in production. The confirmation
+  does not say grades recalculate: a marked paper keeps the grade stored when
+  it was marked. The source check reads "Every row cites a source" with a count
+  of rows citing a mirror.
 - **Automations:** jobs table, enable switch, Run now, expandable run log and
   links to staging drafts or items that need review.
 - **Shell:** the sidebar environment key switch with pending counts and a health
@@ -429,6 +511,11 @@ Hallmark stamp.
   the client opens `ReauthDialog` and retries once.
 - When an environment session has expired, that environment shows its inline
   sign-in. The other environment stays signed in.
+- **[corrected]** A database that is busy (lock, statement, transaction or idle
+  timeout, deadlock, serialization failure) answers `busy_retry`: 503 in
+  production, 409 in staging. A release request with too little of its 110 s
+  budget left is 503 `busy_retry` before it takes any lock. The client retries
+  both by code.
 
 ## Testing
 
@@ -487,7 +574,12 @@ Hallmark stamp.
   console's bulk upload.
 - Remove the production option from Load reference data after the first console
   release to production. Subsequent production data changes use console releases
-  or rollbacks.
+  or rollbacks. **[corrected]** (R22) The staging option stays.
+- **[corrected]** Every environment runs PostgreSQL 17 or later: releases and
+  production rollbacks bound their transaction with `transaction_timeout`.
+- **[corrected]** Production must have `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET`
+  (`deploy.yml` sets it to staging's corpus bucket, named once in `resolve-env`) and its corpus and
+  corpus-uploads buckets before the first release.
 
 ## Out of scope (release 2+)
 

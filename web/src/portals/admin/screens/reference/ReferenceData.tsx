@@ -11,6 +11,8 @@ import { CardGridSkeleton, ListSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState, type QueryStateProps } from "@/components/ui/query-state"
 import { EmptyState, ErrorState } from "@/components/ui/state-views"
 import { activeEnv } from "@/lib/adminEnv"
+import type { ReleaseSummary } from "@/lib/adminRelease"
+import { ReleaseStrip } from "./ReleaseStrip"
 import { adminLoadFailureMessage } from "@/lib/adminOutcome"
 import {
   getReferenceCoverage,
@@ -457,6 +459,8 @@ export function ReferenceData() {
           </Button>
         ) : null}
       </Header>
+      {/* The summary carries the live release once the release routes ship; until then it reads as none. */}
+      {env && summary && !mismatched ? <ReleaseStrip env={env} live={(summary as Partial<ReleaseSummary>).liveRelease ?? null} /> : null}
       {mismatched ? (
         <ErrorState heading="This isn't the environment you picked" body="Reload the page. If it happens again, stop and tell the team." action={{ label: "Reload", onClick: () => window.location.reload() }} />
       ) : (

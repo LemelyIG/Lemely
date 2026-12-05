@@ -15,6 +15,7 @@ from urllib.parse import quote
 import google_crc32c
 
 from lemely.io.storage import (
+    CORPUS_COPY_SECONDS,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusArea,
     CorpusObjectTooLargeError,
@@ -108,9 +109,11 @@ class FakeCorpusStore:
     real client cannot do through a create-only session.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, corpus_bucket: str = "fake-corpus-staging") -> None:
         self.objects: dict[tuple[CorpusArea, str], tuple[int, bytes]] = {}
         self.sessions: list[dict[str, object]] = []
+        self.corpus_bucket = corpus_bucket
+        self.copy_links: list[str] = []
         self._generation = 1000
 
     def _put(self, area: CorpusArea, path: str, data: bytes) -> None:
@@ -187,6 +190,34 @@ class FakeCorpusStore:
             f"&disposition={quote(corpus_disposition(filename), safe='')}"
             f"&content_type={quote(content_type, safe='')}"
         )
+
+    def signed_copy(self, path: str) -> str:
+        """A link shaped exactly like a V4 one, so ``check_copy_url`` accepts it."""
+        key = require_object_key(path)
+        signature = hashlib.sha256(key.encode()).hexdigest() * 8
+        credential = (
+            "fake%40fake.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request"
+        )
+        url = (
+            f"https://storage.googleapis.com/{self.corpus_bucket}/{key}"
+            f"?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential={credential}"
+            f"&X-Goog-Date=20261203T000000Z&X-Goog-Expires={CORPUS_COPY_SECONDS}"
+            f"&X-Goog-SignedHeaders=host&X-Goog-Signature={signature}"
+        )
+        self.copy_links.append(url)
+        return url
+
+    def put_new(self, path: str, source: BinaryIO, *, size: int, content_type: str) -> ObjectStat:
+        key = require_object_key(path)
+        if ("uploads", key) in self.objects:
+            raise ExternalServiceError(f"Upload {path} already exists; keys must be unique.")
+        data = source.read(size + 1)
+        if len(data) != size:
+            raise CorpusObjectTooLargeError("The file is not the size declared.")
+        self._put("uploads", key, data)
+        stat = self.stat(key)
+        assert stat is not None
+        return stat
 
 
 __all__ = ["FakeCorpusStore", "FakeStorageBackend", "StorageObjectNotFoundError"]

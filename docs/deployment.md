@@ -134,12 +134,12 @@ field are ignored by pydantic-settings, so a typo'd *env var* is silent — chec
 | `LEMELY_NOTIFICATIONS__SWEEPER_ENABLED` | `true` | Set `false` to run an API instance that never sweeps (a second replica behind a load balancer, or a one-off maintenance container). The test suite sets it. See §5.2 for the Cloud Run caveat; `__SWEEP_POLL_SECONDS` (60), `__STREAK_WARNING_HOUR` (19) and `__STUDY_PLAN_REMINDER_HOUR` (8) are its companions. |
 | `LEMELY_EMAIL__APP_BASE_URL` | `https://lemelyig.com` | The origin emailed verification/reset links are built on. Links are minted as frontend routes (`/verify-email/<token>`), so without an origin a mail client resolves them to `http:///…` — unreachable. `deploy.yml` sets it per environment (`staging.lemelyig.com` vs `lemelyig.com`). Rejected at startup unless it has both a scheme and a host. |
 | `LEMELY_EMAIL__API_KEY` | `None` | To actually send verification / password-reset mail (Resend). Absent is a **supported** state: `lemely.web.deps` wires the offline mock, which logs the link and code and lets the auth routes return them, so sign-up works with no mail service. Setting it flips both halves — mail sends *and* the routes stop returning the live credentials. Optional companions: `__FROM_ADDRESS` (`noreply@lemelyig.com`), `__FROM_NAME` (`Lemely`), `__REPLY_TO`, `__CONTACT_ADDRESS` (`contact@lemelyig.com`, the inbox that receives landing-page FAQ questions from `POST /api/contact`). On the deployed pipeline this is not set by hand: it is the `RESEND_API_KEY` Actions environment secret, which `deploy.yml` passes through as this variable. See `docs/email-delivery.md` for the Cloudflare DNS records and `docs/ci-cd.md` for the secret. |
-| `LEMELY_ENVIRONMENT` | `None` | `staging` or `production`; `deploy.yml` sets it. The admin console writes reference data only when this is `staging` and, on Cloud Run, the service is `lemely-backend-staging`. Unset, production or a mismatch is read only; a misspelt value is treated as unset (read only, one `environment_unknown` warning) and never stops the service. For local editing, set `staging`. The gate trusts this label only: staging's `LEMELY_DATABASE__URL` must never point at the production database (the owner's responsibility). |
+| `LEMELY_ENVIRONMENT` | `None` | `staging` or `production`; `deploy.yml` sets it. The admin console writes reference data only when this is `staging` and, on Cloud Run, the service is `lemely-backend-staging`. Unset, production or a mismatch is read only; a misspelt value is treated as unset (read only, one `environment_unknown` warning) and never stops the service. For local editing, set `staging`. The gate trusts this label only: staging's `LEMELY_DATABASE__URL` must never point at the production database (the owner's responsibility). Releases are the reverse: production applies them only when this is `production` **and** the service is `lemely-backend-production`; an unset `K_SERVICE` (a laptop pointed at production) is refused (§3.7). |
 | `LEMELY_STORAGE__BACKEND` | `local` | Set `gcs` for any deploy that isn't local dev/Compose/CI — see [§5.1](#51-the-single-replica-constraint-is-lifted). `local` writes under `paths.output_dir/storage` on the container's own disk. There is no Supabase Storage backend; that code was deleted (DS7). |
 | `LEMELY_STORAGE__BUCKET` | `lemely-uploads` | **Always on a real deploy.** The bucket (`gcs`) or directory name (`local`) for scans and mark schemes. `deploy.yml` sets it per environment to `<project-id>-uploads-<env>`; GCS bucket names are one global namespace, so the default is a placeholder no project owns. **The bucket must already exist** — no application code path creates it; `scripts/gcp-bootstrap.sh` does. Empty is rejected at startup. |
 | `LEMELY_STORAGE__AVATAR_BUCKET` | `lemely-avatars` | Same rules, for profile pictures — a separate bucket because avatars are meant to persist and the uploads bucket carries a 90-day delete rule. `deploy.yml` sets `<project-id>-avatars-<env>`. |
 | `LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET` | `lemely-tutor-evidence` | **Always on a real deploy that lets tutors upload documents.** A separate private bucket for tutor qualification documents (personal data, opened only by a platform admin through a `LEMELY_STORAGE__TUTOR_EVIDENCE_SIGNED_URL_TTL_SECONDS` (default `300`) link). Same rules as the other buckets: it must already exist, and the default is a placeholder no project owns. `deploy.yml` sets it per environment to `<project-id>-tutor-evidence-<env>` (override: the `GCS_TUTOR_EVIDENCE_BUCKET` environment variable) and `scripts/gcp-bootstrap.sh` creates that bucket private, but only when an operator runs the script. Unlike the other two, the `gcs` backend refuses the default name outright and checks that the bucket is private and owned by `LEMELY_STORAGE__GCS_PROJECT_NUMBER` before its first use; see §5.10. |
-| `LEMELY_STORAGE__CORPUS_BUCKET` | `lemely-corpus` | **Always on a `gcs` deploy that uses admin corpus files.** The private bucket for verified exam files. `deploy.yml` sets `<project-id>-corpus-<env>` (override: `GCS_CORPUS_BUCKET`). One-year unlocked retention, and the runtime account can create and read but not delete or overwrite. Checked like the evidence bucket before first use: the default name, a public bucket or another project's bucket is refused. Must differ from every other bucket. |
+| `LEMELY_STORAGE__CORPUS_BUCKET` | `lemely-corpus` | **Always on a `gcs` deploy that uses admin corpus files.** The private bucket for verified exam files. `deploy.yml` sets `<project-id>-corpus-<env>` (override: production `GCS_CORPUS_BUCKET`; staging the repository variable `GCS_STAGING_CORPUS_BUCKET`, see §3.7). One-year unlocked retention, and the runtime account can create and read but not delete or overwrite. Checked like the evidence bucket before first use: the default name, a public bucket or another project's bucket is refused. Must differ from every other bucket. |
 | `LEMELY_STORAGE__CORPUS_UPLOADS_BUCKET` | `lemely-corpus-uploads` | Same rules, for uploads nobody has verified yet; objects are deleted after two days. `deploy.yml` sets `<project-id>-corpus-uploads-<env>` (override: `GCS_CORPUS_UPLOADS_BUCKET`). |
 | `LEMELY_STORAGE__GCS_PROJECT_NUMBER` | `None` | **Always on a `gcs` deploy that lets tutors upload documents.** This project's number (not its id): the `gcs` backend uses the evidence bucket only if this project owns it, and refuses it while this is unset (uploads and avatars are unaffected). `deploy.yml` derives it from the `GCP_WORKLOAD_IDENTITY_PROVIDER` variable (`projects/<number>/...`); by hand, `gcloud projects describe <project-id> --format='value(projectNumber)'`. Ignored by the `local` backend. See §5.10. |
 | `LEMELY_TUTORING__EMAIL_DAILY_CAP` | `35` | At most this many tutoring emails are sent in any 24 hours. With the parents' cap below it is 70 of the free Resend tier's 100 a day, which sign-up and reset mail and the contact form share, so 30 are a reserve for them (not a guarantee). Rows beyond it are recorded as skipped and not retried. See §5.10 and `docs/email-delivery.md`. |
@@ -374,6 +374,14 @@ itself can exit 0 when every document was unreadable, so the exit code alone is
 not evidence the environment can grade. The existing deploy workflow also offers
 threshold ingestion as a dispatch option.
 
+Once the first console release to production has succeeded, the production
+option is removed from **Load reference data** (a separate change the owner
+merges after the checks in §3.7); the staging option stays. From then on,
+production reference data changes only through console releases and rollbacks.
+Rows an earlier production run loaded show up in the first release that touches
+them as `adopted` when they equal staging and as `drift` when they differ; drift
+blocks that release until it is reviewed and accepted.
+
 The same workflow loads the reviewed exam dates in `exam-dates/`; a merge to
 `develop` that changes them loads staging automatically. See
 `docs/exam-date-ingestion.md`.
@@ -492,6 +500,96 @@ sessions stop working straight away. Only a token minted without a session,
 which normal sign-in never issues, would last until it expires. The password is
 not changed. The workflow will not revoke the last platform admin in an
 environment unless `allow_last_admin` is on; grant another account first.
+
+### 3.7 Reference releases: staging to production
+
+Reference data is edited and published in staging only. Production changes only
+through a **release** (a copy of chosen datasets from staging) or a rollback.
+The console's Releases screen drives it, signed in to both environments; the
+admin's browser carries the data between them, so neither backend calls the
+other and there is no standing access between environments.
+
+**The flow** (`lemely/reference_admin/release_*.py`, routes under
+`/api/admin/reference/release`):
+
+1. **Bundle (staging).** `POST /bundles` exports the chosen datasets in one
+   REPEATABLE READ snapshot and stores them as chunks of at most 4 MiB with a
+   manifest (per dataset: schema version, row count, rows hash, chunk hashes,
+   and counts of rows left out: teacher rows, rows without a unique key, keys
+   with only a pending draft). The bundle lives 24 h.
+2. **Transfer (production).** `POST /transfers` with the manifest re-checks it
+   (schema versions must equal production's; an empty dataset is refused) and
+   the browser copies each chunk across (`PUT .../chunks/...`, hash checked).
+   A lost answer is safe: the same admin opening the same manifest gets the same
+   open transfer, and `GET /transfers/{id}` lists what is still missing. Once
+   the last chunk is in, the same call lists the corpus files the release needs.
+3. **Files.** For each corpus file production lacks, the browser asks staging
+   for a 900 s copy link and hands it to production, which downloads the file
+   itself, checks size and hash, and holds it in its own uploads bucket. Nothing
+   enters production's corpus bucket yet.
+4. **Preview (production).** A three-way comparison of staging's rows, the live
+   production rows and the last release that wrote each row: `added`,
+   `changed`, `removed`, `adopted`, `unchanged`, `drift` (production differs
+   and no release wrote that value) and `kept` (teacher rows, never touched).
+   Removals and drift block the release until the admin ticks them; the preview
+   also shows checks and the number of enrolled students in affected subjects.
+   It returns `previewSha256`, which binds everything the admin read.
+5. **Commit (production, elevated).** Promotes held files into the corpus
+   bucket (answering 202 `promoting` until none remain; the console resends),
+   then applies every dataset in one transaction under the exclusive reference
+   lock, numbered `R-NNNN`. If anything differs from the preview it is 409
+   `preview_stale` and nothing changes. A retried commit returns the same
+   release.
+6. **Rollback.** Preview first (`POST /changesets/{id}/rollback/preview`), then
+   roll back (elevated in production). A row changed since blocks the rollback;
+   the admin may explicitly undo only the unblocked rows (`keepBlocked`), and
+   the blocked ones are recorded on the rollback. Restoring is rolling back the
+   rollback. Corpus files are never deleted, so a restore always finds them.
+
+**Elevation.** Commit and production rollback need the `X-Lemely-Elevated`
+token from re-authentication (password again, valid 10 minutes, same user and
+session). Without it they answer 403 `elevation_required` after the environment
+check. The console adds a 3 s read lock and a 10 s cancel window before sending.
+
+**Copy links.** Only staging signs them: a V4 GET link over its corpus bucket,
+signed by its runtime account through IAM `signBlob` (the
+`serviceAccountTokenCreator` self-grant from §3.2). Production accepts a link
+only for `storage.googleapis.com/<LEMELY_STORAGE__RELEASE_SOURCE_BUCKET>/sha256/…`
+and follows no redirects. `deploy.yml` names staging's corpus bucket once, in its
+`resolve-env` job (`GCS_STAGING_CORPUS_BUCKET`, a repository variable, else
+`<project-id>-corpus-staging`); staging deploys that name as its corpus bucket and
+production as this variable, so the two cannot drift. Production cannot read
+staging's environment variables, so an environment-level `GCS_CORPUS_BUCKET` on
+staging stops the staging deploy: move its value to `GCS_STAGING_CORPUS_BUCKET`.
+The `local` storage backend
+cannot sign links, so files cannot be released between local stacks.
+
+**Limits** (`lemely/reference_admin/limits.py`): chunk 4 MiB; bundle 48 MiB,
+50,000 rows and 64 chunks; at most 20,000 changed rows and 500 files per
+release; JSON bodies 1 MiB; transfers expire after 24 h. Each release request
+has a 110 s budget, under Cloudflare's 125 s proxy timeout: file promotion takes
+at most 45 s of it, the commit transaction at most 90 s (cut by PostgreSQL's
+`transaction_timeout`, so PostgreSQL 17 is required), and lock waits 5 s. A
+request with too little left refuses before taking any lock.
+
+**Busy.** A busy database (lock wait, statement, transaction or idle timeout,
+deadlock, serialization failure) answers `busy_retry`: **503 in production, 409
+in staging**. Both mean "try again"; the console retries by code. One
+exception: staging a release file answers 409 `busy_retry` in production too
+when another request holds that file; the console retries it the same way.
+
+**Owner steps for the first release** (once per project):
+
+1. Deploy staging, then production. Check that production's service has
+   `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET` set and that its corpus and
+   corpus-uploads buckets exist. Check that both databases run PostgreSQL 17
+   or later (`SHOW server_version_num;` gives 170000 or more); on older
+   versions every release, rollback and restore fails.
+2. In staging, upload and publish one PDF with its row; release that file and
+   row; open it in production; roll the release back and restore it. Then merge
+   the change that removes production from **Load reference data** (§3.5).
+3. Release Catalogue, Grade boundaries and Mark schemes, reviewing any drift left
+   by earlier **Load reference data** runs before accepting it.
 
 ## 4. When you actually do need CORS
 
@@ -729,6 +827,12 @@ notification toggles from `notification_preferences`. On the roll-forward they c
 back as `true` for everyone, so users who had opted out of one of those notices start
 receiving it again. Downgrading past `0049` destroys the tutor access audit log:
 snapshot `tutor_access_audit` first. As with `0039`, the safe path is a forward fix.
+
+**Rolling back past reference releases (`0068_reference_release`) is refused once
+anything was released.** The downgrade stops while any changeset records a
+release or rows a rollback kept: those rows are the record of what a release
+changed in production and the only way to roll it back. Fix forward; to undo a release itself, roll
+it back in the console (§3.7), not the schema.
 
 ### 5.8 Answer binding: the settings, what changes on first start, the way back
 

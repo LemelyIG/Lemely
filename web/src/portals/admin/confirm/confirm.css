@@ -1,0 +1,141 @@
+/* The production confirmation kit, after the approved admin mock (v7): the
+   consequence list, the locked confirm with its fill, the cancel-window toast
+   with its drain, and the elevated chip. Both themes come from the tokens. */
+
+.lm-confirm-lines {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--md-outline-variant);
+}
+.lm-confirm-lines li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  font-size: 13.5px;
+}
+:root[data-theme="dark"] .lm-confirm-lines li {
+  background: var(--md-surface-container);
+}
+.lm-confirm-lines li svg {
+  margin-top: 1px;
+  color: var(--md-on-surface-variant);
+}
+.lm-confirm-lines .lm-confirm-blocked {
+  display: grid;
+  gap: 2px;
+}
+.lm-confirm-lines .lm-confirm-blocked li {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.lm-confirm-lines .lm-confirm-blocked li::before {
+  content: "– ";
+}
+
+/* The confirm: the error role once unlocked; a neutral face with a fill while locked. */
+.lm-cd {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 150px;
+  background: var(--md-error);
+  color: var(--md-on-error);
+  font-weight: 600;
+  transition: background-color var(--dur-fast) ease-out;
+}
+.lm-cd:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--md-error) 88%, #000);
+}
+.lm-cd:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+.lm-cd:disabled {
+  cursor: default;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: inset 0 0 0 1px var(--md-outline-variant);
+}
+.lm-cd-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in oklab, var(--md-error) 18%, var(--md-surface-container-high));
+  transform-origin: left;
+  transition: transform 250ms linear;
+}
+
+/* The cancel window: inverse surface like the app's toasts, with a drain bar. */
+.lm-win {
+  padding-bottom: 17px;
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  box-shadow: var(--shadow-float);
+}
+.lm-win-action {
+  flex: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--md-inverse-primary);
+  font-weight: 600;
+}
+.lm-win-action:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--md-inverse-on-surface) 10%, transparent);
+}
+.lm-win-action:focus-visible {
+  outline: 2px solid var(--md-inverse-primary);
+  outline-offset: 1px;
+}
+.lm-win-drain {
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 7px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--md-inverse-on-surface) 18%, transparent);
+}
+.lm-win-drain i {
+  display: block;
+  height: 100%;
+  background: var(--md-inverse-primary);
+  transform-origin: left;
+  transition: transform 250ms linear;
+}
+
+.lm-elev {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border-radius: 12px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font: 600 12.5px var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s;
+}
+.lm-elev:hover {
+  background: color-mix(in oklab, var(--md-primary-container) 80%, var(--md-primary));
+}
+.lm-elev:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: the numbers carry the countdown; the bars go. */
+@media (prefers-reduced-motion: reduce) {
+  .lm-cd-fill,
+  .lm-win-drain {
+    display: none;
+  }
+}

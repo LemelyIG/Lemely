@@ -101,6 +101,9 @@ CorpusArea = Literal["uploads", "corpus"]
 #: How long a corpus download link works. Short: it is minted per open, for an admin.
 CORPUS_SIGNED_READ_SECONDS: Final = 300
 
+#: How long a staging copy link works (releases R10): one file, fetched by production now.
+CORPUS_COPY_SECONDS: Final = 900
+
 _OBJECT_KEY: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
 _MAX_OBJECT_KEY: Final = 512
 
@@ -178,6 +181,25 @@ class CorpusStore(Protocol):
 
     def signed_read(self, path: str, *, filename: str, content_type: str) -> str:
         """Return a link that downloads corpus object ``path`` as an attachment for 300 s."""
+        ...
+
+    def signed_copy(self, path: str) -> str:
+        """Return a 900 s GET link to corpus object ``path``, for production to copy.
+
+        Signed only by a staging store (``ExternalServiceError`` elsewhere), over the
+        corpus bucket alone, with no response overrides: production's guard
+        (:func:`lemely.io.corpus_copy.check_copy_url`) accepts nothing else. The link is
+        a credential: never log or store it.
+        """
+        ...
+
+    def put_new(self, path: str, source: BinaryIO, *, size: int, content_type: str) -> ObjectStat:
+        """Create *upload* ``path`` from ``size`` bytes of ``source``; never overwrites.
+
+        An existing ``path`` raises ``ExternalServiceError`` and is left as it was; so
+        does a retry whose first attempt landed, so the caller compares by
+        :meth:`stat`. More than ``size`` bytes raises :class:`CorpusObjectTooLargeError`.
+        """
         ...
 
 
@@ -324,6 +346,7 @@ def build_corpus_store(settings: Settings) -> CorpusStore:
             uploads_bucket=config.corpus_uploads_bucket,
             project_number=config.gcs_project_number,
             other_buckets=other_buckets,
+            signs_copies=settings.environment == "staging",
         )
     from lemely.io.storage_local import LocalCorpusStore
 
@@ -387,6 +410,7 @@ def check_corpus_storage(settings: Settings, *, no_network: bool) -> tuple[bool,
 
 
 __all__ = [
+    "CORPUS_COPY_SECONDS",
     "CORPUS_SIGNED_READ_SECONDS",
     "CorpusArea",
     "CorpusObjectTooLargeError",

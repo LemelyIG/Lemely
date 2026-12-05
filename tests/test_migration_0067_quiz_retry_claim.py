@@ -78,10 +78,11 @@ def test_the_model_matches_a_migrated_database() -> None:
     assert [d for d in diffs if "quiz_submissions" in repr(d)] == []
 
 
-def test_one_head_and_this_revision_is_in_its_history() -> None:
-    script = ScriptDirectory.from_config(Config("alembic.ini"))
-    (head,) = script.get_heads()
-    assert REVISION in {r.revision for r in script.walk_revisions(base="base", head=head)}
+def test_one_head_and_this_revision_is_on_it() -> None:
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    assert REVISION in {rev.revision for rev in scripts.walk_revisions("base", heads[0])}
 
 
 def test_upgrade_adds_a_nullable_column_and_downgrade_drops_it() -> None:

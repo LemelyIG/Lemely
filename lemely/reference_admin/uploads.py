@@ -27,6 +27,7 @@ import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -57,12 +58,13 @@ from lemely.runtime.errors import ExternalServiceError
 from lemely.runtime.sandbox import SandboxFailure
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
 
-    from lemely.io.storage import CorpusArea, CorpusStore
+    from lemely.io.corpus_verify import FileFacts
+    from lemely.io.storage import CorpusArea, CorpusStore, ObjectStat
     from lemely.reference_admin.types import JsonDict
 
 __all__ = [
@@ -70,8 +72,15 @@ __all__ = [
     "LEASE_SECONDS",
     "PROCESS_LOCK_WAIT_SECONDS",
     "UPLOAD_ORIGIN",
+    "ObjectConflict",
+    "ObjectRejected",
+    "StepOverrun",
+    "Steps",
     "create_upload",
     "finalize_upload",
+    "process_slot",
+    "promote_object",
+    "verify_object",
 ]
 
 log = structlog.get_logger(__name__)
@@ -114,8 +123,8 @@ class _Claim:
     path: str
 
 
-class _Overrun(Exception):
-    """A step outlived the finalize budget and was abandoned."""
+class StepOverrun(Exception):
+    """A step outlived its budget and was abandoned."""
 
 
 class _LeaseLost(Exception):
@@ -497,15 +506,15 @@ def _record(
     return draft
 
 
-# -- finalize: the work --------------------------------------------------------------
+# -- the work, shared with release files (``release_files``) ------------------------
 
 
-class _Steps:
-    """One finalize's deadline, and the threads its blocking steps run in.
+class Steps:
+    """One request's deadline, and the threads its blocking steps run in.
 
-    A step still running at the deadline is abandoned with :class:`_Overrun`, not
+    A step still running at the deadline is abandoned with :class:`StepOverrun`, not
     stopped: a storage call in flight or a database transaction cannot be cancelled.
-    :meth:`hand_over` therefore leaves the process slot and the scratch directory
+    :func:`process_slot` therefore leaves the process slot and the scratch directory
     with such a step until it returns.
     """
 
@@ -516,8 +525,12 @@ class _Steps:
     def left(self) -> float:
         return self.deadline - time.monotonic()
 
-    def run[T](self, call: Callable[[], T]) -> T:
-        """``call()`` in a daemon thread, abandoned with :class:`_Overrun` at the deadline."""
+    def run[T](self, call: Callable[[], T], *, until: float | None = None) -> T:
+        """``call()`` in a daemon thread, abandoned with :class:`StepOverrun` at the deadline.
+
+        ``until`` gives this step an earlier deadline of its own, never a later one.
+        """
+        stop = self.deadline if until is None else min(until, self.deadline)
         outcome: list[object] = []
         failure: list[BaseException] = []
 
@@ -530,36 +543,64 @@ class _Steps:
         worker = threading.Thread(target=run, name="corpus-finalize-step", daemon=True)
         self._threads.append(worker)
         worker.start()
-        worker.join(max(self.left(), 0.0))
+        worker.join(max(stop - time.monotonic(), 0.0))
         if worker.is_alive():
-            raise _Overrun
+            raise StepOverrun
         if failure:
             raise failure[0]
         return outcome[0]  # type: ignore[return-value]
 
-    def hand_over(self, scratch: Path) -> None:
-        """Remove ``scratch`` and release the slot once every step has returned.
-
-        At once when none is running; otherwise from a thread that waits for them,
-        so the request still answers at its budget and the next finalize waits for
-        the slot as it would for any other.
-        """
-        running = [t for t in self._threads if t.is_alive()]
-
-        def finish() -> None:
-            for step in running:
-                step.join()
-            shutil.rmtree(scratch, ignore_errors=True)
-            _FINALIZE_LOCK.release()
-
-        if not running:
-            finish()
-            return
-        log.warning("corpus_upload_step_outlived_budget", steps=len(running))
-        threading.Thread(target=finish, name="corpus-finalize-hand-over", daemon=True).start()
+    def running(self) -> list[threading.Thread]:
+        return [t for t in self._threads if t.is_alive()]
 
 
-class _Reject(Exception):
+def _hand_over(steps: Steps, scratch: Path) -> None:
+    """Remove ``scratch`` and release the slot once every step has returned.
+
+    At once when none is running; otherwise from a thread that waits for them, so
+    the request still answers at its budget and the next one waits for the slot as
+    it would for any other.
+    """
+    running = steps.running()
+
+    def finish() -> None:
+        for step in running:
+            step.join()
+        shutil.rmtree(scratch, ignore_errors=True)
+        _FINALIZE_LOCK.release()
+
+    if not running:
+        finish()
+        return
+    log.warning("corpus_upload_step_outlived_budget", steps=len(running))
+    threading.Thread(target=finish, name="corpus-finalize-hand-over", daemon=True).start()
+
+
+@contextmanager
+def process_slot(deadline: float) -> Iterator[tuple[Steps, Path]]:
+    """Hold this process's one verify slot (2 GiB instance); 409 ``busy_retry`` after waiting.
+
+    Shared by finalize and release file staging: each reads a whole file to disk and
+    checks it in the sandbox. Yields the request's :class:`Steps` and a scratch
+    directory; both the slot and the directory stay held until every step run through
+    those ``Steps`` has returned, even one abandoned at the deadline.
+    """
+    wait = min(PROCESS_LOCK_WAIT_SECONDS, max(deadline - time.monotonic(), 0.0))
+    if not _FINALIZE_LOCK.acquire(timeout=wait):
+        raise _busy(409)
+    try:
+        scratch = Path(tempfile.mkdtemp(prefix="lemely-corpus-"))
+    except BaseException:
+        _FINALIZE_LOCK.release()
+        raise
+    steps = Steps(deadline)
+    try:
+        yield steps, scratch
+    finally:
+        _hand_over(steps, scratch)  # releases the slot, now or once its steps return
+
+
+class ObjectRejected(Exception):
     """The bytes are refused; ``generation`` is the one read, the only one to discard."""
 
     def __init__(self, code: str, generation: int) -> None:
@@ -572,7 +613,7 @@ class _Missing(Exception):
     """No upload object yet: the browser has not finished."""
 
 
-class _Conflict(Exception):
+class ObjectConflict(Exception):
     """A different object already holds the content address."""
 
 
@@ -584,72 +625,107 @@ def _download(
         return store.download_to(path, dest, generation=generation, max_bytes=size, area=area)
 
 
-def _same_object(store: CorpusStore, claim: _Claim, steps: _Steps) -> bool:
+def _same_object(store: CorpusStore, sha256: str, size: int, steps: Steps) -> bool:
     """Whether the corpus object at the address is these bytes: size, then a re-hash."""
-    dest = object_path(claim.sha256)
+    dest = object_path(sha256)
     existing = steps.run(lambda: store.stat(dest, area="corpus"))
     if existing is None:
         raise StorageObjectNotFoundError(dest)  # cannot happen: nothing deletes there
-    if existing.size != claim.size:
+    if existing.size != size:
         return False
     try:
         digest = steps.run(
             lambda: _download(
-                store,
-                dest,
-                os.devnull,
-                generation=existing.generation,
-                size=claim.size,
-                area="corpus",
+                store, dest, os.devnull, generation=existing.generation, size=size, area="corpus"
             )
         )
     except CorpusObjectTooLargeError:
         return False
-    return digest == claim.sha256
+    return digest == sha256
 
 
-def _work(
-    store: CorpusStore, claim: _Claim, steps: _Steps, scratch: Path
-) -> tuple[int, int | None]:
-    """Stat, read, check and promote; ``(generation, pages)``. Raises what decides the outcome."""
-    stat = steps.run(lambda: store.stat(claim.path))
-    if stat is None:
-        raise _Missing
-    if stat.size != claim.size:
-        raise _Reject("size_mismatch", stat.generation)
+def verify_object(
+    store: CorpusStore,
+    path: str,
+    stat: ObjectStat,
+    *,
+    sha256: str,
+    size: int,
+    content_type: str,
+    steps: Steps,
+    scratch: Path,
+) -> FileFacts:
+    """Check upload ``path`` exactly at ``stat.generation``: its size, SHA-256 and content.
+
+    Reads that generation into ``scratch`` and checks it in the sandbox, each step run
+    by ``steps``. Raises :class:`ObjectRejected` for refused bytes, :class:`StepOverrun`
+    past the deadline, and the store's errors (``StorageObjectNotFoundError`` when the
+    generation is gone).
+    """
+    if stat.size != size:
+        raise ObjectRejected("size_mismatch", stat.generation)
     local = scratch / "upload"
     try:
         digest = steps.run(
             lambda: _download(
-                store,
-                claim.path,
-                str(local),
-                generation=stat.generation,
-                size=claim.size,
-                area="uploads",
+                store, path, str(local), generation=stat.generation, size=size, area="uploads"
             )
         )
     except CorpusObjectTooLargeError:
-        raise _Reject("size_mismatch", stat.generation) from None
-    if digest != claim.sha256:
-        raise _Reject("hash_mismatch", stat.generation)
+        raise ObjectRejected("size_mismatch", stat.generation) from None
+    if digest != sha256:
+        raise ObjectRejected("hash_mismatch", stat.generation)
     timeout = min(VERIFY_TIMEOUT_SECONDS, steps.left())
     if timeout <= 0:
-        raise _Overrun
+        raise StepOverrun
     try:
-        facts = steps.run(
-            lambda: verify_file(local, content_type=claim.content_type, timeout=timeout)
-        )
+        return steps.run(lambda: verify_file(local, content_type=content_type, timeout=timeout))
     except CorpusFileRejected as exc:
-        raise _Reject(exc.code, stat.generation) from None
-    dest_path = object_path(claim.sha256)
+        raise ObjectRejected(exc.code, stat.generation) from None
+
+
+def promote_object(
+    store: CorpusStore, path: str, *, generation: int, sha256: str, size: int, steps: Steps
+) -> None:
+    """Copy upload ``path`` at ``generation`` to the content address; never overwrites.
+
+    One deadline (``steps``) covers the store's bucket checks, rewrites and conflict
+    lookup. An object already there is fine only if it is the same bytes (size, then a
+    re-hash); otherwise :class:`ObjectConflict`, and nothing is touched.
+    """
     left = steps.left()
     if left <= 0:
-        raise _Overrun
+        raise StepOverrun
+    dest = object_path(sha256)
     if not steps.run(
-        lambda: store.promote(claim.path, dest_path, generation=stat.generation, timeout=left),
-    ) and not _same_object(store, claim, steps):
-        raise _Conflict
+        lambda: store.promote(path, dest, generation=generation, timeout=left)
+    ) and not _same_object(store, sha256, size, steps):
+        raise ObjectConflict
+
+
+def _work(store: CorpusStore, claim: _Claim, steps: Steps, scratch: Path) -> tuple[int, int | None]:
+    """Stat, read, check and promote; ``(generation, pages)``. Raises what decides the outcome."""
+    stat = steps.run(lambda: store.stat(claim.path))
+    if stat is None:
+        raise _Missing
+    facts = verify_object(
+        store,
+        claim.path,
+        stat,
+        sha256=claim.sha256,
+        size=claim.size,
+        content_type=claim.content_type,
+        steps=steps,
+        scratch=scratch,
+    )
+    promote_object(
+        store,
+        claim.path,
+        generation=stat.generation,
+        sha256=claim.sha256,
+        size=claim.size,
+        steps=steps,
+    )
     return stat.generation, facts.pages
 
 
@@ -680,29 +756,19 @@ def finalize_upload(
     other bytes hold the address; nothing is deleted. 503 ``busy_retry``: storage,
     the worker or the budget failed; the attempt is ``open`` again.
     """
-    steps = _Steps(time.monotonic() + FINALIZE_BUDGET_SECONDS)
+    deadline = time.monotonic() + FINALIZE_BUDGET_SECONDS
     body = FinalizeBody(kind, paper, source_url)
     _check_body(body)
     settled = _answer_or_claim(sm, upload_id, admin_id, body, claim=False)
     if settled is not None:
         assert isinstance(settled, dict)  # noqa: S101 -- claim=False never claims
         return settled
-    wait = min(PROCESS_LOCK_WAIT_SECONDS, max(steps.left(), 0.0))
-    if not _FINALIZE_LOCK.acquire(timeout=wait):
-        raise _busy(409)
-    try:
-        scratch = Path(tempfile.mkdtemp(prefix="lemely-corpus-"))
-    except BaseException:
-        _FINALIZE_LOCK.release()
-        raise
-    try:
+    with process_slot(deadline) as (steps, scratch):
         claimed = _answer_or_claim(sm, upload_id, admin_id, body, claim=True)
         if not isinstance(claimed, _Claim):
             assert claimed is not None  # noqa: S101 -- claim=True claims or answers
             return claimed
         return _finalize_claimed(sm, store, upload_id, claimed, steps, body, scratch)
-    finally:
-        steps.hand_over(scratch)  # releases the slot, now or once its steps return
 
 
 def _finalize_claimed(
@@ -710,7 +776,7 @@ def _finalize_claimed(
     store: CorpusStore,
     upload_id: uuid.UUID,
     claim: _Claim,
-    steps: _Steps,
+    steps: Steps,
     body: FinalizeBody,
     scratch: Path,
 ) -> JsonDict:
@@ -721,7 +787,7 @@ def _finalize_claimed(
                 sm, upload_id, claim.lease, generation=generation, pages=pages, body=body
             ),
         )
-    except _Reject as exc:
+    except ObjectRejected as exc:
         if not _fenced(
             sm, upload_id, claim.lease, status="rejected", error=exc.code, lease_until=None
         ):
@@ -733,12 +799,12 @@ def _finalize_claimed(
     except _Missing:
         _release(sm, upload_id, claim.lease)
         raise AdminError("upload_incomplete", 409) from None
-    except _Conflict:
+    except ObjectConflict:
         _release(sm, upload_id, claim.lease)
         log.warning("corpus_upload_object_conflict", upload_id=str(upload_id))
         raise AdminError("object_conflict", 409) from None
     except (
-        _Overrun,
+        StepOverrun,
         ExternalServiceError,
         StorageObjectNotFoundError,
         SandboxFailure,

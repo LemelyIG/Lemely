@@ -147,7 +147,10 @@ describe("there is nothing to write with", () => {
     const names = controls(html)
     // The six dataset tabs, plus the view's own controls wherever it has data.
     expect(names.length).toBeGreaterThan(dataset === "question_papers" ? IDS.length - 1 : IDS.length)
-    for (const name of names) {
+    // The release strip's link (plan Task 12) moves to Releases; it writes nothing here.
+    const strip = /<a\b[^>]*href="\/platform\/releases"[^>]*>\s*(?:New release from staging|Promote to production)\s*(?:<[^>]+>\s*)*<\/a>/g
+    expect(html.match(strip)).toHaveLength(1)
+    for (const name of controls(html.replace(strip, ""))) {
       // Opening a stored file is a read, and the dataset tab is named after them.
       expect(name.replace(/Open file sample\.pdf|Open file|corpus files|\(opens in a new tab\)/g, "")).not.toMatch(WRITE)
     }

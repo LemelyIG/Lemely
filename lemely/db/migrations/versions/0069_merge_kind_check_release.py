@@ -1,9 +1,9 @@
-"""Join the parent kind CHECK rename and the quiz retry claim migration heads."""
+"""Join the parent kind CHECK rename and the reference release migration heads."""
 
 from __future__ import annotations
 
-revision = "0068_merge_kind_check_retry"
-down_revision = ("0066_parent_kind_check_name", "0067_quiz_retry_claim")
+revision = "0069_merge_kind_check_release"
+down_revision = ("0066_parent_kind_check_name", "0068_reference_release")
 branch_labels = None
 depends_on = None
 

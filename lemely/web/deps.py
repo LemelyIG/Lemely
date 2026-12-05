@@ -84,7 +84,7 @@ from lemely.io.notify_email import build_transactional_provider
 from lemely.io.storage import StorageBackend, build_corpus_store, default_corpus_store
 from lemely.io.storage_gcs import GcsStorageBackend
 from lemely.io.storage_local import LocalFileStorageBackend
-from lemely.reference_admin.gate import reference_writable
+from lemely.reference_admin.gate import reference_writable, release_writable
 from lemely.runtime.config import Settings, llm_key_configured, load_settings
 from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
@@ -1189,6 +1189,21 @@ def require_reference_writes(
     return auth
 
 
+def require_release_writes(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """A platform admin in the production service (R1); elsewhere **409** ``release_in_production``.
+
+    Authentication and the role are judged first, as in :func:`require_reference_writes`.
+    """
+    if not release_writable(settings, os.environ.get("K_SERVICE")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "release_in_production"}
+        )
+    return auth
+
+
 def require_elevated(
     auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -1216,6 +1231,14 @@ def require_elevated(
     same_session = hmac.compare_digest(claims.session_id.encode(), auth.session_id.encode())
     if not (same_user and same_session):
         raise refused
+    return auth
+
+
+def require_release_commit(
+    _writable: Annotated[AuthContext, Depends(require_release_writes)],
+    auth: Annotated[AuthContext, Depends(require_elevated)],
+) -> AuthContext:
+    """:func:`require_release_writes`, then :func:`require_elevated`: the 409 comes first."""
     return auth
 
 
