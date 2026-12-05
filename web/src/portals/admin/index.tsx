@@ -17,6 +17,8 @@ import {
   Receipt,
   ListChecks,
   Books,
+  ClockCounterClockwise,
+  RocketLaunch,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -80,8 +82,15 @@ const Activations = lazy(() =>
 const ReferenceData = lazy(() =>
   import("./screens/reference/ReferenceData").then((m) => ({ default: m.ReferenceData })),
 )
+// Production writes and the confirmation kit load only on this screen.
+const Releases = lazy(() =>
+  import("./screens/releases/Releases").then((m) => ({ default: m.Releases })),
+)
 const PipelineHealth = lazy(() =>
   import("./screens/PipelineHealth").then((m) => ({ default: m.PipelineHealth })),
+)
+const MarkingRetries = lazy(() =>
+  import("./screens/MarkingRetries").then((m) => ({ default: m.MarkingRetries })),
 )
 const Waitlist = lazy(() => import("./screens/Waitlist").then((m) => ({ default: m.Waitlist })))
 const Schools = lazy(() => import("./screens/Schools").then((m) => ({ default: m.Schools })))
@@ -139,6 +148,9 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   billing: Receipt,
   waitlist: ListChecks,
   reference: Books,
+  // A run being wound back and tried again: the retry is the whole screen.
+  marking: ClockCounterClockwise,
+  releases: RocketLaunch,
 }
 
 /*
@@ -550,6 +562,16 @@ export const platformAdminRoute: RouteObject = {
       path: "reference",
       element: <ReferenceData />,
       handle: { title: "Reference data", skeleton: "list" },
+    },
+    {
+      path: "marking",
+      element: <MarkingRetries />,
+      handle: { title: "Platform marking", skeleton: "list" },
+    },
+    {
+      path: "releases",
+      element: <Releases />,
+      handle: { title: "Releases", skeleton: "list" },
     },
     {
       path: "pipeline",

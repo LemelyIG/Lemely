@@ -9,7 +9,7 @@ who would act on the number, and nobody downstream re-checks their work.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -249,6 +249,35 @@ class CreateSchoolAdminResponseDTO(ApiModel):
     temporaryPassword: str | None = None
 
 
+class MarkingAttentionItemDTO(ApiModel):
+    """One submitted quiz whose marking needs a person (the "Retry marking" list).
+
+    ``problem`` is a fixed plain sentence, never the stored error text. ``state`` is
+    ``needs_retry``, or ``marking`` while an admin's retry is running.
+    """
+
+    submissionId: str
+    studentName: str
+    quizTitle: str
+    submittedAt: str | None
+    lastAttemptAt: str | None
+    problem: str
+    state: Literal["needs_retry", "marking"]
+
+
+class MarkingAttentionListDTO(ApiModel):
+    """The list, oldest submit first."""
+
+    items: list[MarkingAttentionItemDTO]
+
+
+class RetryMarkingQueuedDTO(ApiModel):
+    """The 202 of a retry: the run is queued, not finished."""
+
+    submissionId: str
+    state: Literal["queued"]
+
+
 __all__ = [
     "ActivationDecisionDTO",
     "ActivationQueueDTO",
@@ -257,10 +286,13 @@ __all__ = [
     "CreateSchoolAdminRequestDTO",
     "CreateSchoolAdminResponseDTO",
     "CreateSchoolRequestDTO",
+    "MarkingAttentionItemDTO",
+    "MarkingAttentionListDTO",
     "PendingActivationDTO",
     "PipelineHealthDTO",
     "PlatformCountsDTO",
     "PlatformOverviewDTO",
+    "RetryMarkingQueuedDTO",
     "SchoolAdminSummaryDTO",
     "SchoolListDTO",
     "SchoolSummaryDTO",

@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from lemely import __version__
 from lemely.db.session import get_sessionmaker
 from lemely.io.model_table import configured_models
+from lemely.reference_admin.limits import CHUNK_MAX_BYTES
 from lemely.runtime.config import (
     anthropic_key_missing_tags,
     jwt_secret_problem,
@@ -45,7 +46,9 @@ from lemely.web.routers import (
     admin_billing_payments,
     admin_billing_settings,
     admin_corpus,
+    admin_marking,
     admin_reference,
+    admin_release,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
     admin_tutoring_reports,
@@ -274,6 +277,13 @@ def create_app() -> FastAPI:
         paths=waitlist.BODY_LIMITED_PATHS | email_unsubscribe.BODY_LIMITED_PATHS,
         methods=frozenset({"POST", "PATCH"}),
     )
+    # A release chunk is capped before FastAPI or the route reads it (the route caps it too).
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limit=CHUNK_MAX_BYTES,
+        path_pattern=admin_release.CHUNK_PATH,
+        methods=frozenset({"PUT"}),
+    )
     app.include_router(meta.router)
     app.include_router(access.router)
     app.include_router(reference.router)
@@ -315,6 +325,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_billing_margin.router)
     app.include_router(admin_billing_payments.router)
     app.include_router(admin_billing_settings.router)
+    app.include_router(admin_marking.router)
     app.include_router(invites.router)
     app.include_router(teacher_team.router)
     app.include_router(parent.router)
@@ -368,6 +379,7 @@ def create_app() -> FastAPI:
         app.include_router(internal_tasks.backend_router)
     app.include_router(paper_result.router)
     app.include_router(admin_corpus.router)
+    app.include_router(admin_release.router)
     app.include_router(admin_reference.router)
 
     @app.exception_handler(AccessRestrictedError)

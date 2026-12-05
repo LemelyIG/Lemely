@@ -239,6 +239,29 @@ describe("Admin reference data · /platform/reference sits in the platform lane"
   })
 })
 
+describe("Admin releases · /platform/releases sits in the platform lane (plan Task 12)", () => {
+  it("is a child of platformAdminRoute only, with its own title", () => {
+    const route = platformAdminRoute.children?.find((child) => child.path === "releases")
+    expect(route, "/platform/releases is not a child of platformAdminRoute").toBeTruthy()
+    expect((route?.handle as { title?: string } | undefined)?.title).toBe("Releases")
+    expect(schoolAdminRoute.children?.some((child) => child.path === "releases")).toBe(false)
+  })
+
+  it("adds exactly one nav entry, right after Reference data", () => {
+    const entries = platformNavItems.filter((item) => item.to.startsWith("/platform/releases"))
+    expect(entries).toEqual([{ to: "/platform/releases", label: "Releases", icon: "releases" }])
+    const order = platformNavItems.map((item) => item.to)
+    expect(order.indexOf("/platform/releases")).toBe(order.indexOf("/platform/reference") + 1)
+    expect(schoolNavItems.some((item) => item.to.includes("releases"))).toBe(false)
+  })
+
+  it("is lazy, so the index bundle does not carry it or the confirmation kit", () => {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../src/portals/admin/index.tsx"), "utf8")
+    expect(source).toMatch(/lazy\(\(\) =>\s*import\("\.\/screens\/releases\/Releases"\)/)
+    expect(source).not.toMatch(/^import[^\n]*(screens\/releases|\/confirm\/)/m)
+  })
+})
+
 describe("the teacher portal's role list — P4.7", () => {
   /*
    * Read off the mounted route rather than the source text, so a change to the

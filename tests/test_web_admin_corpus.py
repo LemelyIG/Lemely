@@ -63,6 +63,10 @@ def pdf_bytes(pages: int = 1, text: str = "Lemely") -> bytes:
 
 GOOD = pdf_bytes(1, "good")
 GOOD_SHA = hashlib.sha256(GOOD).hexdigest()
+# Same size as GOOD, other bytes. Built from GOOD rather than rendered again: a second
+# pymupdf render is not guaranteed to come out the same length, and these tests need the size
+# check to pass so the hash check is the one that refuses.
+SAME_SIZE_OTHER = GOOD[:-1] + bytes([GOOD[-1] ^ 1])
 
 
 class HookStore(FakeCorpusStore):
@@ -712,7 +716,7 @@ def test_object_replaced_between_stat_and_download(
     admin: uuid.UUID,
 ) -> None:
     upload_id = start(sm, store, admin)
-    evil = pdf_bytes(1, "evil")
+    evil = SAME_SIZE_OTHER
 
     def swap(path: str, area: str) -> None:
         store.hooks.pop("after_stat")
@@ -820,7 +824,7 @@ def test_bad_attempt_never_deletes_the_good_canonical_object(
     with sm.begin() as s:
         s.execute(sa.text("UPDATE corpus_uploads SET status = 'rejected'"))  # no "exists" shortcut
     second = start(sm, store, admin, write=False)
-    store.write_upload(str(second), io.BytesIO(pdf_bytes(1, "evil")), max_bytes=len(GOOD))
+    store.write_upload(str(second), io.BytesIO(SAME_SIZE_OTHER), max_bytes=len(GOOD))
     assert refused(lambda: finalize(sm, store, admin, second)).status == 422
     assert store.corpus(GOOD_SHA) == GOOD
     assert all(call[1] == "uploads" for call in store.calls if call[0] == "discard")
@@ -833,7 +837,7 @@ def test_a_different_existing_object_is_object_conflict(
     admin: uuid.UUID,
     squatter: str,
 ) -> None:
-    bad = pdf_bytes(1, "evil") if squatter == "same_size" else GOOD + b"\n"
+    bad = SAME_SIZE_OTHER if squatter == "same_size" else GOOD + b"\n"
     store._put("corpus", object_path(GOOD_SHA), bad)
     upload_id = start(sm, store, admin)
     error = refused(lambda: finalize(sm, store, admin, upload_id))
@@ -1380,7 +1384,7 @@ def test_a_stale_holder_cannot_reject(
     admin: uuid.UUID,
 ) -> None:
     upload_id = start(sm, store, admin, write=False)
-    other = GOOD[:-1] + bytes([GOOD[-1] ^ 1])  # same size, another hash
+    other = SAME_SIZE_OTHER
     store.write_upload(str(upload_id), io.BytesIO(other), max_bytes=len(other))
     store.hooks["before_download_to"] = lambda *_: _take_over(sm, upload_id)
     error = refused(lambda: finalize(sm, store, admin, upload_id))
@@ -1465,7 +1469,7 @@ def test_object_replaced_during_the_check_is_never_promoted(
 ) -> None:
     upload_id = start(sm, store, admin)
     real = uploads.verify_file
-    evil = pdf_bytes(1, "evil")
+    evil = SAME_SIZE_OTHER
 
     def replaced(path: Path, *, content_type: str, timeout: float) -> object:
         store.replace_upload(str(upload_id), evil)

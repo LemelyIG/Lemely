@@ -272,6 +272,20 @@ const ALLOWLIST: { path: string; reason: string }[] = [
     reason:
       "loads no data: `useSendChallenge` is a mutation, and the result and its rows arrive as props from the page, which owns the query state and keeps the cached result on screen if a refresh fails. A failed send is surfaced inside the challenge sheet, not as a page state",
   },
+  {
+    path: "src/portals/admin/screens/releases/Releases.tsx",
+    reason: "loads no screen data: `useProfile` only names the admin in the re-auth dialog, falling back to \"your account\"; the builder and history below gate their own queries",
+  },
+  {
+    path: "src/portals/admin/screens/releases/ReleaseBuilder.tsx",
+    reason:
+      "loads data, but `<QueryState>` cannot draw it: the preview is kept on screen over a failed or stale refetch (a reviewed diff must not turn into an error panel mid-review), the staging and production summaries load independently, and a transfer that is still running has no query at all. Each state is drawn in place, proved by `adminReleasesModel.test.ts` and the browser check",
+  },
+  {
+    path: "src/portals/admin/screens/releases/RollbackDialog.tsx",
+    reason:
+      "loads data inside a dialog: a 429 from the rollback preview is a wait with its own countdown on Try again, not the kit's error panel, and the preview must stay out of the cache once the dialog closes (gcTime 0)",
+  },
 ]
 
 const ALLOWLISTED_PATHS = new Set(ALLOWLIST.map((entry) => entry.path))

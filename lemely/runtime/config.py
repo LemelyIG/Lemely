@@ -1223,6 +1223,11 @@ class StorageSettings(BaseModel):
     # after two days). Checked like the evidence bucket; must be two buckets.
     corpus_bucket: str = Field(default=DEFAULT_CORPUS_BUCKET, min_length=1)
     corpus_uploads_bucket: str = Field(default=DEFAULT_CORPUS_UPLOADS_BUCKET, min_length=1)
+    # Production only: staging's corpus bucket, the one bucket a release may copy
+    # files from (`lemely.io.corpus_copy`). A copy link naming any other bucket is
+    # refused, and unset refuses every link. deploy.yml renders it blank outside
+    # production; blank reads as unset.
+    release_source_bucket: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
     # GCP project id for the GCS client. Optional: Application Default
     # Credentials usually carry (or can infer) a project on their own; set
     # this only when ADC's own inference is wrong or absent (e.g. a

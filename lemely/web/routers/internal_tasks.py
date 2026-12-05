@@ -14,6 +14,7 @@ enough alone. Marking (the one expensive, memory-heavy route) is never served on
 Every handler claims its job in the database before any paid call, and answers 200 whatever
 the job's outcome (the outcome is recorded on the job's own row). A non-2xx answer makes Cloud
 Tasks retry, which is safe for a delivery that never reached the claim and a no-op after it.
+That is why a retry's hand-off the database failed answers 503 (see ``quiz_marking``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING, Annotated, Final
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, params
+from sqlalchemy.exc import SQLAlchemyError
 
 from lemely.core.metered_actions import MeteredAction
 from lemely.db.flashcard_repo import (
@@ -107,6 +109,15 @@ def ping() -> dict[str, str]:
     return {"outcome": "ok"}
 
 
+class RetryHandOffError(Exception):
+    """The database failed a retry's hand-off before any paid call: redelivering is safe.
+
+    The hand-off is one compare-and-set on the queued claim. If it did not commit, a redelivery
+    can still win it; if it committed and only the reply was lost, the claim changed and the
+    redelivery is skipped. Either way at most one run marks.
+    """
+
+
 def run_quiz_marking(
     submission_id: str,
     marking_service: QuizMarkingService,
@@ -115,8 +126,15 @@ def run_quiz_marking(
     meter: UsageMeter | None = None,
     hold_id: uuid.UUID | None = None,
     usage_exempt: bool = False,
+    handoff: datetime | None = None,
 ) -> str:
     """Claim a quiz submission, then mark it under that claim.
+
+    ``handoff`` is the claim an admin's retry queued the task with
+    (``admin_marking.retry_marking``): the run takes that claim over
+    (:meth:`~lemely.db.quiz_marking_repo.QuizMarkingService.hand_off_claim`) instead of acquiring
+    one, so exactly one delivery marks. A retry is never recoverable: nothing re-queues it, so
+    its stop is always recorded on the row.
 
     ``"ran"``; ``"skipped"`` when a live claim is held elsewhere; ``"superseded"`` when this
     run's claim lapsed and a newer delivery took the job mid-run (this run stopped before its
@@ -124,7 +142,7 @@ def run_quiz_marking(
 
     A run that raises wrote nothing. With ``recoverable`` its claim is left to lapse, and the
     sweep re-queues it; without (inline marking, which no sweep covers) the stop is recorded on
-    the row.
+    the row. A database error during the retry hand-off raises :class:`RetryHandOffError`.
 
     Billing (option B, "hold survives"): the submission's one usage hold is found again from
     ``hold_id`` or, without one, from the submission (:func:`marking_hold_id`), so a retry, a
@@ -136,7 +154,13 @@ def run_quiz_marking(
     # events reach no other student's open stream or teacher's live tracker.
     token = current_run_id.set(f"quiz:{submission_id}")
     try:
-        claim = marking_service.acquire_marking_claim(submission_id)
+        if handoff is None:
+            claim = marking_service.acquire_marking_claim(submission_id)
+        else:
+            try:
+                claim = marking_service.hand_off_claim(submission_id, handoff)
+            except SQLAlchemyError as exc:
+                raise RetryHandOffError(f"Hand-off of {submission_id} not recorded") from exc
         if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
@@ -180,7 +204,7 @@ def run_quiz_marking(
             )
             return "failed" if recorded else "superseded"
         except Exception:
-            if not recoverable:
+            if not recoverable or handoff is not None:
                 try:
                     marking_service.record_interrupted(submission_id, claim, **_hold(job))
                 except Exception:
@@ -204,11 +228,13 @@ def _run_quiz_marking_outcome(
     meter: UsageMeter | None = None,
     hold_id: uuid.UUID | None = None,
     usage_exempt: bool = False,
+    handoff: datetime | None = None,
 ) -> str:
     """:func:`run_quiz_marking`, with a failure turned into ``"failed"`` (the answer stays 200).
 
     ``mark_submission`` records its own marking failures on the row; these clauses are the net
-    for state races (``QuizMarkingError``) and genuine bugs.
+    for state races (``QuizMarkingError``) and genuine bugs. :class:`RetryHandOffError` passes
+    through: nothing was spent, so the caller asks for the delivery again.
     """
     try:
         return run_quiz_marking(
@@ -218,7 +244,10 @@ def _run_quiz_marking_outcome(
             meter=meter,
             hold_id=hold_id,
             usage_exempt=usage_exempt,
+            handoff=handoff,
         )
+    except RetryHandOffError:
+        raise
     except QuizMarkingError as exc:
         log.warning("quiz_marking_trigger_rejected", submission_id=submission_id, error=str(exc))
     except Exception:
@@ -232,35 +261,66 @@ def quiz_marking(
     marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
-    """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver)."""
+    """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver).
+
+    The one exception is a retry's hand-off the database failed (:class:`RetryHandOffError`):
+    no paid call has run and the queued claim is still held, so a 503 asks Cloud Tasks to
+    deliver again rather than drop the retry a person confirmed.
+    """
     try:
         submission_id = str(uuid.UUID(body["submissionId"]))
         hold_id = uuid.UUID(body["usageJobId"]) if "usageJobId" in body else None
+        handoff = _retry_claim(body)
     except (KeyError, ValueError) as exc:
         log.warning("quiz_marking_bad_payload")
         raise HTTPException(
-            status_code=422, detail="submissionId and any usageJobId must be uuids"
+            status_code=422,
+            detail=(
+                "submissionId and any usageJobId must be UUIDs, "
+                "and claim must be a timezone-aware timestamp"
+            ),
         ) from exc
-    return {
-        "outcome": _run_quiz_marking_outcome(
+    try:
+        outcome = _run_quiz_marking_outcome(
             submission_id,
             marking_service,
             meter=meter,
             hold_id=hold_id,
             usage_exempt=body.get("usageExempt") == "true",
+            handoff=handoff,
         )
-    }
+    except RetryHandOffError as exc:
+        log.warning("quiz_marking_handoff_not_recorded", submission_id=submission_id)
+        raise HTTPException(status_code=503, detail="Hand-off not recorded; redeliver") from exc
+    return {"outcome": outcome}
+
+
+def _retry_claim(payload: Payload) -> datetime | None:
+    """The claim an admin's retry queued the task with, or ``None`` for an ordinary job."""
+    raw = payload.get("claim")
+    if raw is None:
+        return None
+    claim = datetime.fromisoformat(str(raw))
+    if claim.tzinfo is None:
+        raise ValueError("claim must carry a timezone")
+    return claim
 
 
 def _run_inline(payload: Payload) -> None:
-    _run_quiz_marking_outcome(
-        str(payload["submissionId"]),
-        get_quiz_marking_service(),
-        recoverable=False,
-        meter=get_usage_meter(get_settings()),
-        hold_id=uuid.UUID(str(payload["usageJobId"])) if "usageJobId" in payload else None,
-        usage_exempt=payload.get("usageExempt") == "true",
-    )
+    # Nothing redelivers an inline task: a failed hand-off leaves the queued claim to lapse,
+    # and the console then lists the quiz for a person to retry.
+    try:
+        _run_quiz_marking_outcome(
+            str(payload["submissionId"]),
+            get_quiz_marking_service(),
+            recoverable=False,
+            meter=get_usage_meter(get_settings()),
+            hold_id=uuid.UUID(str(payload["usageJobId"])) if "usageJobId" in payload else None,
+            usage_exempt=payload.get("usageExempt") == "true",
+            handoff=_retry_claim(payload),
+        )
+    except RetryHandOffError:
+        log.exception("quiz_marking_handoff_not_recorded", submission_id=payload["submissionId"])
 
 
 register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)

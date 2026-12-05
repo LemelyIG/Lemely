@@ -273,5 +273,21 @@ class LocalCorpusStore:
             content_type=content_type,
         )
 
+    def signed_copy(self, path: str) -> str:
+        """Refuse: a directory cannot sign a link production would accept."""
+        self._path("corpus", path)
+        raise ExternalServiceError("Copy links need the gcs backend.")
+
+    def put_new(self, path: str, source: BinaryIO, *, size: int, content_type: str) -> ObjectStat:
+        """Create upload ``path`` from at most ``size`` bytes; an existing one is kept."""
+        target = self._path("uploads", path)
+        if self._create(target, source, size) is None:
+            raise ExternalServiceError(f"Upload {path} already exists; keys must be unique.")
+        stat = self.stat(path)
+        if stat is None or stat.size != size:
+            target.unlink(missing_ok=True)
+            raise CorpusObjectTooLargeError("The file is not the size declared.")
+        return stat
+
 
 __all__ = ["LocalCorpusStore", "LocalFileStorageBackend"]

@@ -163,6 +163,11 @@ project is dead weight. Deleting it (Dashboard → Storage → the `uploads` buc
 optional and safe — nothing reads or writes it — and left undone here since removing
 it buys nothing at the free tier's storage allowance.
 
+Both projects run PostgreSQL 17, and the CI Postgres service in `ci.yml` is
+`postgres:17` to match: reference releases and production rollbacks set
+`transaction_timeout`, which PostgreSQL 16 does not have. A project still on 16
+must be upgraded before its first release.
+
 > **These Supabase buckets are no longer the ones the deployed backend
 > writes to.** Object storage now defaults to Google Cloud Storage
 > (`LEMELY_STORAGE__BACKEND=gcs`), and `deploy.yml` points each environment
@@ -308,6 +313,18 @@ and checks that the console and both API prefixes redirect to Access sign-in.
 
 The existing `CLOUDFLARE_API_TOKEN` also needs **Access: Apps and Policies Read**
 for the account when the console is enabled. See the [admin console rollout](deployment.md#36-admin-console).
+
+**Reference releases need no new secret or variable.** `deploy-backend` sets
+`LEMELY_STORAGE__RELEASE_SOURCE_BUCKET` to staging's corpus bucket in
+production and blank in staging: production copies release files only from
+staging's corpus bucket, through 900 s links staging signs with its runtime
+account (the `serviceAccountTokenCreator` self-grant `gcp-bootstrap.sh`
+already makes). Both read one name from the `resolve-env` job: the repository
+variable `GCS_STAGING_CORPUS_BUCKET`, else `<project-id>-corpus-staging`. Rename
+staging's corpus bucket only there; an environment-level `GCS_CORPUS_BUCKET` on
+staging stops the deploy, since production could not follow it. Production needs outbound HTTPS to `storage.googleapis.com`
+for the copy, which Cloud Run has by default. The release flow, limits and owner
+steps are in [`docs/deployment.md` §3.7](deployment.md#37-reference-releases-staging-to-production).
 
 ## Configuring the deployed service
 
@@ -1140,8 +1157,36 @@ Recovery is bounded, because every run is paid for:
   submission's `marking_error`. The quiz stays `submitted`, the teacher sees the message, and nothing
   re-marks it. This includes submissions from before the claim column: turning the flag on never
   marks an old backlog.
-- A person restarts one with `python scripts/retry_quiz_marking.py <submission-id>` (one paid run,
-  any age; refused while a run is live). There is no button for it in the admin dashboard yet.
+- A person restarts one from the admin console: Platform → Marking lists submitted quizzes whose
+  marking failed or was lost, and each row's Retry marking button (platform admins, staging and
+  production) queues one paid run after a confirmation. It is refused while a run is live (a claim
+  under 45 minutes old with no error), for a marked quiz and for one not yet submitted. The route
+  (`POST /api/admin/quiz-submissions/{id}/retry-marking`) takes the restart claim and writes an
+  `admin_audit_log` row (action `quiz_marking.retry`, target `quiz_submission`; refusals too) in one
+  transaction, then queues the run on the usual marking path (Cloud Tasks with `MARKING_VIA_TASKS`,
+  else a thread). The task carries the claim, and the worker swaps it for its own in one
+  compare-and-set, so a task delivered twice marks once. If the database fails that hand-off, the
+  worker answers 503 so Cloud Tasks delivers again (no paid call has run; the compare-and-set lets
+  one delivery win). Any other failure still answers 200.
+- One confirmed retry is at most one paid run. A retry's claim is never recovered automatically: if
+  its run dies without recording why, the claim lapses after 45 minutes and the quiz is listed for a
+  person again, but neither the sweep nor a plain delivery takes it over. The claim carries its
+  owner: `quiz_submissions.marking_retry_audit_id` (migration 0067) names the retry's audit row.
+  Every claim write sets it (a retry to its own row, recovery and the script to NULL), the hand-off
+  keeps it, and an unconfirmed retry's release puts back the previous claim together with its owner.
+  So a release never hands a retry's claim to recovery, and claims taken after a release are
+  ordinary and recover as usual. No foreign key: purging an admin deletes their audit rows, and the
+  dangling id keeps the claim waiting for a person. The list shows a retry as marking until its
+  claim lapses or the run finishes.
+- When queueing is not confirmed (Cloud Tasks may have created the task and then failed to answer),
+  the route puts the row back as the retry found it (claim and error) and answers 503 ("check this
+  list again in a minute"). A task that exists anyway finds no claim to take over and runs nothing,
+  and ordinary recovery carries on as before the press. If that task already took the claim, the run
+  is left alone and audited `unconfirmed`. Both the list and the sweep read the partial index
+  `ix_quiz_submissions_submitted` (0066). Retry audit rows outlive a user purge: they are the admin
+  trail and hold no account data.
+- The fallback when the console is unavailable is `python scripts/retry_quiz_marking.py
+  <submission-id>` (same rules, marks in the calling process, writes no audit row).
 - A database error while checking the claim stops the run: no marks, nothing written. The claim lapses and the
   next takeover follows the rules above. Inline marking has no sweep, so there the stop is recorded
   as a `marking_error` instead.
@@ -1153,7 +1198,20 @@ otherwise be marked twice.
 Turning `MARKING_VIA_TASKS` off again sends new submissions back to a thread and stops the sweep's
 requeue and its ending of lost jobs (both run only while it is set). A submission still unmarked at
 that moment gets no automatic recovery, so let the worker queue empty first; anything left is
-restarted by hand with `scripts/retry_quiz_marking.py`.
+restarted from the admin console's Marking page (or `scripts/retry_quiz_marking.py`).
+
+Rolling the worker back to a revision from before the retry button while retry tasks are queued
+drops those retries: the old route ignores the task's `claim`, finds the claim held, and skips.
+Nothing is marked twice (the old revision may recover the quiz itself once the claim lapses, inside
+the 2-hour window), but the confirmed retry does not run as such. Stop producers first (no retries
+from the console during the rollback) and let the queue drain. After rolling forward again, check
+Platform → Marking: a dropped retry shows there once its claim lapses (45 minutes).
+
+Migration 0067 adds one nullable column (no rewrite, `lock_timeout` 5s). `deploy.yml` runs
+`migrate` before the backend and worker roll out, and the old revision never names the column, so it
+keeps serving on the migrated table; the new code needs the column. To roll back past it, roll the
+code back first (with the steps above), then `alembic downgrade 0066_quiz_submitted_index`: dropping
+the column forgets which lapsed claims are retries', so the old revision may recover them.
 
 The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
 column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so

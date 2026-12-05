@@ -370,7 +370,9 @@ export async function request<T>(
   // person, and a switch made while it is in flight must not change who it was sent for.
   const lead = actingLeadFor(path, asSelf)
   try {
-    const isAuthCall = path.startsWith(AUTH_PATH)
+    // `/auth/reauth` is made by a signed-in admin, so it is an ordinary call: a
+    // stale bearer is refreshed and replayed once, like any other request.
+    const isAuthCall = path.startsWith(AUTH_PATH) && path !== "/auth/reauth"
     // `...init` FIRST, then headers. The other order — which this had — meant a
     // caller that passed any `headers` of its own replaced the merged object
     // wholesale, silently dropping the `Authorization` header with it. The three
