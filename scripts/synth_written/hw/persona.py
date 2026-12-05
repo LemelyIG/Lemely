@@ -17,9 +17,16 @@ PEN_BLACK: Pen = "black"
 PEN_PENCIL: Pen = "pencil"
 
 SLANT_RANGE = (-6.0, 14.0)
-X_HEIGHT_MM_RANGE = (2.0, 3.2)
+# 2.5 mm is 14.8 px at the 150 dpi scan. At 2.0 mm the x-height is 11.8 px, digits in faces
+# whose figures sit at x-height are barely taller, and "5880" reads "5850".
+X_HEIGHT_MM_RANGE = (2.5, 3.2)
 LETTER_SPACING_RANGE = (0.95, 1.3)
 PRESSURE_RANGE = (0.5, 1.0)
+# Faces whose strokes are thinner than about 0.1 x-heights (1.4 px at the floor above and
+# 150 dpi). Shadows Into Light draws 0.07-0.09: after the phone blur and JPEG its 0 and o
+# become pale ghost loops, so "690 x 10" reads "69 x 1". The font stays in the lock; no
+# persona uses it.
+HAIRLINE_FONTS = frozenset({"Shadows Into Light"})
 
 
 @dataclass(frozen=True)
@@ -63,7 +70,7 @@ def _rng(name: str, seed: int) -> np.random.Generator:
 def make_persona(name: str, seed: int, *, pen: Pen | None = None) -> WriterPersona:
     """A deterministic persona for ``(name, seed)``; ``pen`` overrides the drawn pen."""
     rng = _rng(name, seed)
-    fams = fonts.families()
+    fams = [f for f in fonts.families() if f not in HAIRLINE_FONTS]
     first, second = rng.choice(len(fams), size=2, replace=False)
     drawn = PENS[int(rng.choice(3, p=[0.5, 0.4, 0.1]))]
     return WriterPersona(

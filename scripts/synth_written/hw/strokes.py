@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 # the 15 most frequent characters of exam answers; the secondary font draws ~20% of them
 COMMON_CHARS = "etaoinshrdlu120"
 SECONDARY_RATE = 0.2
+# A numeral is the one character a marker cannot guess from context, and a second face draws
+# it at another height and weight (a half-height 0 beside a full-height 6 reads as "o").
+# Digits always come from the primary face; per-glyph jitter still keeps repeats different.
+NEVER_SWAPPED = frozenset("0123456789")
 
 
 class UnsupportedCharacterError(ValueError):
@@ -164,7 +168,7 @@ class FontStrokeSource:
             else:
                 order = (
                     [secondary, primary]
-                    if use_secondary and ch in COMMON_CHARS
+                    if use_secondary and ch in COMMON_CHARS and ch not in NEVER_SWAPPED
                     else [primary, secondary]
                 )
                 font = next((f for f in order if f.has_glyph(ch)), None)

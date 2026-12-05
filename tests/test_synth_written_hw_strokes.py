@@ -158,3 +158,24 @@ def test_secondary_glyphs_sit_in_the_primary_advance_so_spacing_stays_even(ch):
 
     assert abs(centre(sec) - centre(pri)) < 0.03
     assert pri.advance - 1e-9 <= sec.advance < pri.advance + 0.3
+
+
+@needs_cache
+def test_digits_never_come_from_the_secondary_face_but_letters_still_do():
+    """A second face draws a 0 at another height and weight, so "690" read "69o" or "69"."""
+    persona = _persona("Kalam", "Patrick Hand")
+    src = FontStrokeSource(secondary_rate=1.0)
+    digits = src.line_ink("0123456789 690 1000 5880", persona, np.random.default_rng(0))
+    assert {g.origin for g in digits if g.char.isdigit()} == {"Kalam"}
+    letters = src.line_ink("etaoinshrdlu", persona, np.random.default_rng(0))
+    assert {g.origin for g in letters} == {"Patrick Hand"}
+
+
+@needs_cache
+def test_digit_swap_exclusion_does_not_shift_the_random_stream():
+    """One draw per character is spent whether or not the swap applies."""
+    persona = _persona("Kalam", "Patrick Hand")
+    src = FontStrokeSource(secondary_rate=0.5)
+    a = src.line_ink("e0e", persona, np.random.default_rng(9))
+    b = src.line_ink("e1e", persona, np.random.default_rng(9))
+    assert [g.origin for g in a][::2] == [g.origin for g in b][::2]
