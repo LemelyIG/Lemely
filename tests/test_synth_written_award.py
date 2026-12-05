@@ -1083,3 +1083,34 @@ def test_a_slot_needs_evidence_or_a_target(point):
     rubric = _rubric(_point("m", "M", evidence_any=["x"]), point, tariff=2)
     with pytest.raises(ValueError, match="a slot needs evidence_any or a target"):
         _engine().award(rubric, _spec(work=("x",)))
+
+
+def _spoil_rubric() -> dict[str, Any]:
+    p1 = _point("p1", "B", 2, slot=0, evidence_any=["14x - 22"])
+    x2 = _point("x2", "B", 1, evidence_any=["14x - 22"])
+    group = {"id": "g", "kind": "either_or", "members": ["p1", "x2"]}
+    return _rubric(p1, x2, tariff=2, groups=[group])
+
+
+@pytest.mark.parametrize(
+    ("work", "answers", "expected", "marks", "why"),
+    [
+        (("14x - 22",), ("14x - 20",), {"p1": False, "x2": True}, 1, "evidence not written"),
+        ((), ("14x - 22\n14x - 20",), {"p1": False, "x2": True}, 1, "contradiction"),
+        (("7x - 11",), ("14x - 22",), {"p1": True, "x2": True}, 2, "evidence"),
+        (("14x - 22",), (), {"p1": False, "x2": True}, 1, "slot 0"),
+    ],
+)
+def test_slotted_evidence_must_be_the_whole_answer_in_its_slot(work, answers, expected, marks, why):
+    result = _engine().evaluate(_spoil_rubric(), _spec(work=work, answers=answers))
+    assert result.awards == expected
+    assert result.official_marks == marks
+    assert why in result.reasons["p1"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"), [(("0.044", "0.067"), False), (("0.067", "0.044"), True)]
+)
+def test_slotted_evidence_reads_its_own_slot(answers, expected):
+    g1 = _point("g1", "B", slot=0, evidence_any=["0.067"])
+    assert _engine().award(_rubric(g1), _spec(answers=answers)) == {"g1": expected}

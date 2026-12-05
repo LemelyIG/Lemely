@@ -35,11 +35,14 @@ Matching rules (plan §3.2):
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
   optional own evidence), ``SC`` (evidence). An awarded ``A`` awards every
   point in its ``implies``.
-* Answer slots: a value point with ``slot`` k reads only the k-th ``answer`` or
-  ``unit_line`` block (0-based, in spec order; a blank block still counts), so two
-  answers swapped between their lines earn nothing. Its contradiction, unit, ``cao``,
-  ``nfww`` and spoil checks run over that block alone. In a rubric with any slotted
-  point a struck answer line is superseded only by a line written in its own block.
+* Answer slots: a point with ``slot`` k reads only the k-th ``answer`` or ``unit_line``
+  block (0-based, in spec order; a blank block still counts), so two answers swapped
+  between their lines earn nothing. A value point's contradiction, unit, ``cao``,
+  ``nfww`` and spoil checks run over that block alone. Slotted evidence earns only when
+  every non-blank line in the block is one of its forms, so a final answer written and
+  then spoilt in the same block earns nothing; unslotted evidence still matches any line
+  (a mark for work "seen"). In a rubric with any slotted point a struck answer line is
+  superseded only by a line written in its own block.
 * Official marks: independent points add, each authored group adds its
   ``select_count`` best earned members, special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
@@ -1104,6 +1107,28 @@ def _criteria_status(point: Point, measured: Sequence[Block]) -> tuple[bool, str
     return True, "criteria met: " + "; ".join(c.describe() for c in point.criteria)
 
 
+def _slot_evidence(
+    point: Point, content: _Content, display: Mapping[str, str]
+) -> tuple[str | None, str | None]:
+    """``(matching form, None)`` when the point's answer block is exactly its evidence.
+
+    Slotted evidence is the final answer in one block, so every non-blank line written there
+    must be one of its forms: ``14x - 22`` then ``14x - 20`` in the block is a spoilt answer.
+    """
+    slot = point.slot
+    if slot is None or slot >= len(content.slots) or not content.slots[slot]:
+        return None, f"nothing written in answer slot {slot}"
+    forms = {_fill(form, display): form for form in point.evidence_any}
+    texts = [line.text for line in content.slots[slot]]
+    found = next((forms[text] for text in texts if text in forms), None)
+    if found is None:
+        return None, f"evidence not written in answer slot {slot}"
+    stray = next((text for text in texts if text not in forms), None)
+    if stray is not None:
+        return None, f"contradiction: {stray!r} also written in answer slot {slot}"
+    return found, None
+
+
 def _branch(
     rubric: Rubric,
     content: _Content,
@@ -1130,12 +1155,16 @@ def _branch(
         if point.criteria:
             base[point.id], why[point.id] = _criteria_status(point, content.measured)
             continue
-        found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
+        slot_why = None
+        if point.slot is not None and point.evidence_any:
+            found, slot_why = _slot_evidence(point, content, display)
+        else:
+            found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
         against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
         if not point.evidence_any:
             base[point.id], why[point.id] = True, "no own evidence required"
         elif found is None:
-            base[point.id], why[point.id] = False, "evidence not written"
+            base[point.id], why[point.id] = False, slot_why or "evidence not written"
         elif against is not None:
             base[point.id], why[point.id] = False, f"contradicted by {_fill(against, display)!r}"
         else:
