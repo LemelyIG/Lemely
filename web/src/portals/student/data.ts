@@ -205,6 +205,9 @@ export function resolveCrumb(pathname: string): string {
   // which an opaque paper id is not.
   if (/^\/student\/result\/[^/]+$/.test(pathname)) return "Home / This result"
 
+  // The marking board for one paper. Without this arm it fell through to the bare "Home" default.
+  if (/^\/student\/correct\/[^/]+$/.test(pathname)) return "Marking / Your paper"
+
   // L4: the builder is a sheet over the Practice tab, so the page is "Practice".
   // The exact `crumbs` lookup above runs first, so `/practice/papers` keeps its own crumb.
   if (/^\/student\/practice\/[^/]+$/.test(pathname)) return "Home / Practice"

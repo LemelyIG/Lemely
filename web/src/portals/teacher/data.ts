@@ -141,6 +141,12 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
   const flat = find(path)
   if (flat) return [root, { label: flat }]
 
+  // The upload screen is reached from the header button, not a nav row, so `find` misses it.
+  if (path === "/teacher/upload") return [root, { label: "Mark papers" }]
+  // One paper's marking board, opened from the upload list; "Mark papers" is the way back.
+  if (/^\/teacher\/upload\/[^/]+$/.test(path)) {
+    return [root, { label: "Mark papers", to: "/teacher/upload" }, { label: "This paper" }]
+  }
   // The marking console is not a nav item (Papers is), so it is not a flat section above. It is reached from
   // the Papers screens, and a teacher leaving it is going back to them.
   if (path === "/teacher/grading") {

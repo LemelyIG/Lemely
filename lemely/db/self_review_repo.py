@@ -1039,12 +1039,12 @@ def _owned_question(
             f"Question {qr_uuid} has mark points written before the group columns existed"
         )
     if self_review_withheld(qr):
-        # A binding doubt with the teacher's row still open: the panel is not
-        # offered (see :func:`self_review_withheld`), so a claim made anyway is
-        # refused like any ineligible question and changes nothing.
-        raise SelfReviewNotFoundError(
-            f"Question {qr_uuid} awaits a teacher and is not open for self-review"
-        )
+        # Not offered (see :func:`self_review_withheld`): a binding doubt a teacher has yet to
+        # settle, a question never read, or an integrity-flagged question of a released paper.
+        # A claim made anyway is refused like any ineligible question and changes nothing. The
+        # text is internal and never reaches the client (the router answers a fixed 404), so it
+        # names no reason.
+        raise SelfReviewNotFoundError(f"Question {qr_uuid} is not open for self-review")
     return attempt, qr
 
 

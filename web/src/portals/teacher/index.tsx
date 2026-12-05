@@ -65,6 +65,8 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // they no longer ride along in the bundle every route pays for. Named
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
+const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
+const TeacherMarkingBoard = lazy(() => import("./screens/upload/TeacherMarkingBoard").then((m) => ({ default: m.TeacherMarkingBoard })))
 const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
 const MarkPapersConsole = lazy(() =>
   import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
@@ -362,7 +364,7 @@ function useTeacherSidebar(): ShellSidebarContent {
       },
     ],
     footerAction: (
-      <Link to="/teacher/grading" className={SHELL_BUTTON_PRIMARY}>
+      <Link to="/teacher/upload" className={SHELL_BUTTON_PRIMARY}>
         <ShellIcon name="up" />
         Upload papers
       </Link>
@@ -397,7 +399,7 @@ function TeacherTopBarActions(create: CreateControl) {
           )}
         />
       </span>
-      <Link to="/teacher/grading" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
+      <Link to="/teacher/upload" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
         <ShellIcon name="up" />
         Upload papers
       </Link>
@@ -545,6 +547,16 @@ export const teacherRoute: RouteObject = {
       path: "grading",
       element: <MarkPapersConsole />,
       handle: { title: "Mark papers", skeleton: "page-header" },
+    },
+    {
+      path: "upload",
+      element: <MarkPapers />,
+      handle: { title: "Mark papers", skeleton: "list" },
+    },
+    {
+      path: "upload/:paperId",
+      element: <TeacherMarkingBoard />,
+      handle: { title: "Marking", skeleton: "page-header" },
     },
     {
       path: "deleted",

@@ -1,0 +1,117 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import { confirmControl, missingPageCount, pagesCountLabel } from "@/lib/marking/viewModel"
+import type { DetectResult } from "@/lib/markingTypes"
+import { AppBar } from "./AppBar"
+import { InlineAlert } from "./InlineAlert"
+import { PageTiles } from "./MarkingBoard"
+import { PAGE_HEIGHT, btnPrimary, btnTonal } from "./styles"
+
+const SHORT_SESSION: Record<string, string> = { "May/June": "May/Jun" }
+
+/** The mock writes the May/June session as "May/Jun"; the others already fit. */
+export function shortSession(month: string): string {
+  return SHORT_SESSION[month] ?? month
+}
+
+/** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
+export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+  detect: DetectResult | null
+  detecting: boolean
+  detectFailed: boolean
+  pageCount: number | null
+  thumbs: string[]
+  emailVerified: boolean
+  starting: boolean
+  /** A mark scheme is uploading; marking waits for it. */
+  schemePending: boolean
+  /** Run detection again after the request failed. */
+  onRetryDetect: () => void
+  onConfirm: () => void
+  onChange: () => void
+  onUploadScheme: () => void
+  onBack: () => void
+  onDownload: () => void
+}) {
+  const paper = detect?.paper ?? null
+  const noScheme = detect?.schemeSource === "none"
+  const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
+  const requestFailed = !paper && detectFailed
+  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending })
+  const expected = paper?.expectedPages ?? null
+  const sub = pageCount ? pagesCountLabel(pageCount, expected) : undefined
+  const missing = pageCount ? missingPageCount(pageCount, expected) : 0
+  return (
+    <div className={`flex flex-col bg-surface tablet:mx-auto tablet:w-140 tablet:py-9 ${PAGE_HEIGHT}`}>
+      <AppBar title="Check your paper" sub={sub} onBack={onBack} onDownload={noScheme ? undefined : onDownload} />
+      <div className="flex flex-1 flex-col gap-4 px-4 pb-5 pt-1">
+        {detecting ? (
+          <div className="grid gap-1.5 rounded-sheet bg-primary p-5 text-on-primary" aria-busy="true">
+            <span className="text-lg font-bold">Finding your paper…</span>
+            <span className="h-11 w-40 rounded-xl bg-on-primary/15 motion-safe:animate-pulse" />
+          </div>
+        ) : paper ? (
+          <div className="grid gap-1.5 rounded-sheet bg-primary p-5 text-on-primary">
+            <span className="text-lg font-bold">{paper.subjectName ?? paper.subjectCode}</span>
+            <span dir="ltr" className="text-display-lg">{paper.code}</span>
+            <span className="font-mono text-dense font-semibold text-inverse-primary">
+              Paper {paper.paperNumber} · {shortSession(paper.sessionMonth)} {paper.sessionYear ?? ""} · Variant {paper.variant}
+            </span>
+          </div>
+        ) : null}
+
+        {noScheme ? (
+          <>
+            <InlineAlert sub="Add it and we’ll mark against it.">We don’t have the mark scheme for this paper yet.</InlineAlert>
+            <div className="relative mt-auto grid gap-2 bg-surface">
+              <button type="button" className={btnPrimary} onClick={onUploadScheme} disabled={schemePending} aria-busy={schemePending || undefined}>{schemePending ? "Adding your mark scheme…" : "Upload mark scheme"}</button>
+              <button type="button" className={btnTonal} onClick={onChange}>No, change paper</button>
+            </div>
+          </>
+        ) : (
+          <>
+            {thumbs.length > 0 && missing === 0 ? (
+              <div className="flex h-52 shrink-0 items-center justify-center" aria-hidden>
+                {thumbs.slice(0, 3).map((src, i) => (
+                  <img key={`${i}-${src}`} src={src} alt="" className={`h-40 w-30 shrink-0 rounded bg-surface-container-lowest object-cover object-top shadow-panel ring-1 ring-outline-variant ${i === 0 ? "-me-3 -rotate-4 rtl:rotate-4" : i === 1 ? "z-10 -me-3" : "rotate-3 rtl:-rotate-3"}`} />
+                ))}
+              </div>
+            ) : null}
+            {missing > 0 ? (
+              <>
+                <InlineAlert tone="info" sub="Go back and add them so every question gets marked.">{`${missing} ${missing === 1 ? "page is" : "pages are"} missing from this scan.`}</InlineAlert>
+                <PageTiles thumbs={Array.from({ length: pageCount ?? 0 }, (_, i) => thumbs[i] ?? null)} total={expected ?? undefined} />
+              </>
+            ) : null}
+            {!detecting ? (
+              requestFailed ? (
+                <div className="grid gap-2 rounded-inner bg-primary-container p-4 text-primary">
+                  <p className="text-lg font-bold">We couldn’t check your paper just now.</p>
+                  <p className="text-md">Check your connection and try again, or choose the paper yourself.</p>
+                </div>
+              ) : !paper && detect?.schemeSource === "unknown" ? (
+                <div className="grid gap-2 rounded-inner bg-primary-container p-4 text-primary">
+                  <p className="text-lg font-bold">Let’s find your paper.</p>
+                  <p className="text-md">We couldn’t identify it from these pages. You can choose it yourself.</p>
+                </div>
+              ) : <p className="text-lg font-semibold leading-snug">{paper ? "Is this the paper you sat? We mark it against this mark scheme." : "Is this the paper you sat?"}</p>
+            ) : null}
+            {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
+            <div className="relative mt-auto grid gap-2 bg-surface">
+              {requestFailed && !detecting ? (
+                <>
+                  <button type="button" className={btnPrimary} onClick={onRetryDetect} disabled={!emailVerified}>Try again</button>
+                  <button type="button" className={btnTonal} onClick={onChange} disabled={!emailVerified}>Choose paper</button>
+                </>
+              ) : (
+                <button type="button" className={btnPrimary} onClick={canConfirm ? onConfirm : onChange} disabled={confirm.disabled} aria-busy={schemePending || undefined}>
+                  {confirm.label}
+                </button>
+              )}
+              {paper ? <button type="button" className={btnTonal} onClick={onChange}>No, change it</button> : null}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

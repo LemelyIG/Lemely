@@ -48,6 +48,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -59,6 +60,16 @@ from lemely.runtime.events import Event, EventType, bus, current_run_id
 # Frontend frame contract: one ``data:`` line per SSE frame, frames separated by
 # a blank line, terminated by a literal ``[DONE]`` payload.
 _DONE_FRAME = "data: [DONE]\n\n"
+SSE_DONE_FRAME = _DONE_FRAME
+_HEARTBEAT_FRAME = ": ping\n\n"
+
+#: Headers every SSE response sends. ``no-transform`` stops intermediaries from
+#: compressing (and so buffering) the stream; ``X-Accel-Buffering`` turns nginx-style
+#: buffering off. Cloudflare passes ``text/event-stream`` bodies through unbuffered.
+SSE_HEADERS: dict[str, str] = {
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
+}
 
 #: Bus events that are for the server and are never streamed to a browser. The
 #: relay below forwards everything else a run publishes, verbatim. The binding
@@ -67,6 +78,9 @@ _DONE_FRAME = "data: [DONE]\n\n"
 #: is published (``lemely.io.binding.orchestrate``) and is not for the student
 #: whose paper it is about.
 SERVER_ONLY_EVENTS: frozenset[EventType] = frozenset({EventType.BINDING_GATE_RESULT})
+
+# The heartbeat clock; a module attribute so a test can drive it deterministically.
+_monotonic: Callable[[], float] = time.monotonic
 
 # Sentinels distinguishing "stream finished" and "poll timed out" from a real event.
 _DONE: object = object()
@@ -113,6 +127,7 @@ async def bus_event_stream(
     run: Callable[[], Any],
     *,
     poll_seconds: float = 0.15,
+    heartbeat_seconds: float = 15.0,
     run_id: str | None = None,
 ) -> AsyncIterator[str]:
     r"""Run ``run`` on a background thread and stream bus events as SSE frames.
@@ -129,6 +144,9 @@ async def bus_event_stream(
         run: Zero-arg callable performing the work; it must call
             ``bus.publish_done()`` when finished (e.g. in a ``finally`` block).
         poll_seconds: Queue poll interval; bounds shutdown latency.
+        heartbeat_seconds: Time since the last frame sent to the browser after
+            which a ``: ping`` comment is sent (server-only events do not count);
+            Cloudflare drops a response that stays silent for 100 s.
         run_id: Scope for this stream's subscription. Omitted (the common
             case for a stream with no natural id) mints a fresh one, so two
             calls with no ``run_id`` still never cross-talk.
@@ -148,6 +166,10 @@ async def bus_event_stream(
 
     worker = threading.Thread(target=_scoped_run, daemon=True)
     worker.start()
+    # The heartbeat is owed to the *browser*: its deadline runs from the last frame
+    # actually sent, so a run that publishes only server-only events (which never
+    # leave the server) cannot keep resetting it while the connection sits silent.
+    deadline = _monotonic() + heartbeat_seconds
     try:
         while True:
             event = await anyio.to_thread.run_sync(_drain_one, q, poll_seconds)
@@ -170,10 +192,15 @@ async def bus_event_stream(
                 # matter how long a single poll comes back empty.
                 if not worker.is_alive():
                     break
+            elif event.type not in SERVER_ONLY_EVENTS:  # type: ignore[attr-defined]
+                yield _format_frame(event)  # type: ignore[arg-type]
+                deadline = _monotonic() + heartbeat_seconds
                 continue
-            if event.type in SERVER_ONLY_EVENTS:  # type: ignore[attr-defined]
-                continue
-            yield _format_frame(event)  # type: ignore[arg-type]
+            # Nothing went to the browser this iteration: an empty poll, or a
+            # server-only event.
+            if _monotonic() >= deadline:
+                yield _HEARTBEAT_FRAME
+                deadline = _monotonic() + heartbeat_seconds
         # Drain anything queued between the last poll and the end of the loop
         # above — either the real sentinel, or (the liveness path) whatever the
         # worker published before exiting without one. The worker may still be
@@ -192,4 +219,4 @@ async def bus_event_stream(
         worker.join(timeout=poll_seconds)
 
 
-__all__ = ["EventType", "bus", "bus_event_stream"]
+__all__ = ["SSE_DONE_FRAME", "SSE_HEADERS", "EventType", "bus", "bus_event_stream"]

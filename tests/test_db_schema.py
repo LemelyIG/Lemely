@@ -87,6 +87,7 @@ EXPECTED_TABLES = {
     "auth_tokens",
     "invites",
     "teacher_papers",
+    "teacher_upload_batches",
     "otp_challenges",
     "auth_cooldowns",
     "syllabus_papers",
@@ -115,6 +116,7 @@ EXPECTED_TABLES = {
     "tutoring_blocks",
     "waitlist_applicants",
     "waitlist_digest_log",
+    "marking_progress",
     "parent_instant_email_prefs",
     "parent_weekly_email_prefs",
     # Admin audit (lemely/db/models/admin_audit.py, migration 0057).

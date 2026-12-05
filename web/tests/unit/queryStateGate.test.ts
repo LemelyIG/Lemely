@@ -201,6 +201,26 @@ const ALLOWLIST: { path: string; reason: string }[] = [
       "loads data, but `<QueryState>` cannot draw it: it renders the error panel for any `status: \"error\"`, so a failed refetch over a subject already on screen would swap a readable body for an error, and it has no way to turn the endpoint's 404 into the first-run screen. The container owns both states through `subjectModel.selectScreenState` (with `hasData`) and `refreshFailed`, proved against a real QueryObserver in `subjectContainer.test.ts`",
   },
   {
+    path: "src/portals/student/screens/CorrectPaper.tsx",
+    reason:
+      "loads data, but the hooks it reads (`useProfile`, `useActiveUpload`) only feed optional context: capture, crop and send run without them, so an error panel would block a flow that works offline. Mutation failures and the offline state are drawn by the capture flow itself",
+  },
+  {
+    path: "src/portals/student/screens/MarkingPaper.tsx",
+    reason:
+      "loads data, but `useMarkingProgress` is a live stream with its own states (queued, marking, stopped, lost, no scheme) drawn by the marking board; `<QueryState>` would replace the board with a generic error on a dropped connection the page already reconnects from",
+  },
+  {
+    path: "src/portals/teacher/screens/upload/TeacherMarkingBoard.tsx",
+    reason:
+      "loads data, but `useMarkingProgress` is a live stream with its own states (queued, marking, stopped, lost, no scheme, status error) drawn by the marking board; `<QueryState>` would replace the board with a generic error on a dropped connection the page already reconnects from",
+  },
+  {
+    path: "src/portals/teacher/screens/upload/MarkPapers.tsx",
+    reason:
+      "loads data, but the recent-uploads list is a secondary panel: a failed or empty read leaves capture and upload fully usable, so the list draws its own loading, empty and error rows instead of replacing the screen",
+  },
+  {
     path: "src/portals/teacher/screens/ClassRoster.tsx",
     reason:
       "loads no data: renders the class detail from `useClassDetailContext()`, which its parent layout fetches and gates; imports only the enrol/remove mutations",

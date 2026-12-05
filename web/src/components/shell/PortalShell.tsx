@@ -47,6 +47,8 @@ export interface PortalShellProps {
   overlay?: ScreenOverlay
   /** Android native phones: the portal's floating action button (hidden on immersive routes). */
   fab?: ReactNode
+  /** A portal-wide strip shown directly above the routed content, after the shell's own banners. */
+  banner?: ReactNode
 }
 
 /**
@@ -72,6 +74,7 @@ export function PortalShell({
   pending,
   overlay,
   fab,
+  banner,
 }: PortalShellProps) {
   const [navOpen, setNavOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -138,6 +141,7 @@ export function PortalShell({
           )}
           <VerifyEmailBanner />
           <InstallBanner />
+          {banner}
           {pending ? (
             <RouteSkeleton />
           ) : (

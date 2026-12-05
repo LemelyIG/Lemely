@@ -67,8 +67,8 @@ export function StudyPlanScreen() {
   // A refetch that fails keeps the week it already has; only a week that never loaded is an error.
   const week = gateWeek(useStudyPlanWeek())
   return (
-    // The shell's `<main>` ends up with only 36px here: its `max-sidebar:pb-bottom-nav` is a variant on a plain-CSS class, so it never applies. This 48px is what keeps the "Built from" line above the tab bar (mock `.sjpad`: 100px). It would double if the shell starts clearing the bar itself.
-    <div className="flex flex-col gap-6 max-sidebar:pb-12 md:mx-auto md:w-full md:max-w-[640px] xl:max-w-none">
+    // On the web the shell's `<main>` clears the tab bar and keeps its 36px. The native frame's `<main>` clears only the bar, so its phone keeps the 48px that holds the "Built from" line off it (mock `.sjpad`: 100px).
+    <div className="flex flex-col gap-6 native:pb-12 md:mx-auto md:w-full md:max-w-[640px] xl:max-w-none">
       {week.status === "error" ? (
         // The load failure is Binny's (PE), so it is drawn here; `QueryState` keeps pending, the loaded week and the empty response.
         <>

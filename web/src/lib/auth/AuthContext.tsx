@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useMutation, type UseMutationResult } from "@tanstack/react-query"
 import { activeEnv } from "@/lib/adminEnv"
 import { request } from "@/lib/api"
+import { deliberateSignOut } from "@/lib/auth/signOut"
+import { listQueuedUploads, removeUnsentUploads } from "@/lib/offline/uploadQueue"
 import type {
   LoginRequest,
   ParentSignupBody,
@@ -133,8 +135,24 @@ interface AuthContextValue {
     Error,
     { token: string; newPassword: string }
   >
-  /** Ends the session now; resolves once the session caches are cleared. */
-  logout: () => Promise<void>
+  /**
+   * A deliberate sign-out. A student with papers not sent yet is asked first
+   * (`SignOutConfirm`), because signing out removes them. Resolves true once
+   * the session has ended and its caches are cleared, false when they kept it.
+   * `beforeEnd` is work the sign-out implies, such as revoking devices, and
+   * runs only after the student has agreed.
+   */
+  logout: (beforeEnd?: () => Promise<void>) => Promise<boolean>
+  /** The question `logout` is waiting on, for `SignOutConfirm` to show. */
+  signOutPrompt: SignOutPrompt | null
+}
+
+export interface SignOutPrompt {
+  /** Papers this student has not sent yet. */
+  count: number
+  /** False once answered: the count stays so the copy holds while the modal closes. */
+  open: boolean
+  answer: (signOut: boolean) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -295,17 +313,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }),
   })
 
-  const logout = () => {
-    // `endAllSessions` (`auth/storage.ts`) — H1/H2, security review: sign-out
-    // must drop every session-scoped cache, not just the session object —
-    // the persisted react-query cache and the offline upload queue's raw
-    // scan bytes too, the same as `RequireAuth.tsx`'s stranded-session
-    // redirect and `api.ts`'s refused silent refresh now do. See
-    // `endSession`'s own doc comment for the full guard. On the admin host a
-    // deliberate sign-out ends both environments.
-    const cleared = endAllSessions()
-    setSessionState(null)
-    return cleared
+  const [signOutPrompt, setSignOutPrompt] = useState<SignOutPrompt | null>(null)
+  const signingOut = useRef(false)
+
+  const logout = async (beforeEnd?: () => Promise<void>): Promise<boolean> => {
+    // One sign-out at a time: a second tap must not open a second question.
+    if (signingOut.current) return false
+    signingOut.current = true
+    try {
+      return await deliberateSignOut({
+        currentOwner: () => getSession()?.userId,
+        unsentIds: async (ownerId) => (await listQueuedUploads()).filter((entry) => entry.ownerId === ownerId).map((entry) => entry.id),
+        confirm: (count) =>
+          new Promise<boolean>((answer) => setSignOutPrompt({ count, open: true, answer })).finally(() =>
+            setSignOutPrompt((asked) => asked && { ...asked, open: false }),
+          ),
+        beforeEnd,
+        removePapers: (ownerId, ids) => removeUnsentUploads(ownerId, ids),
+        // `endAllSessions` clears every session on this host (both admin environments) and their cached reads.
+        // `subscribeToSession` above mirrors that into state.
+        end: () => endAllSessions(),
+      })
+    } finally {
+      signingOut.current = false
+    }
   }
 
   const value: AuthContextValue = {
@@ -319,6 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     requestPasswordReset,
     confirmPasswordReset,
     logout,
+    signOutPrompt,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

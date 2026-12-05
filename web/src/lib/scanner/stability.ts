@@ -1,7 +1,7 @@
 /*
  * Task 8 (B5b) · scanner pipeline, stage 5: auto-capture stability gate.
  *
- * `CameraCapture.tsx`'s rAF loop keeps a rolling window of recent
+ * `ScannerCamera.tsx`'s rAF loop keeps a rolling window of recent
  * `frameDelta` readings (stage 1). `stabilityDecision` fires "capture" only
  * once the frame has genuinely stopped moving (every recent delta at or
  * below `maxDelta`) AND a document quad was actually found — a rock-steady

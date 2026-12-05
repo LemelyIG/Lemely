@@ -1,0 +1,610 @@
+"""Marking progress, paper check, PDF and teacher recent uploads (redesign L6).
+
+Every route authorises through the table that owns the paper before reading
+``marking_progress``: a student through ``uploads`` (owner only), staff through
+``teacher_papers`` (DS11 visibility). Unknown, foreign and malformed ids are one 404.
+Nothing a route returns carries exception text: a failure shows one of a few fixed
+sentences.
+"""
+
+from __future__ import annotations
+
+import tempfile
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Literal
+
+import anyio
+import structlog
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
+
+from lemely.core.object_keys import sibling_scheme_key
+from lemely.core.schemas import ExamMetadata
+from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.history_repo import parse_user_id
+from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
+from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
+from lemely.db.upload_repo import StudentUploadRepository, UploadDetail
+from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.rasterise import looks_like_pdf
+from lemely.io.scan_limits import ScanRejectedError
+from lemely.io.scan_metadata import ScanMetadataExtractor
+from lemely.io.storage import (
+    StorageBackend,
+    StorageObjectNotFoundError,
+    StorageObjectTooLargeError,
+)
+from lemely.runtime import sandbox
+from lemely.runtime.config import Settings, llm_key_configured
+from lemely.web.deps import (
+    AuthContext,
+    get_catalogue_service,
+    get_gemini_client,
+    get_scheme_corpus_repo,
+    get_settings,
+    get_storage_backend,
+    get_student_upload_repo,
+    get_teacher_paper_repo,
+    require_role,
+    require_verified_email,
+)
+from lemely.web.routers.student import (
+    BEING_MARKED_MESSAGE,
+    MARKING_FAILED_MESSAGE,
+    marking_run_is_lost,
+)
+from lemely.web.routers.teacher import _QUEUED_STAGE, NO_SCHEME_MESSAGE
+from lemely.web.schemas_marking import (
+    DetectResultDTO,
+    LinkDTO,
+    MarkingProgressDTO,
+    PaperChoiceDTO,
+    PaperFoundDTO,
+    RecentUploadsDTO,
+)
+from lemely.web.services.cover_link import class_results_of
+from lemely.web.services.grading import TEACHER_BINDING_HELD_MESSAGE
+from lemely.web.services.marking_progress import (
+    SCAN_NOT_CONVERTIBLE_MESSAGE,
+    build_progress_dto,
+    get_marking_progress_repo,
+    pdf_filename,
+    progress_event_stream,
+    scan_bytes_as_pdf,
+)
+from lemely.web.services.upload_batches import effective_link, recent_group_dto
+from lemely.web.sse import SSE_HEADERS
+from lemely.web.upload_utils import (
+    MAX_UPLOAD_BYTES,
+    SANDBOX_FAILED_DETAIL,
+    check_upload_cap,
+    sandbox_failure_to_http,
+)
+
+log = structlog.get_logger(__name__)
+
+#: The one sentence a refused mark scheme gets: the file is not a PDF.
+SCHEME_NOT_PDF_MESSAGE = "A mark scheme must be a PDF."
+
+router = APIRouter(prefix="/api")
+
+STAFF_ROLES = (Role.teacher, Role.school_admin, Role.platform_admin)
+_TEACHER_STAGES = {"scheme", "extract", "mark"}
+
+#: The only failure sentences a teacher row may show a browser as they are. Any other
+#: stored text is ``Grading failed: <exception>`` and is replaced by the generic one.
+_TEACHER_FACING_ERRORS = frozenset({NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE})
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedPaper:
+    paper_id: uuid.UUID
+    owner_kind: Literal["student", "teacher"]
+    status: UploadStatus
+    lost: bool
+    error: str | None
+    metadata: ExamMetadata | None
+    storage_path: str
+    content_type: str | None
+    original_filename: str | None
+    teacher_stage: str | None
+    counter: tuple[int, int] | None
+    no_scheme: bool
+    link: LinkDTO | None = None  # the uploader's own batch paper only
+
+
+def _not_found(paper_id: str) -> HTTPException:
+    return HTTPException(status_code=404, detail=f"Unknown paper: {paper_id}")
+
+
+def _teacher_error(stored: str | None) -> str | None:
+    """The stored failure text in a form a browser may see."""
+    if stored is None:
+        return None
+    return stored if stored in _TEACHER_FACING_ERRORS else MARKING_FAILED_MESSAGE
+
+
+def resolve_paper(
+    paper_id: str,
+    auth: AuthContext,
+    upload_repo: StudentUploadRepository,
+    teacher_repo: TeacherPaperRepository,
+) -> ResolvedPaper:
+    """The paper the caller may read, or a 404."""
+    role = Role(auth.role)
+    if role is Role.student:
+        detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+        if detail is None:
+            raise _not_found(paper_id)
+        lost = marking_run_is_lost(detail.status, detail.updated_at)
+        return ResolvedPaper(
+            paper_id=detail.id,
+            owner_kind="student",
+            status=detail.status,
+            lost=lost,
+            error=None,
+            metadata=detail.metadata,
+            storage_path=detail.storage_path,
+            content_type=detail.content_type,
+            original_filename=detail.original_filename,
+            teacher_stage=None,
+            counter=None,
+            no_scheme=False,
+        )
+    try:
+        target = uuid.UUID(paper_id)
+    except ValueError:
+        raise _not_found(paper_id) from None
+    viewer = parse_user_id(auth.user_id)
+    row = teacher_repo.get_visible(target, viewer_id=viewer, viewer_role=role)
+    if row is None:
+        raise _not_found(paper_id)
+    metadata = row.metadata or (row.report.correction.metadata if row.report else None)
+    stage = (
+        "queued"
+        if row.stage == _QUEUED_STAGE
+        else row.stage
+        if row.stage in _TEACHER_STAGES
+        else None
+    )
+    if row.status is UploadStatus.complete:
+        stage = "done"
+    return ResolvedPaper(
+        paper_id=row.id,
+        owner_kind="teacher",
+        status=row.status,
+        lost=row.stale,
+        error=_teacher_error(row.error),
+        metadata=metadata,
+        storage_path=row.storage_path,
+        content_type=row.content_type,
+        original_filename=row.original_filename,
+        teacher_stage=stage,
+        counter=row.progress,
+        no_scheme=row.error == NO_SCHEME_MESSAGE,
+        link=_batch_link(row, viewer, teacher_repo),
+    )
+
+
+def _batch_link(
+    row: TeacherPaperRow, viewer: uuid.UUID, repo: TeacherPaperRepository
+) -> LinkDTO | None:
+    """The uploader's view of a batch paper's link. The roster is read only to name a student."""
+    if row.batch_id is None or row.uploaded_by != viewer:
+        return None
+    roster = (
+        {s.student_id: s for s in repo.roster_with_classes(viewer)}
+        if row.student_id is not None
+        else {}
+    )
+    return effective_link(row, roster)
+
+
+def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFoundDTO:
+    """The detected exam in display form. Subject name from the catalogue when offered."""
+    name = next((s.name for s in catalogue.subjects() if s.code == metadata.subject_code), None)
+    return PaperFoundDTO(
+        subjectCode=metadata.subject_code,
+        subjectName=name,
+        paperNumber=metadata.paper_number,
+        variant=metadata.paper_variant,
+        sessionMonth=metadata.session_month,
+        sessionYear=metadata.session_year,
+        code=f"{metadata.subject_code}/{metadata.paper_number}{metadata.paper_variant}",
+    )
+
+
+def _load_progress(
+    paper_id: str,
+    auth: AuthContext,
+    upload_repo: StudentUploadRepository,
+    teacher_repo: TeacherPaperRepository,
+    progress_repo: MarkingProgressRepository,
+    catalogue: CatalogueService,
+) -> MarkingProgressDTO:
+    paper = resolve_paper(paper_id, auth, upload_repo, teacher_repo)
+    snapshot = progress_repo.get(paper.paper_id)
+    dto = build_progress_dto(
+        paper_id=str(paper.paper_id),
+        status=paper.status.value,
+        lost=paper.lost,
+        snapshot=snapshot,
+        fallback_stage=paper.teacher_stage,
+        counter=paper.counter,
+        paper=paper_found(paper.metadata, catalogue) if paper.metadata else None,
+        error=paper.error,
+        now=datetime.now(UTC),
+    )
+    if paper.no_scheme:
+        dto = dto.model_copy(update={"stage": "no_scheme"})
+    if paper.link is not None:
+        dto = dto.model_copy(update={"link": paper.link})
+    return dto
+
+
+_ANY_READER = Depends(require_role(Role.student, *STAFF_ROLES))
+
+
+@router.get("/marking/{paper_id}/progress", response_model=MarkingProgressDTO)
+def marking_progress(
+    paper_id: str,
+    auth: Annotated[AuthContext, _ANY_READER],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> MarkingProgressDTO:
+    """Polling fallback: the run's progress right now."""
+    return _load_progress(paper_id, auth, upload_repo, teacher_repo, progress_repo, catalogue)
+
+
+@router.get("/marking/{paper_id}/events")
+async def marking_events(
+    paper_id: str,
+    request: Request,
+    auth: Annotated[AuthContext, _ANY_READER],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> StreamingResponse:
+    """Live progress over SSE. Authorised before streaming, so a foreign id is a plain 404."""
+
+    def load() -> MarkingProgressDTO:
+        return _load_progress(paper_id, auth, upload_repo, teacher_repo, progress_repo, catalogue)
+
+    await anyio.to_thread.run_sync(load)
+    return StreamingResponse(
+        progress_event_stream(load, is_disconnected=request.is_disconnected),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+SchemeSource = Literal["own", "official", "none", "unknown"]
+
+
+def _scheme_source(
+    storage_path: str,
+    metadata: ExamMetadata | None,
+    storage: StorageBackend,
+    settings: Settings,
+    corpus: SchemeCorpusRepository,
+) -> SchemeSource:
+    """Where marking will take its scheme from: the student's own, the corpus, or nowhere.
+
+    A storage failure while looking is "unknown" (logged server-side), not an error: the
+    own scheme wins over the corpus, so with no answer about it there is no honest one.
+    """
+    try:
+        storage.download(settings.storage.bucket, sibling_scheme_key(storage_path))
+    except StorageObjectNotFoundError:
+        pass
+    except Exception:
+        log.warning("scheme_lookup_failed", exc_info=True)
+        return "unknown"
+    else:
+        return "own"
+    if metadata is None:
+        return "unknown"
+    return "official" if corpus.find_for(metadata) is not None else "none"
+
+
+#: The one sentence a paper check on an already marked paper shows a browser.
+ALREADY_MARKED_MESSAGE = "This paper has already been marked"
+
+
+def _refuse_while_marking(detail: UploadDetail) -> None:
+    """The paper check is for before marking: a run in flight has already read the exam.
+
+    A marked paper is refused too: its result was built on the exam it read, so changing
+    the stored exam afterwards would make the result disagree with its own paper.
+
+    "In flight" is ``processing`` and not lost. A run past the stale window is one nothing
+    is behind (the same :func:`marking_run_is_lost` the progress routes report), and
+    refusing it would leave a paid marking run, perhaps on the wrong paper, as the only exit.
+    """
+    if detail.status is UploadStatus.complete:
+        raise HTTPException(status_code=409, detail=ALREADY_MARKED_MESSAGE)
+    if detail.status is UploadStatus.processing and not marking_run_is_lost(
+        detail.status, detail.updated_at
+    ):
+        raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
+
+
+def _detect_exam(
+    upload_id: uuid.UUID,
+    storage_path: str,
+    storage: StorageBackend,
+    settings: Settings,
+    gemini_client: GeminiClient,
+) -> ExamMetadata | None:
+    """Read the exam off the scan. Never raises: any failure is logged and reads as ``None``.
+
+    Reading the scan back from storage is part of detecting, so a storage error is as
+    quiet as a model error. The exception can quote SQL or bucket names: it stays in the log.
+    """
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            scan_path = Path(tmp) / Path(storage_path).name
+            scan_path.write_bytes(storage.download(settings.storage.bucket, storage_path))
+            with script_cost_scope(settings, script_key=f"upload:{upload_id}"):
+                return ScanMetadataExtractor(gemini_client)(scan_path)
+    except Exception:
+        log.warning("paper_detect_failed", paper_id=str(upload_id), exc_info=True)
+        return None
+
+
+@router.post("/student/uploads/{paper_id}/detect", response_model=DetectResultDTO)
+def detect_paper(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Detection spends the model: the same soft gate as `/student/correct`, declared after
+    # the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+    gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+) -> DetectResultDTO:
+    """Read which exam this is, once. ``def`` (threadpool): the model call blocks.
+
+    Detection runs under the marking run's cost key (``upload:{id}``) and is stored, so
+    ``POST /student/correct`` does not detect again: a paper still costs one detection.
+    A failed or unavailable detection (including a scan that cannot be read back) is not
+    an error; the screen then asks the student. 409 while the paper is being marked (a
+    run past the stale window is lost, not being marked, and is not refused).
+
+    The detected exam is written only while none is set, so a detection that finishes
+    after the student chose the paper never overwrites the choice (theirs is returned).
+
+    Known gaps, recorded for the final review: a failed detection is not remembered, so
+    a repeat POST pays again; and detection and marking each open their own
+    ``script_cost_scope``, so the per-paper cost warning never sees both. The shared
+    ``script_key`` on the ``gemini_call`` lines lets logs be summed offline.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
+    if detail is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(detail)
+    metadata = detail.metadata
+    if metadata is None and llm_key_configured(settings, "scan_metadata"):
+        detected = _detect_exam(detail.id, detail.storage_path, storage, settings, gemini_client)
+        if detected is not None and not upload_repo.set_metadata_if_unset(detail.id, detected):
+            # The student chose the paper while the model was reading: that choice stands.
+            current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+            detected = (current.metadata if current is not None else None) or detected
+        metadata = detected
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue) if metadata else None,
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+@router.put("/student/uploads/{paper_id}/paper", response_model=DetectResultDTO)
+def choose_paper(
+    paper_id: str,
+    choice: PaperChoiceDTO,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Detection spends the model: the same soft gate as `/student/correct`, declared after
+    # the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> DetectResultDTO:
+    """The student names the paper ("No, change it"); marking uses this, not detection.
+
+    Always written, over a detection or an earlier choice. 409 while the paper is being
+    marked, as for detect (a lost run is not refused).
+
+    The status check and the write are two steps, not one transaction: a run that starts in
+    between keeps the exam it read, and the student's retry then gets the 409. Small window,
+    recorded rather than closed.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
+    if detail is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(detail)
+    metadata = ExamMetadata(
+        subject_code=choice.subjectCode,
+        paper_number=choice.paperNumber,
+        paper_variant=choice.variant,
+        session_month=choice.sessionMonth,
+        session_year=choice.sessionYear,
+    )
+    upload_repo.set_metadata(detail.id, metadata)
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue),
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+@router.put("/student/uploads/{paper_id}/mark-scheme", response_model=DetectResultDTO)
+async def attach_mark_scheme(
+    paper_id: str,
+    mark_scheme: Annotated[UploadFile, File()],
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    # Storing a file the next marking run pays to read: the same soft gate as `/student/correct`,
+    # declared after the role guard so a non-student is refused first.
+    _verified: Annotated[AuthContext, Depends(require_verified_email)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
+) -> DetectResultDTO:
+    """Store the student's own mark scheme beside a scan already uploaded.
+
+    The paper check offers "Upload mark scheme" after the scan is sent. Re-sending the whole
+    scan to carry the scheme made a second upload (and a second detection) and dropped a
+    paper the student had already changed, so the scheme is attached to the existing upload
+    instead. Same refusals as the paper check: 409 while marking and once marked. No model
+    call is made here.
+
+    The file is checked before it is kept: the body is read through a bound one byte past
+    the cap (413, never buffered whole) and must begin ``%PDF-`` whatever type the client
+    declared (415); it is stored as ``application/pdf``, a type the server chose. Storage is
+    create-only and the key is fixed, so a second send clears the first before it writes.
+    The status is read again once the file is stored: a run that claimed the paper in
+    between is a 409, so the student is told rather than left with a scheme that may not
+    have been read.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
+    if detail is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(detail)
+    data = await mark_scheme.read(MAX_UPLOAD_BYTES + 1)
+    check_upload_cap(data, max_bytes=MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type)
+    if not looks_like_pdf(data):
+        log.warning(
+            "upload_refused",
+            refusal="scheme_not_pdf",
+            byte_size=len(data),
+            content_type=mark_scheme.content_type,
+        )
+        raise HTTPException(status_code=415, detail=SCHEME_NOT_PDF_MESSAGE)
+    key = sibling_scheme_key(detail.storage_path)
+    await anyio.to_thread.run_sync(storage.delete, settings.storage.bucket, key)
+    await anyio.to_thread.run_sync(
+        storage.upload, settings.storage.bucket, key, data, "application/pdf"
+    )
+    current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    if current is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(current)
+    metadata = current.metadata
+    return DetectResultDTO(
+        paper=paper_found(metadata, catalogue) if metadata else None,
+        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+    )
+
+
+#: The most bytes the PDF download reads from storage, and the most it sends: the
+#: upload cap, so a stored PDF is never refused and a converted image is no larger.
+_PDF_MAX_BYTES = MAX_UPLOAD_BYTES
+
+
+@router.get("/marking/{paper_id}/pdf")
+def marking_pdf(
+    paper_id: str,
+    auth: Annotated[AuthContext, _ANY_READER],
+    settings: Annotated[Settings, Depends(get_settings)],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+    teacher_repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+) -> Response:
+    """Download PDF: the scan the server holds, as one PDF, for its owner or visible staff.
+
+    ``def`` (threadpool): the download blocks. Ownership is settled before storage is
+    touched. The read stops past :data:`_PDF_MAX_BYTES`; a stored PDF goes back byte for
+    byte, and an image is converted in the interactive worker, under the same bound.
+    An object gone from storage is the same plain 404 as an unknown paper (the storage
+    path stays out of the body). An object over the bound, or a scan the conversion
+    refuses (unreadable, a format outside the allowlist, too many frames or pixels, a
+    PDF over the bound) is a 415 with one fixed sentence; its reason goes to the log.
+    A worker failure is ``sandbox_failure_to_http``'s 503 or 422, as for the preview.
+    """
+    paper = resolve_paper(paper_id, auth, upload_repo, teacher_repo)
+    try:
+        data = storage.download(
+            settings.storage.bucket, paper.storage_path, max_bytes=_PDF_MAX_BYTES
+        )
+    except StorageObjectNotFoundError:
+        raise _not_found(paper_id) from None
+    except StorageObjectTooLargeError:
+        log.warning("marking_pdf_refused", paper_id=paper_id, reason="stored_bytes")
+        raise HTTPException(status_code=415, detail=SCAN_NOT_CONVERTIBLE_MESSAGE) from None
+    try:
+        pdf = scan_bytes_as_pdf(data, paper.content_type, _PDF_MAX_BYTES)
+    except ScanRejectedError as exc:
+        log.warning("marking_pdf_refused", paper_id=paper_id, reason=exc.reason)
+        raise HTTPException(status_code=415, detail=SCAN_NOT_CONVERTIBLE_MESSAGE) from exc
+    except sandbox.SandboxFailure as exc:
+        raise sandbox_failure_to_http(exc, event="marking_pdf_failed", paper_id=paper_id) from exc
+    except Exception as exc:
+        # The in-process path (sandbox disabled): the converter's own exceptions arrive
+        # unchanged. Their text is for the log; the client gets the fixed message.
+        log.warning("marking_pdf_failed", paper_id=paper_id, error=str(exc))
+        raise HTTPException(status_code=422, detail=SANDBOX_FAILED_DETAIL) from exc
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{pdf_filename(paper.metadata)}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/teacher/uploads/recent", response_model=RecentUploadsDTO)
+def recent_uploads(
+    auth: Annotated[AuthContext, Depends(require_role(*STAFF_ROLES))],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 10,
+) -> RecentUploadsDTO:
+    """The teacher's latest uploads, one row per batch (DS11 visibility, newest first)."""
+    viewer = parse_user_id(auth.user_id)
+    groups = repo.recent_groups(viewer_id=viewer, viewer_role=Role(auth.role), limit=limit)
+    rows = [r for g in groups for r in g.papers]
+    # Platform admins can see papers but cannot access the review queue.
+    open_items = (
+        {}
+        if Role(auth.role) is Role.platform_admin
+        else repo.open_review_counts([r.id for r in rows])
+    )
+    names = repo.uploader_names({r.uploaded_by for r in rows if r.uploaded_by != viewer})
+    taught = repo.classes_taught_by(
+        viewer, {r.result_class_id for r in rows if r.result_class_id and r.uploaded_by == viewer}
+    )
+    own_batches = any(r.uploaded_by == viewer and r.batch_id is not None for r in rows)
+    roster = {s.student_id: s for s in repo.roster_with_classes(viewer)} if own_batches else {}
+    # One query for every released batch of the viewer's own on the page: the classes each
+    # student's copy is filed under. Nobody else's batch gets class results.
+    shown = [g for g in groups if g.released and g.papers[0].uploaded_by == viewer]
+    classes_of = repo.student_classes_taught_by(
+        viewer, {r.student_id for g in shown for r in g.papers if r.student_id is not None}
+    )
+    return RecentUploadsDTO(
+        uploads=[
+            recent_group_dto(
+                g,
+                open_reviews=open_items,
+                uploader_name=names.get(g.papers[0].uploaded_by),
+                is_uploader=g.papers[0].uploaded_by == viewer,
+                roster=roster,
+                taught_classes=taught,
+                class_results=class_results_of(g.papers, classes_of) if g in shown else [],
+            )
+            for g in groups
+        ]
+    )

@@ -1,5 +1,5 @@
-import { del, get, keys, set } from "idb-keyval"
-import { nextQueueAction } from "@/lib/offline/queueDecision"
+import { createStore, del, get, keys, promisifyRequest, set, type UseStore } from "idb-keyval"
+import { countsAsAttempt, isExpiredUpload, isFailedUpload, nextQueueAction } from "@/lib/offline/queueDecision"
 
 /*
  * Task 10 (B6b) — the offline upload queue's own storage and drain logic.
@@ -23,18 +23,29 @@ import { nextQueueAction } from "@/lib/offline/queueDecision"
  * IndexedDB — plus the `Idempotency-Key` this entry sends on every attempt,
  * page or worker, so a request that in fact already reached the server
  * (Task 9's dedupe window) is never double-charged against Gemini or double
- * stored. Deliberately carries no credential of any kind — see
- * `AuthContext.tsx`'s `clearUploadQueue()` call and this file's own
- * `clearUploadQueue` below: the only secret this store ever holds is the
- * scan itself, which sign-out clears same as everything else session-scoped. */
+ * stored. Deliberately carries no credential of any kind: `ownerId` says
+ * whose paper it is, and a drain sends it only while that student is the one
+ * signed in. */
 export interface QueuedUpload {
+  /** The student who queued this paper. Papers saved before owners were
+   * recorded stay hidden and cannot be claimed or sent. They expire after 24h. An
+   * owned paper that was never sent is deleted after `UNSENT_RETENTION_MS`. */
+  ownerId?: string
   id: string
   idempotencyKey: string
   scan: Blob
   scanName: string
   markScheme: Blob | null
   createdAt: number
+  /** Page count, for the Offline · saved card ("16 pages · saved 2 min ago"). */
+  pages?: number
+  /** Card title, e.g. "Mathematics · 0580/42", or the file name. */
+  title?: string
+  /** Failed attempts the server itself answered. A dropped connection or a
+   * 401 is not counted, see `countsAsAttempt`. */
   attempts: number
+  /** When the student last tapped "Try again" on this entry after it failed. */
+  retriedAt?: number
   status: "queued" | "uploaded"
   paperId?: string
 }
@@ -57,7 +68,7 @@ const defaultStore: UploadQueueAdapter = {
 }
 
 /** Every entry lives under its own `idb-keyval` key, prefixed so
- * `listQueuedUploads`/`clearUploadQueue` can enumerate just this store's own
+ * `listQueuedUploads` can enumerate just this store's own
  * rows out of a shared IndexedDB database without touching anything else a
  * caller might keep there (`queryPersister.ts`'s persisted query cache
  * included). */
@@ -66,7 +77,7 @@ const keyFor = (id: string): string => `${QUEUE_PREFIX}${id}`
 
 /** Add a new upload to the queue, queued and unattempted. */
 export async function enqueueUpload(
-  entry: Omit<QueuedUpload, "attempts" | "status">,
+  entry: Omit<QueuedUpload, "attempts" | "status"> & { ownerId: string },
   store: UploadQueueAdapter = defaultStore,
 ): Promise<void> {
   const full: QueuedUpload = { ...entry, attempts: 0, status: "queued" }
@@ -99,8 +110,7 @@ export async function markUploaded(
   await store.set(keyFor(id), { ...existing, status: "uploaded", paperId })
 }
 
-/** Drop one entry — a successful drain, or one `nextQueueAction` has given
- * up on. */
+/** Drop one entry: a successful drain, or the student's own Remove. */
 export async function removeQueued(
   id: string,
   store: UploadQueueAdapter = defaultStore,
@@ -108,53 +118,123 @@ export async function removeQueued(
   await store.del(keyFor(id))
 }
 
-/** Drop every queued entry. `AuthContext.tsx`'s `logout()` calls this — the
- * scans in here are session-scoped the same way every other cached read is,
- * and unlike a query-cache row, an entry here still holds the original
- * bytes, not just a JSON response. */
-export async function clearUploadQueue(store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const allKeys = await store.keys()
+/** Delete the papers a student agreed to lose by signing out: the only
+ * deletion of queued papers a session end may cause. Only the ids the question
+ * counted, so a paper queued from another tab after it opened survives, and only
+ * while it is still this student's. Another student's papers, and papers with no
+ * recorded owner, are left alone. */
+export async function removeUnsentUploads(
+  ownerId: string,
+  ids: readonly string[],
+  store: UploadQueueAdapter = defaultStore,
+): Promise<void> {
   await Promise.all(
-    allKeys.filter((key) => key.startsWith(QUEUE_PREFIX)).map((key) => store.del(key)),
+    ids.map(async (id) => {
+      const entry = await store.get<QueuedUpload>(keyFor(id))
+      if (entry?.ownerId === ownerId) await removeQueued(id, store)
+    }),
   )
 }
+
+/** True for an entry this student is shown as failed: their own, once it has
+ * stopped retrying. Never another student's, and never one with no owner. */
+export function needsStudent(entry: QueuedUpload, ownerId: string, now: number): boolean {
+  return entry.ownerId === ownerId && isFailedUpload(entry, now)
+}
+
+/** Put this student's failed entries back in line, for their "Try again": the
+ * attempt count starts over and the 24h window restarts from `now`. */
+export async function rearmFailedUploads(ownerId: string, now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
+  const failed = (await listQueuedUploads(store)).filter((entry) => needsStudent(entry, ownerId, now))
+  await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
+}
+
+/** Delete the papers that are due to go for age (`isExpiredUpload`), whoever
+ * owns them. Ownership cannot be inferred from the current session, so each paper
+ * is tested and deleted in the same IndexedDB transaction. */
+export async function expireStaleUploads(
+  now: number,
+  // Open the same object store used by idb-keyval's default operations above.
+  withStore: UseStore = createStore("keyval-store", "keyval"),
+): Promise<void> {
+  await withStore("readwrite", (store) => {
+    const keys = store.getAllKeys()
+    keys.onsuccess = () => {
+      for (const key of keys.result) {
+        if (typeof key !== "string" || !key.startsWith(QUEUE_PREFIX)) continue
+        const request = store.get(key)
+        request.onsuccess = () => {
+          const entry = request.result as QueuedUpload | undefined
+          if (entry && isExpiredUpload(entry, now)) store.delete(key)
+        }
+      }
+    }
+    return promisifyRequest(store.transaction)
+  })
+}
+
+/** Delete the failed entries the student was shown, for their confirmed
+ * "Remove". Only those ids: a paper that became failed after the screen was
+ * drawn was never offered, and one that is no longer failed is being sent. */
+export async function removeFailedUploads(
+  ownerId: string,
+  ids: readonly string[],
+  now: number,
+  store: UploadQueueAdapter = defaultStore,
+): Promise<void> {
+  await Promise.all(
+    ids.map(async (id) => {
+      const entry = await store.get<QueuedUpload>(keyFor(id))
+      if (entry && needsStudent(entry, ownerId, now)) await removeQueued(id, store)
+    }),
+  )
+}
+
+/** `navigator.onLine` exists on a page and in a worker; anywhere it does not, assume a connection. */
+const browserOnline = (): boolean => typeof navigator === "undefined" || navigator.onLine !== false
 
 /** The network calls `drainUploadQueue` needs, injected so the exact same
  * drain logic runs with a real, authenticated page session or inside a
  * worker that has none. */
 export interface DrainUploadQueueDeps {
+  /** The student signed in right now. Only their entries are sent. */
+  currentOwner: () => string | undefined
   upload: (entry: QueuedUpload) => Promise<{ paperId: string }>
-  correct: (paperId: string) => Promise<void>
+  correct: (paperId: string, ownerId: string) => Promise<void>
   store?: UploadQueueAdapter
+  /** Whether there is a connection to try on. Defaults to `navigator.onLine`. */
+  online?: () => boolean
 }
 
 /**
  * Advance every queued entry by one step: upload it, or — if it already
  * uploaded on a previous, interrupted drain — just kick off
- * `/student/correct` for it. `nextQueueAction` decides which, and also
- * drops anything too old or too often retried before either network call is
+ * `/student/correct` for it. `nextQueueAction` decides which, and skips
+ * anything too old or too often failed before either network call is
  * attempted at all.
  *
- * An entry that fails stays queued with `attempts` bumped, for the next
- * drain (this same call, run again later, on a page or in the worker) to
- * retry — never removed on failure, only on success or on
- * `nextQueueAction`'s own give-up.
+ * Nothing is tried while offline. An entry that fails stays queued for the
+ * next drain (this same call, run again later, on a page or in the worker),
+ * and `attempts` goes up only when the server itself turned the paper down
+ * (`countsAsAttempt`) and the connection was still there. An entry is removed
+ * on success and never otherwise: one that has failed for good stays in the
+ * store for the student to send again or remove, until `expireStaleUploads` deletes it.
  */
 export async function drainUploadQueue(
   deps: DrainUploadQueueDeps,
 ): Promise<{ drained: string[]; failed: string[] }> {
   const store = deps.store ?? defaultStore
-  const now = Date.now()
-  const entries = await listQueuedUploads(store)
+  const online = deps.online ?? browserOnline
   const drained: string[] = []
   const failed: string[] = []
+  if (!online()) return { drained, failed }
+  const now = Date.now()
+  const entries = await listQueuedUploads(store)
 
   for (const entry of entries) {
+    if (!entry.ownerId || entry.ownerId !== deps.currentOwner()) continue
     const action = nextQueueAction(entry, now)
-    if (action === "drop") {
-      await removeQueued(entry.id, store)
-      continue
-    }
+    if (action === "failed") continue
     try {
       let paperId = entry.paperId
       if (action === "upload") {
@@ -165,12 +245,17 @@ export async function drainUploadQueue(
       // `paperId` is always set by this point: `action === "correct"` only
       // ever comes from `nextQueueAction` when `entry.paperId` is already
       // present, and the `upload` branch above just set it.
-      await deps.correct(paperId as string)
+      // The account can change while the upload is in flight. Marking waits for the owner.
+      if (entry.ownerId !== deps.currentOwner()) continue
+      await deps.correct(paperId as string, entry.ownerId)
       await removeQueued(entry.id, store)
       drained.push(entry.id)
-    } catch {
-      const current = await store.get<QueuedUpload>(keyFor(entry.id))
-      if (current) await store.set(keyFor(entry.id), { ...current, attempts: current.attempts + 1 })
+    } catch (error) {
+      // A connection that dropped mid-attempt can surface as anything, so it is asked again here.
+      if (online() && countsAsAttempt(error)) {
+        const current = await store.get<QueuedUpload>(keyFor(entry.id))
+        if (current) await store.set(keyFor(entry.id), { ...current, attempts: current.attempts + 1 })
+      }
       failed.push(entry.id)
     }
   }

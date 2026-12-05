@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, NoReturn, Protocol
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 
 from lemely.core.analytics import (
     aggregate_weaknesses_from_history,
@@ -90,11 +90,22 @@ from lemely.db.question_bank_repo import (
     QuestionBankService,
     generated_questions_to_bank_rows,
 )
+from lemely.db.released_attempt import SYNC_FAILED, ReleasedAttemptSyncError
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository, SchemeCorpusRow
 from lemely.db.teacher_paper_repo import (
+    BatchStudentTakenError,
+    ResultsLinkError,
+    RosterStudent,
+    StudentNotInClassesError,
     TeacherPaperDeletedError,
     TeacherPaperRepository,
     TeacherPaperRow,
+)
+from lemely.db.upload_batch_repo import (
+    BatchNotFoundError,
+    BatchReleasedError,
+    BatchRow,
+    UploadBatchRepository,
 )
 
 if TYPE_CHECKING:
@@ -114,6 +125,7 @@ from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.io.teacher_quiz import TeacherQuizBuilder
 from lemely.runtime import sandbox
 from lemely.runtime.config import Settings, llm_key_configured
+from lemely.runtime.errors import ExternalServiceError
 from lemely.runtime.events import Event, EventType, bus, current_run_id
 from lemely.web.deps import (
     AuthContext,
@@ -132,6 +144,7 @@ from lemely.web.deps import (
     get_student_profile_service,
     get_teacher_paper_deletion_service,
     get_teacher_paper_repo,
+    get_upload_batch_repo,
     require_role,
 )
 from lemely.web.schemas import (
@@ -147,6 +160,14 @@ from lemely.web.schemas_analytics import (
     StudentTrendPointDTO,
     StudentWeaknessDTO,
     SubjectPredictionDTO,
+)
+from lemely.web.schemas_marking import (
+    BatchCreatedDTO,
+    BatchDTO,
+    BatchPaperDTO,
+    LinkDTO,
+    SetStudentBody,
+    StudentOptionsDTO,
 )
 from lemely.web.schemas_teacher import (
     AcknowledgeAtRiskRequestDTO,
@@ -177,6 +198,20 @@ from lemely.web.schemas_teacher import (
     StatCardDTO,
     StudentRowDTO,
     UploadResponseDTO,
+)
+from lemely.web.services.cover_link import (
+    batch_class_results,
+    fail_cover_read,
+    read_and_match,
+    record_unread,
+)
+from lemely.web.services.marking_progress import parse_page_crops
+from lemely.web.services.upload_batches import (
+    batch_dto,
+    batch_paper_dto,
+    effective_link,
+    ready_to_release,
+    student_options,
 )
 from lemely.web.upload_utils import (
     SANDBOX_FAILED_DETAIL,
@@ -513,6 +548,21 @@ def _track_progress(
             repo.set_progress(paper_id, index, total)
 
 
+#: The failure text for a paper with no resolvable mark scheme. The recent-uploads row
+#: and the progress route compare against it to show "No mark scheme" rather than
+#: "Marking stopped", so change the wording here, never at a call site.
+NO_SCHEME_MESSAGE = (
+    "No mark scheme could be resolved for this paper — nothing was marked. "
+    "Attach one on upload, or add it under Mark schemes and re-run."
+)
+
+#: The only failure text a crashed marking run stores on its paper, and the only text a failed
+#: exam-only read puts on the bus. Fixed on purpose: the text of an exception can carry the
+#: parameters of the statement that failed, and those hold the student's answers.
+GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
+DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -589,28 +639,46 @@ def _run_grading_job(
                 # match the parsed-scheme corpus, but a paper with an attached
                 # scheme marks fine without it. A failure here must not cost the
                 # teacher their marks, so it is warned about and stepped over.
-                if metadata is None and _detection_available(settings):
+                #
+                # A batch paper whose cover has not been read yet is linked to a
+                # student in the same single call that detects its exam
+                # (`read_and_match`); that call never raises and logs no name, so
+                # its failures are recorded on the paper (`read_failed`), not here.
+                linking = row.batch_id is not None and row.link_state is None
+                detection = _detection_available(settings)
+                if linking and not detection:
+                    record_unread(paper_id, repo)
+                elif detection and (linking or metadata is None):
                     try:
-                        metadata = ScanMetadataExtractor(gemini_client)(scan_path)
-                        repo.set_metadata(paper_id, metadata)
+                        extractor = ScanMetadataExtractor(gemini_client)
+                        if linking:
+                            metadata = read_and_match(
+                                paper_id, scan_path, repo=repo, extractor=extractor, known=metadata
+                            )
+                        else:
+                            metadata = extractor(scan_path)
+                            repo.set_metadata(paper_id, metadata)
                     except Exception as exc:
-                        log.exception("teacher_detection_failed", paper_id=str(paper_id))
-                        bus.publish(
-                            EventType.WARNING,
-                            paper_id=str(paper_id),
-                            message=f"Could not read this scan's exam details: {exc}",
-                        )
+                        if linking:
+                            fail_cover_read(paper_id, repo, exc)
+                        else:
+                            log.error(
+                                "teacher_detection_failed",
+                                paper_id=str(paper_id),
+                                error_type=type(exc).__name__,
+                            )
+                            bus.publish(
+                                EventType.WARNING,
+                                paper_id=str(paper_id),
+                                message=DETECTION_FAILED_MESSAGE,
+                            )
 
                 repo.set_stage(paper_id, "scheme")
                 scheme = row.mark_scheme or resolve_mark_scheme(
                     sibling, corpus, settings, gemini_client, metadata=metadata
                 )
                 if scheme is None:
-                    repo.fail(
-                        paper_id,
-                        "No mark scheme could be resolved for this paper — nothing was marked. "
-                        "Attach one on upload, or add it under Mark schemes and re-run.",
-                    )
+                    repo.fail(paper_id, NO_SCHEME_MESSAGE)
                     return
                 repo.set_mark_scheme(paper_id, scheme)
 
@@ -619,10 +687,11 @@ def _run_grading_job(
                 ensure_binding_allows_marking(extracted)
 
                 repo.set_stage(paper_id, "mark")
-                # `student_id=None`/`history_store=None`: a console upload is never
-                # attributed to a student account (D1.12 — `TeacherPaper.student_id`
-                # is always null today), so there is nobody to record a history
-                # entry for. The marks live on this row and are served from it.
+                # `student_id=None`/`history_store=None`: grading never writes a
+                # history entry itself. The marks live on this row. A paper in a
+                # released batch with a linked student gets its student-visible
+                # attempt from `finish` (`sync_released_attempt_in`), in the same
+                # transaction.
                 # integrity_settings: the operator's [integrity], as the student
                 # upload already passes (#259).
                 report = grade_paper(
@@ -656,11 +725,14 @@ def _run_grading_job(
         repo.fail(paper_id, TEACHER_BINDING_HELD_MESSAGE)
     except Exception as exc:
         # Marking is a long Gemini/parser call chain and can genuinely fail.
-        # Recording it as a terminal state with the reason attached is the
-        # whole difference between a console that explains itself and one
-        # that shows "Queued" until someone reads the server log.
-        log.exception("teacher_grade_failed", paper_id=str(paper_id))
-        repo.fail(paper_id, f"Grading failed: {exc}")
+        # Recording it as a terminal state is the whole difference between a
+        # console that says so and one that shows "Queued" until someone reads
+        # the server log. Only the exception's type is logged and a fixed
+        # sentence stored: `str(exc)` and a traceback both print the
+        # parameters of a failed `report_json` write, which hold the student's
+        # answers (a dropped connection or a bad value reaches here).
+        log.error("teacher_grade_failed", paper_id=str(paper_id), error_type=type(exc).__name__)
+        repo.fail(paper_id, GRADING_FAILED_MESSAGE)
     finally:
         # Unsubscribe first, so nothing else can be queued behind the stop flag.
         bus.unsubscribe_queue(progress_queue)
@@ -891,10 +963,17 @@ async def upload_paper(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
+    crops: Annotated[str | None, Form()] = None,
+    batch_id: Annotated[uuid.UUID | None, Form()] = None,
 ) -> UploadResponseDTO:
     """Store the scan (+ optional scheme) in object storage, insert the row, start marking.
+
+    The paper joins the upload batch ``batch_id`` (the uploader's own and still open, else a
+    404 or 409 before anything is stored), or a batch of one made with it. A paper with no
+    scheme of its own takes the batch's.
 
     Keys: ``teacher/{uploaded_by}/{paper_id}/{safe_name}`` and a fixed
     ``mark_scheme.pdf`` sibling (spec §4.1). ``jobId`` equals ``paperId`` — the
@@ -910,6 +989,18 @@ async def upload_paper(
     the shape decision D6.13 removed from this route once already.
     """
     uploaded_by, _ = _viewer(auth)
+    try:
+        page_crops = parse_page_crops(crops)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    batch: BatchRow | None = None
+    if batch_id is not None:
+        try:
+            batch = await anyio.to_thread.run_sync(
+                functools.partial(batches.get_for_upload, batch_id, actor_id=uploaded_by)
+            )
+        except (BatchNotFoundError, BatchReleasedError) as exc:
+            raise _batch_unavailable(exc, str(batch_id)) from None
     paper_id = uuid.uuid4()
     prefix = f"teacher/{uploaded_by}/{paper_id.hex}"
 
@@ -922,6 +1013,7 @@ async def upload_paper(
     )
 
     scheme_key: str | None = None
+    own_scheme_key: str | None = None
     if mark_scheme is not None:
         # Fixed server-side name, deliberately NOT the sanitised client
         # basename: today's `resolve_mark_scheme` locates an attached scheme
@@ -939,20 +1031,358 @@ async def upload_paper(
             scheme_bytes,
             mark_scheme.content_type,
         )
+        own_scheme_key = scheme_key
+    elif batch is not None:
+        scheme_key = batch.scheme_storage_path
 
-    repo.create(
-        paper_id=paper_id,
-        uploaded_by=uploaded_by,
-        storage_path=scan_key,
-        scheme_storage_path=scheme_key,
-        original_filename=_safe_upload_name(scan.filename, "scan.pdf"),
-        content_type=scan.content_type,
-        byte_size=len(scan_bytes),
-    )
+    try:
+        await anyio.to_thread.run_sync(
+            functools.partial(
+                repo.create,
+                paper_id=paper_id,
+                uploaded_by=uploaded_by,
+                storage_path=scan_key,
+                scheme_storage_path=scheme_key,
+                original_filename=_safe_upload_name(scan.filename, "scan.pdf"),
+                content_type=scan.content_type,
+                byte_size=len(scan_bytes),
+                batch_id=batch_id,
+                own_batch=batch_id is None,
+            )
+        )
+    except (BatchNotFoundError, BatchReleasedError) as exc:
+        # The batch was released (or removed) after the check above: drop what this request
+        # stored. The batch's own scheme is not this request's to delete.
+        await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
+        raise _batch_unavailable(exc, str(batch_id)) from None
+    if page_crops:
+        repo.set_page_crops(paper_id, [c.model_dump(mode="json") for c in page_crops])
     # Marking starts here, not when a browser asks for it. A teacher who
     # uploads and immediately closes the tab still gets a graded paper.
     _start_run_if_claimed(paper_id, settings, repo, storage, history_store, gemini_client, corpus)
     return UploadResponseDTO(jobId=str(paper_id), paperId=str(paper_id), detected=[])
+
+
+# ---------------------------------------------------------------------------
+# Bulk upload: batches, the student picker, release (cover linking).
+# ---------------------------------------------------------------------------
+
+_NOT_UPLOADER = "Only the person who uploaded this can do that."
+_NOT_YOUR_STUDENT = "That student is not in your classes."
+_BATCH_RELEASED = "This batch has been released, so it takes no more papers."
+_STUDENT_TAKEN = "Another paper in this batch is already linked to that student."
+_PAPER_GONE = "This paper was deleted."
+_NOT_IN_BATCH = "This paper is not part of an upload batch."
+_COVER_NOT_FAILED = "This cover is not waiting for another try."
+_NOTHING_TO_RELEASE = "No paper in this batch is ready to release yet."
+
+
+def _batch_unavailable(exc: Exception, batch_id: str) -> HTTPException:
+    """The refusal for a batch the caller cannot add to: unknown or not theirs, or released."""
+    if isinstance(exc, BatchReleasedError):
+        return HTTPException(status_code=409, detail=_BATCH_RELEASED)
+    return HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}")
+
+
+async def _discard_objects(storage: StorageBackend, bucket: str, *keys: str | None) -> None:
+    """Remove the objects a refused upload stored. A failure is logged, never raised."""
+    for key in keys:
+        if key is None:
+            continue
+        try:
+            await anyio.to_thread.run_sync(storage.delete, bucket, key)
+        except ExternalServiceError as exc:
+            log.warning("upload_discard_failed", error_type=type(exc).__name__)
+
+
+def _require_own_paper(
+    repo: TeacherPaperRepository, auth: AuthContext, paper_id: str
+) -> TeacherPaperRow:
+    """The caller's own paper. A platform admin or a school admin gets 403; a stranger, 404."""
+    viewer_id, viewer_role = _viewer(auth)
+    if viewer_role is Role.platform_admin:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    row = _require_paper(repo, auth, paper_id)
+    if row.uploaded_by != viewer_id:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    return row
+
+
+def _readable_batch(batches: UploadBatchRepository, auth: AuthContext, batch_id: str) -> BatchRow:
+    """The batch the caller may read: its uploader, or a school admin of their school.
+
+    A platform admin has no access (403); an unknown, malformed or hidden id is one 404.
+    """
+    viewer_id, viewer_role = _viewer(auth)
+    if viewer_role is Role.platform_admin:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    unknown = HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}")
+    try:
+        target = uuid.UUID(batch_id)
+    except ValueError:
+        raise unknown from None
+    batch = batches.get_visible(target, viewer_id, viewer_role)
+    if batch is None:
+        raise unknown
+    return batch
+
+
+def _roster_by_id(
+    repo: TeacherPaperRepository, teacher_id: uuid.UUID
+) -> dict[uuid.UUID, RosterStudent]:
+    return {s.student_id: s for s in repo.roster_with_classes(teacher_id)}
+
+
+def _options_for(repo: TeacherPaperRepository, row: TeacherPaperRow) -> StudentOptionsDTO:
+    """The picker for ``row``: its link now, and the uploader's roster to choose from."""
+    roster = repo.roster_with_classes(row.uploaded_by)
+    link = effective_link(row, {s.student_id: s for s in roster})
+    return student_options(row, roster, link)
+
+
+@router.post("/papers/batches", status_code=201, response_model=BatchCreatedDTO)
+async def create_batch(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    mark_scheme: Annotated[UploadFile | None, File()] = None,
+) -> BatchCreatedDTO:
+    """Open a batch for a bulk upload, with an optional mark scheme its papers share.
+
+    The scheme goes to ``teacher/{uploader}/batches/{batch_id}/mark_scheme.pdf`` before the row
+    that names it, so a row never points at a missing object; a failed insert removes it again.
+    """
+    uploaded_by, _ = _viewer(auth)
+    batch_id = uuid.uuid4()
+    scheme_key: str | None = None
+    if mark_scheme is not None:
+        scheme_bytes = await mark_scheme.read()
+        check_upload_cap(
+            scheme_bytes, max_bytes=_MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type
+        )
+        scheme_key = f"teacher/{uploaded_by}/batches/{batch_id.hex}/mark_scheme.pdf"
+        await anyio.to_thread.run_sync(
+            storage.upload,
+            settings.storage.bucket,
+            scheme_key,
+            scheme_bytes,
+            mark_scheme.content_type,
+        )
+    try:
+        await anyio.to_thread.run_sync(
+            functools.partial(
+                batches.create,
+                uploaded_by=uploaded_by,
+                scheme_storage_path=scheme_key,
+                batch_id=batch_id,
+            )
+        )
+    except Exception:
+        await _discard_objects(storage, settings.storage.bucket, scheme_key)
+        raise
+    return BatchCreatedDTO(batchId=str(batch_id))
+
+
+@router.get("/papers/batches/{batch_id}", response_model=BatchDTO)
+def read_batch(
+    batch_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchDTO:
+    """A batch and its live papers. A school admin reads it without links or counts."""
+    batch = _readable_batch(batches, auth, batch_id)
+    viewer_id, _ = _viewer(auth)
+    is_uploader = batch.uploaded_by == viewer_id
+    rows = repo.list_batch(batch.id)
+    roster = (
+        _roster_by_id(repo, viewer_id) if is_uploader and any(r.student_id for r in rows) else {}
+    )
+    return batch_dto(
+        batch,
+        rows,
+        roster,
+        show_links=is_uploader,
+        class_results=batch_class_results(batch, rows, viewer_id, repo=repo),
+    )
+
+
+@router.post("/papers/batches/{batch_id}/release", response_model=BatchDTO)
+def release_batch(
+    batch_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchDTO:
+    """Release the batch's marking to its linked students. Uploader only; repeatable.
+
+    Each paper's student copy is written on its own: one that fails is logged by paper and
+    error type and shown as "not shown yet" (``notShown``), and never stops the rest. A second
+    call changes nothing that already worked and retries what did not.
+
+    The first release of a batch with no paper ready (none finished and linked to a student) is a
+    409 ``nothing_to_release`` and releases nothing, so a stale client cannot close a batch over an
+    empty set. A batch that is released already is never refused: a repeat call is the retry.
+    """
+    batch = _readable_batch(batches, auth, batch_id)
+    viewer_id, _ = _viewer(auth)
+    if batch.uploaded_by != viewer_id:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    roster = _roster_by_id(repo, viewer_id)
+    if batch.released_at is None and ready_to_release(repo.list_batch(batch.id), roster) == 0:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "nothing_to_release", "message": _NOTHING_TO_RELEASE},
+        )
+    try:
+        released = batches.release(batch.id, actor_id=viewer_id)
+    except BatchNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}") from None
+    for row in repo.list_batch(batch.id):
+        try:
+            repo.sync_released_attempt(row.id)
+        except ReleasedAttemptSyncError as exc:
+            log.warning(
+                "release_student_copy_failed", paper_id=str(row.id), error_type=type(exc).__name__
+            )
+    rows = repo.list_batch(batch.id)
+    return batch_dto(
+        released,
+        rows,
+        roster,
+        class_results=batch_class_results(released, rows, viewer_id, repo=repo),
+    )
+
+
+@router.get("/papers/{paper_id}/student-options", response_model=StudentOptionsDTO)
+def get_student_options(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+) -> StudentOptionsDTO:
+    """The students the uploader can link this paper to: suggestions first, then the roster."""
+    row = _require_own_paper(repo, auth, paper_id)
+    if row.batch_id is None:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH)
+    return _options_for(repo, row)
+
+
+@router.put("/papers/{paper_id}/student", response_model=StudentOptionsDTO)
+def set_paper_student(
+    paper_id: str,
+    body: SetStudentBody,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+) -> StudentOptionsDTO:
+    """Confirm the student for a paper, or ``null`` to decline linking. Uploader only.
+
+    A student outside the uploader's classes is 403 with one fixed body whether or not they
+    exist. The link and the student's copy commit together (released batches), so a failed copy
+    is a 503 that leaves the link as it was.
+    """
+    row = _require_own_paper(repo, auth, paper_id)
+    student = None if body.studentId is None else uuid.UUID(body.studentId)
+    try:
+        updated = repo.set_student(row.id, actor_id=row.uploaded_by, student_id=student)
+    except StudentNotInClassesError:
+        raise HTTPException(status_code=403, detail=_NOT_YOUR_STUDENT) from None
+    except BatchStudentTakenError:
+        raise HTTPException(status_code=409, detail=_STUDENT_TAKEN) from None
+    except TeacherPaperDeletedError:
+        raise HTTPException(status_code=409, detail=_PAPER_GONE) from None
+    except ResultsLinkError:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH) from None
+    except ReleasedAttemptSyncError:
+        raise HTTPException(status_code=503, detail=SYNC_FAILED) from None
+    return _options_for(repo, updated)
+
+
+@router.post("/papers/{paper_id}/cover/retry", status_code=202, response_model=LinkDTO)
+def retry_cover_read(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+) -> LinkDTO:
+    """Read the cover again after a failed read. Uploader only; once per failure.
+
+    One conditional update clears ``read_failed``; only the caller that cleared it reads the
+    cover (a paid model call), so a double click is 202 then 409.
+    """
+    row = _require_own_paper(repo, auth, paper_id)
+    if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by):
+        raise HTTPException(status_code=409, detail=_COVER_NOT_FAILED)
+    _grading_pool.submit(_run_cover_retry, row.id, settings, repo, storage, gemini_client)
+    return LinkDTO(state="reading")
+
+
+@router.post("/papers/{paper_id}/show", response_model=BatchPaperDTO)
+def show_paper_to_student(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchPaperDTO:
+    """Write the student's copy of a released paper again ("Show and retry"). Idempotent."""
+    row = _require_own_paper(repo, auth, paper_id)
+    viewer_id, viewer_role = _viewer(auth)
+    if row.batch_id is None:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH)
+    try:
+        repo.sync_released_attempt(row.id)
+    except ReleasedAttemptSyncError:
+        raise HTTPException(status_code=503, detail=SYNC_FAILED) from None
+    fresh = repo.get_visible(row.id, viewer_id=viewer_id, viewer_role=viewer_role)
+    batch = batches.get_visible(row.batch_id, viewer_id, viewer_role)
+    if fresh is None or batch is None:
+        raise HTTPException(status_code=404, detail=f"Unknown paper: {paper_id}")
+    return batch_paper_dto(
+        fresh, _roster_by_id(repo, viewer_id), batch_released=batch.released_at is not None
+    )
+
+
+def _run_cover_retry(
+    paper_id: uuid.UUID,
+    settings: Settings,
+    repo: TeacherPaperRepository,
+    storage: StorageBackend,
+    gemini_client: GeminiClient,
+) -> None:
+    """Read one batch paper's cover again and store the match. Never raises.
+
+    Runs on :data:`_grading_pool`. A failure is recorded on the paper as ``read_failed``
+    again, and logged by exception type only (``cover_link.fail_cover_read``).
+    """
+    token = current_run_id.set(f"teacher:{paper_id}")
+    try:
+        row = repo.get(paper_id)
+        if row is None:
+            return
+        with tempfile.TemporaryDirectory() as tmp:
+            scan_path = _download_to(
+                storage,
+                settings.storage.bucket,
+                row.storage_path,
+                Path(tmp) / Path(row.storage_path).name,
+            )
+            with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
+                if not _detection_available(settings):
+                    record_unread(paper_id, repo)
+                else:
+                    read_and_match(
+                        paper_id,
+                        scan_path,
+                        repo=repo,
+                        extractor=ScanMetadataExtractor(gemini_client),
+                        known=row.metadata,
+                    )
+    except Exception as exc:
+        fail_cover_read(paper_id, repo, exc)
+    finally:
+        current_run_id.reset(token)
 
 
 def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDTO:
@@ -1073,19 +1503,16 @@ def _raise_for_deletion(exc: PaperDeletionError) -> NoReturn:
     The 404 body is fixed at ``"No such paper"`` for not-yours and not-found
     alike, so a foreign teacher's paper answers exactly as an unknown one
     would — the same non-leak rule Task 8's student routes follow. There is
-    no D8 hold here (a console paper carries no student-facing integrity
-    finding), so :class:`PaperNotRestorableError` — the retention window has
-    closed — is the only other outcome, a 410.
+    no D8 hold here. :class:`PaperNotRestorableError` (the retention window
+    has closed) is a 410. :class:`PaperRestoreConflictError` (another paper in
+    the batch has taken the student) falls to the final 409.
     """
     if isinstance(exc, PaperNotFoundError):
         raise HTTPException(status_code=404, detail="No such paper") from exc
     if isinstance(exc, PaperNotRestorableError):
         raise HTTPException(status_code=410, detail=str(exc)) from exc
-    # Defensive only: `TeacherPaperDeletionService` raises no third subclass
-    # today (unlike the student flow, which also has `PaperNotDeletableError`
-    # for D8's hold). Kept so this function stays total over
-    # `PaperDeletionError` rather than falling through unhandled if a future
-    # subclass is added and this mapper is not updated alongside it.
+    # Live: a restore blocked by `PaperRestoreConflictError` lands here. It also
+    # keeps this function total over `PaperDeletionError` if a subclass is added.
     raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
@@ -1325,8 +1752,9 @@ def grading_queue(
             rows.append(
                 QueueRowDTO(
                     paperId=str(row.id),
-                    # `student_id` is always null today (D1.12), so a
-                    # queue row is named for its paper, same as the grid.
+                    # A paper's `student_id` is set only by a cover match or the
+                    # teacher's own choice, and only for a batch paper, so a
+                    # queue row is still named for its paper, same as the grid.
                     name=_paper_label(row),
                     questionId=question.question_id,
                     topic=question.topic,

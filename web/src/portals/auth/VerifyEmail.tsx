@@ -249,9 +249,8 @@ function SignedInPending({ session }: { session: Session }) {
    * clears the mistyped account's session first, so the signup form that
    * follows is not silently reusing it.
    */
-  const handleWrongAddress = () => {
-    logout()
-    navigate("/signup", { replace: true })
+  const handleWrongAddress = async () => {
+    if (await logout()) navigate("/signup", { replace: true })
   }
 
   return (

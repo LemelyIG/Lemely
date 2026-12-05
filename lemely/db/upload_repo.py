@@ -18,18 +18,25 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select, update
+import structlog
+from pydantic import ValidationError
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from lemely.core.schemas import ExamMetadata
+from lemely.db.attempt_repo import UPLOAD_DELETED_MESSAGE, UploadDeletedError
 from lemely.db.history_repo import parse_user_id
+from lemely.db.marking_progress_repo import begin_attempt_statement
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
+from lemely.db.models.marking import MarkingProgress
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlalchemy.orm import Session, sessionmaker
 
+log = structlog.get_logger(__name__)
 
 #: How long a submitted ``Idempotency-Key`` still dedupes a retry. Enforced
 #: above ``ux_uploads_user_idempotency`` (migration 0036), which has no time
@@ -59,16 +66,32 @@ class UploadRun:
     needs to answer "what is happening to my paper" after the browser that
     started the run has gone away.
 
-    ``started_at`` is the row's ``updated_at``, which is the moment the status
-    last changed. While the status is ``processing`` that is exactly the moment
-    marking began, because ``processing`` is written once, at the top of the
-    run. It is meaningless for the other three states and is not read for them.
+    ``started_at`` is the row's ``updated_at``, the run clock. While the status is
+    ``processing`` it is the moment the current run began: every run is admitted by
+    :meth:`StudentUploadRepository.claim_run`, which writes ``processing`` and stamps the
+    clock, and :meth:`StudentUploadRepository.set_status` restamps it the same way even
+    when the row already read ``processing`` (a retry of a run that died).
+    Metadata writes leave it alone (:data:`_KEEP_RUN_CLOCK`). It is meaningless for the
+    other three states and is not read for them.
     """
 
     id: uuid.UUID
     status: UploadStatus
     original_filename: str | None
     started_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UploadDetail:
+    """What the marking routes read about one owned upload."""
+
+    id: uuid.UUID
+    status: UploadStatus
+    original_filename: str | None
+    content_type: str | None
+    storage_path: str
+    metadata: ExamMetadata | None
+    updated_at: datetime
 
 
 class StudentUploadRepository:
@@ -273,6 +296,37 @@ class StudentUploadRepository:
                 original_filename=upload.original_filename,
             )
 
+    def get_detail(
+        self, *, user_id: str, upload_id: str, log_invalid: bool = False
+    ) -> UploadDetail | None:
+        """The caller-owned upload's detail, or ``None`` (malformed or foreign: one 404).
+
+        Stored metadata that no longer validates reads as ``None``: a bad row must not
+        turn every route that shows the paper into a 500. It is logged only when
+        ``log_invalid`` is set, which the paper check's write paths (detect, choose)
+        do. The progress routes read this every second per open stream and leave it
+        off, or one bad row would log on every poll.
+        """
+        owner = parse_user_id(user_id)
+        try:
+            target = uuid.UUID(upload_id)
+        except (ValueError, AttributeError, TypeError):
+            return None
+        stmt = select(Upload).where(Upload.id == target, Upload.user_id == owner)
+        with self._sm() as session:
+            upload = session.scalars(stmt).one_or_none()
+            if upload is None:
+                return None
+            return UploadDetail(
+                id=upload.id,
+                status=upload.status,
+                original_filename=upload.original_filename,
+                content_type=upload.content_type,
+                storage_path=upload.storage_path,
+                metadata=_valid_metadata(upload.id, upload.metadata_json, log_invalid=log_invalid),
+                updated_at=upload.updated_at,
+            )
+
     def get_run(self, *, user_id: str, upload_id: str) -> UploadRun | None:
         """Return the caller-owned upload's *run state*, or ``None`` if foreign.
 
@@ -316,18 +370,198 @@ class StudentUploadRepository:
             upload = session.scalars(stmt).one_or_none()
             return None if upload is None else _to_run(upload)
 
-    def set_status(self, upload_id: uuid.UUID, status: UploadStatus) -> None:
-        """Update a single upload's processing status.
+    def claim_run(self, upload_id: uuid.UUID, *, stale_after: timedelta) -> int | None:
+        """Admit one marking run for this upload: its attempt number, or ``None`` if refused.
 
-        ``updated_at`` moves with every call (``TimestampMixin.onupdate``), so
-        the write of :attr:`UploadStatus.processing` is also the record of when
-        marking started. That is what lets a reload find a run in flight without
-        a new column or a job table.
+        An upload has at most one live run. A run is live while the upload is
+        ``processing`` and its clock (``updated_at``) is no older than ``stale_after``;
+        past that it is lost, and a retry may take over. Admission is one transaction:
+
+        1. the progress row is locked ``FOR UPDATE`` (when it exists), the order every
+           fenced writer takes, so an older run's fenced write cannot slip in between;
+        2. one conditional ``UPDATE ... RETURNING`` moves the upload to ``processing``
+           and restamps its clock, but only if no live run holds it. Two claims racing
+           on one upload serialise on the row lock that ``UPDATE`` takes, and Postgres
+           re-checks the condition against the winner's committed row, so the loser
+           matches nothing;
+        3. the progress row's attempt is raised (:func:`begin_attempt_statement`), which
+           fences off every writer of an older run.
+
+        All three commit together or not at all: a claim that fails leaves the upload
+        and its progress exactly as they were.
+
+        Raises:
+            UploadDeletedError: the upload is gone or soft-deleted.
         """
+        with self._sm.begin() as session:
+            session.execute(
+                select(MarkingProgress.paper_id)
+                .where(MarkingProgress.paper_id == upload_id)
+                .with_for_update()
+            )
+            admitted = session.execute(
+                update(Upload)
+                .where(
+                    Upload.id == upload_id,
+                    Upload.deleted_at.is_(None),
+                    or_(
+                        Upload.status != UploadStatus.processing,
+                        Upload.updated_at < func.now() - stale_after,
+                    ),
+                )
+                .values(status=UploadStatus.processing, updated_at=func.now())
+                .returning(Upload.id)
+                .execution_options(synchronize_session=False)
+            ).scalar_one_or_none()
+            if admitted is None:
+                if session.get(Upload, upload_id) is None:
+                    raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
+                return None
+            attempt = session.execute(
+                begin_attempt_statement(upload_id, owner_kind="student", stage=None)
+            ).scalar_one()
+            return int(attempt)
+
+    def set_status(
+        self, upload_id: uuid.UUID, status: UploadStatus, *, run_attempt: int | None = None
+    ) -> bool:
+        """Update a single upload's processing status; ``True`` when it was written.
+
+        ``updated_at`` moves with every status change (``TimestampMixin.onupdate``), and
+        the write of :attr:`UploadStatus.processing` always restamps it, even when the
+        row was already ``processing``, so it is the record of when *this* run started.
+        That is what lets a reload find a run in flight without a new column or a job table.
+
+        ``run_attempt`` is the attempt the calling run got from :meth:`claim_run` (or
+        :meth:`MarkingProgressRepository.reset`), the atomic "this run is now the current
+        one" step. Two runs can overlap on one upload (a run the claim judged lost may
+        still be marking when its retry starts), and a run that has been superseded must
+        not overwrite the current run's status. With it, the progress row is locked
+        ``FOR UPDATE`` and the status is written only if that row still carries this
+        attempt, all in one transaction: a claim committing at the same moment either
+        lands first and this write is refused, or waits for this one. A missing row also
+        refuses. ``None`` writes unconditionally: it is for callers outside a marking
+        run. A marking run never writes without an attempt (it stops if its claim fails).
+        """
+        with self._sm.begin() as session:
+            if run_attempt is not None and not _holds_current_run(session, upload_id, run_attempt):
+                return False
+            upload = session.get(Upload, upload_id)
+            if upload is None:
+                return False
+            upload.status = status
+            if status is UploadStatus.processing:
+                # A retry of a run that died writes the status the row already holds, which
+                # is no change and so no UPDATE: ``onupdate`` would never fire and the new
+                # run would inherit the dead one's clock, reading as lost from its first
+                # second. Assigning a SQL expression is always emitted.
+                upload.updated_at = func.now()
+            return True
+
+    def get_metadata(self, upload_id: uuid.UUID) -> ExamMetadata | None:
+        """The exam the paper check stored for this upload, if any.
+
+        Stored metadata that no longer validates reads as ``None`` (logged), like
+        :meth:`get_detail`: the caller detects again instead of failing.
+        """
+        with self._sm() as session:
+            upload = session.get(Upload, upload_id)
+            if upload is None:
+                return None
+            return _valid_metadata(upload.id, upload.metadata_json)
+
+    def set_metadata(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> None:
+        """Store the detected (or student-chosen) exam for this upload.
+
+        Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`). A soft-deleted upload is
+        skipped, like every ORM read of it (a Core UPDATE is not filtered by itself).
+        """
+        with self._sm.begin() as session:
+            session.execute(
+                update(Upload)
+                .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .execution_options(synchronize_session=False)
+            )
+
+    def set_metadata_if_unset(
+        self, upload_id: uuid.UUID, metadata: ExamMetadata, *, run_attempt: int | None = None
+    ) -> bool:
+        """Store a *detected* exam only while none is set; ``True`` when it was written.
+
+        The row is locked ``FOR UPDATE`` so this cannot interleave with a student's
+        choice: a detection that finishes after "No, change it" must not undo it.
+        Stored metadata that no longer validates counts as unset (not logged here: the
+        caller's :meth:`get_detail` read already did). Leaves ``updated_at`` alone (see
+        :data:`_KEEP_RUN_CLOCK`).
+
+        ``run_attempt`` fences a marking run's own detection the way it fences
+        :meth:`set_status`: the progress row is locked first (the order every fenced
+        writer takes) and a run that is no longer the current attempt writes nothing,
+        so a superseded run's late detection never lands on the run that replaced it.
+        """
+        with self._sm.begin() as session:
+            if run_attempt is not None and not _holds_current_run(session, upload_id, run_attempt):
+                return False
+            upload = session.get(Upload, upload_id, with_for_update=True)
+            if (
+                upload is None
+                or _valid_metadata(upload.id, upload.metadata_json, log_invalid=False) is not None
+            ):
+                return False
+            session.execute(
+                update(Upload)
+                .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .execution_options(synchronize_session=False)
+            )
+            return True
+
+    def set_page_crops(self, upload_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
+        """Save the per-page crops and the page count they imply."""
         with self._sm.begin() as session:
             upload = session.get(Upload, upload_id)
             if upload is not None:
-                upload.status = status
+                upload.page_crops = crops
+                upload.page_count = len(crops) or upload.page_count
+
+
+#: ``updated_at`` is the run's clock: every write of ``processing`` stamps it and every
+#: reader (``resolve_paper``, the run DTO, the paper check's 409) judges a run lost from
+#: it. Naming the column to itself in an UPDATE stops ``onupdate=now()`` firing, so a
+#: write that is not a run event leaves it where it was. Without this, a paper check on
+#: a dead run would make that run read as live again for the whole stale window.
+_KEEP_RUN_CLOCK = {"updated_at": Upload.updated_at}
+
+
+def _holds_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> bool:
+    """Lock the upload's progress row ``FOR UPDATE``; ``True`` iff it carries ``run_attempt``.
+
+    The lock is held to the end of the caller's transaction, so the run cannot be
+    superseded between this check and the caller's write: a claim committing at the
+    same moment either lands first (this answers ``False``) or waits for the commit.
+    A missing row answers ``False``.
+    """
+    current = session.scalars(
+        select(MarkingProgress.attempt)
+        .where(MarkingProgress.paper_id == upload_id)
+        .with_for_update()
+    ).one_or_none()
+    return current == run_attempt
+
+
+def _valid_metadata(
+    upload_id: uuid.UUID, raw: object, *, log_invalid: bool = True
+) -> ExamMetadata | None:
+    """The stored exam, or ``None`` when none is stored or it no longer validates."""
+    if raw is None:
+        return None
+    try:
+        return ExamMetadata.model_validate(raw)
+    except ValidationError:
+        if log_invalid:
+            log.warning("stored_scan_metadata_invalid", upload_id=str(upload_id))
+        return None
 
 
 def _to_run(upload: Upload) -> UploadRun:
@@ -340,4 +574,4 @@ def _to_run(upload: Upload) -> UploadRun:
     )
 
 
-__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadRun"]
+__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadDetail", "UploadRun"]

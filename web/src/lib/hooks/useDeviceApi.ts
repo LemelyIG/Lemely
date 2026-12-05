@@ -42,7 +42,9 @@ interface RevokeStarted {
  * are dropped when the screen unmounts, and ending a session remounts it. Nor is
  * the list refetched first, since this device's token is dead and its 401 would
  * end only one environment, and as an expiry. Accounts signed in after the
- * request began are left alone (`endSessionsFrom`).
+ * request began are left alone (`endSessionsFrom`). Ending the session never
+ * deletes queued papers; only the confirmed sign-out the screen wraps this in
+ * (`deliberateSignOut`) may, and it removes the student's own once this resolves.
  *
  * When the answer is lost, or the server refused this device's token (its
  * session then ends in `api.ts`), the sign-out may well have happened, so this

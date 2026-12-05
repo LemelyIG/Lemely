@@ -2,14 +2,17 @@
 
 ``INCLUDE_DELETED``/``include_deleted`` is the one way to see a soft-deleted
 ``Attempt``, ``Upload``, or ``TeacherPaper`` row, and it must not spread beyond
-its six permitted callers (``lemely/db/session.py``, the definition;
+its seven permitted callers (``lemely/db/session.py``, the definition;
 ``lemely/db/deletion_repo.py``; ``lemely/web/purge.py``;
 ``lemely/db/attempt_repo.py``'s ``_lock_live_upload``, which must see a deleted
 upload to refuse persisting an attempt onto it — Task 5a;
 ``lemely/db/admin_repo.py``'s purge-backlog metric; and
 ``lemely/db/teacher_paper_repo.py``'s ``finish``, the console analogue of Task
 5a's lock, which must see a deleted paper to refuse writing a run onto it —
-Task 16).
+Task 16; and ``lemely/db/released_attempt.py``, whose ``lock_paper_chain`` takes
+the same deleted-paper lock for finish, delete and restore, and which reads and
+reinstates a retired released attempt — redesign L6; ``teacher_paper_repo.py``
+now passes ``include_deleted=True`` to that helper).
 
 The detector walks each file's AST rather than grepping for text, so it
 recognises the three real spellings a caller can use --- the ``INCLUDE_DELETED``
@@ -60,7 +63,7 @@ def _find_include_deleted_files(root: Path) -> set[Path]:
 
 
 def test_include_deleted_appears_only_where_it_is_allowed() -> None:
-    """The escape hatch must not spread beyond its six permitted callers."""
+    """The escape hatch must not spread beyond its seven permitted callers."""
     allowed = {
         Path("lemely/db/session.py"),
         Path("lemely/db/deletion_repo.py"),
@@ -68,6 +71,7 @@ def test_include_deleted_appears_only_where_it_is_allowed() -> None:
         Path("lemely/db/attempt_repo.py"),
         Path("lemely/db/admin_repo.py"),
         Path("lemely/db/teacher_paper_repo.py"),
+        Path("lemely/db/released_attempt.py"),
     }
     found = _find_include_deleted_files(Path("lemely"))
     assert found == allowed

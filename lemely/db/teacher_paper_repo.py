@@ -52,33 +52,52 @@ and ``student_id`` as plain FK columns.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, cast
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 
+from lemely.core.cover_match import MatchOutcome, RosterCandidate, demoted_to_weak
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AccuracyReport, ExamMetadata
+from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import (
-    MembershipRole,
     ReviewStatus,
     Role,
     UploadStatus,
 )
 from lemely.db.models.ops import ReviewQueueItem
-from lemely.db.models.orgs import SchoolMembership
+from lemely.db.models.orgs import ClassEnrollment, SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
+from lemely.db.models.users import User
+from lemely.db.released_attempt import (
+    ReleasedAttemptRetryError,
+    batch_has_student,
+    batch_holds_student,
+    lock_paper_chain,
+    retry_on_abort,
+    stored_candidates,
+    sync_keeping_the_marking,
+    sync_released_attempt_in,
+    withdraw_released_attempt_in,
+)
 from lemely.db.review_queue_rules import review_reasons_for
-from lemely.db.session import INCLUDE_DELETED
+from lemely.db.upload_batch_repo import BatchNotFoundError, BatchReleasedError
+from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
-    import uuid
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterator
 
     from sqlalchemy.orm import Session, sessionmaker
     from sqlalchemy.sql import ColumnElement
+
+    from lemely.db.attempt_repo import AttemptRepository
 
 
 class _HasRowcount(Protocol):
@@ -111,6 +130,162 @@ class TeacherPaperDeletedError(Exception):
     """
 
 
+log = structlog.get_logger(__name__)
+
+
+class ResultsLinkError(Exception):
+    """A results link names a class or an attempt the paper's owner has no claim on."""
+
+
+def _can_write_match(current: str | None, incoming: str) -> bool:
+    """May a background match of state ``incoming`` replace a row in state ``current``?
+
+    An unread paper or a failed read takes any match. An ``auto`` row may only be demoted to
+    ``weak`` (two covers read as one student). ``confirmed``, ``declined`` and every other
+    state stand, and nothing is promoted back to ``auto``.
+    """
+    return current is None or current == "read_failed" or (current == "auto" and incoming == "weak")
+
+
+class StudentNotInClassesError(Exception):
+    """The student is not in the uploader's classes, or the actor is not the uploader."""
+
+
+class BatchStudentTakenError(Exception):
+    """Another paper in the same batch already holds this student."""
+
+
+_MATCH_STATES = frozenset({"auto", "weak", "no_match", "no_name", "no_roster"})
+
+
+def _stored_outcome(row: TeacherPaper) -> MatchOutcome:
+    """The match a paper's row holds, as the pure matcher sees it (no margin is stored)."""
+    candidates = stored_candidates(row.link_candidates)
+    best = max((score for _, score in candidates), default=0.0)
+    return MatchOutcome(
+        row.link_state,  # type: ignore[arg-type]
+        row.student_id,
+        candidates,
+        best,
+        0.0,
+    )
+
+
+def _candidates_json(outcome: MatchOutcome) -> list[dict[str, object]]:
+    return [{"studentId": str(sid), "score": score} for sid, score in outcome.candidates]
+
+
+def _write_match(
+    session: Session,
+    paper_id: uuid.UUID,
+    state: str,
+    student_id: uuid.UUID | None,
+    candidates: list[dict[str, object]],
+) -> None:
+    writable = [TeacherPaper.link_state.is_(None), TeacherPaper.link_state == "read_failed"]
+    if state == "weak":
+        writable.append(TeacherPaper.link_state == "auto")
+    session.execute(
+        sa.update(TeacherPaper)
+        .where(
+            TeacherPaper.id == paper_id,
+            TeacherPaper.deleted_at.is_(None),
+            or_(*writable),
+        )
+        .values(link_state=state, student_id=student_id, link_candidates=candidates)
+    )
+
+
+def demote_auto_holders(
+    session: Session,
+    paper_id: uuid.UUID,
+    batch_id: uuid.UUID | None,
+    student_id: uuid.UUID,
+    attempts: AttemptRepository,
+) -> None:
+    """Make ``weak`` any other paper in the batch that holds ``auto`` the student ``student_id``.
+
+    Two covers that read as one student mean one of them is wrong, and nothing here can say
+    which. When a paper that reads as the student has just been stored ``weak`` (a cover that
+    lost to a holder, or a restored paper that is itself a claim), a holder that is only an
+    ``auto`` match must not stay linked either: it is demoted with the same conditional write,
+    its student stays first in its candidates, and its attempt is retired in this transaction.
+    A ``confirmed`` holder is the teacher's choice and is never touched. The caller has locked
+    the batch row, so every other writer of the batch waits.
+    """
+    stmt = (
+        select(TeacherPaper.id)
+        .where(
+            TeacherPaper.batch_id == batch_id,
+            TeacherPaper.student_id == student_id,
+            TeacherPaper.link_state == "auto",
+            TeacherPaper.id != paper_id,
+            TeacherPaper.deleted_at.is_(None),
+        )
+        .order_by(TeacherPaper.id)
+    )
+    for holder_id in session.scalars(stmt).all():
+        holder = lock_paper_chain(session, holder_id)
+        if holder is None or holder.link_state != "auto":
+            continue
+        demoted = demoted_to_weak(_stored_outcome(holder))
+        _write_match(session, holder_id, "weak", None, _candidates_json(demoted))
+        session.flush()
+        session.refresh(holder)
+        sync_released_attempt_in(session, holder, attempts)
+
+
+_BATCH_STUDENT_INDEX = "uq_teacher_papers_batch_student"
+
+
+def is_batch_student_clash(exc: IntegrityError) -> bool:
+    """Is this the one-paper-per-student-per-batch unique index firing?"""
+    return _BATCH_STUDENT_INDEX in str(exc.orig)
+
+
+def _enrolled_in_uploaders_classes(
+    session: Session,
+    teacher_id: uuid.UUID,
+    student_ids: Collection[uuid.UUID],
+    *,
+    lock: bool = False,
+) -> set[uuid.UUID]:
+    """Which of ``student_ids`` are enrolled in a class this teacher runs.
+
+    With ``lock``, lock matching classes in id order with ``FOR SHARE``, then their
+    enrolments with ``FOR KEY SHARE``. Reassignment and unenrolment must wait for the write.
+    """
+    if not student_ids:
+        return set()
+    stmt = (
+        select(ClassEnrollment.student_id)
+        .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+        .where(SchoolClass.teacher_id == teacher_id, ClassEnrollment.student_id.in_(student_ids))
+    )
+    if lock:
+        class_ids = list(
+            session.scalars(
+                select(SchoolClass.id)
+                .where(
+                    SchoolClass.teacher_id == teacher_id,
+                    SchoolClass.id.in_(
+                        select(ClassEnrollment.class_id).where(
+                            ClassEnrollment.student_id.in_(student_ids)
+                        )
+                    ),
+                )
+                .order_by(SchoolClass.id)
+                .with_for_update(read=True, of=SchoolClass)
+            )
+        )
+        stmt = (
+            stmt.where(SchoolClass.id.in_(class_ids))
+            .order_by(ClassEnrollment.id)
+            .with_for_update(read=True, key_share=True, of=ClassEnrollment)
+        )
+    return set(session.scalars(stmt))
+
+
 @dataclass(frozen=True, slots=True)
 class TeacherPaperRow:
     """Detached snapshot of a paper. ``stale`` is computed against the repo's window."""
@@ -133,6 +308,30 @@ class TeacherPaperRow:
     created_at: datetime
     updated_at: datetime
     stale: bool
+    result_class_id: uuid.UUID | None = None
+    result_exam_key: str | None = None
+    result_attempt_id: uuid.UUID | None = None
+    batch_id: uuid.UUID | None = None
+    link_state: str | None = None
+    link_candidates: list[object] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UploadGroup:
+    """One recent-uploads row: a batch's live papers (or a legacy paper with no batch)."""
+
+    batch_id: uuid.UUID | None
+    released: bool
+    papers: tuple[TeacherPaperRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RosterStudent:
+    """A student in a teacher's classes, with the first class (by name) they sit in."""
+
+    student_id: uuid.UUID
+    display_name: str
+    class_name: str
 
 
 def _review_items_for(paper_id: uuid.UUID, report: AccuracyReport) -> Iterator[ReviewQueueItem]:
@@ -186,20 +385,7 @@ def teacher_paper_visible(viewer_id: uuid.UUID, viewer_role: Role) -> ColumnElem
     paper" that could drift apart is precisely the bug this avoids — the
     review queue must never show a paper the grading console would not.
     """
-    if viewer_role is Role.platform_admin:
-        return sa.true()
-    own = TeacherPaper.uploaded_by == viewer_id
-    if viewer_role is not Role.school_admin:
-        return own
-    admin_schools = select(SchoolMembership.school_id).where(
-        SchoolMembership.user_id == viewer_id,
-        SchoolMembership.membership_role == MembershipRole.school_admin,
-    )
-    teachers = select(SchoolMembership.user_id).where(
-        SchoolMembership.school_id.in_(admin_schools),
-        SchoolMembership.membership_role == MembershipRole.teacher,
-    )
-    return or_(own, TeacherPaper.uploaded_by.in_(teachers))
+    return uploader_visible(TeacherPaper.uploaded_by, viewer_id, viewer_role)
 
 
 class TeacherPaperRepository:
@@ -237,15 +423,132 @@ class TeacherPaperRepository:
             row = session.scalars(stmt).one_or_none()
             return None if row is None else self._snapshot(row)
 
-    def list_visible(self, *, viewer_id: uuid.UUID, viewer_role: Role) -> list[TeacherPaperRow]:
-        """Every paper the viewer may see, newest first."""
+    def list_visible(
+        self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int | None = None
+    ) -> list[TeacherPaperRow]:
+        """The papers the viewer may see, newest first (``id`` breaks a ``created_at`` tie).
+
+        ``limit`` is applied in the query, so only the newest ``limit`` rows are loaded and
+        snapshotted. ``None`` returns every visible paper.
+        """
         stmt = (
             select(TeacherPaper)
             .where(self._visible(viewer_id, viewer_role))
-            .order_by(TeacherPaper.created_at.desc())
+            .order_by(TeacherPaper.created_at.desc(), TeacherPaper.id.desc())
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        with self._sm() as session:
+            return [self._snapshot(r) for r in session.scalars(stmt)]
+
+    def open_review_counts(self, paper_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Open review-queue items per paper, in one query.
+
+        Counts open ``review_queue`` rows, not the flags in ``report_json``: resolving or
+        dismissing an item never rewrites the report, so the report would keep claiming work
+        that is already done. It counts what the teacher's queue lists, so a question flagged
+        for two reasons (two rows) counts twice. A paper with none open is absent.
+
+        There is no visibility filter: pass ids a visibility-scoped read such as
+        :meth:`list_visible` returned.
+        """
+        if not paper_ids:
+            return {}
+        stmt = (
+            select(
+                ReviewQueueItem.teacher_paper_id,
+                sa.func.count(ReviewQueueItem.id),
+            )
+            .where(
+                ReviewQueueItem.teacher_paper_id.in_(paper_ids),
+                ReviewQueueItem.status == ReviewStatus.open,
+            )
+            .group_by(ReviewQueueItem.teacher_paper_id)
+        )
+        with self._sm() as session:
+            return {pid: n for pid, n in session.execute(stmt) if pid is not None}
+
+    def uploader_names(self, user_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """Display name (else email) per user, for attributing a colleague's paper.
+
+        No visibility filter: pass the ``uploaded_by`` of rows a visibility-scoped read returned.
+        """
+        if not user_ids:
+            return {}
+        stmt = select(User.id, User.display_name, User.email).where(User.id.in_(user_ids))
+        with self._sm() as session:
+            return {uid: name or email for uid, name, email in session.execute(stmt)}
+
+    def classes_taught_by(
+        self, teacher_id: uuid.UUID, class_ids: Collection[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """Which of ``class_ids`` this teacher runs (a results link is shown only for these)."""
+        if not class_ids:
+            return set()
+        stmt = select(SchoolClass.id).where(
+            SchoolClass.id.in_(class_ids), SchoolClass.teacher_id == teacher_id
+        )
+        with self._sm() as session:
+            return set(session.scalars(stmt))
+
+    def list_batch(self, batch_id: uuid.UUID) -> list[TeacherPaperRow]:
+        """The live papers of a batch, oldest first. No visibility filter: authorize first."""
+        stmt = (
+            select(TeacherPaper)
+            .where(TeacherPaper.batch_id == batch_id, TeacherPaper.deleted_at.is_(None))
+            .order_by(TeacherPaper.created_at, TeacherPaper.id)
         )
         with self._sm() as session:
             return [self._snapshot(r) for r in session.scalars(stmt)]
+
+    def recent_groups(
+        self, *, viewer_id: uuid.UUID, viewer_role: Role, limit: int
+    ) -> list[UploadGroup]:
+        """The newest ``limit`` uploads the viewer may see, one per batch, newest first.
+
+        A paper with no batch is a group of its own. A group's age is its newest live paper;
+        ``id`` breaks a tie. Deleted papers belong to no group (the predicate is explicit).
+        """
+        group = sa.func.coalesce(TeacherPaper.batch_id, TeacherPaper.id)
+        visible = [TeacherPaper.deleted_at.is_(None), self._visible(viewer_id, viewer_role)]
+        newest = sa.func.max(TeacherPaper.created_at)
+        top = (
+            select(group.label("gid"))
+            .where(*visible)
+            .group_by(group)
+            .order_by(newest.desc(), group.desc())
+            .limit(limit)
+        )
+        with self._sm() as session:
+            order = list(session.scalars(top))
+            if not order:
+                return []
+            rows = session.scalars(
+                select(TeacherPaper)
+                .where(group.in_(order), *visible)
+                .order_by(TeacherPaper.created_at, TeacherPaper.id)
+            )
+            papers: dict[uuid.UUID, list[TeacherPaperRow]] = {gid: [] for gid in order}
+            for row in rows:
+                papers[row.batch_id or row.id].append(self._snapshot(row))
+            released = set(
+                session.scalars(
+                    select(TeacherUploadBatch.id).where(
+                        TeacherUploadBatch.id.in_(order),
+                        TeacherUploadBatch.released_at.is_not(None),
+                    )
+                )
+            )
+        # A group whose papers were all deleted between the two statements has none left: skip it.
+        return [
+            UploadGroup(
+                batch_id=None if papers[gid][0].batch_id is None else gid,
+                released=gid in released,
+                papers=tuple(papers[gid]),
+            )
+            for gid in order
+            if papers[gid]
+        ]
 
     # -- lifecycle ------------------------------------------------------------
 
@@ -259,13 +562,41 @@ class TeacherPaperRepository:
         original_filename: str | None,
         content_type: str | None,
         byte_size: int | None,
+        batch_id: uuid.UUID | None = None,
+        own_batch: bool = False,
     ) -> uuid.UUID:
-        """Insert a ``pending`` row under the caller-generated ``paper_id``."""
+        """Insert a ``pending`` row under the caller-generated ``paper_id``.
+
+        With a ``batch_id`` the batch row is locked ``FOR SHARE`` first: it must be the
+        uploader's and still open, and the retention purge (which locks it ``FOR UPDATE``)
+        cannot remove it, or the scheme it names, under this insert. ``own_batch=True`` (and no
+        ``batch_id``) puts the paper in a new batch of its own, inserted in the same
+        transaction, so a single upload is a batch of one and never leaves an empty batch.
+
+        Raises:
+            BatchNotFoundError: no such batch, or it is not the uploader's.
+            BatchReleasedError: the batch is released, so it takes no more papers.
+        """
         with self._sm.begin() as session:
+            if batch_id is None and own_batch:
+                batch_id = uuid.uuid4()
+                session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
+                session.flush()
+            elif batch_id is not None:
+                batch = session.scalars(
+                    select(TeacherUploadBatch)
+                    .where(TeacherUploadBatch.id == batch_id)
+                    .with_for_update(read=True)
+                ).one_or_none()
+                if batch is None or batch.uploaded_by != uploaded_by:
+                    raise BatchNotFoundError(str(batch_id))
+                if batch.released_at is not None:
+                    raise BatchReleasedError(str(batch_id))
             session.add(
                 TeacherPaper(
                     id=paper_id,
                     uploaded_by=uploaded_by,
+                    batch_id=batch_id,
                     storage_path=storage_path,
                     scheme_storage_path=scheme_storage_path,
                     original_filename=original_filename,
@@ -326,6 +657,13 @@ class TeacherPaperRepository:
         """Cache the detected exam metadata."""
         self._update(paper_id, metadata_json=metadata.model_dump(mode="json"))
 
+    def set_page_crops(self, paper_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
+        """Save the per-page crops a teacher's phone capture produced."""
+        with self._sm.begin() as session:
+            row = session.get(TeacherPaper, paper_id)
+            if row is not None:
+                row.page_crops = crops
+
     def set_mark_scheme(self, paper_id: uuid.UUID, scheme: MarkScheme) -> None:
         """Cache the resolved scheme so a regrade need not re-parse."""
         self._update(paper_id, mark_scheme_json=scheme.model_dump(mode="json"))
@@ -352,17 +690,28 @@ class TeacherPaperRepository:
         a second run beside it. Both write the same paper; the last ``finish``
         wins. That is benign, and stated so nobody is surprised by it.
 
+        The student's copy of a released paper is written in a savepoint. If that fails the
+        teacher's report and ``complete`` status still commit, the old attempt is retired and
+        the pointer cleared (never stale marks), a fixed-text line naming only the paper is
+        logged, and :meth:`sync_released_attempt` can be retried. A deadlock or serialization
+        abort is retried as a whole transaction a few times (that releases the batch and paper
+        locks), and the last tries write the report without the student's copy.
+
         Raises:
             TeacherPaperDeletedError: the paper was deleted or purged while
                 this run was in flight; nothing was written.
         """
+        try:
+            copy_failed = retry_on_abort(lambda: self._finish_once(paper_id, report, sync=True))
+        except ReleasedAttemptRetryError:
+            # Out of tries: keep the report and leave the student's copy for a retry.
+            copy_failed = retry_on_abort(lambda: self._finish_once(paper_id, report, sync=False))
+        if copy_failed:
+            log.error("released_attempt_sync_failed", paper_id=str(paper_id))
+
+    def _finish_once(self, paper_id: uuid.UUID, report: AccuracyReport, *, sync: bool) -> bool:
         with self._sm.begin() as session:
-            paper = session.scalars(
-                select(TeacherPaper)
-                .where(TeacherPaper.id == paper_id)
-                .with_for_update()
-                .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
-            ).one_or_none()
+            paper = lock_paper_chain(session, paper_id, include_deleted=True)
             if paper is None or paper.deleted_at is not None:
                 raise TeacherPaperDeletedError("This paper was deleted while it was being marked.")
             session.execute(
@@ -389,6 +738,347 @@ class TeacherPaperRepository:
             )
             for item in _review_items_for(paper_id, report):
                 session.add(item)
+            # A finished run always replaces the student's attempt (and a first run of a paper
+            # in a released batch creates it) in this same transaction.
+            session.flush()
+            session.refresh(paper)
+            if not sync:
+                withdraw_released_attempt_in(session, paper)
+                return True
+            return sync_keeping_the_marking(session, paper, self._attempts(), replace=True)
+
+    def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
+        """Point a class-set upload at its class-exam results. Only the owner's own class.
+
+        Clears a student-paper link: a paper has one results target.
+        """
+        with self._sm.begin() as session:
+            row = session.get(TeacherPaper, paper_id)
+            klass = session.get(SchoolClass, class_id)
+            if row is None or klass is None or klass.teacher_id != row.uploaded_by:
+                raise ResultsLinkError(f"paper {paper_id} cannot link to class {class_id}")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
+        self._update(
+            paper_id,
+            result_class_id=class_id,
+            result_exam_key=exam_key,
+            student_id=None,
+            result_attempt_id=None,
+        )
+
+    def link_student_paper(
+        self, paper_id: uuid.UUID, *, student_id: uuid.UUID, attempt_id: uuid.UUID
+    ) -> None:
+        """Point a single-student upload at that student's marked attempt.
+
+        The attempt must be the student's. Clears a class-exam link.
+        """
+        with self._sm.begin() as session:
+            row = self._lock_live_paper(session, paper_id)
+            if row is None:
+                raise ResultsLinkError(f"paper {paper_id} does not exist")
+            if row.batch_id is not None:
+                raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
+            if not _enrolled_in_uploaders_classes(
+                session, row.uploaded_by, {student_id}, lock=True
+            ):
+                raise ResultsLinkError(f"student {student_id} is not in the uploader's classes")
+            attempt = session.get(Attempt, attempt_id)
+            if attempt is None or attempt.user_id != student_id:
+                raise ResultsLinkError(f"attempt {attempt_id} is not student {student_id}'s")
+            row.student_id = student_id
+            row.result_attempt_id = attempt_id
+            row.result_class_id = None
+            row.result_exam_key = None
+
+    # -- cover linking (redesign L6) ------------------------------------------
+
+    def cover_roster(self, teacher_id: uuid.UUID) -> list[RosterCandidate]:
+        """Students enrolled in a class this teacher runs, once each.
+
+        Never school-wide: a school admin who teaches no class gets an empty roster.
+        """
+        stmt = (
+            select(User.id, User.display_name)
+            .join(ClassEnrollment, ClassEnrollment.student_id == User.id)
+            .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+            .where(SchoolClass.teacher_id == teacher_id)
+            .distinct()
+            .order_by(User.display_name, User.id)
+        )
+        with self._sm() as session:
+            return [RosterCandidate(sid, name) for sid, name in session.execute(stmt)]
+
+    def roster_with_classes(self, teacher_id: uuid.UUID) -> list[RosterStudent]:
+        """The teacher's students once each, with the first class (by name) they are in.
+
+        Sorted by name (the email when a student has none), then id. Never school-wide.
+        """
+        stmt = (
+            select(User.id, User.display_name, User.email, SchoolClass.name)
+            .join(ClassEnrollment, ClassEnrollment.student_id == User.id)
+            .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+            .where(SchoolClass.teacher_id == teacher_id)
+            .order_by(SchoolClass.name, SchoolClass.id)
+        )
+        first: dict[uuid.UUID, RosterStudent] = {}
+        with self._sm() as session:
+            for sid, name, email, class_name in session.execute(stmt):
+                first.setdefault(sid, RosterStudent(sid, name or email, class_name))
+        return sorted(first.values(), key=lambda s: (s.display_name.casefold(), s.student_id))
+
+    def students_taught_by(
+        self, teacher_id: uuid.UUID, student_ids: Collection[uuid.UUID]
+    ) -> set[uuid.UUID]:
+        """Which of ``student_ids`` are enrolled in this teacher's classes."""
+        with self._sm() as session:
+            return _enrolled_in_uploaders_classes(session, teacher_id, student_ids)
+
+    def student_classes_taught_by(
+        self, teacher_id: uuid.UUID, student_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, list[tuple[uuid.UUID, str]]]:
+        """For each of ``student_ids``, the ``(class id, class name)`` pairs this teacher runs.
+
+        Only this teacher's own classes, ordered by name then id. A student in none of them has
+        no key.
+        """
+        if not student_ids:
+            return {}
+        stmt = (
+            select(ClassEnrollment.student_id, SchoolClass.id, SchoolClass.name)
+            .join(SchoolClass, SchoolClass.id == ClassEnrollment.class_id)
+            .where(
+                SchoolClass.teacher_id == teacher_id, ClassEnrollment.student_id.in_(student_ids)
+            )
+            .order_by(SchoolClass.name, SchoolClass.id)
+        )
+        found: dict[uuid.UUID, list[tuple[uuid.UUID, str]]] = {}
+        with self._sm() as session:
+            for student_id, class_id, name in session.execute(stmt):
+                found.setdefault(student_id, []).append((class_id, name))
+        return found
+
+    def batch_outcomes(self, batch_id: uuid.UUID) -> list[tuple[uuid.UUID, MatchOutcome]]:
+        """The stored match of each live, still-unconfirmed paper in a batch, oldest first."""
+        stmt = (
+            select(TeacherPaper)
+            .where(
+                TeacherPaper.batch_id == batch_id,
+                TeacherPaper.deleted_at.is_(None),
+                TeacherPaper.link_state.in_(_MATCH_STATES),
+            )
+            .order_by(TeacherPaper.created_at, TeacherPaper.id)
+        )
+        with self._sm() as session:
+            return [(row.id, _stored_outcome(row)) for row in session.scalars(stmt)]
+
+    def record_match(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+        """Store a background match; returns the stored state, or ``None`` if nothing was written.
+
+        Nothing is written for a paper that is gone, has no batch, or is already read: one
+        conditional ``UPDATE`` matches only a paper not yet read, whose read failed, or (for a
+        ``weak`` match) one stored as ``auto`` that must be demoted. ``confirmed`` and
+        ``declined`` always stand, and nothing is promoted back to ``auto``.
+        The batch, then the paper, are locked in the same order as :meth:`set_student`.
+        An auto match is re-checked against the uploader's classes in the same transaction,
+        and stored as ``weak`` if another live paper in the batch already holds the student or
+        claims them (:func:`~lemely.db.released_attempt.batch_has_student`, the one rule a
+        restore applies too); the returned state tells the caller which. A holder that is itself
+        only ``auto`` is demoted to ``weak`` in the same transaction (a ``confirmed`` one never
+        is), so any number of papers that read as one student are never left with one of them
+        linked: the first two end ``weak``, and each later one finds the claim they left.
+        """
+        return retry_on_abort(lambda: self._record_match_once(paper_id, outcome))
+
+    def _record_match_once(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+        with self._sm.begin() as session:
+            row = self._lock_live_paper(session, paper_id)
+            if row is None or row.batch_id is None:
+                return None
+            if not _can_write_match(row.link_state, outcome.state):
+                return None
+            state, student_id = outcome.state, outcome.student_id
+            contested: uuid.UUID | None = None  # the student another paper already holds
+            if state == "auto" and student_id is not None:
+                if not _enrolled_in_uploaders_classes(
+                    session, row.uploaded_by, {student_id}, lock=True
+                ):
+                    raise StudentNotInClassesError(str(paper_id))
+                if self._taken_in_batch(session, paper_id, row.batch_id, student_id):
+                    state, contested, student_id = "weak", student_id, None
+            else:
+                student_id = None
+            candidates = _candidates_json(outcome)
+            if student_id is not None:
+                try:
+                    with session.begin_nested():
+                        _write_match(session, paper_id, state, student_id, candidates)
+                except IntegrityError as exc:
+                    if not is_batch_student_clash(exc):
+                        raise
+                    state, contested, student_id = "weak", student_id, None
+                    _write_match(session, paper_id, state, student_id, candidates)
+            else:
+                _write_match(session, paper_id, state, student_id, candidates)
+            if contested is not None:
+                demote_auto_holders(session, paper_id, row.batch_id, contested, self._attempts())
+            # A demotion retires the student's attempt and a late auto match creates it, in
+            # this same transaction.
+            session.flush()
+            session.refresh(row)
+            sync_released_attempt_in(session, row, self._attempts())
+            return state
+
+    def mark_read_failed(self, paper_id: uuid.UUID) -> None:
+        """Note that the cover could not be read; only a paper not yet read."""
+        with self._sm.begin() as session:
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(
+                    TeacherPaper.id == paper_id,
+                    TeacherPaper.deleted_at.is_(None),
+                    TeacherPaper.link_state.is_(None),
+                )
+                .values(link_state="read_failed")
+            )
+
+    def reset_cover_read(self, paper_id: uuid.UUID, *, actor_id: uuid.UUID) -> bool:
+        """Re-open a failed cover read; ``True`` iff this call did (one conditional ``UPDATE``).
+
+        Only the uploader's live batch paper whose read failed. A second caller finds the
+        state already cleared and gets ``False``, so one failure is retried once.
+        """
+        with self._sm.begin() as session:
+            result = session.execute(
+                sa.update(TeacherPaper)
+                .where(
+                    TeacherPaper.id == paper_id,
+                    TeacherPaper.uploaded_by == actor_id,
+                    TeacherPaper.batch_id.is_not(None),
+                    TeacherPaper.deleted_at.is_(None),
+                    TeacherPaper.link_state == "read_failed",
+                )
+                .values(link_state=None)
+            )
+            return _rowcount(result) == 1
+
+    def set_student(
+        self, paper_id: uuid.UUID, *, actor_id: uuid.UUID, student_id: uuid.UUID | None
+    ) -> TeacherPaperRow:
+        """The teacher's own choice: confirm a student, or ``None`` to decline linking.
+
+        Only the uploader, and only a student in the uploader's own classes, on a paper that
+        belongs to a batch. The actor is checked before anything is locked. The batch row,
+        then the paper, are locked, so writers of one batch run one at a time. The unique
+        index ``uq_teacher_papers_batch_student`` is the backstop for the one-paper-per-student
+        rule: a clash it reports is raised as :class:`BatchStudentTakenError`.
+        """
+        return retry_on_abort(
+            lambda: self._set_student_once(paper_id, actor_id=actor_id, student_id=student_id)
+        )
+
+    def _set_student_once(
+        self, paper_id: uuid.UUID, *, actor_id: uuid.UUID, student_id: uuid.UUID | None
+    ) -> TeacherPaperRow:
+        with self._sm.begin() as session:
+            row = self._lock_live_paper(session, paper_id, actor_id=actor_id)
+            if row is None:
+                raise TeacherPaperDeletedError(str(paper_id))
+            if row.batch_id is None:
+                raise ResultsLinkError(f"paper {paper_id} is not in an upload batch")
+            if student_id is None:
+                row.student_id = None
+                row.link_state = "declined"
+            else:
+                if not _enrolled_in_uploaders_classes(
+                    session, row.uploaded_by, {student_id}, lock=True
+                ):
+                    raise StudentNotInClassesError(str(paper_id))
+                if self._held_in_batch(session, paper_id, row.batch_id, student_id):
+                    raise BatchStudentTakenError(str(paper_id))
+                row.student_id = student_id
+                row.link_state = "confirmed"
+            try:
+                session.flush()
+            except IntegrityError as exc:
+                if is_batch_student_clash(exc):
+                    raise BatchStudentTakenError(str(paper_id)) from None
+                raise
+            # The link and the attempt it implies commit, or roll back, together.
+            sync_released_attempt_in(session, row, self._attempts())
+            session.refresh(row)
+            return self._snapshot(row)
+
+    @staticmethod
+    def _lock_live_paper(
+        session: Session, paper_id: uuid.UUID, *, actor_id: uuid.UUID | None = None
+    ) -> TeacherPaper | None:
+        """Lock a live paper's batch row, then the paper row; ``None`` if it is gone.
+
+        Every writer of a batch takes the locks in this order
+        (:func:`~lemely.db.released_attempt.lock_paper_chain`). With ``actor_id`` set, a
+        caller who is not the uploader is refused before anything is locked.
+        """
+        if actor_id is not None:
+            uploader = session.scalar(
+                select(TeacherPaper.uploaded_by).where(
+                    TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
+                )
+            )
+            if uploader is not None and uploader != actor_id:
+                raise StudentNotInClassesError(str(paper_id))
+        return lock_paper_chain(session, paper_id)
+
+    @staticmethod
+    def _held_in_batch(
+        session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+    ) -> bool:
+        """Does another live paper in the batch already hold ``student_id``?"""
+        return batch_holds_student(session, paper_id, batch_id, student_id)
+
+    @staticmethod
+    def _taken_in_batch(
+        session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID | None, student_id: uuid.UUID
+    ) -> bool:
+        """Is ``student_id`` held or claimed by another live paper in the batch?
+
+        Asked only of a background ``auto`` match; the teacher's own choice
+        (:meth:`set_student`) uses :meth:`_held_in_batch` alone, so a weak claim never refuses it.
+        """
+        return batch_has_student(session, paper_id, batch_id, student_id)
+
+    def sync_released_attempt(
+        self, paper_id: uuid.UUID, attempts: AttemptRepository | None = None
+    ) -> uuid.UUID | None:
+        """Bring the paper's student-visible attempt in line with its state; return its id.
+
+        In one transaction, with the batch then the paper locked (deleted or not), create the
+        attempt when the batch is released and the paper is complete, linked and live, replace
+        one that belongs to another student, and retire one that is no longer wanted. A paper
+        that is processing or failed keeps the same student's live attempt, a regrade replaces
+        it only through :meth:`finish`, and a deleted paper is left alone. ``None`` when no
+        attempt is wanted, or the paper is gone. Idempotent. This is also the retry for a
+        student copy that :meth:`finish` or a restore could not write.
+        """
+        writer = self._attempts() if attempts is None else attempts
+        return retry_on_abort(lambda: self._sync_released_attempt_once(paper_id, writer))
+
+    def _sync_released_attempt_once(
+        self, paper_id: uuid.UUID, attempts: AttemptRepository
+    ) -> uuid.UUID | None:
+        with self._sm.begin() as session:
+            paper = lock_paper_chain(session, paper_id, include_deleted=True)
+            if paper is None:
+                return None
+            return sync_released_attempt_in(session, paper, attempts)
+
+    def _attempts(self) -> AttemptRepository:
+        """The attempt writer for in-transaction syncs; it uses the caller's session."""
+        # Imported here: ``attempt_repo`` reaches this module through ``review_repo``.
+        from lemely.db.attempt_repo import AttemptRepository
+
+        return AttemptRepository(self._sm)
 
     def fail(self, paper_id: uuid.UUID, error: str) -> None:
         """Terminal failure, with the reason the console shows."""
@@ -441,12 +1131,23 @@ class TeacherPaperRepository:
             created_at=row.created_at,
             updated_at=row.updated_at,
             stale=stale,
+            result_class_id=row.result_class_id,
+            result_exam_key=row.result_exam_key,
+            result_attempt_id=row.result_attempt_id,
+            batch_id=row.batch_id,
+            link_state=row.link_state,
+            link_candidates=row.link_candidates,
         )
 
 
 __all__ = [
+    "BatchStudentTakenError",
+    "ResultsLinkError",
+    "RosterStudent",
+    "StudentNotInClassesError",
     "TeacherPaperDeletedError",
     "TeacherPaperRepository",
     "TeacherPaperRow",
+    "UploadGroup",
     "teacher_paper_visible",
 ]

@@ -73,6 +73,7 @@ from lemely.io.storage import (
     CorpusObjectTooLargeError,
     ObjectStat,
     StorageObjectNotFoundError,
+    StorageObjectTooLargeError,
     corpus_buckets_refusal,
     corpus_disposition,
     require_object_key,
@@ -357,17 +358,27 @@ class GcsStorageBackend:
         except GoogleAPICallError as exc:
             raise ExternalServiceError(f"Storage upload failed: {exc}") from exc
 
-    def download(self, bucket: str, object_path: str) -> bytes:
-        """Return the bytes at ``object_path``; missing → :class:`StorageObjectNotFoundError`."""
+    def download(self, bucket: str, object_path: str, *, max_bytes: int | None = None) -> bytes:
+        """Return the bytes at ``object_path``; missing → :class:`StorageObjectNotFoundError`.
+
+        With ``max_bytes`` the read is a range request for the first ``max_bytes + 1``
+        bytes (``end`` is inclusive), and a longer object raises
+        :class:`StorageObjectTooLargeError`.
+        """
         self._require_private_evidence_bucket(bucket)
+        bounds: dict[str, int] = {} if max_bytes is None else {"start": 0, "end": max_bytes}
         try:
             data: bytes = self._blob(bucket, object_path).download_as_bytes(
-                timeout=_TRANSFER_TIMEOUT_SECONDS
+                timeout=_TRANSFER_TIMEOUT_SECONDS, **bounds
             )
         except NotFound as exc:
             raise StorageObjectNotFoundError(f"No object at {bucket}/{object_path}: {exc}") from exc
         except GoogleAPICallError as exc:
             raise ExternalServiceError(f"Storage download failed: {exc}") from exc
+        if max_bytes is not None and len(data) > max_bytes:
+            raise StorageObjectTooLargeError(
+                f"Object {bucket}/{object_path} exceeds {max_bytes} bytes"
+            )
         return data
 
     def delete(self, bucket: str, object_path: str) -> None:

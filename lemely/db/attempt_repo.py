@@ -54,6 +54,7 @@ column).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -63,7 +64,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import object_session
 
 from lemely.core.binding_review import has_binding_doubt, is_unbound_question
-from lemely.core.schemas import REVIEW_CONFIDENCE_THRESHOLD, dedupe_point_verdicts
+from lemely.core.schemas import (
+    REVIEW_CONFIDENCE_THRESHOLD,
+    AccuracyReport,
+    dedupe_point_verdicts,
+    has_integrity_finding,
+)
 from lemely.core.topics import classify, is_writable
 from lemely.db.history_repo import month_to_enum, parse_user_id
 from lemely.db.models.attempts import (
@@ -83,7 +89,9 @@ from lemely.db.models.enums import (
     RevisionSource,
 )
 from lemely.db.models.enums import ConfidenceBand as DBConfidenceBand
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.question_points import derive_point_rows
 from lemely.db.review_queue_rules import low_confidence_review_needed, review_reasons_for
 from lemely.db.review_repo import attempt_has_reviewer
@@ -98,7 +106,6 @@ if TYPE_CHECKING:
 
     from lemely.core.loose_schemas import MarkScheme, Question
     from lemely.core.schemas import (
-        AccuracyReport,
         CorrectedQuestion,
         CorrectionResult,
         GradePrediction,
@@ -129,12 +136,30 @@ _CONFIDENCE_BAND_WEAKNESS_ORDER: dict[DBConfidenceBand, int] = {
 }
 
 
+#: The student-facing sentence for :class:`UploadDeletedError`.
+UPLOAD_DELETED_MESSAGE = "This paper was deleted while it was being marked."
+
+
 class UploadDeletedError(Exception):
     """The upload was soft-deleted before this marking run could be persisted.
 
     Raised by :meth:`AttemptRepository.persist_correction` in place of writing
     an attempt: no live attempt may reference a deleted upload (paper deletion
     design, §13).
+    """
+
+
+#: The student-facing sentence for :class:`RunSupersededError`.
+RUN_SUPERSEDED_MESSAGE = "This paper was marked again, so this run was stopped."
+
+
+class RunSupersededError(Exception):
+    """A newer marking run took over this upload before this run could persist.
+
+    Raised by :meth:`AttemptRepository.persist_correction` in place of writing an
+    attempt when the caller's ``run_attempt`` is no longer the paper's current progress
+    attempt: the current run owns the paper's result, and a run it superseded must not
+    save a second one over it.
     """
 
 
@@ -153,6 +178,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None = None,
         recorded_at: str | None = None,
         mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
     ) -> uuid.UUID:
         """Persist a self-marked past paper's :class:`AccuracyReport`.
 
@@ -171,6 +197,12 @@ class AttemptRepository:
                 to derive the per-point ledger (spec 2026-09-17). ``None`` when
                 the caller has none — every existing caller, until Task 6 wires
                 one through — in which case no point rows are written.
+            run_attempt: The marking-progress attempt the calling run owns (what
+                :meth:`MarkingProgressRepository.reset` returned). When given, the
+                attempt is written only if it is still the upload's current one, checked
+                under a ``FOR UPDATE`` lock on the progress row in the same transaction
+                as the insert, so a run a retry has superseded cannot save a second
+                result over the current run's. ``None`` skips the check.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
@@ -178,6 +210,8 @@ class AttemptRepository:
         Raises:
             ValueError: ``user_id`` is not a valid UUID, or ``session_month`` is
                 not a recognised CAIE label.
+            RunSupersededError: ``run_attempt`` is no longer the upload's current
+                progress attempt (or the row is gone); nothing is written.
         """
         return self._persist(
             owner=parse_user_id(user_id),
@@ -188,6 +222,7 @@ class AttemptRepository:
             upload_id=upload_id,
             recorded_at=recorded_at,
             mark_scheme=mark_scheme,
+            run_attempt=run_attempt,
         )
 
     def persist_quiz_correction(
@@ -282,9 +317,46 @@ class AttemptRepository:
         upload_id: uuid.UUID | None,
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
+    ) -> uuid.UUID:
+        """Write one attempt in its own transaction; see :meth:`_persist_in`."""
+        with self._sm.begin() as session:
+            return self._persist_in(
+                session,
+                owner=owner,
+                correction=correction,
+                weaknesses=weaknesses,
+                prediction=prediction,
+                origin=origin,
+                upload_id=upload_id,
+                recorded_at=recorded_at,
+                mark_scheme=mark_scheme,
+                run_attempt=run_attempt,
+                before_commit=before_commit,
+            )
+
+    def _persist_in(
+        self,
+        session: Session,
+        *,
+        owner: uuid.UUID,
+        correction: CorrectionResult,
+        weaknesses: WeaknessReport,
+        prediction: GradePrediction | None,
+        origin: AttemptOrigin,
+        upload_id: uuid.UUID | None,
+        recorded_at: str | None,
+        mark_scheme: MarkScheme | None = None,
+        run_attempt: int | None = None,
+        review_items: bool = True,
         before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Assemble and write one :class:`Attempt` + its child rows.
+
+        ``review_items=False`` writes no :class:`ReviewQueueItem`: the released-attempt writer
+        passes it, because the teacher's console items are the only review copy of a teacher
+        paper.
 
         The single writer both :meth:`persist_correction` and
         :meth:`persist_quiz_correction` call (``docs/quiz-model.md`` §4.4) —
@@ -374,77 +446,100 @@ class AttemptRepository:
             for wa in weaknesses.weak_areas
         ]
 
-        with self._sm.begin() as session:
-            if upload_id is not None:
-                _lock_live_upload(session, upload_id)
-            session.add(attempt)
-            # Flush so ``attempt.id`` and every ``question_result.id`` are
-            # populated before we build the review-queue rows that reference them.
-            session.flush()
-            attempt_id = attempt.id
-            for qr, cq in zip(attempt.question_results, correction.questions, strict=True):
-                point_rows = _safe_derive_point_rows(cq, mark_scheme, qr.id)
-                # ``_safe_derive_point_rows`` only guards the pure derivation —
-                # a value Postgres itself rejects (an overflowing ``tariff``, a
-                # NUL byte in ``point_text``, ...) still reaches the flush, and
-                # without this savepoint that would abort the *whole*
-                # transaction, taking the attempt, every ``QuestionResult``,
-                # ``WeaknessRecord`` and ``ReviewQueueItem`` with it — the
-                # student loses their marked paper over a broken ledger row.
-                # Nothing on this path may fail a correction (spec
-                # 2026-09-17, "Error handling"), so a bad ledger costs only
-                # the ledger.
-                try:
-                    with session.begin_nested():
-                        for row in point_rows:
-                            session.add(QuestionResultPoint(question_result_id=qr.id, **row))
-                        session.add(
-                            QuestionResultRevision(
-                                question_result_id=qr.id,
-                                revision=1,
-                                source=RevisionSource.ai,
-                                awarded_marks=qr.awarded_marks,
-                                points_snapshot=point_rows,
-                            )
-                        )
-                except SQLAlchemyError as exc:
-                    log.warning(
-                        "question_point_write_failed",
-                        question_result_id=str(qr.id),
-                        error=str(exc),
-                    )
-
-                # The predicate itself is
-                # ``lemely.db.review_queue_rules.review_reasons_for`` — the
-                # *same* function ``TeacherPaperRepository``'s
-                # ``_review_items_for`` calls for a console-graded paper, so
-                # the two review-queue producers cannot disagree about what
-                # "needs review" means (including the US-039 unflagged-blank
-                # exemption; see that function's docstring for the full
-                # rule). ``qr`` and ``cq`` carry identical
-                # confidence/flag/marker_source/review_reason values here —
-                # ``_to_question_result`` is a straight field copy — so
-                # passing ``cq`` is equivalent to passing ``qr``.
-                #
-                # This replaced develop's three explicit `if`s
-                # (``is_marking_low_confidence(qr)`` /
-                # ``cq.plagiarism_flagged`` / ``cq.ai_detection_flagged``),
-                # which were the fourth hand-written copy of the rule. Both
-                # reasons it can still yield come out of the one function;
-                # the third is gone with the detector. The gate
-                # ``is_marking_low_confidence`` still exists for self-review
-                # authority and now reads the same shared verdict.
-                for reason in review_reasons_for(cq):
+        if upload_id is not None:
+            # Progress row first, then the upload row: the order every fenced
+            # writer takes, and nothing takes them the other way round.
+            if run_attempt is not None:
+                _lock_current_run(session, upload_id, run_attempt)
+            _lock_live_upload(session, upload_id)
+        session.add(attempt)
+        # Flush so ``attempt.id`` and every ``question_result.id`` are
+        # populated before we build the review-queue rows that reference them.
+        session.flush()
+        attempt_id = attempt.id
+        for qr, cq in zip(attempt.question_results, correction.questions, strict=True):
+            point_rows = _safe_derive_point_rows(cq, mark_scheme, qr.id)
+            # ``_safe_derive_point_rows`` only guards the pure derivation —
+            # a value Postgres itself rejects (an overflowing ``tariff``, a
+            # NUL byte in ``point_text``, ...) still reaches the flush, and
+            # without this savepoint that would abort the *whole*
+            # transaction, taking the attempt, every ``QuestionResult``,
+            # ``WeaknessRecord`` and ``ReviewQueueItem`` with it — the
+            # student loses their marked paper over a broken ledger row.
+            # Nothing on this path may fail a correction (spec
+            # 2026-09-17, "Error handling"), so a bad ledger costs only
+            # the ledger.
+            try:
+                with session.begin_nested():
+                    for row in point_rows:
+                        session.add(QuestionResultPoint(question_result_id=qr.id, **row))
                     session.add(
-                        ReviewQueueItem(
-                            attempt_id=attempt_id,
+                        QuestionResultRevision(
                             question_result_id=qr.id,
-                            reason=reason,
+                            revision=1,
+                            source=RevisionSource.ai,
+                            awarded_marks=qr.awarded_marks,
+                            points_snapshot=point_rows,
                         )
                     )
-            if before_commit is not None:
-                before_commit(session, attempt_id)
+            except SQLAlchemyError as exc:
+                log.warning(
+                    "question_point_write_failed",
+                    question_result_id=str(qr.id),
+                    error=type(exc).__name__,
+                )
+
+            # The predicate itself is
+            # ``lemely.db.review_queue_rules.review_reasons_for`` — the
+            # *same* function ``TeacherPaperRepository``'s
+            # ``_review_items_for`` calls for a console-graded paper, so
+            # the two review-queue producers cannot disagree about what
+            # "needs review" means (including the US-039 unflagged-blank
+            # exemption; see that function's docstring for the full
+            # rule). ``qr`` and ``cq`` carry identical
+            # confidence/flag/marker_source/review_reason values here —
+            # ``_to_question_result`` is a straight field copy — so
+            # passing ``cq`` is equivalent to passing ``qr``.
+            #
+            # This replaced develop's three explicit `if`s
+            # (``is_marking_low_confidence(qr)`` /
+            # ``cq.plagiarism_flagged`` / ``cq.ai_detection_flagged``),
+            # which were the fourth hand-written copy of the rule. Both
+            # reasons it can still yield come out of the one function;
+            # the third is gone with the detector. The gate
+            # ``is_marking_low_confidence`` still exists for self-review
+            # authority and now reads the same shared verdict.
+            for reason in review_reasons_for(cq) if review_items else ():
+                session.add(
+                    ReviewQueueItem(
+                        attempt_id=attempt_id,
+                        question_result_id=qr.id,
+                        reason=reason,
+                    )
+                )
+        if before_commit is not None:
+            before_commit(session, attempt_id)
         return attempt_id
+
+
+def _lock_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> None:
+    """Lock the upload's progress row ``FOR UPDATE`` and refuse a superseded run.
+
+    ``MarkingProgressRepository.reset`` raises the row's attempt in one statement, so
+    holding this lock to the end of the transaction means the run cannot be superseded
+    between this check and the insert: a ``reset`` waits for the commit (the superseding
+    run then saves its own result after this one), or committed first and this raises.
+
+    Raises:
+        RunSupersededError: the row's attempt is not ``run_attempt``, or the row is gone.
+    """
+    current = session.scalars(
+        select(MarkingProgress.attempt)
+        .where(MarkingProgress.paper_id == upload_id)
+        .with_for_update()
+    ).one_or_none()
+    if current != run_attempt:
+        raise RunSupersededError(RUN_SUPERSEDED_MESSAGE)
 
 
 def _lock_live_upload(session: Session, upload_id: uuid.UUID) -> None:
@@ -478,7 +573,7 @@ def _lock_live_upload(session: Session, upload_id: uuid.UUID) -> None:
         .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
     ).one_or_none()
     if upload is None or upload.deleted_at is not None:
-        raise UploadDeletedError("This paper was deleted while it was being marked.")
+        raise UploadDeletedError(UPLOAD_DELETED_MESSAGE)
 
 
 def _weakest_confidence_band(questions: Sequence[CorrectedQuestion]) -> DBConfidenceBand:
@@ -535,7 +630,14 @@ def _integrity_flagged(qr: QuestionResult) -> bool:
     direction), and :func:`~lemely.db.review_queue_rules.review_reasons_for` was
     already opening a :attr:`ReviewReason.plagiarism_flag` row from the same
     ``CorrectedQuestion.plagiarism_flagged`` the column was copied from. The row
-    IS the flag; it cannot disagree with a column that no longer exists.
+    IS the flag for a student's own attempt.
+
+    A student's copy of a released teacher paper has no such rows
+    (``_persist_in(review_items=False)``: the teacher's console rows are the only
+    copy), so this returns False for every question of it, flagged or not. It is
+    not the answer there. :func:`released_integrity_flags` reads the fact from the
+    teacher paper's stored report instead, and :func:`self_review_withheld` closes
+    self-review on those questions before any authority rule is asked.
 
     Why not the two alternatives, since
     :func:`is_marking_low_confidence` reads a PERSISTED row months later and so
@@ -663,12 +765,91 @@ def grants_self_mark_authority(qr: QuestionResult) -> bool:
     return is_marking_low_confidence(qr) and not has_binding_doubt(qr.review_reason)
 
 
+@dataclass(frozen=True, slots=True)
+class ReleasedFlags:
+    """The questions of a released teacher copy that the marker integrity-flagged.
+
+    ``unreadable`` means the stored report could not be read: every question counts as
+    flagged (fail closed).
+    """
+
+    question_ids: frozenset[str]
+    unreadable: bool = False
+
+    def __contains__(self, question_id: object) -> bool:
+        """Whether this question is closed to self-review."""
+        return self.unreadable or question_id in self.question_ids
+
+
+def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> ReleasedFlags | None:
+    """What was integrity-flagged on this attempt, if it is a released teacher copy.
+
+    ``None`` for any attempt a student marked from an upload, or that is not a past paper: nothing
+    changes for them. A released copy is a past-paper attempt with no upload (only the
+    released-attempt writer makes one today). While a batch paper points at it through
+    ``result_attempt_id``, the fact is read from that paper's stored report
+    (``CorrectedQuestion.plagiarism_flagged``), not from the paper's console review rows. The report
+    is replaced only by a finished run, in the transaction that replaces the copy, so it always
+    describes the copy the student holds: it is unchanged while a rerun is processing, and after a
+    failed rerun that keeps the last result. A teacher resolving or dismissing a console row does
+    not touch it. The console rows do not have those properties: a rerun recreates the open ones,
+    and a resolved row outlives the run that made it. A paper that is deleted is still read, and a
+    report that is missing or does not parse closes every question of the copy.
+
+    **When no paper points at the copy** (its teacher's account was purged, which cascades the
+    paper away) the copy's own stored ``review_reason`` is the fallback: a question whose reason
+    carries an integrity finding (:func:`~lemely.core.schemas.has_integrity_finding`, the one
+    definition) is closed. That works because the marker writes the finding into the reason in
+    the same step that sets the flag, the writer copies the reason unchanged, and nothing rewrites
+    a stored reason afterwards. The limit: with the paper gone there is no report to be unreadable,
+    so a reason that was damaged some other way is read as it stands. An upload-less attempt that
+    is not a released copy and has no integrity wording is not affected; one that has such
+    wording cannot be told from a copy and is closed.
+    """
+    attempt = session.get(Attempt, attempt_id)
+    if (
+        attempt is None
+        or attempt.upload_id is not None
+        or attempt.origin is not AttemptOrigin.past_paper
+    ):
+        return None  # only the released-attempt writer makes an attempt with no upload
+    stored = session.execute(
+        select(TeacherPaper.report_json)
+        .where(TeacherPaper.result_attempt_id == attempt_id, TeacherPaper.batch_id.is_not(None))
+        .limit(1)
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).first()
+    if stored is None:
+        return ReleasedFlags(_flagged_by_reason(session, attempt_id))
+    try:
+        report = AccuracyReport.model_validate(stored[0])
+    except ValueError:
+        return ReleasedFlags(frozenset(), unreadable=True)
+    return ReleasedFlags(
+        frozenset(q.question_id for q in report.correction.questions if q.plagiarism_flagged)
+    )
+
+
+def _flagged_by_reason(session: Session, attempt_id: uuid.UUID) -> frozenset[str]:
+    """The attempt's questions whose stored ``review_reason`` carries an integrity finding."""
+    rows = session.execute(
+        select(QuestionResult.question_id, QuestionResult.review_reason)
+        .where(QuestionResult.attempt_id == attempt_id)
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).all()
+    return frozenset(qid for qid, reason in rows if has_integrity_finding(reason))
+
+
 def self_review_withheld(qr: QuestionResult) -> bool:
     """Whether self-review is not offered on this question.
 
-    Two cases, both skipped once the student has already self-marked (their
+    Three cases, all skipped once the student has already self-marked (their
     recorded claim stays readable):
 
+    * A question the marker integrity-flagged on a student's copy of a released teacher
+      paper (:func:`released_integrity_flags`) is never offered, and a claim made anyway is
+      refused like any other ineligible question. The student is not told why. A student's
+      own upload is not affected: there the flag reads as before and grants no authority.
     * A question that was never read (:func:`~lemely.core.binding_review.is_unbound_question`)
       is never offered, to anyone: no answer was read, so a claim cannot change
       anything and the panel can only say untrue things about it.
@@ -680,7 +861,14 @@ def self_review_withheld(qr: QuestionResult) -> bool:
       resolve the row, so they are offered it, and the authority rule still sends
       the claim through evidence and the judge.
     """
-    if qr.is_self_marked or not has_binding_doubt(qr.review_reason):
+    if qr.is_self_marked:
+        return False
+    session = object_session(qr)
+    if session is not None:
+        flags = released_integrity_flags(session, qr.attempt_id)
+        if flags is not None and qr.question_id in flags:
+            return True
+    if not has_binding_doubt(qr.review_reason):
         return False
     if is_unbound_question(qr.review_reason, qr.student_answer, qr.marker_source.value):
         return True
@@ -689,7 +877,6 @@ def self_review_withheld(qr: QuestionResult) -> bool:
         for item in qr.review_queue_items
     ):
         return False
-    session = object_session(qr)
     if session is None:
         return False  # not persisted: there is no queue row to wait on
     attempt = session.get(Attempt, qr.attempt_id)
@@ -702,25 +889,53 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
     One query for the whole attempt (plus the visibility rule once), for the callers
     that list questions.
     """
-    candidates = session.execute(
+    # One statement for the unmarked questions, with whether a batch paper points at this attempt
+    # (then the paper's stored report is read, see released_integrity_flags) and whether the
+    # attempt has the shape of a released copy (then, with no paper, the stored reasons are read).
+    behind_a_paper = (
+        select(TeacherPaper.id)
+        .where(TeacherPaper.result_attempt_id == attempt_id, TeacherPaper.batch_id.is_not(None))
+        .exists()
+    )
+    copy_shaped = (
+        select(Attempt.id)
+        .where(
+            Attempt.id == attempt_id,
+            Attempt.upload_id.is_(None),
+            Attempt.origin == AttemptOrigin.past_paper,
+        )
+        .exists()
+    )
+    rows = session.execute(
         select(
             QuestionResult.id,
+            QuestionResult.question_id,
             QuestionResult.review_reason,
             QuestionResult.student_answer,
             QuestionResult.marker_source,
-        ).where(
+            behind_a_paper,
+            copy_shaped,
+        )
+        .where(
             QuestionResult.attempt_id == attempt_id,
             QuestionResult.student_selfmarked_at.is_(None),
-            QuestionResult.review_reason.is_not(None),
         )
+        .execution_options(**{INCLUDE_DELETED: True})
     ).all()
+    closed: set[uuid.UUID] = set()
+    if any(row[5] or row[6] for row in rows):
+        # One rule for both cases, so the list agrees with the submit gate: every row of a
+        # flagged question id is closed, paper or no paper.
+        flags = released_integrity_flags(session, attempt_id)
+        if flags is not None:
+            closed = {row[0] for row in rows if row[1] in flags}
     doubted = {
         rid: (reason, answer, source.value)
-        for rid, reason, answer, source in candidates
+        for rid, _question_id, reason, answer, source, _paper, _shape in rows
         if has_binding_doubt(reason)
     }
     if not doubted:
-        return set()
+        return closed
     never_read = {
         rid
         for rid, (reason, answer, source) in doubted.items()
@@ -738,7 +953,7 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
         attempt = session.get(Attempt, attempt_id)
         if attempt is None or not attempt_has_reviewer(session, attempt):
             waiting = set()
-    return never_read | waiting
+    return closed | never_read | waiting
 
 
 def _source_box_columns(cq: CorrectedQuestion) -> dict[str, int | None]:
@@ -874,7 +1089,7 @@ def _safe_derive_point_rows(
             "question_point_derivation_failed",
             question_result_id=str(question_result_id),
             question_id=cq.question_id,
-            error=str(exc),
+            error=type(exc).__name__,
         )
         return []
 
@@ -1110,7 +1325,9 @@ def _classification_text(question: Question) -> str:
 
 __all__ = [
     "REVIEW_CONFIDENCE_THRESHOLD",
+    "RUN_SUPERSEDED_MESSAGE",
     "AttemptRepository",
+    "RunSupersededError",
     "UploadDeletedError",
     "fill_correction_topics",
     "grants_self_mark_authority",

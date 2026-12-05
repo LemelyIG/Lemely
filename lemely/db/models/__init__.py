@@ -60,6 +60,7 @@ from lemely.db.models.flashcards import (
 )
 from lemely.db.models.flashcards import ReviewGrade as FlashcardReviewGrade
 from lemely.db.models.invites import Invite
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import (
     Announcement,
     AnnouncementRead,
@@ -97,6 +98,7 @@ from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.models.study_plan import StudyPlanSession as StudyPlanSessionTable
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.db.models.users import Device, Friendship, ParentChildLink, User
 
@@ -122,6 +124,7 @@ def import_all_models() -> None:
         engagement,
         flashcards,
         invites,
+        marking,
         ops,
         orgs,
         otp_challenges,
@@ -131,6 +134,7 @@ def import_all_models() -> None:
         reference_admin,
         study_plan,
         teacher_papers,
+        teacher_upload_batches,
         thresholds,
         tutoring,
         users,
@@ -189,6 +193,7 @@ __all__ = [
     "InviteRole",
     "MarkScheme",
     "MarkerSource",
+    "MarkingProgress",
     "MembershipRole",
     "Notification",
     "NotificationPreference",
@@ -244,6 +249,7 @@ __all__ = [
     "SubscriptionStatus",
     "SyllabusPaper",
     "TeacherPaper",
+    "TeacherUploadBatch",
     "TimestampMixin",
     "Upload",
     "UploadStatus",

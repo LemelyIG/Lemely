@@ -1382,6 +1382,13 @@ def test_correct_succeeds_once_verified(
         user_id=str(student_id), role="student"
     )
     app.dependency_overrides[get_user_mirror] = lambda: _PgUserMirror(pg_sessionmaker)
+    from lemely.db.marking_progress_repo import MarkingProgressRepository
+    from lemely.web.services.marking_progress import get_marking_progress_repo
+
+    # Without this the run's progress writes land on the ambient dev database.
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     api = TestClient(app)
 
     up = api.post(

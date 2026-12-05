@@ -26,6 +26,25 @@ class TeacherPaper(TimestampMixin, Base):
     __tablename__ = "teacher_papers"
     __table_args__ = (
         sa.Index("ix_teacher_papers_uploaded_by_created_at", "uploaded_by", "created_at"),
+        sa.CheckConstraint(
+            "(result_class_id IS NULL) = (result_exam_key IS NULL)",
+            name="result_class_pair",
+        ),
+        sa.Index("ix_teacher_papers_batch_id", "batch_id"),
+        sa.CheckConstraint(
+            "link_state IN ('auto','confirmed','declined','weak','no_match','no_name',"
+            "'no_roster','read_failed')",
+            name="link_state",
+        ),
+        sa.Index(
+            "uq_teacher_papers_batch_student",
+            "batch_id",
+            "student_id",
+            unique=True,
+            postgresql_where=sa.text(
+                "batch_id IS NOT NULL AND student_id IS NOT NULL AND deleted_at IS NULL"
+            ),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -60,6 +79,32 @@ class TeacherPaper(TimestampMixin, Base):
     run_started_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
+    page_crops: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    result_class_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("classes.id", ondelete="SET NULL"), nullable=True
+    )
+    result_exam_key: Mapped[str | None] = mapped_column(sa.String(120), nullable=True)
+    result_attempt_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), sa.ForeignKey("attempts.id", ondelete="SET NULL"), nullable=True
+    )
+    """Where this upload's marks can be read once marked (decision 9), all NULL until known.
+
+    A class set links to ``(result_class_id, result_exam_key)``, the class-exam results page. A
+    single-student upload links to ``(student_id, result_attempt_id)``, that student's paper.
+    The two shapes exclude each other (the repo clears one when it sets the other).
+    """
+
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("teacher_upload_batches.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    link_state: Mapped[str | None] = mapped_column(sa.String(16), nullable=True)
+    link_candidates: Mapped[list[object] | None] = mapped_column(JSONB, nullable=True)
+    """Cover linking (redesign L6). ``batch_id`` NULL is a row from before the feature: never
+    linked, never released. ``link_state`` NULL means not read yet. ``link_candidates`` holds
+    student ids and scores only; the scanned name is never stored."""
+
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When a teacher deleted this row; NULL means live (design 2026-09-22 §3, R I4).
 
