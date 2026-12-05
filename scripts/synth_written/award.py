@@ -18,7 +18,8 @@ Matching rules (plan §3.2):
   blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b``, mixed
   numbers such as ``36 2/3`` and standard form, as rationals); units are compared
   case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
-  ``printed_unit``.
+  ``printed_unit``. A negative may start with a hyphen, minus sign or en dash, and a
+  currency symbol before the number (``$27.80``) counts as its unit.
   A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
   ignore it, as they ignore a line that starts with a letter. Table cells and text
   written on a drawing are evidence, never final answers.
@@ -87,13 +88,21 @@ Kind = Literal["B", "M", "A", "C", "SC", "dep"]
 
 _BLANK_MARKS = frozenset({"", "?", "-", "\N{EM DASH}", "\N{EN DASH}", "\N{MINUS SIGN}"})
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
-_SIGN = r"[+\-\N{MINUS SIGN}]"
+_SIGN = r"[+\-\N{MINUS SIGN}\N{EN DASH}]"
+"""A sign: handwriting and typesetting write a negative as a hyphen, a minus or an en dash."""
+_CURRENCIES = {
+    "$": ("dollar", "usd", "sgd", "aud", "cad", "$"),
+    "\N{POUND SIGN}": ("pound", "gbp", "\N{POUND SIGN}"),
+    "\N{EURO SIGN}": ("euro", "eur", "\N{EURO SIGN}"),
+}
+"""Currency prefixes and the lower-case words that a unit written in words may contain."""
 # Space-grouped thousands (``1 200``, the CAIE style) come before bare digit runs.
 _NUMBER = rf"{_SIGN}?(?:(?:\d{{1,3}}(?: \d{{3}})+|\d+)(?:\.\d*)?|\.\d+)"
 _VALUE = re.compile(
-    rf"^=?\s*(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
+    r"^=?\s*(?:(?P<cur>[$\N{POUND SIGN}\N{EURO SIGN}])\s*)?"
+    rf"(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
     r"(?:\s*[\N{MULTIPLICATION SIGN}x*]\s*10\s*"
-    r"(?:\^\s*(?P<e>[+\-\N{MINUS SIGN}]?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
+    rf"(?:\^\s*(?P<e>{_SIGN}?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
     r"(?P<rest>.*)$"
 )
 # ``36 2/3``: whole part, space, proper fraction. Tried before ``_VALUE`` so it is never read as
@@ -106,8 +115,8 @@ _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-"
 # What cannot follow a number if the rest is a unit: an operator, ``=`` or ``+``, or a digit
 # that is not a unit exponent (``cm2``, ``m s^-1``, ``m s-1``), so ``2x + 1`` is no value.
 _NOT_A_UNIT = re.compile(
-    r"=|\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}^]"
-    r"|(?<![A-Za-z°µΩ^\-\N{MINUS SIGN}⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
+    r"=|\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}\N{EN DASH}^]"
+    r"|(?<![A-Za-z°µΩ^\-\N{MINUS SIGN}\N{EN DASH}⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
 )
 
 _MAX_EXPRESSION = 300
@@ -145,6 +154,10 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+def _ascii_sign(text: str) -> str:
+    return text.replace("\N{MINUS SIGN}", "-").replace("\N{EN DASH}", "-")
+
+
 def _is_blank(text: str) -> bool:
     return _normalise(text) in _BLANK_MARKS
 
@@ -153,11 +166,7 @@ def _fraction(value: object) -> Fraction:
     """An authored or written number as an exact rational; bools and non-finite refused."""
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise ValueError(f"not a number: {value!r}")
-    text = (
-        (repr(value) if isinstance(value, float) else str(value))
-        .strip()
-        .replace("\N{MINUS SIGN}", "-")
-    )
+    text = _ascii_sign(repr(value) if isinstance(value, float) else str(value).strip())
     if isinstance(value, str) and re.fullmatch(r"[+\-]?\d{1,3}(?: \d{3})+(?:\.\d*)?", text):
         text = text.replace(" ", "")
     try:
@@ -190,6 +199,8 @@ class _Parsed:
     rest: str
     unsimplified: bool = False
     """Written as ``a/b`` that is not in lowest terms (or not over whole numbers)."""
+    currency: str | None = None
+    """The currency symbol written before the number (``$27.80``), if any."""
 
 
 def _parse_mixed(text: str) -> _Parsed | None:
@@ -201,7 +212,7 @@ def _parse_mixed(text: str) -> _Parsed | None:
     if not 0 < numerator < divisor or _NOT_A_UNIT.search(rest):
         return None
     value = Fraction(whole * divisor + numerator, divisor)
-    if match["sign"] in ("-", "\N{MINUS SIGN}"):
+    if match["sign"] is not None and _ascii_sign(match["sign"]) == "-":
         value = -value
     return _Parsed(value, match["number"], rest, math.gcd(numerator, divisor) != 1)
 
@@ -224,11 +235,11 @@ def _parse_value(text: str) -> _Parsed | None:
         value /= divisor
     exponent = match["e"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
     if exponent:
-        value *= Fraction(10) ** int(exponent.replace("\N{MINUS SIGN}", "-"))
+        value *= Fraction(10) ** int(_ascii_sign(exponent))
     rest = _normalise(match["rest"])
     if _NOT_A_UNIT.search(rest):  # an expression such as ``2/x - 1`` is never its leading number
         return None
-    return _Parsed(value, match["number"].strip(), rest, unsimplified)
+    return _Parsed(value, match["number"].strip(), rest, unsimplified, match["cur"])
 
 
 def _line_value(text: str) -> Fraction | None:
@@ -937,10 +948,26 @@ def _typed_goal(target: Target, *, cao: bool) -> _Goal:
     return _Goal(value=_sym(_fraction(target.value)), tol=tol)
 
 
-def _unit_ok(target: Target, rest: str, printed: str | None) -> tuple[bool, str]:
+def _currency_ok(symbol: str, units: set[str]) -> bool:
+    """A currency symbol suits only a target whose unit names that currency.
+
+    A stray unit is refused whatever it is (``24 cm`` against a unit-less target), so the
+    symbol is too; an author who wants money accepted lists a currency ``unit``.
+    """
+    words = _CURRENCIES[symbol]
+    return any(word in unit.lower() for unit in units for word in words)
+
+
+def _unit_ok(
+    target: Target, rest: str, printed: str | None, currency: str | None = None
+) -> tuple[bool, str]:
     units = {_normalise(unit) for unit in (target.unit, *target.unit_aliases) if unit}
+    if currency is not None and not _currency_ok(currency, units):
+        return False, f"currency {currency!r} not accepted"
     if rest:
         return (True, "") if rest in units else (False, f"unit {rest!r} not accepted")
+    if currency is not None:  # the symbol supplies the unit
+        return True, ""
     if target.unit is None or not target.unit_required:
         return True, ""
     if printed is not None and _normalise(printed) in units:
@@ -996,7 +1023,7 @@ def _value_status(
             return False, f"value {parsed.text} outside {goal.describe()}"
         if rubric.flags.cao and parsed.unsimplified:
             return False, f"cao: {parsed.text} is not in its simplest form"
-        ok, why = _unit_ok(point.target, parsed.rest, line.printed_unit)
+        ok, why = _unit_ok(point.target, parsed.rest, line.printed_unit, parsed.currency)
         if not ok:
             return False, why
     if rubric.flags.nfww and (why := _nfww(rubric, goal, working)):

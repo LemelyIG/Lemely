@@ -958,3 +958,47 @@ def test_a_mixed_number_in_later_working_spoils_without_isw():
     assert result.awards == {"p1": False}
     assert "isw" in result.reasons["p1"]
     assert _engine().evaluate(_rubric(p1, flags={"isw": True}), spec).awards == {"p1": True}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("-273", {"value": -273}, True),
+        ("\N{MINUS SIGN}273", {"value": -273}, True),
+        ("\N{EN DASH}273", {"value": -273}, True),
+        ("= \N{EN DASH}273", {"value": -273}, True),
+        ("\N{EN DASH}273 \N{DEGREE SIGN}C", {"value": -273, "unit": "\N{DEGREE SIGN}C"}, True),
+        ("\N{EN DASH}1 1/2", {"value": "-3/2"}, True),
+        ("\N{EN DASH}273", {"value": 273}, False),
+        ("2 \N{EN DASH} x", {"value": 2}, False),
+    ],
+)
+def test_an_en_dash_or_unicode_minus_is_a_negative_sign(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+_DOLLARS = {"value": 27.8, "unit": "dollars", "unit_aliases": ["dollar", "USD"]}
+_POUNDS = {"value": 250, "unit": "pounds", "unit_aliases": ["pound"]}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("$27.80", _DOLLARS, True),
+        ("= $27.80", _DOLLARS, True),
+        ("$ 27.80", _DOLLARS, True),
+        ("$27.80", _DOLLARS | {"unit_required": True}, True),
+        ("$27.80 dollars", _DOLLARS, True),
+        ("\N{POUND SIGN}27.80", _DOLLARS, False),
+        ("$27.80 cm", _DOLLARS, False),
+        ("\N{POUND SIGN}250", _POUNDS, True),
+        ("\N{POUND SIGN}250", _POUNDS | {"unit_required": True}, True),
+        ("\N{POUND SIGN}250", {"value": 250}, False),
+        ("$27.80", {"value": 27.8, "unit": "cm"}, False),
+        ("$26.80", _DOLLARS, False),
+    ],
+)
+def test_a_currency_prefix_is_read_as_the_unit(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
