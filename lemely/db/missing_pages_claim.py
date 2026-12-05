@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal, cast
 
 import sqlalchemy as sa
@@ -215,7 +215,22 @@ class Admitted:
     expired: tuple[life.ExpiredClaim, ...]
     #: The lease, set only when the claim was acquired in the same request (a student side run,
     #: :func:`claim_and_acquire`). ``None`` means the row waits in its queue window for a worker.
-    acquired: life.Acquired | None = None
+    #:
+    #: **Worker contract for a student side run.** This token is the only copy. The worker runs on
+    #: ``acquired.lease_token`` (``renew``, ``write_progress``, ``begin_fenced``), handed over
+    #: in-process, and must **never** call :func:`~lemely.db.missing_pages_lifecycle.acquire` for
+    #: it: the row already holds its lease, so that second acquire matches nothing and returns
+    #: ``None``, a worker that exits on ``None`` silently drops the run, and the run still counts
+    #: toward the two daily runs. The token never goes to the browser (v17 §4.1.1): build the
+    #: response from ``generation_id``, ``generation`` and ``lane`` and leave ``acquired`` out. It
+    #: is kept out of ``repr`` so a log line of the whole outcome does not carry it; a
+    #: field-by-field serialiser such as ``dataclasses.asdict`` would still include it, so do not
+    #: use one here.
+    #:
+    #: A run that acquired here and never reaches its first fenced write still counts toward the
+    #: bound; once the lease runs out it shows as ``worker_lost`` ("stopped before it finished"),
+    #: not ``queue_expired`` (owner decision Q7: acquiring at the request is what counts).
+    acquired: life.Acquired | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -561,10 +576,25 @@ def claim_and_acquire_in(
     for nothing and sees the row it just inserted. Teacher runs and main-lane runs are returned
     exactly as :func:`claim_in` returns them: queued, with ``acquired`` ``None``.
 
+    ``try_later`` here has two causes: the 24-hour bound (refused by :func:`claim_in`) and a fault
+    (the acquire matched nothing). Both are the one 429; see :func:`claim_and_acquire`.
+
     If the acquire matches nothing (it cannot, short of a fault) this raises
     :class:`~lemely.db.missing_pages_lifecycle.TryLaterError` (429 ``try_later``) and the caller's
     rollback leaves no queued ``claimed`` row behind. Like :func:`claim_in`, any exception means
     nothing may be committed from this call. Never commits.
+
+    **Worker contract (student side run).** The returned ``Admitted.acquired`` holds the run's
+    lease, taken here. The worker uses ``acquired.lease_token`` and never calls
+    :func:`~lemely.db.missing_pages_lifecycle.acquire` for this run: a second acquire finds the row
+    already leased, returns ``None`` and a worker that exits on ``None`` drops the run while the run
+    still counts toward the two daily runs. The token is handed to the worker in-process and never
+    reaches a client. See :attr:`Admitted.acquired`.
+
+    **A run that never starts.** If the commit succeeds and the worker then never writes its first
+    fenced step, the lease runs out and the row shows as ``worker_lost``, not ``queue_expired``, and
+    it still counts toward the 24-hour bound. This follows from acquiring at the request (owner
+    decision Q7); nothing here hands the run back.
     """
     result = claim_in(session, request, inputs_of=inputs_of, policy=policy)
     if not isinstance(result, Admitted) or request.upload_id is None or result.lane != "side":
@@ -627,6 +657,18 @@ def claim_and_acquire(
     Commits the claim, and for a student side run its lease with it (``Admitted.acquired``), then
     raises a refusal as :func:`claim` does. A handler enqueues the job after this returns and treats
     an unknown commit outcome as not admitted.
+
+    **Worker contract (student side run).** Run the job on ``Admitted.acquired.lease_token``, passed
+    in-process. Never call :func:`~lemely.db.missing_pages_lifecycle.acquire` for it (a second
+    acquire returns ``None`` and a worker that exits on that drops the run, which still counts
+    toward the two daily runs), and never put the token in a response or a log. A run that acquired
+    here and never starts counts and later shows as ``worker_lost``; see
+    :func:`claim_and_acquire_in`.
+
+    **``try_later`` has two causes.** The 24-hour bound (the person has used their runs, from
+    :func:`claim_in`) and a fault (the acquire here matched nothing, which cannot happen under the
+    held locks) both raise the one 429 ``try_later``. Copy written for the bound must stay neutral,
+    or the caller must tell the two apart itself; the error does not.
     """
     return _commit_then_raise(
         sm,
