@@ -347,6 +347,117 @@ def test_a_teacher_paper_is_not_claimable_by_someone_who_may_not_regrade_it(
     assert world.generations() == []
 
 
+# --- T3b: authorization comes before any lock (B8 S7 M3) ---------------------------------------
+#
+# A stranger who knows a record id must not be able to hold its row lock, even briefly. The claim
+# reads ownership without a lock first and refuses there; the check under the locks stays, because
+# ownership can change between the two.
+
+_CLAIM_IN_ENTRIES = [mpc.claim_in, mpc.claim_and_acquire_in]
+
+
+def _transfer(sm: sessionmaker[Session], world: World, new_owner: uuid.UUID) -> None:
+    """Hand the record to someone else, as a committed change another request could make."""
+    with sm.begin() as session:
+        if world.kind == "student":
+            session.execute(
+                sa.update(Upload).where(Upload.id == world.record_id).values(user_id=new_owner)
+            )
+        else:
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(TeacherPaper.id == world.record_id)
+                .values(uploaded_by=new_owner)
+            )
+
+
+def _probe_switches(sm: sessionmaker[Session]) -> None:
+    """Try to lock the switches without waiting; ``OperationalError`` (55P03) if they are held."""
+    with sm.begin() as probe:
+        probe.execute(sa.text("SELECT 1 FROM feature_switches FOR UPDATE NOWAIT"))
+
+
+def _probe_record(sm: sessionmaker[Session], world: World) -> None:
+    """Try to lock the record row without waiting; ``OperationalError`` (55P03) if it is held."""
+    with sm.begin() as probe:
+        world.lock_row(probe, nowait=True)
+
+
+def _probe_locks(sm: sessionmaker[Session], world: World) -> None:
+    """Try to lock, without waiting, what a claim locks first: the switches and the record."""
+    _probe_switches(sm)
+    _probe_record(sm, world)
+
+
+@pytest.mark.parametrize("entry", _CLAIM_IN_ENTRIES, ids=lambda entry: entry.__name__)
+def test_a_stranger_is_refused_before_any_lock_is_taken(
+    sm: sessionmaker[Session], switches_on: None, kind: str, entry: Any
+) -> None:
+    world = _world(sm, kind)
+    stranger = seed_user(sm, world.role)
+    with sm() as session:
+        with pytest.raises(NotFoundError):
+            entry(session, world.request(actor_id=stranger), inputs_of=inputs_of, policy=POLICY)
+        # The transaction is still open: anything the claim locked is still held. Nothing is.
+        _probe_locks(sm, world)
+        session.rollback()
+
+
+def test_a_stranger_does_not_queue_behind_the_record_lock(
+    sm: sessionmaker[Session], switches_on: None, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mpc, "_LOCK_TIMEOUT", "200ms")
+    world = _world(sm, kind)
+    stranger = seed_user(sm, world.role)
+    with sm.begin() as holder:
+        world.lock_row(holder)
+        started = time.monotonic()
+        with pytest.raises(NotFoundError):  # not LockBusyError: it never reached the lock
+            _claim(sm, world.request(actor_id=stranger))
+        assert time.monotonic() - started < 0.2  # refused without waiting out the lock timeout
+    assert world.generations() == []
+
+
+@pytest.mark.parametrize("entry", _CLAIM_IN_ENTRIES, ids=lambda entry: entry.__name__)
+def test_an_owner_claim_still_takes_the_locks(
+    sm: sessionmaker[Session], switches_on: None, kind: str, entry: Any
+) -> None:
+    """The unlocked check is a gate, not a replacement: the owner's claim locks as before."""
+    world = _world(sm, kind)
+    with sm() as session:
+        result = entry(session, world.request(), inputs_of=inputs_of, policy=POLICY)
+        assert isinstance(result, mpc.Admitted)
+        # The claim holds both until its transaction ends: each probe is checked on its own, so a
+        # lock released early (the switches, say) cannot hide behind the other one.
+        with pytest.raises(OperationalError):
+            _probe_switches(sm)
+        with pytest.raises(OperationalError):
+            _probe_record(sm, world)
+        session.rollback()
+
+
+def test_ownership_lost_between_the_unlocked_check_and_the_lock_is_still_refused(
+    sm: sessionmaker[Session], switches_on: None, kind: str
+) -> None:
+    """Stop the claim just before its first lock, hand the record away, let it go on.
+
+    The unlocked check has already passed for the owner, so only the check under the locks can
+    refuse now. Nothing is written.
+    """
+    world = _world(sm, kind, status=UploadStatus.processing)
+    expired = world.claim_row(expires=timedelta(seconds=-5))
+    new_owner = seed_user(sm, world.role)
+    with _ClaimGate(sm, kind, "switches") as gate:
+        thread, box = gate.run_claim(sm, world.request())
+        assert gate.inside.wait(10), "the claim never reached its first lock"
+        _transfer(sm, world, new_owner)
+        gate.release.set()
+        join(thread)
+    assert isinstance(box.get("error"), NotFoundError), box
+    assert gen_row(sm, expired).state == "claimed"  # no cleanup either
+    assert len(world.generations()) == 1
+
+
 def test_the_lock_timeout_is_the_delete_paths_own() -> None:
     assert mpc._LOCK_TIMEOUT == deletion_repo._LOCK_TIMEOUT
 
