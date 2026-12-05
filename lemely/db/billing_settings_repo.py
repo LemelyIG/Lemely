@@ -30,7 +30,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -121,6 +121,32 @@ class CreditRateView:
     version: int
     updated_at: datetime
     updated_by: uuid.UUID | None
+
+
+#: Where a USD to EGP rate came from: the caller's own, the admin's override, the daily market.
+EgpPerUsdSource = Literal["request", "settings", "market"]
+
+
+def effective_egp_per_usd(
+    *,
+    request: Decimal | None = None,
+    override: Decimal | None = None,
+    market: Decimal | None = None,
+) -> tuple[Decimal | None, EgpPerUsdSource | None]:
+    """The USD to EGP rate in force and where it came from: request, else override, else market.
+
+    The one owner of this order (the margin report and the billing-rules screen both use it).
+    ``override`` is ``billing_settings.margin_egp_per_usd``; ``market`` is a plain decimal the web
+    layer read from the daily feed, so this package never reaches the feed. With none, ``(None,
+    None)``: no guessed rate.
+    """
+    if request is not None:
+        return request, "request"
+    if override is not None:
+        return override, "settings"
+    if market is not None:
+        return market, "market"
+    return None, None
 
 
 def _utc_now() -> datetime:
