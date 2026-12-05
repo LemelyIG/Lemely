@@ -17,6 +17,7 @@ import type { MarginReport } from "@/lib/billingTypes"
 import { useMarginReport } from "@/lib/hooks/useAdminBillingApi"
 import {
   accuracyFlag,
+  convertedNote,
   costByActionBars,
   MAX_RANGE_DAYS,
   defaultRange,
@@ -24,10 +25,14 @@ import {
   formatUsd,
   marginShare,
   rangeProblem,
+  rateDefaultOf,
+  rateHint,
   rateParam,
   rateProblem,
   revenueBars,
+  sameRateDefault,
   type DayRange,
+  type RateDefault,
 } from "@/lib/marginModel"
 
 /*
@@ -118,7 +123,7 @@ function Money({ r }: { r: MarginReport }) {
           </>
         ) : (
           <>
-            Cost converted at 1 USD = {r.egpPerUsd} EGP{r.egpPerUsdSource === "request" ? " (your override)" : " (default)"}.
+            Cost converted at 1 USD = {r.egpPerUsd} EGP{convertedNote(r)}.
             {share === null ? " Margin share needs positive net revenue." : ""}
           </>
         )}
@@ -334,18 +339,19 @@ export function Margin() {
   const [draft, setDraft] = useState<DayRange>(() => defaultRange(new Date()))
   const [applied, setApplied] = useState<DayRange>(draft)
   // `null` = untouched: the field shows the server's default and no rate is sent. Typing makes an
-  // override that lasts for this visit; the default lives in billing rules, not in the browser.
+  // override that lasts for this visit; the default is the admin's override in billing rules, else
+  // the daily market rate, and lives on the server, not in the browser.
   const [rateText, setRateText] = useState<string | null>(null)
   const [appliedRate, setAppliedRate] = useState<string | null>(null)
-  const [serverDefault, setServerDefault] = useState<string | null>(null)
+  const [serverDefault, setServerDefault] = useState<RateDefault | null>(null)
   const problem = rangeProblem(draft)
   const rateError = rateText === null ? null : rateProblem(rateText)
   const report = useMarginReport(applied.from, applied.to, appliedRate)
   const forbidden = report.status === "error" && isForbidden(report.error)
 
   // The server says which rate it used and where it came from; the default is learned from it.
-  const echoed = report.data
-  if (echoed && echoed.egpPerUsdSource === "settings" && echoed.egpPerUsd !== serverDefault) setServerDefault(echoed.egpPerUsd)
+  const echoed = report.data ? rateDefaultOf(report.data) : null
+  if (echoed && !sameRateDefault(echoed, serverDefault)) setServerDefault(echoed)
 
   function edit(next: DayRange) {
     setDraft(next)
@@ -363,13 +369,7 @@ export function Margin() {
   }
 
   const overriding = appliedRate !== null
-  const rateHint = overriding
-    ? "Your override, for this visit."
-    : serverDefault === null
-      ? "No default is set. Add one in billing rules, or type a rate."
-      : rateText === ""
-        ? `Empty uses the default, ${serverDefault}.`
-        : "The default from billing rules."
+  const hint = rateHint({ overriding, rateText, rateDefault: serverDefault })
 
   return (
     <div className="flex flex-col gap-8">
@@ -391,8 +391,8 @@ export function Margin() {
                   label="EGP per USD"
                   inputMode="decimal"
                   autoComplete="off"
-                  value={rateText ?? serverDefault ?? ""}
-                  hint={rateError ? undefined : rateHint}
+                  value={rateText ?? serverDefault?.rate ?? ""}
+                  hint={rateError ? undefined : hint}
                   error={rateError ?? undefined}
                   onChange={(e) => editRate(e.target.value)}
                 />

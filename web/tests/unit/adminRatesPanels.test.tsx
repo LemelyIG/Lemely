@@ -59,7 +59,7 @@ describe("Billing rules", () => {
     expect(screen.getByText("12 months")).toBeTruthy()
     expect(screen.getByText("3 days")).toBeTruthy()
     expect(screen.getByText("200 seats")).toBeTruthy()
-    expect(screen.getByText("50 EGP per USD")).toBeTruthy()
+    expect(screen.getByText("Override: 50 EGP per USD")).toBeTruthy()
     expect(screen.getByText("Built-in rate")).toBeTruthy()
   })
 
@@ -187,6 +187,40 @@ describe("market reference hint", () => {
     expect(screen.getByText(/Yours is 12% higher\./)).toBeTruthy()
   })
 
+  it("billing rules: with an override, shows it and the market rate beside it", () => {
+    render(wrap(h(BillingRules, { saved })))
+    expect(screen.getByText("Override: 50 EGP per USD")).toBeTruthy()
+    expect(screen.getByText(/^Market rate: 1 USD = 53\.74 EGP · /)).toBeTruthy()
+  })
+
+  it("billing rules: with no override, the rate in force is the market rate, credited once", () => {
+    s.settings = okQuery({
+      ...fx.billingSettings,
+      marginEgpPerUsd: null,
+      effectiveEgpPerUsd: "53.7412",
+      effectiveEgpPerUsdSource: "market",
+    })
+    render(wrap(h(BillingRules, { saved })))
+    expect(screen.getByText("Market rate: 53.7412 EGP per USD (open.er-api.com, as of 2026-11-17, updated daily)")).toBeTruthy()
+    expect(screen.queryByText(/^Override:/)).toBeNull()
+    expect(screen.queryByText(/Yours is/)).toBeNull()
+    expect(link()).toHaveLength(1)
+  })
+
+  it("billing rules: with no override and no reading, says it is not available", () => {
+    s.settings = okQuery({
+      ...fx.billingSettings,
+      marginEgpPerUsd: null,
+      marketReference: null,
+      effectiveEgpPerUsd: null,
+      effectiveEgpPerUsdSource: null,
+    })
+    render(wrap(h(BillingRules, { saved })))
+    expect(screen.getByText("Not available right now")).toBeTruthy()
+    expect(screen.queryByText(/Market rate/)).toBeNull()
+    expect(link()).toHaveLength(0)
+  })
+
   it("shows nothing at all when the reading is null", () => {
     s.settings = okQuery({ ...fx.billingSettings, marketReference: null })
     render(wrap(h(BillingRules, { saved })))
@@ -202,7 +236,7 @@ describe("market reference hint", () => {
     expect(within(hint).queryAllByRole("button")).toHaveLength(0)
     expect(within(hint).queryAllByRole("link")).toHaveLength(1)
     await user.click(screen.getByRole("button", { name: "Edit billing rules" }))
-    const margin = screen.getByLabelText("Margin rate (EGP per USD)") as HTMLInputElement
+    const margin = screen.getByLabelText("EGP per USD override") as HTMLInputElement
     expect(margin.value).toBe("50")
     const grace = screen.getByLabelText("Grace days")
     await user.clear(grace)
