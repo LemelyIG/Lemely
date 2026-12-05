@@ -23,6 +23,7 @@ import uuid
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -34,18 +35,29 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.base import Base
+from lemely.db.class_repo import ClassService
 from lemely.db.models import User
 from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
+from lemely.db.student_profile_repo import StudentProfileService
 from lemely.runtime.config import DatabaseSettings, Settings, load_settings
 from lemely.runtime.errors import AuthError, ExternalServiceError
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_class_service,
+    get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
     get_settings,
     get_storage_backend,
+    get_student_profile_service,
     get_user_mirror,
 )
 from tests.storage_fakes import FakeStorageBackend
@@ -110,6 +122,7 @@ def _seed_user(
     role: Role,
     display_name: str | None = None,
     email_verified_at: datetime | None = None,
+    phone: str | None = None,
 ) -> uuid.UUID:
     """Insert a real ``users`` row — ``notification_preferences.user_id`` FKs to it,
     so any test that actually writes a preferences row (not just reads the
@@ -130,13 +143,25 @@ def _seed_user(
                 role=role,
                 display_name=display_name,
                 email_verified_at=email_verified_at,
+                phone=phone,
             )
         )
     return uid
 
 
 def _use_prefs_service(client: TestClient, service: NotificationPreferencesService) -> None:
-    client.app.dependency_overrides[get_notification_prefs_service] = lambda: service  # type: ignore[union-attr]
+    overrides = client.app.dependency_overrides  # type: ignore[union-attr]
+    overrides[get_notification_prefs_service] = lambda: service
+    # The notification-preferences routes also resolve the parent weekly-summary
+    # services (lane L11); point them at the same throwaway database so a parent
+    # caller never reaches the dev database.
+    sm = service._sessionmaker
+    overrides[get_class_service] = lambda: ClassService(sm)
+    overrides[get_parent_link_service] = lambda: ParentLinkService(sm)
+    overrides[get_student_profile_service] = lambda: StudentProfileService(sm)
+    overrides[get_parent_weekly_email_service] = lambda: ParentWeeklyEmailService(sm)
+    overrides[get_parent_instant_email_service] = lambda: ParentInstantEmailService(sm)
+    overrides[get_history_store] = lambda: MagicMock()
 
 
 class _SessionUserMirror:
@@ -165,6 +190,12 @@ class _SessionUserMirror:
             user = session.get(User, user_id)
             if user is not None:
                 user.avatar_path = path
+
+    def set_phone(self, user_id: uuid.UUID, phone: str) -> None:
+        with self._sm.begin() as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                user.phone = phone
 
     def set_timezone(self, user_id: uuid.UUID, zone: str | None, *, explicit: bool) -> None:
         with self._sm.begin() as session:
@@ -664,6 +695,129 @@ def test_profile_for_a_token_with_no_mirrored_row_is_404_not_500(
 def test_unauthenticated_profile_get_is_401(client: TestClient) -> None:
     resp = client.get("/api/me/profile")
     assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Phone (UD-11): phoneMissing on the profile, PUT /api/me/phone for every role.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", list(Role))
+def test_profile_reports_a_missing_phone_for_every_role(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], role: Role
+) -> None:
+    user = _seed_user(pg_sessionmaker, role, phone=None)
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, role)
+
+    body = client.get("/api/me/profile").json()
+
+    assert body["phone"] is None
+    assert body["phoneMissing"] is True
+
+
+def test_profile_reports_the_stored_phone_and_no_prompt(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    user = _seed_user(pg_sessionmaker, Role.student, phone="+201012345678")
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, Role.student)
+
+    body = client.get("/api/me/profile").json()
+
+    assert body["phone"] == "+201012345678"
+    assert body["phoneMissing"] is False
+
+
+@pytest.mark.parametrize("stored", ["NA", "12345", "+200000000000", "   "])
+def test_profile_treats_an_unusable_stored_phone_as_missing(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], stored: str
+) -> None:
+    """An older free-text value never reaches Paymob, so the user is asked again."""
+    user = _seed_user(pg_sessionmaker, Role.parent, phone=stored)
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, Role.parent)
+
+    body = client.get("/api/me/profile").json()
+
+    assert body["phone"] is None
+    assert body["phoneMissing"] is True
+
+
+@pytest.mark.parametrize("role", list(Role))
+def test_put_phone_stores_e164_for_every_role(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], role: Role
+) -> None:
+    user = _seed_user(pg_sessionmaker, role)
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, role)
+
+    resp = client.put("/api/me/phone", json={"phone": "010 1234 5678"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"phone": "+201012345678", "phoneMissing": False}
+    with pg_sessionmaker() as session:
+        stored = session.get(User, user)
+        assert stored is not None
+        assert stored.phone == "+201012345678"
+    profile = client.get("/api/me/profile").json()
+    assert (profile["phone"], profile["phoneMissing"]) == ("+201012345678", False)
+
+
+def test_put_phone_changes_an_existing_number_and_accepts_international(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    user = _seed_user(pg_sessionmaker, Role.teacher, phone="+201012345678")
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, Role.teacher)
+
+    resp = client.put("/api/me/phone", json={"phone": "+44 7911 123456"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["phone"] == "+447911123456"
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({}, "phone_required"),
+        ({"phone": None}, "phone_required"),
+        ({"phone": ""}, "phone_required"),
+        ({"phone": "   "}, "phone_required"),
+        ({"phone": "NA"}, "phone_invalid"),
+        ({"phone": "12345"}, "phone_invalid"),
+        ({"phone": "+200000000000"}, "phone_invalid"),
+    ],
+)
+def test_put_phone_refuses_a_missing_or_invalid_number_and_keeps_the_old_one(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session], body: dict[str, object], code: str
+) -> None:
+    user = _seed_user(pg_sessionmaker, Role.student, phone="+201012345678")
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, user, Role.student)
+
+    resp = client.put("/api/me/phone", json=body)
+
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"]["code"] == code
+    assert resp.json()["detail"]["message"]
+    with pg_sessionmaker() as session:
+        stored = session.get(User, user)
+        assert stored is not None
+        assert stored.phone == "+201012345678"
+
+
+def test_put_phone_for_a_token_with_no_mirrored_row_is_404(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    _use_user_mirror(client, pg_sessionmaker)
+    _auth_as(client, uuid.uuid4(), Role.student)
+
+    assert client.put("/api/me/phone", json={"phone": "01012345678"}).status_code == 404
+
+
+def test_unauthenticated_put_phone_is_401(client: TestClient) -> None:
+    assert client.put("/api/me/phone", json={"phone": "01012345678"}).status_code == 401
 
 
 # ---------------------------------------------------------------------------

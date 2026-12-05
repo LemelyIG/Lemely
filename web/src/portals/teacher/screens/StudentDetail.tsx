@@ -2,6 +2,7 @@
 /* Student detail, teacher view (L8 redesign of T-05). The shared tutor view lives in ./student/StudentDetailView. */
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
+import { useActingTeacher } from "@/components/acting/acting-state"
 import { BackControl } from "@/components/ui/back-control"
 import { EmptyState } from "@/components/ui/state-views"
 import { QueryState } from "@/components/ui/query-state"
@@ -50,6 +51,7 @@ function Skeleton() {
 
 /** The banner with its acknowledge call: the banner draws, this owns the mutation and its failure message. */
 function StudentRisk({ studentId, flags }: { studentId: string; flags: RiskFlagModel[] }) {
+  const { can } = useActingTeacher()
   const ack = useAcknowledgeAtRisk(studentId)
   const [error, setError] = useState<string | null>(null)
   return (
@@ -57,10 +59,10 @@ function StudentRisk({ studentId, flags }: { studentId: string; flags: RiskFlagM
       flags={flags}
       error={error}
       pendingReason={ack.isPending ? (ack.variables?.reason ?? null) : null}
-      onAcknowledge={(reason) => {
+      onAcknowledge={can("manage_students") ? (reason) => {
         setError(null)
         ack.mutate({ reason }, { onError: (e) => setError(teacherMutationFailureMessage(e)) })
-      }}
+      } : undefined}
     />
   )
 }

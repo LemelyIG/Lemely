@@ -15,12 +15,16 @@ delivered" helper here would be speculating on P5's design.
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from lemely.db.consent_lock import lock_recipient_consent_in_session
 from lemely.db.models import NotificationPreference
+from lemely.db.write_scope import write_scope
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from datetime import time
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -73,6 +77,7 @@ class NotificationPreferencesRow:
     tutor_listing: bool = True
     parent_link: bool = True
     tutoring_report: bool = True
+    billing: bool = True
     quiet_hours_start: time | None = None
     quiet_hours_end: time | None = None
 
@@ -92,6 +97,16 @@ class NotificationPreferencesService:
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         """Wire the service to a session factory."""
         self._sessionmaker = sessionmaker
+
+    @contextmanager
+    def transaction(self) -> Iterator[Session]:
+        """One transaction on this service's database, committed when the block ends cleanly.
+
+        For a request that changes this table and others together: pass the yielded session as
+        ``session=`` to each write, and an exception anywhere rolls all of them back.
+        """
+        with self._sessionmaker.begin() as session:
+            yield session
 
     def get(self, user_id: uuid.UUID | str) -> NotificationPreferencesRow:
         """Return ``user_id``'s preferences, or :data:`DEFAULTS` if no row exists.
@@ -127,8 +142,13 @@ class NotificationPreferencesService:
         tutoring_report: bool | _UnsetType = UNSET,
         quiet_hours_start: time | _UnsetType | None = UNSET,
         quiet_hours_end: time | _UnsetType | None = UNSET,
+        session: Session | None = None,
     ) -> NotificationPreferencesRow:
         """Upsert ``user_id``'s preferences. Keywords left at :data:`UNSET` are untouched.
+
+        Inside ``session`` when given (the caller owns the commit), else in its own transaction.
+        Takes the user's consent lock first, so a mail already past its consent check finishes
+        sending before a change lands (:mod:`lemely.db.consent_lock`).
 
         A first call for a user upserts against :data:`DEFAULTS`, so a
         partial update from a brand-new user still lands every unmentioned
@@ -143,7 +163,8 @@ class NotificationPreferencesService:
                 neither is the only representable state.
         """
         uid = _as_uuid(user_id)
-        with self._sessionmaker() as session, session.begin():
+        with write_scope(self._sessionmaker, session) as session:
+            lock_recipient_consent_in_session(session, uid)
             model_row = session.get(NotificationPreference, uid)
             current = _row_from_model(model_row) if model_row is not None else DEFAULTS
             merged = NotificationPreferencesRow(
@@ -259,6 +280,7 @@ def _row_from_model(model: NotificationPreference) -> NotificationPreferencesRow
         tutor_listing=model.tutor_listing,
         parent_link=model.parent_link,
         tutoring_report=model.tutoring_report,
+        billing=model.billing,
         quiet_hours_start=model.quiet_hours_start,
         quiet_hours_end=model.quiet_hours_end,
     )

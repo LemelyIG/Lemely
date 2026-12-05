@@ -43,6 +43,7 @@ _DEPLOY = _ROOT / ".github" / "workflows" / "deploy.yml"
 _BOOTSTRAP = _ROOT / "scripts" / "gcp-bootstrap.sh"
 _PROJECT = "proj-1234"
 _EVIDENCE_VAR = "LEMELY_STORAGE__TUTOR_EVIDENCE_BUCKET"
+_CORPUS_VAR = "LEMELY_STORAGE__CORPUS_BUCKET"
 _NUMBER_VAR = "LEMELY_STORAGE__GCS_PROJECT_NUMBER"
 _OTHER_BUCKET_VARS = ("LEMELY_STORAGE__BUCKET", "LEMELY_STORAGE__AVATAR_BUCKET")
 _NUMBER = "123456789012"
@@ -116,12 +117,40 @@ def _run_step(
     return process, written
 
 
+# Staging's corpus bucket comes first from resolve-env's one name for it (the
+# release source production copies from); production keeps the usual shape.
+_STAGING_FIRST = re.compile(
+    r"^\$\{\{\s*needs\.resolve-env\.outputs\.environment == 'staging' && "
+    r"needs\.resolve-env\.outputs\.(?P<output>[a-z_]+) \|\|\s*(?P<rest>vars\..+\))\s*\}\}$"
+)
+_RESOLVED = re.compile(r"^\$\{\{\s*needs\.resolve-env\.outputs\.(?P<output>[a-z_]+)\s*\}\}$")
+# resolve-env's outputs are named from repository variables and the project id only.
+_RESOLVE_ENV_BUCKET = re.compile(
+    r"^\$\{\{\s*vars\.(?P<override>[A-Z_]+)\s*\|\|\s*"
+    r"format\('(?P<template>[^']+)',\s*vars\.GCP_PROJECT_ID\)\s*\}\}$"
+)
+
+
+def _resolve_env_output(name: str, overrides: Mapping[str, str]) -> str:
+    workflow = yaml.safe_load(_DEPLOY.read_text(encoding="utf-8"))
+    expression = workflow["jobs"]["resolve-env"]["outputs"][name]
+    match = _RESOLVE_ENV_BUCKET.match(expression)
+    assert match, f"unexpected resolve-env output {name}: {expression}"
+    return overrides.get(match["override"]) or match["template"].format(_PROJECT)
+
+
 def _render(expression: str, environment: str, overrides: Mapping[str, str]) -> str:
     """Evaluate one bucket expression the way GitHub Actions does.
 
     An unset ``vars.`` reference renders as the empty string, which ``||``
     treats as false, so the formatted fallback is used.
     """
+    if resolved := _RESOLVED.match(expression):
+        return _resolve_env_output(resolved["output"], overrides)
+    if first := _STAGING_FIRST.match(expression):
+        if environment == "staging":
+            return _resolve_env_output(first["output"], overrides)
+        expression = "${{ " + first["rest"] + " }}"
     match = _BUCKET_EXPRESSION.match(expression)
     assert match, f"unexpected bucket expression in deploy.yml: {expression}"
     return overrides.get(match["override"]) or match["template"].format(_PROJECT, environment)
@@ -375,6 +404,9 @@ def _evidence_check_step() -> tuple[int, dict[str, Any], str, str]:
         for index, step in enumerate(_deploy_steps())
         if env_vars[_EVIDENCE_VAR] in step.get("env", {}).values()
         and env_vars[_NUMBER_VAR] in step.get("env", {}).values()
+        # The corpus check also carries the evidence name, to refuse a corpus bucket
+        # named like it; it judges the corpus buckets, not this one.
+        and env_vars[_CORPUS_VAR] not in step.get("env", {}).values()
     ]
     assert len(found) == 1, "no single deploy-backend step checks the evidence bucket"
     index, step = found[0]

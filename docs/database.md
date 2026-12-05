@@ -1,7 +1,9 @@
 # Database & local Supabase stack
 
 Lemely's data layer is **PostgreSQL**, run locally via the **Supabase** stack
-(Docker) and, in production, via any managed Postgres. The relational schema is
+(Docker) and, in production, via any managed Postgres **17 or later** (staging,
+production, the local stack and CI all run 17; reference releases and rollbacks
+use `transaction_timeout`, which 16 lacks). The relational schema is
 owned by **SQLAlchemy 2 + Alembic** (in `lemely/db/`). Supabase additionally
 provides **Auth (GoTrue)** and **Storage**; those own the `auth` and `storage`
 schemas respectively, while everything in `public` is defined by our models.
@@ -90,6 +92,24 @@ the tutor access audit log (see `docs/deployment.md` section 5.7).
 `0051_tutor_evidence_uploads` adds `tutor_evidence_uploads`, an append-only log of
 evidence upload attempts (profile and time only) that the 20-per-24-hours upload
 quota counts; deleting a file does not remove its attempt.
+
+### Reference releases
+
+`0068_reference_release` adds the release record (`docs/deployment.md` §3.7):
+`release_transfers` (a staging bundle or a production transfer, with its
+manifest), `release_chunks` (chunk bodies, at most 4 MiB each by CHECK) and
+`release_files` (corpus files a production transfer copies). Chunks are deleted
+when a transfer commits or expires; a committed transfer is kept as the
+release's record. `reference_changesets` gains `release_no` (unique, set exactly
+for `kind = 'release'`), `source` and `kept`; like the rest of that table they
+are append-only. Purging an admin keeps their transfers and changesets and
+clears `created_by`. The downgrade refuses once anything was released.
+
+Releases and production rollbacks set `transaction_timeout`, `lock_timeout`
+(5 s) and `idle_in_transaction_session_timeout` (60 s) with `SET LOCAL`, so a
+pooler must keep a transaction on one connection (transaction pooling is fine;
+statement pooling is not). A timeout surfaces as `busy_retry`: 503 in
+production, 409 in staging.
 
 ## Why Alembic owns `public`, not Supabase migrations
 

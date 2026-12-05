@@ -63,7 +63,7 @@ import contextlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import sqlalchemy as sa
 import structlog
@@ -91,9 +91,11 @@ from lemely.core.schemas import (
     ExtractedAnswers,
 )
 from lemely.db.attempt_repo import fill_correction_topics
+from lemely.db.models.admin_audit import AdminAuditLog
 from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizSubmissionStatus
 from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
+from lemely.db.models.users import User
 from lemely.io.correction_ai import correct_paper
 from lemely.io.gemini import paid_call_guard
 from lemely.io.integrity import apply_integrity_checks
@@ -124,6 +126,21 @@ RECOVERY_WINDOW = timedelta(hours=2)
 MARKING_ABANDONED = "Marking did not finish in time. No marks were saved."
 MARKING_INTERRUPTED = "A temporary server problem interrupted marking. No marks were saved."
 
+#: Plain words for the admin console's attention list (never the stored error, which may carry
+#: driver or model text): a run that stopped with any other error, and one that died silently.
+MARKING_FAILED = "Marking stopped with an error. No marks were saved."
+MARKING_STALLED = "Marking did not finish. No marks were saved."
+MARKING_NEVER_STARTED = "Marking never started."
+
+#: ``admin_audit_log`` keys of a person's retry (``scripts/retry_quiz_marking.py`` writes none).
+UNNAMED_STUDENT = "Unnamed student"
+RETRY_AUDIT_ACTION = "quiz_marking.retry"
+RETRY_AUDIT_TARGET = "quiz_submission"
+_RETRY_AUDIT_REASON = "Retry marking requested from the admin console."
+
+#: What :meth:`QuizMarkingService.request_retry` decided.
+RetryOutcome = Literal["queued", "already_marked", "still_running", "not_submitted"]
+
 
 def _claim_expiry() -> sa.ColumnElement[datetime]:
     """The database time before which a claim is expired."""
@@ -138,6 +155,20 @@ def _recovery_cutoff() -> sa.ColumnElement[datetime]:
 def _utcnow() -> datetime:
     """Default clock: aware UTC now. Production wiring only — tests inject their own."""
     return datetime.now(UTC)
+
+
+class MarkingHold(Protocol):
+    """The usage hold one marking job runs under (``lemely.web.usage.MeteredJob``).
+
+    Closed only in a transaction fenced on the run's claim, so a run that lost its claim never
+    touches the hold its successor runs under.
+    """
+
+    def settle_in(self, session: Session) -> None:
+        """Charge the run's cost in ``session``, the transaction that saves the marks."""
+
+    def release_in(self, session: Session) -> None:
+        """Free the hold in ``session``, the transaction that records the failure."""
 
 
 class QuizMarkingError(Exception):
@@ -174,6 +205,34 @@ class MarkSubmissionResult:
     marking_error: str | None
     #: The run was superseded: its claim was taken over, so it stopped and wrote nothing.
     claim_lost: bool = False
+
+
+@dataclass(frozen=True)
+class RetryRequest:
+    """A retry's outcome, and the claim it holds when ``outcome == "queued"``.
+
+    ``previous_claim``/``previous_error``/``previous_retry`` are the row as the retry found it,
+    so an unconfirmed retry can be undone (:meth:`QuizMarkingService.release_retry`).
+    """
+
+    outcome: RetryOutcome
+    claim: datetime | None
+    previous_claim: datetime | None = None
+    previous_error: str | None = None
+    previous_retry: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
+class AttentionRow:
+    """One submitted quiz on the admin console's "needs attention" list."""
+
+    submission_id: uuid.UUID
+    student_name: str
+    quiz_title: str
+    submitted_at: datetime | None
+    last_attempt_at: datetime | None
+    problem: str
+    state: Literal["needs_retry", "marking"]
 
 
 class QuizMarkingService:
@@ -213,6 +272,35 @@ class QuizMarkingService:
         self._marking_options = marking_options or MarkingOptions()
         self._now = now
 
+    def record_marking_failure(
+        self,
+        submission_id: uuid.UUID | str,
+        error_text: str,
+        *,
+        claim: datetime | None = None,
+        hold: MarkingHold | None = None,
+    ) -> bool:
+        """Record a pre-model failure without writing over a newer worker's claim.
+
+        ``hold`` is released in the same transaction, only when the failure was recorded.
+        """
+        guards = (QuizSubmission.marking_claimed_at.is_(None),) if claim is None else _fence(claim)
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.id == _as_uuid(submission_id),
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                *guards,
+            )
+            .values(marking_error=error_text)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sessionmaker.begin() as session:
+            recorded = bool(_rowcount(session.execute(stmt)))
+            if recorded and hold is not None:
+                hold.release_in(session)
+            return recorded
+
     def acquire_marking_claim(
         self, submission_id: uuid.UUID | str, *, restart: bool = False
     ) -> datetime | None:
@@ -234,35 +322,194 @@ class QuizMarkingService:
         passed to :meth:`mark_submission`: that run checks it before every paid call and fences
         its writes on it, so it stops and its result is discarded.
         """
-        lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
-        takeover = (
-            sa.or_(lapsed, QuizSubmission.marking_error.is_not(None))
-            if restart
-            else sa.and_(
-                lapsed,
-                QuizSubmission.marking_error.is_(None),
-                QuizSubmission.submitted_at >= _recovery_cutoff(),
+        with self._sessionmaker.begin() as session:
+            return session.execute(
+                _claim_stmt(_as_uuid(submission_id), restart=restart)
+            ).scalar_one_or_none()
+
+    def request_retry(self, submission_id: uuid.UUID | str, *, admin_id: uuid.UUID) -> RetryRequest:
+        """A platform admin's "Retry marking": the restart claim and its audit row, together.
+
+        The claim is :meth:`acquire_marking_claim` with ``restart`` (the same compare-and-set, so
+        a live run is never taken over), run in one transaction with the ``admin_audit_log``
+        insert: a retry is never claimed unaudited, and the claim records that audit row's id as
+        its owner (``marking_retry_audit_id``, :func:`_retry_owned`). The row is locked first so
+        a refusal names the state the claim actually saw. Refusals are audited too. An unknown
+        id raises :class:`QuizMarkingNotFoundError` and writes nothing. Nothing is marked here:
+        the caller queues the run with the returned claim (see :meth:`hand_off_claim`).
+        """
+        sid = _as_uuid(submission_id)
+        with self._sessionmaker.begin() as session:
+            row = session.execute(
+                select(
+                    QuizSubmission.status,
+                    QuizSubmission.marking_error,
+                    QuizSubmission.marking_claimed_at,
+                    QuizSubmission.marking_retry_audit_id,
+                )
+                .where(QuizSubmission.id == sid)
+                .with_for_update()
+            ).one_or_none()
+            if row is None:
+                raise QuizMarkingNotFoundError(f"Quiz submission {sid} not found")
+            audit_id = uuid.uuid4()
+            claim = session.execute(
+                _claim_stmt(sid, restart=True, retry=audit_id)
+            ).scalar_one_or_none()
+            outcome: RetryOutcome
+            if claim is not None:
+                outcome = "queued"
+            elif row.status == QuizSubmissionStatus.marked:
+                outcome = "already_marked"
+            elif row.status != QuizSubmissionStatus.submitted:
+                outcome = "not_submitted"
+            else:
+                outcome = "still_running"
+            _write_retry_audit(
+                session,
+                sid,
+                admin_id,
+                entry_id=audit_id,
+                before={
+                    "status": row.status.value,
+                    # Plain words only: the stored error can hold driver or host detail.
+                    "markingProblem": (
+                        _plain_problem(row.marking_error, row.marking_claimed_at)
+                        if row.marking_error is not None
+                        else None
+                    ),
+                    "markingClaimedAt": _iso(row.marking_claimed_at),
+                },
+                after=(
+                    {"outcome": "queued"}
+                    if claim is not None
+                    else {"outcome": "refused", "reason": outcome}
+                ),
             )
+        return RetryRequest(
+            outcome=outcome,
+            claim=claim,
+            previous_claim=row.marking_claimed_at,
+            previous_error=row.marking_error,
+            previous_retry=row.marking_retry_audit_id,
         )
-        unclaimed: sa.ColumnElement[bool] = QuizSubmission.marking_claimed_at.is_(None)
-        if not restart:
-            # An abandoned job has a recorded error and no claim; only a restart may take it.
-            unclaimed = sa.and_(unclaimed, QuizSubmission.marking_error.is_(None))
+
+    def release_retry(
+        self, submission_id: uuid.UUID | str, retry: RetryRequest, *, admin_id: uuid.UUID
+    ) -> bool:
+        """Undo a retry whose queueing was not confirmed; ``True`` if its claim was ended.
+
+        The queue may have created the task before failing to answer, so the claim cannot be
+        left for that task to run on later. Putting the row back as :meth:`request_retry` found
+        it (claim, error and owning retry), fenced on the retry's claim, cancels only this retry:
+        the late delivery's hand-off is fenced on a claim that no longer exists, so it runs
+        nothing, and the row is again what it was before, including whether ordinary recovery
+        may take it (an earlier retry's claim put back is that retry's again, see
+        :func:`_retry_owned`). ``False`` means the run already took the claim and is marking; it
+        is left alone and audited as unconfirmed.
+        """
+        sid = _as_uuid(submission_id)
+        if retry.claim is None:
+            raise ValueError("Only a queued retry holds a claim to release")
+        with self._sessionmaker.begin() as session:
+            released = _rowcount(
+                session.execute(
+                    sa.update(QuizSubmission)
+                    .where(QuizSubmission.id == sid, *_fence(retry.claim))
+                    .values(
+                        marking_claimed_at=retry.previous_claim,
+                        marking_error=retry.previous_error,
+                        marking_retry_audit_id=retry.previous_retry,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            _write_retry_audit(
+                session,
+                sid,
+                admin_id,
+                before=None,
+                after={"outcome": "not_queued" if released else "unconfirmed"},
+            )
+        return bool(released)
+
+    def hand_off_claim(self, submission_id: uuid.UUID | str, claim: datetime) -> datetime | None:
+        """Take over the claim a retry queued with; the run's own token, or ``None``.
+
+        A queued retry already holds the claim (:meth:`request_retry`), so its delivery cannot
+        acquire one. Instead it swaps the queued token for a fresh one in one compare-and-set:
+        exactly one delivery wins (Cloud Tasks may deliver twice), and a token another retry
+        has since replaced wins nothing. The fresh stamp also restarts the expiry clock, and
+        ``marking_retry_audit_id`` is kept: the run is still that retry's one paid run.
+
+        A recorded ``marking_error`` means the claim is dead, the same rule a restart uses to
+        take a row over: whoever recorded it (the abandon sweep, say) has already told a person
+        to retry, so this queued run must not also spend a paid run.
+        """
         stmt = (
             sa.update(QuizSubmission)
             .where(
                 QuizSubmission.id == _as_uuid(submission_id),
-                QuizSubmission.status == QuizSubmissionStatus.submitted,
-                sa.or_(unclaimed, takeover),
+                *_fence(claim),
+                QuizSubmission.marking_error.is_(None),
             )
-            .values(
-                marking_claimed_at=sa.func.now(), **({"marking_error": None} if restart else {})
-            )
+            .values(marking_claimed_at=sa.func.now())
             .returning(QuizSubmission.marking_claimed_at)
             .execution_options(synchronize_session=False)
         )
         with self._sessionmaker.begin() as session:
             return session.execute(stmt).scalar_one_or_none()
+
+    def submissions_needing_attention(self, limit: int = 100) -> list[AttentionRow]:
+        """Submitted quizzes a person may need to retry, oldest submit first.
+
+        ``needs_retry``: a run recorded an error, its claim is older than
+        :data:`CLAIM_EXPIRES_AFTER`, or it was never claimed :data:`UNCLAIMED_GRACE` after
+        submit. ``marking``: a live claim an admin retry holds (:func:`_retry_owned`), shown until
+        that claim lapses or the run finishes, however long ago the retry was queued (the
+        hand-off restarts the claim's clock). A live run nobody retried is not listed: it is
+        ordinary marking.
+        """
+        lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
+        lost = sa.and_(
+            QuizSubmission.marking_claimed_at.is_(None),
+            QuizSubmission.submitted_at
+            < sa.func.now() - sa.literal(UNCLAIMED_GRACE, sa.Interval()),
+        )
+        needs_retry = sa.or_(QuizSubmission.marking_error.is_not(None), lapsed, lost)
+        stmt = (
+            select(
+                QuizSubmission.id,
+                QuizSubmission.submitted_at,
+                QuizSubmission.marking_claimed_at,
+                QuizSubmission.marking_error,
+                User.display_name,
+                Quiz.title,
+                needs_retry.label("needs_retry"),
+            )
+            .join(User, User.id == QuizSubmission.student_id)
+            .join(QuizAssignment, QuizAssignment.id == QuizSubmission.assignment_id)
+            .join(Quiz, Quiz.id == QuizAssignment.quiz_id)
+            .where(
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                sa.or_(needs_retry, _retry_owned()),
+            )
+            .order_by(QuizSubmission.submitted_at, QuizSubmission.id)
+            .limit(limit)
+        )
+        with self._sessionmaker() as session:
+            return [
+                AttentionRow(
+                    submission_id=row.id,
+                    student_name=row.display_name or UNNAMED_STUDENT,
+                    quiz_title=row.title,
+                    submitted_at=row.submitted_at,
+                    last_attempt_at=row.marking_claimed_at,
+                    problem=_plain_problem(row.marking_error, row.marking_claimed_at),
+                    state="needs_retry" if row.needs_retry else "marking",
+                )
+                for row in session.execute(stmt)
+            ]
 
     def claim_marking(self, submission_id: uuid.UUID | str) -> bool:
         """:meth:`acquire_marking_claim`, answering only whether this caller won the claim."""
@@ -289,7 +536,9 @@ class QuizMarkingService:
         Never claimed ten minutes after submit (the enqueue failed or the task was dropped), or
         claimed longer ago than :data:`CLAIM_EXPIRES_AFTER` (the run died). A marked or
         in-progress submission is never listed, nor one whose run recorded a ``marking_error``,
-        nor one older than :data:`RECOVERY_WINDOW` (:meth:`expire_abandoned` ends those).
+        nor one older than :data:`RECOVERY_WINDOW` (:meth:`expire_abandoned` ends those), nor a
+        lapsed claim an admin retry holds (:func:`_retry_owned`: a person confirmed one paid run,
+        and only a person starts another).
         """
         stmt = (
             select(QuizSubmission.id)
@@ -303,7 +552,7 @@ class QuizMarkingService:
                         QuizSubmission.submitted_at
                         < sa.func.now() - sa.literal(UNCLAIMED_GRACE, sa.Interval()),
                     ),
-                    QuizSubmission.marking_claimed_at < _claim_expiry(),
+                    sa.and_(QuizSubmission.marking_claimed_at < _claim_expiry(), ~_retry_owned()),
                 ),
             )
             .order_by(QuizSubmission.submitted_at)
@@ -336,22 +585,30 @@ class QuizMarkingService:
         with self._sessionmaker.begin() as session:
             return _rowcount(session.execute(stmt))
 
-    def record_interrupted(self, submission_id: uuid.UUID | str, claim: datetime) -> None:
+    def record_interrupted(
+        self, submission_id: uuid.UUID | str, claim: datetime, *, hold: MarkingHold | None = None
+    ) -> None:
         """Record that the run under ``claim`` was interrupted, if it still holds that claim.
 
         For a run nothing will re-queue (inline marking): without it the student's quiz would
-        wait for ever with no reason shown.
+        wait for ever with no reason shown. ``hold`` is released with it, only then.
         """
         with self._sessionmaker.begin() as session:
-            session.execute(
+            recorded = session.execute(
                 sa.update(QuizSubmission)
                 .where(QuizSubmission.id == _as_uuid(submission_id), *_fence(claim))
                 .values(marking_error=MARKING_INTERRUPTED)
                 .execution_options(synchronize_session=False)
             )
+            if _rowcount(recorded) == 1 and hold is not None:
+                hold.release_in(session)
 
     def mark_submission(
-        self, submission_id: uuid.UUID | str, *, claim: datetime | None = None
+        self,
+        submission_id: uuid.UUID | str,
+        *,
+        claim: datetime | None = None,
+        hold: MarkingHold | None = None,
     ) -> MarkSubmissionResult:
         """Mark one submitted quiz submission, persist it, and advance its status.
 
@@ -374,6 +631,12 @@ class QuizMarkingService:
         ``marking_claimed_at`` still equals the token, and so does a ``marking_error``. A run
         whose claim was taken over stops, writes nothing, and returns ``claim_lost=True``.
         Without it (scripts, tests) nothing is fenced.
+
+        ``hold`` is the usage hold the run is billed under. It is settled in the transaction
+        that saves the marks and released in the one that records a ``marking_error``, both
+        fenced on ``claim``: the marks and the charge commit together or not at all, and a run
+        whose claim was lost (or that raised) leaves the hold open for the run that owns the
+        job next. An already-marked submission leaves it alone.
 
         Raises:
             PaidCallGuardError: The claim could not be read before a paid call. The run stopped
@@ -512,6 +775,8 @@ class QuizMarkingService:
                 .execution_options(synchronize_session=False)
             )
             if _rowcount(result) == 1:
+                if hold is not None:
+                    hold.settle_in(session)
                 return
             if claim is not None:
                 raise MarkingClaimLostError(f"Marking claim on {submission_uuid} was taken over")
@@ -580,6 +845,8 @@ class QuizMarkingService:
                     .values(marking_error=error_text)
                     .execution_options(synchronize_session=False)
                 )
+                if hold is not None and (claim is None or _rowcount(recorded) == 1):
+                    hold.release_in(session)
             if claim is not None and _rowcount(recorded) != 1:
                 log.warning("quiz_marking_superseded", submission_id=str(submission_uuid))
                 return _claim_lost(submission_uuid)
@@ -684,6 +951,98 @@ def _correct_with_reuse(
             )
         merged.append(_student_flagged(corrected) if q.id in flagged_refs else corrected)
     return CorrectionResult(metadata=_quiz_exam_metadata(mark_scheme), questions=merged)
+
+
+def _claim_stmt(
+    submission_id: uuid.UUID, *, restart: bool, retry: uuid.UUID | None = None
+) -> sa.Update:
+    """The compare-and-set UPDATE behind :meth:`QuizMarkingService.acquire_marking_claim`.
+
+    Every claim it takes records who owns it: ``retry`` is the audit row of the admin retry
+    taking it (:meth:`QuizMarkingService.request_retry`), else NULL (recovery, a first claim,
+    or ``scripts/retry_quiz_marking.py``, which marks in its own process).
+    """
+    lapsed = QuizSubmission.marking_claimed_at < _claim_expiry()
+    takeover = (
+        sa.or_(lapsed, QuizSubmission.marking_error.is_not(None))
+        if restart
+        else sa.and_(
+            lapsed,
+            QuizSubmission.marking_error.is_(None),
+            QuizSubmission.submitted_at >= _recovery_cutoff(),
+            # A retry's run that died silently waits for a person, never for recovery.
+            ~_retry_owned(),
+        )
+    )
+    unclaimed: sa.ColumnElement[bool] = QuizSubmission.marking_claimed_at.is_(None)
+    if not restart:
+        # An abandoned job has a recorded error and no claim; only a restart may take it.
+        unclaimed = sa.and_(unclaimed, QuizSubmission.marking_error.is_(None))
+    return (
+        sa.update(QuizSubmission)
+        .where(
+            QuizSubmission.id == submission_id,
+            QuizSubmission.status == QuizSubmissionStatus.submitted,
+            sa.or_(unclaimed, takeover),
+        )
+        .values(
+            marking_claimed_at=sa.func.now(),
+            marking_retry_audit_id=retry,
+            **({"marking_error": None} if restart else {}),
+        )
+        .returning(QuizSubmission.marking_claimed_at)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _retry_owned() -> sa.ColumnElement[bool]:
+    """Whether the submission's current claim belongs to an admin retry.
+
+    ``marking_retry_audit_id`` travels with the claim: every claim write sets it
+    (:func:`_claim_stmt`), the hand-off keeps it, and ``release_retry`` puts back the previous
+    claim together with its owner. Recovery takes only unclaimed or lapsed rows, and this guard
+    keeps it off a lapsed retry claim: a person confirmed one paid run, a person decides on
+    another. The value is left on a finished row (it then names the retry that marked it). An
+    audit row deleted with a purged admin leaves the id dangling, which still reads as owned:
+    the claim then waits for a person rather than starting a paid run nobody confirmed.
+    """
+    return QuizSubmission.marking_retry_audit_id.is_not(None)
+
+
+def _write_retry_audit(
+    session: Session,
+    submission_id: uuid.UUID,
+    admin_id: uuid.UUID,
+    *,
+    before: dict[str, object] | None,
+    after: dict[str, object],
+    entry_id: uuid.UUID | None = None,
+) -> None:
+    session.execute(
+        sa.insert(AdminAuditLog).values(
+            **({"id": entry_id} if entry_id is not None else {}),
+            admin_user_id=admin_id,
+            action=RETRY_AUDIT_ACTION,
+            target_kind=RETRY_AUDIT_TARGET,
+            target_id=submission_id,
+            reason=_RETRY_AUDIT_REASON,
+            before=before,
+            after=after,
+        )
+    )
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _plain_problem(marking_error: str | None, claimed_at: datetime | None) -> str:
+    """The attention list's reason: our own fixed texts verbatim, anything else generic."""
+    if marking_error in (MARKING_ABANDONED, MARKING_INTERRUPTED):
+        return marking_error
+    if marking_error is not None:
+        return MARKING_FAILED
+    return MARKING_STALLED if claimed_at is not None else MARKING_NEVER_STARTED
 
 
 def _fence(claim: datetime | None) -> tuple[sa.ColumnElement[bool], ...]:

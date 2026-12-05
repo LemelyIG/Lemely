@@ -73,7 +73,7 @@ export const dataHandlingSections: DataHandlingSection[] = [
      * `lemely/auth/gotrue.py` hands sign-in to Supabase Auth, whose id the
      * `users.id` column mirrors (the model docstring says so in as many words).
      */
-    body: "An account is one row: an email address, whether you are a student, a parent, a teacher or an administrator, a display name, a phone number if you gave one, and a language code. There is no password on it. Signing in is handled by Supabase Auth, which is where the credential lives.",
+    body: "An account is one row: an email address, whether you are a student, a parent, a teacher or an administrator, a display name, your mobile number, which we need for payments, and a language code. There is no password on it. Signing in is handled by Supabase Auth, which is where the credential lives.",
   },
   {
     heading: "The devices you are signed in on",
@@ -297,7 +297,7 @@ export const tutoringSections: DataHandlingSection[] = [
      * retried. `lemely/runtime/config.py`: `TutoringSettings.email_daily_cap`
      * (60). `lemely/io/notify_email.py` is the provider seam.
      */
-    body: "Booking and safeguarding events queue an email, and the same job that sends other notifications delivers it once. Emails go only to addresses the recipient has confirmed, and at most 60 a day are sent. If no email provider key is set, queued emails are recorded as skipped and nothing is sent. A failed email is not retried. An email can wait in the queue while no server is running, and a crash at the wrong moment can send one twice.",
+    body: "Booking and safeguarding events queue an email, and the same job that sends other notifications delivers it once. Emails go only to addresses the recipient has confirmed, and at most 35 a day are sent. If no email provider key is set, queued emails are recorded as skipped and nothing is sent. A failed email is not retried. An email can wait in the queue while no server is running, and a crash at the wrong moment can send one twice.",
   },
   {
     heading: "Reviews of a tutor",

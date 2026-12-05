@@ -90,7 +90,7 @@ Attack: `DELETE /api/tutor/profile/evidence/{evidence_id}` with another tutor's 
 
 **ID-7 · The outcomes preview after suspension.** T8 returns `OutcomesDTO` "in any listing state", so a suspended or rejected tutor can keep polling figures about former students (feeds OS-3). Fix → SC-4.
 
-**ID-8 · Existence oracle on parent routes.** PA1/SP6 answer 403 or 404 depending on whether the child exists. Accepted precedent (`teacher.py:2406-2414` documents the same trade; UUIDs make enumeration impractical). No change.
+**ID-8 · Existence oracle on parent routes.** Closed by L11's uniform 404: every parent child route (PA1-PA7, SP6, the paper routes, the weekly-summary save) answers any child not actively linked (unlinked, revoked, pending, another family's, nonexistent) with the same status and body, from one `ParentLinkService.get_child` lookup. The only 403 `not_linked` left is the service's refusal when the link ends between the route's check and the write transaction.
 
 **ID-9 · Analytics beyond need (F8).** Exact attempt timestamps and `lastActiveAt` show the minor's routine (for example, submissions at 01:40). `questionIds` are useless to a tutor, who has no question routes. Fix: a tutor projection that truncates times to the Cairo date and drops `questionIds`; the parity test compares after projection → SC-20.
 

@@ -3168,6 +3168,94 @@ const SURFACES = {
     },
   },
 
+  "parent-emails": {
+    prefix: "parent-emails",
+    route: "/parent/emails",
+    // L11 F4: the gate widths for this surface are 390 (mobile emulation) and 1280, each in
+    // light and dark. Every state starts from "all instant emails off", the real default.
+    viewports: [
+      { name: "390", width: 390, height: 844, mobile: true },
+      { name: "1280", width: 1280, height: 900 },
+    ],
+    themes: ["light", "dark"],
+    states: {
+      default: {},
+      "one-on": { toggle: "A new paper is marked" },
+      saving: { toggle: "A new paper is marked", holdPut: true },
+      "failed-save": { toggle: "A message from a teacher", putStatus: 500 },
+      loading: { delayMs: 60_000 },
+      "load-error": { getStatus: 500 },
+      "no-linked-child": { noChild: true },
+    },
+    session: PARENT_SESSION,
+    profile: PARENT_PROFILE,
+    fullPage: (state) => !state.delayMs,
+    async stub(page, state) {
+      await page.route("**/api/notifications/counts", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unread: 0, total: 0 }) }),
+      )
+      const instant = [
+        { kind: "paper_marked", label: "A new paper is marked", enabled: false },
+        { kind: "teacher_message", label: "A message from a teacher", enabled: false },
+        { kind: "look_at", label: "Something to look at", enabled: false },
+      ]
+      const prefs = {
+        ...PREFS_FIXTURE,
+        atRiskAlert: false,
+        instantEmails: instant,
+        weeklySummaries: state.noChild
+          ? []
+          : [
+              { childId: "child-1", childName: "Omar", subjectCode: "0580", subjectName: "Maths", enabled: true },
+              { childId: "child-1", childName: "Omar", subjectCode: "0625", subjectName: "Physics", enabled: false },
+            ],
+      }
+      await page.route("**/api/me/notification-preferences", async (route) => {
+        if (route.request().method() === "PUT") {
+          if (state.holdPut) {
+            await new Promise((r) => setTimeout(r, 60_000))
+            return
+          }
+          if (state.putStatus) {
+            await route.fulfill({
+              status: state.putStatus,
+              contentType: "application/json",
+              body: JSON.stringify({ detail: "Something went wrong." }),
+            })
+            return
+          }
+          const sent = route.request().postDataJSON().instantEmails ?? []
+          for (const item of sent) {
+            const row = instant.find((r) => r.kind === item.kind)
+            if (row) row.enabled = item.enabled
+          }
+          await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(prefs) })
+          return
+        }
+        if (state.delayMs) {
+          await new Promise((r) => setTimeout(r, state.delayMs))
+          return
+        }
+        await route.fulfill({
+          status: state.getStatus ?? 200,
+          contentType: "application/json",
+          body: JSON.stringify(state.getStatus ? { detail: "Server error." } : prefs),
+        })
+      })
+    },
+    async act(page, state) {
+      if (state.toggle) {
+        // By accessible name: the weekly rows render above "Right away", so an index is wrong.
+        await page.getByRole("switch", { name: state.toggle, exact: true }).click()
+        await page.waitForTimeout(1000)
+      }
+      // No hover or focus ring left over from the click.
+      await page.mouse.move(0, 0)
+      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+      await page.waitForTimeout(200)
+    },
+  },
+
   "not-found": {
     prefix: "not-found",
     // The route is per state here, unlike every other surface: the whole point
@@ -3275,6 +3363,10 @@ if (!surface && isMain) {
   process.exit(2)
 }
 const STATES = surface.states
+/** A surface may declare its own widths (`mobile: true` emulates a touch phone) and themes. */
+const SURFACE_VIEWPORTS = surface.viewports ?? VIEWPORTS
+const THEMES = surface.themes ?? [null]
+const variantName = (vp, theme) => (theme ? `${vp.name}-${theme}` : vp.name)
 const outDir = path.resolve(
   process.argv[3] ?? path.join(repoRoot, "reports", "redesign", `p4-${surfaceName}`),
 )
@@ -3313,12 +3405,21 @@ async function main() {
     await waitForServer()
     const browser = await chromium.launch()
 
-    for (const vp of VIEWPORTS) {
+    for (const vp of SURFACE_VIEWPORTS) {
+     for (const theme of THEMES) {
       for (const [stateName, state] of Object.entries(STATES)) {
         const context = await browser.newContext({
           viewport: { width: vp.width, height: vp.height },
           deviceScaleFactor: 2,
+          ...(vp.mobile ? { isMobile: true, hasTouch: true } : {}),
         })
+        // A signed-in user's own choice decides dark (`lemely.theme`), as in the product.
+        if (theme) {
+          await context.addInitScript(
+            ([key, value]) => window.localStorage.setItem(key, value),
+            ["lemely.theme", theme],
+          )
+        }
         /*
          * P4.5 made the identity per-surface. `SESSION`/`PROFILE` were both
          * hardcoded to `role: "student"`, which is fine while every registered
@@ -3349,7 +3450,7 @@ async function main() {
 
         const page = await context.newPage()
         page.on("console", (msg) => {
-          if (msg.type() === "error") consoleErrors.push(`[${vp.name}/${stateName}] ${msg.text()}`)
+          if (msg.type() === "error") consoleErrors.push(`[${variantName(vp, theme)}/${stateName}] ${msg.text()}`)
         })
 
         /*
@@ -3385,7 +3486,7 @@ async function main() {
         // primary action) put that here.
         if (surface.act) await surface.act(page, state)
 
-        const file = path.join(outDir, `${surface.prefix}--${stateName}--${vp.name}.png`)
+        const file = path.join(outDir, `${surface.prefix}--${stateName}--${variantName(vp, theme)}.png`)
         await page.screenshot({
           path: file,
           fullPage: surface.fullPage ? surface.fullPage(state) : !state.delayMs,
@@ -3393,6 +3494,7 @@ async function main() {
         console.log(`captured ${path.relative(repoRoot, file)}`)
         await context.close()
       }
+     }
     }
     await browser.close()
   } finally {
@@ -3408,14 +3510,17 @@ async function main() {
    * looks like evidence. So this is asserted rather than eyeballed.
    */
   const duplicates = []
-  for (const vp of VIEWPORTS) {
+  for (const vp of SURFACE_VIEWPORTS) {
+   for (const theme of THEMES) {
     const seen = new Map()
     for (const stateName of Object.keys(STATES)) {
-      const file = path.join(outDir, `${surface.prefix}--${stateName}--${vp.name}.png`)
+      const file = path.join(outDir, `${surface.prefix}--${stateName}--${variantName(vp, theme)}.png`)
       const digest = createHash("sha256").update(fs.readFileSync(file)).digest("hex")
-      if (seen.has(digest)) duplicates.push(`${vp.name}: ${seen.get(digest)} == ${stateName}`)
+      if (seen.has(digest) && STATES[stateName].mayMatch === seen.get(digest)) continue
+      if (seen.has(digest)) duplicates.push(`${variantName(vp, theme)}: ${seen.get(digest)} == ${stateName}`)
       else seen.set(digest, stateName)
     }
+   }
   }
   if (duplicates.length) {
     throw new Error(
@@ -3423,7 +3528,7 @@ async function main() {
     )
   }
   console.log(
-    `\n${surfaceName}: ${VIEWPORTS.length * Object.keys(STATES).length} captures, all distinct`,
+    `\n${surfaceName}: ${SURFACE_VIEWPORTS.length * THEMES.length * Object.keys(STATES).length} captures, all distinct`,
   )
 
   const logPath = path.join(outDir, "console-errors.txt")

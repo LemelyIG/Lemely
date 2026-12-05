@@ -20,8 +20,10 @@ import { defineConfig } from "vitest/config"
  * Amendment to D3.20 (user decision, L3 fix round 2): `happy-dom` is allowed
  * for any web unit test, not only the practice-run race tests. A test opts in
  * per file with `// @vitest-environment happy-dom`; the Node default stays.
- * Existing fakeDom and source-text tests are not migrated. There is still no
- * jsdom and no @testing-library: mount with `react-dom/client` inside `act`.
+ * Existing fakeDom and source-text tests are not migrated. A file may instead
+ * opt in to jsdom with `// @vitest-environment jsdom` and Testing Library (see
+ * `tests/unit/domHarness.test.tsx`); a happy-dom file mounts with
+ * `react-dom/client` inside `act`.
  */
 export default defineConfig({
   resolve: {
@@ -29,7 +31,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/unit/**/*.test.ts"],
+    include: ["tests/unit/**/*.test.{ts,tsx}"],
     // `e2e/` holds Playwright specs, which define their own `test`/`expect`
     // and hang if vitest picks them up.
     exclude: ["e2e/**", "node_modules/**", "dist/**"],

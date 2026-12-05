@@ -5,6 +5,9 @@ Date: 2026-11-29 · Status: approved · Mock: v7 (artifact `iorprato5ix25iwletpn
 > Corrected 2026-11-30 against origin/develop `a5465232` while planning PR 1.
 > Corrected passages are marked **[corrected]**. The phase-specific plans define
 > the delivery contracts for reference data, releases and automations.
+> Corrected again 2026-12-04 when releases shipped (phase 3): passages marked
+> **[corrected]** (Rn) follow decision Rn of the releases plan
+> (`2026-12-01-admin-releases.md`) and its owner decisions of 1 Dec 2026.
 
 ## Goal
 
@@ -46,6 +49,12 @@ Both backends run the same code. **[corrected]** No `settings.environment` exist
 on develop. PR 1 does not need one; PR 2 adds it, set explicitly per environment
 by `deploy.yml`. Behaviour that differs by environment keys off it:
 
+- **[corrected]** (plan D1) `LEMELY_ENVIRONMENT` is `staging`, `production` or
+  unset. Writes need `staging` *and*, on Cloud Run, `K_SERVICE` equal to
+  `lemely-backend-staging`. Unset, production, a mismatch or a misspelt value is
+  read only: a misspelt value is treated as unset with one `environment_unknown`
+  warning and never fails boot. The gate trusts the label only, so staging's
+  database URL must never point at the production database.
 - Drafts, publishing and automations are staging-only. On production they return
   409 `edit_in_staging`.
 - Release apply is production-only.
@@ -85,7 +94,9 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - **[corrected]** A backend redirect is never followed. Its `Location` is
   rewritten to `/api/{env}/…` when it stays under that backend's `/api/`, and
   dropped otherwise. A failed upstream request is a fixed 502.
-- `deploy.yml` gets a `deploy-admin` job on `main` after production deploys. It
+- `deploy.yml` gets a `deploy-admin` job. **[corrected]** It runs after either
+  environment's smoke test, only when the push changed admin files (any manual run
+  deploys), in one concurrency group so the two runs never overlap. It
   reads both Cloud Run URLs (gcloud describe on both services) and runs
   `wrangler deploy --env admin`. **[corrected]** It first refuses to run unless
   the repository variables `CLOUDFLARE_ACCESS_TEAM_DOMAIN` and
@@ -133,6 +144,10 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
     `summary jsonb` (added/changed/removed per dataset), `created_by uuid null`
     (null for automations), `automation_run_id null`,
     `rolled_back_by uuid null`, `reverts_id uuid null`, `created_at`.
+  - **[corrected]** (plan D3) No `rolled_back_by` column: it is derived from the
+    rollback whose `reverts_id` names the changeset, and `reverts_id` is unique,
+    so a changeset is reverted at most once. Each changeset also carries a unique
+    `request_id`, so a retried publish is not applied twice.
   - A release's status (live, rolled back or superseded) is derived, not stored.
 - `reference_change_rows`: `changeset_id`, `dataset`, `natural_key jsonb`,
   `before jsonb null` (null means the row didn't exist), `after jsonb null`
@@ -144,9 +159,30 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
     `changeset_id null`.
   - Partial unique index on (dataset, natural_key) where status = pending, so
     there is at most one pending draft per row.
+  - **[corrected]** (plan D4) Each draft also stores `base_sha256` (the live row
+    it was made from) and a `revision` that every edit bumps; publish names each
+    draft with the revision the admin reviewed and is refused (409) when either
+    moved.
 - `release_uploads` (used in production only): `release_id`, `seq`, `dataset`,
   `rows jsonb`, `sha256`, `created_by`, `created_at`. Rows are purged after
   commit, or after 24 h.
+  - **[corrected]** (migration `0068_reference_release`) Three tables instead:
+    `release_transfers` (`direction` outgoing for a staging bundle, incoming for a
+    production transfer; `manifest jsonb`, `manifest_sha256`, `status` open |
+    committed | abandoned, `changeset_id`, `created_by` SET NULL on purge,
+    `expires_at` 24 h), `release_chunks` (`transfer_id`, `dataset`, `seq`,
+    `body bytea` ≤ 4 MiB, `sha256`) and `release_files` (`transfer_id`,
+    `sha256`, `upload_id`, `status` needed | staged | promoted, `error`, plus the
+    staged file's facts). Chunks are deleted on commit and with expired
+    transfers; a committed transfer is kept, without chunks, as the release's
+    record.
+  - **[corrected]** (R11, R24) `reference_changesets` gains `release_no int
+    unique` (set exactly when `kind = 'release'`; `R-NNNN` is formatted from it,
+    `max + 1` under the exclusive reference lock, not a sequence), `source jsonb`
+    (manifest hash, bundle id, staging `referenceVersion`, `previewSha256`) and
+    `kept jsonb` (rows a `keepBlocked` rollback left alone). A release's
+    `request_id`/`request_sha256` are the transfer id and `previewSha256`.
+    Released corpus rows get `origin = 'release'`.
 - `reference_anomaly_acks`: `rule`, `dataset`, `natural_key jsonb`, `acked_by`,
   `reason`, `created_at`. Unique on (rule, dataset, natural_key).
 - `automation_jobs`:
@@ -168,7 +204,10 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - `reference_version`: a single row with a bigint that every changeset bumps.
   The per-process grade-boundary cache re-reads it at most every 30 s and drops
   stale entries. This fixes today's gap where `invalidate_reference_cache()`
-  only clears one Cloud Run instance.
+  only clears one Cloud Run instance. **[corrected]** (plan D14) Deferred
+  triggers on the watched tables bump it on every commit, whoever writes (console,
+  script or SQL), and all three process caches follow it: grade boundaries,
+  paper timing and syllabus topics.
 
 ## Dataset registry (`lemely/reference_admin/`)
 
@@ -186,7 +225,7 @@ Implementations:
 | mark_schemes | `mark_schemes` via paper identity (resolved with `resolve_paper`) | paper identity | payload parses, total = `maximum_mark`. Rows whose provenance isn't `corpus:`/`admin:` (teacher uploads) are never overwritten. |
 | exam_dates | `exam_dates` | subject, session, variant, zone | zone in 1–6/uk (never null), official Cambridge source URL, real date |
 | catalogue | `subjects`, `syllabus_papers`, `subject_topics` | code / (subject, paper) / (subject, topic) | parent exists; deactivating a subject warns about enrolled students |
-| corpus_files | `corpus_files` + corpus bucket object | sha256 | the object exists and its hash matches; content type allowed (pdf, png, jpg, mp3, csv, zip); ≤ 100 MB; `paper_id` resolves when set |
+| corpus_files | `corpus_files` + corpus bucket object | sha256 | the object exists and its hash matches; content type allowed (pdf, png, jpg, mp3, csv; **[corrected]** no zip, plan D12); ≤ 100 MiB; a PDF has 1–500 pages; `paper_id` resolves when set |
 | question_papers | slot only, `available=false` (it lists `corpus_files` of kind question_paper once its metadata table exists) | n/a | n/a |
 
 `schema_version` belongs to each dataset, not to alembic. A release is refused
@@ -214,11 +253,26 @@ All paths are under `/api/admin/reference`.
     errors returned)
   - `GET /drafts`, `DELETE /drafts/{id}`
   - `POST /publish {draft_ids, reason?}`, which creates a changeset of kind
-    publish
+    publish. **[corrected]** (plan D4) The body is
+    `{requestId, drafts: [{id, revision}], reason?}`, 1 to 2,000 drafts per
+    publish; a stale revision is 409.
 - `GET /changesets` (history) and `GET /changesets/{id}` (rows, paged).
 - `POST /changesets/{id}/rollback {reason?}` applies the `before` values as a
   new rollback changeset. Restoring is a rollback of a rollback. Production
-  requires elevation.
+  requires elevation. **[corrected]** (plan D18) The body is
+  `{requestId, reason?}`; in this phase rollback is all-or-nothing, and a row
+  changed since is a 409 naming the blocked rows.
+  **[corrected]** (R13–R16) `POST /changesets/{id}/rollback/preview {}` works in
+  either environment and lists blocked rows (`teacher`, `changed` with the later
+  `byRelease`, `in_use`, `object_missing`) with a `previewSha256`; one preview
+  per admin at a time, then a 5 s cooldown (429 `too_many_requests`). Staging
+  rollback keeps the phase-2 body. Production rollback needs elevation and
+  `{requestId, previewSha256, reason?, keepBlocked?=false}`: any blocked row is
+  409 `rollback_blocked` unless `keepBlocked` is true, in which case the rest is
+  undone and the blocked rows are recorded in `kept`; a changed preview is 409
+  `preview_stale`. History rows carry `releaseNo`, a derived `status` (live,
+  rolled_back, superseded) and `revertTargetId`, the newest link of the revert
+  chain, which is what Roll back or Restore names.
 - Releases:
   - Staging only: `GET /release/bundle?datasets=` returns
     `{datasets:{id:{schema_version, rows_sha256, count}}, chunks}`, then
@@ -233,12 +287,41 @@ All paths are under `/api/admin/reference`.
     mark-scheme payloads can get close to that.
   - Commit applies every dataset in one transaction and writes a release
     changeset `R-NNNN` plus its audit row.
+  - **[corrected]** (R1, R2, R9–R12, R17) The shipped routes, all under
+    `/api/admin/reference/release`:
+    - Staging only: `POST /bundles {datasets}` stores the bundle from one
+      REPEATABLE READ export and returns `{manifest, manifestSha256, expiresAt}`;
+      `GET /bundles/{id}/chunks/{dataset}/{seq}` returns chunk bytes (≤ 4 MiB);
+      `POST /bundles/{id}/links {sha256}` issues one 900 s copy link for a file
+      of that bundle (R10: links are never inside chunks).
+    - Production only (`environment = production` **and** `K_SERVICE =
+      lemely-backend-production`; an unset `K_SERVICE` is refused, else 409
+      `release_in_production`): `POST /transfers`, `GET /transfers/{id}`,
+      `PUT /transfers/{id}/chunks/{dataset}/{seq}` (raw bytes, header
+      `X-Chunk-Sha256`), `DELETE /transfers/{id}`, `POST /transfers/{id}/files
+      {sha256, url}` (R9: production downloads and verifies the file into its
+      uploads bucket before preview), `POST /transfers/{id}/preview {accept}`,
+      `GET /transfers/{id}/rows` and `POST /transfers/{id}/commit {previewSha256,
+      accept, reason?}` (elevated; 201 changeset, or 202 `promoting` while held
+      files are promoted, resent until 201).
+    - Comparison is three-way (R3–R8): `added`, `changed`, `removed`, `adopted`,
+      `unchanged`, `drift`, `kept`. Removals and drift block until their list
+      hash is accepted; teacher rows are always kept. `previewSha256` binds the
+      manifest, next number, every row's live and target state and the accepted
+      lists; anything different under the lock is 409 `preview_stale` (R12).
+    - Limits: chunk 4 MiB, bundle 48 MiB / 50,000 rows / 64 chunks,
+      20,000 changed rows and 500 files per release, transfer life 24 h. Each
+      request has a 110 s budget (under Cloudflare's 125 s); the commit
+      transaction gets at most 90 s of it, enforced by PostgreSQL's
+      `transaction_timeout`, and lock waits are 5 s.
 - Every mutation writes `admin_audit_log`: action `reference.publish`,
   `reference.release`, `reference.rollback`, `reference.anomaly_ack`,
   `automation.mode`, or `automation.run`; `target_kind=reference_changeset` or
   `automation_job`; `target_id` = changeset or run uuid. `reason` defaults to a
   generated sentence when the admin leaves it empty, because the column is
-  NOT NULL.
+  NOT NULL. **[corrected]** (plan D16) Staging work is audited too:
+  `reference.draft`, `reference.draft_discard`, `reference.import` and
+  `reference.corpus_upload`.
 
 ### Corpus files (buckets)
 
@@ -258,11 +341,24 @@ All paths are under `/api/admin/reference`.
   - `POST .../uploads/{id}/finalize {kind, paper?, source_url?}` verifies the
     quarantined object. If verification fails, only the quarantined generation
     is discarded. Successful verification promotes the object and creates a
-    `corpus_files` draft.
+    `corpus_files` draft. **[corrected]** (plan D10) The upload object is named
+    by the upload id in the uploads bucket, not by its hash. A finalize has a
+    110 s budget (under Cloudflare's 125 s proxy timeout); a step that overruns
+    is abandoned and the attempt reopened for a retry.
+  - **[corrected]** (plan D12) Accepted types are PDF, PNG, JPEG, CSV and MP3.
+    The server never accepts a ZIP: an upload declared `application/zip` is 422
+    `zip_not_accepted`, and finalize refuses ZIP bytes whatever was declared.
+    PDFs with embedded files or attachments (C2PA content credentials included),
+    JavaScript, launch, form-submit or import actions, XFA or rich media are
+    refused (`pdf_embedded`, `pdf_active`); links (`/URI`) are allowed.
   - Bulk upload accepts a folder or zip. Paper identity is parsed from
     Cambridge filenames (`0580_s24_qp_22.pdf`), and the admin confirms the
-    matches before drafts are created.
+    matches before drafts are created. **[corrected]** A zip is unpacked in the
+    browser and each file uploaded on its own.
   - The bucket needs CORS for `admin.lemelyig.com` (PUT/POST only).
+    **[corrected]** (plan D21) Only the staging uploads bucket has CORS; its
+    headers are `Content-Type`, `Content-Range` and `Range`, so a resumed upload
+    can read the `308` reply's `Range`. The corpus bucket has none.
 - **Release:**
   - The staging bundle's corpus_files chunk carries each row plus a signed GET
     URL (15 min TTL) for its object.
@@ -274,6 +370,18 @@ All paths are under `/api/admin/reference`.
   - Objects are copied before the transaction. If the copy fails, nothing is
     committed, and the copied orphans are harmless because content-addressed
     objects get reused on retry.
+  - **[corrected]** (R9, R10) Links are not in the chunks. For each file
+    production lacks, the console asks staging for one link (`POST
+    /bundles/{id}/links`, 900 s, signed by staging's runtime account over its
+    corpus bucket only) and hands it to production (`POST /transfers/{id}/files`).
+    Production accepts only a bare V4 GET link to
+    `storage.googleapis.com/<release source bucket>/sha256/<aa>/<sha256>` (the
+    bucket is `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET`, staging's corpus bucket;
+    unset refuses every link), follows no redirects and no proxy, checks size and
+    hash, and holds the file in its own uploads bucket (`staged`). Commit
+    promotes held files into the corpus bucket (up to 45 s per call; 202
+    `promoting` until none remain) and only then opens the transaction. The link
+    is a credential: only the links route returns it and nothing logs it.
 - **Rollback:** objects are immutable and never deleted by a release or
   rollback, so restoring old rows always finds its files.
 - **Orphan cleanup:** a weekly staging automation, `corpus_gc`, lists objects
@@ -296,6 +404,12 @@ All paths are under `/api/admin/reference`.
   signature and expiry, and that `sub` and `session_id` match the access token.
 - It is required on production release commits and rollbacks, and on future
   high-risk actions.
+- **[corrected]** (R1, R16) The release commit and the production rollback
+  route check the environment gate first (409), then elevation (403
+  `elevation_required`). Previews, transfers and staging rollback need no
+  elevation. An elevated token sent as the bearer token is 401. Release,
+  rollback and restore share the same confirmation: re-auth, the 3 s read lock
+  and the 10 s cancel window.
 - The client keeps the elevated token in memory per environment and drives the
   "Elevated · 9:58" chip from it.
 
@@ -361,6 +475,12 @@ Hallmark stamp.
   ("~N students": active enrolments in the affected subjects), and history with
   Roll back / Restore. It needs the admin host, because it reads both
   environments. Elsewhere it links to `admin.lemelyig.com`.
+  **[corrected]** (R17–R20) Building and preview work from either environment;
+  commit and rollback buttons need production active. Impact is the distinct
+  enrolled students in the affected subjects, in production. The confirmation
+  does not say grades recalculate: a marked paper keeps the grade stored when
+  it was marked. The source check reads "Every row cites a source" with a count
+  of rows citing a mirror.
 - **Automations:** jobs table, enable switch, Run now, expandable run log and
   links to staging drafts or items that need review.
 - **Shell:** the sidebar environment key switch with pending counts and a health
@@ -391,6 +511,11 @@ Hallmark stamp.
   the client opens `ReauthDialog` and retries once.
 - When an environment session has expired, that environment shows its inline
   sign-in. The other environment stays signed in.
+- **[corrected]** A database that is busy (lock, statement, transaction or idle
+  timeout, deadlock, serialization failure) answers `busy_retry`: 503 in
+  production, 409 in staging. A release request with too little of its 110 s
+  budget left is 503 `busy_retry` before it takes any lock. The client retries
+  both by code.
 
 ## Testing
 
@@ -449,7 +574,12 @@ Hallmark stamp.
   console's bulk upload.
 - Remove the production option from Load reference data after the first console
   release to production. Subsequent production data changes use console releases
-  or rollbacks.
+  or rollbacks. **[corrected]** (R22) The staging option stays.
+- **[corrected]** Every environment runs PostgreSQL 17 or later: releases and
+  production rollbacks bound their transaction with `transaction_timeout`.
+- **[corrected]** Production must have `LEMELY_STORAGE__RELEASE_SOURCE_BUCKET`
+  (`deploy.yml` sets it to staging's corpus bucket, named once in `resolve-env`) and its corpus and
+  corpus-uploads buckets before the first release.
 
 ## Out of scope (release 2+)
 

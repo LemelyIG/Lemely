@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -49,15 +50,130 @@ def test_the_committed_admin_config_refuses_every_request() -> None:
     assert ADMIN["vars"]["ACCESS_AUD"] == ""
 
 
-def test_deploy_admin_is_production_only_opt_in_and_after_the_smoke_test() -> None:
+def test_deploy_admin_is_opt_in_after_the_smoke_test_and_only_on_admin_changes() -> None:
     job = JOBS["deploy-admin"]
-    assert set(job["needs"]) == {"resolve-env", "smoke-test"}
-    assert "needs.resolve-env.outputs.environment == 'production'" in job["if"]
+    assert set(job["needs"]) == {"resolve-env", "smoke-test", "admin-changes"}
     assert "vars.ADMIN_CONSOLE_ENABLED == 'true'" in job["if"]
+    assert "needs.admin-changes.outputs.deploy == 'true'" in job["if"]
+    # Both environments' runs deploy it, so neither environment is named in the condition.
+    assert "environment" not in job["if"]
     # A status function would replace the implicit success() and run it after a failed deploy.
     for token in ("always()", "failure()", "cancelled()"):
         assert token not in job["if"]
     assert job["permissions"] == {"contents": "read", "id-token": "write"}
+    # Staging's and production's runs deploy the same Worker: never at the same time.
+    assert job["concurrency"] == {"group": "deploy-admin", "cancel-in-progress": False}
+
+
+# --- Which pushes count as admin changes -----------------------------------------------------
+
+ZERO = "0" * 40
+GIT = shutil.which("git") or "git"
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(  # noqa: S603 - fixed git arguments in a throwaway repository
+        [GIT, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def _commit(repo: Path, path: str) -> str:
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"{path}\n{len(list(repo.rglob('*')))}\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", path)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _admin_changes(repo: Path, event: str, before: str, after: str) -> str:
+    step = next(s for s in JOBS["admin-changes"]["steps"] if s.get("id") == "diff")
+    output = repo / "out.txt"
+    output.write_text("", encoding="utf-8")
+    result = subprocess.run(  # noqa: S603 - the workflow's own step
+        ["/bin/bash", "-e", "-c", step["run"]],
+        env={
+            "PATH": os.environ["PATH"],
+            "EVENT": event,
+            "BEFORE": before,
+            "AFTER": after,
+            "GITHUB_OUTPUT": str(output),
+        },
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return output.read_text(encoding="utf-8").strip()
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    path = tmp_path / "repo"
+    path.mkdir()
+    _git(path, "init", "-q")
+    _commit(path, "README.txt")
+    return path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "web/src/portals/admin/screens/reference/ReferenceData.tsx",
+        "web/src/lib/adminReference.ts",
+        "web/src/lib/corpusUpload.ts",
+        "web/src/components/Button.tsx",
+        "web/worker/admin.ts",
+        "web/worker/proxy.ts",
+        "web/wrangler.jsonc",
+        "web/public/_headers",
+        "web/package-lock.json",
+        ".github/workflows/deploy.yml",
+    ],
+)
+def test_a_push_that_changes_admin_files_deploys_the_admin_worker(repo: Path, path: str) -> None:
+    before = _git(repo, "rev-parse", "HEAD")
+    after = _commit(repo, path)
+    assert _admin_changes(repo, "push", before, after) == "deploy=true"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "lemely/web/app.py",
+        "web/src/portals/student/Home.tsx",
+        "web/worker/robots.ts",
+        "scripts/x.sh",
+    ],
+)
+def test_a_push_without_admin_files_skips_the_admin_worker(repo: Path, path: str) -> None:
+    before = _git(repo, "rev-parse", "HEAD")
+    after = _commit(repo, path)
+    assert _admin_changes(repo, "push", before, after) == "deploy=false"
+
+
+def test_an_admin_change_anywhere_in_a_multi_commit_push_counts(repo: Path) -> None:
+    before = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, "web/worker/admin.ts")
+    after = _commit(repo, "lemely/web/app.py")
+    assert _admin_changes(repo, "push", before, after) == "deploy=true"
+
+
+@pytest.mark.parametrize("before", [ZERO, "", "f" * 40, "not-a-sha"])
+def test_a_push_with_nothing_to_compare_deploys(repo: Path, before: str) -> None:
+    after = _commit(repo, "lemely/web/app.py")
+    assert _admin_changes(repo, "push", before, after) == "deploy=true"
+
+
+def test_a_manual_run_always_deploys(repo: Path) -> None:
+    head = _git(repo, "rev-parse", "HEAD")
+    assert _admin_changes(repo, "workflow_dispatch", head, head) == "deploy=true"
 
 
 def test_deploy_admin_passes_two_different_canonical_urls() -> None:

@@ -31,7 +31,11 @@ transaction owned by the caller, so a failure anywhere rolls the whole purge bac
 ``plan_tier_terms`` for its ``created_by`` pointer) reject UPDATE and DELETE by trigger. A purged
 user's billing history must go. ``execute_purge`` therefore disables exactly the triggers in
 :data:`APPEND_ONLY_TRIGGERS` inside its transaction and enables them before returning (a failure
-rolls the change back). Rows the foreign keys cannot reach are found by
+rolls the change back). The reference-data history (``reference_changesets``,
+``reference_change_rows``) is listed too; a changeset survives with ``created_by`` cleared, the
+one change its trigger allows anyway. A release transfer (``release_transfers``) is kept the same
+way, its ``created_by`` cleared (``SET NULL``), so nobody can read that admin's bundle again.
+Rows the foreign keys cannot reach are found by
 :meth:`_Walker.collect_unlinked`: audit rows by ``target_id`` and Paymob events by transaction.
 
 **Not touched here:** object storage (uploaded scans, avatars), and tables keyed by email rather
@@ -82,7 +86,12 @@ PROTECTED_TABLES: frozenset[str] = frozenset({"waitlist_applicants"})
 APPEND_ONLY_TRIGGERS: tuple[tuple[str, str], ...] = (
     ("admin_audit_log", "trg_admin_audit_log_append_only"),
     ("plan_tier_terms", "trg_plan_tier_terms_append_only"),
+    ("reference_change_rows", "trg_reference_change_rows_append_only"),
+    ("reference_changesets", "trg_reference_changesets_append_only"),
     ("usage_entries", "trg_usage_entries_append_only"),
+    # Not append-only, but the same kind of guard: a closed job's outcome never changes. The
+    # purge only deletes jobs and clears their pointers, which it allows anyway.
+    ("usage_jobs", "trg_usage_jobs_close_once"),
 )
 
 #: How long ``execute_purge`` waits for any one lock (``SET LOCAL lock_timeout``). The trigger
@@ -115,7 +124,9 @@ LEDGER_OWNERS: dict[tuple[str, str], tuple[str, str]] = {
 #: and that row's table. The column has no foreign key (the log outlives its targets), so the
 #: purge clears these rows itself. Every other kind (``AuditTarget`` in ``admin_billing_repo``:
 #: plan_tier, credit_pack, usage_rate, usage_estimator, conversion_rate, billing_settings,
-#: llm_price) names catalogue rows the purge never deletes.
+#: llm_price) names catalogue rows the purge never deletes, except ``quiz_submission`` (an admin's
+#: "Retry marking", ``quiz_marking_repo.RETRY_AUDIT_TARGET``): kept, as it carries a submission id
+#: and marking state but no account data, and its actor is purged through ``admin_user_id``.
 AUDIT_TARGET_TABLES: dict[str, str] = {
     "user": "users",
     "subscription": "subscriptions",
@@ -273,7 +284,12 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
         "target_id",
     ): "cleared explicitly by the purge: plan_purge deletes the rows "
     "whose target is a doomed user, subscription or payment (_Walker.collect_unlinked, "
-    "AUDIT_TARGET_TABLES); the other target kinds name catalogue rows the purge never deletes",
+    "AUDIT_TARGET_TABLES); the other target kinds name catalogue rows the purge never deletes, "
+    "or a quiz submission (marking retry: no account data, kept)",
+    ("quiz_submissions", "marking_retry_audit_id"): "id of the admin_audit_log row of the "
+    "marking retry holding the claim (migration 0067); names no account, and the row goes with "
+    "its student through student_id. Deliberately no foreign key: a purged admin's audit rows "
+    "are deleted, and the dangling id keeps the claim waiting for a person",
     ("usage_jobs", "job_id"): "the job's own public id (unique), the target of the usage_debts "
     "and usage_entries foreign keys; it names no user, and the row is reached through "
     "actor_user_id",
@@ -286,6 +302,9 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("flashcard_reviews", "client_review_id"): "client-chosen idempotency key for one review "
     "post, unique per user; it names no account and the row is deleted with its owner "
     "(flashcard_reviews.user_id cascades)",
+    ("reference_changesets", "request_id"): "client-chosen idempotency key of one publish or "
+    "rollback; it names no account and the changeset is kept (created_by is SET NULL)",
+    ("reference_drafts", "import_id"): "groups the drafts of one import; it names no account",
 }
 
 

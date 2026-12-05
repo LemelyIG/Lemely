@@ -15,7 +15,7 @@ export interface ParentTab {
   end: boolean
 }
 
-const childBase = (childId: string) => `/parent/children/${encodeURIComponent(childId)}`
+export const childBase = (childId: string) => `/parent/children/${encodeURIComponent(childId)}`
 
 /** With no child (none linked, still loading, or the list failed) only Overview (the children list, matched exactly) and Inbox remain: Topics and Tutoring would repeat the same target and all light up at once. */
 export function parentTabs(childId: string | null): ParentTab[] {
@@ -60,7 +60,18 @@ export function topicsActive(path: string): boolean {
 
 export function parentShellTrail(
   path: string,
-  { childId, hasChildList, subjectLabel }: { childId: string | null; hasChildList: boolean; subjectLabel: string | null },
+  {
+    childId,
+    hasChildList,
+    subjectLabel,
+    paperSubjectCode = null,
+  }: {
+    childId: string | null
+    hasChildList: boolean
+    subjectLabel: string | null
+    /** On a paper page: the paper's subject code, once the paper has loaded. */
+    paperSubjectCode?: string | null
+  },
 ): Crumb[] {
   if (!childId) return []
   const p = clean(path)
@@ -73,7 +84,14 @@ export function parentShellTrail(
     trail.push({ label: "Overview", to: overview }, { label: "Tutoring", to: `${overview}/tutoring` }, { label: "Who they share with" })
   else if (/\/sessions\/[^/]+$/.test(p))
     trail.push({ label: "Overview", to: overview }, { label: "Tutoring", to: `${overview}/tutoring` }, { label: "Session" })
-  else if (/\/subjects\/([^/]+)$/.test(p)) {
+  else if (p === `${overview}/billing`) trail.push({ label: "Overview", to: overview }, { label: "Plan and billing" })
+  else if (p === `${overview}/billing/plans`)
+    trail.push({ label: "Overview", to: overview }, { label: "Plan and billing", to: `${overview}/billing` }, { label: "Plans" })
+  else if (/\/papers\/[^/]+$/.test(p)) {
+    trail.push({ label: "Overview", to: overview })
+    if (paperSubjectCode) trail.push({ label: subjectLabel ?? paperSubjectCode, to: `${overview}/subjects/${encodeURIComponent(paperSubjectCode)}` })
+    trail.push({ label: "Paper" })
+  } else if (/\/subjects\/([^/]+)$/.test(p)) {
     const code = decodeURIComponent(p.split("/").pop() ?? "")
     trail.push({ label: "Overview", to: overview }, { label: subjectLabel ?? (code || "This subject") })
   } else trail.push({ label: "Overview", to: overview })
@@ -85,6 +103,7 @@ export function parentPageTitle(path: string, subjectLabel: string | null): stri
   const p = clean(path)
   if (p === "/parent") return "Your children"
   if (p === "/parent/notifications") return "Notifications"
+  if (p === "/parent/emails") return "Emails"
   if (p === "/parent/tutors") return "Tutors"
   if (/^\/parent\/tutors\/[^/]+\/book$/.test(p)) return "Book a session"
   if (/^\/parent\/tutors\/[^/]+$/.test(p)) return "Tutor profile"
@@ -93,12 +112,16 @@ export function parentPageTitle(path: string, subjectLabel: string | null): stri
   if (p.endsWith("/tutor-access")) return "Who they share with"
   if (p.endsWith("/tutoring")) return "Tutoring"
   if (/\/sessions\/[^/]+$/.test(p)) return "Session details"
+  if (p === "/parent/billing/receipts") return "Receipts"
+  if (/^\/parent\/children\/[^/]+\/billing$/.test(p)) return "Plan and billing"
+  if (/^\/parent\/children\/[^/]+\/billing\/plans$/.test(p)) return "Plans and credits"
+  if (/\/papers\/[^/]+$/.test(p)) return subjectLabel ?? "Paper result"
   const subject = p.match(/\/subjects\/([^/]+)$/)
   if (subject) return subjectLabel ?? decodeURIComponent(subject[1])
   return "Page not found"
 }
 
-const KEPT_TAILS = ["/topics", "/weaknesses", "/tutoring", "/tutor-access"]
+const KEPT_TAILS = ["/topics", "/weaknesses", "/tutoring", "/tutor-access", "/billing"]
 
 /** Switching child keeps the parent's place where the path still makes sense; a subject the other child does not take would 404, so it lands on the overview. */
 export function switchChildPath(pathname: string, nextChildId: string): string {

@@ -9,9 +9,11 @@ import {
   TUTOR_UNAVAILABLE_MESSAGE,
   bookingRefusalFor,
   bookingRefusalOf,
+  childRefusalMessage,
   isTutorHidden,
   noteFieldTargets,
   refusalIsCurrent,
+  staleKeysAfterBookingFailure,
 } from "@/lib/tutoring/bookingErrors"
 
 /*
@@ -222,6 +224,15 @@ describe("a tutor who is hidden from the student", () => {
     expect(isTutorHidden(apiError(500, null))).toBe(false)
     expect(isTutorHidden(new Error("boom"))).toBe(false)
   })
+
+  it("does not call a child who is no longer linked a hidden tutor", () => {
+    expect(isTutorHidden(apiError(404, "child_not_found"))).toBe(false)
+    const refusal = bookingRefusalOf(apiError(404, "child_not_found"))
+    expect(refusal?.code).toBe("child_not_found")
+    expect(refusal?.field).toBe("child")
+    expect(refusal?.message).toBe("This child isn't linked to your account.")
+    expect(refusal?.message).not.toBe(TUTOR_UNAVAILABLE_MESSAGE)
+  })
 })
 
 describe("reading a failed call", () => {
@@ -253,5 +264,45 @@ describe("reading a failed call", () => {
   it("carries Retry-After on a 429", () => {
     const limited = new ApiError(429, "slow down", { code: "too_many_requests" }, 3600)
     expect(bookingRefusalOf(limited)?.retryAfter).toBe(3600)
+  })
+})
+
+describe("a child who is not linked when the request lands", () => {
+  it("marks the parent's list of children stale, and nothing else does", () => {
+    expect(staleKeysAfterBookingFailure(apiError(404, "child_not_found"))).toEqual([["parent", "children"]])
+    expect(staleKeysAfterBookingFailure(apiError(404, "not_found"))).toEqual([])
+    expect(staleKeysAfterBookingFailure(apiError(403, "not_linked"))).toEqual([])
+    expect(staleKeysAfterBookingFailure(apiError(409, "slot_taken"))).toEqual([])
+    expect(staleKeysAfterBookingFailure(new Error("network"))).toEqual([])
+  })
+
+  it("says so on the picker while that child, or no child, is chosen", () => {
+    const refusal = bookingRefusalOf(apiError(404, "child_not_found"))
+    expect(childRefusalMessage(refusal, { id: "c1" }, { id: "c1" })).toBe(refusal?.message)
+    // The reload took the child off the list, so nothing is chosen: the sentence stays.
+    expect(childRefusalMessage(refusal, { id: "c1" }, undefined)).toBe(refusal?.message)
+  })
+
+  it("names the child the request went out for, since the reload takes them off the picker", () => {
+    const sent = { id: "c1", name: "Maya R." }
+    expect(childRefusalMessage(bookingRefusalOf(apiError(404, "child_not_found")), sent, undefined)).toBe(
+      "Maya R. isn't linked to your account.",
+    )
+    expect(childRefusalMessage(bookingRefusalOf(apiError(403, "not_linked")), sent, undefined)).toBe(
+      "Maya R. isn't linked to your account.",
+    )
+    // "Choose which child the session is for." is not about a link, so it keeps its own words.
+    const required = bookingRefusalOf(apiError(422, "student_required"))
+    expect(childRefusalMessage(required, sent, undefined)).toBe(required?.message)
+  })
+
+  it("stops saying so once the parent picks another child", () => {
+    const refusal = bookingRefusalOf(apiError(404, "child_not_found"))
+    expect(childRefusalMessage(refusal, { id: "c1", name: "Maya R." }, { id: "c2" })).toBeUndefined()
+  })
+
+  it("leaves a refusal about anything else off the picker", () => {
+    expect(childRefusalMessage(bookingRefusalOf(apiError(409, "slot_taken")), { id: "c1" }, { id: "c1" })).toBeUndefined()
+    expect(childRefusalMessage(null, { id: "c1" }, { id: "c1" })).toBeUndefined()
   })
 })

@@ -564,7 +564,11 @@ class QuizTakingService:
     # -- Submit -----------------------------------------------------------------
 
     def submit(
-        self, student_id: uuid.UUID | str, assignment_id: uuid.UUID | str
+        self,
+        student_id: uuid.UUID | str,
+        assignment_id: uuid.UUID | str,
+        *,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> SubmitResultRow:
         """Submit: ``status=submitted``, ``submitted_at`` set. No marking here.
 
@@ -573,6 +577,10 @@ class QuizTakingService:
         A late-but-not-yet-closed submission is accepted (overdue is a flag,
         not a block, per module docstring); a closed assignment or a second
         submit is rejected.
+
+        ``before_commit(session, submission_id)`` runs in the submit's transaction after the
+        status change (the marking hold is placed there): the submit and its hold commit
+        together, and an exception from it rolls the submit back and propagates.
 
         Raises:
             QuizTakingNotFoundError: No assignment exists with
@@ -620,6 +628,8 @@ class QuizTakingService:
             submission.status = QuizSubmissionStatus.submitted
             submission.submitted_at = now
             session.flush()
+            if before_commit is not None:
+                before_commit(session, submission.id)
 
             total = self._included_question_count(session, quiz.id)
             answered = (

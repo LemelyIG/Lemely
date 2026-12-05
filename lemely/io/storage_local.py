@@ -13,9 +13,25 @@ a bug — it raises rather than being silently rewritten.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import base64
+import hashlib
+import os
+import tempfile
+from typing import TYPE_CHECKING, BinaryIO
 
-from lemely.io.storage import StorageObjectNotFoundError
+import google_crc32c
+
+from lemely.io.storage import (
+    CORPUS_SIGNED_READ_SECONDS,
+    CorpusArea,
+    CorpusObjectTooLargeError,
+    ObjectStat,
+    StorageObjectNotFoundError,
+    corpus_buckets_refusal,
+    corpus_disposition,
+    require_object_key,
+)
+from lemely.runtime.errors import ExternalServiceError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -117,4 +133,161 @@ class LocalFileStorageBackend:
         target.unlink(missing_ok=True)
 
 
-__all__ = ["LocalFileStorageBackend"]
+_CHUNK = 64 * 1024
+
+
+class LocalCorpusStore:
+    """Filesystem :class:`~lemely.io.storage.CorpusStore` for dev, Compose and CI.
+
+    One directory per bucket under ``root``. A file's generation is its
+    modification time in nanoseconds; files are published whole and never
+    rewritten, so it changes only when the object does.
+    """
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        corpus_bucket: str,
+        uploads_bucket: str,
+        other_buckets: tuple[str, ...] = (),
+    ) -> None:
+        """Bind to ``root``; nothing is created until the first write."""
+        self._files = LocalFileStorageBackend(root)
+        self._names: dict[CorpusArea, str] = {"corpus": corpus_bucket, "uploads": uploads_bucket}
+        self._refusal = corpus_buckets_refusal(corpus_bucket, uploads_bucket, other_buckets)
+
+    def _path(self, area: CorpusArea, path: str) -> Path:
+        if self._refusal is not None:
+            raise ExternalServiceError(self._refusal)
+        return self._files._path(self._names[area], require_object_key(path))
+
+    def _open(self, area: CorpusArea, path: str, generation: int) -> BinaryIO:
+        """Open exactly ``generation``: checked on the open file, not on its name."""
+        try:
+            file = self._path(area, path).open("rb")
+        except (FileNotFoundError, IsADirectoryError) as exc:
+            raise StorageObjectNotFoundError(f"No object at {path}") from exc
+        if os.fstat(file.fileno()).st_mtime_ns != generation:
+            file.close()
+            raise StorageObjectNotFoundError(f"No such generation of {path}")
+        return file
+
+    @staticmethod
+    def _create(target: Path, source: BinaryIO, max_bytes: int | None) -> str | None:
+        """Publish ``source`` at ``target`` whole, if nothing is there: its SHA-256, else ``None``.
+
+        ``os.link`` fails when the name exists, so a partial or second write can never
+        replace an object.
+        """
+        target.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
+        written = 0
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".partial-") as partial:
+            while chunk := source.read(_CHUNK):
+                written += len(chunk)
+                if max_bytes is not None and written > max_bytes:
+                    raise CorpusObjectTooLargeError("The file is larger than allowed.")
+                digest.update(chunk)
+                partial.write(chunk)
+            partial.flush()
+            try:
+                os.link(partial.name, target)
+            except FileExistsError:
+                return None
+        return digest.hexdigest()
+
+    def start_upload(self, path: str, *, size: int, content_type: str, origin: str | None) -> str:
+        """Return the app's own upload route: a directory has no resumable sessions."""
+        self._path("uploads", path)
+        return f"/api/admin/reference/corpus_files/uploads/{path}/content"
+
+    def write_upload(self, path: str, source: BinaryIO, *, max_bytes: int) -> None:
+        """Create upload ``path`` from ``source``: what the browser's PUT does on GCS."""
+        if self._create(self._path("uploads", path), source, max_bytes) is None:
+            raise ExternalServiceError(f"Upload {path} already exists; keys must be unique.")
+
+    def stat(self, path: str, *, area: CorpusArea = "uploads") -> ObjectStat | None:
+        """Return the file's generation, size and CRC32C."""
+        target = self._path(area, path)
+        if not target.is_file():
+            return None
+        checksum = google_crc32c.Checksum()  # type: ignore[no-untyped-call]
+        with target.open("rb") as file:
+            info = os.fstat(file.fileno())
+            while chunk := file.read(_CHUNK):
+                checksum.update(chunk)  # type: ignore[no-untyped-call]
+        raw = checksum.digest()  # type: ignore[no-untyped-call]
+        crc32c = base64.b64encode(raw).decode("ascii")
+        return ObjectStat(generation=info.st_mtime_ns, size=info.st_size, crc32c=crc32c)
+
+    def download_to(
+        self,
+        path: str,
+        dest: BinaryIO,
+        *,
+        generation: int,
+        max_bytes: int,
+        area: CorpusArea = "uploads",
+    ) -> str:
+        """Copy one generation into ``dest``, hashing and counting."""
+        digest = hashlib.sha256()
+        written = 0
+        with self._open(area, path, generation) as file:
+            while chunk := file.read(_CHUNK):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise CorpusObjectTooLargeError("The stored file is larger than allowed.")
+                digest.update(chunk)
+                dest.write(chunk)
+        return digest.hexdigest()
+
+    def promote(
+        self, src: str, dest: str, *, generation: int, timeout: float | None = None
+    ) -> bool:
+        """Copy an upload into the corpus directory unless the name is taken.
+
+        ``timeout`` is accepted and not needed: a local copy has no remote to wait on.
+        """
+        target = self._path("corpus", dest)
+        with self._open("uploads", src, generation) as file:
+            return self._create(target, file, None) is not None
+
+    def discard(self, path: str, *, generation: int) -> None:
+        """Remove that generation of an upload; anything else is left alone."""
+        target = self._path("uploads", path)
+        try:
+            self._open("uploads", path, generation).close()
+        except StorageObjectNotFoundError:
+            return
+        target.unlink(missing_ok=True)
+
+    def signed_read(self, path: str, *, filename: str, content_type: str) -> str:
+        """Return the bytes as an attachment ``data:`` URL (see the file backend)."""
+        self._path("corpus", path)
+        return self._files.create_signed_url(
+            self._names["corpus"],
+            path,
+            CORPUS_SIGNED_READ_SECONDS,
+            disposition=corpus_disposition(filename),
+            content_type=content_type,
+        )
+
+    def signed_copy(self, path: str) -> str:
+        """Refuse: a directory cannot sign a link production would accept."""
+        self._path("corpus", path)
+        raise ExternalServiceError("Copy links need the gcs backend.")
+
+    def put_new(self, path: str, source: BinaryIO, *, size: int, content_type: str) -> ObjectStat:
+        """Create upload ``path`` from at most ``size`` bytes; an existing one is kept."""
+        target = self._path("uploads", path)
+        if self._create(target, source, size) is None:
+            raise ExternalServiceError(f"Upload {path} already exists; keys must be unique.")
+        stat = self.stat(path)
+        if stat is None or stat.size != size:
+            target.unlink(missing_ok=True)
+            raise CorpusObjectTooLargeError("The file is not the size declared.")
+        return stat
+
+
+__all__ = ["LocalCorpusStore", "LocalFileStorageBackend"]

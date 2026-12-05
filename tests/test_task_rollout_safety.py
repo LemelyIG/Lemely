@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import SecretStr
 
+from lemely.runtime.config import UsageSettings
 from lemely.web.deps import get_flashcard_service, get_settings
 
 if TYPE_CHECKING:
@@ -83,6 +84,7 @@ def test_the_legacy_scheduler_route_needs_the_secret_and_an_oidc_token_and_runs_
     client.app.dependency_overrides[get_settings] = lambda: SimpleNamespace(  # type: ignore[union-attr]
         flashcard_worker_secret=SecretStr("s3cret"),
         tasks=SimpleNamespace(backend_url=audience + "/", invoker_service_account=invoker),
+        usage=UsageSettings(enforce=False),
     )
     monkeypatch.setattr(
         id_token,

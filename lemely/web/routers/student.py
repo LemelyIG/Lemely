@@ -27,7 +27,7 @@ import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, NoReturn, TypedDict
+from typing import Annotated, NoReturn
 
 import anyio
 import structlog
@@ -50,8 +50,9 @@ from lemely.core.history import (
     is_paper,
 )
 from lemely.core.loose_schemas import MarkScheme
+from lemely.core.metered_actions import MeteredAction
 from lemely.core.object_keys import sibling_scheme_key
-from lemely.core.rounding import exact_percent, marks_for_percent, percent_of, round_half_up
+from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.class_repo import ClassService, JoinCodeError
@@ -69,6 +70,7 @@ from lemely.db.notification_repo import NotificationService
 from lemely.db.parent_repo import ParentLinkService
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.student_profile_repo import StudentProfileService, SubjectEnrolmentRow
+from lemely.db.teacher_team_repo import TeamError
 from lemely.db.upload_repo import IDEMPOTENCY_KEY_WINDOW, StudentUploadRepository, UploadRun
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone
 from lemely.io.det.profiles import get_profile
@@ -101,6 +103,7 @@ from lemely.web.deps import (
     require_verified_email,
 )
 from lemely.web.notify import notify_safely
+from lemely.web.parent_instant_emails import notify_parents_of_marked_paper
 
 # NotificationTransport is a **runtime** import for the same reason as the two
 # above: FastAPI resolves every ``Annotated[...]`` parameter through pydantic,
@@ -108,6 +111,7 @@ from lemely.web.notify import notify_safely
 # leaves an unresolvable ForwardRef that raises PydanticUserError on the
 # route's *first request* rather than at import (P5.6 chunk C1).
 from lemely.web.push import NotificationTransport
+from lemely.web.result_dto import build_result_dto, result_header_fields
 from lemely.web.routers.invites import parent_link_change_notices, tutor_class_join_notices
 from lemely.web.schemas import question_to_dto
 from lemely.web.schemas_classes import JoinClassRequestDTO, JoinClassResponseDTO
@@ -121,7 +125,6 @@ from lemely.web.schemas_parent import (
 from lemely.web.schemas_student import (
     ConfidenceSummaryDTO,
     CorrectRequest,
-    IntegrityRowDTO,
     MomentumDTO,
     MomentumPointDTO,
     OverviewDTO,
@@ -154,9 +157,17 @@ from lemely.web.subject_paths import (
     paper_code_label,
     session_label,
 )
+from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
 from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, safe_upload_name
+from lemely.web.usage import (
+    USAGE_BLOCKED_MESSAGE,
+    UsageBlocked,
+    UsageMeter,
+    get_usage_meter,
+    request_from_auth,
+)
 from lemely.web.xp_awards import award_xp_safely
 
 router = APIRouter(prefix="/api")
@@ -562,55 +573,6 @@ def _paper_label(record: PaperRecord) -> str:
     return f"{m.subject_code}/{m.paper_number}{m.paper_variant}{year}"
 
 
-class _ResultHeaderFields(TypedDict):
-    """Return shape of :func:`_result_header_fields`.
-
-    CamelCase, matching :class:`~lemely.web.schemas_student.ResultDTO`'s field
-    names directly. A plain ``dict[str, str | int]`` would force every
-    read-site to re-narrow the value type, so a TypedDict is used instead.
-    """
-
-    code: str
-    paper: str
-    session: str
-    boundaryYear: str
-    railLeft: int
-    railFoot: str
-
-
-def _result_header_fields(
-    metadata: ExamMetadata, awarded: int, maximum: int
-) -> _ResultHeaderFields:
-    """Compute the code/paper/session/boundaryYear/railLeft/railFoot header fields.
-
-    Shared by GET /student/result/{id} and the POST /student/correct SSE
-    complete frame — same boundary-store call, same format strings, so the two
-    paths are provably consistent rather than duplicated logic that could
-    silently drift.
-
-    Returns camelCase keys matching :class:`ResultDTO`'s field names directly —
-    ``student_result`` spreads them straight into the DTO constructor.
-    ``student_correct``'s SSE call site renames ``boundaryYear``/``railLeft``/
-    ``railFoot`` to snake_case explicitly when spreading these into
-    ``bus.publish(...)`` kwargs, since raw SSE frames use snake_case top-level
-    keys (``EventBus.publish`` forwards kwargs as-is, bypassing the DTO alias
-    layer that ``ResultDTO`` relies on).
-    """
-    boundaries, _ = GradeBoundaryStore().resolve(metadata)
-    a_pct = boundaries.get("A")
-    a_marks = marks_for_percent(a_pct, maximum) if a_pct is not None else None
-    rail_foot = f"A boundary sat at {a_marks}/{maximum}" if a_marks is not None else ""
-    year = metadata.session_year
-    return {
-        "code": metadata.subject_code,
-        "paper": f"Paper {metadata.paper_number} - Variant {metadata.paper_variant}",
-        "session": metadata.session_month + (f" {year}" if year else ""),
-        "boundaryYear": str(year) if year else "",
-        "railLeft": percent_of(awarded, maximum),
-        "railFoot": rail_foot,
-    }
-
-
 # ── Paper result (flagship) ───────────────────────────────────────────────────
 
 
@@ -645,55 +607,7 @@ def student_result(
     # silently wrap to a tail record (Python's negative indexing).
     if index < 0 or index >= len(history.records):
         raise HTTPException(status_code=404, detail=f"No paper {paper_id}")
-    record = history.records[index]
-
-    max_marks = record.maximum_marks
-    header = _result_header_fields(record.metadata, record.awarded_marks, max_marks)
-    return ResultDTO(
-        code=header["code"],
-        paper=header["paper"],
-        session=header["session"],
-        markerLabel="",
-        headline=f"{record.awarded_marks} out of {record.maximum_marks}.",
-        summary="",
-        awarded=record.awarded_marks,
-        max=max_marks,
-        pct=round_half_up(record.percentage),
-        grade=record.grade,
-        boundaryYear=header["boundaryYear"],
-        railLeft=header["railLeft"],
-        railFoot=header["railFoot"],
-        railNote="",
-        theory=[],
-        integrity=_integrity_summary(record),
-        provenance=record.metadata.source_document or "",
-        attemptId=record.attempt_id,
-    )
-
-
-def _integrity_summary(record: PaperRecord) -> list[IntegrityRowDTO]:
-    """Integrity rows derivable from a history record (data-backed subset).
-
-    A history record has no per-question answers, so the plagiarism check
-    cannot run here — it runs in the live ``/correct`` flow. The one row we
-    *can* assert from the record is grade-boundary provenance, so the student
-    sees a real, non-fabricated integrity line rather than mock copy.
-    """
-    _, source = GradeBoundaryStore().resolve(record.metadata)
-    detail = {
-        "exact": "Official CAIE boundary matched for this exact variant.",
-        "subject_default": "Estimated from this subject's historical average boundary "
-        "(no exact-variant data for this session).",
-        "global_default": "Estimated from a global average boundary (no subject data).",
-    }[source]
-    return [
-        IntegrityRowDTO(
-            mark="check" if source == "exact" else "dash",
-            color="ok" if source == "exact" else "t2",
-            label="Grade boundary resolved",
-            detail=detail,
-        )
-    ]
+    return build_result_dto(history.records[index])
 
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
@@ -1009,6 +923,34 @@ def _alert_teachers_and_parents(
         log.exception("at_risk_alert_failed", student_id=str(student_id))
 
 
+def _email_parents_of_marked_paper(
+    *,
+    history_store: HistoryStoreProtocol,
+    parent_service: ParentLinkService,
+    student_id: str,
+    attempt_id: str,
+    upload_id: uuid.UUID,
+) -> None:
+    """Queue the parents' instant emails for the paper just stored. Never raises (L11)."""
+    try:
+        history = history_store.load(student_id)
+        record = next((r for r in reversed(history.records) if r.attempt_id == attempt_id), None)
+        if record is None:
+            # Not found: say nothing rather than email about some other, older paper.
+            return
+        notify_parents_of_marked_paper(
+            child_id=uuid.UUID(str(student_id)),
+            record=record,
+            history=history,
+            sessionmaker=parent_service.sessionmaker,
+            links=parent_service,
+            now=datetime.now(UTC),
+            upload_id=upload_id,
+        )
+    except Exception:
+        log.exception("parent_instant_email_failed", seam="parent_instant_email")
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1032,16 +974,18 @@ def student_correct(
     class_service: Annotated[ClassService, Depends(get_class_service)],
     parent_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
+    # Declared after the role guard above, so a wrong role is a 403 before any ledger read.
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> StreamingResponse:
     """Stream the real self-mark pipeline for an uploaded paper over SSE.
 
-    **Gated on a verified email (D7.5).** This is the Gemini spend, and it is
-    the *only* student route that carries ``require_verified_email`` — an
-    unverified caller is refused with a **403**
-    (``detail={"code": "email_unverified"}``) before any of the work below
-    runs. ``POST /student/uploads`` is deliberately never gated the same way:
-    a student who has already photographed a paper must not lose the capture
-    to a verification wall.
+    **Gated on a verified email (D7.5).** This is the Gemini spend, so it
+    carries ``require_verified_email`` (other student routes, such as tutor
+    reviews and placement creation, carry it too) — an unverified caller is
+    refused with a **403** (``detail={"code": "email_unverified"}``) before any
+    of the work below runs. ``POST /student/uploads`` is deliberately never
+    gated the same way: a student who has already photographed a paper must not
+    lose the capture to a verification wall.
 
     Resolves the caller-owned upload (a 404 for an unknown or foreign paper is
     raised *before* streaming starts, so the client never has to parse a
@@ -1054,6 +998,18 @@ def student_correct(
     traceback). The one exception is a paper the student deleted mid-run:
     persist refuses it (:class:`UploadDeletedError`), the error frame says so
     generically, and the deleted upload's status is left alone.
+
+    **Metered as ``mark_paper`` (billing spec §2.4, §5.7).** The paper's subject is
+    read off the scan inside the worker, so before streaming the request checks every
+    chain that subject could need (the student's own balance, or a seat covering
+    marking) against the *top* of the estimate: a short balance is a top-level 402
+    before any model call. The worker binds the detected subject, which reserves on
+    the chain that covers it (a maths scan is paid by the maths seat). If that chain
+    cannot pay, the stream ends with an ``error`` frame carrying
+    ``code: "usage_blocked"`` and the 402's ``reason``; only the scan read ran, and
+    its cost is logged. A finished paper settles its actual cost, even when the
+    client has gone (the run outlives the stream); a failed one releases and costs
+    nothing.
     """
     from lemely.runtime.events import EventType, bus
     from lemely.web.sse import bus_event_stream
@@ -1061,6 +1017,11 @@ def student_correct(
     owned = upload_repo.get_owned_upload(user_id=auth.user_id, upload_id=payload.paperId)
     if owned is None:
         raise HTTPException(status_code=404, detail=f"Unknown paper: {payload.paperId}")
+    # Billing spec §5.7: nothing is held yet (the subject is pending); `bind_subject`
+    # reserves in the worker. Raises UsageBlocked, the 402, before the stream starts.
+    job = meter.reserve(
+        meter.authorize(request_from_auth(auth, MeteredAction.MARK_PAPER, subject_pending=True))
+    )
 
     def run() -> None:
         # P6.2. `UploadStatus.processing` existed from the first migration and
@@ -1088,7 +1049,10 @@ def student_correct(
         # instead of failing.
         try:
             upload_repo.set_status(owned.id, UploadStatus.processing)
-            with tempfile.TemporaryDirectory() as tmp_dir:
+            # The metered job opens here, in the SSE worker thread, and closes in it:
+            # settled on a normal exit, released on any exception (the handlers below
+            # see the error after the release).
+            with job.run(), tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
                 scan_bytes = storage_backend.download(settings.storage.bucket, owned.storage_path)
                 scan_path = tmp_path / Path(owned.storage_path).name
@@ -1119,6 +1083,9 @@ def student_correct(
                                 paper_id=payload.paperId,
                                 message=f"Could not detect scan metadata: {exc}",
                             )
+                    # Spec §2.2: reserve on the chain for this paper's subject (None
+                    # when detection is off or failed: the student's own balance).
+                    job.bind_subject(metadata.subject_code if metadata is not None else None)
 
                     mark_scheme = resolve_mark_scheme(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
@@ -1130,6 +1097,8 @@ def student_correct(
                             message="No mark scheme available for this paper; cannot mark.",
                         )
                         upload_repo.set_status(owned.id, UploadStatus.failed)
+                        # Failed without raising: release, never charge (spec §2.4).
+                        job.abandon()
                         return
 
                     extracted = extract_answers(scan_path, mark_scheme, gemini_client=gemini_client)
@@ -1255,8 +1224,8 @@ def student_correct(
                 # lookup or a student-supplied sibling PDF, and — unlike
                 # ``mark_scheme.metadata`` itself, which is a distinct
                 # ``loose_schemas.MarkSchemeMetadata`` — it is already the
-                # ``ExamMetadata`` type ``_result_header_fields`` expects.
-                header = _result_header_fields(
+                # ``ExamMetadata`` type ``result_header_fields`` expects.
+                header = result_header_fields(
                     report.correction.metadata,
                     report.correction.awarded_marks,
                     report.correction.maximum_marks,
@@ -1298,6 +1267,18 @@ def student_correct(
                     rail_foot=header["railFoot"],
                     pct=round_half_up(report.grade_prediction.percentage),
                 )
+                # L11: the linked parents who opted in to a "new marked paper" (and
+                # "something to look at") email. Contained: it never raises. After the
+                # ``complete`` frame, not before: it takes per-parent advisory locks that a
+                # school-wide announcement fan-out can hold, and the student's result must
+                # not wait on that (the marks are already stored).
+                _email_parents_of_marked_paper(
+                    history_store=history_store,
+                    parent_service=parent_service,
+                    student_id=auth.user_id,
+                    attempt_id=str(attempt_id),
+                    upload_id=owned.id,
+                )
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and
             # persist refused to write onto the deleted upload. The same error
@@ -1318,6 +1299,17 @@ def student_correct(
                 reasons=exc.reasons,
             )
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+            upload_repo.set_status(owned.id, UploadStatus.failed)
+        except UsageBlocked as exc:
+            # The detected subject's chain cannot pay (spec §5.6). Nothing was held, so
+            # nothing is charged; the scan read's cost is logged as unmetered.
+            bus.publish(
+                EventType.ERROR,
+                paper_id=payload.paperId,
+                message=USAGE_BLOCKED_MESSAGE,
+                code="usage_blocked",
+                reason=exc.reason.value,
+            )
             upload_repo.set_status(owned.id, UploadStatus.failed)
         except Exception as exc:
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
@@ -1400,11 +1392,18 @@ def student_join_class(
     school-less class whose teacher holds a tutor profile queues an email to
     each of the student's linked parents in the enrolment's transaction, and
     sends each an inbox notice here, after commit.
+
+    A teacher with no free seat refuses the join with a 409 ``no_free_seat`` (paymob
+    billing Phase 03); nothing is enrolled. A 409 ``conflict`` means the caller's
+    account can't hold a seat with this teacher (``team_error_to_http``). Re-joining a
+    class the caller is already in never fails on seats.
     """
     try:
         joined = service.join_by_code_with_notice(auth.user_id, payload.joinCode)
     except JoinCodeError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except TeamError as exc:
+        raise team_error_to_http(exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     send_after_commit(

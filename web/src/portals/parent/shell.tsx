@@ -10,11 +10,15 @@ import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
 import { profileName } from "@/components/shell/ShellAvatar"
 import { ShellUserBlock } from "@/components/shell/ShellSidebar"
 import type { NavShellItem } from "@/components/ui/nav-shells"
+import { useFocusHeadingAfterSwitch } from "@/lib/focusHeading"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useCachedChildSubject, useChildren } from "@/lib/hooks/useParentApi"
+import { useCachedPaperResult } from "@/lib/hooks/usePaperResultApi"
+import { useCachedReference } from "@/lib/hooks/useReferenceApi"
+import { subjectNameFor } from "@/lib/reference"
 import { PARENT_INBOX_EMPTY, STAFF_INBOX_ERROR, staffDestinationFor, unreadBadgeLabel } from "@/lib/staffInbox"
-import { ChildSwitcher } from "./ChildSwitcher"
+import { receiptsTrail } from "./trail"
 import { type ParentTabId, parentPageTitle, parentShellTrail, parentTabs, resolveChildId, topicsActive, validChildParam } from "./shellModel"
 
 const SETTINGS_TO = "/settings/devices"
@@ -44,13 +48,14 @@ const PARENT_ACCOUNT_LINKS: readonly AccountLink[] = [
 
 /**
  * The parent portal in the shared shell (F1; approved parent mock SB, pa.js):
- * a child switcher and four tabs (Overview, Topics, Inbox, Tutoring), the
- * switcher in the rail on desktop and in the top bar below it. No Binny.
+ * four tabs (Overview, Topics, Inbox, Tutoring). The child switcher is in each child
+ * page's head, not here, so it never moves between rail and head. No Binny.
  * The shell appends More, which holds Tutors and, with 2+ children, Your children.
  */
 export function ParentShell() {
   const location = useLocation()
-  const { childId: paramChild, code } = useParams<{ childId?: string; code?: string }>()
+  useFocusHeadingAfterSwitch()
+  const { childId: paramChild, code, attemptId } = useParams<{ childId?: string; code?: string; attemptId?: string }>()
   const { data } = useChildren()
   const profile = useProfile()
   const unread = unreadBadgeLabel(useNotificationCounts().data)
@@ -65,10 +70,17 @@ export function ParentShell() {
   }, [knownChild])
   const childId = resolveChildId(knownChild, childIds, lastChild)
   const subject = useCachedChildSubject(paramChild ?? "", code ?? "")
-  const subjectLabel = subject?.subjectName ?? code ?? null
+  // A paper page knows its subject once the paper is in cache (the screen fetched it); never a request from here.
+  const paper = useCachedPaperResult(attemptId ?? "")
+  const reference = useCachedReference()
+  const paperSubjectCode = paper?.subjectCode ?? null
+  const subjectLabel = paperSubjectCode ? subjectNameFor(reference, paperSubjectCode) : (subject?.subjectName ?? code ?? null)
   const path = location.pathname
   const tabs = parentTabs(childId)
-  const trail = parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel })
+  // The payer's receipts sit above any one child (see `trail.ts`), so they have their own trail.
+  const trail =
+    receiptsTrail(path, data?.children) ??
+    parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel, paperSubjectCode })
   const titleLevel = titleLevelFor(trail, isTabRoot(path, tabs.map((t) => t.to)))
 
   const tabItems: NavShellItem[] = tabs.map((tab) => {
@@ -106,7 +118,6 @@ export function ParentShell() {
         homeTo: "/parent",
         homeLabel: "Lemely, your children",
         items: sidebarItems,
-        lead: <ChildSwitcher className="w-full" />,
         user: profile.data ? (
           <ShellUserBlock name={profileName(profile.data)} avatarUrl={profile.data.avatarUrl} detail={null} />
         ) : (
@@ -119,8 +130,6 @@ export function ParentShell() {
         titleLevel,
         backFallback: childId ? tabs[0].to : "/parent",
         navLabel: "Open parent navigation",
-        // max-phone:ms-auto: below 414px the compact title is hidden (display none drops its me-auto), so the pill takes the margin and the actions stay at the trailing edge.
-        actions: <ChildSwitcher className="shell-lg:hidden max-phone:ms-auto" />,
         notifications: PARENT_NOTIFICATIONS_PANEL,
         settingsTo: SETTINGS_TO,
         account: { links: PARENT_ACCOUNT_LINKS, detail: null },

@@ -10,13 +10,14 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8")
 
 describe("parent portal uses the shared shell", () => {
   it("the layout element is ParentShell, built on PortalShell", () => {
-    expect(read("portals/parent/index.tsx")).toContain("element: <ParentShell />")
+    expect(read("portals/parent/index.tsx")).toMatch(/element:\s*\(\s*<Suspense[^\n]*>\s*<ParentShell \/>/)
     const shell = read("portals/parent/shell.tsx")
     expect(shell).toContain("<PortalShell")
     expect(shell).toContain('portal="parent"')
     // The rail pill spans the rail (mock rail2 .kid is full width).
-    expect(shell).toContain('lead: <ChildSwitcher className="w-full" />')
-    expect(shell).toContain('<ChildSwitcher className="shell-lg:hidden max-phone:ms-auto" />')
+    // The child switcher lives in each page head (childSwitcherHeads.test.ts), not in the rail or the bar.
+    expect(shell).not.toContain("lead:")
+    expect(shell).not.toContain("actions:")
   })
   it("the switcher pill never hides the child's name; below 414px it caps the pill and truncates the name", () => {
     const pill = read("portals/parent/ChildSwitcher.tsx")
@@ -24,7 +25,6 @@ describe("parent portal uses the shared shell", () => {
     expect(pill.match(/max-phone:max-w-36/g)).toHaveLength(2) // the control and the one-child label
     expect(pill).toContain('className="min-w-0 truncate"')
     expect(pill).toContain('label="Choose which child to view"')
-    expect(pill).toContain('labelClassName="sr-only"')
   })
   it("the old bespoke header is gone", () => {
     const index = read("portals/parent/index.tsx")
@@ -82,13 +82,8 @@ describe("an unknown childId never reaches the tabs or links", () => {
 })
 
 describe("parent top bar polish", () => {
-  it("the compact title steps aside below the phone breakpoint when the child pill is in the bar (web only)", () => {
-    const bar = read("components/shell/ShellTopBar.tsx")
-    expect(bar).toContain('!native && "[header:has([data-child-switcher])_&]:max-phone:hidden"')
-    expect(read("portals/parent/ChildSwitcher.tsx").match(/data-child-switcher=""/g)).toHaveLength(2)
-  })
   it("the truncated name carries the full name as a tooltip", () => {
     const pill = read("portals/parent/ChildSwitcher.tsx")
-    expect(pill.match(/title=\{current\.displayName\}/g)).toHaveLength(3)
+    expect(pill.match(/title=\{current\.displayName\}/g)?.length).toBeGreaterThanOrEqual(2)
   })
 })

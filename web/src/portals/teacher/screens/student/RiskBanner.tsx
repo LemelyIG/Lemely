@@ -21,7 +21,7 @@ export function RiskBanner({
   error,
 }: {
   flags: RiskFlagModel[]
-  onAcknowledge: (reason: string) => void
+  onAcknowledge?: (reason: string) => void
   /** The flag whose acknowledge call is in flight, if any. */
   pendingReason: string | null
   error: string | null
@@ -39,7 +39,7 @@ export function RiskBanner({
             <span ref={focus.claim(f.reason)} tabIndex={-1} className="inline-flex flex-none rounded-full">
               <Chip tone="neutral">Acknowledged</Chip>
             </span>
-          ) : (
+          ) : onAcknowledge ? (
             <Button
               size="sm"
               variant="secondary"
@@ -52,7 +52,7 @@ export function RiskBanner({
             >
               Acknowledge
             </Button>
-          )}
+          ) : null}
         </div>
       ))}
       {error ? (

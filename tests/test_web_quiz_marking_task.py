@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
 from structlog.testing import capture_logs
 
 from lemely.db.models.enums import QuizSubmissionStatus, Role, XpSource
@@ -28,6 +29,7 @@ from lemely.web.deps import (
     get_xp_service,
 )
 from lemely.web.tasks import TaskEnqueueError, TaskSpec
+from lemely.web.usage import UsageMeter, get_usage_meter
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -88,6 +90,9 @@ def submit_client() -> Iterator[Callable[[_RecordingEnqueuer], TestClient]]:
             user_id=str(uuid.uuid4()), role=Role.student.value
         )
         app.dependency_overrides[get_quiz_taking_service] = lambda: _FakeTaking()
+        app.dependency_overrides[get_usage_meter] = lambda: UsageMeter(
+            sessionmaker(), enforce=False
+        )
         app.dependency_overrides[get_xp_service] = lambda: MagicMock()
         app.dependency_overrides[get_task_enqueuer] = lambda: enqueuer
         return TestClient(app)

@@ -7,7 +7,7 @@ import { Navigate, Outlet, useSearchParams } from "react-router-dom"
 import { teacherRoute } from "@/portals/teacher"
 import { studentRoute } from "@/portals/student"
 import { parentRoute } from "@/portals/parent"
-import { marketingRoute, dataHandlingRoute, publicPageRoutes, waitlistConfirmRoute, MarketingLanding } from "@/portals/marketing"
+import { marketingRoute, dataHandlingRoute, pricingRoute, publicPageRoutes, waitlistConfirmRoute, MarketingLanding } from "@/portals/marketing"
 import { platformAdminRoute, schoolAdminRoute } from "@/portals/admin"
 import { isAdminHost } from "@/lib/adminEnv"
 import { useAuth } from "@/lib/auth/AuthContext"
@@ -66,6 +66,9 @@ import { SessionEnded } from "@/portals/misc/SessionEnded"
 // that keeps a slow-loading DeviceSettings chunk from blanking an
 // already-rendered Login screen if a session is mid-navigation between them.
 const Login = lazy(() => import("@/portals/auth/Login").then((m) => ({ default: m.Login })))
+const EmailUnsubscribe = lazy(() =>
+  import("@/portals/public/EmailUnsubscribe").then((m) => ({ default: m.EmailUnsubscribe })),
+)
 const DeviceSettings = lazy(() =>
   import("@/portals/settings/DeviceSettings").then((m) => ({ default: m.DeviceSettings })),
 )
@@ -79,6 +82,12 @@ const ProfileSettings = lazy(() =>
 )
 const InstallSettings = lazy(() =>
   import("@/portals/settings/InstallSettings").then((m) => ({ default: m.InstallSettings })),
+)
+const CheckoutReturn = lazy(() =>
+  import("@/portals/billing/CheckoutReturn").then((m) => ({ default: m.CheckoutReturn })),
+)
+const BillingRedirect = lazy(() =>
+  import("@/portals/billing/CheckoutReturn").then((m) => ({ default: m.BillingRedirect })),
 )
 
 /*
@@ -375,9 +384,56 @@ export const appRoutes: RouteObject[] = [
    * not have an account yet.
    */
   { ...dataHandlingRoute, path: "/data", errorElement },
+  { ...pricingRoute, path: "/pricing", errorElement },
+  /*
+   * Plan 05's billing emails link to `/billing`; send each role to its own billing page.
+   */
+  {
+    path: "/billing",
+    errorElement,
+    handle: { title: "Plan and billing", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <RequireAuth allowedRoles={ALL_ROLES}>
+        <Suspense fallback={<RouteSkeleton />}>
+          <BillingRedirect />
+        </Suspense>
+      </RequireAuth>
+    ),
+  },
+  /*
+   * Where Paymob's hosted checkout returns the payer (spec §5.1 step 5). Any signed-in role:
+   * students, teachers and parents all pay.
+   */
+  {
+    path: "/billing/return/:paymentId",
+    errorElement,
+    handle: { title: "Payment status", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <RequireAuth allowedRoles={ALL_ROLES}>
+        <Suspense fallback={<RouteSkeleton />}>
+          <CheckoutReturn />
+        </Suspense>
+      </RequireAuth>
+    ),
+  },
   ...publicPageRoutes.map((route) => ({ ...route, errorElement })),
   /* The waitlist confirmation link: public like the landing, deliberately outside `AccessGate`. */
   { ...waitlistConfirmRoute, path: "/waitlist/confirm", errorElement },
+  /*
+   * L11: where the footer line of a parent's instant email lands. Public and outside every gate
+   * (the reader may be signed out). It changes nothing on arrival; only its button POSTs. No
+   * description: it is not a page to find, and the screen sets its own `noindex`.
+   */
+  {
+    path: "/email/unsubscribe",
+    errorElement,
+    handle: { title: "Turn off emails", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <Suspense fallback={<RouteSkeleton />}>
+        <EmailUnsubscribe />
+      </Suspense>
+    ),
+  },
   /*
    * G-16 and G-17 (tutor marketplace, T22). Public, no `RequireAuth`. Both carry a
    * description, as every signed-out route does (`documentMeta.test.ts` pins which).

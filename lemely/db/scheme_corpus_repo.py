@@ -57,6 +57,7 @@ from lemely.db.models.academic import MarkScheme as MarkSchemeRecord
 from lemely.db.models.academic import Paper
 from lemely.db.models.enums import SESSION_MONTH_LABELS, ExamBoard, SessionMonth
 from lemely.db.question_bank_repo import PaperIdentity, resolve_paper
+from lemely.reference_admin.guards import lock_reference, removed_by_admin
 
 if TYPE_CHECKING:
     import uuid
@@ -65,6 +66,7 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.core.schemas import ExamMetadata
+    from lemely.reference_admin.types import JsonDict
 
 
 _SESSION_MONTH_BY_LABEL: Final[dict[str, SessionMonth]] = {
@@ -112,6 +114,18 @@ def _identity_from(meta: MarkSchemeMetadata) -> PaperIdentity | None:
         paper_number=meta.paper_number,
         paper_variant=meta.paper_variant,
     )
+
+
+def _console_key(identity: PaperIdentity) -> JsonDict:
+    """The reference console's key of the scheme for ``identity``."""
+    return {
+        "board": identity.board.value,
+        "subjectCode": identity.subject_code,
+        "sessionMonth": identity.session_month.value,
+        "sessionYear": identity.session_year,
+        "paperNumber": identity.paper_number,
+        "paperVariant": identity.paper_variant,
+    }
 
 
 def _row(ms: MarkSchemeRecord, paper: Paper) -> SchemeCorpusRow:
@@ -186,6 +200,7 @@ class SchemeCorpusRepository:
 
         The conflict predicate runs under PostgreSQL's row lock, including when
         a teacher upload races this insert. Existing source documents are kept.
+        A scheme an admin removed is not re-added (D19): ``None``, as when refused.
         """
         if not provenance.startswith("corpus:"):
             raise ValueError("corpus provenance must start with corpus:")
@@ -193,6 +208,9 @@ class SchemeCorpusRepository:
         if identity is None:
             return None
         with self._sm.begin() as session:
+            lock_reference(session, shared=True)
+            if removed_by_admin(session, "mark_schemes", [_console_key(identity)]):
+                return None
             resolved = resolve_paper(session, identity)
             if resolved is None:
                 return None

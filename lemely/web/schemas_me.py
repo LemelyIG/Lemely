@@ -15,6 +15,39 @@ from pydantic import Field
 from lemely.web.schemas import ApiModel
 
 
+class WeeklySummaryDTO(ApiModel):
+    """One weekly summary email switch: a linked child's subject (lane L11)."""
+
+    childId: str
+    childName: str
+    subjectCode: str
+    subjectName: str
+    enabled: bool
+
+
+class WeeklySummaryUpdateDTO(ApiModel):
+    """One weekly summary flip in a ``PUT``. The child must be linked to the caller."""
+
+    childId: str
+    subjectCode: str = Field(pattern=r"^\d{4}$")
+    enabled: bool
+
+
+class InstantEmailDTO(ApiModel):
+    """One instant email switch for a parent (lane L11)."""
+
+    kind: str
+    label: str
+    enabled: bool
+
+
+class InstantEmailUpdateDTO(ApiModel):
+    """One instant email flip in a ``PUT``. ``kind`` is validated by the router."""
+
+    kind: str = Field(max_length=24)
+    enabled: bool
+
+
 class NotificationPreferencesDTO(ApiModel):
     """Full notification-preferences state — the ``GET`` response and ``PUT`` echo.
 
@@ -28,7 +61,8 @@ class NotificationPreferencesDTO(ApiModel):
     (``bookingRequest`` .. ``tutoringReport``) follow the same pattern, each
     non-null only for the roles SPEC ``docs/tutoring/SPEC.md`` §a.1 lists for
     it. ``lemely.web.routers.me`` decides the filtering for all of them; this
-    DTO just carries the optional values.
+    DTO just carries the optional values. ``weeklySummaries`` and ``instantEmails`` are
+    ``null`` for every role but parent (lane L11).
     """
 
     gradeReady: bool
@@ -47,6 +81,8 @@ class NotificationPreferencesDTO(ApiModel):
     tutoringReport: bool | None = None
     quietHoursStart: time | None = None
     quietHoursEnd: time | None = None
+    weeklySummaries: list[WeeklySummaryDTO] | None = None
+    instantEmails: list[InstantEmailDTO] | None = None
 
 
 class ProfileDTO(ApiModel):
@@ -82,6 +118,12 @@ class ProfileDTO(ApiModel):
     ``users.timezone_is_explicit`` (push-delivery spec §3). ``timezone`` is
     ``null`` when never set; the client renders that as "follow this device"
     and never invents a name for the server-side default.
+
+    ``phone`` / ``phoneMissing`` (UD-11): ``phone`` is the stored number in E.164, or ``null``
+    when none is on file *or* the stored value does not validate (an older free-text entry);
+    ``phoneMissing`` is exactly ``phone is None``. Every role is asked for one, and a payer
+    without one cannot check out (422 ``phone_required``), so the client prompts on
+    ``phoneMissing`` and saves with ``PUT /api/me/phone``.
     """
 
     displayName: str | None = None
@@ -91,6 +133,8 @@ class ProfileDTO(ApiModel):
     avatarUrl: str | None = None
     timezone: str | None = None
     timezoneIsExplicit: bool = False
+    phone: str | None = None
+    phoneMissing: bool = False
 
 
 class NotificationPreferencesUpdateDTO(ApiModel):
@@ -120,6 +164,8 @@ class NotificationPreferencesUpdateDTO(ApiModel):
     tutoringReport: bool | None = None
     quietHoursStart: time | None = None
     quietHoursEnd: time | None = None
+    weeklySummaries: list[WeeklySummaryUpdateDTO] | None = Field(default=None, max_length=50)
+    instantEmails: list[InstantEmailUpdateDTO] | None = Field(default=None, max_length=3)
 
 
 class TimezoneUpdateDTO(ApiModel):
@@ -136,6 +182,25 @@ class TimezoneUpdateDTO(ApiModel):
     explicit: bool
 
 
+class PhoneUpdateDTO(ApiModel):
+    """Body for ``PUT /api/me/phone`` (UD-11).
+
+    ``phone`` is typed ``str | None`` so a missing field is a 422 ``phone_required`` with the
+    stable code rather than a pydantic "field required"; the route validates it (format only,
+    no OTP) and stores E.164. Any international number is accepted; a number with no ``+``
+    is read as Egyptian.
+    """
+
+    phone: str | None = None
+
+
+class PhoneDTO(ApiModel):
+    """Response for ``PUT /api/me/phone``: the stored number, in E.164."""
+
+    phone: str
+    phoneMissing: bool = False
+
+
 class TimezoneDTO(ApiModel):
     """Response for ``PUT /api/me/timezone``: the stored state after the write.
 
@@ -148,9 +213,15 @@ class TimezoneDTO(ApiModel):
 
 
 __all__ = [
+    "InstantEmailDTO",
+    "InstantEmailUpdateDTO",
     "NotificationPreferencesDTO",
     "NotificationPreferencesUpdateDTO",
+    "PhoneDTO",
+    "PhoneUpdateDTO",
     "ProfileDTO",
     "TimezoneDTO",
     "TimezoneUpdateDTO",
+    "WeeklySummaryDTO",
+    "WeeklySummaryUpdateDTO",
 ]

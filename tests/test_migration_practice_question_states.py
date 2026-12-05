@@ -24,9 +24,12 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-# The merged exam-zones head this migration chains from.
+# The quiz-claim revision this migration chains from, and the no-op join that merges it with
+# the billing/parent line (``0070_merge_billing_kind_check``) into the single head.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
+JOIN_REVISION = "0071_merge_practice_states"
+BILLING_HEAD = "0070_merge_billing_kind_check"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -44,13 +47,18 @@ def _types(session: Session) -> set[str]:
     return set(session.execute(sa.text("SELECT typname FROM pg_type")).scalars())
 
 
-def test_revision_chains_from_0063_and_is_the_head() -> None:
+def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -> None:
     script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
     revision = script_dir.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION
-    assert len(REVISION) <= 32  # alembic_version.version_num is varchar(32)
-    assert head_revision() == REVISION
+    join = script_dir.get_revision(JOIN_REVISION)
+    assert join is not None
+    assert set(join.down_revision or ()) == {REVISION, BILLING_HEAD}
+    for rev in (REVISION, JOIN_REVISION):
+        assert len(rev) <= 32  # alembic_version.version_num is varchar(32)
+    assert script_dir.get_heads() == [JOIN_REVISION]
+    assert head_revision() == JOIN_REVISION
 
 
 def test_the_table_matches_the_orm_and_is_unique_per_question(
@@ -91,7 +99,7 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == REVISION
+        assert current_revision(session) == JOIN_REVISION
         assert TABLE in _tables(session)
         assert ENUM in _types(session)
 

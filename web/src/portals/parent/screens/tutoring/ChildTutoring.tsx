@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 — one column that answers "what is happening with tutors" for one child: two quiet links first, then who, then when; the same hairline list the student sees, in the parent's words. */
 import type { ReactNode } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { CaretRight } from "@phosphor-icons/react"
 import { BookingStatus } from "@/components/ui/booking-status"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,7 @@ import { useChildren } from "@/lib/hooks/useParentApi"
 import { useParentChildBookings } from "@/lib/hooks/useTutoringApi"
 import { parentLoadFailureMessage } from "@/lib/parentOutcome"
 import type { ChildSummary } from "@/lib/parentTypes"
+import { ChildSwitcher } from "@/portals/parent/ChildSwitcher"
 import {
   findTutorLinkLabel,
   noSessionsLine,
@@ -75,30 +76,45 @@ function ChildNotFound({ srHeading }: { srHeading: string }) {
 export function ChildScope({
   childId,
   srHeading,
+  nameless = false,
   children,
 }: {
   childId: string
   srHeading: string
+  /** True when the page's own h1 names the child, so the head's switcher drops the repeated name. */
+  nameless?: boolean
   children: (child: ChildSummary) => ReactNode
 }) {
   const query = useChildren()
+  const navigate = useNavigate()
   return (
-    <QueryState
-      query={query}
-      srHeading={srHeading}
-      skeleton={
-        <div className="flex flex-col gap-6">
-          <PageHeaderSkeleton />
-          <ListSkeleton rows={3} />
-        </div>
-      }
-      error={{ heading: "We couldn't load your children", body: parentLoadFailureMessage }}
-    >
-      {(data) => {
-        const child = resolveLinkedChild(data.children, childId)
-        return child ? children(child) : <ChildNotFound srHeading={srHeading} />
-      }}
-    </QueryState>
+    <div className="flex flex-col gap-4">
+      {/* The head's child switcher sits outside the query state, so it is there while the page loads, fails or finds nothing. */}
+      <div data-child-head="" className="flex w-full max-w-160 justify-end empty:hidden">
+        <ChildSwitcher nameless={nameless} />
+      </div>
+      <QueryState
+        query={query}
+        srHeading={srHeading}
+        skeleton={
+          <div className="flex flex-col gap-6">
+            <PageHeaderSkeleton />
+            <ListSkeleton rows={3} />
+          </div>
+        }
+        error={{
+          heading: "We couldn't load your children",
+          body: parentLoadFailureMessage,
+          // No switcher without the list, so the page keeps a way out besides retrying.
+          secondaryAction: { label: "Your children", onClick: () => navigate("/parent") },
+        }}
+      >
+        {(data) => {
+          const child = resolveLinkedChild(data.children, childId)
+          return child ? children(child) : <ChildNotFound srHeading={srHeading} />
+        }}
+      </QueryState>
+    </div>
   )
 }
 
@@ -292,7 +308,7 @@ function ChildTutoringBody({ child }: { child: ChildSummary }) {
 export function ChildTutoring() {
   const { childId = "" } = useParams()
   return (
-    <ChildScope key={childId} childId={childId} srHeading="Tutoring">
+    <ChildScope key={childId} childId={childId} srHeading="Tutoring" nameless>
       {(child) => <ChildTutoringBody child={child} />}
     </ChildScope>
   )

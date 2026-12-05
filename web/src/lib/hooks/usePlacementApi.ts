@@ -7,6 +7,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { request } from "@/lib/api"
+import { invalidateUsage } from "@/lib/hooks/useUsageApi"
 import type {
   CreatePlacementRequest,
   CreatePlacementResponse,
@@ -151,6 +152,7 @@ export function useSubmitQuiz(
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["student", "quiz-take", assignmentId] })
+      invalidateUsage(queryClient)
     },
   })
 }

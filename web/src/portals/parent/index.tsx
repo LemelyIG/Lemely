@@ -1,8 +1,11 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
-import type { RouteObject } from "react-router-dom"
-import { lazy } from "react"
+import { Navigate, useParams, type RouteObject } from "react-router-dom"
+import { lazy, Suspense } from "react"
+import { RouteSkeleton } from "@/components/ui/route-skeleton"
 import { PortalNotFound } from "@/portals/misc/NotFound"
-import { ParentShell } from "./shell"
+import { parentTopicsPath } from "./screens/model/parentPaths"
+
+const ParentShell = lazy(() => import("./shell").then((m) => ({ default: m.ParentShell })))
 
 // P6.1b: screens are `React.lazy`, not static imports — see the same note in
 // `portals/student/index.tsx`. Only four screens here, but the parent portal
@@ -20,6 +23,13 @@ const ChildPaperResult = lazy(() =>
   import("./screens/ChildPaperResult").then((m) => ({ default: m.ChildPaperResult })),
 )
 const Weaknesses = lazy(() => import("./screens/Weaknesses").then((m) => ({ default: m.Weaknesses })))
+
+/** Old links to /weaknesses land on the Topics tab. */
+function WeaknessesToTopics() {
+  const { childId = "" } = useParams()
+  return <Navigate replace to={parentTopicsPath(childId)} />
+}
+const Emails = lazy(() => import("./screens/Emails").then((m) => ({ default: m.Emails })))
 const ParentNotifications = lazy(() =>
   import("./screens/Notifications").then((m) => ({ default: m.ParentNotifications })),
 )
@@ -29,6 +39,15 @@ const ChildTutoring = lazy(() =>
 )
 const ParentSessionDetail = lazy(() =>
   import("./screens/tutoring/ParentSessionDetail").then((m) => ({ default: m.ParentSessionDetail })),
+)
+const ParentChildPlans = lazy(() =>
+  import("@/portals/billing/PlansScreen").then((m) => ({ default: m.ParentChildPlans })),
+)
+const ParentChildBilling = lazy(() =>
+  import("@/portals/billing/ParentBilling").then((m) => ({ default: m.ParentChildBilling })),
+)
+const ParentReceipts = lazy(() =>
+  import("@/portals/billing/Receipts").then((m) => ({ default: m.ParentReceipts })),
 )
 const ChildTutorAccess = lazy(() =>
   import("./screens/tutoring/ChildTutorAccess").then((m) => ({ default: m.ChildTutorAccess })),
@@ -45,7 +64,11 @@ const ParentBookSession = lazy(() =>
 
 export const parentRoute: RouteObject = {
   path: "parent",
-  element: <ParentShell />,
+  element: (
+    <Suspense fallback={<RouteSkeleton />}>
+      <ParentShell />
+    </Suspense>
+  ),
   children: [
     // P6.5 · `handle.title` on every child. See `lib/meta/documentMeta.ts`.
     // "Your children" rather than a child's name: the route table has an id and
@@ -73,10 +96,10 @@ export const parentRoute: RouteObject = {
     },
     {
       path: "children/:childId/weaknesses",
-      element: <Weaknesses />,
+      element: <WeaknessesToTopics />,
       handle: { title: "Topics to work on", skeleton: "page-header" },
     },
-    // F1: the Topics tab. Shows the existing Weaknesses screen until L11 replaces it; /weaknesses stays an alias.
+    // F1: the Topics tab. The redesigned Topics screen; /weaknesses redirects here.
     {
       path: "children/:childId/topics",
       element: <Weaknesses />,
@@ -98,6 +121,23 @@ export const parentRoute: RouteObject = {
       element: <ChildTutorAccess />,
       handle: { title: "Who they share with", skeleton: "list" },
     },
+    {
+      path: "children/:childId/billing",
+      element: <ParentChildBilling />,
+      handle: { title: "Plan and billing", skeleton: "page-header" },
+    },
+    {
+      path: "children/:childId/billing/plans",
+      element: <ParentChildPlans />,
+      handle: { title: "Plans and credits", skeleton: "page-header" },
+    },
+    // The payer's own list across every child (receipts belong to the payer). There is no
+    // child usage-history route: `/usage/history` serves the caller only (M6).
+    {
+      path: "billing/receipts",
+      element: <ParentReceipts />,
+      handle: { title: "Receipts", skeleton: "list" },
+    },
     { path: "tutors", element: <ParentFindTutor />, handle: { title: "Tutors", skeleton: "list" } },
     {
       path: "tutors/:tutorId",
@@ -109,6 +149,7 @@ export const parentRoute: RouteObject = {
       element: <ParentBookSession />,
       handle: { title: "Book a session", skeleton: "page-header" },
     },
+    { path: "emails", element: <Emails />, handle: { title: "Emails", skeleton: "list" } },
     {
       path: "notifications",
       element: <ParentNotifications />,

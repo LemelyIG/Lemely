@@ -1,3 +1,5 @@
+import { publicPageMetadata } from './content'
+
 export interface PublicPageCopy {
   path: string
   title: string
@@ -13,10 +15,7 @@ const POLICIES_UPDATED = '2026-11-19'
 
 export const publicPages: PublicPageCopy[] = [
   {
-    path: '/about',
-    title: 'About Us',
-    metaTitle: 'Cambridge past paper marking and revision',
-    description: 'Lemely marks handwritten Cambridge IGCSE, O Level and A Level past papers and helps you turn question-by-question feedback into a revision plan.',
+    ...publicPageMetadata.about,
     sections: [
       {
         heading: 'Why we built Lemely',
@@ -56,9 +55,7 @@ export const publicPages: PublicPageCopy[] = [
     ],
   },
   {
-    path: '/terms',
-    title: 'Terms & Conditions',
-    description: 'The rules for using Lemely, submitting work, managing subscriptions and credits, and getting help with your account or a purchase.',
+    ...publicPageMetadata.terms,
     lastUpdated: POLICIES_UPDATED,
     sections: [
       {
@@ -134,9 +131,7 @@ export const publicPages: PublicPageCopy[] = [
     ],
   },
   {
-    path: '/refund-policy',
-    title: 'Refund Policy',
-    description: 'How to ask about a Lemely payment and what happens if we issue a refund.',
+    ...publicPageMetadata.refund,
     lastUpdated: POLICIES_UPDATED,
     sections: [
       {
@@ -165,9 +160,7 @@ export const publicPages: PublicPageCopy[] = [
     ],
   },
   {
-    path: '/privacy',
-    title: 'Privacy Policy',
-    description: 'What Lemely collects, who can see it and how to ask about your personal information.',
+    ...publicPageMetadata.privacy,
     lastUpdated: POLICIES_UPDATED,
     sections: [
       {

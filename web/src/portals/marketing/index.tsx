@@ -8,8 +8,7 @@ import { DEFAULT_TITLE, DEFAULT_DESCRIPTION } from "@/lib/meta/documentMeta"
 import type { PageMeta } from "@/lib/meta/documentMeta"
 import { MarketingHeader } from "./MarketingHeader"
 import { MarketingFooter } from "./MarketingFooter"
-import { PublicPage } from "./PublicPage"
-import { publicPages } from "./publicPages"
+import { publicPageMetadata } from "./content"
 import { WaitlistProvider } from "./waitlist/WaitlistDialog"
 import "./marketing.css"
 import "./brand-tokens.css"
@@ -18,6 +17,7 @@ import "./brand.css"
 const Landing = lazy(() => import("./Landing").then(m => ({ default: m.Landing })))
 const ConfirmEmail = lazy(() => import("./waitlist/ConfirmEmail").then(m => ({ default: m.ConfirmEmail })))
 const DataHandling = lazy(() => import("./DataHandling").then(m => ({ default: m.DataHandling })))
+const Pricing = lazy(() => import("./Pricing").then(m => ({ default: m.Pricing })))
 
 /**
  * Scrolls to `location.hash` once the lazy page body exists. The browser's own
@@ -156,11 +156,41 @@ export const dataHandlingRoute: RouteObject = {
   } satisfies PageMeta,
 }
 
-export const publicPageRoutes: RouteObject[] = publicPages.map((page) => ({
-  path: page.path,
-  element: <MarketingFrame><PublicPage page={page} /></MarketingFrame>,
+/**
+ * The public pricing page (Phase 08 Task 17). `Pricing` renders its own `MarketingFrame`, so the
+ * fallback here is the bare route skeleton rather than a second frame.
+ */
+export const pricingRoute: RouteObject = {
+  path: "pricing",
+  element: (
+    <Suspense fallback={<RouteSkeleton />}>
+      <Pricing />
+    </Suspense>
+  ),
+  /* Public, like `/data`: a visitor deciding whether to sign up most needs prices. The
+   * description states the page's subject only; prices come from the live catalogue. */
   handle: {
-    title: page.metaTitle ?? page.title,
+    title: "Pricing",
+    description: "Lemely plans and credit packs for students and teachers, monthly or yearly.",
+    skeleton: "page-header",
+  } satisfies PageMeta,
+}
+
+const PublicPageByPath = lazy(() =>
+  import("./PublicPage").then((m) => ({ default: m.PublicPageByPath })),
+)
+
+export const publicPageRoutes: RouteObject[] = Object.values(publicPageMetadata).map((page) => ({
+  path: page.path,
+  element: (
+    <MarketingFrame>
+      <Suspense fallback={<RouteSkeleton />}>
+        <PublicPageByPath path={page.path} />
+      </Suspense>
+    </MarketingFrame>
+  ),
+  handle: {
+    title: "metaTitle" in page ? page.metaTitle : page.title,
     description: page.description,
     skeleton: "page-header",
   } satisfies PageMeta,

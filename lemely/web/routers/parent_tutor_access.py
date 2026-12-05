@@ -7,10 +7,10 @@ revokes (row 4), so this module has no write route.
 * **The link (O7, O22).** Every call re-checks the link through
   ``ParentLinkService.get_child`` (never a join of its own, F32) before anything of
   the child's is read, in :func:`require_linked_child`; both routes then key every
-  read on that child id alone. A user who exists but is not linked to the caller is
-  403 ``not_linked``; an id no user has is 404 ``not_found``. That is the split of
-  ``routers/parent.py`` (SPEC §b.2 "200, 403, 404"): it tells a parent whether a
-  random 122-bit id belongs to some user, and nothing about that user's data.
+  read on that child id alone. Any id not linked to the caller now (unlinked,
+  revoked, pending, another family's, or no user at all) is the same 404 ``not_found``,
+  as in ``routers/parent.py``, so a parent learns nothing about whether an id belongs to
+  some user.
 * **PA6** is S8's list for the child (live first, then ended, newest first, at most
   200) through S8's own builder with ``viewer="parent"``: ``alsoTeachesClasses`` is
   the student's own information about their classes and is always empty here
@@ -34,12 +34,11 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Query
 
-from lemely.db.class_repo import ClassService  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.db.models.enums import Role
 from lemely.db.parent_repo import ParentLinkService  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.db.tutor_grant_repo import MAX_PAGE_SIZE, TutorGrantRepository
 from lemely.io.tutoring_areas import AreaCatalogue  # noqa: TC001 - FastAPI resolves it at runtime
-from lemely.web.deps import AuthContext, get_class_service, get_parent_link_service, require_role
+from lemely.web.deps import AuthContext, get_parent_link_service, require_role
 from lemely.web.deps_tutoring import get_tutoring_areas
 from lemely.web.routers.student_tutor_access import (
     DEFAULT_PAGE_SIZE,
@@ -69,17 +68,17 @@ def require_linked_child(
     auth: Annotated[AuthContext, Depends(require_parent)],
     child_id: uuid.UUID,
     links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
-    users: Annotated[ClassService, Depends(get_class_service)],
 ) -> uuid.UUID:
-    """The path's child, when linked to the caller now; else 403 ``not_linked`` or 404.
+    """The path's child, when linked to the caller now; else the one 404 ``not_found``.
+
+    Every id not actively linked (never linked, revoked, pending, another family's, no such
+    user) is the same status and body, so the answer never says whether the id exists.
 
     Runs on every PA6/PA7 call, after the role guard and before any read (O7).
     """
     child = links.get_child(auth.user_id, child_id)
     if child is not None:
         return child.child_id
-    if users.user_exists(child_id):
-        raise tutoring_error(403, "not_linked", "This child is not linked to your account.")
     raise tutoring_error(404, "not_found", "Child not found.")
 
 

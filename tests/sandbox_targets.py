@@ -460,3 +460,8 @@ def pdf_path_digests(path: str, mode: str) -> dict[str, object]:
         "vm_hwm": _status_bytes("VmHWM")["VmHWM"],
         "rlimit_data": resource.getrlimit(resource.RLIMIT_DATA)[0],
     }
+
+
+def hang(*ignored: object) -> None:
+    """Outlive any test's timeout, whatever it is called with."""
+    time.sleep(60)

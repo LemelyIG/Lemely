@@ -100,7 +100,7 @@ class _FakeService:
             generation_attempt_id=RETRY_ATTEMPT_ID,
         )
 
-    def run_generation(self, deck_id: object = None) -> bool:
+    def run_generation(self, deck_id: object = None, **_: object) -> bool:
         self.run_args.append(str(deck_id))
         if self.error is not None:
             raise self.error

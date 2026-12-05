@@ -1,3 +1,4 @@
+import { parseUsageBlock, usageBlockCopy } from "@/lib/usageBlock"
 /* Hallmark · pre-emit critique: P4 H4 E3 S4 R4 V3 */
 import { ERROR_ALERT } from "./parts/errorAlert"
 import { PencilSimple, Sparkle, Target } from "@phosphor-icons/react"
@@ -89,7 +90,10 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
   const discard = useDiscardFailedGeneration()
   const kindGroup = useId()
   const { toast } = useToast()
-  const retry = useRetryGeneration(() => toast({ variant: "error", title: "Couldn’t retry that deck", description: "Try again in a moment." }))
+  const retry = useRetryGeneration((error) => {
+    const block = parseUsageBlock(error)
+    toast({ variant: "error", title: "Couldn’t retry that deck", description: block ? usageBlockCopy(block.reason, "student").body : "Try again in a moment." })
+  })
   const retrying = useRetryingDeckIds()
   const retryStarted = useRef(false)
   const options = newDeckOptions(weak.data ?? [], subjectCode)
@@ -103,6 +107,7 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
   const pending = create.isPending || generate.isPending
   // ApiError carries `status` and `detail`; newDeckErrorMessage reads them structurally.
   const requestError = (create.error ?? generate.error) as { status?: number; detail?: unknown } | null
+  const usageBlock = parseUsageBlock(requestError)
   const failedDeckId = seed.failedDeckId
   const chipGroup = (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Topic">
@@ -191,7 +196,7 @@ function NewDeckForm({ seed, onClose, onStarted, onDiscarded }: {
           <CountStepper label="Cards" value={count} min={COUNT_MIN} max={COUNT_MAX} onChange={(n) => setCount(clampCount(n))} />
         </>}
       </> : null}
-      {requestError ? <div role="alert" className={ERROR_ALERT}>{newDeckErrorMessage(requestError)}</div> : null}
+      {requestError ? <div role="alert" className={ERROR_ALERT}>{usageBlock ? usageBlockCopy(usageBlock.reason, "student").body : newDeckErrorMessage(requestError)}</div> : null}
       <button type="button" onClick={() => void submit()} disabled={pending || (!failedDeckId && (!subjectCode || req.kind === "invalid")) || (!!failedDeckId && retrying.has(failedDeckId))}
         className={PRIMARY_BTN}>
         {failedDeckId ? "Try again" : submitLabel(mode, count, pending)}
