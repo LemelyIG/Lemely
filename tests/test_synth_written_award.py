@@ -908,6 +908,31 @@ def test_a_non_numeric_line_beside_the_answer_is_not_a_second_value():
     assert result.final_value == 5
 
 
+_BIG = {"value": 204000000}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("2.04e+8", _BIG, True),
+        ("2.04E+08", _BIG, True),
+        ("2.04e8", _BIG, True),
+        ("2.04e-3", {"value": "0.00204"}, True),
+        ("2.04 \N{MULTIPLICATION SIGN} 10^+8", _BIG, True),
+        ("2.04e+8 m", _BIG | {"unit": "m", "unit_required": True}, True),
+        ("3 m s^+1", {"value": 3, "unit": "m s^+1", "unit_required": True}, True),
+        ("3 m^+2", {"value": 3, "unit": "m^+2", "unit_required": True}, True),
+        ("2.04e+9", _BIG, False),
+        ("2.04e+99999", _BIG, False),  # refused outright, never computed
+        ("2.04e+x", {"value": "2.04"}, False),  # a variable exponent is an expression
+        ("2.04 + 8", {"value": "2.04"}, False),
+    ],
+)
+def test_a_signed_exponent_is_not_an_expression(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
 def test_follow_through_never_takes_an_expression_as_the_earlier_value():
     engine = _engine()
     earlier = engine.evaluate(
@@ -1180,6 +1205,23 @@ def test_a_blank_answer_line_is_credited_from_the_last_working_line(blocks, expe
     if expected:
         assert result.final_value == 24
         assert result.canonical_answer == "= 24"
+
+
+@pytest.mark.parametrize(
+    ("answers", "strikes"),
+    [
+        (("28",), []),  # a wrong answer line is not blank
+        (("28",), [{"block": 1, "line": 0}]),  # nor is one struck with nothing written instead
+        (("see working",), []),  # nor words
+        (("-", "28"), []),  # one blank answer block does not blank the other
+    ],
+)
+def test_a_working_answer_is_credited_only_when_every_answer_line_is_blank(answers, strikes):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    blocks = [{"region": "working", "lines": ["F = ma", "= 24"]}]
+    blocks += [{"region": "answer", "text": text} for text in answers]
+    spec = {"leaf_id": "1a", "class": "test", "blocks": blocks, "strikes": strikes}
+    assert _engine().award(_rubric(p1), spec) == {"p1": False}
 
 
 def test_a_credited_working_answer_takes_the_printed_unit_of_the_blank_answer_line():

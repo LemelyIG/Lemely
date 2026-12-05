@@ -16,7 +16,8 @@ Matching rules (plan §3.2):
   written value).
 * Final answers are the counted, non-blank lines of ``answer``/``unit_line``
   blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b``, mixed
-  numbers such as ``36 2/3`` and standard form, as rationals); units are compared
+  numbers such as ``36 2/3`` and standard form, ``2.04 x 10^8`` or ``2.04e+8``, as
+  rationals); units are compared
   case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
   ``printed_unit``. A negative may start with a hyphen, minus sign or en dash, and a
   currency symbol before the number (``$27.80``) counts as its unit.
@@ -116,7 +117,8 @@ _VALUE = re.compile(
     r"^=?\s*(?:(?P<cur>[$\N{POUND SIGN}\N{EURO SIGN}])\s*)?"
     rf"(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
     r"(?:\s*[\N{MULTIPLICATION SIGN}x*]\s*10\s*"
-    rf"(?:\^\s*(?P<e>{_SIGN}?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
+    rf"(?:\^\s*(?P<e>{_SIGN}?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))"
+    rf"|[eE](?P<c>{_SIGN}?\d+))?)"  # calculator style: 2.04e+8, 2.04E+08
     r"(?P<rest>.*)$"
 )
 # ``36 2/3``: whole part, space, proper fraction. Tried before ``_VALUE`` so it is never read as
@@ -126,11 +128,12 @@ _MIXED = re.compile(
     r"(?!\d|\.\d)(?P<rest>.*)$"
 )
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
-# What cannot follow a number if the rest is a unit: an operator, ``=`` or ``+``, or a digit
-# that is not a unit exponent (``cm2``, ``m s^-1``, ``m s-1``), so ``2x + 1`` is no value.
+# What cannot follow a number if the rest is a unit: an operator, ``=`` or a ``+`` that is not an
+# exponent sign (``m s^+1``), or a digit that is not a unit exponent (``cm2``, ``m s^-1``,
+# ``m s-1``), so ``2x + 1`` is no value.
 _NOT_A_UNIT = re.compile(
-    r"=|\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}\N{EN DASH}^]"
-    r"|(?<![A-Za-z°µΩ^\-\N{MINUS SIGN}\N{EN DASH}⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
+    r"=|(?<!\^)\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}\N{EN DASH}^]"
+    r"|(?<![A-Za-z°µΩ^+\-\N{MINUS SIGN}\N{EN DASH}⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
 )
 
 _MAX_EXPRESSION = 300
@@ -247,9 +250,12 @@ def _parse_value(text: str) -> _Parsed | None:
         whole = value.denominator == 1 and divisor.denominator == 1
         unsimplified = not whole or divisor <= 1 or Fraction(value, divisor).denominator != divisor
         value /= divisor
-    exponent = match["e"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
+    exponent = match["e"] or match["c"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
     if exponent:
-        value *= Fraction(10) ** int(_ascii_sign(exponent))
+        power = int(_ascii_sign(exponent))
+        if abs(power) > _MAX_EXPONENT:  # no answer is that big, and the power would be enormous
+            return None
+        value *= Fraction(10) ** power
     rest = _normalise(match["rest"])
     if _NOT_A_UNIT.search(rest):  # an expression such as ``2/x - 1`` is never its leading number
         return None
