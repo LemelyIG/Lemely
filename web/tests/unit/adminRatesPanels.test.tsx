@@ -122,9 +122,9 @@ describe("a 409 after a real submit", () => {
     const user = userEvent.setup()
     const { rerender } = render(el())
     await user.click(screen.getByRole("button", { name: "Edit billing rules" }))
-    const grace = screen.getByLabelText("Grace days")
-    await user.clear(grace)
-    await user.type(grace, "5")
+    // fireEvent, not user.type: the dialog moves focus in a requestAnimationFrame after opening,
+    // and on a slow runner that frame can land mid-typing and send the keystrokes elsewhere.
+    fireEvent.change(screen.getByLabelText("Grace days"), { target: { value: "5" } })
     reason()
     // Another admin raises the seat ceiling and the section refetches while the dialog is open.
     s.settings = okQuery({ ...fx.billingSettings, version: 5, maxExtraSeats: 300 })
