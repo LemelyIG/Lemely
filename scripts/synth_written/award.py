@@ -15,9 +15,10 @@ Matching rules (plan §3.2):
   rubric ``inputs`` (or, on the follow-through branch, from the earlier leaf's
   written value).
 * Final answers are the counted, non-blank lines of ``answer``/``unit_line``
-  blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b`` and
-  standard form, as rationals); units are compared case-sensitively against
-  ``unit`` and ``unit_aliases``, falling back to the block's ``printed_unit``.
+  blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b``, mixed
+  numbers such as ``36 2/3`` and standard form, as rationals); units are compared
+  case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
+  ``printed_unit``.
   A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
   ignore it, as they ignore a line that starts with a letter. Table cells and text
   written on a drawing are evidence, never final answers.
@@ -86,13 +87,20 @@ Kind = Literal["B", "M", "A", "C", "SC", "dep"]
 
 _BLANK_MARKS = frozenset({"", "?", "-", "\N{EM DASH}", "\N{EN DASH}", "\N{MINUS SIGN}"})
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_SIGN = r"[+\-\N{MINUS SIGN}]"
 # Space-grouped thousands (``1 200``, the CAIE style) come before bare digit runs.
-_NUMBER = r"[+\-\N{MINUS SIGN}]?(?:(?:\d{1,3}(?: \d{3})+|\d+)(?:\.\d*)?|\.\d+)"
+_NUMBER = rf"{_SIGN}?(?:(?:\d{{1,3}}(?: \d{{3}})+|\d+)(?:\.\d*)?|\.\d+)"
 _VALUE = re.compile(
     rf"^=?\s*(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
     r"(?:\s*[\N{MULTIPLICATION SIGN}x*]\s*10\s*"
     r"(?:\^\s*(?P<e>[+\-\N{MINUS SIGN}]?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
     r"(?P<rest>.*)$"
+)
+# ``36 2/3``: whole part, space, proper fraction. Tried before ``_VALUE`` so it is never read as
+# the whole part with a leftover; an improper part (``1 200/3``) falls back to thousands.
+_MIXED = re.compile(
+    rf"^=?\s*(?P<number>(?P<sign>{_SIGN})?(?P<w>\d+) (?P<n>\d+)\s*/\s*(?P<d>\d+))"
+    r"(?!\d|\.\d)(?P<rest>.*)$"
 )
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
 # What cannot follow a number if the rest is a unit: an operator, ``=`` or ``+``, or a digit
@@ -184,8 +192,25 @@ class _Parsed:
     """Written as ``a/b`` that is not in lowest terms (or not over whole numbers)."""
 
 
+def _parse_mixed(text: str) -> _Parsed | None:
+    match = _MIXED.match(text)
+    if match is None:
+        return None
+    whole, numerator, divisor = (int(match[name]) for name in ("w", "n", "d"))
+    rest = _normalise(match["rest"])
+    if not 0 < numerator < divisor or _NOT_A_UNIT.search(rest):
+        return None
+    value = Fraction(whole * divisor + numerator, divisor)
+    if match["sign"] in ("-", "\N{MINUS SIGN}"):
+        value = -value
+    return _Parsed(value, match["number"], rest, math.gcd(numerator, divisor) != 1)
+
+
 def _parse_value(text: str) -> _Parsed | None:
-    match = _VALUE.match(_normalise(text))
+    text = _normalise(text)
+    if (mixed := _parse_mixed(text)) is not None:
+        return mixed
+    match = _VALUE.match(text)
     if match is None:
         return None
     value = _fraction(match["a"])

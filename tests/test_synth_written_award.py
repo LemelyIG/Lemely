@@ -926,3 +926,35 @@ def test_follow_through_never_takes_an_expression_as_the_earlier_value():
     result = engine.evaluate(rubric, _spec(answers=("4",), leaf_id="1b"), {"1a": earlier})
     assert result.awards == {"p1": False}
     assert result.ft_from is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "flags", "expected"),
+    [
+        ("36 2/3", {"value": "110/3"}, {}, True),
+        ("36 2/3 %", {"value": "110/3", "unit": "%", "unit_required": True}, {}, True),
+        ("\N{MINUS SIGN}1 1/2", {"value": "-3/2"}, {}, True),
+        ("36 4/6", {"value": "110/3"}, {"cao": True}, False),
+        ("1 200/3", {"value": 400}, {}, True),
+        ("1 200", {"value": 1200}, {}, True),
+    ],
+)
+def test_a_mixed_number_is_one_value(answer, target, flags, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    result = _engine().evaluate(_rubric(p1, flags=flags), _spec(answers=(answer,)))
+    assert result.awards == {"p1": expected}
+    if flags.get("cao") and not expected:
+        assert "simplest form" in result.reasons["p1"]
+
+
+def test_a_mixed_number_in_later_working_spoils_without_isw():
+    p1 = _point("p1", "A", standalone=True, target={"value": 36.7})
+    spec = _spec()
+    spec["blocks"] = [
+        {"region": "answer", "text": "36.7"},
+        {"region": "working", "lines": ["= 36 1/3"]},
+    ]
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": False}
+    assert "isw" in result.reasons["p1"]
+    assert _engine().evaluate(_rubric(p1, flags={"isw": True}), spec).awards == {"p1": True}
