@@ -9,12 +9,14 @@ import type { MarketReference } from "@/lib/billingTypes"
 export function Section({ title, hint, action, children }: { title: string; hint?: string; action: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 text-display-sm text-on-surface">{title}</h2>
-          {hint ? <p className="m-0 max-w-prose text-body-sm text-on-surface-variant">{hint}</p> : null}
+      {/* The action shares a row with the title alone, centred on it. The hint sits under that row:
+          with the hint inside the action's box, a two-line hint dragged the button down to its last line. */}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 className="m-0 min-w-0 text-display-sm text-on-surface">{title}</h2>
+          {action}
         </div>
-        {action}
+        {hint ? <p className="m-0 max-w-prose text-body-sm text-on-surface-variant">{hint}</p> : null}
       </div>
       {children}
     </section>
