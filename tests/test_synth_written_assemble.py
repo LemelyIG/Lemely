@@ -423,20 +423,20 @@ def test_an_answer_with_more_rows_than_rules_continues_on_the_next_pages_rules(q
     assert _regions_cover(masks[1], leaf, 2, dpi)
 
 
-def test_a_unit_line_answer_that_runs_over_continues_the_same_way(qp, tmp_path: Path):
+def test_an_answer_beside_a_printed_unit_that_runs_over_stops_the_build(qp, tmp_path: Path):  # A3
+    # The geometry makes a region ``unit_line`` only when it has a printed unit, so this is the
+    # shape of a real unit line. The end of the answer belongs next to its unit, never a page on.
     path, leaves = qp
     as_unit = tuple(
-        dataclasses.replace(r, kind="unit_line") if r.kind == "answer" else r
+        dataclasses.replace(r, kind="unit_line", printed_unit="J" if r.page == 1 else None)
+        if r.kind == "answer"
+        else r
         for r in _leaf(leaves, "3").regions
     )
-    text = _text(18)
-    specs = _overflow_specs({"region": "unit_line", "text": text})
-    result = assemble.assemble_paper(
-        _paper(path, _leaf3_with(leaves, regions=as_unit), specs), tmp_path
-    )
-    record = next(r for r in result.leaves if r.leaf_id == "3")
-    assert [b.page for b in record.placed] == [1, 2]
-    assert " ".join(_flat(record)).split() == text.split()
+    specs = _overflow_specs({"region": "unit_line", "text": _text(18)})
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*does not fit"):
+        assemble.assemble_paper(_paper(path, _leaf3_with(leaves, regions=as_unit), specs), tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_struck_answer_is_struck_on_both_halves_of_the_split(qp, tmp_path: Path):
@@ -447,6 +447,20 @@ def test_a_struck_answer_is_struck_on_both_halves_of_the_split(qp, tmp_path: Pat
     first, second = next(r for r in result.leaves if r.leaf_id == "3").placed
     assert first.strikes == ((0, "single"),)
     assert second.strikes == ((0, "single"),)
+
+
+@pytest.mark.parametrize("seed", range(1, 9))
+def test_a_struck_answer_with_no_kind_is_struck_alike_on_both_halves(
+    qp, tmp_path: Path, seed: int
+):  # A6
+    path, leaves = qp
+    kindless = ({"block": 0, "line": 0},)
+    specs = _overflow_specs({"region": "answer", "text": _text(18)}, strikes=kindless)
+    result = assemble.assemble_paper(_paper(path, leaves, specs, seed=seed), tmp_path)
+    first, second = next(r for r in result.leaves if r.leaf_id == "3").placed
+    ((_, kind),) = first.strikes
+    assert kind in ("single", "double", "scribble")
+    assert second.strikes == ((0, kind),)  # one answer, one way of crossing it out
 
 
 def test_a_strike_follows_its_line_across_a_working_split(qp, tmp_path: Path):
@@ -616,14 +630,25 @@ def test_the_real_table_writer_works_as_a_painter(qp, tmp_path: Path):
         for lf in leaves
     ]
 
-    def painter(ctx, region, block):
-        return tables.write_cell(ctx, region.bbox, block["lines"][0])
+    seen: list[dict[str, float]] = []
 
-    specs = _overflow_specs({"region": "table", "lines": ["12.5"]})
+    def painter(ctx, region, block):
+        drawn = tables.write_cell(ctx, region.bbox, block["lines"][0])
+        seen.append(dict(drawn.measures))
+        return drawn
+
+    bare = _overflow_specs({"region": "table", "lines": ["12.5"]})
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*'inside'.*spec"):  # A2
+        assemble.assemble_paper(
+            _paper(path, with_table, bare), tmp_path / "bare", painters={"table": painter}
+        )
+    # a spec that carries what the writer measures is built, and the writer reproduces it exactly
+    specs = _overflow_specs({"region": "table", "lines": ["12.5"], "measures": seen[0]})
     result = assemble.assemble_paper(
         _paper(path, with_table, specs), tmp_path, painters={"table": painter}
     )
     record = next(r for r in result.leaves if r.leaf_id == "3")
+    assert record.drawn == (seen[0],) == (seen[1],)
     assert record.drawn[0]["inside"] == 1.0
     dpi = capture.render_dpi("scanner-clean")
     mask2 = _diff(_scan_pages(result.path)[1], _plain_pages(path, dpi)[1])
@@ -1208,15 +1233,6 @@ def test_a_painter_that_leaves_out_a_measure_the_spec_carries_stops_the_build(
         _build_with_painter(qp, tmp_path, painter)
 
 
-def test_a_painter_measure_within_the_tolerance_or_an_extra_one_is_fine(qp, tmp_path: Path):  # N1
-    assert assemble.MEASURE_TOL == 1e-3
-    near = _measuring(max_offset_squares=0.2 + 5e-4, inside=1.0)  # one more than the spec names
-    result = _build_with_painter(qp, tmp_path / "near", near)
-    assert next(r for r in result.leaves if r.leaf_id == "3").drawn[0]["inside"] == 1.0
-    with pytest.raises(assemble.AssemblyError, match="max_offset_squares"):
-        _build_with_painter(qp, tmp_path / "off", _measuring(max_offset_squares=0.2 + 5e-3))
-
-
 def test_a_failed_final_check_leaves_neither_a_new_papers_json_nor_a_changed_scans_dir(
     qp, tmp_path: Path
 ):  # N3
@@ -1258,17 +1274,11 @@ def test_a_row_with_no_source_cannot_hide_from_the_llm_share(qp):  # N4
         assemble.require_coverage([_row(0, source="made up")])
 
 
-def test_exactly_three_percent_is_not_under_three_percent():  # N5
+def test_exactly_three_percent_of_leaves_spilled_is_not_under_three_percent():  # N5
+    # plan section 1.3: leaves on a continuation are "under 3% of leaves"
     assemble.check_spill_share(2, 100)
     with pytest.raises(assemble.CoverageError, match="spill"):
         assemble.check_spill_share(3, 100)
-    base = _rows_at(assemble.MINIMUMS)  # 268 leaves
-    filler = [_row(5000 + n) for n in range(23)]
-    nine = [_row(6000 + n, **{"class": "overflow"}) for n in range(9)]  # 9 of 300 is 3.0%
-    with pytest.raises(assemble.CoverageError, match="overflow"):
-        assemble.require_coverage([*base, *filler, *nine])
-    eight = [*nine[:8], _row(7000)]
-    assemble.require_coverage([*base, *filler, *eight])  # 8 of 300 is 2.7%
 
 
 def test_exactly_a_quarter_llm_answers_still_passes():  # N5: the plan says "LLM share <= 25%"
@@ -1379,3 +1389,69 @@ def test_a_real_truth_row_of_a_spec_without_a_source_is_refused():  # N4, N7
     assert row["source"] is None  # the award engine writes None when the spec names no source
     with pytest.raises(assemble.CoverageError, match="source"):
         assemble.check_coverage([row])
+
+
+# ----------------------------------------------------------------------------- third review of T7
+# Each test below failed against the second fixes; the finding it pins is named in its comment.
+
+
+def _build_measured(qp, tmp_path: Path, **spec_measures: float):
+    """A paper whose grid block is scored on ``spec_measures``; a painter is given to the caller."""
+    path, leaves = qp
+    block = {"region": "grid", "measures": dict(spec_measures), "lines": []}
+
+    def build(painter) -> assemble.Assembled:
+        return assemble.assemble_paper(
+            _paper(path, _with_grid(leaves), _overflow_specs(block)),
+            tmp_path,
+            painters={"grid": painter},
+        )
+
+    return build
+
+
+@pytest.mark.parametrize(
+    ("scored", "drawn"),
+    [
+        (4e-4, 1.3e-3),  # a floor of 1e-3 let a measure over three times the size through
+        (0.2, 0.2 + 5e-4),
+        (2500.0, 2502.5),
+        (82.0, 82.05),
+    ],
+)
+def test_a_painter_measure_that_differs_from_the_spec_stops_the_build(
+    qp, tmp_path: Path, scored: float, drawn: float
+):  # A1
+    build = _build_measured(qp, tmp_path, gradient=scored)
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*gradient"):
+        build(_measuring(gradient=drawn))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_painter_measure_equal_to_the_spec_up_to_float_noise_is_built(qp, tmp_path: Path):  # A1
+    # the painters do not round and a JSON round trip is exact, so equal means equal; only the
+    # last digit of a sum done in another order may differ
+    build = _build_measured(qp, tmp_path, gradient=0.3, miss_mm=0.0)
+    result = build(_measuring(gradient=0.1 + 0.2, miss_mm=0.0))
+    assert next(r for r in result.leaves if r.leaf_id == "3").drawn == (
+        {"gradient": 0.1 + 0.2, "miss_mm": 0.0},
+    )
+
+
+def test_a_painter_measure_the_spec_leaves_out_stops_the_build(qp, tmp_path: Path):  # A2
+    # the award engine reads a measure the block lacks as "not drawn" and withholds the point,
+    # while a scan that shows it would earn the point
+    painter = _measuring(max_offset_squares=0.2, bad_points=0.0)
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*'bad_points'.*spec"):
+        _build_with_painter(qp, tmp_path, painter)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_exactly_three_percent_of_the_overflow_class_is_allowed_and_more_is_not():  # A4
+    # plan section 3.3 gives the overflow class as "<=3%" (the spill share above is "under 3%")
+    base = _rows_at(assemble.MINIMUMS)  # 268 leaves
+    ten = [_row(6000 + n, **{"class": "overflow"}) for n in range(10)]
+    nine = ten[:9]  # 9 of 300 is 3.0%
+    assemble.require_coverage([*base, *(_row(5000 + n) for n in range(23)), *nine])
+    with pytest.raises(assemble.CoverageError, match=r"overflow share 3\.3% > 3%"):
+        assemble.require_coverage([*base, *(_row(5000 + n) for n in range(22)), *ten])  # 3.3%

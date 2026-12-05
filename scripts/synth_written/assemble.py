@@ -34,6 +34,7 @@ from PIL import ImageChops
 from scripts.mall_smoke import make_synthetic as m
 from scripts.synth_written import award, capture, compose, sources
 from scripts.synth_written.diagrams import Ctx, Drawn
+from scripts.synth_written.hw.render import STRIKE_KINDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -52,10 +53,14 @@ DRAWN_REGIONS = ("table", "grid", "diagram")
 _SNAPSHOT_PAD_PT = 36.0
 _MAX_SPLITS = 8
 _P_PAINT = 0x7A
+_P_STRIKE_KIND = 0x7B
 _PAINT_PAD_PT = 4.0  # how far past its region a painter's ink may reach (pen width, arrow tips)
 _THIN_RULE_PT = 2.0  # a printed line this thin is an answer rule, not part of a figure
 _FRAME_PAD_PT = 2.0
-MEASURE_TOL = 1e-3  # how far a painter's measure may differ from the spec's (absolute or relative)
+# A painter's measure must equal the spec's: painters do not round and a JSON round trip is exact,
+# so this only forgives the last digits of a sum taken in another order, whatever the unit.
+MEASURE_REL_TOL = 1e-9
+MEASURE_ABS_TOL = 1e-12
 _FIT_MARK = "does not fit"  # what every "the text is too big for the space" refusal of compose says
 
 _LEADER = re.compile(r"^[.…_\s]+$")  # a dotted answer rule is text in the layer, not print
@@ -241,9 +246,9 @@ class _Snapshot:
             canvas.paste(crop, px[:2])
 
 
-def _derive(seed: int, leaf_id: str, block: int) -> int:
+def _derive(seed: int, leaf_id: str, block: int, purpose: int = _P_PAINT) -> int:
     key = int(hashlib.sha256(leaf_id.encode()).hexdigest()[:8], 16)
-    return int(np.random.SeedSequence([seed, key, block, _P_PAINT]).generate_state(1)[0])
+    return int(np.random.SeedSequence([seed, key, block, purpose]).generate_state(1)[0])
 
 
 def _is_fit_error(err: ValueError) -> bool:
@@ -368,8 +373,17 @@ class _Layout:
                         moved.append(dict(strike))
                     else:
                         moved.append({**strike, "block": f + 1, "line": line - m})
-                elif b == f:  # one line of text: the strike runs on over the tail
-                    moved.extend((dict(strike), {**strike, "block": f + 1}))
+                elif b == f:  # one line of text: the strike runs on over the tail, in one style
+                    kind = (
+                        strike.get("kind")
+                        or STRIKE_KINDS[
+                            _derive(self.paper.seed, self.leaf.leaf_id, f, _P_STRIKE_KIND)
+                            % len(STRIKE_KINDS)
+                        ]
+                    )
+                    moved.extend(
+                        ({**strike, "kind": kind}, {**strike, "block": f + 1, "kind": kind})
+                    )
                 elif b > f:
                     moved.append({**strike, "block": b + 1})
                 else:
@@ -395,12 +409,14 @@ class _Layout:
         """Whether ``later`` is plain answer space the geometry gave this leaf after ``region``.
 
         A region that carries its own printed prefix or unit is a prompt of the leaf (``b =``),
-        and the end of one answer must never be written on it.
+        and the end of one answer must never be written on it. Nor may an answer run on from a
+        region with a printed unit: its end belongs next to that unit, not a page away from it.
         """
         last = self.leaf.continued_to
         return (
             last is not None
             and region.page < later.page <= last
+            and region.printed_unit is None
             and later.prefix is None
             and later.printed_unit is None
         )
@@ -493,20 +509,27 @@ def _require_measures(block: Mapping[str, Any], measured: Mapping[str, float]) -
 
     The award engine scores a drawn criterion on the spec block's ``measures``; the painter
     chooses the geometry with a seed of its own, so the two can differ and the scan would then
-    contradict its truth row. Every measure the spec names must be reported, within
-    ``MEASURE_TOL``; a painter may report more.
+    contradict its truth row. The painter and the spec must name the same measures and agree on
+    each to ``MEASURE_REL_TOL``: the award engine reads a measure a block lacks as "not drawn", so
+    a measure only the painter reports would earn a point on the scan that the truth withholds.
     """
-    for key, want in (block.get("measures") or {}).items():
+    scored = block.get("measures") or {}
+    for key, want in scored.items():
         if key not in measured:
             raise ValueError(
                 f"the {block['region']} painter did not report {key!r}, which the spec has"
             )
         got = measured[key]
-        if not math.isclose(got, want, rel_tol=MEASURE_TOL, abs_tol=MEASURE_TOL):
+        if not math.isclose(got, want, rel_tol=MEASURE_REL_TOL, abs_tol=MEASURE_ABS_TOL):
             raise ValueError(
-                f"the {block['region']} painter measured {key} = {got:g}, but the truth was "
-                f"scored on {want:g}"
+                f"the {block['region']} painter measured {key} = {got!r}, but the truth was "
+                f"scored on {want!r}"
             )
+    if extra := sorted(set(measured) - set(scored)):
+        raise ValueError(
+            f"the {block['region']} painter reported {extra}, which the spec leaves out, so the "
+            f"truth was scored without {'it' if len(extra) == 1 else 'them'}"
+        )
 
 
 def _require_ink_inside(before: Image.Image, after: Image.Image, region: Region, dpi: int) -> None:
@@ -591,17 +614,13 @@ def verify_scan(path: Path) -> None:
 # ------------------------------------------------------------------------------ coverage
 
 # Shares of the generated set (plan sections 1, 3.3 and 11, item 2): of all the leaves, at most
-# 25% are written by an LLM and fewer than 3% overflow (the plan says "under 3%").
+# 25% are written by an LLM and at most 3% are of the overflow class (the section 3.3 table says
+# "<=3%"). Leaves whose answer is carried on to a later page are "under 3% of leaves" (section
+# 1.3), which is stricter: see ``SPILL_SHARE_MAX``.
 SHARE_LIMITS: dict[str, float] = {"llm": 0.25, "overflow": 0.03}
-_UNDER = frozenset({"overflow"})  # limits that must not be reached, not just not exceeded
 SPILL_SHARE_MAX = 0.03  # leaves whose answer had to be carried on to a later page: under this
 _SHARE_LABELS = {"llm": "LLM-written answers", "overflow": "the overflow class"}
 _SOURCES = ("scripted", "llm")
-
-
-def _over(share: float, limit: float, *, strict: bool) -> bool:
-    """Whether ``share`` breaks ``limit``; a strict limit is broken on reaching it."""
-    return share >= limit if strict else share > limit
 
 
 @dataclass(frozen=True)
@@ -631,7 +650,7 @@ class Coverage:
         return {
             key: (self.shares.get(key, 0) / self.total, limit)
             for key, limit in SHARE_LIMITS.items()
-            if _over(self.shares.get(key, 0) / self.total, limit, strict=key in _UNDER)
+            if self.shares.get(key, 0) / self.total > limit
         }
 
     def table(self) -> str:
@@ -647,8 +666,7 @@ class Coverage:
             state = "OVER" if key in self.share_breaches else "ok"
             label = f"{key + ' share':<16} {_SHARE_LABELS[key]:<32}"
             note = "" if self.enforce_shares else "  (not enforced)"
-            bound = "under" if key in _UNDER else "max"
-            lines.append(f"{label} {have:>5.1%} / {bound} {limit:.0%} {state}{note}")
+            lines.append(f"{label} {have:>5.1%} / max {limit:.0%} {state}{note}")
         return "\n".join(lines)
 
 
@@ -733,8 +751,7 @@ def require_coverage(
     report = check_coverage(rows, minimums, allow_below_plan=allow_below_plan)
     problems = [f"{k} {have} < {need}" for k, (have, need) in report.shortfalls.items()]
     problems += [
-        f"{k} share {have:.1%} {'>=' if k in _UNDER else '>'} {limit:.0%}"
-        for k, (have, limit) in report.share_breaches.items()
+        f"{k} share {have:.1%} > {limit:.0%}" for k, (have, limit) in report.share_breaches.items()
     ]
     if problems:
         raise CoverageError(f"coverage short of the plan: {'; '.join(problems)}\n{report.table()}")
@@ -743,7 +760,7 @@ def require_coverage(
 
 def check_spill_share(spilled: int, leaves: int) -> None:
     """Refuse a set in which the plan's share of leaves, or more, carry on to a later page."""
-    if leaves and _over(spilled / leaves, SPILL_SHARE_MAX, strict=True):
+    if leaves and spilled / leaves >= SPILL_SHARE_MAX:
         raise CoverageError(
             f"{spilled} of {leaves} leaves spilled onto a later page "
             f"({spilled / leaves:.1%} >= {SPILL_SHARE_MAX:.0%}; the plan says under that)"
