@@ -96,6 +96,12 @@ QUESTION_BANK_ROUTE: Key = ("POST", "/api/teacher/quizzes/{quiz_id}/questions/ge
 
 #: Routes the scan may find but that are deliberately not metered, each with its reason.
 EXEMPT: Mapping[Key, str] = {
+    ("GET", "/api/admin/quiz-submissions/attention"): (
+        "reads submission status without calling the model"
+    ),
+    ("POST", "/api/admin/quiz-submissions/{submission_id}/retry-marking"): (
+        "claims and queues a retry; both worker and inline delivery meter the marking run"
+    ),
     QUESTION_BANK_ROUTE: (
         "a deterministic query over the existing question bank: no model call, so nothing "
         "to charge (phase 04 Task 11 pins it as unmetered)"

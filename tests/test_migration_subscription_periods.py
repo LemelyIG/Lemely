@@ -608,8 +608,6 @@ def test_downgrade_refuses_while_a_period_grant_exists(
     back with it). It never nulls ledger links (0054 precedent).
     """
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
-    with sm() as session:
-        revision_before = current_revision(session, within=REVISION)
     user, tier = _user(sm), _tier(sm)
     sid = _sub(sm, user, tier, SubscriptionStatus.active, payer=user)
     period = _period(
@@ -626,11 +624,12 @@ def test_downgrade_refuses_while_a_period_grant_exists(
             },
         )
 
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match="period grant"):
         downgrade_to(DOWN_REVISION)
 
     with sm() as session:
-        assert current_revision(session, within=REVISION) == revision_before
+        assert current_revision(session, within=REVISION) == REVISION
         assert TABLE in {
             row[0]
             for row in session.execute(
@@ -654,8 +653,6 @@ def test_downgrade_refuses_while_a_period_exists_without_a_grant(
     period it paid for, so the downgrade refuses and the revision does not move.
     """
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
-    with sm() as session:
-        revision_before = current_revision(session, within=REVISION)
     user, tier = _user(sm), _tier(sm)
     sid = _sub(sm, user, tier, SubscriptionStatus.active, payer=user)
     payment = _payment(sm, user, tier)
@@ -667,11 +664,12 @@ def test_downgrade_refuses_while_a_period_exists_without_a_grant(
         payment=payment,
     )
 
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match="subscription_periods"):
         downgrade_to(DOWN_REVISION)
 
     with sm() as session:
-        assert current_revision(session, within=REVISION) == revision_before
+        assert current_revision(session, within=REVISION) == REVISION
         assert object_names(session, [TABLE]) == _orm_names()
         count = session.execute(sa.text("SELECT count(*) FROM subscription_periods")).scalar_one()
         assert count == 1

@@ -418,19 +418,18 @@ def test_downgrade_refuses_while_a_setting_exists(
     migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
-    with sm() as session:
-        revision_before = current_revision(session, within=REVISION)
     user = seed_user(sm, Role.student)
     pack = seed_pack(sm)
     seed_auto_topup(
         sm, beneficiary_id=user, payer_id=user, pack_id=pack, card_id=None, enabled=False
     )
 
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match=TABLE):
         downgrade_to(DOWN_REVISION)
 
     with sm() as session:
-        assert current_revision(session, within=REVISION) == revision_before
+        assert current_revision(session, within=REVISION) == REVISION
         assert TABLE in public_tables(session)
         assert (
             session.execute(sa.text("SELECT count(*) FROM auto_topup_settings")).scalar_one() == 1
@@ -442,8 +441,6 @@ def test_downgrade_refuses_while_a_payment_has_a_dedupe_key(
     migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
-    with sm() as session:
-        revision_before = current_revision(session, within=REVISION)
     user = seed_user(sm, Role.student)
     seed_payment_row(
         sm,
@@ -453,11 +450,12 @@ def test_downgrade_refuses_while_a_payment_has_a_dedupe_key(
         dedupe_key="auto_topup:x:0",
     )
 
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match="dedupe_key"):
         downgrade_to(DOWN_REVISION)
 
     with sm() as session:
-        assert current_revision(session, within=REVISION) == revision_before
+        assert current_revision(session, within=REVISION) == REVISION
         assert "dedupe_key" in column_names(session, "payments")
         assert TABLE in public_tables(session)
         count = session.execute(
@@ -473,8 +471,6 @@ def test_downgrade_refuses_while_extra_seat_grace_is_set(
 ) -> None:
     """Either grace column alone is money state: the probe is an OR, not an AND."""
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
-    with sm() as session:
-        revision_before = current_revision(session, within=REVISION)
     scene = teacher_with_plan(sm)
     attempt = seed_payment_row(
         sm,
@@ -493,11 +489,12 @@ def test_downgrade_refuses_while_extra_seat_grace_is_set(
         if which in ("payment", "both"):
             sub.extra_seat_grace_payment_id = attempt
 
+    downgrade_to(REVISION)
     with pytest.raises(RuntimeError, match="extra_seat_grace"):
         downgrade_to(DOWN_REVISION)
 
     with sm() as session:
-        assert current_revision(session, within=REVISION) == revision_before
+        assert current_revision(session, within=REVISION) == REVISION
         assert column_names(session, "subscriptions") >= SUBSCRIPTION_COLUMNS
 
 

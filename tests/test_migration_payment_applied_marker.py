@@ -176,11 +176,12 @@ def test_downgrade_refuses_while_a_marker_or_reason_is_recorded(
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     _payment(sm, assignment)
+    downgrade_to(REVISION)
     with pytest.raises(Exception, match=mentions):
         downgrade_to(DOWN_REVISION)
     with sm() as session:
         assert column_names(session, "payments") >= NEW_COLUMNS
-        assert current_revision(session, within=REVISION) != DOWN_REVISION
+        assert current_revision(session, within=REVISION) == REVISION
 
 
 def test_upgrade_downgrade_upgrade_round_trip(
@@ -266,11 +267,12 @@ def test_downgrade_refuses_while_a_cancel_source_is_recorded(
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     _subscription_with_source(sm, "platform_terms")
+    downgrade_to(REVISION)
     with pytest.raises(Exception, match="cancel_source"):
         downgrade_to(DOWN_REVISION)
     with sm() as session:
         assert "cancel_source" in column_names(session, "subscriptions")
-        assert current_revision(session, within=REVISION) != DOWN_REVISION
+        assert current_revision(session, within=REVISION) == REVISION
 
 
 def test_downgrade_drops_cancel_source_when_none_is_recorded_and_upgrade_restores_it(

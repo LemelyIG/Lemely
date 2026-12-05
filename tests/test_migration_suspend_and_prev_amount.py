@@ -168,11 +168,12 @@ def test_downgrade_refuses_while_a_suspension_or_replaced_amount_is_recorded(
 ) -> None:
     sm, downgrade_to = migrated_sessionmaker_with_downgrade
     _marked_subscription(sm, assignment)
+    downgrade_to(REVISION)
     with pytest.raises(Exception, match=mentions):
         downgrade_to(DOWN_REVISION)
     with sm() as session:
         assert column_names(session, "subscriptions") >= NEW_COLUMNS
-        assert current_revision(session, within=REVISION) != DOWN_REVISION
+        assert current_revision(session, within=REVISION) == REVISION
 
 
 def test_upgrade_downgrade_upgrade_round_trip(
