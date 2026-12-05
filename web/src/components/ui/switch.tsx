@@ -91,7 +91,9 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
           aria-describedby={cn(errorId, descId) || undefined}
           aria-invalid={resolvedState === "error" || undefined}
           aria-busy={isLoading || undefined}
-          disabled={isDisabled}
+          // Loading uses aria-disabled, not `disabled`: a disabled button drops keyboard focus mid-save.
+          disabled={disabled}
+          aria-disabled={isLoading || undefined}
           onClick={handleClick}
           className={cn(
             "relative inline-flex h-7 w-12 flex-none cursor-pointer items-center rounded-full border",
@@ -115,7 +117,7 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
             )}
           >
             {isLoading ? (
-              <CircleNotch aria-hidden className={cn("h-3 w-3 animate-spin", isChecked ? "text-on-surface-variant" : "text-surface-container-lowest")} />
+              <CircleNotch aria-hidden className={cn("h-3 w-3 animate-spin motion-reduce:animate-none", isChecked ? "text-on-surface-variant" : "text-surface-container-lowest")} />
             ) : null}
           </span>
         </button>
