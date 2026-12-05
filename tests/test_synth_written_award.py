@@ -1114,3 +1114,80 @@ def test_slotted_evidence_must_be_the_whole_answer_in_its_slot(work, answers, ex
 def test_slotted_evidence_reads_its_own_slot(answers, expected):
     g1 = _point("g1", "B", slot=0, evidence_any=["0.067"])
     assert _engine().award(_rubric(g1), _spec(answers=answers)) == {"g1": expected}
+
+
+def _show_that_rubric(**fields: Any) -> dict[str, Any]:
+    m = _point("m", "M", evidence_any=["F = 0.16 × 18 / 0.12"])
+    a = _point("a", "A", depends_on=["m"], target={"value": 24})
+    return _rubric(m, a, tariff=2, **fields)
+
+
+def test_show_that_reads_the_last_working_line_as_the_final_answer():
+    engine = _engine()
+    rubric = _show_that_rubric(show_that=True)
+    result = engine.evaluate(rubric, _spec(work=("F = 0.16 × 18 / 0.12", "= 24")))
+    assert result.awards == {"m": True, "a": True}
+    assert result.official_marks == 2
+    assert result.final_value == 24
+    assert result.canonical_answer == "= 24"
+    later = engine.evaluate(rubric, _spec(work=("F = 0.16 × 18 / 0.12", "= 24", "= 12")))
+    assert later.awards == {"m": True, "a": False}  # the last line is the answer
+    not_a_value = engine.evaluate(rubric, _spec(work=("= 24", "F = 0.16 × 18 / 0.12")))
+    assert not_a_value.awards == {"m": True, "a": False}
+
+
+def test_show_that_slot_zero_evidence_is_the_last_line():
+    form = "5x² - 15x - 8 = 0"
+    m = _point("m", "M", evidence_any=["3x(5x - 1) = 2x² + 8"])
+    p4 = _point("p4", "dep", depends_on=["m"], slot=0, evidence_any=[form])
+    rubric = _rubric(m, p4, tariff=2, show_that=True)
+    ends_on_form = _spec(work=("3x(5x - 1) = 2x² + 8", form))
+    assert _engine().award(rubric, ends_on_form) == {"m": True, "p4": True}
+    copied_first = _spec(work=(form, "3x(5x - 1) = 2x² + 8"))
+    assert _engine().award(rubric, copied_first) == {"m": True, "p4": False}
+
+
+def test_show_that_has_one_final_answer():
+    p = _point("p", "B", slot=1, evidence_any=["x"])
+    with pytest.raises(ValueError, match="show_that has one final answer"):
+        _engine().award(_rubric(p, show_that=True), _spec(work=("x",)))
+
+
+@pytest.mark.parametrize(
+    ("blocks", "expected"),
+    [
+        (
+            [{"region": "working", "lines": ["F = ma", "= 24"]}, {"region": "answer", "text": "-"}],
+            True,
+        ),
+        ([{"region": "working", "lines": ["F = ma", "= 24"]}], True),
+        (
+            [{"region": "working", "lines": ["= 24", "F = ma"]}, {"region": "answer", "text": "-"}],
+            False,
+        ),
+        ([{"region": "working", "lines": ["= 24"]}, {"region": "answer", "text": "28"}], False),
+        (
+            [{"region": "working", "lines": ["= 28", "= 24"]}, {"region": "answer", "text": ""}],
+            True,
+        ),
+    ],
+)
+def test_a_blank_answer_line_is_credited_from_the_last_working_line(blocks, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = {"leaf_id": "1a", "class": "test", "blocks": blocks}
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": expected}
+    if expected:
+        assert result.final_value == 24
+        assert result.canonical_answer == "= 24"
+
+
+def test_a_credited_working_answer_takes_the_printed_unit_of_the_blank_answer_line():
+    target = {"value": 24, "unit": "N", "unit_required": True}
+    p1 = _point("p1", "A", standalone=True, target=target)
+    work = {"region": "working", "lines": ["= 24"]}
+    printed = {"region": "unit_line", "text": "", "printed_unit": "N"}
+    bare = {"region": "unit_line", "text": ""}
+    spec = {"leaf_id": "1a", "class": "test", "blocks": [work, printed]}
+    assert _engine().award(_rubric(p1), spec) == {"p1": True}
+    assert _engine().award(_rubric(p1), spec | {"blocks": [work, bare]}) == {"p1": False}

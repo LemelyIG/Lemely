@@ -43,6 +43,10 @@ Matching rules (plan §3.2):
   then spoilt in the same block earns nothing; unslotted evidence still matches any line
   (a mark for work "seen"). In a rubric with any slotted point a struck answer line is
   superseded only by a line written in its own block.
+* A blank or missing answer line: when no answer line holds text, the last working line is
+  credited as the final answer (slot 0) if it states a value (``= 24``). A ``show_that``
+  rubric does so whatever the last line says, since its last line is the thing shown (a
+  slot-0 evidence form can match it). The line also stays in the working.
 * Official marks: independent points add, each authored group adds its
   ``select_count`` best earned members, special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
@@ -552,6 +556,8 @@ class Rubric(_Model):
     paraphrases: list[str] = Field(default_factory=list)
     answer_type: str | None = None
     ambiguous: StrictBool = False
+    show_that: StrictBool = False
+    """A "show that" leaf: the last working line is its one final answer (slot 0)."""
     parsed_scheme: ParsedScheme | None = None
     scheme_fidelity: Literal["clean", "mismatch", "unverified"] = "unverified"
     fidelity_note: str | None = None
@@ -562,6 +568,7 @@ class Rubric(_Model):
         _check_graph(self)
         _check_tariff(self)
         _check_expressions(self)
+        _check_show_that(self)
         _check_fidelity(self)
         return self
 
@@ -713,6 +720,11 @@ def _check_expressions(rubric: Rubric) -> None:
             for placeholder in _PLACEHOLDER.findall(template):
                 if placeholder not in rubric.inputs:
                     raise ValueError(f"point {point.id!r}: unknown placeholder {{{placeholder}}}")
+
+
+def _check_show_that(rubric: Rubric) -> None:
+    if rubric.show_that and any(point.slot not in (None, 0) for point in rubric.points):
+        raise ValueError(f"leaf {rubric.leaf_id!r}: show_that has one final answer, so slot is 0")
 
 
 def _check_fidelity(rubric: Rubric) -> None:
@@ -919,7 +931,7 @@ class _Content:
     """Some strike was replaced: crossed out and then corrected."""
 
 
-def _content(spec: ResponseSpec, *, per_slot: bool = False) -> _Content:
+def _content(spec: ResponseSpec, *, per_slot: bool = False, show_that: bool = False) -> _Content:
     counted, corrected = _counted_lines(spec, per_slot=per_slot)
     text = [line for line in counted if line.raw != _DRAWN and not _is_blank(line.text)]
     slot_of = {
@@ -934,10 +946,29 @@ def _content(spec: ResponseSpec, *, per_slot: bool = False) -> _Content:
             slots[slot_of[line.block]].append(line)
     drawn = [spec.blocks[line.block] for line in counted if line.raw == _DRAWN]
     tables = [block for block in spec.blocks if block.region == "table" and block.measures]
+    answers = [line for line in text if line.region in _ANSWER_REGIONS]
+    working = [line for line in text if line.region == "working"]
+    if not answers and working and (show_that or _line_value(working[-1].text) is not None):
+        # The answer line is blank or absent: the last working line is the final answer (slot 0).
+        home = next(
+            (b for b, block in enumerate(spec.blocks) if block.region in _ANSWER_REGIONS), None
+        )
+        last = working[-1]
+        role = None if home is None else spec.blocks[home]
+        promoted = _Line(
+            "answer" if role is None else role.region,
+            last.text,
+            last.raw,
+            None if role is None else role.printed_unit,
+            last.order,
+            last.block if home is None else home,
+        )
+        answers = [promoted]
+        slots = [[promoted], *slots[1:]]
     return _Content(
-        answers=[line for line in text if line.region in _ANSWER_REGIONS],
+        answers=answers,
         slots=slots,
-        working=[line for line in text if line.region == "working"],
+        working=working,
         tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
         drawn=drawn,
         measured=[*drawn, *tables],
@@ -1282,7 +1313,11 @@ def evaluate(
         raise ValueError(
             f"response leaf {spec.leaf_id!r} does not match rubric leaf {model.leaf_id!r}"
         )
-    content = _content(spec, per_slot=any(point.slot is not None for point in model.points))
+    content = _content(
+        spec,
+        per_slot=any(point.slot is not None for point in model.points),
+        show_that=model.show_that,
+    )
     answers, working = content.answers, content.working
     blank = not (answers or working or content.tables or content.drawn)
     ft_prior: AwardResult | None = None
