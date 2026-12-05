@@ -338,7 +338,8 @@ def test_scan_names_are_the_bare_paper_stem(qp, tmp_path: Path):
 def test_a_refused_build_leaves_no_scan_behind(qp, tmp_path: Path):
     path, leaves = qp
     bad = _specs()
-    bad["2"]["blocks"] = [{"region": "answer", "lines": ["x"] * 9}]  # 9 lines, 3 rules, no spill
+    bad["2"]["blocks"] = [{"region": "answer", "text": _text(18)}]  # 4 rows, 3 rules, no spill
+    assemble.spec_sha256(bad["2"])
     with pytest.raises(assemble.AssemblyError, match="does not fit"):
         assemble.assemble_paper(_paper(path, leaves, bad), tmp_path)
     assert list(tmp_path.iterdir()) == []
@@ -360,7 +361,19 @@ def _regions_cover(mask: np.ndarray, leaf: LeafGeometry, page: int, dpi: int) ->
 def _overflow_specs(*blocks: dict[str, Any], strikes: tuple[dict[str, Any], ...] = ()):
     specs = _specs()
     specs["3"] = {"leaf_id": "3", "class": "overflow", "blocks": list(blocks), "strikes": strikes}
+    assemble.spec_sha256(specs["3"])  # the award engine must accept the shape that is inked
     return specs
+
+
+_ANSWER = (
+    "the ball slows down because friction does work on it "
+    "and energy is transferred to the surroundings as heat"
+)
+
+
+def _text(words: int) -> str:
+    """An answer of ``words`` words; at this width 14 fit the 3 rules of leaf 3 and 18 do not."""
+    return " ".join((_ANSWER.split() * 4)[:words])
 
 
 def _flat(record: assemble.LeafRecord) -> list[str]:
@@ -390,34 +403,80 @@ def test_a_working_block_too_tall_for_its_band_continues_on_the_next_page(qp, tm
     assert _regions_cover(masks[1], leaf, 2, dpi)
 
 
-def test_an_answer_with_more_lines_than_rules_continues_on_the_next_pages_rules(qp, tmp_path: Path):
+def test_an_answer_with_more_rows_than_rules_continues_on_the_next_pages_rules(qp, tmp_path: Path):
     path, leaves = qp
-    lines = ["energy is lost", "as heat", "through friction", "so the ball stops"]
-    specs = _overflow_specs({"region": "answer", "lines": lines})
-    result = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
-    record = next(r for r in result.leaves if r.leaf_id == "3")
-    assert [len(b.lines) for b in record.placed] == [3, 1]
-    assert [b.page for b in record.placed] == [1, 2]
-    assert _flat(record) == lines
-    assert record.continued_to == 2
-
-
-def test_a_strike_follows_its_line_across_the_split(qp, tmp_path: Path):
-    path, leaves = qp
-    lines = ["energy is lost", "as heat", "through friction", "so the ball stops"]
-    strikes = ({"block": 0, "line": 3, "kind": "single"}, {"block": 0, "line": 0, "kind": "double"})
-    specs = _overflow_specs({"region": "answer", "lines": lines}, strikes=strikes)
+    text = _text(18)
+    specs = _overflow_specs({"region": "answer", "text": text})
     result = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
     record = next(r for r in result.leaves if r.leaf_id == "3")
     first, second = record.placed
-    assert first.strikes == ((0, "double"),)
+    assert (first.page, second.page) == (1, 2)
+    assert (first.rows, second.rows) == (3, 1)  # the head fills the 3 rules, the rest carries on
+    assert " ".join(_flat(record)).split() == text.split()  # every word, once, in order
+    assert record.continued_to == 2 and record.spilled
+    dpi = capture.render_dpi("scanner-clean")
+    scan, plain = _scan_pages(result.path), _plain_pages(path, dpi)
+    masks = [_diff(s, p) for s, p in zip(scan, plain, strict=True)]
+    leaf = _leaf(leaves, "3")
+    second_rules = next(r for r in leaf.regions if r.kind == "answer" and r.page == 2)
+    assert _ink_in(masks[1], second_rules.bbox, dpi, pad=4.0) > 50
+    assert _regions_cover(masks[1], leaf, 2, dpi)
+
+
+def test_a_unit_line_answer_that_runs_over_continues_the_same_way(qp, tmp_path: Path):
+    path, leaves = qp
+    as_unit = tuple(
+        dataclasses.replace(r, kind="unit_line") if r.kind == "answer" else r
+        for r in _leaf(leaves, "3").regions
+    )
+    text = _text(18)
+    specs = _overflow_specs({"region": "unit_line", "text": text})
+    result = assemble.assemble_paper(
+        _paper(path, _leaf3_with(leaves, regions=as_unit), specs), tmp_path
+    )
+    record = next(r for r in result.leaves if r.leaf_id == "3")
+    assert [b.page for b in record.placed] == [1, 2]
+    assert " ".join(_flat(record)).split() == text.split()
+
+
+def test_a_struck_answer_is_struck_on_both_halves_of_the_split(qp, tmp_path: Path):
+    path, leaves = qp
+    strikes = ({"block": 0, "line": 0, "kind": "single"},)
+    specs = _overflow_specs({"region": "answer", "text": _text(18)}, strikes=strikes)
+    result = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
+    first, second = next(r for r in result.leaves if r.leaf_id == "3").placed
+    assert first.strikes == ((0, "single"),)
     assert second.strikes == ((0, "single"),)
+
+
+def test_a_strike_follows_its_line_across_a_working_split(qp, tmp_path: Path):
+    path, leaves = qp
+    steps = [f"step {n}: m v / t = {n}" for n in range(1, 8)]
+    strikes = (
+        {"block": 0, "line": 6, "kind": "single"},
+        {"block": 0, "line": 0, "kind": "double"},
+        {"block": 1, "line": 0, "kind": "single"},  # the answer block after the one that splits
+    )
+    specs = _overflow_specs(
+        {"region": "working", "lines": steps},
+        {"region": "answer", "text": "heat"},
+        strikes=strikes,
+    )
+    result = assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
+    first, second, answer = next(r for r in result.leaves if r.leaf_id == "3").placed
+    assert [first.page, second.page, answer.page] == [1, 2, 1]
+    assert first.strikes == ((0, "double"),)
+    assert second.strikes == ((len(second.lines) - 1, "single"),)
+    assert answer.strikes == ((0, "single"),)
 
 
 def test_a_split_never_changes_the_spec_it_was_given(qp, tmp_path: Path):
     path, leaves = qp
-    lines = ["a", "b", "c", "d"]
-    specs = _overflow_specs({"region": "answer", "lines": lines})
+    specs = _overflow_specs(
+        {"region": "working", "lines": [f"step {n}: m v / t = {n}" for n in range(1, 8)]},
+        {"region": "answer", "text": _text(18)},
+        strikes=({"block": 1, "line": 0, "kind": "single"},),
+    )
     before = json.dumps(specs, sort_keys=True)
     assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
     assert json.dumps(specs, sort_keys=True) == before
@@ -442,22 +501,22 @@ def test_overflow_with_nowhere_to_continue_stops_the_build(qp, tmp_path: Path):
 
 def test_overflow_that_the_continuation_cannot_hold_either_stops_the_build(qp, tmp_path: Path):
     path, leaves = qp
-    specs = _overflow_specs({"region": "answer", "lines": [f"row {n}" for n in range(9)]})
-    with pytest.raises(assemble.AssemblyError, match="leaf 3"):
+    specs = _overflow_specs({"region": "answer", "text": _text(40)})  # 8 rows, 6 rules in all
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*does not fit"):
         assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
 
 
 def test_a_spill_leaves_no_half_inked_first_attempt_behind(qp, tmp_path: Path):
     path, leaves = qp
-    lines = ["energy is lost", "as heat", "through friction", "so the ball stops"]
     spilled = assemble.assemble_paper(
-        _paper(path, leaves, _overflow_specs({"region": "answer", "lines": lines})), tmp_path / "a"
+        _paper(path, leaves, _overflow_specs({"region": "answer", "text": _text(18)})),
+        tmp_path / "a",
     )
+    (head, _tail) = (b.lines[0] for b in next(r for r in spilled.leaves if r.leaf_id == "3").placed)
     head_only = assemble.assemble_paper(
-        _paper(path, leaves, _overflow_specs({"region": "answer", "lines": lines[:3]})),
-        tmp_path / "b",
+        _paper(path, leaves, _overflow_specs({"region": "answer", "text": head})), tmp_path / "b"
     )
-    # page 1 of the spilled build is exactly the three lines that fit, inked once
+    # page 1 of the spilled build is exactly the head that fits, inked once
     assert np.array_equal(_scan_pages(spilled.path)[0], _scan_pages(head_only.path)[0])
     assert not np.array_equal(_scan_pages(spilled.path)[1], _scan_pages(head_only.path)[1])
 
@@ -986,12 +1045,12 @@ def test_only_a_does_not_fit_error_is_ever_spilled(qp, tmp_path: Path, monkeypat
     def crowded(canvases, dpi, persona, seed, leaf, spec, *, printed=None):
         if leaf.leaf_id == "3":
             calls.append(1)
-        if sum(len(b.get("lines", ())) for b in spec["blocks"]) > 2:
+        if leaf.leaf_id == "3" and sum(len(b["text"].split()) for b in spec["blocks"]) > 2:
             raise ValueError("'x' would land on printed text")
         return real(canvases, dpi, persona, seed, leaf, spec, printed=printed)
 
     monkeypatch.setattr(assemble.compose, "compose_leaf", crowded)
-    specs = _overflow_specs({"region": "answer", "lines": ["a", "b", "c"]})
+    specs = _overflow_specs({"region": "answer", "text": "a b c d"})
     with pytest.raises(assemble.AssemblyError, match="printed text"):
         assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
     assert len(calls) == 1, "a geometry error was retried as if it were a spill"
@@ -1002,13 +1061,10 @@ def _leaf3_with(leaves: list[LeafGeometry], **change: Any) -> list[LeafGeometry]
     return [dataclasses.replace(lf, **change) if lf.leaf_id == "3" else lf for lf in leaves]
 
 
-_FOUR = ["energy is lost", "as heat", "through friction", "so the ball stops"]
-
-
 def test_a_spill_needs_the_geometry_to_name_a_continuation(qp, tmp_path: Path):  # M2
     path, leaves = qp
     assert _leaf(leaves, "3").continued_to == 2
-    specs = _overflow_specs({"region": "answer", "lines": _FOUR})
+    specs = _overflow_specs({"region": "answer", "text": _text(18)})
     assemble.assemble_paper(_paper(path, leaves, specs), tmp_path / "ok")  # control: it spills
     with pytest.raises(assemble.AssemblyError, match="does not fit"):
         assemble.assemble_paper(
@@ -1023,7 +1079,7 @@ def test_a_spill_never_lands_on_the_next_labelled_prompt(qp, tmp_path: Path):  #
     labelled = tuple(
         dataclasses.replace(r, prefix="b =") if r is second else r for r in leaf.regions
     )
-    specs = _overflow_specs({"region": "answer", "lines": _FOUR})
+    specs = _overflow_specs({"region": "answer", "text": _text(18)})
     with pytest.raises(assemble.AssemblyError, match="does not fit"):
         assemble.assemble_paper(
             _paper(path, _leaf3_with(leaves, regions=labelled), specs), tmp_path
@@ -1038,7 +1094,7 @@ def test_a_leaf_that_spans_pages_by_design_is_not_recorded_as_a_spill(qp, tmp_pa
     result = assemble.assemble_paper(_paper(path, leaves, by_design), tmp_path / "a")
     record = next(r for r in result.leaves if r.leaf_id == "3")
     assert (record.pages, record.continued_to, record.spilled) == ((1, 2), 2, False)
-    spilled = _overflow_specs({"region": "answer", "lines": _FOUR})
+    spilled = _overflow_specs({"region": "answer", "text": _text(18)})
     again = assemble.assemble_paper(_paper(path, leaves, spilled), tmp_path / "b")
     assert next(r for r in again.leaves if r.leaf_id == "3").spilled is True
     rows = _truth_rows(by_design)
@@ -1098,7 +1154,7 @@ def test_the_shares_are_waived_only_with_the_floors():  # M6
 
 
 def test_continuations_over_three_percent_of_leaves_fail():  # M6
-    assemble.check_spill_share(3, 100)
+    assemble.check_spill_share(2, 100)
     assemble.check_spill_share(0, 0)
     with pytest.raises(assemble.CoverageError, match="spill"):
         assemble.check_spill_share(4, 100)
@@ -1107,7 +1163,219 @@ def test_continuations_over_three_percent_of_leaves_fail():  # M6
 def test_a_strike_naming_a_block_that_does_not_exist_is_refused_at_once(qp, tmp_path: Path):  # M7
     path, leaves = qp
     strikes = ({"block": 5, "line": 0, "kind": "single"},)
-    specs = _overflow_specs({"region": "answer", "lines": _FOUR}, strikes=strikes)
+    specs = _overflow_specs({"region": "answer", "text": _text(18)}, strikes=strikes)
     with pytest.raises(assemble.AssemblyError, match=r"strike.*block 5"):
         assemble.assemble_paper(_paper(path, leaves, specs), tmp_path)
     assert list(tmp_path.iterdir()) == []
+
+
+# ----------------------------------------------------------------------------- second review of T7
+# Each test below failed against the first fixes; the finding it pins is named in its comment.
+
+
+def _measuring(**measured: float):
+    def painter(ctx, region, block):
+        x0, y0, x1, y1 = _box_px(region.bbox, ctx.dpi)
+        ctx.canvas.paste((0, 0, 0), (x0 + 20, y0 + 20, x1 - 20, y0 + 40))
+        return assemble.Drawn((), dict(measured))
+
+    return painter
+
+
+def _build_with_painter(qp, tmp_path: Path, painter) -> assemble.Assembled:
+    path, leaves = qp
+    return assemble.assemble_paper(
+        _paper(path, _with_grid(leaves), _overflow_specs(GRID_BLOCK)),
+        tmp_path,
+        painters={"grid": painter},
+    )
+
+
+def test_a_painter_whose_measure_differs_from_the_spec_stops_the_build(qp, tmp_path: Path):  # N1
+    painter = _measuring(max_offset_squares=1.9)  # the spec, and so the truth, says 0.2
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 3.*max_offset_squares.*1\.9.*0\.2"):
+        _build_with_painter(qp, tmp_path, painter)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_painter_that_leaves_out_a_measure_the_spec_carries_stops_the_build(
+    qp, tmp_path: Path
+):  # N1
+    painter = _measuring(inside=1.0)
+    with pytest.raises(
+        assemble.AssemblyError, match=r"leaf 3.*did not report 'max_offset_squares'"
+    ):
+        _build_with_painter(qp, tmp_path, painter)
+
+
+def test_a_painter_measure_within_the_tolerance_or_an_extra_one_is_fine(qp, tmp_path: Path):  # N1
+    assert assemble.MEASURE_TOL == 1e-3
+    near = _measuring(max_offset_squares=0.2 + 5e-4, inside=1.0)  # one more than the spec names
+    result = _build_with_painter(qp, tmp_path / "near", near)
+    assert next(r for r in result.leaves if r.leaf_id == "3").drawn[0]["inside"] == 1.0
+    with pytest.raises(assemble.AssemblyError, match="max_offset_squares"):
+        _build_with_painter(qp, tmp_path / "off", _measuring(max_offset_squares=0.2 + 5e-3))
+
+
+def test_a_failed_final_check_leaves_neither_a_new_papers_json_nor_a_changed_scans_dir(
+    qp, tmp_path: Path
+):  # N3
+    path, leaves = qp
+    specs = _specs()
+    rows = _truth_rows(specs)
+    _blank_row(rows)
+    out = tmp_path / "out"
+    (out / "scans").mkdir(parents=True)
+    stale = out / "scans" / "0625_w24_42.pdf"
+    stale.write_bytes(b"stale")
+    (out / "papers.json").write_text("OLD\n")
+    with pytest.raises(assemble.AssemblyError, match="not neutral scans"):
+        _build_low(out, [_paper(path, leaves, specs)], rows)
+    assert (out / "papers.json").read_text() == "OLD\n"
+    assert [p.name for p in (out / "scans").iterdir()] == [stale.name]
+    assert stale.read_bytes() == b"stale"
+    assert sorted(p.name for p in out.iterdir()) == ["papers.json", "scans"]
+
+
+def test_a_set_may_be_rebuilt_over_its_own_earlier_scans(qp, tmp_path: Path):  # guards N3
+    path, leaves = qp
+    specs = _specs()
+    rows = _truth_rows(specs)
+    _blank_row(rows)
+    out = tmp_path / "out"
+    first = _build_low(out, [_paper(path, leaves, specs)], rows)
+    again = _build_low(out, [_paper(path, leaves, specs, seed=12)], rows)
+    assert first[0]["sha256"] != again[0]["sha256"]
+    assert json.loads((out / "papers.json").read_text()) == again
+    assemble.check_scans_dir(out / "scans", [STEM])
+
+
+def test_a_row_with_no_source_cannot_hide_from_the_llm_share(qp):  # N4
+    rows = [*_rows_at(assemble.MINIMUMS), *(_row(1000 + n, source=None) for n in range(100))]
+    with pytest.raises(assemble.CoverageError, match=r"leaf 'q1000'.*source"):
+        assemble.check_coverage(rows)
+    with pytest.raises(assemble.CoverageError, match="source"):
+        assemble.require_coverage([_row(0, source="made up")])
+
+
+def test_exactly_three_percent_is_not_under_three_percent():  # N5
+    assemble.check_spill_share(2, 100)
+    with pytest.raises(assemble.CoverageError, match="spill"):
+        assemble.check_spill_share(3, 100)
+    base = _rows_at(assemble.MINIMUMS)  # 268 leaves
+    filler = [_row(5000 + n) for n in range(23)]
+    nine = [_row(6000 + n, **{"class": "overflow"}) for n in range(9)]  # 9 of 300 is 3.0%
+    with pytest.raises(assemble.CoverageError, match="overflow"):
+        assemble.require_coverage([*base, *filler, *nine])
+    eight = [*nine[:8], _row(7000)]
+    assemble.require_coverage([*base, *filler, *eight])  # 8 of 300 is 2.7%
+
+
+def test_exactly_a_quarter_llm_answers_still_passes():  # N5: the plan says "LLM share <= 25%"
+    scripted = [*_rows_at(assemble.MINIMUMS), *(_row(5000 + n) for n in range(32))]  # 300 leaves
+    llm = [_row(1000 + n, source="llm") for n in range(100)]  # 100 of 400 is 25.0%
+    assert not assemble.check_coverage([*scripted, *llm]).share_breaches
+    one_more = [*scripted[:-1], *llm, _row(9999, source="llm")]  # 101 of 400
+    assert set(assemble.check_coverage(one_more).share_breaches) == {"llm"}
+
+
+def test_two_papers_with_one_stem_are_refused_before_anything_is_built(qp, tmp_path: Path):  # N6
+    path, leaves = qp
+    specs = _specs()
+    rows = _truth_rows(specs)
+    _blank_row(rows)
+    with pytest.raises(assemble.AssemblyError, match=rf"duplicate.*{STEM}"):
+        _build_low(
+            tmp_path / "out",
+            [_paper(path, leaves, specs), _paper(path, leaves, specs, seed=12)],
+            rows,
+        )
+    assert _out_is_empty(tmp_path / "out")
+
+
+def _real_row(
+    rubric: dict[str, Any], spec: dict[str, Any], prior: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    return award.truth_row(rubric, spec, prior, paper_id=STEM, page=1, render={})
+
+
+def _real_rows() -> list[dict[str, Any]]:
+    b = {"id": "p1", "kind": "B", "value": 1, "evidence_any": ["heat"]}
+    one = {"leaf_id": "1a", "tariff": 1, "points": [b]}
+
+    def spec(text: str | None, **more: Any) -> dict[str, Any]:
+        blocks = [] if text is None else [{"region": "answer", "text": text}]
+        return {"leaf_id": "1a", "class": "full", "source": "scripted", "blocks": blocks, **more}
+
+    m = {"id": "m", "kind": "M", "value": 1, "evidence_any": ["F = ma"]}
+    a = {"id": "a", "kind": "A", "value": 1, "target": {"value": 24}, "depends_on": ["m"]}
+    two = {"leaf_id": "1a", "tariff": 2, "points": [a, m]}
+    chain = {
+        "leaf_id": "1a",
+        "tariff": 2,
+        "points": [
+            {"id": "a", "kind": "A", "value": 1, "target": {"value": 6}, "depends_on": ["m"]},
+            {"id": "m", "kind": "M", "value": 1, "evidence_any": ["2 x {v}"]},
+        ],
+        "inputs": {"v": 3},
+        "compute": "2*v",
+        "ft_from": {"leaf": "1b", "symbol": "v"},
+        "ft_guard": "v != 0",
+    }
+    wrong = award.evaluate(
+        {
+            "leaf_id": "1b",
+            "tariff": 1,
+            "points": [
+                {"id": "p", "kind": "A", "value": 1, "standalone": True, "target": {"value": 3}}
+            ],
+        },
+        {**spec("4"), "leaf_id": "1b"},
+    )
+    working = {"region": "working", "lines": ["F = ma"]}
+    return [
+        _real_row(one, spec(None, **{"class": "blank"})),
+        _real_row(two, {**spec("24"), "blocks": [working, {"region": "answer", "text": "24"}]}),
+        _real_row({**one, "answer_type": "graph"}, spec("heat")),
+        _real_row(one, {**spec("cold heat"), "strikes": [{"block": 0, "line": 0}]}),
+        _real_row(one, spec("heat", source="llm", llm={"model": "x"})),
+        _real_row(one, spec("heat", **{"class": "full_paraphrase"})),
+        _real_row(one, spec("heat", **{"class": "overflow"})),
+        _real_row(
+            chain,
+            {
+                **spec("8"),
+                "blocks": [
+                    {"region": "working", "lines": ["2 x 4"]},
+                    {"region": "answer", "text": "8"},
+                ],
+            },
+            {"1b": wrong},
+        ),
+    ]
+
+
+def test_coverage_reads_the_keys_the_award_engines_truth_rows_really_carry():  # N7
+    report = assemble.check_coverage(_real_rows())
+    assert report.total == 8
+    assert dict(report.counts) == {
+        "ecf": 1,
+        "method_accuracy": 2,  # the M and A leaf, and the follow-through leaf
+        "drawing": 0,
+        "graph": 1,
+        "table": 0,
+        "chart": 0,
+        "blank": 1,
+        "crossed_out": 1,
+        "paraphrase": 2,
+    }
+    assert dict(report.shares) == {"llm": 1, "overflow": 1}
+
+
+def test_a_real_truth_row_of_a_spec_without_a_source_is_refused():  # N4, N7
+    rubric = {"leaf_id": "1a", "tariff": 1, "points": [{"id": "p", "kind": "B", "value": 1}]}
+    spec = {"leaf_id": "1a", "class": "full", "blocks": [{"region": "answer", "text": "heat"}]}
+    row = _real_row({**rubric, "points": [{**rubric["points"][0], "evidence_any": ["heat"]}]}, spec)
+    assert row["source"] is None  # the award engine writes None when the spec names no source
+    with pytest.raises(assemble.CoverageError, match="source"):
+        assemble.check_coverage([row])

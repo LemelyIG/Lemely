@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -54,6 +55,7 @@ _P_PAINT = 0x7A
 _PAINT_PAD_PT = 4.0  # how far past its region a painter's ink may reach (pen width, arrow tips)
 _THIN_RULE_PT = 2.0  # a printed line this thin is an answer rule, not part of a figure
 _FRAME_PAD_PT = 2.0
+MEASURE_TOL = 1e-3  # how far a painter's measure may differ from the spec's (absolute or relative)
 _FIT_MARK = "does not fit"  # what every "the text is too big for the space" refusal of compose says
 
 _LEADER = re.compile(r"^[.…_\s]+$")  # a dotted answer rule is text in the layer, not print
@@ -249,6 +251,28 @@ def _is_fit_error(err: ValueError) -> bool:
     return _FIT_MARK in str(err)
 
 
+def _pieces(block: Mapping[str, Any]) -> list[Any] | None:
+    """What a block can be cut between: its lines, or the words of its text."""
+    if "lines" in block:
+        return list(block["lines"])
+    if isinstance(block.get("text"), str):
+        return list(re.finditer(r"\S+", block["text"]))
+    return None
+
+
+def _cut_block(
+    block: Mapping[str, Any], pieces: Sequence[Any], m: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``block`` as its first ``m`` pieces and the rest, each a block of its own."""
+    if "lines" in block:
+        return {**block, "lines": list(pieces[:m])}, {**block, "lines": list(pieces[m:])}
+    text = block["text"]
+    return (
+        {**block, "text": text[: pieces[m - 1].end()]},
+        {**block, "text": text[pieces[m].start() :]},
+    )
+
+
 class _Layout:
     """Ink one leaf's text blocks, moving what does not fit on to the leaf's later pages."""
 
@@ -317,27 +341,35 @@ class _Layout:
         """Cut the first block that does not fit where it does, carrying the rest on.
 
         The rest becomes the next block of the same kind, so it takes that kind's next region;
-        that region must be a continuation the geometry named for the leaf.
+        that region must be a continuation the geometry named for the leaf. A block of ``lines``
+        (working) is cut between lines, and a strike goes with its line. A block of ``text``
+        (answer, unit line: the only shape the award engine accepts there) is cut between words,
+        so both halves hold exactly the words of the whole in order; its one line is struck, or
+        not, as a whole, so a strike is carried onto both halves.
         """
         f = self._first_failing(blocks, strikes)
         block = blocks[f]
-        lines = block.get("lines")
-        if not lines or len(lines) < 2:
-            return None
         kind = block["region"]
         regions = [r for r in self.leaf.regions if r.kind == kind]
         taken = sum(1 for b in blocks[:f] if b["region"] == kind)
         if taken + 1 >= len(regions) or not self._continues(regions[taken], regions[taken + 1]):
             return None
+        pieces = _pieces(block)
+        if pieces is None or len(pieces) < 2:
+            return None
 
         def cut(m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-            head = {**block, "lines": list(lines[:m])}
-            tail = {**block, "lines": list(lines[m:])}
+            head, tail = _cut_block(block, pieces, m)
             moved: list[dict[str, Any]] = []
             for strike in strikes:
                 b, line = strike["block"], strike["line"]
-                if b == f and line >= m:
-                    moved.append({**strike, "block": f + 1, "line": line - m})
+                if b == f and "lines" in block:
+                    if line < m:
+                        moved.append(dict(strike))
+                    else:
+                        moved.append({**strike, "block": f + 1, "line": line - m})
+                elif b == f:  # one line of text: the strike runs on over the tail
+                    moved.extend((dict(strike), {**strike, "block": f + 1}))
                 elif b > f:
                     moved.append({**strike, "block": b + 1})
                 else:
@@ -350,7 +382,7 @@ class _Layout:
 
         if not head_fits(1):
             return None
-        lo, hi = 1, len(lines) - 1  # the largest head that fits, lo always does
+        lo, hi = 1, len(pieces) - 1  # the largest head that fits, lo always does
         while lo < hi:
             mid = (lo + hi + 1) // 2
             if head_fits(mid):
@@ -436,7 +468,9 @@ def _lay_out(
             canvas = canvases[region.page]
             ctx = Ctx(canvas, dpi, paper.persona, _derive(paper.seed, leaf_id, i))
             before = canvas.copy()
-            measures.append(dict(painter(ctx, region, blocks[i]).measures))
+            measured = dict(painter(ctx, region, blocks[i]).measures)
+            _require_measures(blocks[i], measured)
+            measures.append(measured)
             _require_ink_inside(before, canvas, region, dpi)
     except ValueError as err:
         raise AssemblyError(f"{stem} leaf {leaf_id}: {err}") from err
@@ -452,6 +486,27 @@ def _lay_out(
         tuple(measures),
         layout.spilled,
     )
+
+
+def _require_measures(block: Mapping[str, Any], measured: Mapping[str, float]) -> None:
+    """Refuse a drawing that does not show the measures its truth was scored on.
+
+    The award engine scores a drawn criterion on the spec block's ``measures``; the painter
+    chooses the geometry with a seed of its own, so the two can differ and the scan would then
+    contradict its truth row. Every measure the spec names must be reported, within
+    ``MEASURE_TOL``; a painter may report more.
+    """
+    for key, want in (block.get("measures") or {}).items():
+        if key not in measured:
+            raise ValueError(
+                f"the {block['region']} painter did not report {key!r}, which the spec has"
+            )
+        got = measured[key]
+        if not math.isclose(got, want, rel_tol=MEASURE_TOL, abs_tol=MEASURE_TOL):
+            raise ValueError(
+                f"the {block['region']} painter measured {key} = {got:g}, but the truth was "
+                f"scored on {want:g}"
+            )
 
 
 def _require_ink_inside(before: Image.Image, after: Image.Image, region: Region, dpi: int) -> None:
@@ -535,10 +590,18 @@ def verify_scan(path: Path) -> None:
 
 # ------------------------------------------------------------------------------ coverage
 
-# Shares of the generated set (plan sections 3.3 and 11, item 2): at most this fraction of leaves.
+# Shares of the generated set (plan sections 1, 3.3 and 11, item 2): of all the leaves, at most
+# 25% are written by an LLM and fewer than 3% overflow (the plan says "under 3%").
 SHARE_LIMITS: dict[str, float] = {"llm": 0.25, "overflow": 0.03}
-SPILL_SHARE_MAX = 0.03  # leaves whose answer had to be carried on to a later page
+_UNDER = frozenset({"overflow"})  # limits that must not be reached, not just not exceeded
+SPILL_SHARE_MAX = 0.03  # leaves whose answer had to be carried on to a later page: under this
 _SHARE_LABELS = {"llm": "LLM-written answers", "overflow": "the overflow class"}
+_SOURCES = ("scripted", "llm")
+
+
+def _over(share: float, limit: float, *, strict: bool) -> bool:
+    """Whether ``share`` breaks ``limit``; a strict limit is broken on reaching it."""
+    return share >= limit if strict else share > limit
 
 
 @dataclass(frozen=True)
@@ -568,7 +631,7 @@ class Coverage:
         return {
             key: (self.shares.get(key, 0) / self.total, limit)
             for key, limit in SHARE_LIMITS.items()
-            if self.shares.get(key, 0) / self.total > limit
+            if _over(self.shares.get(key, 0) / self.total, limit, strict=key in _UNDER)
         }
 
     def table(self) -> str:
@@ -584,7 +647,8 @@ class Coverage:
             state = "OVER" if key in self.share_breaches else "ok"
             label = f"{key + ' share':<16} {_SHARE_LABELS[key]:<32}"
             note = "" if self.enforce_shares else "  (not enforced)"
-            lines.append(f"{label} {have:>5.1%} / max {limit:.0%} {state}{note}")
+            bound = "under" if key in _UNDER else "max"
+            lines.append(f"{label} {have:>5.1%} / {bound} {limit:.0%} {state}{note}")
         return "\n".join(lines)
 
 
@@ -603,6 +667,9 @@ def check_coverage(
     * ``crossed_out``: something was struck out on an answered leaf;
     * ``paraphrase``: an answered leaf in the student's own words, which is the
       ``full_paraphrase`` class and every LLM-written answer.
+
+    Every row must say whether its answer was ``scripted`` or ``llm``: a row that does not would
+    count as scripted and hide from the LLM share, so it is refused with a ``CoverageError``.
 
     ``minimums`` overrides single floors and the rest stay at the plan's. A floor below the plan's
     is refused unless ``allow_below_plan`` is set, which only a test of a small fixture does; it
@@ -625,6 +692,12 @@ def check_coverage(
     total = llm = overflow = 0
     for row in rows:
         total += 1
+        if row.get("source") not in _SOURCES:
+            raise CoverageError(
+                f"{row.get('paper_id')} leaf {row.get('leaf_id')!r}: the truth row's source is "
+                f"{row.get('source')!r}; it must be one of {list(_SOURCES)}, or the LLM share "
+                f"cannot be told"
+            )
         llm += row.get("source") == "llm"
         overflow += row.get("class") == "overflow"
         if row.get("blank"):
@@ -660,7 +733,8 @@ def require_coverage(
     report = check_coverage(rows, minimums, allow_below_plan=allow_below_plan)
     problems = [f"{k} {have} < {need}" for k, (have, need) in report.shortfalls.items()]
     problems += [
-        f"{k} share {have:.1%} > {limit:.0%}" for k, (have, limit) in report.share_breaches.items()
+        f"{k} share {have:.1%} {'>=' if k in _UNDER else '>'} {limit:.0%}"
+        for k, (have, limit) in report.share_breaches.items()
     ]
     if problems:
         raise CoverageError(f"coverage short of the plan: {'; '.join(problems)}\n{report.table()}")
@@ -668,11 +742,11 @@ def require_coverage(
 
 
 def check_spill_share(spilled: int, leaves: int) -> None:
-    """Refuse a set in which more than the plan's share of leaves carry on to a later page."""
-    if leaves and spilled / leaves > SPILL_SHARE_MAX:
+    """Refuse a set in which the plan's share of leaves, or more, carry on to a later page."""
+    if leaves and _over(spilled / leaves, SPILL_SHARE_MAX, strict=True):
         raise CoverageError(
             f"{spilled} of {leaves} leaves spilled onto a later page "
-            f"({spilled / leaves:.1%} > {SPILL_SHARE_MAX:.0%})"
+            f"({spilled / leaves:.1%} >= {SPILL_SHARE_MAX:.0%}; the plan says under that)"
         )
 
 
@@ -812,6 +886,21 @@ def _match_rows(
     return by_paper
 
 
+def _require_clean_target(scans: Path, stems: Sequence[str]) -> None:
+    """Refuse an existing ``scans`` that holds anything but these papers' own earlier scans.
+
+    This is the check the finished set would fail anyway, made before anything is rendered or
+    moved, so that a refusal leaves the destination exactly as it was.
+    """
+    if not scans.exists():
+        return
+    if not scans.is_dir():
+        raise AssemblyError(f"scans dir {scans} is not a directory")
+    expected = {capture.scan_path(scans, stem).name for stem in stems}
+    if extra := sorted(entry.name for entry in scans.iterdir() if entry.name not in expected):
+        raise AssemblyError(f"scans dir holds files that are not neutral scans: {extra}")
+
+
 def build_set(
     out_dir: Path,
     papers: Sequence[PaperInput],
@@ -828,10 +917,14 @@ def build_set(
     so is coverage; if the set falls short of a plan figure nothing is rendered or written.
     ``minimums`` may raise single floors; lowering one needs ``allow_below_plan`` (tests only).
     The set is built in a scratch folder inside ``out_dir`` and moved into place when every paper
-    is done and checked, so a failure part-way leaves nothing. ``papers.json`` sits beside the
-    scans, never inside them, because it carries class counts and mark totals the reader must not
-    see.
+    is done and checked, so a failure part-way leaves nothing. An existing ``scans`` that holds
+    anything but these papers' own earlier scans is refused before any of that, and ``papers.json``
+    is the last thing to move. It sits beside the scans, never inside them, because it carries
+    class counts and mark totals the reader must not see.
     """
+    stems = [paper.stem for paper in papers]
+    if repeated := sorted(stem for stem, n in Counter(stems).items() if n > 1):
+        raise AssemblyError(f"duplicate paper stems {repeated}: a scan is named by its stem")
     rows = list(truth_rows)
     _reject_duplicates(rows)
     report = check_coverage(rows, minimums, allow_below_plan=allow_below_plan)
@@ -839,9 +932,9 @@ def build_set(
         echo(report.table())
     require_coverage(rows, minimums, allow_below_plan=allow_below_plan)
     by_paper = _match_rows(papers, rows)
-    stems = [paper.stem for paper in papers]
-    out_dir.mkdir(parents=True, exist_ok=True)
     scans = out_dir / "scans"
+    _require_clean_target(scans, stems)
+    out_dir.mkdir(parents=True, exist_ok=True)
     records = []
     with tempfile.TemporaryDirectory(dir=out_dir, prefix=".build-") as scratch:
         built = Path(scratch) / "scans"
