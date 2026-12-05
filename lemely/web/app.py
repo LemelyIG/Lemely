@@ -32,6 +32,7 @@ from lemely.web.routers import (
     access,
     admin,
     admin_corpus,
+    admin_marking,
     admin_reference,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
@@ -271,6 +272,7 @@ def create_app() -> FastAPI:
     app.include_router(student_home.router)
     app.include_router(school.router)
     app.include_router(admin.router)
+    app.include_router(admin_marking.router)
     app.include_router(invites.router)
     app.include_router(parent.router)
     app.include_router(me.router)
