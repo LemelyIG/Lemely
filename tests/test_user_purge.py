@@ -1223,6 +1223,11 @@ NOT_OBJECT_COLUMNS = {
     ("reference_change_rows", "natural_key"),
     ("reference_drafts", "key_id"),
     ("reference_drafts", "natural_key"),
+    ("reference_anomaly_acks", "key_id"),  # identity of the acked reference row
+    ("reference_anomaly_acks", "natural_key"),
+    ("source_link_checks", "url"),  # a public source page, checked by HEAD
+    ("admin_alerts", "dedupe_key"),
+    ("admin_alert_emails", "idempotency_key"),  # hash of alert IDs and severities for retries
     ("uploads", "idempotency_key"),  # a client-supplied dedupe token
     ("question_result_points", "group_key"),
     ("auth_cooldowns", "key_hash"),
@@ -1928,6 +1933,10 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
             "manifest_sha256": "a" * 64,
             "manifest": lit("'{}'::jsonb"),
         },
+        "automation_jobs": {"interval_minutes": 60},  # the parent a run names
+        "automation_runs": {"trigger": "manual"},
+        "reference_anomaly_acks": {"finding_sha256": "a" * 64},
+        "admin_alerts": {"severity": "high", "resolved_at": lit("now()")},
         # the one row (id = 1) a migration inserts: see PRESEEDED_SINGLETONS.
         "billing_settings": {"id": 1},
     }
@@ -2118,10 +2127,13 @@ def _trigger_states(engine: Engine) -> dict[tuple[str, str], str]:
 def test_append_only_trigger_registry_matches_the_schema(engine: Engine) -> None:
     """A BEFORE UPDATE/DELETE row trigger is what makes a table append-only.
 
-    ``tgtype`` bits: 1 row, 2 before, 8 delete, 16 update. A migration that adds another such
-    trigger fails here until the purge knows to switch it off for its deletes.
+    The ``tgtype`` bits are 1 for row, 2 for before, 8 for delete and 16 for update.
+    Every matching trigger must be accounted for.
     """
+    alert_email_guard = ("admin_alert_emails", "trg_admin_alert_emails_append_only")
     with engine.connect() as conn:
+        # This delivery log has no foreign keys for the purge to follow. Its guard stays enabled.
+        assert sa.inspect(conn).get_foreign_keys(alert_email_guard[0]) == []
         found = {
             (r[0], r[1])
             for r in conn.execute(
@@ -2133,7 +2145,9 @@ def test_append_only_trigger_registry_matches_the_schema(engine: Engine) -> None
                 )
             )
         }
-    assert found == set(APPEND_ONLY_TRIGGERS), found ^ set(APPEND_ONLY_TRIGGERS)
+    assert alert_email_guard not in APPEND_ONLY_TRIGGERS
+    expected = {*APPEND_ONLY_TRIGGERS, alert_email_guard}
+    assert found == expected, found ^ expected
 
 
 def _seed_billing(

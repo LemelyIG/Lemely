@@ -69,9 +69,12 @@ from urllib3.exceptions import HTTPError
 
 from lemely.io.storage import (
     CORPUS_COPY_SECONDS,
+    CORPUS_LIST_PAGE,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusArea,
     CorpusObjectTooLargeError,
+    ListedObject,
+    ObjectPage,
     ObjectStat,
     StorageObjectNotFoundError,
     corpus_buckets_refusal,
@@ -802,6 +805,23 @@ class GcsCorpusStore:
             self.discard(path, generation=stat.generation)
             raise CorpusObjectTooLargeError("The file is not the size declared.")
         return stat
+
+    def list_objects(self, page_token: str | None = None) -> ObjectPage:
+        """One page of the corpus bucket: one ``objects.list`` request, names/sizes/times only."""
+        bucket = self._bucket("corpus")
+        with _corpus_errors("list"):
+            blobs = bucket.list_blobs(
+                page_size=CORPUS_LIST_PAGE,
+                page_token=page_token,
+                fields="items(name,size,timeCreated),nextPageToken",
+                timeout=_TRANSFER_TIMEOUT_SECONDS,
+            )
+            page = next(blobs.pages, None)
+            listed = tuple(
+                ListedObject(path=b.name, size=int(b.size), created=b.time_created)
+                for b in (page or ())
+            )
+        return ObjectPage(objects=listed, next_token=blobs.next_page_token)
 
 
 __all__ = ["GcsCorpusStore", "GcsStorageBackend", "placeholder_evidence_bucket_refusal"]

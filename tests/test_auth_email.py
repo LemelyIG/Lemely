@@ -159,6 +159,85 @@ def test_contact_message_goes_to_contact_address_with_visitor_reply_to() -> None
     assert "How do I join?" in body["text"]
 
 
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [({}, "alerts@lemelyig.com"), ({"alert_address": "alerts@example.com"}, "alerts@example.com")],
+)
+def test_admin_alert_goes_to_alerts_mailbox_and_never_contact_address(
+    overrides: dict[str, str], expected: str
+) -> None:
+    provider, seen = _provider(_ok, _settings(contact_address="contact@example.com", **overrides))
+    provider.send_admin_alert("Automation\nalert", "<private>\nSecond line", idempotency_key="k-1")
+
+    assert seen[0].headers["Idempotency-Key"] == "k-1"
+    body = json.loads(seen[0].content)
+    assert body["to"] == [expected]
+    assert body["subject"] == "Automation alert"
+    assert body["text"] == "<private>\nSecond line"
+    assert "&lt;private&gt;\nSecond line" in body["html"]
+    assert "white-space:pre-wrap" in body["html"]
+
+
+def test_team_digest_still_goes_to_contact_address() -> None:
+    provider, seen = _provider(
+        _ok, _settings(contact_address="contact@example.com", alert_address="alerts@example.com")
+    )
+    provider.send_team_digest("Waitlist\n digest", "Counts: <4>")
+
+    assert "Idempotency-Key" not in seen[0].headers
+    body = json.loads(seen[0].content)
+    assert body["to"] == ["contact@example.com"]
+    assert body["subject"] == "Waitlist digest"
+    assert body["text"] == "Counts: <4>"
+    assert "Counts: &lt;4&gt;" in body["html"]
+
+
+def test_mock_admin_alert_logs_subject_and_length_only(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="lemely.auth.email"):
+        MockEmailProvider().send_admin_alert(
+            "Automation alert", "private body", idempotency_key="k-1"
+        )
+    assert "Automation alert" in caplog.text
+    assert "12 characters" in caplog.text
+    assert "private body" not in caplog.text
+
+
+def _conflict(name: str) -> object:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"statusCode": 409, "name": name, "message": "x"})
+
+    return handler
+
+
+def test_admin_alert_already_accepted_under_its_key_counts_as_sent() -> None:
+    """Resend answers 409 invalid_idempotent_request only after it accepted that key."""
+    provider, seen = _provider(_conflict("invalid_idempotent_request"))
+    provider.send_admin_alert("Automation alert", "Body", idempotency_key="k-1")
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("name", ["concurrent_idempotent_requests", "conflict"])
+def test_admin_alert_other_conflicts_are_failures(name: str) -> None:
+    provider, _ = _provider(_conflict(name))
+    with pytest.raises(ExternalServiceError):
+        provider.send_admin_alert("Automation alert", "Body", idempotency_key="k-1")
+
+
+def test_admin_alert_non_409_with_the_accepted_name_is_a_failure() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"statusCode": 400, "name": "invalid_idempotent_request"})
+
+    provider, _ = _provider(handler)
+    with pytest.raises(ExternalServiceError):
+        provider.send_admin_alert("Automation alert", "Body", idempotency_key="k-1")
+
+
+def test_a_conflict_without_a_key_is_a_failure() -> None:
+    provider, _ = _provider(_conflict("invalid_idempotent_request"))
+    with pytest.raises(ExternalServiceError):
+        provider.send_team_digest("Digest", "Body")
+
+
 def test_contact_message_escapes_html_and_keeps_line_breaks() -> None:
     provider, seen = _provider(_ok)
     provider.send_contact_message("visitor@example.com", "<script>alert(1)</script>\nsecond line")

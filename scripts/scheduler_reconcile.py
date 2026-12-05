@@ -26,6 +26,10 @@ alone (a missing secret must not destroy a job). A value that could break gcloud
 carries a Google ID token for it, signed as ``--oidc-service-account``: the backend's task routes
 refuse the secret alone. With either flag unset such a job is skipped like an empty secret.
 
+**Environments.** A job may list ``"environments"`` (default: both). In an environment it does not
+list it is not desired, so a managed copy there is deleted. Non-OIDC jobs call ``--host``, the
+canonical backend URL; an empty, non-https or revision-tag (``---``) host fails the run.
+
 **Before traffic moves** (``--identity-only``). A new revision refuses a job that has no token, and
 the revision before it ignores one, so the deploy first gives every *existing* ``oidc`` job its URI
 and identity, and nothing else: no create, no delete, and the secret header stays as it is (a
@@ -47,6 +51,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
+from urllib.parse import urlsplit
 
 MARKER: Final = "managed-by=lemely-deploy"
 ENVIRONMENTS: Final = ("staging", "production")
@@ -108,6 +113,9 @@ class DesiredJob:
     required: bool = False
     #: Call the backend's own origin with a Google ID token (``--oidc-*``), not the public host.
     oidc: bool = False
+    #: The environments the job exists in. Elsewhere it is not desired, so a managed copy there
+    #: is deleted (an unmanaged namesake is left alone, like any job this deploy does not own).
+    environments: tuple[str, ...] = ENVIRONMENTS
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,13 +137,18 @@ class PlannedJob:
 
 @dataclass(frozen=True, slots=True)
 class Plan:
-    """What to do. ``skipped`` jobs are left exactly as they are."""
+    """What to do. ``skipped`` and ``failed`` jobs are left exactly as they are.
+
+    ``failed`` holds why an optional job could not be planned (never a value): it fails the run
+    only after every other job is applied, so one bad optional job never blocks the rest.
+    """
 
     create: list[PlannedJob] = field(default_factory=list)
     update: list[PlannedJob] = field(default_factory=list)
     delete: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
 
 
 def load_desired(path: Path) -> list[DesiredJob]:
@@ -162,6 +175,7 @@ def load_desired(path: Path) -> list[DesiredJob]:
         secret = str(raw["secret"])
         if not _ENV_NAME_RE.fullmatch(secret):
             raise ReconcileError(f"job {job_id!r}: secret name {secret!r} is not an env-var name")
+        environments = _environments(job_id, raw.get("environments", list(ENVIRONMENTS)))
         jobs.append(
             DesiredJob(
                 id=job_id,
@@ -177,6 +191,7 @@ def load_desired(path: Path) -> list[DesiredJob]:
                 attempt_deadline=_attempt_deadline(job_id, raw),
                 required=bool(raw.get("required", False)),
                 oidc=oidc,
+                environments=environments,
             )
         )
     return jobs
@@ -200,6 +215,48 @@ def _attempt_deadline(job_id: str, raw: Mapping[str, object]) -> str | None:
     if "attemptDeadline" not in raw:
         return None
     return _duration(job_id, raw, "attemptDeadline", "")
+
+
+def _environments(job_id: str, raw: object) -> tuple[str, ...]:
+    """A non-empty list of distinct known environment names, in :data:`ENVIRONMENTS` order."""
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or len(set(map(str, raw))) != len(raw)
+        or not all(isinstance(name, str) and name in ENVIRONMENTS for name in raw)
+    ):
+        raise ReconcileError(
+            f"job {job_id!r}: environments must be a non-empty list of distinct names "
+            f"from {list(ENVIRONMENTS)}"
+        )
+    return tuple(name for name in ENVIRONMENTS if name in raw)
+
+
+_HOSTNAME = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
+
+
+def check_host(host: str) -> str:
+    """The URI host for non-OIDC jobs: a bare https origin, never a revision tag URL.
+
+    Bare means ``https://<hostname>`` and nothing else: no userinfo, port, path, query or
+    fragment, so the job URI is exactly this origin plus the job's path.
+    """
+    try:
+        parts = urlsplit(host)
+        hostname = parts.hostname
+    except ValueError:
+        hostname = None
+    if (
+        hostname is None
+        or host != f"https://{hostname}"
+        or not _HOSTNAME.fullmatch(hostname)
+        or "---" in hostname
+    ):
+        raise ReconcileError(
+            "--host must be the canonical https backend origin (https://<host>, nothing "
+            "else), not empty and not a tag URL"
+        )
+    return host
 
 
 def job_name(environment: str, job_id: str) -> str:
@@ -251,11 +308,13 @@ def plan(
     if environment not in ENVIRONMENTS:
         raise ReconcileError(f"unknown environment {environment!r}")
     by_name = {_short(str(a.get("name", ""))): a for a in actual}
+    desired = [job for job in desired if environment in job.environments]
     desired_names = {job_name(environment, job.id) for job in desired}
     create: list[PlannedJob] = []
     update: list[PlannedJob] = []
     skipped: list[str] = []
     conflicts: list[str] = []
+    failed: list[str] = []
     for job in desired:
         name = _checked_name(environment, job.id)
         value = secrets.get(job.secret, "").strip()
@@ -280,10 +339,13 @@ def plan(
             if problem:
                 raise ReconcileError(f"the secret {job.secret} {problem}")
         if not _SECRET_VALUE_RE.fullmatch(value):
-            raise ReconcileError(
-                f"the secret {job.secret} has characters that break gcloud's header syntax; "
-                "use letters, digits and _ . ~ + / : = @ -"
+            # Only an optional job gets here (a required one was refused above): leave it as it
+            # is and plan the others; the run still fails once they are applied.
+            failed.append(
+                f"{name} was left as it is: the secret {job.secret} has characters that break "
+                "gcloud's header syntax; use letters, digits and _ . ~ + / : = @ -"
             )
+            continue
         if job.oidc:
             audience = (oidc_origin or "").rstrip("/")
             planned = PlannedJob(
@@ -297,7 +359,7 @@ def plan(
         for a in actual
         if is_managed(a, environment) and _short(str(a["name"])) not in desired_names
     )
-    return Plan(create, update, delete, skipped, conflicts)
+    return Plan(create, update, delete, skipped, conflicts, failed)
 
 
 def plan_identity(
@@ -430,8 +492,14 @@ def _retry_flags(job: DesiredJob, *, update: bool) -> list[str]:
 def apply(
     the_plan: Plan, *, project: str, location: str, run: Runner, log: Callable[[str], None] = print
 ) -> None:
-    """Execute ``the_plan`` (creates, updates, then deletes); any failing command raises."""
+    """Execute ``the_plan`` (creates, updates, then deletes); raise if anything failed.
+
+    A failed create or update does not stop the other jobs, so one broken job cannot keep the
+    rest on stale settings. Any failure (``the_plan.failed`` too) skips every delete: a rename is
+    a create plus a delete, and the old job must stay until its replacement exists.
+    """
     secrets = [p.secret_value for p in (*the_plan.create, *the_plan.update)]
+    failures = list(the_plan.failed)
 
     def execute(command: Sequence[str]) -> None:
         result = run(command)
@@ -441,6 +509,12 @@ def apply(
                 detail = detail.replace(secret, "***")
             raise ReconcileError(f"{' '.join(command[:6])} failed:\n{detail.strip()}")
 
+    def attempt(command: Sequence[str]) -> None:
+        try:
+            execute(command)
+        except ReconcileError as error:
+            failures.append(str(error))
+
     for name in the_plan.skipped:
         log(
             f"::warning::Skipping {name}: its secret is empty or its OIDC identity is not "
@@ -448,10 +522,14 @@ def apply(
         )
     for planned in the_plan.create:
         log(f"create {planned.name} ({_when(planned)}) -> {planned.uri}")
-        execute(_command("create", planned, project, location))
+        attempt(_command("create", planned, project, location))
     for planned in the_plan.update:
         log(f"update {planned.name} ({_when(planned)}) -> {planned.uri}")
-        execute(_command("update", planned, project, location))
+        attempt(_command("update", planned, project, location))
+    if failures:
+        if the_plan.delete:
+            log(f"not deleting {the_plan.delete}: a job above failed")
+        raise ReconcileError("\n".join(failures))
     for name in the_plan.delete:
         log(f"delete {name} (managed, no longer in scheduler-jobs.json)")
         execute(
@@ -462,17 +540,27 @@ def apply(
         )  # fmt: skip
 
 
-def preflight(desired: Sequence[DesiredJob], env: Mapping[str, str]) -> list[str]:
-    """What is wrong with the secrets of the ``required`` jobs; never contains a value.
+def preflight(
+    desired: Sequence[DesiredJob], env: Mapping[str, str], environment: str | None = None
+) -> list[str]:
+    """What is wrong with the jobs' secrets; never contains a value.
 
     Run before the new revision takes traffic: the revision carries the secret, so a missing or
     malformed one must stop the deploy while the old revision still serves. The raw value is
     checked, not a stripped copy, because a stray newline in a pasted secret reaches the service
-    env var unchanged.
+    env var unchanged. A ``required`` job's secret must be set and long enough; an optional
+    job's, when set (blank reads as unset, to the backend and the plan), must be header-safe.
+    With ``environment``, a job that does not run there is not checked.
     """
     errors: list[str] = []
     for job in desired:
+        if environment is not None and environment not in job.environments:
+            continue
         if not job.required:
+            value = env.get(job.secret, "")
+            problem = _secret_problem(value, minimum=1) if value.strip() else None
+            if problem:
+                errors.append(f"{job.secret} {problem} (used by the {job.id} job)")
             continue
         current = env.get(job.secret, "")
         if not current.strip():
@@ -607,7 +695,7 @@ def list_actual(project: str, location: str, run: Runner) -> list[dict[str, obje
 def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--environment", choices=ENVIRONMENTS)
-    parser.add_argument("--host", help="public origin, e.g. https://lemelyig.com")
+    parser.add_argument("--host", help="canonical backend URL (Cloud Run status.url) for jobs")
     parser.add_argument("--project")
     parser.add_argument("--location", default="us-central1")
     parser.add_argument("--oidc-origin", default="", help="backend origin for `oidc` jobs")
@@ -622,7 +710,7 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
     parser.add_argument(
         "--preflight",
         action="store_true",
-        help="only check the required jobs' secrets (no gcloud); exit 1 if any is unusable",
+        help="only check the jobs' secrets (no gcloud); exit 1 if any is unusable",
     )
     parser.add_argument(
         "--sweep-driver",
@@ -632,18 +720,22 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
     args = parser.parse_args(argv)
     if args.preflight:
         try:
-            errors = preflight(load_desired(args.jobs_file), os.environ)
+            errors = preflight(load_desired(args.jobs_file), os.environ, args.environment)
         except (ReconcileError, KeyError, ValueError) as error:
             errors = [str(error)]
-        for error in errors:
-            print(f"::error::{error}")
+        for message in errors:
+            print(f"::error::{message}")
         return 1 if errors else 0
-    for name in ("environment", "host", "project"):
-        if not getattr(args, name):
-            parser.error(f"--{name} is required")
+    if not args.environment:
+        parser.error("--environment is required")
+    if args.host is None or (args.sweep_driver and not args.host):
+        parser.error("--host is required")
+    if not args.project:
+        parser.error("--project is required")
     if args.sweep_driver:
         return _sweep_driver(args, run)
     try:
+        host = check_host(args.host)
         desired = load_desired(args.jobs_file)
         actual = list_actual(args.project, args.location, run)
         if args.identity_only:
@@ -663,7 +755,7 @@ def main(argv: Sequence[str] | None = None, run: Runner = _gcloud) -> int:
             desired,
             actual,
             environment=args.environment,
-            host=args.host,
+            host=host,
             secrets=os.environ,
             oidc_origin=args.oidc_origin or None,
             oidc_service_account=args.oidc_service_account or None,

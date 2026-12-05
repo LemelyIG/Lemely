@@ -7,8 +7,9 @@ raises ``TypeError`` only when that line runs, which for ``scripts/seed_e2e.py``
 the local Playwright setup that CI never executes. This scan finds every such call
 in ``lemely/``, ``scripts/`` and ``tests/`` without running it.
 
-No other ``finish``/``fail`` method is called by attribute in those trees, apart from
-``pytest.fail`` and unittest's ``self.fail``, which are excluded by receiver.
+The scan excludes ``pytest.fail`` and unittest's ``self.fail`` by receiver. Both
+repository methods require a paper ID and a report or error, so calls such as
+``decoder.finish()`` cannot be missing only a run token.
 """
 
 from __future__ import annotations
@@ -33,13 +34,14 @@ def _python_files() -> list[Path]:
 
 
 def calls_missing_run_token(source: str, filename: str) -> list[str]:
-    """``file:line`` for each ``<receiver>.finish(...)``/``.fail(...)`` without ``run_token=``."""
+    """Find possible repository calls with arguments and no ``run_token=`` keyword."""
     missing: list[str] = []
     for node in ast.walk(ast.parse(source, filename=filename)):
         if not (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in _METHODS
+            and (node.args or node.keywords)
         ):
             continue
         receiver = node.func.value
@@ -63,12 +65,15 @@ def test_every_finish_and_fail_call_passes_run_token() -> None:
     assert missing == []
 
 
-def test_the_scan_flags_a_missing_token_and_skips_pytest_and_self() -> None:
+def test_the_scan_flags_a_missing_token_and_skips_unrelated_calls() -> None:
     source = (
         "repo.finish(pid, report)\n"
         "TeacherPaperRepository(sm).fail(pid, 'boom')\n"
+        "repo.finish(paper_id=pid, report=report)\n"
+        "repo.fail(*args)\n"
         "repo.finish(pid, report, run_token=token)\n"
         "pytest.fail('nope')\n"
         "self.fail('nope')\n"
+        "decoder.finish()\n"
     )
-    assert calls_missing_run_token(source, "x.py") == ["x.py:1", "x.py:2"]
+    assert calls_missing_run_token(source, "x.py") == ["x.py:1", "x.py:2", "x.py:3", "x.py:4"]

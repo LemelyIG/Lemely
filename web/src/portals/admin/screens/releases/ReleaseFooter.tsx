@@ -12,16 +12,18 @@ interface ReleaseFooterProps {
   action: ReleaseAction | null
   /** A confirmation is out here or elsewhere on the screen. */
   busy: boolean
+  /** High-severity anomalies open in staging, once its summary has them. */
+  highAnomalies?: number
   onRelease(): void
   onSwitch(pressed: HTMLElement): void
 }
 
 /** The checks, the impact and the one release control: in staging it only switches (R17). */
-export function ReleaseFooter({ preview, action, busy, onRelease, onSwitch }: ReleaseFooterProps) {
+export function ReleaseFooter({ preview, action, busy, highAnomalies, onRelease, onSwitch }: ReleaseFooterProps) {
   const icon = <RocketLaunch size={18} weight="bold" aria-hidden />
   return (
     <footer className="flex flex-col gap-4 border-t border-outline-variant pt-4 shell-lg:flex-row shell-lg:items-end shell-lg:justify-between">
-      <ReleaseChecks preview={preview} />
+      <ReleaseChecks preview={preview} highAnomalies={highAnomalies} />
       <div className="flex flex-col items-start gap-2 shell-lg:items-end">
         {action?.kind === "switch" ? (
           <Button variant="primary" size="lg" icon={icon} onClick={(event) => onSwitch(event.currentTarget)}>

@@ -666,6 +666,7 @@ these directly in GitHub — nothing here needs to be typed anywhere else.
 | `WAITLIST_DIGEST_SECRET` | Env secret (staging + production) — optional | A random string. The backend's digest endpoint and the Cloud Scheduler job's `X-Cron-Secret` header both use it. Unset, the endpoint answers 404 and the scheduler job is skipped with a warning. |
 | `SWEEP_JOBS_SECRET` | Env secret (staging + production) — **required** | At least 32 printable ASCII characters, no whitespace, different from the digest one (`openssl rand -hex 32`). Reaches the backend as `LEMELY_NOTIFICATIONS__JOBS_SECRET` and is the Cloud Scheduler sweep job's `X-Cron-Secret` header. A **preflight step** in the `migrate` job fails the deploy, before any migration runs, anything is built or any traffic moves, when it is missing or malformed, and the reconciler treats a missing value as an error, so **no billing or notification sweep silently stops while the service is idle** (`docs/deployment.md` §5.2). |
 | `SWEEP_JOBS_SECRET_PREVIOUS` | Env secret (staging + production) — optional | Only during a rotation: the old value of `SWEEP_JOBS_SECRET`. Reaches the backend as `LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS`; the sweep route accepts either value. Same format rules (it must differ from the current one). Clear it and redeploy once a Scheduler run has succeeded with the new value (`docs/deployment.md` §5.2, "Rotating the secret"). |
+| `AUTOMATION_SECRET` | Env secret (**staging only**) — optional | A random string (`openssl rand -hex 32`). The admin automations tick (`POST /api/internal/automations/tick`) and its staging-only every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_AUTOMATION__SECRET`, rendered blank in production whatever is set there. Unset, the endpoint answers 404 and the reconcile skips the job with a warning. Every automation job starts disabled either way. |
 | `FLASHCARD_WORKER_SECRET` | Env secret (staging + production) — **required** while `TASKS_BACKEND` is unset (`inline`, the default); kept as a safety net under `cloud` | A random string (`openssl rand -hex 32`). The flashcard writer endpoint (`POST /api/internal/flashcards/generate`) and its every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_FLASHCARD_WORKER_SECRET`. Create it in GitHub for both environments before the first deploy. Unset, the endpoint answers 404, the reconcile skips the scheduler job with a warning, and under `inline` AI decks are never written and time out. |
 
 **No new secret or variable for GCS.** The upload bucket and the runtime service
@@ -1015,13 +1016,25 @@ the gap above where the `*.run.app` URL bypasses the Worker.
 ### Cloud Scheduler jobs
 
 `.github/scheduler-jobs.json` is the desired state, and `scripts/scheduler_reconcile.py` brings
-Cloud Scheduler (`us-central1`) in line with it as the **last step of `deploy-backend`**, after the
-serving-revision and health checks. Today it holds the daily waitlist digest
-(`0 7 * * *` UTC, `POST /api/internal/waitlist/digest` on the public host) and the sweeper
-trigger `sweep` (`* * * * *` UTC, `POST /api/internal/jobs/sweep`, secret `SWEEP_JOBS_SECRET`),
-which runs one billing and notification sweep pass because Cloud Run scales the in-process loop
-to nothing (`docs/deployment.md` §5.2 has the decision, the response and the manual
-`gcloud scheduler jobs create http` commands).
+Cloud Scheduler (`us-central1`) in line with it after the serving-revision and health checks in
+`deploy-backend`, before the independent bucket checks. It holds the daily waitlist digest
+(`0 7 * * *` UTC, `POST /api/internal/waitlist/digest`), the sweeper trigger `sweep`
+(`* * * * *` UTC, `POST /api/internal/jobs/sweep`, secret `SWEEP_JOBS_SECRET`), which runs one
+billing and notification sweep pass because Cloud Run scales the in-process loop to nothing
+(`docs/deployment.md` §5.2 has the decision, the response and the manual
+`gcloud scheduler jobs create http` commands), the OIDC task jobs below, and the staging-only
+admin automations tick (every minute, `POST /api/internal/automations/tick`).
+
+- **Host.** Every job calls the canonical backend URL (`status.url` of the Cloud Run service,
+  resolved and checked by the "Resolve the canonical backend URL" step). The script refuses an
+  empty, non-https or revision-tag (`---`) host, so a job never targets a tag. The
+  sweep-driver check resolves the same URL before the deploy.
+- **Environments.** An entry may list `"environments"` (default both). In an environment it does
+  not list, the job is not desired, so a managed copy there is deleted. `automations-tick` lists
+  only `["staging"]`, and `deploy.yml` renders `LEMELY_AUTOMATION__SECRET` blank in production, so
+  the route answers 404 there even if called by hand.
+- **Alert emails.** A failed alert email is retried under the same Resend idempotency key, which
+  Resend keeps for 24 hours: a batch retried after that (the tick paused a day) may arrive twice.
 
 - Jobs are named `lemely-<environment>-<id>`. Missing jobs are created, existing ones are
   rewritten (schedule, URI and the `X-Cron-Secret` header, so a rotated secret propagates), and
@@ -1037,8 +1050,12 @@ to nothing (`docs/deployment.md` §5.2 has the decision, the response and the ma
   job before Alembic runs) has already failed the deploy before any migration, build, frontend
   deploy or traffic switch when
   `SWEEP_JOBS_SECRET` is missing, shorter than 32 characters, has whitespace or non-ASCII
-  characters, or is equal to `SWEEP_JOBS_SECRET_PREVIOUS`. Any gcloud error fails the step.
-  Secrets are never printed.
+  characters, or is equal to `SWEEP_JOBS_SECRET_PREVIOUS`. The same preflight (given
+  `--environment`) also refuses a set staging `AUTOMATION_SECRET` with characters that are not
+  header-safe; blank counts as unset. Secrets are never printed.
+- **One failed job does not block the others.** A job whose plan or gcloud call fails is listed
+  (secrets masked) while the remaining creates and updates still run. Any failure skips every
+  delete, so a renamed job keeps its old copy, and the step still exits nonzero.
 - **Per-job delivery policy.** An entry may set `maxRetryAttempts`, `minBackoff`, `maxBackoff` and
   `attemptDeadline`; they are applied on create and on update. The defaults are the digest's
   policy (3 retries, 6m, 30m, no deadline flag). An update resets whatever the file no longer

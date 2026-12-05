@@ -275,6 +275,30 @@ def test_an_unrecognised_grade_cell_is_omitted_and_logged_rather_than_raised(
     assert any("unrecognised grade cell" in record.message for record in caplog.records)
 
 
+@pytest.mark.parametrize(
+    ("row", "max_mark_column"),
+    [
+        ("QZ 40 130 106 84", False),  # too short for the header
+        ("QZ 21, x1 106 84 62 50 38 26 14 12", False),  # no valid component list
+        ("QZ m9 21 106 84 62 50 38 26 14 12", True),  # non-numeric maximum mark
+        ("QZ 21 ?? 84 62 50 38 26 14 12", False),  # unrecognised grade cell
+    ],
+)
+def test_a_warning_never_quotes_the_document(
+    caplog: pytest.LogCaptureFixture, row: str, max_mark_column: bool
+) -> None:
+    """A run log may be read by anyone with console access: a skipped row is
+    described by its length, never by its text."""
+    from lemely.io.threshold_pdf import _parse_option_row
+
+    _reenable_logger()
+    with caplog.at_level("WARNING", logger="lemely.io.threshold_pdf"):
+        _parse_option_row(row, _GRADES_8, has_max_mark_column=max_mark_column)
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages
+    assert not any("QZ" in m or "??" in m for m in messages)
+
+
 def test_option_row_with_a_junk_grade_cell_does_not_raise() -> None:
     """The exact call path that used to crash on "N/A": a full option row
     parsed end to end, with one cell replaced by junk instead of a

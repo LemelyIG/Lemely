@@ -2,15 +2,14 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useSearchParams } from "react-router-dom"
-import { ClockCounterClockwise, GridFour, LockSimple, MagnifyingGlass, Rows, UploadSimple, type Icon } from "@phosphor-icons/react"
+import { ClockCounterClockwise, GridFour, LockSimple, MagnifyingGlass, Rows, UploadSimple, WarningDiamond, type Icon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { CardGridSkeleton, ListSkeleton } from "@/components/ui/loading-shapes"
-import { QueryState, type QueryStateProps } from "@/components/ui/query-state"
 import { EmptyState, ErrorState } from "@/components/ui/state-views"
-import { activeEnv } from "@/lib/adminEnv"
+import { activeEnv, type AdminEnv } from "@/lib/adminEnv"
 import type { ReleaseSummary } from "@/lib/adminRelease"
 import { ReleaseStrip } from "./ReleaseStrip"
 import { adminLoadFailureMessage } from "@/lib/adminOutcome"
@@ -21,13 +20,18 @@ import {
   listReferenceRows,
   type Coverage,
   type DatasetId,
+  type Finding,
+  type SaveDraftBody,
   type ReferenceSummary,
   type ReferenceRow,
   type RowQuery,
   type RowSource,
   type RowStatus,
 } from "@/lib/adminReference"
+import { AnomalyList } from "./AnomalyList"
+import { fixSheet } from "./anomalyModel"
 import { CoverageGrid } from "./CoverageGrid"
+import { Kept } from "./Kept"
 import { DatasetTabs } from "./DatasetTabs"
 import { ExportMenu } from "./ExportMenu"
 import { HistoryList } from "./HistoryList"
@@ -47,6 +51,7 @@ import {
   parseReferenceState,
   referenceKeys,
   referenceParams,
+  reviewOnArrival,
   rowGone,
   rowQuery,
   SOURCE_LABEL,
@@ -61,28 +66,6 @@ const RowEditor = lazy(() => import("./RowEditor").then((m) => ({ default: m.Row
 const ImportDialog = lazy(() => import("./ImportDialog").then((m) => ({ default: m.ImportDialog })))
 const UploadPanel = lazy(() => import("./UploadPanel").then((m) => ({ default: m.UploadPanel })))
 const ReviewSheet = lazy(() => import("./ReviewSheet").then((m) => ({ default: m.ReviewSheet })))
-
-/**
- * A query's states, except that a refresh which fails after data arrived keeps
- * that data on screen with a note: an open edit, and the place in the list,
- * outlive a failed background read.
- */
-function Kept<T>(props: QueryStateProps<T>) {
-  const { query, isEmpty, empty, children } = props
-  if (query.status !== "error" || query.data === undefined) return <QueryState {...props} />
-  const data = query.data
-  return (
-    <>
-      <div role="alert" className="mx-4 mb-3 flex flex-wrap items-center gap-3 rounded-inner bg-surface-container-highest px-3.5 py-2.5 text-body-sm text-on-surface">
-        <span className="min-w-0 flex-1">We couldn't refresh this, so it may be out of date.</span>
-        <Button variant="secondary" size="sm" loading={query.fetchStatus === "fetching"} onClick={() => void query.refetch()}>
-          Try again
-        </Button>
-      </div>
-      {isEmpty?.(data) ? empty : children(data)}
-    </>
-  )
-}
 
 /*
  * Platform admin: the exam reference data.
@@ -163,9 +146,10 @@ const VIEW_OPTIONS: readonly { view: ReferenceView; label: string; icon: Icon }[
   { view: "rows", label: "Rows", icon: Rows },
   { view: "coverage", label: "Coverage", icon: GridFour },
   { view: "history", label: "History", icon: ClockCounterClockwise },
+  { view: "anomalies", label: "Anomalies", icon: WarningDiamond },
 ]
 
-function ViewSwitch({ view, coverage, onChange }: { view: ReferenceView; coverage: boolean; onChange: (view: ReferenceView) => void }) {
+function ViewSwitch({ view, coverage, openAnomalies, onChange }: { view: ReferenceView; coverage: boolean; openAnomalies?: number; onChange: (view: ReferenceView) => void }) {
   return (
     <div role="group" aria-label="View" className="lm-ref-track flex rounded-chip p-[3px]">
       {VIEW_OPTIONS.filter((option) => coverage || option.view !== "coverage").map(({ view: value, label, icon: Glyph }) => (
@@ -177,7 +161,7 @@ function ViewSwitch({ view, coverage, onChange }: { view: ReferenceView; coverag
           className="lm-ref-thumb inline-flex min-h-7 transition-colors items-center gap-1.5 rounded-[9px] px-3 text-dense-sm font-semibold text-on-surface-variant hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:text-on-surface pointer-coarse:min-h-11"
         >
           <Glyph size={14} aria-hidden />
-          {label}
+          {label}{value === "anomalies" && openAnomalies ? ` ${openAnomalies.toLocaleString("en-GB")}` : null}
         </button>
       ))}
     </div>
@@ -186,13 +170,14 @@ function ViewSwitch({ view, coverage, onChange }: { view: ReferenceView; coverag
 
 const labelled = <T extends string>(labels: Record<T, string>) => (Object.entries(labels) as [T, string][]).map(([value, label]) => ({ value, label }))
 
-function Toolbar({ state, dataset, coverage, searchKey, change, search }: { state: ReferenceState; dataset: DatasetId; coverage: Coverage | undefined; searchKey: number; change: Change; search: (q: string) => void }) {
-  const rows = state.view === "rows"
-  const listed = hasCoverage(dataset)
+function Toolbar({ state, dataset, coverage, searchKey, change, search, openAnomalies }: { state: ReferenceState; dataset: DatasetId | null; coverage: Coverage | undefined; searchKey: number; change: Change; search: (q: string) => void; openAnomalies?: number }) {
+  // A dataset that isn't loaded offers only the way to another view.
+  const rows = state.view === "rows" && dataset !== null
+  const listed = dataset !== null && hasCoverage(dataset)
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
       {rows ? <SearchBox key={searchKey} value={state.q} onChange={search} /> : null}
-      {state.view === "history" || !listed ? null : (
+      {state.view === "history" || state.view === "anomalies" || !listed ? null : (
         <ReferenceFilterMenu
           label="Subject"
           any="All subjects"
@@ -214,12 +199,12 @@ function Toolbar({ state, dataset, coverage, searchKey, change, search }: { stat
           ) : null}
           <ReferenceFilterMenu<RowStatus> label="Status" any="Any status" value={state.status} options={labelled(STATUS_LABEL)} onChange={(status) => change({ status })} />
           <ReferenceFilterMenu<RowSource> label="Source" any="Any source" value={state.source} options={labelled(SOURCE_LABEL)} onChange={(source) => change({ source })} />
-          <ReferenceSortMenu dataset={dataset} sort={state.sort} dir={state.dir} onChange={change} />
+          {dataset ? <ReferenceSortMenu dataset={dataset} sort={state.sort} dir={state.dir} onChange={change} /> : null}
         </>
       ) : null}
       <div className="flex flex-wrap items-center gap-2 shell-lg:ms-auto">
         {rows ? <SavedViewsMenu filters={state} onApply={(filters) => change({ ...filters })} /> : null}
-        <ViewSwitch view={state.view} coverage={listed} onChange={(view) => change({ view }, "move")} />
+        <ViewSwitch view={state.view} coverage={listed} openAnomalies={openAnomalies} onChange={(view) => change({ view }, "move")} />
       </div>
     </div>
   )
@@ -318,6 +303,13 @@ interface Controls {
   writable: boolean
   /** Opens a row in the editor; only where writing is allowed. */
   edit?: (row: ReferenceRow, rows: RowQuery) => void
+  /** The environment the screen reads. */
+  env: AdminEnv | null
+  openAnomalies?: number
+  /** Opens an anomaly's row in the editor as a fix; only where writing is allowed. */
+  fix?: (finding: Finding) => void
+  marked: boolean
+  onMarked: (marked: boolean) => void
 }
 
 function DatasetPanel({ state, dataset, controls }: { state: ReferenceState; dataset: DatasetId; controls: Controls }) {
@@ -332,11 +324,12 @@ function DatasetPanel({ state, dataset, controls }: { state: ReferenceState; dat
   const shown = (data: Coverage) => (state.subject === null ? data.subjects : data.subjects.filter(({ code }) => code === state.subject))
   return (
     <>
-      <Toolbar state={state} dataset={dataset} coverage={coverage.data} searchKey={controls.searchKey} change={change} search={controls.search} />
+      <Toolbar state={state} dataset={dataset} coverage={coverage.data} searchKey={controls.searchKey} change={change} search={controls.search} openAnomalies={controls.openAnomalies} />
       {state.view === "rows" ? (
         <RowsView state={state} dataset={dataset} names={names} change={change} onEdit={controls.edit} />
       ) : state.view === "history" ? (
         <HistoryView page={state.page} change={change} writable={controls.writable} />
+
       ) : (
         <Kept
           query={coverage}
@@ -358,10 +351,18 @@ function Screen({ summary, state, controls }: { summary: ReferenceSummary; state
     <>
       <DatasetTabs datasets={summary.datasets} selected={state.dataset} onSelect={(dataset) => controls.change((latest) => datasetState(latest, dataset), "move")} />
       <section id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(state.dataset)} className="lm-ref-panel min-w-0 rounded-card pb-1">
-        {tab?.available && isDataset(state.dataset) ? (
+        {state.view === "anomalies" && controls.env ? (
+          <>
+            <Toolbar state={state} dataset={isDataset(state.dataset) ? state.dataset : null} coverage={undefined} searchKey={controls.searchKey} change={controls.change} search={controls.search} openAnomalies={controls.openAnomalies} />
+            <AnomalyList env={controls.env} writable={controls.writable} page={state.page} onPage={(page) => controls.change({ page }, "move")} onFix={controls.fix} marked={controls.marked} onMarked={controls.onMarked} />
+          </>
+        ) : tab?.available && isDataset(state.dataset) ? (
           <DatasetPanel state={state} dataset={state.dataset} controls={controls} />
         ) : (
-          <EmptyState kicker={null} heading="Not loaded yet" body="Nothing has been loaded into this dataset." />
+          <>
+            <Toolbar state={state} dataset={null} coverage={undefined} searchKey={controls.searchKey} change={controls.change} search={controls.search} openAnomalies={controls.openAnomalies} />
+            <EmptyState kicker={null} heading="Not loaded yet" body="Nothing has been loaded into this dataset." />
+          </>
         )}
       </section>
     </>
@@ -386,7 +387,7 @@ function Header({ children }: { children?: ReactNode }) {
 }
 
 type Sheet =
-  | { kind: "edit"; dataset: DatasetId; row: ReferenceRow; rows: RowQuery }
+  | { kind: "edit"; dataset: DatasetId; row: Pick<ReferenceRow, "key" | "keyId">; rows?: RowQuery; origin?: SaveDraftBody["origin"] }
   | { kind: "import"; dataset: DatasetId }
   | { kind: "upload"; dataset: "corpus_files" }
   | { kind: "review" }
@@ -405,12 +406,21 @@ export function ReferenceData() {
   const readOnly = env === "production" || summary?.writable === false
   const writable = !mismatched && canWrite(env, summary)
   const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [marked, setMarked] = useState(false)
   // A sheet for one dataset closes when the address moves to another. Leaving
   // with unsaved work waits on the sheet's own confirm before the address moves.
-  const open = sheet !== null && "dataset" in sheet && sheet.dataset !== state.dataset ? null : sheet
+  const open = sheet?.kind === "edit" && sheet.origin === "anomaly_fix"
+    ? state.view === "anomalies" ? sheet : null
+    : sheet !== null && "dataset" in sheet && sheet.dataset !== state.dataset ? null : sheet
   useEffect(() => {
     if (open === null && sheet !== null) setSheet(null)
   }, [open, sheet])
+  useEffect(() => {
+    const next = reviewOnArrival(params, writable)
+    if (next === null) return
+    setParams(next, { replace: true, preventScrollReset: true })
+    setSheet({ kind: "review" })
+  }, [params, setParams, writable])
   const waiting = writable ? (summary?.datasets ?? []).reduce((sum, { pendingDrafts }) => sum + (pendingDrafts ?? 0), 0) : 0
   const tab = summary?.datasets.find(({ id }) => id === state.dataset)
   const writableDataset = writable && tab?.available === true && isDataset(state.dataset) ? state.dataset : null
@@ -436,6 +446,17 @@ export function ReferenceData() {
     search: (q) => void apply({ q }, "narrow"),
     searchKey,
     writable,
+    env,
+    openAnomalies: summary?.openAnomalies && Object.values(summary.openAnomalies).reduce((sum, count) => sum + count, 0),
+    fix: writable ? (finding) => {
+      const next = fixSheet(finding, { writable, started: env, active: activeEnv() })
+      if (next !== null) setSheet(next)
+    } : undefined,
+    marked,
+    onMarked: (next) => {
+      setMarked(next)
+      if (state.page !== 1) apply({}, "narrow")
+    },
     edit: writable && isDataset(state.dataset) ? ((dataset) => (row, rows) => setSheet({ kind: "edit", dataset, row, rows }))(state.dataset) : undefined,
   }
 
@@ -492,7 +513,7 @@ export function ReferenceData() {
       {open !== null && !mismatched ? (
         <Suspense fallback={null}>
           {open.kind === "edit" ? (
-            <RowEditor key={`${open.dataset} ${open.row.keyId}`} dataset={open.dataset} row={open.row} rows={open.rows} onClose={() => setSheet(null)} />
+            <RowEditor key={`${open.dataset} ${open.row.keyId} ${open.origin ?? "admin"}`} dataset={open.dataset} row={open.row} rows={open.rows} origin={open.origin} onClose={() => setSheet(null)} />
           ) : open.kind === "review" ? (
             <ReviewSheet onClose={() => setSheet(null)} />
           ) : open.kind === "upload" ? (

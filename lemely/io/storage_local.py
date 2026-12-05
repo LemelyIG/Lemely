@@ -17,14 +17,18 @@ import base64
 import hashlib
 import os
 import tempfile
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, BinaryIO
 
 import google_crc32c
 
 from lemely.io.storage import (
+    CORPUS_LIST_PAGE,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusArea,
     CorpusObjectTooLargeError,
+    ListedObject,
+    ObjectPage,
     ObjectStat,
     StorageObjectNotFoundError,
     corpus_buckets_refusal,
@@ -288,6 +292,30 @@ class LocalCorpusStore:
             target.unlink(missing_ok=True)
             raise CorpusObjectTooLargeError("The file is not the size declared.")
         return stat
+
+    def list_objects(self, page_token: str | None = None) -> ObjectPage:
+        """One page of the corpus directory; the token is the last name of the page before.
+
+        A file's modification time stands in for its creation time: files are never rewritten.
+        Unfinished writes (``.partial-*``) are not objects.
+        """
+        if self._refusal is not None:
+            raise ExternalServiceError(self._refusal)
+        base = self._files._path(self._names["corpus"], ".")
+        names = sorted(
+            key
+            for p in (base.rglob("*") if base.is_dir() else ())
+            if p.is_file()
+            and not p.name.startswith(".")
+            and (key := p.relative_to(base).as_posix()) > (page_token or "")
+        )
+        listed = []
+        for key in names[:CORPUS_LIST_PAGE]:
+            info = (base / key).stat()
+            created = datetime.fromtimestamp(info.st_mtime_ns / 1e9, tz=UTC)
+            listed.append(ListedObject(path=key, size=info.st_size, created=created))
+        more = len(names) > CORPUS_LIST_PAGE
+        return ObjectPage(objects=tuple(listed), next_token=listed[-1].path if more else None)
 
 
 __all__ = ["LocalCorpusStore", "LocalFileStorageBackend"]

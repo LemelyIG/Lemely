@@ -596,6 +596,39 @@ when another request holds that file; the console retries it the same way.
 3. Release Catalogue, Grade boundaries and Mark schemes, reviewing any drift left
    by earlier **Load reference data** runs before accepting it.
 
+### 3.8 Reference automations
+
+All six jobs start disabled. An admin can queue a single run in staging with
+**Automations → Run now**, even while its schedule is disabled. The next
+scheduler tick picks up the run. Thresholds, mark schemes and verified Cambridge
+timetables create staging drafts for an admin to review and publish. Existing
+teacher rows and admin edits take precedence. Production changes still use the
+release flow in §3.7. The corpus inventory job reports unreferenced files and
+leaves the objects in place. Each tick deletes closed runs older than two years
+(kept for the audit log) and drops a closed run's log lines after 90 days.
+
+1. Set `AUTOMATION_SECRET` in the **staging** GitHub environment. Use at least
+   32 characters, for example the output of `openssl rand -hex 32`. The deploy
+   sets `LEMELY_AUTOMATION__SECRET` in staging and leaves it blank in production.
+2. After deploying, check that `lemely-staging-automations-tick` runs every
+   minute, that production has no copy, and that the managed jobs target each
+   service's canonical `run.app` URL. Confirm a successful waitlist digest
+   and flashcard job at those URLs in both environments before blocking public
+   `/api/internal/*` forwarding in a separate deploy.
+3. Run Thresholds once from the staging console and inspect the run log and
+   drafts. Review and publish the drafts when ready, then enable its schedule.
+   Bring the remaining jobs on one at a time. Before enabling Timetable, check
+   a current official Cambridge PDF through the parser for each zone and exam
+   series you plan to use. The weekly and syllabus views must agree on the
+   date, AM/PM session and printed duration before it drafts dates.
+
+The staging Alerts tab lists findings that need attention. Email goes to
+`alerts@lemelyig.com` through the configured email provider. The staging tick
+reserves up to six email batches per UTC day, of which normal-only batches
+can use four. If the tick stops, queued runs and alerts wait for it to return.
+A retried batch reuses its Resend key for 24 hours. A retry after that window
+can deliver the same message twice.
+
 ## 4. When you actually do need CORS
 
 Only if the browser loads the SPA from a **different origin** than it calls the API
@@ -705,9 +738,9 @@ with always-on CPU.
   (`scripts/scheduler_reconcile.py --sweep-driver`) lists the environment's Scheduler jobs and
   sets `LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=false` only when `lemely-<environment>-sweep`
   exists, is `ENABLED`, carries the `managed-by=lemely-deploy` marker and calls this
-  environment's `/api/internal/jobs/sweep`. Otherwise it sets `true`. On the first deploy that
-  introduces the job, the revision therefore keeps its loop (the job is created only at the end
-  of that deploy), and the next deploy turns the loop off. A failed listing also keeps the loop
+  environment's canonical Cloud Run URL at `/api/internal/jobs/sweep`. Otherwise it sets `true`.
+  The revision keeps its loop on the first deploy that creates the job or moves it off the public
+  hostname. A later deploy turns the loop off once it finds the job at the canonical URL. A failed listing also keeps the loop
   on: two drivers are safe, because the pass lock lets one pass run at a time, while no driver
   is not. The check reads no secret and ignores the job's header, so rotating the secret never
   changes the setting and never recreates the job.
@@ -824,7 +857,10 @@ with always-on CPU.
   serves when `SWEEP_JOBS_SECRET` is missing,
   blank, shorter than 32 characters, or has characters that are not header-safe. It prints
   which check failed, never the value. The reconcile step treats a missing secret for this job
-  as an error too (the digest's missing secret is still only a warning).
+  as an error too (the digest's missing secret is still only a warning). In staging the same
+  step also refuses a set `AUTOMATION_SECRET` with characters that are not header-safe, before
+  traffic moves. A failure creating or updating one Scheduler job no longer stops the others
+  from updating; the step still fails and skips deletes.
 - **Rotating the secret (two phases, no failed run).** The service and the Scheduler job learn
   a new value at different points of one deploy (the revision takes traffic first, the job is
   updated last), so a plain swap would send the old value to the new revision. Stage it:
@@ -860,23 +896,18 @@ minute is Cloud Scheduler's shortest interval and matches the loop's `sweep_poll
 Run as the loop makes them elsewhere. A call that finds a pass already running costs
 almost nothing, and the schedule can be relaxed (`*/5 * * * *`) if the request count matters
 more than minute-level timing. The equivalent manual commands, for a project where the
-reconcile step has not run (replace `PROJECT_ID`, and `SECRET` with the value of
-`SWEEP_JOBS_SECRET`; staging first, then production):
+reconcile step has not run, use the environment's project ID and its `SWEEP_JOBS_SECRET`.
+Run with `DEPLOY_ENVIRONMENT=staging` first and then with `production`.
 
-```
-gcloud scheduler jobs create http lemely-staging-sweep \
-  --project=STAGING_PROJECT_ID --location=us-central1 \
+```bash
+BACKEND_URL="$(gcloud run services describe "lemely-backend-${DEPLOY_ENVIRONMENT}" \
+  --project="${PROJECT_ID}" --region=us-central1 --format='value(status.url)')"
+: "${BACKEND_URL:?Could not resolve the canonical Cloud Run URL}"
+gcloud scheduler jobs create http "lemely-${DEPLOY_ENVIRONMENT}-sweep" \
+  --project="${PROJECT_ID}" --location=us-central1 \
   --schedule="* * * * *" --time-zone=UTC \
-  --uri="https://staging.lemelyig.com/api/internal/jobs/sweep" --http-method=POST \
-  --headers="X-Cron-Secret=SECRET" \
-  --max-retry-attempts=0 --attempt-deadline=90s \
-  --description="managed-by=lemely-deploy; id=sweep; Billing and notification sweeper pass"
-
-gcloud scheduler jobs create http lemely-production-sweep \
-  --project=PRODUCTION_PROJECT_ID --location=us-central1 \
-  --schedule="* * * * *" --time-zone=UTC \
-  --uri="https://lemelyig.com/api/internal/jobs/sweep" --http-method=POST \
-  --headers="X-Cron-Secret=SECRET" \
+  --uri="${BACKEND_URL}/api/internal/jobs/sweep" --http-method=POST \
+  --headers="X-Cron-Secret=${SWEEP_JOBS_SECRET}" \
   --max-retry-attempts=0 --attempt-deadline=90s \
   --description="managed-by=lemely-deploy; id=sweep; Billing and notification sweeper pass"
 ```

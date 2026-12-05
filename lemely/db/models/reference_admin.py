@@ -196,6 +196,23 @@ class ReferenceDraft(Base):
         sa.CheckConstraint("status IN ('pending', 'published', 'discarded')", name="status_known"),
         sa.CheckConstraint("op = 'delete' OR payload IS NOT NULL", name="upsert_has_payload"),
         sa.CheckConstraint("revision >= 1", name="revision_min"),
+        # Migration 0071: only an automation's draft names the run that wrote it.
+        sa.CheckConstraint(
+            "origin LIKE 'automation:%' OR automation_run_id IS NULL", name="run_is_automation"
+        ),
+        # Migration 0071: only an automation's draft keeps what it staged (NULL on one left
+        # over from a downgrade and re-upgrade: it rejects nothing).
+        sa.CheckConstraint(
+            "origin LIKE 'automation:%' OR staged_payload IS NULL", name="staged_is_automation"
+        ),
+        sa.CheckConstraint("jsonb_typeof(staged_payload) = 'object'", name="staged_payload_object"),
+        sa.Index("ix_reference_drafts_automation_run", "automation_run_id", "dataset", "key_id"),
+        # Migration 0071: staging joins each candidate to its published drafts.
+        sa.Index(
+            "ix_reference_drafts_changeset",
+            "changeset_id",
+            postgresql_where=sa.text("changeset_id IS NOT NULL"),
+        ),
         sa.Index(
             "uq_reference_drafts_pending_key",
             "dataset",
@@ -229,8 +246,20 @@ class ReferenceDraft(Base):
     changeset_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), sa.ForeignKey("reference_changesets.id"), nullable=True
     )
+    #: NULL for an automation's draft (A9): the run and ``automation_run_id`` are the record.
     created_by: Mapped[uuid.UUID | None] = _admin_fk()
     created_at: Mapped[datetime] = _created_at()
+    #: The automation run that wrote the draft (migration 0071); cleared when the run is deleted.
+    automation_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("automation_runs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    #: An automation's draft: the payload it staged. Edits never change it, so a later run
+    #: can tell, field by field, a staged value a person edited away and published (0071).
+    staged_payload: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
 
 
 class CorpusFile(Base):

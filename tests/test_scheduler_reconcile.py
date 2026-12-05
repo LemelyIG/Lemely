@@ -19,7 +19,7 @@ import pytest
 import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
@@ -163,8 +163,10 @@ def test_an_unmanaged_job_with_a_desired_name_is_a_conflict_not_an_overwrite() -
 
 def test_a_secret_that_would_break_gcloud_header_syntax_fails_loudly() -> None:
     for bad in ("a,b", "has space", 'quo"te'):
-        with pytest.raises(rc.ReconcileError):
-            make_plan(desired("x"), [], {"WAITLIST_DIGEST_SECRET": bad})
+        p = make_plan(desired("x"), [], {"WAITLIST_DIGEST_SECRET": bad})
+        assert p.create == [] and len(p.failed) == 1  # never written; apply raises on it
+        with pytest.raises(rc.ReconcileError, match="WAITLIST_DIGEST_SECRET"):
+            rc.apply(p, project="proj", location="us-central1", run=Runner(), log=print)
 
 
 @pytest.mark.parametrize("bad", ["ok\n", "Bad", "x" * 42, "", "-lead", "a b", "a;b", "a/b"])
@@ -464,7 +466,7 @@ def test_worker_related_scheduler_jobs_use_the_backend_oidc_identity() -> None:
     )
     for job in plan.create:
         flags = rc._command("create", job, "p", "us-central1")
-        if job.job.id in {"waitlist-digest", "sweep"}:
+        if not job.job.oidc:  # waitlist-digest, sweep, automations-tick: secret-guarded
             assert job.uri.startswith("https://staging.lemelyig.com/")
             assert all(not flag.startswith("--oidc-") for flag in flags)
         else:
@@ -491,7 +493,7 @@ def test_an_oidc_job_without_its_identity_is_skipped_never_created_unauthenticat
         oidc_service_account=account,
         secrets={job.secret: SWEEP_SECRET for job in jobs},
     )
-    assert [job.job.id for job in plan.create] == ["waitlist-digest", "sweep"]
+    assert [job.job.id for job in plan.create] == ["waitlist-digest", "sweep", "automations-tick"]
     assert sorted(plan.skipped) == [
         "lemely-staging-flashcard-generation",
         "lemely-staging-sweep-heal",
@@ -536,12 +538,210 @@ def test_every_job_secret_is_mapped_into_the_reconcile_step_of_deploy_yml() -> N
         assert f"{job.secret}: ${{{{ secrets.{job.secret} }}}}" in step, job.secret
 
 
-def test_the_reconcile_step_targets_the_public_host_and_runs_after_the_serving_check() -> None:
+def test_the_reconcile_step_targets_the_resolved_backend_url_after_the_serving_check() -> None:
+    """A3: the host is the canonical Cloud Run URL, resolved (and checked) earlier in the job."""
     start = _full_reconcile_start()
     assert DEPLOY.index("Verify the serving revision runs this commit") < start
+    resolve = DEPLOY.index("- name: Resolve the canonical backend URL\n        id: backend-url")
+    assert DEPLOY.index("  deploy-backend:") < resolve < start
     step = DEPLOY[start : start + 600]
-    assert "lemelyig.com" in step and "staging.lemelyig.com" in step
+    assert '--host "${{ steps.backend-url.outputs.url }}"' in step
+    assert "lemelyig.com" not in step.split("--project", 1)[0]
     assert "--environment" in step and "resolve-env.outputs.environment" in step
+
+
+def _backend_url_step() -> str:
+    start = DEPLOY.index("- name: Resolve the canonical backend URL\n        id: backend-url")
+    end = DEPLOY.index("      - name:", start + 10)
+    body = DEPLOY[DEPLOY.index("run: |", start, end) + len("run: |") : end]
+    return "\n".join(line.removeprefix("          ") for line in body.splitlines())
+
+
+@pytest.mark.parametrize(
+    ("url", "ok"),
+    [
+        ("https://lemely-backend-staging-123.us-central1.run.app", True),
+        ("", False),
+        ("https://debug238---lemely-backend-staging-abc.a.run.app", False),
+    ],
+    ids=["canonical", "empty", "tag"],
+)
+def test_the_host_handed_to_the_reconcile_is_never_empty_or_a_tag_url(
+    tmp_path: Path, url: str, ok: bool
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gcloud = bin_dir / "gcloud"
+    gcloud.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_URL"\n', encoding="utf-8")
+    gcloud.chmod(0o755)
+    script = tmp_path / "step.sh"
+    script.write_text(
+        _backend_url_step().replace("${{ needs.resolve-env.outputs.environment }}", "staging"),
+        encoding="utf-8",
+    )
+    output = tmp_path / "out"
+    output.write_text("", encoding="utf-8")
+    proc = subprocess.run(  # noqa: S603 - fixed argv: bash and this repo's workflow step
+        ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "FAKE_URL": url, "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert (proc.returncode == 0) is ok, proc.stdout + proc.stderr
+    assert output.read_text(encoding="utf-8") == (f"url={url}\n" if ok else "")
+
+
+@pytest.mark.parametrize("host", ["", "http://backend.run.app", "https://t---svc.a.run.app"])
+def test_main_refuses_an_unusable_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    for name, value in SECRETS.items():
+        monkeypatch.setenv(name, value)
+    calls: list[Sequence[str]] = []
+    args = ["--environment", "staging", "--host", host, "--project", "proj"]
+    rc_code = rc.main([*args, "--jobs-file", str(_jobs_file(tmp_path))], run=_recording(calls))
+    assert rc_code == 1
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "https://",
+        "https://lemely-backend-staging-abc.a.run.app/",
+        "https://lemely-backend-staging-abc.a.run.app/api",
+        "https://lemely-backend-staging-abc.a.run.app?x=1",
+        "https://lemely-backend-staging-abc.a.run.app#x",
+        "https://evil.example@lemely-backend-staging-abc.a.run.app",
+        "https://user:pw@lemely-backend-staging-abc.a.run.app",
+        "https://lemely-backend-staging-abc.a.run.app:8443",
+        "https://lemely-backend-staging-abc.a.run.app:443",
+        "https://evil.example\\@lemely-backend-staging-abc.a.run.app",
+        "https://lemely backend.a.run.app",
+        "HTTPS://lemely-backend-staging-abc.a.run.app",
+        " https://lemely-backend-staging-abc.a.run.app",
+        "https://pr-1---lemely-backend-staging-abc.a.run.app",
+    ],
+)
+def test_check_host_accepts_only_a_bare_https_origin(host: str) -> None:
+    with pytest.raises(rc.ReconcileError):
+        rc.check_host(host)
+
+
+def test_check_host_returns_the_origin() -> None:
+    url = "https://lemely-backend-staging-abc-ew.a.run.app"
+    assert rc.check_host(url) == url
+
+
+def _recording(
+    calls: list[Sequence[str]],
+) -> Callable[[Sequence[str]], subprocess.CompletedProcess[str]]:
+    def run(command: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, "[]", "")
+
+    return run
+
+
+# -- per-environment jobs (A2) ---------------------------------------------------
+
+
+def test_staging_only_job_is_absent_in_production_and_deleted_if_present() -> None:
+    jobs = [*desired("waitlist-digest"), *desired("automations-tick", secret="OTHER_SECRET")]
+    jobs[1] = rc.DesiredJob(**{**_fields(jobs[1]), "environments": ("staging",)})
+    production = rc.plan(
+        jobs,
+        [managed("production", "automations-tick"), managed("production", "waitlist-digest")],
+        environment="production",
+        host=HOST,
+        secrets=SECRETS,
+    )
+    assert names(production.update) == ["lemely-production-waitlist-digest"]
+    assert production.create == [] and production.skipped == []
+    assert production.delete == ["lemely-production-automations-tick"]
+    fresh = rc.plan(jobs, [], environment="production", host=HOST, secrets=SECRETS)
+    assert names(fresh.create) == ["lemely-production-waitlist-digest"]
+    staging = rc.plan(jobs, [], environment="staging", host=HOST, secrets=SECRETS)
+    assert names(staging.create) == [
+        "lemely-staging-waitlist-digest",
+        "lemely-staging-automations-tick",
+    ]
+
+
+def test_a_staging_only_job_never_deletes_an_unmanaged_production_namesake() -> None:
+    jobs = [
+        rc.DesiredJob(**{**_fields(desired("automations-tick")[0]), "environments": ("staging",)})
+    ]
+    hand_made = unmanaged("lemely-production-automations-tick")
+    p = rc.plan(jobs, [hand_made], environment="production", host=HOST, secrets=SECRETS)
+    assert p.delete == [] and p.conflicts == [] and p.create == []
+
+
+def test_existing_jobs_keep_both_environments(tmp_path: Path) -> None:
+    for job in rc.load_desired(ROOT / ".github/scheduler-jobs.json"):
+        expected = ("staging",) if job.id == "automations-tick" else rc.ENVIRONMENTS
+        assert job.environments == expected, job.id
+    path = tmp_path / "jobs.json"
+    path.write_text(
+        json.dumps({"jobs": [{"id": "a", "schedule": "* * * * *", "path": "/a", "secret": "S"}]})
+    )
+    assert rc.load_desired(path)[0].environments == ("staging", "production")
+
+
+@pytest.mark.parametrize(
+    "environments", [["prod"], [], "staging", ["staging", "staging"], [1], None]
+)
+def test_unknown_or_malformed_environments_are_refused(
+    tmp_path: Path, environments: object
+) -> None:
+    path = tmp_path / "jobs.json"
+    job = {"id": "a", "schedule": "* * * * *", "path": "/a", "secret": "S"}
+    path.write_text(json.dumps({"jobs": [{**job, "environments": environments}]}))
+    with pytest.raises(rc.ReconcileError):
+        rc.load_desired(path)
+
+
+def test_the_committed_automations_tick_entry() -> None:
+    raw = json.loads((ROOT / ".github/scheduler-jobs.json").read_text(encoding="utf-8"))
+    entry = next(j for j in raw["jobs"] if j["id"] == "automations-tick")
+    assert {k: v for k, v in entry.items() if k != "description"} == {
+        "id": "automations-tick",
+        "schedule": "* * * * *",
+        "timeZone": "UTC",
+        "method": "POST",
+        "path": "/api/internal/automations/tick",
+        "secret": "AUTOMATION_SECRET",
+        "environments": ["staging"],
+    }
+
+
+def _fields(job: object) -> dict[str, object]:
+    return {name: getattr(job, name) for name in rc.DesiredJob.__dataclass_fields__}
+
+
+# -- the automation secret in the deploy (A2) ------------------------------------
+
+_STAGING_ONLY_SECRET = (
+    "${{ needs.resolve-env.outputs.environment == 'staging' && secrets.AUTOMATION_SECRET || '' }}"
+)
+
+
+def _render_staging_only(expression: str, environment: str, secret: str) -> str:
+    """GitHub's ``a && b || c`` for this one shape: ``b`` when ``a`` holds and ``b`` is truthy."""
+    assert expression == _STAGING_ONLY_SECRET
+    return secret if environment == "staging" and secret else ""
+
+
+def test_production_renders_a_blank_automation_secret() -> None:
+    lines = [x.strip() for x in DEPLOY.splitlines() if "LEMELY_AUTOMATION__SECRET=" in x]
+    assert len(lines) == 1, "set on the backend service only (not the worker)"
+    expression = lines[0].split("=", 1)[1]
+    assert _render_staging_only(expression, "production", "s3cret") == ""
+    assert _render_staging_only(expression, "staging", "s3cret") == "s3cret"
+    backend = DEPLOY[DEPLOY.index("      - id: deploy\n") :]
+    assert backend.index("LEMELY_AUTOMATION__SECRET=") < backend.index("\n      - name:")
 
 
 def test_validation_rejects_bad_job_files(tmp_path: Path) -> None:
@@ -669,7 +869,7 @@ def test_main_exits_nonzero_when_the_required_secret_is_missing(
 def _preflight(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], **env: str | None
 ) -> tuple[int, str]:
-    for name in ("SWEEP_JOBS_SECRET", "SWEEP_JOBS_SECRET_PREVIOUS"):
+    for name in ("SWEEP_JOBS_SECRET", "SWEEP_JOBS_SECRET_PREVIOUS", "AUTOMATION_SECRET"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         if value is not None:
@@ -1061,3 +1261,100 @@ def test_the_jobs_get_their_identity_before_the_new_revision_takes_traffic() -> 
     for flag in ("--oidc-origin ", "--oidc-service-account "):
         value = next(x for x in full.splitlines() if flag in x).strip().rstrip("\\").strip()
         assert value in step  # the same identity the full reconcile keeps
+
+
+# -- an optional job's failure never blocks the other jobs (Phase 4 review) ----
+
+TICK = "lemely-staging-automations-tick"
+
+
+def test_an_unusable_optional_secret_fails_only_its_own_job() -> None:
+    jobs = rc.load_desired(COMMITTED)
+    have = [managed("staging", "waitlist-digest"), managed("staging", "sweep")]
+
+    p = make_plan(jobs, have, {**BOTH, "AUTOMATION_SECRET": "x" * 40 + ",comma"})  # type: ignore[arg-type]
+
+    assert names(p.update) == ["lemely-staging-waitlist-digest", "lemely-staging-sweep"]
+    assert TICK not in names(p.create) + names(p.update) + p.delete
+    assert len(p.failed) == 1 and "AUTOMATION_SECRET" in p.failed[0]
+    assert ",comma" not in p.failed[0]
+
+
+def test_a_failed_create_still_updates_the_other_jobs_but_deletes_nothing() -> None:
+    jobs = [j for j in rc.load_desired(COMMITTED) if j.id in ("sweep", "automations-tick")]
+    secrets = {"SWEEP_JOBS_SECRET": SWEEP_SECRET, "AUTOMATION_SECRET": "a" * 40}
+    p = make_plan(jobs, [managed("staging", "sweep"), managed("staging", "gone")], secrets)  # type: ignore[arg-type]
+    run = Runner(fail_on=TICK, leak="a" * 40)
+
+    with pytest.raises(rc.ReconcileError) as caught:
+        rc.apply(p, project="proj", location="us-central1", run=run, log=lambda _m: None)
+
+    assert [(c[3], c[5]) for c in run.commands] == [
+        ("create", TICK),
+        ("update", "lemely-staging-sweep"),
+    ]
+    assert TICK in str(caught.value) and "a" * 40 not in str(caught.value)
+
+
+def test_a_plan_failure_is_raised_after_the_other_jobs_and_blocks_deletes() -> None:
+    jobs = [j for j in rc.load_desired(COMMITTED) if j.id in ("sweep", "automations-tick")]
+    secrets = {"SWEEP_JOBS_SECRET": SWEEP_SECRET, "AUTOMATION_SECRET": "a b"}
+    p = make_plan(jobs, [managed("staging", "sweep"), managed("staging", "gone")], secrets)  # type: ignore[arg-type]
+    run = Runner()
+
+    with pytest.raises(rc.ReconcileError, match="AUTOMATION_SECRET"):
+        rc.apply(p, project="proj", location="us-central1", run=run, log=lambda _m: None)
+
+    assert [(c[3], c[5]) for c in run.commands] == [("update", "lemely-staging-sweep")]
+
+
+def test_main_updates_the_existing_jobs_and_exits_nonzero_on_a_bad_automation_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, value in {**BOTH, "AUTOMATION_SECRET": "x" * 40 + ",comma"}.items():
+        monkeypatch.setenv(name, value)
+    for name in ("FLASHCARD_WORKER_SECRET", "TASKS_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    run = _list_runner([managed("staging", "waitlist-digest"), managed("staging", "sweep")])
+
+    assert rc.main([*ARGS, "--jobs-file", str(COMMITTED)], run=run) == 1
+
+    assert [(c[3], c[5]) for c in run.commands[1:]] == [
+        ("update", "lemely-staging-waitlist-digest"),
+        ("update", "lemely-staging-sweep"),
+    ]
+    out = capsys.readouterr().out
+    assert "::error::" in out and "AUTOMATION_SECRET" in out and ",comma" not in out
+
+
+@pytest.mark.parametrize("bad", ["x" * 40 + ",comma", "has a space " + "x" * 40, "x" * 40 + "\n"])
+def test_the_preflight_rejects_a_set_but_unusable_automation_secret_in_staging(
+    bad: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SWEEP_JOBS_SECRET", SWEEP_SECRET)
+    monkeypatch.setenv("AUTOMATION_SECRET", bad)
+    staging = ["--preflight", "--environment", "staging", "--jobs-file", str(COMMITTED)]
+
+    assert rc.main(staging) == 1
+    out = capsys.readouterr().out
+    assert "AUTOMATION_SECRET" in out and "x" * 10 not in out
+    # The tick runs in staging only, so production does not judge the value.
+    production = ["--preflight", "--environment", "production", "--jobs-file", str(COMMITTED)]
+    assert rc.main(production) == 0
+
+
+@pytest.mark.parametrize("value", ["", "   ", "a" * 40])
+def test_the_preflight_accepts_an_unset_or_usable_automation_secret(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SWEEP_JOBS_SECRET", SWEEP_SECRET)
+    monkeypatch.setenv("AUTOMATION_SECRET", value)
+    staging = ["--preflight", "--environment", "staging", "--jobs-file", str(COMMITTED)]
+    assert rc.main(staging) == 0
+
+
+def test_the_preflight_step_checks_the_automation_secret_for_the_deployed_environment() -> None:
+    start = DEPLOY.index("scheduler_reconcile.py --preflight")
+    step = DEPLOY[DEPLOY.rindex("      - name:", 0, start) : DEPLOY.index("\n\n", start)]
+    assert "AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}" in step
+    assert '--environment "${{ needs.resolve-env.outputs.environment }}"' in step
