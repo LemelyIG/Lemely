@@ -113,11 +113,13 @@ _MARK_UNUSED: Final = sa.text(
     """  # noqa: S608 - constants
 )
 
-#: Step one of the erase: take the due rows, oldest first, skipping any a writer holds.
+#: Step one of the erase: take the due rows, oldest first, skipping any a writer holds and any
+#: still in use (those never count against the limit, so they cannot starve later due rows).
 _LOCK_DUE: Final = sa.text(
     f"""
     SELECT v.id FROM upload_scheme_versions v
-    WHERE v.unused_since <= {_NOW} - CAST(:age AS interval) AND v.scheme IS NOT NULL
+    WHERE v.unused_since <= {_NOW} - CAST(:age AS interval)
+      AND v.scheme IS NOT NULL AND NOT {_IN_USE}
     ORDER BY v.unused_since, v.id
     LIMIT :limit
     FOR NO KEY UPDATE OF v SKIP LOCKED

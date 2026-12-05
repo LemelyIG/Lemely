@@ -12,7 +12,10 @@ race with the wall clock. The database is one throwaway per module, built from `
 
 from __future__ import annotations
 
+import queue
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -290,6 +293,20 @@ def test_a_batch_limit_caps_one_run_and_the_next_run_carries_on(sm: sessionmaker
     assert all(_is_erased(_row(sm, v)) for v in versions)
 
 
+def test_in_use_rows_do_not_starve_later_due_rows(sm: sessionmaker[Session]) -> None:
+    in_use = []
+    for _ in range(2):
+        upload = _upload(sm)
+        version = _version(sm, upload, unused_since=SINCE - timedelta(days=1))
+        _generation(sm, upload, version, state="claimed")
+        in_use.append(version)
+    eligible = _version(sm, _upload(sm), unused_since=SINCE)
+
+    assert _erase(sm, now=SINCE + RETENTION, limit=2) == 1
+    assert _is_erased(_row(sm, eligible))
+    assert all(_row(sm, version).scheme == SCHEME for version in in_use)
+
+
 def test_a_limit_below_one_is_refused(sm: sessionmaker[Session]) -> None:
     with pytest.raises(ValueError, match="limit"), sm.begin() as session:
         retention.erase_unused_schemes(session, now=SINCE, limit=0)
@@ -485,6 +502,32 @@ def test_reusing_a_scheme_clears_its_clock(sm: sessionmaker[Session]) -> None:
     assert _row(sm, version).scheme == SCHEME
 
 
+def test_reuse_clears_a_clock_started_after_the_session_loaded_the_row(
+    sm: sessionmaker[Session],
+) -> None:
+    """A session already holding the row must see a clock another transaction started since.
+
+    Without ``populate_existing`` the stale in-memory ``unused_since`` (None) survives the query,
+    the reuse sees nothing to clear, and the job later erases the copy a new generation points at.
+    """
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=None)
+
+    with sm.begin() as session:
+        held = session.get(UploadSchemeVersion, version)
+        assert held is not None
+        assert held.unused_since is None
+        with sm.begin() as other:
+            assert retention.mark_unused(other, [version]) == 1
+        found = retention.find_reusable_scheme(session, upload, "abc123")
+        assert found is held
+        assert held.unused_since is None
+
+    assert _row(sm, version).unused_since is None
+    assert _erase(sm, now=datetime.now(UTC) + RETENTION + timedelta(days=1)) == 0
+    assert _row(sm, version).scheme == SCHEME
+
+
 def test_a_reuse_that_rolls_back_leaves_the_clock_running(sm: sessionmaker[Session]) -> None:
     upload = _upload(sm)
     version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
@@ -513,6 +556,46 @@ def test_the_job_skips_a_scheme_a_reuse_holds_and_takes_it_later(
 
     assert _erase(sm, now=now) == 0
     assert _row(sm, version).scheme == SCHEME
+
+
+def test_reuse_waiting_for_erase_returns_no_scheme(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+    reuse_pid: queue.Queue[int] = queue.Queue()
+    # Generous bounds: only a hang or a bug reaches them, never a slow runner. The reuse's own
+    # statement timeout outlasts the probe so the probe, not the timeout, decides the outcome.
+    probe_bound = 60.0
+
+    def reuse() -> UploadSchemeVersion | None:
+        with sm.begin() as session:
+            session.execute(sa.text("SET LOCAL statement_timeout = '120s'"))
+            reuse_pid.put(session.execute(sa.text("SELECT pg_backend_pid()")).scalar_one())
+            return retention.find_reusable_scheme(session, upload, "abc123")
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with sm.begin() as eraser:
+            assert retention.erase_unused_schemes(eraser, now=SINCE + RETENTION) == 1
+            eraser_pid = eraser.execute(sa.text("SELECT pg_backend_pid()")).scalar_one()
+            pending = pool.submit(reuse)
+            pid = reuse_pid.get(timeout=probe_bound)
+            blocked = False
+            deadline = time.monotonic() + probe_bound
+            with sm() as observer:
+                # The lock probe: ask Postgres who blocks the reuse's backend, so the check
+                # waits for the real condition instead of guessing how long a runner needs.
+                while time.monotonic() < deadline and not pending.done():
+                    blockers = observer.execute(
+                        sa.text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}
+                    ).scalar_one()
+                    if eraser_pid in blockers:
+                        blocked = True
+                        break
+                    time.sleep(0.01)
+        result = pending.result(timeout=probe_bound)
+
+    assert blocked, "reuse did not wait for the erase transaction"
+    assert result is None
+    assert _is_erased(_row(sm, version))
 
 
 def test_the_job_erases_a_scheme_a_reuse_gave_up_on(sm: sessionmaker[Session]) -> None:
