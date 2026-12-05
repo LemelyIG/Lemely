@@ -6,7 +6,7 @@ import { Binny, Walkthrough, type BinnyMood, type BinnyMotion } from "@/componen
 import { Button, buttonVariants } from "@/components/ui/button"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
-import { COPY, type RefusalCopy } from "./planCopy"
+import { COPY, GATE_REASON_ID, type RefusalCopy } from "./planCopy"
 import type { PendingSubject, WeekDoneStat } from "./planModel"
 import { CTA } from "./planStyles"
 
@@ -76,11 +76,28 @@ export function PlanLoadError({ onRetry }: { onRetry: () => void }) {
 }
 
 /** Z0 · first run: one action, then the three tips. */
-export function FirstRun({ building, error, onBuild }: { building: boolean; error: string | null; onBuild: () => void }) {
+export function FirstRun({
+  building,
+  blocked = false,
+  error,
+  onBuild,
+}: {
+  building: boolean
+  blocked?: boolean
+  error: string | null
+  onBuild: () => void
+}) {
   return (
     <>
       <StateStack mood="open" title={COPY.firstRunTitle} body={COPY.firstRunBody} className="min-h-0 pt-5">
-        <Button variant="primary" className={go} loading={building} onClick={onBuild}>
+        <Button
+          variant="primary"
+          className={cn(go, blocked && "opacity-60")}
+          loading={building}
+          aria-disabled={blocked || undefined}
+          aria-describedby={blocked ? GATE_REASON_ID : undefined}
+          onClick={onBuild}
+        >
           {building ? COPY.building : COPY.firstRunCta}
         </Button>
         {/* The button only says "Building…", so the one announcement names the week. Present only while it builds. */}
@@ -114,7 +131,17 @@ const PENDING_COPY = { notGenerated: "no plan yet", refused: "needs a paper firs
  * One line per subject that still needs a plan or a paper, each with its one action. Shared by the
  * plan list and the two states that stand in for it, so no state hides a subject that needs a build (#2).
  */
-export function PendingNotes({ pending, busy, onBuild }: { pending: PendingSubject[]; busy: boolean; onBuild: (code: string) => void }) {
+export function PendingNotes({
+  pending,
+  busy,
+  blocked = false,
+  onBuild,
+}: {
+  pending: PendingSubject[]
+  busy: boolean
+  blocked?: boolean
+  onBuild: (code: string) => void
+}) {
   return (
     <>
       {pending.map((s) => (
@@ -123,7 +150,9 @@ export function PendingNotes({ pending, busy, onBuild }: { pending: PendingSubje
           <button
             type="button"
             disabled={busy}
-            className="min-h-11 rounded-[10px] px-1 font-bold text-primary disabled:opacity-60 focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-primary"
+            aria-disabled={blocked || undefined}
+            aria-describedby={blocked ? GATE_REASON_ID : undefined}
+            className={cn("min-h-11 rounded-[10px] px-1 font-bold text-primary disabled:opacity-60 aria-disabled:opacity-60 focus-visible:outline-[2.5px] focus-visible:outline-offset-2 focus-visible:outline-primary")}
             onClick={() => onBuild(s.subjectCode)}
           >
             {s.kind === "refused" ? COPY.rebuild : PENDING_COPY.build}
@@ -139,17 +168,19 @@ export function NothingScheduled({
   practiceCode,
   pending,
   busy,
+  blocked = false,
   onBuild,
 }: {
   practiceCode: string
   pending: PendingSubject[]
   busy: boolean
+  blocked?: boolean
   onBuild: (code: string) => void
 }) {
   return (
     <StateStack mood="happy" title={COPY.nothingTitle} body={COPY.nothingBody}>
       <Link to={`/student/practice/${practiceCode}`} className={cn(buttonVariants({ variant: "primary" }), go)}>{COPY.nothingCta}</Link>
-      <PendingNotes pending={pending} busy={busy} onBuild={onBuild} />
+      <PendingNotes pending={pending} busy={busy} blocked={blocked} onBuild={onBuild} />
     </StateStack>
   )
 }
@@ -173,6 +204,7 @@ export function WeekDone({
   onPlanNextWeek,
   pending,
   busy,
+  blocked = false,
   onBuild,
 }: {
   body: string
@@ -183,6 +215,7 @@ export function WeekDone({
   onPlanNextWeek: () => void
   pending: PendingSubject[]
   busy: boolean
+  blocked?: boolean
   onBuild: (code: string) => void
 }) {
   return (
@@ -197,12 +230,20 @@ export function WeekDone({
           ))}
         </div>
       ) : null}
-      <Button variant="primary" className={cn(go, settled)} loading={planning} disabled={nextWeekReady} onClick={onPlanNextWeek}>
+      <Button
+        variant="primary"
+        className={cn(go, settled, blocked && !nextWeekReady && "opacity-60")}
+        loading={planning}
+        disabled={nextWeekReady}
+        aria-disabled={(blocked && !nextWeekReady) || undefined}
+        aria-describedby={blocked && !nextWeekReady ? GATE_REASON_ID : undefined}
+        onClick={onPlanNextWeek}
+      >
         {nextWeekReady ? <Check weight="bold" size={18} aria-hidden /> : null}
         {nextWeekReady ? COPY.nextWeekReady : COPY.planNextWeek}
       </Button>
       <Link to={`/student/practice/${practiceCode}`} className={quiet}>{COPY.bonusPractice}</Link>
-      <PendingNotes pending={pending} busy={busy} onBuild={onBuild} />
+      <PendingNotes pending={pending} busy={busy} blocked={blocked} onBuild={onBuild} />
     </StateStack>
   )
 }

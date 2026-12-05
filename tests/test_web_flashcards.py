@@ -37,7 +37,7 @@ from lemely.db.models.attempts import Attempt, WeaknessRecord
 from lemely.db.models.enums import AttemptOrigin, Role
 from lemely.db.models.flashcards import DeckOrigin
 from lemely.db.xp_repo import XpService
-from lemely.runtime.config import DatabaseSettings
+from lemely.runtime.config import DatabaseSettings, Settings, UsageSettings
 from lemely.web import create_app
 from lemely.web.deps import (
     AuthContext,
@@ -67,7 +67,10 @@ class _NoOpEnqueuer:
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
+    settings = Settings(usage=UsageSettings(enforce=False))
     app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings
+    # These route tests isolate generation from the ledger; billing has a separate fixture.
     # Fake enqueuer: generation tasks are recorded, never run (no inline thread, no model call).
     app.dependency_overrides[get_task_enqueuer] = lambda: _NoOpEnqueuer()
     yield TestClient(app)
@@ -1060,6 +1063,7 @@ _SCHEDULER_TOKEN = "scheduler-oidc-token"
 def _worker_secret(client: TestClient, secret: str | None) -> None:
     client.app.dependency_overrides[get_settings] = lambda: SimpleNamespace(  # type: ignore[union-attr]
         flashcard_worker_secret=None if secret is None else SecretStr(secret),
+        usage=UsageSettings(enforce=False),
         tasks=SimpleNamespace(
             backend_url=_SCHEDULER_AUDIENCE, invoker_service_account=_SCHEDULER_INVOKER
         ),

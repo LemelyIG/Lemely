@@ -16,7 +16,7 @@ import {
   RebuildingBanner,
   WeekDone,
 } from "@/portals/student/screens/studyplan/PlanStates"
-import { COPY } from "@/portals/student/screens/studyplan/planCopy"
+import { COPY, GATE_REASON_ID } from "@/portals/student/screens/studyplan/planCopy"
 import { CTA } from "@/portals/student/screens/studyplan/planStyles"
 
 const render = (child: ReturnType<typeof createElement>) =>
@@ -80,6 +80,15 @@ describe("study plan states", () => {
     // Nothing is in flight and nothing failed, so nothing is announced.
     expect(html).not.toContain(COPY.buildingAnnounce)
     expect(html).not.toContain('role="alert"')
+  })
+
+  it("a blocked first run keeps the build action, aria-disabled and pointing at the gate's reason", () => {
+    const html = render(createElement(FirstRun, { building: false, blocked: true, error: null, onBuild: () => {} }))
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain(`aria-describedby="${GATE_REASON_ID}"`)
+    expect(html).toContain(COPY.firstRunCta)
+    const free = render(createElement(FirstRun, { building: false, error: null, onBuild: () => {} }))
+    expect(free).not.toContain("aria-disabled")
   })
 
   it("sets the primary action's height, so a phone's 44px touch floor cannot shrink it", () => {

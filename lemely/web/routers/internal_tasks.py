@@ -21,16 +21,20 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Final
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, params
 from sqlalchemy.exc import SQLAlchemyError
 
+from lemely.core.metered_actions import MeteredAction
 from lemely.db.flashcard_repo import (
     FlashcardService,  # noqa: TC001 - FastAPI resolves it at runtime
 )
+from lemely.db.models.enums import Role
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
+from lemely.db.usage_context_repo import quiz_marking_target
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
 from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
@@ -47,6 +51,17 @@ from lemely.web.tasks import (
     TaskSpec,
     register_inline_handler,
 )
+from lemely.web.usage import (
+    USAGE_UNAVAILABLE_MESSAGE,
+    MeteredJob,
+    UsageBlocked,
+    UsageGrantContext,
+    UsageMeter,
+    UsageRequest,
+    UsageUnavailable,
+    flashcard_generation_meter,
+    get_usage_meter,
+)
 
 if TYPE_CHECKING:
     from lemely.web.tasks import Payload
@@ -59,6 +74,10 @@ SWEEP_TASK_PATH: Final = "/api/internal/tasks/sweep"
 _SWEEP_INTERVAL: Final = timedelta(minutes=15)
 #: Failed re-enqueues in a row after which the queue API counts as down until the next tick.
 _REQUEUE_FAILURE_LIMIT: Final = 3
+_MARKING_BLOCKED_MESSAGE = (
+    "The student's usage ran out before marking could start, so the quiz was not marked "
+    "and nothing was charged."
+)
 
 
 def require_task_secret(
@@ -104,6 +123,9 @@ def run_quiz_marking(
     marking_service: QuizMarkingService,
     *,
     recoverable: bool = True,
+    meter: UsageMeter | None = None,
+    hold_id: uuid.UUID | None = None,
+    usage_exempt: bool = False,
     handoff: datetime | None = None,
 ) -> str:
     """Claim a quiz submission, then mark it under that claim.
@@ -120,7 +142,13 @@ def run_quiz_marking(
 
     A run that raises wrote nothing. With ``recoverable`` its claim is left to lapse, and the
     sweep re-queues it; without (inline marking, which no sweep covers) the stop is recorded on
-    the row. A retry's hand-off the database failed raises :class:`RetryHandOffError`.
+    the row. A database error during the retry hand-off raises :class:`RetryHandOffError`.
+
+    Billing (option B, "hold survives"): the submission's one usage hold is found again from
+    ``hold_id`` or, without one, from the submission (:func:`marking_hold_id`), so a retry, a
+    redelivery, a takeover and a sweep re-queue all run under it. It is settled with the marks
+    and released with a recorded failure, in those claim-fenced transactions; a run that lost
+    its claim or raised leaves it for the run that owns the job next.
     """
     # DS10: scope this run's bus events to the submission, so marking's per-question progress
     # events reach no other student's open stream or teacher's live tracker.
@@ -136,12 +164,49 @@ def run_quiz_marking(
         if claim is None:
             log.info("quiz_marking_skipped_already_claimed", submission_id=submission_id)
             return "skipped"
+        job: MeteredJob | None = None
         try:
-            result = marking_service.mark_submission(submission_id, claim=claim)
+            if meter is None or (not meter.enforcing and hold_id is None):
+                result = marking_service.mark_submission(submission_id, claim=claim)
+            else:
+                target = meter.read(lambda session: quiz_marking_target(session, submission_id))
+                if target is None:
+                    raise QuizMarkingError("submitted quiz missing from usage lookup")
+                request = UsageRequest(
+                    actor_user_id=target.student_id,
+                    actor_role=Role.student,
+                    action=MeteredAction.MARK_QUIZ,
+                    subject_code=target.subject_code,
+                    input_count=target.input_count,
+                )
+                job = (
+                    MeteredJob(
+                        None, UsageGrantContext.exempt_for(request), uuid.UUID(submission_id)
+                    )
+                    if usage_exempt and hold_id is None
+                    else meter.marking_job(request, submission_id, hold_id)
+                )
+                with job.run(fenced=True):
+                    result = marking_service.mark_submission(submission_id, claim=claim, hold=job)
+        except (UsageBlocked, UsageUnavailable) as exc:
+            if isinstance(exc, UsageBlocked):
+                log.warning(
+                    "quiz_marking_blocked_before_start",
+                    submission_id=submission_id,
+                    reason=exc.reason.value,
+                )
+                error = _MARKING_BLOCKED_MESSAGE
+            else:
+                log.warning("quiz_marking_unavailable_before_start", submission_id=submission_id)
+                error = USAGE_UNAVAILABLE_MESSAGE
+            recorded = marking_service.record_marking_failure(
+                submission_id, error, claim=claim, **_hold(job)
+            )
+            return "failed" if recorded else "superseded"
         except Exception:
             if not recoverable or handoff is not None:
                 try:
-                    marking_service.record_interrupted(submission_id, claim)
+                    marking_service.record_interrupted(submission_id, claim, **_hold(job))
                 except Exception:
                     log.exception("quiz_marking_stop_not_recorded", submission_id=submission_id)
             raise
@@ -150,11 +215,19 @@ def run_quiz_marking(
         current_run_id.reset(token)
 
 
+def _hold(job: MeteredJob | None) -> dict[str, MeteredJob]:
+    """The ``hold`` keyword for a failure record: only when the run had a usage job."""
+    return {} if job is None else {"hold": job}
+
+
 def _run_quiz_marking_outcome(
     submission_id: str,
     marking_service: QuizMarkingService,
     *,
     recoverable: bool = True,
+    meter: UsageMeter | None = None,
+    hold_id: uuid.UUID | None = None,
+    usage_exempt: bool = False,
     handoff: datetime | None = None,
 ) -> str:
     """:func:`run_quiz_marking`, with a failure turned into ``"failed"`` (the answer stays 200).
@@ -165,7 +238,13 @@ def _run_quiz_marking_outcome(
     """
     try:
         return run_quiz_marking(
-            submission_id, marking_service, recoverable=recoverable, handoff=handoff
+            submission_id,
+            marking_service,
+            recoverable=recoverable,
+            meter=meter,
+            hold_id=hold_id,
+            usage_exempt=usage_exempt,
+            handoff=handoff,
         )
     except RetryHandOffError:
         raise
@@ -180,6 +259,7 @@ def _run_quiz_marking_outcome(
 def quiz_marking(
     body: dict[str, str],
     marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver).
 
@@ -189,12 +269,26 @@ def quiz_marking(
     """
     try:
         submission_id = str(uuid.UUID(body["submissionId"]))
+        hold_id = uuid.UUID(body["usageJobId"]) if "usageJobId" in body else None
         handoff = _retry_claim(body)
     except (KeyError, ValueError) as exc:
         log.warning("quiz_marking_bad_payload")
-        raise HTTPException(status_code=422, detail="submissionId must be a uuid") from exc
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "submissionId and any usageJobId must be UUIDs, "
+                "and claim must be a timezone-aware timestamp"
+            ),
+        ) from exc
     try:
-        outcome = _run_quiz_marking_outcome(submission_id, marking_service, handoff=handoff)
+        outcome = _run_quiz_marking_outcome(
+            submission_id,
+            marking_service,
+            meter=meter,
+            hold_id=hold_id,
+            usage_exempt=body.get("usageExempt") == "true",
+            handoff=handoff,
+        )
     except RetryHandOffError as exc:
         log.warning("quiz_marking_handoff_not_recorded", submission_id=submission_id)
         raise HTTPException(status_code=503, detail="Hand-off not recorded; redeliver") from exc
@@ -220,6 +314,9 @@ def _run_inline(payload: Payload) -> None:
             str(payload["submissionId"]),
             get_quiz_marking_service(),
             recoverable=False,
+            meter=get_usage_meter(get_settings()),
+            hold_id=uuid.UUID(str(payload["usageJobId"])) if "usageJobId" in payload else None,
+            usage_exempt=payload.get("usageExempt") == "true",
             handoff=_retry_claim(payload),
         )
     except RetryHandOffError:
@@ -229,7 +326,9 @@ def _run_inline(payload: Payload) -> None:
 register_inline_handler(QUIZ_MARKING_TASK_PATH, _run_inline)
 
 
-def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -> str:
+def _run_flashcard_generation_outcome(
+    deck_id: str, attempt_id: uuid.UUID, service: FlashcardService, meter: UsageMeter
+) -> str:
     """Run one deck's generation: ``"ran"``, ``"skipped"`` (nothing to claim) or ``"failed"``.
 
     ``run_generation`` records its own model failures on the deck row. Its row-lock claim (only
@@ -237,7 +336,8 @@ def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -
     second delivery, which finds nothing.
     """
     try:
-        if service.run_generation(deck_id):
+        billing = partial(flashcard_generation_meter, meter) if meter.enforcing else None
+        if service.run_generation(deck_id, expected_attempt_id=attempt_id, metering=billing):
             return "ran"
         log.info("flashcard_generation_skipped_not_claimable", deck_id=deck_id)
         return "skipped"
@@ -250,19 +350,25 @@ def _run_flashcard_generation_outcome(deck_id: str, service: FlashcardService) -
 def flashcards_generate(
     body: dict[str, str],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Write one deck's cards; 200 whatever the outcome (a non-2xx would only re-deliver)."""
     try:
         deck_id = str(uuid.UUID(body["deckId"]))
-        uuid.UUID(body["attemptId"])
+        attempt_id = uuid.UUID(body["attemptId"])
     except (KeyError, ValueError) as exc:
         log.warning("flashcard_generation_bad_payload")
         raise HTTPException(status_code=422, detail="deckId and attemptId must be uuids") from exc
-    return {"outcome": _run_flashcard_generation_outcome(deck_id, service)}
+    return {"outcome": _run_flashcard_generation_outcome(deck_id, attempt_id, service, meter)}
 
 
 def _run_flashcards_inline(payload: Payload) -> None:
-    _run_flashcard_generation_outcome(str(payload["deckId"]), get_flashcard_service())
+    _run_flashcard_generation_outcome(
+        str(payload["deckId"]),
+        uuid.UUID(str(payload["attemptId"])),
+        get_flashcard_service(),
+        get_usage_meter(get_settings()),
+    )
 
 
 register_inline_handler(FLASHCARD_GENERATION_TASK_PATH, _run_flashcards_inline)
@@ -335,7 +441,11 @@ def sweep(
     enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
-    """Run one notification pass, and book the next two quarter hours.
+    """Run one sweeper pass, and book the next two quarter hours.
+
+    The pass is :meth:`Sweeper.sweep_exclusive`, the same entry point as the per-minute Scheduler
+    trigger (``POST /api/internal/jobs/sweep``) and the in-process loop, so two of them never run
+    side by side; a pass that finds the lock held answers ``skipped``.
 
     Two ticks are booked on every run, before the pass, so one dropped delivery, one failed
     booking, or a clock just before the boundary (which makes the first name the tick's own)
@@ -354,7 +464,10 @@ def sweep(
     name = f"sweep-{tick:%Y%m%dT%H%M}"
     outcome = "ran"
     try:
-        get_sweeper().sweep_once()
+        if get_sweeper().sweep_exclusive() is None:
+            # The Scheduler trigger or a loop on another replica holds the pass lock and is doing
+            # this work; one pass at a time is the rule (``Sweeper.sweep_exclusive``).
+            outcome = "skipped"
     except Exception:
         log.exception("sweep_pass_failed")
         outcome = "failed"

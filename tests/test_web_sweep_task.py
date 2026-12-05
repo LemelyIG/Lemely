@@ -13,6 +13,7 @@ from lemely.web.app import create_app
 from lemely.web.deps import get_settings, get_task_enqueuer
 from lemely.web.routers import internal_tasks
 from lemely.web.routers.internal_tasks import next_quarter_hour
+from lemely.web.scheduled_notifications import SweepPass
 from lemely.web.tasks import TaskEnqueueError, TaskSpec
 
 PATH = "/api/internal/tasks/sweep"
@@ -27,10 +28,11 @@ class _Sweeper:
         self.passes = 0
         self.error = error
 
-    def sweep_once(self) -> None:
+    def sweep_exclusive(self) -> SweepPass:
         self.passes += 1
         if self.error:
             raise self.error
+        return SweepPass(results={}, skipped=[])
 
 
 class _Enqueuer:
@@ -383,9 +385,9 @@ def test_marking_is_requeued_after_the_notification_pass_even_a_failed_one(
     client, enqueuer = _requeue_client(monkeypatch, marking, via_tasks=True)
 
     class _Pass(_Sweeper):
-        def sweep_once(self) -> None:
+        def sweep_exclusive(self) -> SweepPass:
             marking.steps.append("pass")
-            super().sweep_once()
+            return super().sweep_exclusive()
 
     monkeypatch.setattr(internal_tasks, "get_sweeper", lambda: _Pass(pass_error))
     try:

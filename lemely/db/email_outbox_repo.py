@@ -30,7 +30,7 @@ from lemely.db.models.users import ParentChildLink, User
 from lemely.db.notification_prefs_repo import DEFAULTS
 from lemely.db.notification_repo import PREFERENCE_FIELD_FOR_TYPE
 from lemely.db.parent_instant_email_repo import INSTANT_KINDS, instant_enabled_in_session
-from lemely.io.notify_email import EMAIL_TEMPLATES, validate_context
+from lemely.io.notify_email import BILLING_EMAIL_TEMPLATES, EMAIL_TEMPLATES, validate_context
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -254,7 +254,8 @@ def count_sent_since_in_session(session: Session, since: datetime, *, instant: b
     """How many rows were marked ``sent`` at or after ``since`` (a daily-cap count).
 
     ``instant`` picks the budget: the parent instant emails are counted on their own, every other
-    template together, so neither can use up the other's share.
+    template together, so neither can use up the other's share. Billing notices are exempt from
+    the cap (UD-9), so they are never counted in either.
     """
     in_instant = EmailOutbox.template.in_(instant_template_names())
     count = session.scalar(
@@ -263,6 +264,7 @@ def count_sent_since_in_session(session: Session, since: datetime, *, instant: b
         .where(
             EmailOutbox.status == EmailOutboxStatus.sent,
             EmailOutbox.sent_at >= since,
+            EmailOutbox.template.not_in(BILLING_EMAIL_TEMPLATES),
             in_instant if instant else sa.not_(in_instant),
         )
     )

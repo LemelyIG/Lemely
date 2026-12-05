@@ -27,11 +27,13 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
+from lemely.core.metered_actions import MeteredAction
 from lemely.db.flashcard_repo import (
     FlashcardError,
     FlashcardGenerationUnavailableError,
@@ -42,7 +44,7 @@ from lemely.db.flashcard_repo import (
     FlashcardUnavailableError,
 )
 from lemely.db.models.enums import Role, XpSource
-from lemely.db.models.flashcards import DeckOrigin, ReviewGrade
+from lemely.db.models.flashcards import DeckGenerationStatus, DeckOrigin, ReviewGrade
 from lemely.db.xp_repo import XpService
 from lemely.runtime.config import Settings
 from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
@@ -73,6 +75,12 @@ from lemely.web.schemas_flashcards import (
     WeakTopicDTO,
 )
 from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskEnqueuer, TaskSpec
+from lemely.web.usage import (
+    UsageMeter,
+    flashcard_generation_meter,
+    get_usage_meter,
+    request_from_auth,
+)
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
@@ -108,6 +116,7 @@ def _require_flashcard_secret(
 )
 async def process_generation_queue(
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, int]:
     """Run a bounded batch in a scheduler request, with CPU available until it finishes.
 
@@ -115,7 +124,12 @@ async def process_generation_queue(
     is not ``cloud``, and stays a harmless safety net after: a deck's row-lock claim fences a
     deck a Cloud Task already took. Retire it once every environment runs ``cloud``.
     """
-    claimed = await asyncio.gather(*(asyncio.to_thread(service.run_generation) for _ in range(4)))
+    run = (
+        partial(service.run_generation, metering=partial(flashcard_generation_meter, meter))
+        if meter.enforcing
+        else service.run_generation
+    )
+    claimed = await asyncio.gather(*(asyncio.to_thread(run) for _ in range(4)))
     return {"claimed": sum(claimed)}
 
 
@@ -336,20 +350,38 @@ def generate_deck(
     body: GenerateDeckRequestDTO,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
 ) -> GenerateDeckResponseDTO:
     """Create a writing deck and return after committing it to the generation queue."""
+    origin = _parse_origin(body.origin)
+    # A caller-supplied topic is never seat-paid. Only server-picked weakness work is.
+    job = meter.reserve(
+        meter.authorize(
+            request_from_auth(
+                auth,
+                MeteredAction.GENERATE_FLASHCARDS,
+                subject_code=body.subjectCode if origin == DeckOrigin.weakness else None,
+                input_count=body.count,
+            )
+        )
+    )
     try:
         deck = service.start_generation(
             auth.user_id,
             subject_code=body.subjectCode,
-            origin=_parse_origin(body.origin),
+            origin=origin,
             count=body.count,
             topic=body.topic,
             title=body.title,
+            attempt_id=job.hold_id,
         )
     except FlashcardError as exc:
+        job.release()
         _raise_for(exc)
+    except BaseException:
+        job.release()
+        raise
     _enqueue_generation(enqueuer, deck.id, deck.generation_attempt_id)
     return GenerateDeckResponseDTO(
         deck=_summary_to_dto(deck), requestedCount=body.count, generatedCount=0
@@ -412,15 +444,43 @@ def retry_generation(
     deck_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[FlashcardService, Depends(get_flashcard_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
 ) -> GenerationStatusDTO:
     """Queue another attempt for a failed deck."""
+    job = None
     try:
-        state = service.retry_generation(auth.user_id, deck_id)
+        if meter.enforcing:
+            deck = service.deck_summary(auth.user_id, deck_id)
+            if deck.generation_status == DeckGenerationStatus.failed:
+                job = meter.reserve(
+                    meter.authorize(
+                        request_from_auth(
+                            auth,
+                            MeteredAction.GENERATE_FLASHCARDS,
+                            subject_code=deck.subject_code
+                            if deck.origin == DeckOrigin.weakness
+                            else None,
+                            input_count=deck.requested_count or 0,
+                        )
+                    )
+                )
+        if job is None:
+            state = service.retry_generation(auth.user_id, deck_id)
+        else:
+            state = service.retry_generation(auth.user_id, deck_id, attempt_id=job.hold_id)
     except FlashcardError as exc:
+        if job is not None:
+            job.release()
         _raise_for(exc)
     except ValueError as exc:
+        if job is not None:
+            job.release()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except BaseException:
+        if job is not None:
+            job.release()
+        raise
     _enqueue_generation(enqueuer, state.deck_id, state.generation_attempt_id)
     return _generation_to_dto(state)
 

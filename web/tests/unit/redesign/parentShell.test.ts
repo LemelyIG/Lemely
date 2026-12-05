@@ -10,7 +10,7 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8")
 
 describe("parent portal uses the shared shell", () => {
   it("the layout element is ParentShell, built on PortalShell", () => {
-    expect(read("portals/parent/index.tsx")).toContain("element: <ParentShell />")
+    expect(read("portals/parent/index.tsx")).toMatch(/element:\s*\(\s*<Suspense[^\n]*>\s*<ParentShell \/>/)
     const shell = read("portals/parent/shell.tsx")
     expect(shell).toContain("<PortalShell")
     expect(shell).toContain('portal="parent"')

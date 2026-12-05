@@ -63,7 +63,7 @@ import contextlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import sqlalchemy as sa
 import structlog
@@ -147,6 +147,20 @@ def _recovery_cutoff() -> sa.ColumnElement[datetime]:
 def _utcnow() -> datetime:
     """Default clock: aware UTC now. Production wiring only — tests inject their own."""
     return datetime.now(UTC)
+
+
+class MarkingHold(Protocol):
+    """The usage hold one marking job runs under (``lemely.web.usage.MeteredJob``).
+
+    Closed only in a transaction fenced on the run's claim, so a run that lost its claim never
+    touches the hold its successor runs under.
+    """
+
+    def settle_in(self, session: Session) -> None:
+        """Charge the run's cost in ``session``, the transaction that saves the marks."""
+
+    def release_in(self, session: Session) -> None:
+        """Free the hold in ``session``, the transaction that records the failure."""
 
 
 class QuizMarkingError(Exception):
@@ -249,6 +263,35 @@ class QuizMarkingService:
         self._integrity_settings = integrity_settings
         self._marking_options = marking_options or MarkingOptions()
         self._now = now
+
+    def record_marking_failure(
+        self,
+        submission_id: uuid.UUID | str,
+        error_text: str,
+        *,
+        claim: datetime | None = None,
+        hold: MarkingHold | None = None,
+    ) -> bool:
+        """Record a pre-model failure without writing over a newer worker's claim.
+
+        ``hold`` is released in the same transaction, only when the failure was recorded.
+        """
+        guards = (QuizSubmission.marking_claimed_at.is_(None),) if claim is None else _fence(claim)
+        stmt = (
+            sa.update(QuizSubmission)
+            .where(
+                QuizSubmission.id == _as_uuid(submission_id),
+                QuizSubmission.status == QuizSubmissionStatus.submitted,
+                *guards,
+            )
+            .values(marking_error=error_text)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sessionmaker.begin() as session:
+            recorded = bool(_rowcount(session.execute(stmt)))
+            if recorded and hold is not None:
+                hold.release_in(session)
+            return recorded
 
     def acquire_marking_claim(
         self, submission_id: uuid.UUID | str, *, restart: bool = False
@@ -534,22 +577,30 @@ class QuizMarkingService:
         with self._sessionmaker.begin() as session:
             return _rowcount(session.execute(stmt))
 
-    def record_interrupted(self, submission_id: uuid.UUID | str, claim: datetime) -> None:
+    def record_interrupted(
+        self, submission_id: uuid.UUID | str, claim: datetime, *, hold: MarkingHold | None = None
+    ) -> None:
         """Record that the run under ``claim`` was interrupted, if it still holds that claim.
 
         For a run nothing will re-queue (inline marking): without it the student's quiz would
-        wait for ever with no reason shown.
+        wait for ever with no reason shown. ``hold`` is released with it, only then.
         """
         with self._sessionmaker.begin() as session:
-            session.execute(
+            recorded = session.execute(
                 sa.update(QuizSubmission)
                 .where(QuizSubmission.id == _as_uuid(submission_id), *_fence(claim))
                 .values(marking_error=MARKING_INTERRUPTED)
                 .execution_options(synchronize_session=False)
             )
+            if _rowcount(recorded) == 1 and hold is not None:
+                hold.release_in(session)
 
     def mark_submission(
-        self, submission_id: uuid.UUID | str, *, claim: datetime | None = None
+        self,
+        submission_id: uuid.UUID | str,
+        *,
+        claim: datetime | None = None,
+        hold: MarkingHold | None = None,
     ) -> MarkSubmissionResult:
         """Mark one submitted quiz submission, persist it, and advance its status.
 
@@ -572,6 +623,12 @@ class QuizMarkingService:
         ``marking_claimed_at`` still equals the token, and so does a ``marking_error``. A run
         whose claim was taken over stops, writes nothing, and returns ``claim_lost=True``.
         Without it (scripts, tests) nothing is fenced.
+
+        ``hold`` is the usage hold the run is billed under. It is settled in the transaction
+        that saves the marks and released in the one that records a ``marking_error``, both
+        fenced on ``claim``: the marks and the charge commit together or not at all, and a run
+        whose claim was lost (or that raised) leaves the hold open for the run that owns the
+        job next. An already-marked submission leaves it alone.
 
         Raises:
             PaidCallGuardError: The claim could not be read before a paid call. The run stopped
@@ -667,6 +724,8 @@ class QuizMarkingService:
                 .execution_options(synchronize_session=False)
             )
             if _rowcount(result) == 1:
+                if hold is not None:
+                    hold.settle_in(session)
                 return
             if claim is not None:
                 raise MarkingClaimLostError(f"Marking claim on {submission_uuid} was taken over")
@@ -723,6 +782,8 @@ class QuizMarkingService:
                     .values(marking_error=error_text)
                     .execution_options(synchronize_session=False)
                 )
+                if hold is not None and (claim is None or _rowcount(recorded) == 1):
+                    hold.release_in(session)
             if claim is not None and _rowcount(recorded) != 1:
                 log.warning("quiz_marking_superseded", submission_id=str(submission_uuid))
                 return _claim_lost(submission_uuid)
