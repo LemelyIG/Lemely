@@ -35,6 +35,11 @@ Matching rules (plan §3.2):
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
   optional own evidence), ``SC`` (evidence). An awarded ``A`` awards every
   point in its ``implies``.
+* Answer slots: a value point with ``slot`` k reads only the k-th ``answer`` or
+  ``unit_line`` block (0-based, in spec order; a blank block still counts), so two
+  answers swapped between their lines earn nothing. Its contradiction, unit, ``cao``,
+  ``nfww`` and spoil checks run over that block alone. In a rubric with any slotted
+  point a struck answer line is superseded only by a line written in its own block.
 * Official marks: independent points add, each authored group adds its
   ``select_count`` best earned members, special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
@@ -436,10 +441,14 @@ class Point(_Model):
     depends_on: list[str] = Field(default_factory=list)
     implies: list[str] = Field(default_factory=list)
     standalone: StrictBool = False
+    slot: StrictInt | None = Field(default=None, ge=0)
+    """Read only the k-th ``answer``/``unit_line`` block (0-based, spec order), not every answer."""
 
     @model_validator(mode="after")
     def _shape(self) -> Point:
         name = f"point {self.id!r}"
+        if self.slot is not None and not (self.evidence_any or self.target is not None):
+            raise ValueError(f"{name}: a slot needs evidence_any or a target")
         if any(not _normalise(text) for text in (*self.evidence_any, *self.contradicts_any)):
             raise ValueError(f"{name}: empty evidence text")
         if self.target is not None and self.kind not in ("A", "B"):
@@ -834,12 +843,13 @@ class _Line:
     block: int
 
 
-def _counted_lines(spec: ResponseSpec) -> tuple[list[_Line], bool]:
+def _counted_lines(spec: ResponseSpec, *, per_slot: bool) -> tuple[list[_Line], bool]:
     """The lines that still count, and whether any strike was a correction (was replaced).
 
     A struck answer line replaced by a working line hands that line its place: it becomes
     a line of the struck answer block, so ``28`` struck and corrected to ``= 24`` in the
-    working reads as the final answer ``= 24``.
+    working reads as the final answer ``= 24``. With ``per_slot`` each answer block is its
+    own answer: a struck line is superseded only by another line written in its own block.
     """
     rows = [block.rows() for block in spec.blocks]
 
@@ -862,20 +872,20 @@ def _counted_lines(spec: ResponseSpec) -> tuple[list[_Line], bool]:
                 and spec.blocks[replacement[0]].region == "working"
             ):
                 moved.setdefault(replacement, key[0])
-    answer_written = any(
-        not _is_blank(text) and (b, i) not in struck
+    written_in = {
+        b: any(not _is_blank(text) and (b, i) not in struck for i, text in enumerate(rows[b]))
         for b, block in enumerate(spec.blocks)
         if block.region in _ANSWER_REGIONS
-        for i, text in enumerate(rows[b])
-    )
+    }
+    answer_written = any(written_in.values())
     counted: list[_Line] = []
     corrected = False
     for b, block in enumerate(spec.blocks):
         for i, raw in enumerate(rows[b]):
             strike = struck.get((b, i))
+            superseded = written_in.get(b, False) if per_slot else answer_written
             replaced = strike is not None and (
-                strike.replaced_by is not None
-                or (block.region in _ANSWER_REGIONS and answer_written)
+                strike.replaced_by is not None or (block.region in _ANSWER_REGIONS and superseded)
             )
             if replaced:
                 corrected = True
@@ -893,6 +903,8 @@ class _Content:
     """What the response shows once strikes are settled: text by role, and drawings."""
 
     answers: list[_Line]
+    slots: list[list[_Line]]
+    """``answers`` split by answer block, in spec order; a blank block is an empty slot."""
     working: list[_Line]
     tables: list[_Line]
     """Evidence-only text: table cells and labels written on a drawing (never final answers)."""
@@ -904,13 +916,24 @@ class _Content:
     """Some strike was replaced: crossed out and then corrected."""
 
 
-def _content(spec: ResponseSpec) -> _Content:
-    counted, corrected = _counted_lines(spec)
+def _content(spec: ResponseSpec, *, per_slot: bool = False) -> _Content:
+    counted, corrected = _counted_lines(spec, per_slot=per_slot)
     text = [line for line in counted if line.raw != _DRAWN and not _is_blank(line.text)]
+    slot_of = {
+        b: k
+        for k, b in enumerate(
+            b for b, block in enumerate(spec.blocks) if block.region in _ANSWER_REGIONS
+        )
+    }
+    slots: list[list[_Line]] = [[] for _ in slot_of]
+    for line in text:
+        if line.region in _ANSWER_REGIONS:
+            slots[slot_of[line.block]].append(line)
     drawn = [spec.blocks[line.block] for line in counted if line.raw == _DRAWN]
     tables = [block for block in spec.blocks if block.region == "table" and block.measures]
     return _Content(
         answers=[line for line in text if line.region in _ANSWER_REGIONS],
+        slots=slots,
         working=[line for line in text if line.region == "working"],
         tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
         drawn=drawn,
@@ -1093,8 +1116,15 @@ def _branch(
     why: dict[str, str] = {}
     for point in rubric.points:
         if point.target is not None:
+            lines = answers
+            if point.slot is not None:
+                lines = content.slots[point.slot] if point.slot < len(content.slots) else []
+                if not lines:
+                    base[point.id] = False
+                    why[point.id] = f"nothing written in answer slot {point.slot}"
+                    continue
             base[point.id], why[point.id] = _value_status(
-                rubric, point, goals[point.id], answers, working
+                rubric, point, goals[point.id], lines, working
             )
             continue
         if point.criteria:
@@ -1223,7 +1253,7 @@ def evaluate(
         raise ValueError(
             f"response leaf {spec.leaf_id!r} does not match rubric leaf {model.leaf_id!r}"
         )
-    content = _content(spec)
+    content = _content(spec, per_slot=any(point.slot is not None for point in model.points))
     answers, working = content.answers, content.working
     blank = not (answers or working or content.tables or content.drawn)
     ft_prior: AwardResult | None = None

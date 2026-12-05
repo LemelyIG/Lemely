@@ -1037,3 +1037,49 @@ def test_crossed_out_means_struck_and_replaced(work, answers, strikes, expected)
     p1 = _point("p1", "A", standalone=True, target={"value": 24})
     result = _engine().evaluate(_rubric(p1), _spec(answers=answers, work=work, strikes=strikes))
     assert result.crossed_out is expected
+
+
+def _two_slots() -> dict[str, Any]:
+    x = _point("x", "A", standalone=True, slot=0, target={"value": 3})
+    y = _point("y", "A", standalone=True, slot=1, target={"value": 5})
+    return _rubric(x, y, tariff=2)
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        (("3", "5"), {"x": True, "y": True}),
+        (("5", "3"), {"x": False, "y": False}),
+        (("3",), {"x": True, "y": False}),
+        (("3", "5", "4"), {"x": True, "y": True}),
+        (("-", "5"), {"x": False, "y": True}),
+    ],
+)
+def test_slotted_targets_read_only_their_own_answer_block(answers, expected):
+    result = _engine().evaluate(_two_slots(), _spec(answers=answers))
+    assert result.awards == expected
+    assert result.official_marks == sum(expected.values())
+    if answers == ("3",):
+        assert "slot 1" in result.reasons["y"]
+
+
+def test_a_struck_answer_is_replaced_only_within_its_own_slot():
+    spec = _spec(answers=("3", "5"), strikes=[{"block": 0, "line": 0}])
+    assert _engine().award(_two_slots(), spec) == {"x": True, "y": True}
+    control = _rubric(_point("y", "A", standalone=True, target={"value": 5}))
+    result = _engine().evaluate(control, spec)  # slot-less: block 0 is superseded by block 1
+    assert result.awards == {"y": True}
+    assert result.canonical_answer == "5"
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        _point("b", "B", slot=0, criteria=[{"measure": "m", "min": 1}]),
+        _point("d", "dep", slot=0, depends_on=["m"]),
+    ],
+)
+def test_a_slot_needs_evidence_or_a_target(point):
+    rubric = _rubric(_point("m", "M", evidence_any=["x"]), point, tariff=2)
+    with pytest.raises(ValueError, match="a slot needs evidence_any or a target"):
+        _engine().award(rubric, _spec(work=("x",)))
