@@ -130,11 +130,14 @@ def test_put_one_kind_is_partial_and_isolated(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     parent = _seed_user(pg_sessionmaker, Role.parent)
+    svc = ParentInstantEmailService(pg_sessionmaker)
+    svc.set_flag(parent, "look_at", True)
     _auth_as(client, parent, Role.parent)
     resp = client.put(PATH, json={"instantEmails": [{"kind": "paper_marked", "enabled": True}]})
     assert resp.status_code == 200
     by_kind = {r["kind"]: r["enabled"] for r in resp.json()["instantEmails"]}
-    assert by_kind == {"paper_marked": True, "teacher_message": False, "look_at": False}
+    assert by_kind == {"paper_marked": True, "teacher_message": False, "look_at": True}
+    assert svc.flags_for(parent) == {"look_at": True, "paper_marked": True}
 
 
 def test_a_parent_with_no_linked_child_can_still_set_instant_emails(
@@ -182,5 +185,24 @@ def test_a_parent_cannot_write_another_parents_flag(
     a = _seed_user(pg_sessionmaker, Role.parent)
     b = _seed_user(pg_sessionmaker, Role.parent)
     _auth_as(client, a, Role.parent)
-    client.put(PATH, json={"instantEmails": [{"kind": "look_at", "enabled": True}]})
-    assert ParentInstantEmailService(pg_sessionmaker).flags_for(b) == {}
+    resp = client.put(PATH, json={"instantEmails": [{"kind": "look_at", "enabled": True}]})
+    assert resp.status_code == 200
+    svc = ParentInstantEmailService(pg_sessionmaker)
+    assert svc.flags_for(a) == {"look_at": True}
+    assert svc.flags_for(b) == {}
+    _auth_as(client, b, Role.parent)
+    rows = client.get(PATH).json()["instantEmails"]
+    assert [r["enabled"] for r in rows] == [False, False, False]
+
+
+@pytest.mark.parametrize("role", [Role.teacher, Role.school_admin, Role.platform_admin])
+def test_put_is_422_for_every_other_role(
+    client: TestClient,
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    role: Role,
+) -> None:
+    user = _seed_user(pg_sessionmaker, role)
+    _auth_as(client, user, role)
+    body = {"instantEmails": [{"kind": "paper_marked", "enabled": True}]}
+    assert client.put(PATH, json=body).status_code == 422
+    assert ParentInstantEmailService(pg_sessionmaker).flags_for(user) == {}

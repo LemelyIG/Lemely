@@ -39,9 +39,7 @@ class ParentInstantEmailPref(TimestampMixin, Base):
 
     __tablename__ = "parent_instant_email_prefs"
     __table_args__ = (
-        sa.CheckConstraint(
-            "kind IN ('paper_marked','teacher_message','look_at')", name="ck_parent_instant_kind"
-        ),
+        sa.CheckConstraint("kind IN ('paper_marked','teacher_message','look_at')", name="kind"),
     )
 
     parent_id: Mapped[uuid.UUID] = mapped_column(

@@ -107,8 +107,9 @@ def _file(s: Session, transfer: uuid.UUID) -> None:
 
 def test_one_head() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert len(scripts.get_heads()) == 1
-    assert REVISION in {migration.revision for migration in scripts.walk_revisions()}
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    assert REVISION in {rev.revision for rev in scripts.walk_revisions("base", heads[0])}
     revision = scripts.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION
@@ -236,11 +237,13 @@ def test_downgrade_refuses_when_a_release_exists(
         _transfer(s, status="committed", changeset=release)
         if kind == "rollback_of_release":
             _changeset(s, kind="rollback", release_no=None, reverts=release)
-    downgrade_to(REVISION)
+    with sm() as s:
+        before = s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one()
     with pytest.raises(RuntimeError, match="release"):
         downgrade_to(DOWN_REVISION)
     with sm() as s:
-        assert REVISION in MigrationContext.configure(s.connection()).get_current_heads()
+        # A refused downgrade leaves the database where it was, whatever stacks above REVISION.
+        assert s.execute(sa.text("SELECT version_num FROM alembic_version")).scalar_one() == before
         assert s.execute(sa.text("SELECT count(*) FROM release_transfers")).scalar_one() == 1
 
 
