@@ -18,7 +18,9 @@ Matching rules (plan §3.2):
   blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b`` and
   standard form, as rationals); units are compared case-sensitively against
   ``unit`` and ``unit_aliases``, falling back to the block's ``printed_unit``.
-  Table cells and text written on a drawing are evidence, never final answers.
+  A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
+  ignore it, as they ignore a line that starts with a letter. Table cells and text
+  written on a drawing are evidence, never final answers.
 * Two different numeric final answers where one is right is a contradiction
   and earns nothing for value points. Without ``isw``, a wrong value stated in
   working after the answer spoils it; under ``cao`` an unsimplified fraction
@@ -93,7 +95,12 @@ _VALUE = re.compile(
     r"(?P<rest>.*)$"
 )
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
-_NOT_A_UNIT = re.compile(r"\d|=|^[\N{MULTIPLICATION SIGN}x*/÷+\-\N{MINUS SIGN}^]")
+# What cannot follow a number if the rest is a unit: an operator, ``=`` or ``+``, or a digit
+# that is not a unit exponent (``cm2``, ``m s^-1``, ``m s-1``), so ``2x + 1`` is no value.
+_NOT_A_UNIT = re.compile(
+    r"=|\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}^]"
+    r"|(?<![A-Za-z°µΩ^\-\N{MINUS SIGN}⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
+)
 
 _MAX_EXPRESSION = 300
 _MAX_CLEAN_POINTS = 14
@@ -193,15 +200,16 @@ def _parse_value(text: str) -> _Parsed | None:
     exponent = match["e"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
     if exponent:
         value *= Fraction(10) ** int(exponent.replace("\N{MINUS SIGN}", "-"))
-    return _Parsed(value, match["number"].strip(), _normalise(match["rest"]), unsimplified)
+    rest = _normalise(match["rest"])
+    if _NOT_A_UNIT.search(rest):  # an expression such as ``2/x - 1`` is never its leading number
+        return None
+    return _Parsed(value, match["number"].strip(), rest, unsimplified)
 
 
 def _line_value(text: str) -> Fraction | None:
     """The value of a working line that states one (``= 24 N``), else None."""
     parsed = _parse_value(text)
-    if parsed is None or _NOT_A_UNIT.search(parsed.rest):
-        return None
-    return parsed.value
+    return None if parsed is None else parsed.value
 
 
 # --------------------------------------------------------------------------- expressions

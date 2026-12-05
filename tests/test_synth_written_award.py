@@ -890,3 +890,39 @@ def test_missing_parsed_scheme_does_not_invent_scheme_mark_or_fidelity():
     assert row["official_marks"] == 1
     assert row["scheme_marks"] is None
     assert row["scheme_fidelity"] == "unverified"
+
+
+@pytest.mark.parametrize("answer", ["2/x - 1", "2x + 1", "2 - x", "3 × 4"])
+def test_an_expression_answer_is_never_read_as_its_leading_number(answer):
+    p1 = _point("p1", "A", standalone=True, target={"value": 2})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=(answer,)))
+    assert result.awards == {"p1": False}
+    assert "no numeric final answer" in result.reasons["p1"]
+    assert result.final_value is None
+
+
+def test_a_non_numeric_line_beside_the_answer_is_not_a_second_value():
+    p1 = _point("p1", "A", standalone=True, target={"value": 5})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=("5", "2x + 1")))
+    assert result.awards == {"p1": True}
+    assert result.final_value == 5
+
+
+def test_follow_through_never_takes_an_expression_as_the_earlier_value():
+    engine = _engine()
+    earlier = engine.evaluate(
+        _rubric(_point("p1", "A", standalone=True, target={"value": 2}), leaf_id="1a"),
+        _spec(answers=("2/x - 1",), leaf_id="1a"),
+    )
+    assert earlier.final_value is None
+    rubric = _rubric(
+        _point("p1", "A", standalone=True, target={"value": 6}),
+        leaf_id="1b",
+        inputs={"a": 3},
+        compute="a*2",
+        ft_from={"leaf": "1a", "symbol": "a"},
+        ft_guard="a > 0",
+    )
+    result = engine.evaluate(rubric, _spec(answers=("4",), leaf_id="1b"), {"1a": earlier})
+    assert result.awards == {"p1": False}
+    assert result.ft_from is None
