@@ -490,7 +490,7 @@ def test_schema_revision_differing_is_a_warning(
 ) -> None:
     same = _diff(sm, _transfer(sm, admin, "none"), {"grade_boundaries": [A]})
     assert _check(same, "schema_revision").level == "ok"
-    other = _diff(sm, _transfer(sm, admin, "0065_reference_release"), {"grade_boundaries": [A]})
+    other = _diff(sm, _transfer(sm, admin, "0068_reference_release"), {"grade_boundaries": [A]})
     assert _check(other, "schema_revision").level == "warning"
     assert verdict(other, Accept()).committable
 

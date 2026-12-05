@@ -95,7 +95,7 @@ quota counts; deleting a file does not remove its attempt.
 
 ### Reference releases
 
-`0065_reference_release` adds the release record (`docs/deployment.md` §3.7):
+`0068_reference_release` adds the release record (`docs/deployment.md` §3.7):
 `release_transfers` (a staging bundle or a production transfer, with its
 manifest), `release_chunks` (chunk bodies, at most 4 MiB each by CHECK) and
 `release_files` (corpus files a production transfer copies). Chunks are deleted

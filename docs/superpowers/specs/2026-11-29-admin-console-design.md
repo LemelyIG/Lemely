@@ -166,7 +166,7 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
 - `release_uploads` (used in production only): `release_id`, `seq`, `dataset`,
   `rows jsonb`, `sha256`, `created_by`, `created_at`. Rows are purged after
   commit, or after 24 h.
-  - **[corrected]** (migration `0065_reference_release`) Three tables instead:
+  - **[corrected]** (migration `0068_reference_release`) Three tables instead:
     `release_transfers` (`direction` outgoing for a staging bundle, incoming for a
     production transfer; `manifest jsonb`, `manifest_sha256`, `status` open |
     committed | abandoned, `changeset_id`, `created_by` SET NULL on purge,

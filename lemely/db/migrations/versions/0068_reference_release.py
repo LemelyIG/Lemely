@@ -1,7 +1,7 @@
 """Releases: copy reference data from staging to production.
 
-Revision ID: 0065_reference_release
-Revises: 0064_reference_admin
+Revision ID: 0068_reference_release
+Revises: 0067_quiz_retry_claim
 Create Date: 2026-12-03 00:00:00.000000
 
 Additive only:
@@ -36,8 +36,8 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 # Kept to <=32 chars: alembic_version.version_num is varchar(32).
-revision: str = "0065_reference_release"
-down_revision: str | Sequence[str] | None = "0064_reference_admin"
+revision: str = "0068_reference_release"
+down_revision: str | Sequence[str] | None = "0067_quiz_retry_claim"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -195,7 +195,7 @@ def downgrade() -> None:
     )
     if op.get_bind().execute(sa.text(probe)).first() is not None:
         msg = (
-            "Cannot downgrade 0065_reference_release: reference_changesets records a release or "
+            "Cannot downgrade 0068_reference_release: reference_changesets records a release or "
             "rows a rollback kept. They are the record of what a release changed in production "
             "and the only way to roll it back. Downgrading past 0065 is not possible once "
             "anything was released."

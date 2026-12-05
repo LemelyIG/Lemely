@@ -1,4 +1,4 @@
-"""0065_reference_release: release numbers on changesets and the transfer tables."""
+"""0068_reference_release: release numbers on changesets and the transfer tables."""
 
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0065_reference_release"
-DOWN_REVISION = "0064_reference_admin"
+REVISION = "0068_reference_release"
+DOWN_REVISION = "0067_quiz_retry_claim"
 NEW_TABLES = {"release_transfers", "release_chunks", "release_files"}
 CHUNK_MAX = 4 * 1024 * 1024
 

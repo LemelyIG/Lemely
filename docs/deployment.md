@@ -828,7 +828,7 @@ back as `true` for everyone, so users who had opted out of one of those notices 
 receiving it again. Downgrading past `0049` destroys the tutor access audit log:
 snapshot `tutor_access_audit` first. As with `0039`, the safe path is a forward fix.
 
-**Rolling back past reference releases (`0065_reference_release`) is refused once
+**Rolling back past reference releases (`0068_reference_release`) is refused once
 anything was released.** The downgrade stops while any changeset records a
 release or rows a rollback kept: those rows are the record of what a release
 changed in production and the only way to roll it back. Fix forward; to undo a release itself, roll

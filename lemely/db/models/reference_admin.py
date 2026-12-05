@@ -112,7 +112,7 @@ def _created_at() -> Mapped[datetime]:
 
 
 class ReferenceChangeset(Base):
-    """One publish, rollback or release (migration ``0065_reference_release`` adds releases).
+    """One publish, rollback or release (migration ``0068_reference_release`` adds releases).
 
     Append-only, except clearing ``created_by`` (a deleted admin).
     """

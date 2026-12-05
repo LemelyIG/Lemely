@@ -174,7 +174,7 @@ def _transfer(
         "environment": "staging",
         "bundleId": str(uuid.uuid4()),
         "createdAt": "2026-12-01T00:00:00+00:00",
-        "schemaRevision": "0065_reference_release",
+        "schemaRevision": "0068_reference_release",
         "referenceVersion": 3,
         "datasets": {
             "corpus_files": {
