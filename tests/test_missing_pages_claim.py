@@ -901,7 +901,7 @@ def test_an_unproven_claim_stores_consent_and_no_basis(
     assert row.consent_at is not None
 
 
-def test_changed_photos_refuse_the_claim(
+def test_changed_pages_refuse_the_claim(
     sm: sessionmaker[Session], switches_on: None, kind: str
 ) -> None:
     world = _world(sm, kind)
@@ -1853,6 +1853,47 @@ def test_a_student_side_claim_is_acquired_in_the_same_request(
     # a lease of the policy's length, not the 20-minute window of a claim nobody acquired
     assert abs(_window(row) - POLICY.lease) < timedelta(seconds=2)
     assert POLICY.lease != life.queue_window(lane="side", teacher=False)
+
+
+def test_the_lease_token_never_appears_in_the_outcome_a_handler_might_log(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The token is the worker's alone (v17 §4.1.1: the browser never receives one).
+
+    A handler that logs or echoes the whole ``Admitted`` must not carry it out with the rest.
+    """
+    world = _official(sm, "student")
+    admitted = _claim_and_acquire(sm, world.request())
+    assert admitted.acquired is not None
+    token = admitted.acquired.lease_token
+    assert str(token) not in repr(admitted)
+    assert str(token) not in str(admitted)
+    assert token.hex not in repr(admitted)
+
+
+def test_a_second_acquire_of_a_student_side_run_matches_nothing_and_changes_nothing(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """Why the worker must run on ``Admitted.acquired`` and never call ``life.acquire`` for it.
+
+    The row already holds its lease, so a second acquire finds no claim to take: it returns
+    ``None`` (a worker that exits on that drops the run) and leaves the lease as it was.
+    """
+    world = _official(sm, "student")
+    admitted = _claim_and_acquire(sm, world.request())
+    assert admitted.acquired is not None
+    before = gen_row(sm, admitted.generation_id)
+    with sm.begin() as session:
+        again = life.acquire(
+            session, generation_id=admitted.generation_id, inputs_of=inputs_of, policy=POLICY
+        )
+    assert again is None
+    after = gen_row(sm, admitted.generation_id)
+    assert (after.state, after.lease_token, after.lease_expires_at) == (
+        before.state,
+        admitted.acquired.lease_token,
+        before.lease_expires_at,
+    )
 
 
 def test_a_student_side_run_that_waits_past_twenty_minutes_keeps_its_lease(
