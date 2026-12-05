@@ -632,8 +632,10 @@ export function keyLabel(key: JsonObject): string {
   return join(name, sessionCode(key), zone && `zone ${zone}`) || "Row"
 }
 
-export function changesetTitle({ kind }: Pick<Changeset, "kind">): string {
-  return kind === "rollback" ? "Rolled back" : "Published"
+/** Production's history also holds releases from staging (phase 3). */
+export function changesetTitle({ kind }: { kind: Changeset["kind"] | "release" }): string {
+  if (kind === "rollback") return "Rolled back"
+  return kind === "release" ? "Released" : "Published"
 }
 
 export function changesetWhen({ createdAt }: Pick<Changeset, "createdAt">): string {

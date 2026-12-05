@@ -126,6 +126,10 @@ EXPECTED_TABLES = {
     "reference_version",
     "corpus_files",
     "corpus_uploads",
+    # Releases (lemely/db/models/reference_release.py, migration 0065).
+    "release_transfers",
+    "release_chunks",
+    "release_files",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -166,6 +170,11 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "reference_version",
     "corpus_files",
     "corpus_uploads",
+    # Migration 0065: a transfer carries ``created_at`` and ``expires_at``; chunks and file rows
+    # live and die with it.
+    "release_transfers",
+    "release_chunks",
+    "release_files",
 }
 
 

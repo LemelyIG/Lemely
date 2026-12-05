@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from lemely.reference_admin.types import RowState
 
 _TopicGroup = tuple[str, str]  # (board, subject code)
+_CHILD_CHUNK = 1_000  # parent ids per child-topic query
 
 
 class SubjectPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
@@ -185,6 +186,31 @@ class TopicKind(Kind):
                 "has_dependents", rows=rows, reason="the topic still has child topics"
             )
         return super().dependents(session, live, key)
+
+    def dependents_many(
+        self, session: Session, found: Mapping[str, tuple[Live, JsonDict]]
+    ) -> dict[str, ReferenceConflict]:
+        """``dependents`` for many topics: child topics first, then other users."""
+        by_id = {live.id: kid for kid, (live, _key) in found.items()}
+        children: dict[str, list[str]] = {}
+        ids = list(by_id)
+        for start in range(0, len(ids), _CHILD_CHUNK):
+            for parent_id, code in session.execute(
+                sa.select(self.table.c.parent_id, self.table.c.code)
+                .where(self.table.c.parent_id.in_(ids[start : start + _CHILD_CHUNK]))
+                .order_by(self.table.c.parent_id, self.table.c.code)
+            ):
+                children.setdefault(by_id[parent_id], []).append(str(code))
+        conflicts = {
+            kid: ReferenceConflict(
+                "has_dependents",
+                rows=[{**found[kid][1], "code": code} for code in codes],
+                reason="the topic still has child topics",
+            )
+            for kid, codes in children.items()
+        }
+        rest = {kid: pair for kid, pair in found.items() if kid not in conflicts}
+        return conflicts | super().dependents_many(session, rest)
 
 
 def _group(row: Mapping[str, JsonValue]) -> _TopicGroup:

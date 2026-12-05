@@ -537,6 +537,42 @@ class Kind:
                     return ReferenceConflict("has_dependents", rows=[key], reason=reason)
         return None
 
+    def dependents_many(
+        self, session: Session, found: Mapping[str, tuple[Live, JsonDict]]
+    ) -> dict[str, ReferenceConflict]:
+        """``dependents`` for many rows (by key id) with one query per referencer and chunk.
+
+        Same answers as calling ``dependents`` row by row: a row's conflict
+        names the first referencing table, in the same order, that uses it. A
+        null column refers to nothing, so it is not looked up.
+        """
+        conflicts: dict[str, ReferenceConflict] = {}
+        for referenced in self.table.primary_key.columns.keys() + self._unique_columns():
+            for ref_table, ref_column in referencers(session, self.table.name, referenced):
+                by_value: dict[object, list[str]] = {}
+                for kid, (live, _key) in found.items():
+                    value = live.raw[referenced]
+                    if kid not in conflicts and value is not None:  # nothing refers to null
+                        by_value.setdefault(value, []).append(kid)
+                values = list(by_value)
+                for start in range(0, len(values), _FETCH_CHUNK):
+                    chunk = values[start : start + _FETCH_CHUNK]
+                    used: sa.ScalarResult[object] = session.execute(
+                        sa.select(sa.column(ref_column))
+                        .select_from(sa.table(ref_table))
+                        .where(sa.column(ref_column).in_(chunk))
+                        .distinct()
+                    ).scalars()
+                    for value in used:
+                        for kid in by_value.get(value, ()):
+                            conflicts[kid] = self._conflict(ref_table, found[kid][1])
+        return conflicts
+
+    def _conflict(self, ref_table: str, key: JsonDict) -> ReferenceConflict:
+        users = _DEPENDENT_LABELS.get(ref_table, "Other records")
+        reason = f"{users} still use this {self.name or 'row'}."
+        return ReferenceConflict("has_dependents", rows=[key], reason=reason)
+
     def _unique_columns(self) -> list[str]:
         return [
             next(iter(c.columns)).name

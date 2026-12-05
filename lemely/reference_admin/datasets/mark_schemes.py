@@ -40,7 +40,7 @@ from lemely.reference_admin.types import Change, Issue, JsonDict, ReferenceConfl
 
 if TYPE_CHECKING:
     import enum
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from sqlalchemy.orm import Session
 
@@ -410,6 +410,22 @@ class MarkSchemesDataset(TableDataset):
                 message = f"the syllabus paper totals {total} marks"
                 issues.append(Issue(index, "maximumMark", message, "error"))
         return issues
+
+    def paper_schemes(
+        self, session: Session, papers: Iterable[tuple[str, str, int]]
+    ) -> list[RowState]:
+        """The live schemes of these syllabus papers (board, subject code, paper number)."""
+        wanted = sorted(set(papers))
+        if not wanted:
+            return []
+        kind = self.kinds[0]
+        board = sa.cast(_PAPERS.c.board, sa.Text)
+        found = session.execute(
+            kind.select().where(
+                sa.tuple_(board, _PAPERS.c.subject_code, _PAPERS.c.paper_number).in_(wanted)
+            )
+        ).mappings()
+        return [kind.live_from(raw).state for raw in found]
 
 
 DATASET = MarkSchemesDataset()

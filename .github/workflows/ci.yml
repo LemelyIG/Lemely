@@ -23,9 +23,11 @@ jobs:
     # credentials so the DB/auth/authz/seat/device integration tests actually RUN
     # in CI instead of skipping when no server is reachable. (GoTrue is NOT run
     # here, so the live GoTrue auth test still skips; the hermetic auth E2E does not.)
+    # Major version matches staging and production (Supabase, 17.x): release
+    # commits and rollbacks use `transaction_timeout`, which 16 does not have.
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

@@ -1,0 +1,117 @@
+/* The Releases screen, after the approved admin mock (v7): flat panels, a
+   staging → production flow line, and mono diff lines. */
+.lm-rel-panel {
+  background: var(--md-surface-container-lowest);
+  box-shadow: inset 0 0 0 1px var(--md-outline-variant);
+}
+:root[data-theme="dark"] .lm-rel-panel {
+  background: var(--md-surface-container-high);
+  box-shadow: none;
+}
+
+.lm-rel-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.lm-rel-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--md-surface-container);
+  font-weight: 600;
+}
+.lm-rel-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--md-success);
+  flex: none;
+}
+.lm-rel-led[data-env="production"] {
+  background: var(--md-error);
+}
+.lm-rel-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--md-on-surface-variant);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.lm-rel-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-inner);
+}
+.lm-rel-item:hover:not([data-disabled="true"]) {
+  background: var(--md-surface-container-low);
+}
+
+.lm-rel-diff {
+  border-radius: var(--radius-inner);
+  background: var(--md-surface-container-low);
+  padding: 12px 14px;
+}
+:root[data-theme="dark"] .lm-rel-diff {
+  background: var(--md-surface-container);
+}
+.lm-rel-line {
+  display: flex;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.lm-rel-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+.lm-rel-row:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 640px) {
+  .lm-rel-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .lm-rel-row > :nth-child(3) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .lm-rel-row > :nth-child(4) {
+    grid-column: 1 / -1;
+  }
+}
+
+.lm-rel-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--md-surface-container-highest);
+  overflow: hidden;
+}
+.lm-rel-progress > i {
+  display: block;
+  height: 100%;
+  background: var(--md-primary);
+  transform-origin: left;
+  transition: transform var(--dur-fast, 150ms) linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-rel-progress > i {
+    transition: none;
+  }
+}

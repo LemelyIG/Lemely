@@ -109,6 +109,33 @@ class _FakeGcs(requests.Session):
         self.objects[(bucket, name)] = _Object(data, generation)
         return generation
 
+    def _multipart(self, method: str, url: str, raw: bytes) -> requests.Response:
+        """A one-shot upload (``put_new``): honours ``ifGenerationMatch=0``."""
+        split = urlsplit(url)
+        query = {k: v[0] for k, v in parse_qs(split.query).items()}
+        bucket = split.path.split("/b/", 1)[1].split("/", 1)[0]
+        boundary = raw.split(b"\r\n", 1)[0]
+        parts = [p for p in raw.split(boundary) if p.strip(b"-\r\n")]
+        metadata = json.loads(parts[0].split(b"\r\n\r\n", 1)[1])
+        data = parts[1].split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
+        name = metadata["name"]
+        self.log.append(
+            _Request(method=method, path=split.path, query=query, headers={}, body=None)
+        )
+        response = requests.Response()
+        response.url = url
+        response.request = requests.Request(method, url).prepare()
+        response.headers["Content-Type"] = "application/json"
+        if query.get("ifGenerationMatch") == "0" and (bucket, name) in self.objects:
+            response.status_code = 412
+            response._content = json.dumps({"error": {"code": 412, "message": "exists"}}).encode()
+            return response
+        self.put(bucket, name, data, generation=55)
+        self.objects[(bucket, name)].content_type = metadata.get("contentType", "")
+        response.status_code = 200
+        response._content = json.dumps(self.objects[(bucket, name)].resource(bucket, name)).encode()
+        return response
+
     def mutations(self, bucket: str) -> list[_Request]:
         return [r for r in self.log if r.method != "GET" and f"/b/{bucket}/" in r.path + "/"]
 
@@ -117,6 +144,8 @@ class _FakeGcs(requests.Session):
     def request(self, method: str, url: str, **kwargs: Any) -> requests.Response:  # type: ignore[override]
         split = urlsplit(url)
         data = kwargs.get("data")
+        if "uploadType=multipart" in split.query:
+            return self._multipart(method, url, kwargs["data"])
         headers = dict(kwargs.get("headers") or {})
         seen = _Request(
             method=method,
@@ -226,6 +255,7 @@ def _gcs_store(
         uploads_bucket=uploads,
         project_number=number,
         other_buckets=others,
+        signs_copies=True,  # lets signed_copy reach the bucket checks below
         _client=client,
     )
 
@@ -245,6 +275,10 @@ _OPS: dict[str, Callable[[CorpusStore], object]] = {
     "promote": lambda s: s.promote(_SRC, _DEST, generation=11),
     "discard": lambda s: s.discard(_SRC, generation=11),
     "signed_read": lambda s: s.signed_read(_DEST, filename="a.pdf", content_type="application/pdf"),
+    "signed_copy": lambda s: s.signed_copy(_DEST),
+    "put_new": lambda s: s.put_new(
+        _SRC + ".new", io.BytesIO(b"abc"), size=3, content_type="application/pdf"
+    ),
 }
 
 
@@ -490,7 +524,7 @@ def test_discard_leaves_a_newer_generation(gcs: _FakeGcs) -> None:
 def test_no_operation_deletes_from_the_corpus_bucket(gcs: _FakeGcs) -> None:
     gcs.put(_UPLOADS, _SRC, _PDF)
     store = _gcs_store(gcs)
-    for name in sorted(set(_OPS) - {"signed_read"}):
+    for name in sorted(set(_OPS) - {"signed_read", "signed_copy"}):  # signing needs a key
         if name != "discard":
             gcs.objects.setdefault((_UPLOADS, _SRC), _Object(_PDF, 11))
         _OPS[name](store)
@@ -503,6 +537,8 @@ def test_no_operation_deletes_from_the_corpus_bucket(gcs: _FakeGcs) -> None:
         "promote",
         "discard",
         "signed_read",
+        "signed_copy",
+        "put_new",
     }
 
 
