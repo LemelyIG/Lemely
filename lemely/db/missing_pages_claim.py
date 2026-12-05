@@ -22,7 +22,9 @@ without a lock. Every path that creates, deletes or restores an attempt takes th
 so the set is stable while it is held. The ordinary ``claim_run_in``s lock the same progress and
 upload rows, which this transaction already holds, so they add no new edge to the order.
 
-**Authorization (under the locks, before anything is written).** A student owns the upload. A
+**Authorization (twice: before any lock, then under the locks, before anything is written).** The
+first read takes no lock, so a stranger who knows a record id never holds its row lock, even
+briefly; the second decides, because ownership can change in between. A student owns the upload. A
 teacher is anyone who may regrade the paper: its uploader, a school admin of the school it was
 uploaded in, or a platform admin (DS11, :func:`~lemely.db.teacher_paper_repo.teacher_paper_visible`,
 the rule the regrade route applies). The route's verified-email and role guards stay at the route.
@@ -299,6 +301,28 @@ def _authorized(session: Session, record: Upload | TeacherPaper, request: ClaimR
     return visible is not None
 
 
+def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
+    """:func:`_authorized` read with no lock, for the record the request names.
+
+    Run before any lock so a stranger who knows a record id never holds its row lock, even briefly.
+    It is a gate and nothing more: ownership can change before the locks are taken, so the check
+    under the locks stays and decides. An absent or deleted record is ``False`` here, as
+    :func:`~lemely.db.missing_pages_lifecycle.lock` would find it.
+    """
+    if request.upload_id is not None:
+        owner = session.execute(
+            sa.select(Upload.user_id).where(Upload.id == request.upload_id)
+        ).scalar_one_or_none()
+        return owner == request.actor_id
+    visible = session.execute(
+        sa.select(TeacherPaper.id).where(
+            TeacherPaper.id == request.paper_id,
+            teacher_paper_repo.teacher_paper_visible(request.actor_id, request.actor_role),
+        )
+    ).first()
+    return visible is not None
+
+
 def _lane(session: Session, record: Upload | TeacherPaper) -> Literal["main", "side"]:
     """``side`` iff the record already has an official result, read from the locked rows.
 
@@ -494,14 +518,17 @@ def claim_in(
 ) -> Admitted | Refused:
     """Judge ``request`` under the locks and write the claim; never commits.
 
-    The steps run in this order, and the first that applies decides: lock timeout set; locks taken
-    (:class:`NotFoundError` for an absent or deleted record); the actor authorized (a refusal here
-    raises and writes nothing); overdue claims expired; the feature switches; the lane read from the
-    locked rows; ``regrade_first``; ``already_running`` for a live claim, then for a side claim on a
-    record that is processing and not lost; the 24-hour bound (``try_later``); then the request's
-    own currency (``pages_changed``, ``consent_changed``, ``evidence_withdrawn``). An admitted
-    request then claims the record (main lane: slice 2's ``claim_run_in``, whose ``None`` or
-    ``False`` is ``already_running``) and inserts the generation, all left for the caller to commit.
+    The steps run in this order, and the first that applies decides: the actor authorized with no
+    lock held (a stranger, or an absent or deleted record, is :class:`NotFoundError` and takes no
+    lock); lock timeout set; locks taken (:class:`NotFoundError` for an absent or deleted
+    record); the actor authorized again under the locks, because ownership can change in between
+    (a refusal here raises and writes nothing); overdue claims expired; the feature switches; the
+    lane read from the locked rows; ``regrade_first``; ``already_running`` for a live claim, then
+    for a side claim on a record that is processing and not lost; the 24-hour bound
+    (``try_later``); then the request's own currency (``pages_changed``, ``consent_changed``,
+    ``evidence_withdrawn``). An admitted request then claims the record (main lane: slice 2's
+    ``claim_run_in``, whose ``None`` or ``False`` is ``already_running``) and inserts the
+    generation, all left for the caller to commit.
 
     **What the route passes.** ``request.admission`` is the B3 result the server computed (its
     ``missing`` is the list B3 proved, never a list a client sent). ``request.consent.list_digest``
@@ -516,12 +543,14 @@ def claim_in(
     with it. Any exception means nothing may be committed from this call; roll back.
     """
     validate_request(request)
+    if not _authorized_unlocked(session, request):
+        raise NotFoundError  # before any lock: a stranger holds nothing, however briefly
     with _bounded_lock_waits(session), _busy_on_lock_timeout():
         locked = life.lock(
             session, upload_id=request.upload_id, paper_id=request.paper_id, switches=True
         )
         record = locked.record
-        if not _authorized(session, record, request):
+        if not _authorized(session, record, request):  # ownership may have changed since the gate
             raise NotFoundError  # a stranger's request writes nothing, not even cleanup
         expired = tuple(life.expire_overdue_claims(session, locked))
         try:
