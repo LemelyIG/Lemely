@@ -188,7 +188,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
       drawerTitle="Lemely"
       pending={pending}
       overlay={overlay}
-      banner={<QueuedUploadsBanner hideWaiting={onScanScreen} />}
+      contentBanner={<QueuedUploadsBanner hideWaiting={onScanScreen} />}
       sidebar={{
         navLabel: "Main",
         homeTo: "/student",

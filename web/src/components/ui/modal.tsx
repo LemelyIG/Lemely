@@ -15,7 +15,7 @@ import { useDialogHistory } from "@/lib/nav/useDialogHistory"
 import { useOverlayPhase } from "@/lib/overlayPhase"
 import { useNativeFrame } from "@/lib/useNativeFrame"
 import { EnvPill } from "@/components/ui/env-pill"
-import { activeEnv } from "@/lib/adminEnv"
+import { activeEnv, type AdminEnv } from "@/lib/adminEnv"
 import { BottomSheetSurface } from "@/components/ui/bottom-sheet"
 import { useDialogFocus } from "@/components/ui/use-dialog-focus"
 
@@ -79,6 +79,9 @@ export interface ModalProps {
    * stacked, primary first (`"stacked"`, the default). `"actions"` keeps one end-aligned
    * row of text buttons, the Material 3 dialog-actions form. */
   footerLayout?: "stacked" | "actions"
+  /** The backend this dialog's action is bound to, for its environment pill. Left out, the
+   * pill names the console's current backend. */
+  env?: AdminEnv
 }
 
 const sizeClasses = {
@@ -101,6 +104,7 @@ export function Modal({
   className,
   presentation = "auto",
   footerLayout = "stacked",
+  env = activeEnv() ?? undefined,
 }: ModalProps) {
   const { native, platform } = useNativeFrame()
   const titleId = useId()
@@ -155,7 +159,7 @@ export function Modal({
     role: "dialog" as const,
     "aria-modal": true as const,
     "aria-labelledby": titleId,
-    "aria-describedby": [description && descriptionId, activeEnv() && envId].filter(Boolean).join(" ") || undefined,
+    "aria-describedby": [description && descriptionId, env && envId].filter(Boolean).join(" ") || undefined,
     tabIndex: -1,
     // `event.target === event.currentTarget`: React's synthetic
     // `onAnimationEnd` also hears animations bubbling from descendants, and
@@ -180,7 +184,7 @@ export function Modal({
             {description}
           </p>
         ) : null}
-        <EnvPill id={envId} className="mt-1 self-start" />
+        <EnvPill id={envId} env={env ?? null} className="mt-1 self-start" />
       </div>
       {hideCloseButton ? null : (
         <button
@@ -251,7 +255,7 @@ export function Modal({
                   {description}
                 </p>
               ) : null}
-              <EnvPill id={envId} className="mx-auto mb-2 block w-fit" />
+              <EnvPill id={envId} env={env ?? null} className="mx-auto mb-2 block w-fit" />
               {children}
             </>
           ) : (

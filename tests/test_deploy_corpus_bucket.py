@@ -25,6 +25,7 @@ from tests.test_deploy_evidence_bucket import (
     _NUMBER_VAR,
     _PRIVATE_AND_OURS,
     _PROJECT,
+    _STAGING_FIRST,
     _deploy_env_vars,
     _deploy_steps,
     _environments,
@@ -209,12 +210,16 @@ def test_bootstrap_and_deploy_derive_the_same_names(gcp: _Gcp) -> None:
             assert rendered not in others
             assert rendered not in {defaults.corpus_bucket, defaults.corpus_uploads_bucket}
             assert len(rendered.replace(_PROJECT, "p" * 30)) <= 63
-    overrides = [
-        m["override"]
+    # Staging's corpus name comes from resolve-env first; production's override follows.
+    unwrapped = [
+        "${{ " + first["rest"] + " }}" if (first := _STAGING_FIRST.match(value)) else value
         for value in env_vars.values()
-        if (m := _BUCKET_EXPRESSION.match(value)) is not None
+    ]
+    overrides = [
+        m["override"] for value in unwrapped if (m := _BUCKET_EXPRESSION.match(value)) is not None
     ]
     assert len(overrides) == len(set(overrides)) == 5
+    assert "GCS_STAGING_CORPUS_BUCKET" not in overrides
 
 
 # ---------------------------------------------------------------------------
@@ -634,8 +639,9 @@ def test_scheduler_reconcile_runs_before_both_bucket_checks() -> None:
         i
         for i, step in enumerate(steps)
         if "scripts/scheduler_reconcile.py" in step.get("run", "")
-        # The identity-only pass (before the backend deploys) changes no schedule.
+        # Identity setup and sweep-driver detection do not reconcile schedules.
         and "--identity-only" not in step.get("run", "")
+        and "--sweep-driver" not in step.get("run", "")
     ]
     assert len(reconcile) == 1
     serving = _step_index("serving")

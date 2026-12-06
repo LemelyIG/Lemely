@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from pydantic import BaseModel, ConfigDict, JsonValue, StringConstraints
 
 if TYPE_CHECKING:
-    from lemely.reference_admin.changesets import ChangesetView
+    from lemely.reference_admin.changesets import ChangesetView, RollbackPreview, Status
     from lemely.reference_admin.coverage import Coverage
     from lemely.reference_admin.imports import ImportPreview
     from lemely.reference_admin.types import ChangeRow, Issue, JsonDict, Row, RowState
@@ -55,8 +55,21 @@ class PublishBody(_Body):
 
 
 class RollbackBody(_Body):
+    """Staging's rollback (phase 2): no preview, nothing kept."""
+
     requestId: uuid.UUID
     reason: str | None = None
+
+
+class ProductionRollbackBody(RollbackBody):
+    """Production's rollback or restore: the preview it was shown, and R13's choice."""
+
+    previewSha256: Sha256
+    keepBlocked: bool = False
+
+
+class RollbackPreviewBody(_Body):
+    """No fields: the changeset is in the path."""
 
 
 def _text(value: object) -> str | None:
@@ -85,7 +98,13 @@ def row_dto(row: Row, *, draft: JsonDict | None = None) -> JsonDict:
     }
 
 
-def changeset_dto(view: ChangesetView) -> JsonDict:
+def release_label(release_no: int) -> str:
+    """How admins name a release: ``R-0004``."""
+    return f"R-{release_no:04d}"
+
+
+def changeset_dto(view: ChangesetView, status: Status | None = None) -> JsonDict:
+    """A changeset; ``status`` (R14) where the route read it, else ``status`` is null."""
     summary: JsonDict = {name: dict(counts) for name, counts in view.summary.items()}
     return {
         "id": str(view.id),
@@ -99,6 +118,18 @@ def changeset_dto(view: ChangesetView) -> JsonDict:
         "rolledBackBy": _text(view.rolled_back_by),
         "createdBy": _text(view.created_by),
         "createdAt": view.created_at.isoformat(),
+        "releaseNo": view.release_no,
+        "kept": None if view.kept is None else [dict(entry) for entry in view.kept],
+        "status": None if status is None else status.status,
+        "revertTargetId": None if status is None else _text(status.revert_target_id),
+    }
+
+
+def rollback_preview_dto(preview: RollbackPreview) -> JsonDict:
+    return {
+        "previewSha256": preview.preview_sha256,
+        "counts": {"undoable": preview.undoable, "blocked": len(preview.blocked)},
+        "blocked": [b.as_dict() for b in preview.blocked],
     }
 
 

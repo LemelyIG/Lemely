@@ -16,12 +16,16 @@ unique key, so such a row is listed but read only (as D8 does for schemes).
 
 Rolling back the delete of a corpus row re-inserts it with ``origin='admin'``
 and ``uploaded_by`` taken from the newest verified upload of the same bytes;
-the original origin and uploader are not restored (accepted in review).
+the original origin and uploader are not restored (accepted in review). A
+release commit inserts its rows with ``origin='release'`` (:func:`released`)
+and looks every object up before its transaction (:func:`stat_objects`,
+:func:`checked_objects`), so no storage call runs under its locks.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal
 
 import sqlalchemy as sa
@@ -44,14 +48,16 @@ from lemely.reference_admin.datasets.boundaries import (
     Month,  # noqa: TC001 -- pydantic needs it at runtime
 )
 from lemely.reference_admin.datasets.exam_dates import NO_UNIQUE_KEY
+from lemely.reference_admin.errors import AdminError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from sqlalchemy.orm import Session
 
     from lemely.io.storage import CorpusStore, ObjectStat
     from lemely.reference_admin.datasets._table import Live
+    from lemely.reference_admin.deadline import Deadline
     from lemely.reference_admin.types import Change, JsonDict, RowState
 
 _PAPERS = Paper.__table__
@@ -69,14 +75,94 @@ _FACTS = (("bytes", "bytes"), ("contentType", "content_type"), ("pages", "pages"
 #: Columns an UPDATE may write; the rest are fixed by the bytes.
 #: ``session.info`` key: sha256 -> the object found by :meth:`CorpusFilesDataset.preflight`.
 _CHECKED: Final = "lemely.reference_admin.corpus_objects"
+#: ``session.info`` key: SHA-256s a release staged in production (see :func:`staged_files`).
+_STAGED: Final = "lemely.reference_admin.corpus_staged"
+#: The ``sha256`` findings that mean the corpus bucket lacks (or was not asked for) the object.
+OBJECT_MISSING: Final = "the object is not in the corpus bucket"
+OBJECT_UNCHECKED: Final = "the object was not checked; publish again"
+#: ``session.info`` key: the ``origin`` new rows get (see :func:`released`).
+_ORIGIN: Final = "lemely.reference_admin.corpus_origin"
 _STAT_WORKERS: Final = 16
+#: Every object lookup shares this bounded pool: a lookup a timed-out call left
+#: stuck holds one of its threads, and a retry queues behind it instead of adding more.
+_STAT_POOL: Final = ThreadPoolExecutor(max_workers=_STAT_WORKERS, thread_name_prefix="corpus-stat")
 _EDITABLE = frozenset({"kind", "paper_id", "source_url", "filename", "admin_changeset_id"})
 ORIGIN = "admin"
+RELEASE_ORIGIN = "release"
 
 
 def object_path(sha256: str) -> str:
     """Where the corpus bucket keeps the object with this SHA-256."""
     return f"sha256/{sha256[:2]}/{sha256}"
+
+
+@contextmanager
+def staged_files(session: Session, sha256s: Iterable[str]) -> Iterator[None]:
+    """Accept these hashes without their corpus object while the block runs.
+
+    A release copies each file it needs into production's uploads bucket and
+    verifies it there (``release_files.status`` staged) before commit, which
+    only promotes it; until then the corpus bucket does not have it. The caller
+    reads the hashes from its own transfer, never from the bundle. The
+    verified upload and its facts are still required.
+    """
+    session.info[_STAGED] = frozenset(sha256s)
+    try:
+        yield
+    finally:
+        session.info.pop(_STAGED, None)
+
+
+@contextmanager
+def checked_objects(session: Session, stats: Mapping[str, ObjectStat | None]) -> Iterator[None]:
+    """Answer object checks from ``stats`` while the block runs, then forget them.
+
+    A hash missing from ``stats`` is refused ("not checked") unless
+    :meth:`CorpusFilesDataset.preflight` looks it up inside the block. A
+    caller holding row locks looks the objects up first and calls no store.
+    """
+    previous = session.info.get(_CHECKED)
+    session.info[_CHECKED] = dict(stats)
+    try:
+        yield
+    finally:
+        if previous is None:
+            session.info.pop(_CHECKED, None)
+        else:
+            session.info[_CHECKED] = previous
+
+
+@contextmanager
+def released(session: Session) -> Iterator[None]:
+    """Rows inserted while the block runs came from a release (R24)."""
+    session.info[_ORIGIN] = RELEASE_ORIGIN
+    try:
+        yield
+    finally:
+        session.info.pop(_ORIGIN, None)
+
+
+def stat_objects(
+    store: CorpusStore, sha256s: Iterable[str], *, deadline: Deadline | None = None
+) -> dict[str, ObjectStat | None]:
+    """The corpus objects with these SHA-256s, looked up concurrently (``None``: absent).
+
+    503 ``busy_retry`` when a lookup is still out at ``deadline``; the call
+    does not wait for it.
+    """
+    wanted = sorted(set(sha256s))
+    if not wanted:
+        return {}
+    found = {sha: _STAT_POOL.submit(store.stat, object_path(sha), area="corpus") for sha in wanted}
+    try:
+        if deadline is not None:
+            _, pending = wait(found.values(), timeout=max(0.0, deadline.left()))
+            if pending:
+                raise AdminError("busy_retry", 503)
+        return {sha: future.result() for sha, future in found.items()}
+    finally:
+        for future in found.values():  # what a call that gave up still queued never runs
+            future.cancel()
 
 
 class PaperRef(Payload):  # type: ignore[explicit-any]  # pydantic plugin
@@ -177,15 +263,17 @@ class CorpusFileKind(Kind):
                 findings.append(
                     Finding(alias, f"fixed by the bytes: {source} says {expected[alias]!r}")
                 )
+        if model.sha256 in session.info.get(_STAGED, ()):  # commit promotes it
+            return findings
         checked: dict[str, ObjectStat | None] | None = session.info.get(_CHECKED)
         if checked is None:  # a draft or an import: no exclusive lock is held
             stat = self._store().stat(object_path(model.sha256), area="corpus")
         elif model.sha256 in checked:
             stat = checked[model.sha256]
         else:  # the draft changed after the publish checked the objects
-            return [*findings, Finding("sha256", "the object was not checked; publish again")]
+            return [*findings, Finding("sha256", OBJECT_UNCHECKED)]
         if stat is None:
-            findings.append(Finding("sha256", "the object is not in the corpus bucket"))
+            findings.append(Finding("sha256", OBJECT_MISSING))
         elif stat.size != expected["bytes"]:
             findings.append(
                 Finding(
@@ -229,7 +317,7 @@ class CorpusFileKind(Kind):
             session,
             {
                 **values,
-                "origin": ORIGIN,
+                "origin": session.info.get(_ORIGIN, ORIGIN),
                 "uploaded_by": None if upload is None else upload["created_by"],
             },
         )
@@ -256,13 +344,25 @@ class CorpusFilesDataset(TableDataset):
         wanted = sorted(
             {str(c.payload["sha256"]) for c in changes if c.op == "upsert" and c.payload}
             - checked.keys()
+            - session.info.get(_STAGED, frozenset())
         )
-        if not wanted:
-            return
-        store = kind._store()
-        with ThreadPoolExecutor(max_workers=min(_STAT_WORKERS, len(wanted))) as pool:
-            found = pool.map(lambda sha: store.stat(object_path(sha), area="corpus"), wanted)
-            checked.update(zip(wanted, found, strict=True))
+        if wanted:
+            checked.update(stat_objects(kind._store(), wanted))
+
+    def missing_objects(
+        self, rows: Iterable[JsonDict], *, deadline: Deadline | None = None
+    ) -> set[str]:
+        """SHA-256s of ``rows`` whose object is gone or no longer has the row's size.
+
+        A rollback that would put such a row back reports it as ``object_missing``.
+        """
+        [kind] = self.kinds
+        assert isinstance(kind, CorpusFileKind)  # noqa: S101 -- this dataset's only kind
+        sizes = {str(row["sha256"]): row.get("bytes") for row in rows}
+        if not sizes:
+            return set()
+        stats = stat_objects(kind._store(), sorted(sizes), deadline=deadline)
+        return {sha for sha, stat in stats.items() if stat is None or stat.size != sizes[sha]}
 
 
 DATASET = CorpusFilesDataset()

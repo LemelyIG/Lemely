@@ -358,15 +358,18 @@ export function quietHoursSummary(start: string | null, end: string | null): str
  * The PUT body for one weekly summary flip. One item, never the whole list,
  * for the same reason a toggle sends one key (see `NotificationPreferencesUpdate`).
  */
-/** One instant email flipped: one item per `PUT` (N6). */
-export function instantEmailUpdate(kind: InstantEmailKind, enabled: boolean): NotificationPreferencesUpdate {
-  return { instantEmails: [{ kind, enabled }] }
-}
-
 export function weeklySummaryUpdate(
   childId: string,
   subjectCode: string,
   enabled: boolean,
 ): NotificationPreferencesUpdate {
   return { weeklySummaries: [{ childId, subjectCode, enabled }] }
+}
+
+/** One instant email flipped: one item per `PUT` (N6). */
+export function instantEmailUpdate(
+  kind: InstantEmailKind,
+  enabled: boolean,
+): NotificationPreferencesUpdate {
+  return { instantEmails: [{ kind, enabled }] }
 }

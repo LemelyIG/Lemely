@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { EstimateRange } from "@/components/billing/estimate-range"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
 import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
@@ -17,8 +18,12 @@ import { downloadUrl } from "@/components/scan/downloadBlob"
 import { useToast } from "@/components/ui/toast"
 import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
+import { billingPaths } from "@/lib/billingPaths"
+import type { EstimateRequest } from "@/lib/billingTypes"
+import { useBillingSummary } from "@/lib/hooks/useBillingApi"
 import { useActiveUpload } from "@/lib/hooks/useStudentApi"
 import { useProfile } from "@/lib/hooks/useMeApi"
+import { useMeteredGate } from "@/lib/meteredGate"
 import { usePdfThumbs } from "@/lib/scan/usePdfThumbs"
 import { revokeUnlessStashed, stashThumbs } from "@/lib/scan/thumbHandoff"
 import { useAttachMarkScheme, useChoosePaper, useDetectPaper } from "@/lib/hooks/useMarkingApi"
@@ -72,6 +77,12 @@ export function CorrectPaper() {
   const queue = useUploadQueue()
   const profile = useProfile()
   const emailVerified = profile.data?.emailVerified !== false
+  // Spec §2.4: the estimate comes before the start, and starting is refused while no one can pay.
+  // The run itself starts on the marking screen, which catches a 402 from the start.
+  const billing = useBillingSummary()
+  const markRequest: EstimateRequest | null =
+    flow.step === "check" && flow.paperId ? { action: "mark_paper", paperId: flow.paperId } : null
+  const markGate = useMeteredGate(markRequest)
   const dragging = useFileDragOver(flow.entry === "upload")
   // The student's own pages, drawn here at pick time: photos are already local urls, a PDF is rendered in the browser.
   const pdf = usePdfThumbs(flow.file ?? null)
@@ -316,6 +327,8 @@ export function CorrectPaper() {
           emailVerified={emailVerified}
           starting={false}
           schemePending={attachScheme.isPending}
+          estimate={<EstimateRange gate={markGate} audience="student" paths={billingPaths({ role: "student" })} managedByName={billing.data?.managedByName ?? null} subjectUnknown />}
+          blocked={markGate.block !== null}
           onConfirm={() => {
             if (flow.paperId) stashThumbs(flow.paperId, pageThumbs)
             navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: (flow.file ? pdf.total : capture.pages.length) || null } })

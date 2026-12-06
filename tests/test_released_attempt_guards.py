@@ -188,7 +188,7 @@ def test_finish_after_a_delete_and_restore_mid_regrade_shows_the_new_marks(
     # Restoring with an unchanged report keeps the same attempt.
     assert [a.id for a in _attempts_of(sm, w.amira, deleted=False)] == [first]
 
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
 
     assert _live_marks(sm, w.amira) == [3]
     assert first in [a.id for a in _attempts_of(sm, w.amira, deleted=True)]
@@ -203,9 +203,9 @@ def test_two_finishes_on_one_claim_leave_the_last_report_visible(
     repo = repo_for(sm)
     paper = _paper(sm, w.t1, _batch(sm, w.t1, released=True), student=w.amira)
     assert repo.claim_run(paper)
-    repo.finish(paper, _report_scoring(1))
+    repo.finish(paper, _report_scoring(1), run_token=repo.run_token(paper))
     assert _live_marks(sm, w.amira) == [2]
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     assert _live_marks(sm, w.amira) == [3]
     assert len(_attempts_of(sm, w.amira, deleted=True)) == 1
 
@@ -229,7 +229,7 @@ def test_finish_replaces_when_the_run_time_is_unknown(
     )
     assert repo.sync_released_attempt(paper, attempts) is not None
     assert _live_marks(sm, w.amira) == [1]
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     assert _live_marks(sm, w.amira) == [3]
 
 
@@ -287,7 +287,7 @@ def test_a_students_own_attempt_is_never_retired_or_reinstated(
         assert next(a for a in _attempts_of(sm, w.amira) if a.id == own).deleted_at is None
         service.restore(str(w.t1), str(paper))
     else:
-        repo.finish(paper, _report_scoring(2))
+        repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     mine = next(a for a in _attempts_of(sm, w.amira) if a.id == own)
     assert mine.deleted_at is None
 
@@ -580,7 +580,7 @@ def test_a_link_change_or_delete_retires_the_result_even_while_rerunning(
     assert _attempts_of(sm, w.omar) == []  # nothing is created until the run finishes
     if op == "relink":
         repo.claim_run(paper)
-        repo.finish(paper, _report_scoring(2))
+        repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
         assert _live_marks(sm, w.omar) == [3]
 
 
@@ -608,7 +608,7 @@ def test_release_relink_and_restore_copy_no_review_items_and_change_no_console_i
     batch = _batch(sm, w.t1, released=False)
     paper = _paper(sm, w.t1, batch, student=w.amira, marked=False)
     assert repo.claim_run(paper)
-    repo.finish(paper, report)
+    repo.finish(paper, report, run_token=repo.run_token(paper))
     with sm() as session:
         console = list(
             session.scalars(
@@ -712,7 +712,7 @@ def test_a_failed_student_copy_keeps_the_marking_and_retry_shows_it(
     _fail_persist(monkeypatch, times=1, kind=kind)
 
     with capture_logs() as logs:
-        repo.finish(paper, _report_scoring(2))
+        repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
 
     row = _row(sm, paper)
     assert row.status is UploadStatus.complete
@@ -739,7 +739,7 @@ def test_a_deadlock_in_the_student_copy_retries_the_finish(
     _, amira, repo, paper = _released_with_old_result(sm, attempts)
     calls = _fail_persist(monkeypatch, times=1, kind="deadlock")
 
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
 
     assert calls[0] == 2
     assert _live_marks(sm, amira) == [3]
@@ -754,7 +754,7 @@ def test_a_deadlock_that_never_clears_still_keeps_the_report(
     _, amira, repo, paper = _released_with_old_result(sm, attempts)
     calls = _fail_persist(monkeypatch, times=99, kind="deadlock")
 
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
 
     assert calls[0] == 3  # bounded
     row = _row(sm, paper)
@@ -797,7 +797,7 @@ def test_a_sql_error_around_the_copy_is_retried_not_fatal(
     sm = pg_sessionmaker
     _, amira, repo, paper = _released_with_old_result(sm, attempts)
     calls = _sql_error_once(monkeypatch, name, deadlock=True)
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     assert calls[0] >= 2
     assert _live_marks(sm, amira) == [3]
 
@@ -812,7 +812,7 @@ def test_a_real_sql_error_around_the_copy_keeps_the_report(
     sm = pg_sessionmaker
     _, amira, repo, paper = _released_with_old_result(sm, attempts)
     _sql_error_once(monkeypatch, name, deadlock=False)
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     row = _row(sm, paper)
     assert row.status is UploadStatus.complete
     assert row.report_json == _stored_report(_report_scoring(2))
@@ -848,7 +848,7 @@ def _paper_with_no_copy(
     """A released paper whose first copy failed: complete, linked, pointer NULL."""
     t1, amira, repo, paper = _released_with_old_result(sm, attempts)
     _fail_persist(monkeypatch, times=1)
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     assert _row(sm, paper).result_attempt_id is None
     monkeypatch.undo()
     return t1, amira, repo, paper
@@ -918,7 +918,7 @@ def test_the_failure_is_logged_after_the_marking_committed(
     monkeypatch.setattr(
         teacher_paper_module.log, "error", lambda *a, **k: seen.append(_row(sm, paper).status)
     )
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     assert seen == [UploadStatus.complete]
 
 
@@ -940,7 +940,7 @@ def test_a_failed_finish_leaks_no_answer_and_still_keeps_the_marking(
 
     monkeypatch.setattr(AttemptRepository, "_persist_in", boom)
     with caplog.at_level(logging.DEBUG), capture_logs() as logs:
-        repo.finish(paper, _report_scoring(2, answer=SENTINEL))
+        repo.finish(paper, _report_scoring(2, answer=SENTINEL), run_token=repo.run_token(paper))
     assert SENTINEL not in caplog.text + repr(logs)
     row = _row(sm, paper)
     assert row.error is None
@@ -973,7 +973,7 @@ def test_the_last_result_stays_through_a_real_failure_a_delete_and_a_restore(
     t1, amira, repo, paper = _released_with_old_result(sm, attempts)
     old = _row(sm, paper).result_attempt_id
     assert repo.claim_run(paper)
-    repo.fail(paper, "marking failed")
+    repo.fail(paper, "marking failed", run_token=repo.run_token(paper))
     assert repo.sync_released_attempt(paper, attempts) == old
     service = TeacherPaperDeletionService(sm)
     service.delete(str(t1), str(paper))

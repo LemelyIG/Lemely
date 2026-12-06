@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from lemely.core.cover_match import MatchOutcome
+from lemely.core.metered_actions import MeteredAction
 from lemely.core.schemas import AccuracyReport, ExamMetadata
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import Role, UploadStatus
@@ -35,6 +36,7 @@ from lemely.web.routers import student as student_router
 from lemely.web.routers import teacher as teacher_router
 from lemely.web.services import grading as grading_service
 from lemely.web.services.cover_link import read_and_match
+from lemely.web.usage import MeteredJob
 from tests.cover_link_fixtures import repo_for
 from tests.marking_fixtures import pg_sessionmaker, seed_teacher_paper, seed_user  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
@@ -196,6 +198,8 @@ def run_job(
         None,  # type: ignore[arg-type]
         client,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
+        job=MeteredJob.unmetered(MeteredAction.MARK_PAPER),
+        claim_token=repo.run_token(paper_id),
     )
 
 
@@ -353,7 +357,22 @@ def _after_the_next_snapshot(
         snapshot = real(batch_id)
         if not fired:
             fired.append(True)
-            action()
+            # The other instance is its own thread: a metered job cannot start inside the one
+            # already running on this thread.
+            errors: list[BaseException] = []
+
+            def other_instance() -> None:
+                try:
+                    action()
+                except BaseException as exc:
+                    errors.append(exc)
+
+            other = threading.Thread(target=other_instance)
+            other.start()
+            other.join(timeout=60)
+            assert not other.is_alive(), "the other instance never finished"
+            if errors:
+                raise errors[0]
         return snapshot
 
     monkeypatch.setattr(repo, "batch_outcomes", snapshot_then)

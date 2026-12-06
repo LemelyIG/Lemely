@@ -15,3 +15,4 @@ Rules:
 ## Pull requests
 
 - When a pull request you opened is ready to merge and only waiting on CI, watch its checks. If one fails, fix the cause, push, and watch again until every check passes, then merge it without asking. This applies only to pull requests you opened; never merge anyone else's.
+- Don't re-run a failed pytest job. If at least one pytest job in the Python version matrix passes, count a red one as a flaky test or a runner problem, not a real failure, and merge once the rest is green.

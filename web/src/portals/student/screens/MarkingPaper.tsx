@@ -1,12 +1,18 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
+import { EstimateRange } from "@/components/billing/estimate-range"
 import type { ProcessingStage } from "@/components/ui/processing-state"
 import { useToast } from "@/components/ui/toast"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { downloadUrl } from "@/components/scan/downloadBlob"
+import { billingPaths } from "@/lib/billingPaths"
 import { correctionFailureMessage } from "@/lib/correctionOutcome"
+import { useBillingSummary } from "@/lib/hooks/useBillingApi"
 import { runCorrection } from "@/lib/hooks/useStudentApi"
+import { invalidateUsage } from "@/lib/hooks/useUsageApi"
+import { useMeteredGate } from "@/lib/meteredGate"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { useHandedThumbs } from "@/lib/scan/useHandedThumbs"
 import { driveRun } from "@/lib/marking/runDriver"
@@ -54,6 +60,11 @@ export function MarkingPaper() {
   const started = useRef(false)
   const schemeInput = useRef<HTMLInputElement>(null)
   const attachScheme = useAttachMarkScheme()
+  const queryClient = useQueryClient()
+  const billing = useBillingSummary()
+  // The Check screen already gated this run on an estimate; this gate owns a 402 from the start
+  // itself (the balance moved in between), which is the only block shown here.
+  const markGate = useMeteredGate({ action: "mark_paper", paperId })
 
   /*
    * The POST /student/correct stream drives the run (it keeps CPU on the Cloud Run
@@ -83,11 +94,20 @@ export function MarkingPaper() {
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return // K31
+      // A 402 means nothing was held and nothing ran: the notice says why and offers a retry.
+      if (markGate.captureError(err)) {
+        setStages(STAGES)
+        return
+      }
       setRunError(correctionFailureMessage(err))
     } finally {
       setRunning(false)
+      invalidateUsage(queryClient)
     }
   }
+
+  // "Try again" on the notice drops the caught block and starts the run again.
+  const startGate = { ...markGate, retry: () => { markGate.retry(); void startRun() } }
 
   useEffect(() => {
     if (state.start && !started.current) {
@@ -113,6 +133,11 @@ export function MarkingPaper() {
 
   return (
     <>
+    {markGate.blockSource === "start" ? (
+      <div className="mx-auto w-full max-w-140 px-4 pt-4">
+        <EstimateRange gate={startGate} audience="student" paths={billingPaths({ role: "student" })} managedByName={billing.data?.managedByName ?? null} subjectUnknown />
+      </div>
+    ) : null}
     <MarkingStates
       view={shownView}
       role="student"

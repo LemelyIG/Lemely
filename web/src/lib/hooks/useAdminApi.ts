@@ -6,14 +6,17 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { request } from "@/lib/api"
+import type { AdminEnv } from "@/lib/adminEnv"
 import type {
   ActivationQueue,
   ActivationResult,
   CreateSchoolAdminRequest,
   CreateSchoolAdminResponse,
   CreateSchoolRequest,
+  MarkingAttentionList,
   PipelineHealth,
   PlatformOverview,
+  RetryMarkingQueued,
   SchoolList,
   SchoolSummary,
   UpdateSchoolRequest,
@@ -208,6 +211,48 @@ export function useCreateSchoolAdmin(): UseMutationResult<
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SCHOOLS_KEY })
+    },
+  })
+}
+
+// ── Retry marking ───────────────────────────────────────────────────────────
+
+const MARKING_ATTENTION_KEY = ["admin", "marking-attention"] as const
+
+/** While a retry runs the list is re-read every this many ms, so "Marking now" clears itself. */
+export const MARKING_POLL_MS = 15_000
+
+/** `GET /api/admin/quiz-submissions/attention`: failed or lost marking, oldest submit first. */
+export function useMarkingAttention(): UseQueryResult<MarkingAttentionList, Error> {
+  return useQuery({
+    queryKey: MARKING_ATTENTION_KEY,
+    queryFn: () => request<MarkingAttentionList>("/admin/quiz-submissions/attention"),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) => item.state === "marking") ? MARKING_POLL_MS : false,
+  })
+}
+
+/**
+ * Which submission to retry, and the environment the confirmation named. The call is bound to
+ * that environment, so switching tabs' environment between "confirm" and the request cannot
+ * send a paid run to the other backend.
+ */
+export interface RetryMarkingRequest {
+  submissionId: string
+  env?: AdminEnv
+}
+
+/** `POST /api/admin/quiz-submissions/{id}/retry-marking`: one paid marking run, queued. */
+export function useRetryMarking(): UseMutationResult<RetryMarkingQueued, Error, RetryMarkingRequest> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ submissionId, env }: RetryMarkingRequest) =>
+      request<RetryMarkingQueued>(`/admin/quiz-submissions/${submissionId}/retry-marking`, {
+        method: "POST",
+        env,
+      }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: MARKING_ATTENTION_KEY })
     },
   })
 }

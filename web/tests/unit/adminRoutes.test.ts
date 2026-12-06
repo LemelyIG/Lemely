@@ -190,6 +190,19 @@ describe("T28 · the tutoring screens sit under the guarded platform subtree", (
     ])
   })
 
+  it("puts Billing in the platform navigation and trails its areas", () => {
+    expect(platformNavItems.map((item) => item.to)).toContain("/platform/billing")
+    expect(resolveAdminTrail("/platform/billing/catalogue", "platform")).toEqual([
+      { label: "Console", to: "/platform" },
+      { label: "Billing", to: "/platform/billing" },
+      { label: "Catalogue" },
+    ])
+    expect(resolveAdminTrail("/platform/billing", "platform")).toEqual([
+      { label: "Console", to: "/platform" },
+      { label: "Billing" },
+    ])
+  })
+
   const SCREENS = [
     "TutorQueue.tsx",
     "TutorApplication.tsx",
@@ -223,6 +236,29 @@ describe("Admin reference data · /platform/reference sits in the platform lane"
     const source = fs.readFileSync(path.resolve(__dirname, "../../src/portals/admin/index.tsx"), "utf8")
     expect(source).toMatch(/lazy\(\(\) =>\s*import\("\.\/screens\/reference\/ReferenceData"\)/)
     expect(source).not.toMatch(/^import[^\n]*screens\/reference/m)
+  })
+})
+
+describe("Admin releases · /platform/releases sits in the platform lane (plan Task 12)", () => {
+  it("is a child of platformAdminRoute only, with its own title", () => {
+    const route = platformAdminRoute.children?.find((child) => child.path === "releases")
+    expect(route, "/platform/releases is not a child of platformAdminRoute").toBeTruthy()
+    expect((route?.handle as { title?: string } | undefined)?.title).toBe("Releases")
+    expect(schoolAdminRoute.children?.some((child) => child.path === "releases")).toBe(false)
+  })
+
+  it("adds exactly one nav entry, right after Reference data", () => {
+    const entries = platformNavItems.filter((item) => item.to.startsWith("/platform/releases"))
+    expect(entries).toEqual([{ to: "/platform/releases", label: "Releases", icon: "releases" }])
+    const order = platformNavItems.map((item) => item.to)
+    expect(order.indexOf("/platform/releases")).toBe(order.indexOf("/platform/reference") + 1)
+    expect(schoolNavItems.some((item) => item.to.includes("releases"))).toBe(false)
+  })
+
+  it("is lazy, so the index bundle does not carry it or the confirmation kit", () => {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../src/portals/admin/index.tsx"), "utf8")
+    expect(source).toMatch(/lazy\(\(\) =>\s*import\("\.\/screens\/releases\/Releases"\)/)
+    expect(source).not.toMatch(/^import[^\n]*(screens\/releases|\/confirm\/)/m)
   })
 })
 

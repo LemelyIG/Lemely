@@ -10,6 +10,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { flashcardApi, flashcardKeys, type DueScope } from "@/lib/flashcardApi"
+import { invalidateUsage } from "@/lib/hooks/useUsageApi"
 import { STUDENT_HOME_KEY } from "@/lib/hooks/useStudentHomeApi"
 import type {
   AddCardRequest,
@@ -101,6 +102,7 @@ export function useGenerationStatus(
     if (previous.current === "writing" && status && status !== "writing") {
       void queryClient.invalidateQueries({ queryKey: flashcardKeys.deck(deckId) })
       invalidateDeckLists(queryClient)
+      invalidateUsage(queryClient)
     }
     previous.current = status
   }, [status, deckId, queryClient])
@@ -179,6 +181,7 @@ export function useGenerateDeck(): UseMutationResult<GenerateDeckResponseDTO, Er
         })
       }
       invalidateDeckLists(queryClient)
+      invalidateUsage(queryClient)
     },
   })
 }
@@ -249,6 +252,7 @@ export function useRetryGeneration(
           queryClient.setQueryData(flashcardKeys.generation(deckId), state)
           void queryClient.invalidateQueries({ queryKey: flashcardKeys.deck(deckId) })
           invalidateDeckLists(queryClient)
+          invalidateUsage(queryClient)
         },
         (error: Error) => {
           if (owned()) report?.(error, deckId)

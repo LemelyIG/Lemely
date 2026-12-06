@@ -9,16 +9,26 @@ Their dependency reads the body itself, within a byte limit, after the gate.
 
 Static paths are registered before ``/{dataset}/...``. An unknown dataset, and
 ``question_papers`` (no rows yet), are **404** ``dataset_unavailable``.
+
+Rollback is shared by both sides (phase 3, R1): staging keeps phase 2's contract;
+in production it needs a preview and an elevated token. A rollback preview holds
+the exclusive reference lock for a whole simulated rollback, so each admin has
+one in flight and then waits ``ROLLBACK_PREVIEW_COOLDOWN_SECONDS``: **429**
+``too_many_requests{retryAfterSeconds}`` with ``Retry-After``. The limit is per
+server instance; across instances the exclusive lock still lets one run at a time.
 """
 
 from __future__ import annotations
 
 import enum
 import json
+import math
 import re
+import threading
 import types
 import uuid
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import (
     TYPE_CHECKING,
@@ -33,19 +43,21 @@ from typing import (
 
 import sqlalchemy as sa
 import structlog
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.models.reference_admin import ReferenceChangeset, ReferenceDraft
 from lemely.db.session import get_sessionmaker
-from lemely.reference_admin import export
+from lemely.reference_admin import deadline, export, limits
 from lemely.reference_admin.canonical import key_id, state_sha256
 from lemely.reference_admin.changesets import (
     DraftRef,
     change_rows,
+    changeset_status,
     get_changeset,
+    preview_rollback,
     publish,
     rollback,
 )
@@ -53,7 +65,7 @@ from lemely.reference_admin.coverage import compute_coverage, coverage_figures, 
 from lemely.reference_admin.datasets._table import TableDataset
 from lemely.reference_admin.drafts import DraftView, discard_draft, save_draft, state_hash
 from lemely.reference_admin.errors import AdminError, invalid
-from lemely.reference_admin.gate import reference_writable
+from lemely.reference_admin.gate import reference_writable, release_writable
 from lemely.reference_admin.imports import commit_import, preview_import
 from lemely.reference_admin.limits import (
     DRAFT_BODY_MAX_BYTES,
@@ -67,6 +79,7 @@ from lemely.runtime.config import Settings  # noqa: TC001 -- FastAPI resolves it
 from lemely.web.deps import (
     AuthContext,
     get_settings,
+    require_elevated,
     require_reference_writes,
     require_stored_platform_admin,
 )
@@ -74,13 +87,17 @@ from lemely.web.reference_route import ReferenceRoute, validation_issues
 from lemely.web.schemas_admin_reference import (
     ImportCommitBody,
     ImportPreviewBody,
+    ProductionRollbackBody,
     PublishBody,
     RollbackBody,
+    RollbackPreviewBody,
     SaveDraftBody,
     change_row_dto,
     changeset_dto,
     coverage_dto,
     preview_dto,
+    release_label,
+    rollback_preview_dto,
     row_dto,
 )
 
@@ -91,6 +108,12 @@ if TYPE_CHECKING:
     from pydantic import JsonValue
 
     from lemely.reference_admin.types import DatasetId, JsonDict
+
+    #: What a write route checks first: one of the ``require_*_writes`` dependencies.
+    Gate = (
+        Callable[[AuthContext, Settings], AuthContext]
+        | Callable[[AuthContext, AuthContext], AuthContext]
+    )
 
 log = structlog.get_logger(__name__)
 
@@ -154,13 +177,19 @@ async def _read_body(request: Request, limit: int) -> bytes:
 
 def _writer(
     limit: Callable[[], int] | None,
+    gate: Gate = require_reference_writes,
 ) -> Callable[[Request, AuthContext, sessionmaker[Session]], Coroutine[object, object, Writer]]:
-    """The dependency of a staging route; ``limit`` is read per request (tests lower it)."""
+    """The dependency of a write route: ``gate`` first, then the body.
 
+    ``limit`` is read per request (tests lower it); ``None`` reads no body. ``gate`` is staging's
+    by default; release routes pass production's (and commit's, which adds elevation).
+    """
+
+    # ``gate`` is local: a string annotation could not name it, so the default carries it.
     async def writer(
         request: Request,
-        auth: Annotated[AuthContext, Depends(require_reference_writes)],
-        sessions: Sessions,
+        auth: AuthContext = Depends(gate),  # noqa: B008
+        sessions: sessionmaker[Session] = Depends(get_reference_sessionmaker),  # noqa: B008
     ) -> Writer:
         body = b"" if limit is None else await _read_body(request, limit())
         return Writer(auth, sessions, body)
@@ -246,6 +275,30 @@ def _refuse(field: str, message: str) -> AdminError:
 # ── reads, in every environment ──────────────────────────────────────────────
 
 
+def _live_release(session: Session) -> JsonDict | None:
+    """The newest release no rollback undid (R14), or ``None``."""
+    releases = session.execute(
+        sa.select(
+            ReferenceChangeset.id,
+            ReferenceChangeset.release_no,
+            ReferenceChangeset.created_at,
+            ReferenceChangeset.created_by,
+        )
+        .where(ReferenceChangeset.kind == "release")
+        .order_by(ReferenceChangeset.position.desc())
+    ).all()
+    statuses = changeset_status(session, [r.id for r in releases])
+    for r in releases:
+        if statuses[r.id].status == "live":
+            return {
+                "no": r.release_no,
+                "label": release_label(r.release_no),
+                "at": r.created_at.isoformat(),
+                "by": _text(r.created_by),
+            }
+    return None
+
+
 @router.get("/summary")
 def summary(
     auth: Reader, sessions: Sessions, settings: Annotated[Settings, Depends(get_settings)]
@@ -270,6 +323,7 @@ def summary(
                 )
             )
         }
+        live_release = _live_release(s)
         today = today_utc()
         datasets: list[JsonDict] = []
         for dataset_id, entry in REGISTRY.items():
@@ -304,6 +358,8 @@ def summary(
             "schemaRevision": revision,
             "referenceVersion": int(version or 0),
             "datasets": datasets,
+            "schemaVersions": {name: entry.schema_version for name, entry in REGISTRY.items()},
+            "liveRelease": live_release,
         }
     )
 
@@ -391,7 +447,12 @@ def list_changesets(auth: Reader, sessions: Sessions, page: Page = 1) -> JSONRes
             .offset((page - 1) * LIST_PAGE_SIZE)
             .limit(LIST_PAGE_SIZE)
         ).all()
-        rows = [changeset_dto(view) for i in ids if (view := get_changeset(s, i)) is not None]
+        statuses = changeset_status(s, ids)
+        rows = [
+            changeset_dto(view, statuses.get(i))
+            for i in ids
+            if (view := get_changeset(s, i)) is not None
+        ]
     return _json({"rows": rows, "total": total, "page": page})
 
 
@@ -405,8 +466,9 @@ def changeset_detail(
         if view is None:
             raise AdminError("not_found", 404)
         changes = change_rows(s, changeset_id)
+        status = changeset_status(s, [changeset_id]).get(changeset_id)
     start = (page - 1) * LIST_PAGE_SIZE
-    detail = changeset_dto(view)
+    detail = changeset_dto(view, status)
     detail.update(
         rows=[change_row_dto(r) for r in changes[start : start + LIST_PAGE_SIZE]],
         total=len(changes),
@@ -415,18 +477,122 @@ def changeset_detail(
     return _json(detail)
 
 
-@router.post("/changesets/{changeset_id}/rollback", status_code=201)
-def rollback_changeset(
-    writer: Annotated[Writer, Depends(_writer(lambda: PUBLISH_BODY_MAX_BYTES))],
+# Rollback is the one write both environments serve: staging's (phase 2) and production's
+# (R13, R16: previewed, elevated). Each answers with its own row of the HTTP tables; where
+# neither side writes, 409 names the environment in use.
+
+
+@dataclass(frozen=True)
+class RollbackWriter(Writer):
+    production: bool
+
+
+def _production_side(settings: Settings) -> bool:
+    k_service = _environ().get("K_SERVICE")
+    if reference_writable(settings, k_service):
+        return False
+    if release_writable(settings, k_service):
+        return True
+    production = settings.environment == "production"
+    raise AdminError("release_in_production" if production else "edit_in_staging", 409)
+
+
+def _rollback_writer(
+    *, elevate: bool
+) -> Callable[
+    [Request, AuthContext, Settings, sessionmaker[Session], str | None],
+    Coroutine[object, object, RollbackWriter],
+]:
+    async def writer(
+        request: Request,
+        auth: Reader,
+        settings: Annotated[Settings, Depends(get_settings)],
+        sessions: Sessions,
+        elevated: Annotated[str | None, Header(alias="X-Lemely-Elevated")] = None,
+    ) -> RollbackWriter:
+        production = _production_side(settings)
+        if production and elevate:
+            require_elevated(auth, settings, elevated)
+        body = await _read_body(request, PUBLISH_BODY_MAX_BYTES)
+        return RollbackWriter(auth, sessions, body, production)
+
+    return writer
+
+
+class _PreviewLimit:
+    """One rollback preview in flight per admin, then a cooldown (this instance)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._running: set[uuid.UUID] = set()
+        self._ended: dict[uuid.UUID, float] = {}
+
+    @contextmanager
+    def hold(self, admin_id: uuid.UUID) -> Iterator[None]:
+        cooldown = limits.ROLLBACK_PREVIEW_COOLDOWN_SECONDS
+        with self._lock:
+            now = deadline.now()
+            self._ended = {a: t for a, t in self._ended.items() if now - t < cooldown}
+            if admin_id in self._running:
+                _too_many(cooldown)
+            if admin_id in self._ended:
+                _too_many(cooldown - (now - self._ended[admin_id]))
+            self._running.add(admin_id)
+        try:
+            yield
+        finally:  # whatever the preview answered, the cooldown starts now
+            with self._lock:
+                self._running.discard(admin_id)
+                self._ended[admin_id] = deadline.now()
+
+
+def _too_many(seconds: float) -> None:
+    wait = max(1, math.ceil(seconds))
+    raise HTTPException(
+        429,
+        detail={"code": "too_many_requests", "retryAfterSeconds": wait},
+        headers={"Retry-After": str(wait)},
+    )
+
+
+_PREVIEWS: Final = _PreviewLimit()
+
+
+@router.post("/changesets/{changeset_id}/rollback/preview")
+def rollback_preview(
+    writer: Annotated[RollbackWriter, Depends(_rollback_writer(elevate=False))],
     changeset_id: uuid.UUID,
 ) -> JSONResponse:
-    body = _parse(RollbackBody, writer.body)
+    _parse(RollbackPreviewBody, writer.body)
+    with _PREVIEWS.hold(writer.admin_id):
+        preview = preview_rollback(writer.sm, changeset_id=changeset_id)
+    return _json(rollback_preview_dto(preview))
+
+
+@router.post("/changesets/{changeset_id}/rollback", status_code=201)
+def rollback_changeset(
+    writer: Annotated[RollbackWriter, Depends(_rollback_writer(elevate=True))],
+    changeset_id: uuid.UUID,
+) -> JSONResponse:
+    if not writer.production:
+        body = _parse(RollbackBody, writer.body)
+        view = rollback(
+            writer.sm,
+            changeset_id=changeset_id,
+            request_id=body.requestId,
+            reason=body.reason,
+            admin_id=writer.admin_id,
+        )
+        return _json(changeset_dto(view), 201)
+    chosen = _parse(ProductionRollbackBody, writer.body)
     view = rollback(
         writer.sm,
         changeset_id=changeset_id,
-        request_id=body.requestId,
-        reason=body.reason,
+        request_id=chosen.requestId,
+        reason=chosen.reason,
         admin_id=writer.admin_id,
+        preview_sha256=chosen.previewSha256,
+        keep_blocked=chosen.keepBlocked,
     )
     return _json(changeset_dto(view), 201)
 

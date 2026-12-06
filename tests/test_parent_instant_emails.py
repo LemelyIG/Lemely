@@ -1252,7 +1252,7 @@ def test_the_sweeper_hands_each_cap_to_its_own_kind_of_mail(
         parent_instant_email_daily_cap=3,
     )
 
-    sweeper.sweep_once()
+    sweeper.sweep_unbounded_for_tests()
 
     assert _cap_outcomes(pg_sessionmaker, parent) == {
         "instant:cap": None,

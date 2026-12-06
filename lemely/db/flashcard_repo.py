@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -69,12 +70,19 @@ from lemely.db.models.users import User
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
 
     import sqlalchemy as sa
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.core.flashcards import GeneratedFlashcardDeck
     from lemely.io.flashcard_generation import FlashcardGenerator
+
+
+if TYPE_CHECKING:
+    GenerationMeter = Callable[
+        [uuid.UUID, uuid.UUID, str | None, int], AbstractContextManager[Callable[[], None]]
+    ]
 
 
 log = structlog.get_logger(__name__)
@@ -429,6 +437,7 @@ class FlashcardService:
         count: int,
         topic: str | None = None,
         title: str | None = None,
+        attempt_id: uuid.UUID | None = None,
     ) -> DeckSummary:
         """Resolve the topic and save an empty ``writing`` deck. No model call happens here.
 
@@ -479,14 +488,20 @@ class FlashcardService:
                 generation_status=DeckGenerationStatus.writing.value,
                 requested_count=count,
                 generation_started_at=self._now(),
-                generation_attempt_id=uuid.uuid4(),
+                generation_attempt_id=attempt_id or uuid.uuid4(),
                 generation_error=None,
             )
             session.add(deck)
             session.flush()
             return self._to_summary(deck, _DeckCounts.empty(), marks_lost=None)
 
-    def run_generation(self, deck_id: uuid.UUID | str | None = None) -> bool:
+    def run_generation(
+        self,
+        deck_id: uuid.UUID | str | None = None,
+        *,
+        expected_attempt_id: uuid.UUID | None = None,
+        metering: GenerationMeter | None = None,
+    ) -> bool:
         """Claim one queued deck and run it without holding a database lock during the call.
 
         A task passes its ``deck_id`` and waits for the row lock: the student's own status poll and
@@ -513,6 +528,8 @@ class FlashcardService:
             )
             if deck_id is not None:
                 stmt = stmt.where(FlashcardDeck.id == _as_uuid(deck_id))
+            if expected_attempt_id is not None:
+                stmt = stmt.where(FlashcardDeck.generation_attempt_id == expected_attempt_id)
             deck = session.scalar(stmt)
             if deck is None:
                 return False
@@ -520,31 +537,42 @@ class FlashcardService:
             if attempt_id is None:  # excluded by the query; narrows the type
                 return False
             subject_code, topic, count = deck.subject_code, deck.topic, deck.requested_count or 0
+            student_id = deck.user_id
+            seat_subject = subject_code if deck.origin == DeckOrigin.weakness else None
             deadline = moment + timedelta(seconds=self._generation_timeout)
             deck.generation_deadline_at = deadline
 
-        generated = None
-        error = None
-        if self._generator is None or topic is None or count < 1:
-            error = "unavailable"
-        else:
-            try:
-                remaining = (deadline - self._now()).total_seconds()
-                if remaining <= 0:
-                    raise TimeoutError
-                generated = self._generator.generate(
-                    subject_code=subject_code, topic=topic, count=count, timeout_seconds=remaining
-                )
-                if not generated.cards:
-                    error = "no_cards"
-            except TimeoutError:
-                error = "timeout"
-            except Exception:
-                log.exception("flashcard_generation_failed", deck_id=str(deck_uuid))
-                error = "model_error"
-
+        scope = (
+            metering(attempt_id, student_id, seat_subject, count)
+            if metering is not None
+            else nullcontext(lambda: None)
+        )
         try:
-            self._finish_generation(deck_uuid, attempt_id, generated, error)
+            with scope as abandon:
+                generated = None
+                error = None
+                if self._generator is None or topic is None or count < 1:
+                    error = "unavailable"
+                else:
+                    try:
+                        remaining = (deadline - self._now()).total_seconds()
+                        if remaining <= 0:
+                            raise TimeoutError
+                        generated = self._generator.generate(
+                            subject_code=subject_code,
+                            topic=topic,
+                            count=count,
+                            timeout_seconds=remaining,
+                        )
+                        if not generated.cards:
+                            error = "no_cards"
+                    except TimeoutError:
+                        error = "timeout"
+                    except Exception:
+                        log.exception("flashcard_generation_failed", deck_id=str(deck_uuid))
+                        error = "model_error"
+                if not self._finish_generation(deck_uuid, attempt_id, generated, error):
+                    abandon()
         except Exception:
             log.exception("flashcard_generation_internal_error", deck_id=str(deck_uuid))
             try:
@@ -560,7 +588,7 @@ class FlashcardService:
         attempt_id: uuid.UUID,
         generated: GeneratedFlashcardDeck | None,
         error: str | None,
-    ) -> None:
+    ) -> bool:
         with self._sessionmaker() as session, session.begin():
             deck = session.get(FlashcardDeck, deck_uuid, with_for_update=True)
             if (
@@ -568,15 +596,15 @@ class FlashcardService:
                 or deck.generation_status != DeckGenerationStatus.writing.value
                 or deck.generation_attempt_id != attempt_id
             ):
-                return
+                return False
             moment = self._now()
             self._expire_if_stale(deck, moment)
             if deck.generation_status != DeckGenerationStatus.writing.value:
-                return
+                return False
             if error is not None or generated is None:
                 deck.generation_status = DeckGenerationStatus.failed.value
                 deck.generation_error = error or "internal_error"
-                return
+                return False
             start = self._next_position(session, deck.id)
             for position, card in enumerate(generated.cards, start=start):
                 sched = initial_schedule(moment)
@@ -603,6 +631,7 @@ class FlashcardService:
             deck_id=str(deck_uuid),
             generated=len(generated.cards),
         )
+        return True
 
     @staticmethod
     def _expire_if_stale(deck: FlashcardDeck, moment: datetime) -> None:
@@ -645,7 +674,11 @@ class FlashcardService:
             )
 
     def retry_generation(
-        self, student_id: uuid.UUID | str, deck_id: uuid.UUID | str
+        self,
+        student_id: uuid.UUID | str,
+        deck_id: uuid.UUID | str,
+        *,
+        attempt_id: uuid.UUID | None = None,
     ) -> GenerationState:
         """Queue a fresh attempt for a ``failed`` deck."""
         with self._sessionmaker() as session, session.begin():
@@ -656,7 +689,7 @@ class FlashcardService:
                 raise FlashcardValidationError("only a deck whose writing failed can be retried")
             deck.generation_status = DeckGenerationStatus.writing.value
             deck.generation_started_at = moment
-            deck.generation_attempt_id = uuid.uuid4()
+            deck.generation_attempt_id = attempt_id or uuid.uuid4()
             deck.generation_deadline_at = None
             deck.generation_error = None
             generated = session.scalar(

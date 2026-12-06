@@ -11,6 +11,7 @@ import { SkeletonBlock, SkeletonLine } from "@/components/ui/skeleton"
 import { useSaveQuizAnswer, useStudentQuizTake, useSubmitQuiz } from "@/lib/hooks/usePlacementApi"
 import type { StudentQuizQuestion, SubmitQuizResponse } from "@/lib/placementTypes"
 import { ApiError } from "@/lib/api"
+import { parseUsageBlock, usageBlockCopy } from "@/lib/usageBlock"
 import { studentLoadFailureMessage, studentSaveFailureMessage } from "@/lib/studentOutcome"
 import { useDragGesture } from "@/lib/gestures/useDragGesture"
 import { quizSwipeAllowed, SWIPE_LOCK_SECONDS } from "@/lib/quizSwipe"
@@ -485,7 +486,8 @@ export function QuizTaker({ assignmentId, onSubmitted, onExit, className }: Quiz
       clearCache(assignmentId)
       onSubmitted(result)
     } catch (err) {
-      setSubmitError(studentSaveFailureMessage(err))
+      const block = parseUsageBlock(err)
+      setSubmitError(block ? usageBlockCopy(block.reason, "student").body : studentSaveFailureMessage(err))
       setConfirmingSubmit(false)
     }
   }

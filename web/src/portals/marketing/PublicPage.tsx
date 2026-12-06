@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P3 H4 E4 S3 R4 V3 */
 import { Link } from 'react-router-dom'
 import { marketingLinks } from './content'
-import type { PublicPageCopy } from './publicPages'
+import { publicPages, type PublicPageCopy } from './publicPages'
 import './public-page.css'
 
 /* A calendar date has no time or zone, so format it as UTC to keep the day the page states. */
@@ -11,6 +11,12 @@ const updatedFormat = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
   timeZone: 'UTC',
 })
+
+export function PublicPageByPath({ path }: { path: string }) {
+  const page = publicPages.find((candidate) => candidate.path === path)
+  if (!page) throw new Error(`Missing copy for public page ${path}`)
+  return <PublicPage page={page} />
+}
 
 export function PublicPage({ page }: { page: PublicPageCopy }) {
   return (

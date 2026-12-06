@@ -482,9 +482,12 @@ export function confirmControl(input: {
   emailVerified: boolean
   /** A mark scheme is still on its way: a run started now would be paid for without it. */
   schemePending: boolean
+  /** The usage gate says no one can pay for this run: choosing another paper stays open, starting does not. */
+  blocked?: boolean
 }): { label: string; disabled: boolean } {
   const label = input.schemePending ? "Adding your mark scheme…" : input.canConfirm ? "Yes, mark it" : "Choose paper"
-  return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified }
+  const unpaid = input.canConfirm && Boolean(input.blocked)
+  return { label, disabled: input.detecting || input.starting || input.schemePending || !input.emailVerified || unpaid }
 }
 
 /**

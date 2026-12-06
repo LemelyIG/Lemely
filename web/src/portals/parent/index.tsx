@@ -1,9 +1,11 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { Navigate, useParams, type RouteObject } from "react-router-dom"
-import { lazy } from "react"
+import { lazy, Suspense } from "react"
+import { RouteSkeleton } from "@/components/ui/route-skeleton"
 import { PortalNotFound } from "@/portals/misc/NotFound"
-import { ParentShell } from "./shell"
 import { parentTopicsPath } from "./screens/model/parentPaths"
+
+const ParentShell = lazy(() => import("./shell").then((m) => ({ default: m.ParentShell })))
 
 // P6.1b: screens are `React.lazy`, not static imports — see the same note in
 // `portals/student/index.tsx`. Only four screens here, but the parent portal
@@ -38,6 +40,15 @@ const ChildTutoring = lazy(() =>
 const ParentSessionDetail = lazy(() =>
   import("./screens/tutoring/ParentSessionDetail").then((m) => ({ default: m.ParentSessionDetail })),
 )
+const ParentChildPlans = lazy(() =>
+  import("@/portals/billing/PlansScreen").then((m) => ({ default: m.ParentChildPlans })),
+)
+const ParentChildBilling = lazy(() =>
+  import("@/portals/billing/ParentBilling").then((m) => ({ default: m.ParentChildBilling })),
+)
+const ParentReceipts = lazy(() =>
+  import("@/portals/billing/Receipts").then((m) => ({ default: m.ParentReceipts })),
+)
 const ChildTutorAccess = lazy(() =>
   import("./screens/tutoring/ChildTutorAccess").then((m) => ({ default: m.ChildTutorAccess })),
 )
@@ -53,7 +64,11 @@ const ParentBookSession = lazy(() =>
 
 export const parentRoute: RouteObject = {
   path: "parent",
-  element: <ParentShell />,
+  element: (
+    <Suspense fallback={<RouteSkeleton />}>
+      <ParentShell />
+    </Suspense>
+  ),
   children: [
     // P6.5 · `handle.title` on every child. See `lib/meta/documentMeta.ts`.
     // "Your children" rather than a child's name: the route table has an id and
@@ -105,6 +120,23 @@ export const parentRoute: RouteObject = {
       path: "children/:childId/tutor-access",
       element: <ChildTutorAccess />,
       handle: { title: "Who they share with", skeleton: "list" },
+    },
+    {
+      path: "children/:childId/billing",
+      element: <ParentChildBilling />,
+      handle: { title: "Plan and billing", skeleton: "page-header" },
+    },
+    {
+      path: "children/:childId/billing/plans",
+      element: <ParentChildPlans />,
+      handle: { title: "Plans and credits", skeleton: "page-header" },
+    },
+    // The payer's own list across every child (receipts belong to the payer). There is no
+    // child usage-history route: `/usage/history` serves the caller only (M6).
+    {
+      path: "billing/receipts",
+      element: <ParentReceipts />,
+      handle: { title: "Receipts", skeleton: "list" },
     },
     { path: "tutors", element: <ParentFindTutor />, handle: { title: "Tutors", skeleton: "list" } },
     {

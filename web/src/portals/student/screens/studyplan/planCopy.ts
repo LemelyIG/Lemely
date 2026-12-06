@@ -280,3 +280,6 @@ export const COPY = {
 export function movedToast(date: string, today: string): string {
   return date === today ? COPY.movedToday : `Moved to ${weekdayShort(date)}`
 }
+
+/** The element that holds the usage gate's estimate or block notice; blocked rebuild controls point at it as their reason. */
+export const GATE_REASON_ID = "plan-gate-reason"

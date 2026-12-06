@@ -4,10 +4,16 @@ Every answer, error or not, is ``Cache-Control: private, no-store``, and every
 refusal is ``{"detail": {"code": ..., ...}}``. No answer and no log line
 carries database text, SQL or a request payload: an unexpected error is logged
 by type and SQLSTATE only and answered ``500 {"code": "internal"}``.
+
+A busy database (lock or statement timeout, deadlock, serialization failure,
+transaction or idle timeout, pool exhausted) is ``busy_retry``: **503** in the
+production service, where releases run under the request budget, **409** elsewhere
+(phase 2's staging contract).
 """
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Final
 
 import structlog
@@ -19,6 +25,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
 from lemely.reference_admin.errors import AdminError
+from lemely.reference_admin.gate import PRODUCTION_SERVICE
 from lemely.reference_admin.types import Issue
 from lemely.runtime.errors import ExternalServiceError
 
@@ -30,8 +37,9 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 NO_STORE: Final = "private, no-store"
-#: Lock timeout, deadlock, serialization failure, statement cancelled.
-_BUSY: Final = frozenset({"55P03", "40P01", "40001", "57014"})
+#: Lock timeout, deadlock, serialization failure, statement cancelled,
+#: idle-in-transaction timeout, transaction timeout.
+_BUSY: Final = frozenset({"55P03", "40P01", "40001", "57014", "25P03", "25P04"})
 _LOCATIONS: Final = frozenset({"body", "query", "path", "header", "cookie"})
 
 
@@ -76,7 +84,8 @@ def _answer(request: Request, exc: Exception) -> JSONResponse:
     route = getattr(request.scope.get("route"), "path", None)
     if isinstance(exc, PoolTimeoutError) or _sqlstate(exc) in _BUSY:
         log.warning("reference_admin_busy", route=route, sqlstate=_sqlstate(exc))
-        return refusal("busy_retry", 409)
+        production = os.environ.get("K_SERVICE") == PRODUCTION_SERVICE
+        return refusal("busy_retry", 503 if production else 409)
     log.error(
         "reference_admin_failed",
         route=route,

@@ -128,7 +128,9 @@ class _Seeded:
         w = self.w
         if path == "regrade":
             self.repo.claim_run(self.paper)
-            self.repo.finish(self.paper, _report_scoring(0))
+            self.repo.finish(
+                self.paper, _report_scoring(0), run_token=self.repo.run_token(self.paper)
+            )
         elif path == "unlink":
             self.repo.set_student(self.paper, actor_id=w.t1, student_id=None)
         elif path == "relink":

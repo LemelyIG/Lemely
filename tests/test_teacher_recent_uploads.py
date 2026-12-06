@@ -153,9 +153,13 @@ def test_to_review_counts_open_review_items_only(
     t = seed_user(sm, Role.teacher)
     repo = TeacherPaperRepository(sm, stale_after=timedelta(minutes=15))
     flagged = seed_teacher_paper(sm, t, status=UploadStatus.processing)
-    repo.finish(flagged, _report(question_ids=("1", "2", "3")))
+    repo.finish(flagged, _report(question_ids=("1", "2", "3")), run_token=repo.run_token(flagged))
     clean = seed_teacher_paper(sm, t, status=UploadStatus.processing)
-    repo.finish(clean, _report(question_ids=("1",), needs_review=False, confidence_score=0.95))
+    repo.finish(
+        clean,
+        _report(question_ids=("1",), needs_review=False, confidence_score=0.95),
+        run_token=repo.run_token(clean),
+    )
     running = seed_teacher_paper(sm, t, status=UploadStatus.processing, stage="mark")
 
     def rows() -> dict[str, dict]:
@@ -193,7 +197,7 @@ def test_platform_admin_sees_paper_without_actionable_review_count(
     _school_with(sm, admin=school_admin, teachers=[teacher])
     repo = TeacherPaperRepository(sm, stale_after=timedelta(minutes=15))
     paper = seed_teacher_paper(sm, teacher, status=UploadStatus.processing)
-    repo.finish(paper, _report(question_ids=("1", "2")))
+    repo.finish(paper, _report(question_ids=("1", "2")), run_token=repo.run_token(paper))
     assert repo.open_review_counts([paper]) == {paper: 2}
 
     for user, role, count in (
@@ -214,7 +218,11 @@ def test_platform_admin_skips_review_count_query(
     teacher = seed_user(sm, Role.teacher)
     platform_admin = seed_user(sm, Role.platform_admin)
     paper = seed_teacher_paper(sm, teacher, status=UploadStatus.processing)
-    TeacherPaperRepository(sm, stale_after=timedelta(minutes=15)).finish(paper, _report())
+    TeacherPaperRepository(sm, stale_after=timedelta(minutes=15)).finish(
+        paper,
+        _report(),
+        run_token=TeacherPaperRepository(sm, stale_after=timedelta(minutes=15)).run_token(paper),
+    )
     with patch.object(TeacherPaperRepository, "open_review_counts") as count:
         rows = _uploads(sm, platform_admin, Role.platform_admin)
     assert [row["paperId"] for row in rows] == [str(paper)]
@@ -253,6 +261,7 @@ def _restart_client(sm: sessionmaker[Session], user: uuid.UUID, role: Role) -> T
         get_settings,
         get_storage_backend,
     )
+    from lemely.web.usage import UsageMeter, get_usage_meter
 
     client = _client(sm, user, role)
     for dep in (
@@ -263,6 +272,9 @@ def _restart_client(sm: sessionmaker[Session], user: uuid.UUID, role: Role) -> T
         get_scheme_corpus_repo,
     ):
         client.app.dependency_overrides[dep] = lambda: MagicMock()  # type: ignore[attr-defined]
+    # The mocked settings would read as "enforce usage"; this test is about who may restart a
+    # paper, not about credits (regrade is metered), so the meter does not enforce.
+    client.app.dependency_overrides[get_usage_meter] = lambda: UsageMeter(sm, enforce=False)  # type: ignore[attr-defined]
     return client
 
 

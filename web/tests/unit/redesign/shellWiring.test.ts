@@ -99,9 +99,9 @@ describe("PortalShell passes phoneMenu and moreTab through", () => {
     expect(menuButton(on)).not.toContain("max-shell-sm:hidden")
     expect(menuButton(off)).toContain("max-shell-sm:hidden")
   })
-  it("banner renders inside main, where the routed content is", async () => {
+  it("contentBanner renders inside main, where the routed content is", async () => {
     const html = await renderWithRouter(
-      createElement(mods.PortalShell, { ...shellProps, banner: createElement("p", { id: "queued-slot" }, "queued") }),
+      createElement(mods.PortalShell, { ...shellProps, contentBanner: createElement("p", { id: "queued-slot" }, "queued") }),
     )
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"))
     expect(main).toContain('<p id="queued-slot">queued</p>')

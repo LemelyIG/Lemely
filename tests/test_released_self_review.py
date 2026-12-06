@@ -251,7 +251,7 @@ def test_a_teacher_dismissing_or_losing_the_console_row_does_not_reopen_the_ques
         run_started_at=RUN_STARTED,
     )
     repo = repo_for(sm)
-    repo.finish(paper, _report([_flagged_question(), _low(OTHER)]))  # type: ignore[list-item]
+    repo.finish(paper, _report([_flagged_question(), _low(OTHER)]), run_token=repo.run_token(paper))  # type: ignore[list-item]
     with sm() as session:
         attempt = session.scalars(
             select(TeacherPaper.result_attempt_id).where(TeacherPaper.id == paper)
@@ -284,7 +284,9 @@ def test_a_rerun_that_no_longer_flags_the_question_opens_it_on_the_new_result(
     paper, _old = _released_copy(sm, w)
 
     repo_for(sm).finish(
-        paper, _report([_question(FLAGGED, matched=["p1"], maximum=2), _low(OTHER)])
+        paper,
+        _report([_question(FLAGGED, matched=["p1"], maximum=2), _low(OTHER)]),
+        run_token=repo_for(sm).run_token(paper),
     )
     with sm() as session:
         new = session.scalars(

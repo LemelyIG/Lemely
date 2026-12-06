@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
+import type { ReactNode } from "react"
 import { confirmControl, missingPageCount, pagesCountLabel } from "@/lib/marking/viewModel"
 import type { DetectResult } from "@/lib/markingTypes"
 import { AppBar } from "./AppBar"
@@ -14,7 +15,7 @@ export function shortSession(month: string): string {
 }
 
 /** "Check your paper" (and, when Lemely has no scheme, "No mark scheme found"). */
-export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
+export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pageCount, thumbs, emailVerified, starting, schemePending, estimate, blocked = false, onConfirm, onChange, onUploadScheme, onBack, onDownload }: {
   detect: DetectResult | null
   detecting: boolean
   detectFailed: boolean
@@ -24,6 +25,10 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
   starting: boolean
   /** A mark scheme is uploading; marking waits for it. */
   schemePending: boolean
+  /** The cost estimate (or the usage block) shown above the buttons. */
+  estimate?: ReactNode
+  /** The usage gate refuses this run: marking cannot start until it clears. */
+  blocked?: boolean
   /** Run detection again after the request failed. */
   onRetryDetect: () => void
   onConfirm: () => void
@@ -36,7 +41,7 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
   const noScheme = detect?.schemeSource === "none"
   const canConfirm = Boolean(paper) || detect?.schemeSource === "own"
   const requestFailed = !paper && detectFailed
-  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending })
+  const confirm = confirmControl({ canConfirm, detecting, starting, emailVerified, schemePending, blocked })
   const expected = paper?.expectedPages ?? null
   const sub = pageCount ? pagesCountLabel(pageCount, expected) : undefined
   const missing = pageCount ? missingPageCount(pageCount, expected) : 0
@@ -96,6 +101,7 @@ export function CheckPaper({ detect, detecting, detectFailed, onRetryDetect, pag
               ) : <p className="text-lg font-semibold leading-snug">{paper ? "Is this the paper you sat? We mark it against this mark scheme." : "Is this the paper you sat?"}</p>
             ) : null}
             {!emailVerified ? <InlineAlert tone="info">Verify your email to start marking.</InlineAlert> : null}
+            {estimate}
             <div className="relative mt-auto grid gap-2 bg-surface">
               {requestFailed && !detecting ? (
                 <>

@@ -18,6 +18,7 @@ import { useCachedPaperResult } from "@/lib/hooks/usePaperResultApi"
 import { useCachedReference } from "@/lib/hooks/useReferenceApi"
 import { subjectNameFor } from "@/lib/reference"
 import { PARENT_INBOX_EMPTY, STAFF_INBOX_ERROR, staffDestinationFor, unreadBadgeLabel } from "@/lib/staffInbox"
+import { receiptsTrail } from "./trail"
 import { type ParentTabId, parentPageTitle, parentShellTrail, parentTabs, resolveChildId, topicsActive, validChildParam } from "./shellModel"
 
 const SETTINGS_TO = "/settings/devices"
@@ -76,7 +77,10 @@ export function ParentShell() {
   const subjectLabel = paperSubjectCode ? subjectNameFor(reference, paperSubjectCode) : (subject?.subjectName ?? code ?? null)
   const path = location.pathname
   const tabs = parentTabs(childId)
-  const trail = parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel, paperSubjectCode })
+  // The payer's receipts sit above any one child (see `trail.ts`), so they have their own trail.
+  const trail =
+    receiptsTrail(path, data?.children) ??
+    parentShellTrail(path, { childId: knownChild, hasChildList: children.length > 1, subjectLabel, paperSubjectCode })
   const titleLevel = titleLevelFor(trail, isTabRoot(path, tabs.map((t) => t.to)))
 
   const tabItems: NavShellItem[] = tabs.map((tab) => {

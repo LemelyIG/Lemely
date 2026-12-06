@@ -268,8 +268,13 @@ describe("signing in", () => {
 })
 
 describe("off the admin host", () => {
-  it("adds no storage listener", async () => {
+  it("registers only the ordinary session listener", async () => {
     await onHost("lemelyig.com")
-    expect(storageListeners).toEqual([])
+    expect(storageListeners).toHaveLength(1)
+    const subscriber = vi.fn()
+    const unsubscribe = storage.subscribeToSession(subscriber)
+    await otherTab(key("staging"), JSON.stringify({ userId: "another-admin" }))
+    expect(subscriber).not.toHaveBeenCalled()
+    unsubscribe()
   })
 })

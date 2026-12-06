@@ -96,13 +96,13 @@ describe("student shell mounts the queued banner", () => {
     fs.readFileSync(path.join(import.meta.dirname, "..", "..", "..", "src/portals/student/shell.tsx"), "utf8"),
   )
 
-  it("passes QueuedUploadsBanner through the shell's banner slot, once", () => {
+  it("passes QueuedUploadsBanner through the shell's contentBanner slot, once", () => {
     expect(source.match(/<QueuedUploadsBanner\b/g)).toHaveLength(1)
-    expect(source).toMatch(/banner=\{<QueuedUploadsBanner\b/)
+    expect(source).toMatch(/contentBanner=\{<QueuedUploadsBanner\b/)
   })
 
   it("never mounts it conditionally: the scan screen is a prop, not an unmount", () => {
-    expect(source).toMatch(/banner=\{<QueuedUploadsBanner hideWaiting=\{onScanScreen\} \/>\}/)
+    expect(source).toMatch(/contentBanner=\{<QueuedUploadsBanner hideWaiting=\{onScanScreen\} \/>\}/)
     expect(source).not.toMatch(/[?:&|]\s*<QueuedUploadsBanner/)
   })
 })

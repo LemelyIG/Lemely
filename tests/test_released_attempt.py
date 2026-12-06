@@ -398,7 +398,7 @@ def test_a_released_batch_waits_for_the_paper_to_finish(
     assert repo.sync_released_attempt(paper, attempts) is None
     assert _attempts_of(sm, w.amira) == []
 
-    repo.finish(paper, _report())
+    repo.finish(paper, _report(), run_token=repo.run_token(paper))
 
     (attempt,) = _attempts_of(sm, w.amira, deleted=False)
     assert _row(sm, paper).result_attempt_id == attempt.id
@@ -435,7 +435,7 @@ def test_a_regrade_replaces_the_attempt_in_the_finish_transaction(
     assert repo.claim_run(paper)  # a regrade starts: new run time, status processing
     # While it runs the student still sees the previous result: the pointer is kept.
     assert _row(sm, paper).result_attempt_id == old
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
 
     live = _attempts_of(sm, w.amira, deleted=False)
     assert len(live) == 1 and live[0].id != old
@@ -566,7 +566,7 @@ def test_a_release_writes_no_credit_usage_receipt_notification_or_outbox_row(
     before = _money_and_notice_counts(sm)
     assert repo.sync_released_attempt(paper, attempts) is not None
     repo.set_student(paper, actor_id=w.t1, student_id=w.omar)
-    repo.finish(paper, _report_scoring(2))
+    repo.finish(paper, _report_scoring(2), run_token=repo.run_token(paper))
     service = TeacherPaperDeletionService(sm)
     service.delete(str(w.t1), str(paper))
     service.restore(str(w.t1), str(paper))
@@ -612,7 +612,7 @@ def test_every_released_attempt_writer_locks_the_batch_before_the_paper(
         service.delete(str(w.t1), str(paper))
     actions = {
         "sync": lambda: repo.sync_released_attempt(paper, attempts),
-        "finish": lambda: repo.finish(paper, _report()),
+        "finish": lambda: repo.finish(paper, _report(), run_token=repo.run_token(paper)),
         "delete": lambda: service.delete(str(w.t1), str(paper)),
         "restore": lambda: service.restore(str(w.t1), str(paper)),
         "set_student": lambda: repo.set_student(paper, actor_id=w.t1, student_id=w.omar),

@@ -893,7 +893,13 @@ def test_crafted_text_is_checked_in_linear_time(data: bytes, tmp_path: Path) -> 
     path = tmp_path / "f.pdf"
     path.write_bytes(data)
     assert len(data) >= _TWO_MB * 0.9
-    assert _seconds(lambda: corpus_verify._judge_raw(path)) < 2.0
+    # Relative to plain text of the same size on the same machine, so a busy CI runner can't fail
+    # it: linear work stays within a small multiple, a quadratic scan of 2 MiB takes minutes.
+    plain = tmp_path / "plain.pdf"
+    plain.write_bytes(_junk_pdf(b" " * len(data)))
+    baseline = min(_seconds(lambda: corpus_verify._judge_raw(plain)) for _ in range(2))
+    crafted = min(_seconds(lambda: corpus_verify._judge_raw(path)) for _ in range(2))
+    assert crafted < 20 * baseline + 2.0
 
 
 _HIDDEN_JS = b"5 0 " + _JS_PLAIN

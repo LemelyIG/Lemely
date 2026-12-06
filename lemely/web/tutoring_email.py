@@ -14,7 +14,8 @@ Per tick, at most ``batch`` rows are handled, **each in its own transaction**:
    the template's notification type off is ``skipped``; the mock provider is
    ``skipped`` with ``last_error='mock_provider'`` and never ``sent`` (SC-6); a 24 h sent count at
    or above ``[tutoring] email_daily_cap`` is ``skipped`` (counted under an advisory lock, so
-   replicas cannot overshoot). A parent instant mail counts against its own
+   replicas cannot overshoot); billing notices are exempt from the cap and out of its count (UD-9).
+   A parent instant mail counts against its own
    ``[tutoring] parent_instant_email_daily_cap``, and only instant rows are counted for it, so
    neither budget can use up the other's; an instant mail also needs its parent still linked to
    the child (``skipped``, ``unlinked``);
@@ -56,6 +57,7 @@ from lemely.db.email_outbox_repo import (
 )
 from lemely.db.models.enums import EmailOutboxStatus
 from lemely.io.notify_email import (
+    BILLING_EMAIL_TEMPLATES,
     EMAIL_TEMPLATES,
     InvalidEmailContext,
     scrub_error,
@@ -233,8 +235,12 @@ def _decide_and_send(
             )
         return finish(EmailOutboxStatus.skipped, "mock_provider")
 
-    # Held until this transaction ends, i.e. until the send below is marked and so counted (R3).
-    lock_daily_cap_in_session(session)
+    # Billing notices are exempt from the daily cap (UD-9): not skipped by it, and not counted
+    # toward it (``count_sent_since_in_session`` leaves them out), so they take no cap lock.
+    capped = row.template not in BILLING_EMAIL_TEMPLATES
+    if capped:
+        # Held until this transaction ends, i.e. until the send below is marked and so counted (R3).
+        lock_daily_cap_in_session(session)
     # Then the recipient's consent lock, held to the same end: a preference, opt-in flag or link
     # change waits for the handoff instead of landing during it. The decision above was made
     # without it, so it is made again now that no change can slip in before the send.
@@ -242,10 +248,11 @@ def _decide_and_send(
     skip, mail_context = _consent_decision(session, row, template_class)
     if skip is not None:
         return finish(EmailOutboxStatus.skipped, skip)
-    is_instant = template_class.instant_kind is not None
-    cap = instant_daily_cap if is_instant else daily_cap
-    if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:
-        return finish(EmailOutboxStatus.skipped, "daily_cap")
+    if capped:
+        is_instant = template_class.instant_kind is not None
+        cap = instant_daily_cap if is_instant else daily_cap
+        if count_sent_since_in_session(session, moment - CAP_WINDOW, instant=is_instant) >= cap:
+            return finish(EmailOutboxStatus.skipped, "daily_cap")
     try:
         context = validate_context(row.template, mail_context)
     except InvalidEmailContext:

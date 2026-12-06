@@ -68,6 +68,7 @@ from google.cloud.storage.retry import DEFAULT_RETRY_IF_GENERATION_SPECIFIED
 from urllib3.exceptions import HTTPError
 
 from lemely.io.storage import (
+    CORPUS_COPY_SECONDS,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusArea,
     CorpusObjectTooLargeError,
@@ -596,11 +597,16 @@ class GcsCorpusStore:
         project_number: int | None,
         project: str | None = None,
         other_buckets: tuple[str, ...] = (),
+        signs_copies: bool = False,
         _client: Any = None,
     ) -> None:
-        """Bind to the two buckets; ``other_buckets`` are the ones neither may be."""
+        """Bind to the two buckets; ``other_buckets`` are the ones neither may be.
+
+        ``signs_copies`` is true only in staging: elsewhere ``signed_copy`` refuses.
+        """
         # The plain backend owns client construction and V4 signing.
         self._gcs = GcsStorageBackend(project=project, _client=_client)
+        self.signs_copies = signs_copies
         self._names: dict[CorpusArea, str] = {"corpus": corpus_bucket, "uploads": uploads_bucket}
         self._project_number = project_number
         self._other_buckets = other_buckets
@@ -766,6 +772,47 @@ class GcsCorpusStore:
                 disposition=corpus_disposition(filename),
                 content_type=content_type,
             )
+
+    def signed_copy(self, path: str) -> str:
+        """Sign a bare 900 s V4 GET of one corpus object: no disposition, no type override."""
+        key = require_object_key(path)
+        if not self.signs_copies:
+            raise ExternalServiceError("Copy links are signed only in staging.")
+        self._bucket("corpus")
+        with _corpus_errors("sign"):
+            return self._gcs.create_signed_url(self._names["corpus"], key, CORPUS_COPY_SECONDS)
+
+    def put_new(self, path: str, source: BinaryIO, *, size: int, content_type: str) -> ObjectStat:
+        """Upload ``size`` bytes to the uploads bucket, create-only, CRC32C-checked by GCS.
+
+        A source longer or shorter than ``size`` leaves nothing behind: the object just
+        created is discarded by its generation.
+        """
+        blob = self._bucket("uploads").blob(require_object_key(path))
+        with _corpus_errors("upload"):
+            try:
+                blob.upload_from_file(
+                    source,
+                    size=size,
+                    content_type=content_type,
+                    if_generation_match=0,
+                    checksum="crc32c",
+                    timeout=_TRANSFER_TIMEOUT_SECONDS,
+                    retry=DEFAULT_RETRY_IF_GENERATION_SPECIFIED,
+                )
+            except PreconditionFailed as exc:
+                raise ExternalServiceError(
+                    f"Upload {path} already exists; keys must be unique."
+                ) from exc
+            except ValueError as exc:
+                # The SDK read fewer than ``size`` bytes. It refuses before the request
+                # that would finalise an object, so there is nothing to discard.
+                raise CorpusObjectTooLargeError("The file is not the size declared.") from exc
+        stat = ObjectStat(generation=blob.generation, size=blob.size, crc32c=blob.crc32c)
+        if stat.size != size or source.read(1):
+            self.discard(path, generation=stat.generation)
+            raise CorpusObjectTooLargeError("The file is not the size declared.")
+        return stat
 
 
 __all__ = ["GcsCorpusStore", "GcsStorageBackend", "placeholder_evidence_bucket_refusal"]
