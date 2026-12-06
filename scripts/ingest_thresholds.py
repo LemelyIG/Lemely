@@ -34,7 +34,13 @@ import structlog
 
 from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.db.session import get_sessionmaker
-from lemely.io.ciegt import ComponentRow, ciegt_page_url, fetch_rows, gt_pdf_url
+from lemely.io.ciegt import (
+    ComponentRow,
+    ciegt_page_url,
+    ciegt_qualification,
+    fetch_rows,
+    gt_pdf_url,
+)
 from lemely.io.grade_boundaries import invalidate_reference_cache
 from lemely.io.threshold_pdf import parse_threshold_pdf
 from lemely.reference_admin.canonical import key_id
@@ -51,7 +57,7 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-DEFAULT_SUBJECTS = ("0580", "0606", "0625")
+DEFAULT_SUBJECTS = ("0580", "0610", "0625", "5070")
 _USER_AGENT = (
     "Lemely-ingest/1.0 (+https://github.com/LemelyIG/Lemely; educational grade-boundary ingestion)"
 )
@@ -94,7 +100,8 @@ def ingest(
     sessionmaker = session_factory or get_sessionmaker()
 
     for subject_code in subject_codes:
-        rows = fetch_rows(subject_code)
+        qualification = ciegt_qualification(subject_code)
+        rows = fetch_rows(subject_code, qualification=qualification)
         time.sleep(_PAUSE_SECONDS)
         by_session: dict[tuple[SessionMonth, int], list[ComponentRow]] = {}
         for row in rows:
@@ -134,7 +141,9 @@ def ingest(
                     # unverified row's numbers were never checked against it,
                     # so it names the ciegt page they actually came from.
                     component_source_url = (
-                        row.source_url if verified else ciegt_page_url(subject_code)
+                        row.source_url
+                        if verified
+                        else ciegt_page_url(subject_code, qualification=qualification)
                     )
                     # D5: a row published through the admin console is never
                     # overwritten. The predicate sits in ON CONFLICT so Postgres
