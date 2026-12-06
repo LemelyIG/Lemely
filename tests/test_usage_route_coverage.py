@@ -39,6 +39,7 @@ from lemely.web import create_app
 from lemely.web.deps import (
     get_flashcard_service,
     get_gemini_client,
+    get_practice_run_service,
     get_quiz_marking_service,
     get_self_review_service,
 )
@@ -56,12 +57,14 @@ Key = tuple[str, str]
 Scope = tuple[str, str]
 
 #: Dependencies that put a paid model behind a route: the Gemini client itself, and every
-#: service factory that builds one in (quiz marker, self-review judge, flashcard generator).
+#: service factory that builds one in (quiz marker, self-review judge, flashcard generator,
+#: practice-run checker).
 MODEL_FACTORIES: tuple[Callable[..., object], ...] = (
     get_gemini_client,
     get_quiz_marking_service,
     get_self_review_service,
     get_flashcard_service,
+    get_practice_run_service,
 )
 
 #: The audit's route list (plan "Audit" table), method and path as mounted. The study-plan
@@ -92,6 +95,11 @@ _SELF_REVIEW_NO_MODEL = (
     "shares the self-review service with the metered POST, but only reads stored "
     "questions and challenges; the judge is called only from the POST"
 )
+_PRACTICE_NO_MODEL = (
+    "shares the practice-run service with the check POST, but only reads or edits stored "
+    "run state (answers, flags, check results, summary); perform_check is called only "
+    "from the POST"
+)
 QUESTION_BANK_ROUTE: Key = ("POST", "/api/teacher/quizzes/{quiz_id}/questions/generate")
 
 #: Routes the scan may find but that are deliberately not metered, each with its reason.
@@ -105,6 +113,21 @@ EXEMPT: Mapping[Key, str] = {
     QUESTION_BANK_ROUTE: (
         "a deterministic query over the existing question bank: no model call, so nothing "
         "to charge (phase 04 Task 11 pins it as unmetered)"
+    ),
+    ("GET", "/api/student/practice/{assignment_id}/run"): _PRACTICE_NO_MODEL,
+    ("GET", "/api/student/practice/{assignment_id}/questions/{question_ref}/check"): (
+        _PRACTICE_NO_MODEL
+    ),
+    ("PUT", "/api/student/practice/{assignment_id}/questions/{question_ref}/flag"): (
+        _PRACTICE_NO_MODEL
+    ),
+    ("GET", "/api/student/practice/{assignment_id}/summary"): _PRACTICE_NO_MODEL,
+    ("POST", "/api/student/practice/{assignment_id}/questions/{question_ref}/check"): (
+        "calls the model for a non-MCQ answer, but is billed through the quiz, not per check: "
+        "each question allows CHECK_ATTEMPT_LIMIT checks, the practice quiz's submit places the "
+        "mark_quiz hold for every included question, and mark_submission reuses the stored "
+        "checks, so the model runs once per question. A run abandoned before submit is not "
+        "billed (owner decision pending on metering it)"
     ),
     ("GET", "/api/student/flashcards/decks"): _FLASHCARD_NO_MODEL,
     ("GET", "/api/student/flashcards/weak-topics"): _FLASHCARD_NO_MODEL,
@@ -196,6 +219,7 @@ MODEL_CALL_NAMES: frozenset[str] = frozenset(
         "get_quiz_marking_service",
         "get_self_review_service",
         "get_flashcard_service",
+        "get_practice_run_service",
         "QuizMarkingService",
         "SelfReviewService",
         "FlashcardService",
