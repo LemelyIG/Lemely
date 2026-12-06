@@ -63,7 +63,9 @@ _FRAME_PAD_PT = 2.0
 MEASURE_REL_TOL = 1e-9
 MEASURE_ABS_TOL = 1e-12
 
-_LEADER = re.compile(r"^[.…_\s]+$")  # a dotted answer rule is text in the layer, not print
+# A dotted answer rule is text in the layer, not print. 0580_w24_qp_23 draws its rules as soft
+# hyphens (U+00AD), the character geometry.py already counts as a leader.
+_LEADER = re.compile(r"^[.…_\s\xad]+$")
 
 
 # What the generated set must contain (plan section 1.3), counted over every paper's truth rows.

@@ -1153,6 +1153,25 @@ def test_figure_boxes_find_vector_art_and_images_but_not_dotted_rules(qp, tmp_pa
     assert all(abs(box[0] - 95) < 1 and abs(box[3] - 200) < 1 for box in found[1])
 
 
+def test_printed_boxes_leave_out_a_soft_hyphen_answer_rule(tmp_path: Path):
+    """0580_w24_qp_23 draws every dotted rule as U+00AD, which is a leader, not print."""
+    soft = "\u00ad"
+    pdf = tmp_path / "soft.pdf"
+    doc = fitz.open()
+    page = doc.new_page(width=600, height=800)
+    # PyMuPDF's built-in CJK font keeps U+00AD in the text layer; the base-14 fonts write "-".
+    page.insert_font(fontname="f1", fontbuffer=fitz.Font("cjk").buffer)
+    page.insert_text((90, 100), "Answer", fontname="f1")
+    page.insert_text((200, 100), soft * 40, fontname="f1")
+    doc.save(pdf)
+    doc.close()
+    with fitz.open(pdf) as check:  # the fixture must carry the soft hyphens in its text layer
+        assert any(set(str(w[4])) == {soft} for w in check[0].get_text("words"))
+    boxes = assemble.printed_boxes(pdf)[1]
+    assert len(boxes) == 1  # "Answer" only: the rule is not printed text
+    assert boxes[0][2] < 200  # it ends before the rule starts
+
+
 def test_figures_leave_out_answer_rules_the_leafs_own_drawn_regions_and_frames():  # I6, M-a
     work = Region("working", 1, (100.0, 100.0, 300.0, 200.0))
     grid = Region("grid", 1, (100.0, 300.0, 300.0, 500.0))
