@@ -13,7 +13,7 @@ The rules each number pins (the module docstring of ``admin_margin_repo`` states
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -37,9 +37,11 @@ from lemely.db.models.billing_ops import (
 from lemely.db.models.enums import Role
 from lemely.db.models.usage import GrantKind, UsageJob
 from lemely.db.usage_ledger_repo import UsageLedger
+from lemely.io.fx_reference import FxReference
 from lemely.web.deps import AuthContext, get_auth_context
 from lemely.web.routers.admin_billing_margin import get_admin_margin_service
 from lemely.web.routers.admin_billing_margin import router as margin_router
+from lemely.web.routers.admin_billing_settings import get_market_reference
 from tests.admin_billing_db import (
     NOW,
     FakePaymobClient,
@@ -74,7 +76,8 @@ REPORT_KEYS = {
     "revenue",
     "cost",
     "egpPerUsd",
-    "egpPerUsdSource",  # added by the server: where the rate came from (T14 adds it to the TS type)
+    "egpPerUsdSource",  # where the rate came from: request, settings or market
+    "marketReference",  # the feed's reading when the market rate was used, else null
     "costMinor",
     "marginMinor",
     "accuracy",
@@ -121,10 +124,16 @@ def admin(sm: sessionmaker[Session]) -> uuid.UUID:
     return add_user(sm, Role.platform_admin)
 
 
-def _client(sm: sessionmaker[Session], admin_id: uuid.UUID) -> TestClient:
-    """The whole app as ``admin_id``, the margin service on the fixed clock (DV-2)."""
+def _client(
+    sm: sessionmaker[Session], admin_id: uuid.UUID, market: FxReference | None = None
+) -> TestClient:
+    """The whole app as ``admin_id``, the margin service on the fixed clock (DV-2).
+
+    ``market`` is the feed's reading; the default is no reading, so no test reaches the network.
+    """
     app = app_with_routers(margin_router)  # a no-op once app.py mounts it
     app.dependency_overrides.update(service_overrides(sm, FakePaymobClient()))
+    app.dependency_overrides[get_market_reference] = lambda: market
     app.dependency_overrides[get_admin_margin_service] = lambda: AdminMarginService(
         sm, now=lambda: NOW
     )
@@ -827,6 +836,90 @@ def test_the_admin_set_rate_is_the_default_and_a_request_rate_overrides_it(
     _set_margin_rate(sm, None)
     none = _get(client)
     assert (none["egpPerUsd"], none["egpPerUsdSource"], none["costMinor"]) == (None, None, None)
+
+
+def _market(rate: str) -> FxReference:
+    return FxReference(rate=Decimal(rate), source="open.er-api.com", as_of=date(2026, 12, 5))
+
+
+def test_the_market_rate_is_the_default_when_no_other_rate_is_given(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    """Owner decision: with no request rate and no admin-set rate, the daily market rate is used."""
+    _seed_margin_world(sm)
+    body = _get(_client(sm, admin, _market("50.5")))
+    assert (body["egpPerUsd"], body["egpPerUsdSource"]) == ("50.5", "market")
+    assert (body["costMinor"], body["marginMinor"]) == (69, 43431)
+    assert body["marketReference"] == {
+        "rate": "50.5",
+        "source": "open.er-api.com",
+        "asOf": "2026-12-05",
+    }
+
+
+def test_the_admin_set_rate_beats_the_market_rate(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    _seed_margin_world(sm)
+    _set_margin_rate(sm, Decimal("49.5000"))
+    body = _get(_client(sm, admin, _market("50.5")))
+    assert (body["egpPerUsd"], body["egpPerUsdSource"]) == ("49.5", "settings")
+    assert body["costMinor"] == 68
+    assert body["marketReference"] is None  # the market was not used, so it is not credited
+
+
+def test_a_request_rate_beats_the_admin_set_and_the_market_rates(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    _seed_margin_world(sm)
+    _set_margin_rate(sm, Decimal("51"))
+    body = _get(_client(sm, admin, _market("50.5")), egpPerUsd="49.5")
+    assert (body["egpPerUsd"], body["egpPerUsdSource"]) == ("49.5", "request")
+    assert body["costMinor"] == 68
+    assert body["marketReference"] is None
+
+
+def test_no_request_no_setting_and_no_market_reading_leaves_no_margin_figure(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    _seed_margin_world(sm)
+    body = _get(_client(sm, admin, None))
+    assert (body["egpPerUsd"], body["egpPerUsdSource"], body["marketReference"]) == (
+        None,
+        None,
+        None,
+    )
+    assert (body["costMinor"], body["marginMinor"]) == (None, None)
+
+
+def test_the_market_rate_is_rounded_to_the_four_places_every_other_rate_has(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    _seed_margin_world(sm)
+    body = _get(_client(sm, admin, _market("50.123456")))
+    assert (body["egpPerUsd"], body["egpPerUsdSource"]) == ("50.1235", "market")
+    assert body["marketReference"]["rate"] == "50.123456"  # type: ignore[index]  # the feed's own
+
+
+def test_the_service_applies_request_then_settings_then_market(
+    sm: sessionmaker[Session],
+) -> None:
+    service = AdminMarginService(sm, now=lambda: NOW)
+    market = Decimal("50.5")
+
+    def used(request: Decimal | None) -> tuple[Decimal | None, str | None]:
+        report = service.margin(NOV_1, DEC_1, egp_per_usd=request, market_egp_per_usd=market)
+        return report.egp_per_usd, report.egp_per_usd_source
+
+    assert used(None) == (market, "market")
+    _set_margin_rate(sm, Decimal("49.5"))
+    assert used(None) == (Decimal("49.5"), "settings")
+    assert used(Decimal("48")) == (Decimal(48), "request")
+    _set_margin_rate(sm, None)
+    assert used(None) == (market, "market")
+    # Without a market reading nothing changes from before: no rate, no source.
+    bare = service.margin(NOV_1, DEC_1, egp_per_usd=None)
+    assert (bare.egp_per_usd, bare.egp_per_usd_source) == (None, None)
 
 
 def test_the_cost_is_labelled_as_metered_settled_cost() -> None:

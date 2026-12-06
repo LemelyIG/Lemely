@@ -297,6 +297,8 @@ const billingSettings: BillingSettings = {
   updatedAt: "2026-11-12T09:30:00Z",
   updatedBy: "3f2a91c4-0000-4000-8000-000000000001",
   marketReference: { rate: "53.741239", source: "open.er-api.com", asOf: "2026-11-17" },
+  effectiveEgpPerUsd: "50",
+  effectiveEgpPerUsdSource: "settings",
 }
 
 const creditRate: CreditRate = {
@@ -439,6 +441,7 @@ const margin: MarginReport = {
   },
   egpPerUsd: "50",
   egpPerUsdSource: "settings",
+  marketReference: null,
   costMinor: 220600,
   marginMinor: 1179400,
   accuracy: [{ action: "mark_paper", estimatorVersion: 1, jobs: 420, below: 10, above: 19, shareOutside: 0.07, meanOverrunUnits: 1.8, maxOverrunUnits: 6 }],

@@ -48,9 +48,11 @@ Definitions, stated once so the screen and the tests agree:
   logs ``margin_non_egp_payments`` and is left out, since ``costMinor`` is EGP.
 * **Accuracy**: settled jobs only; actual units = ``ceil(actual_cost_usd x units_per_usd)`` at
   the job's own rate version, compared with its own estimate range.
-* **Margin**: needs an EGP-per-USD rate from the caller; without one it is ``None`` rather than
-  a number built on a guessed rate. A request rate wins; otherwise the admin-set
-  ``billing_settings.margin_egp_per_usd`` is the default, and the report says which was used.
+* **Margin**: needs an EGP-per-USD rate; without one it is ``None`` rather than a number built on
+  a guessed rate. The rate comes, in this order, from the request, from the admin-set
+  ``billing_settings.margin_egp_per_usd``, and from ``market_egp_per_usd`` (the daily market
+  reading, a plain decimal the caller fetched: this package never reaches the feed). The report
+  says which of the three was used.
   ``costMinor = ceil(totalUsd x rate x 100)`` in a 60-digit decimal context: rounded up, against
   us.
 """
@@ -60,12 +62,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal, localcontext
-from typing import TYPE_CHECKING, Final, Literal
+from typing import TYPE_CHECKING, Final
 
 import sqlalchemy as sa
 import structlog
 
 from lemely.db.admin_billing_repo import AdminInvalidError
+from lemely.db.billing_settings_repo import EgpPerUsdSource, effective_egp_per_usd
 from lemely.db.models.billing import PaymentPurpose
 from lemely.db.models.billing_ops import BillingSettings
 
@@ -266,7 +269,7 @@ class MarginReport:
     revenue: RevenueReport
     cost: CostReport
     egp_per_usd: Decimal | None
-    egp_per_usd_source: Literal["request", "settings"] | None
+    egp_per_usd_source: EgpPerUsdSource | None
     cost_minor: int | None
     margin_minor: int | None
     accuracy: list[AccuracyRow]
@@ -281,7 +284,12 @@ class AdminMarginService:
         self._now = now
 
     def margin(
-        self, start: datetime, end: datetime, *, egp_per_usd: Decimal | None
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        egp_per_usd: Decimal | None,
+        market_egp_per_usd: Decimal | None = None,
     ) -> MarginReport:
         if end <= start or end - start > _MAX_WINDOW:
             raise AdminInvalidError("bad_window", "The window must run forwards, at most 400 days.")
@@ -291,11 +299,14 @@ class AdminMarginService:
             cost = self._cost(s, window)
             accuracy = self._accuracy(s, window)
             exposure = self._exposure(s, window, now=self._now())
-            rate = egp_per_usd
-            source: Literal["request", "settings"] | None = "request" if rate is not None else None
-            if rate is None:
-                rate = s.scalar(sa.select(BillingSettings.margin_egp_per_usd))
-                source = "settings" if rate is not None else None
+            override = (
+                None
+                if egp_per_usd is not None
+                else s.scalar(sa.select(BillingSettings.margin_egp_per_usd))
+            )
+        rate, source = effective_egp_per_usd(
+            request=egp_per_usd, override=override, market=market_egp_per_usd
+        )
         cost_minor = margin_minor = None
         if rate is not None:
             with localcontext() as ctx:

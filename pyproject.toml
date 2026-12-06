@@ -588,7 +588,6 @@ source_modules = [
   "lemely.web.routers.admin_billing",
   "lemely.web.routers.admin_billing_customers",
   "lemely.web.routers.admin_billing_health",
-  "lemely.web.routers.admin_billing_margin",
   "lemely.web.routers.admin_billing_payments",
   "lemely.web.routers.billing",
   "lemely.web.routers.paymob_webhooks",

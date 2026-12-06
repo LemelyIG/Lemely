@@ -27,6 +27,7 @@ from lemely.db.billing_settings_repo import (
     ACTION_SETTINGS_UPDATE,
     BillingSettingsService,
     credit_rate_for,
+    effective_egp_per_usd,
     get_billing_settings,
 )
 from lemely.db.models.billing_ops import BillingSettings, CreditConversionRate
@@ -146,6 +147,8 @@ def test_get_returns_the_seed_defaults_and_the_documented_shape(client: TestClie
         "updatedAt",
         "updatedBy",
         "marketReference",
+        "effectiveEgpPerUsd",
+        "effectiveEgpPerUsdSource",
     }
     assert body["marketReference"] is None
     assert (
@@ -844,6 +847,44 @@ def test_get_carries_the_market_reference_as_strings(
         "source": "open.er-api.com",
         "asOf": "2026-11-16",
     }
+
+
+def test_get_reports_the_market_rate_as_the_effective_rate_when_no_override_is_set(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    body = _client(sm, admin, MARKET).get(f"{BASE}/settings").json()
+    assert body["marginEgpPerUsd"] is None  # the override stays null
+    assert (body["effectiveEgpPerUsd"], body["effectiveEgpPerUsdSource"]) == ("53.7412", "market")
+
+
+def test_get_reports_no_effective_rate_with_neither_override_nor_market(
+    client: TestClient,
+) -> None:
+    body = client.get(f"{BASE}/settings").json()
+    assert (body["effectiveEgpPerUsd"], body["effectiveEgpPerUsdSource"]) == (None, None)
+
+
+def test_an_override_is_the_effective_rate_and_the_market_stays_beside_it(
+    sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    client = _client(sm, admin, MARKET)
+    resp = _put(client, marginEgpPerUsd="50")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["marginEgpPerUsd"] == "50"
+    assert (body["effectiveEgpPerUsd"], body["effectiveEgpPerUsdSource"]) == ("50", "settings")
+    assert body["marketReference"]["rate"] == "53.741239"
+
+
+def test_effective_egp_per_usd_orders_request_then_override_then_market() -> None:
+    request, override, market = Decimal("40"), Decimal("50"), Decimal("53.7412")
+    assert effective_egp_per_usd(request=request, override=override, market=market) == (
+        request,
+        "request",
+    )
+    assert effective_egp_per_usd(override=override, market=market) == (override, "settings")
+    assert effective_egp_per_usd(market=market) == (market, "market")
+    assert effective_egp_per_usd() == (None, None)
 
 
 def test_the_reference_changes_no_setting_and_writes_nothing(

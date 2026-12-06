@@ -52,6 +52,16 @@ describe("Customers", () => {
     expect(renderStatic(h(Customers), "/platform/billing")).toContain("Type at least two characters.")
   })
 
+  it("keeps the hint under the field row and drops the length prompt once a search has run", () => {
+    const before = renderStatic(h(Customers), "/platform/billing")
+    // One hint paragraph, tied to the field, after the row that holds the field and the button.
+    expect(before).toContain('aria-describedby="customer-search-hint"')
+    expect(before).toMatch(/Search<\/button><\/div><p id="customer-search-hint"[^>]*>Name, email, user id, payment id or Paymob order id\.\s*Type at least two characters\./)
+    const after = renderStatic(h(Customers), "/platform/billing?q=omar")
+    expect(after).toContain('id="customer-search-hint"')
+    expect(after).not.toContain("Type at least two characters.")
+  })
+
   it("says so when nothing matches and when the search is refused", () => {
     s.search = okQuery({ hits: [] })
     expect(renderStatic(h(Customers), "/platform/billing?q=zzz")).toContain("No customer matches that search.")
