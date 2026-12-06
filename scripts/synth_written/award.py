@@ -52,7 +52,10 @@ Matching rules (plan §3.2):
   rubric does so whatever the last line says, since its last line is the thing shown (a
   slot-0 evidence form can match it). The line also stays in the working.
 * Official marks: independent points add, each authored group adds its
-  ``select_count`` best earned members, special-case points replace the main
+  ``select_count`` best earned members (a ``list_rule`` group then loses one mark for each
+  answer line that equals a member's ``contradicts_any`` entry, down to zero; a member's own
+  point is not voided by those entries, and a line matching no entry costs nothing),
+  special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
   ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded point set
   through production's parsed-scheme group cap
@@ -505,11 +508,19 @@ class Group(_Model):
     kind: Literal["either_or", "any_n"]
     members: list[str] = Field(min_length=2)
     select_count: StrictInt | None = Field(default=None, ge=1)
+    list_rule: StrictBool = False
+    """Cambridge's list rule: each wrong extra answer written cancels one earned mark.
+
+    A wrong extra is an answer line equal to a ``contradicts_any`` entry of any member, so only
+    authored wrong answers count. Members' ``contradicts_any`` then no longer void their own point.
+    """
 
     @model_validator(mode="after")
     def _shape(self) -> Group:
         if len(set(self.members)) != len(self.members):
             raise ValueError(f"group {self.id!r}: duplicate member")
+        if self.list_rule and self.kind != "any_n":
+            raise ValueError(f"group {self.id!r}: list_rule needs an any_n group")
         if self.kind == "either_or" and self.select_count not in (None, 1):
             raise ValueError(f"group {self.id!r}: an either_or group selects exactly 1")
         if self.kind == "any_n" and (
@@ -643,17 +654,36 @@ def _check_graph(rubric: Rubric) -> None:
             )
 
 
-def _subtotal(rubric: Rubric, earned: set[str]) -> int:
-    """Independent points add; each group adds its ``count`` best earned members."""
+def _lists_wrong_answers(rubric: Rubric) -> bool:
+    """Some list_rule group has a member that authors a wrong answer."""
+    by_id = {point.id: point for point in rubric.points}
+    return any(
+        by_id[member].contradicts_any
+        for group in rubric.groups
+        if group.list_rule
+        for member in group.members
+    )
+
+
+def _subtotal(rubric: Rubric, earned: set[str], extras: Mapping[str, int] | None = None) -> int:
+    """Independent points add; each group adds its ``count`` best earned members.
+
+    A ``list_rule`` group then loses one mark for each of its wrong extras (``extras`` maps a
+    group id to how many), never going below zero.
+    """
     values = {point.id: point.value for point in rubric.points}
     grouped = {member for group in rubric.groups for member in group.members}
     independent = sum(
         value for pid, value in values.items() if pid in earned and pid not in grouped
     )
-    from_groups = sum(
-        sum(sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count])
-        for group in rubric.groups
-    )
+    from_groups = 0
+    for group in rubric.groups:
+        best = sum(
+            sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count]
+        )
+        if group.list_rule:
+            best = max(0, best - (extras or {}).get(group.id, 0))
+        from_groups += best
     return independent + from_groups
 
 
@@ -661,7 +691,9 @@ def _special(rubric: Rubric) -> set[str]:
     return {point.id for point in rubric.points if point.kind == "SC"}
 
 
-def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
+def _sides(
+    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
+) -> tuple[int, int]:
     """``(main scheme, special case)`` subtotals; an SC replaces the main scheme.
 
     Cambridge mark schemes write special cases as an alternative route to the main
@@ -669,11 +701,13 @@ def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
     add to marks the main scheme earned: the leaf takes the better of the two.
     """
     earned, special = set(awarded), _special(rubric)
-    return _subtotal(rubric, earned - special), _subtotal(rubric, earned & special)
+    return _subtotal(rubric, earned - special, extras), _subtotal(rubric, earned & special, extras)
 
 
-def _official(rubric: Rubric, awarded: Iterable[str]) -> int:
-    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded)))
+def _official(
+    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
+) -> int:
+    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded, extras)))
 
 
 def _check_tariff(rubric: Rubric) -> None:
@@ -741,6 +775,11 @@ def _check_fidelity(rubric: Rubric) -> None:
         raise ValueError("scheme_fidelity 'mismatch' needs a fidelity_note")
     if rubric.scheme_fidelity != "unverified" and rubric.parsed_scheme is None:
         raise ValueError(f"scheme_fidelity {rubric.scheme_fidelity!r} needs a parsed scheme")
+    if rubric.scheme_fidelity == "clean" and _lists_wrong_answers(rubric):
+        raise ValueError(
+            "a list_rule group with wrong answers cannot be scheme_fidelity 'clean': "
+            "the parsed scheme has no list rule"
+        )
     if rubric.scheme_fidelity == "clean" and rubric.parsed_scheme is not None:
         parsed = {point.id for point in rubric.parsed_scheme.answer_points}
         missing = sorted(point.id for point in rubric.points if point.id not in parsed)
@@ -1208,6 +1247,7 @@ def _branch(
 ) -> tuple[dict[str, bool], dict[str, str]]:
     answers, working = content.answers, content.working
     written = {line.text for line in (*working, *answers, *content.tables)}
+    listed = {m for group in rubric.groups if group.list_rule for m in group.members}
     base: dict[str, bool] = {}
     why: dict[str, str] = {}
     for point in rubric.points:
@@ -1231,7 +1271,9 @@ def _branch(
             found, slot_why = _slot_evidence(point, content, display)
         else:
             found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
-        against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
+        against = None  # a list_rule member's wrong answers are counted, not a veto on its point
+        if point.id not in listed:
+            against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
         if not point.evidence_any:
             base[point.id], why[point.id] = True, "no own evidence required"
         elif found is None:
@@ -1263,12 +1305,30 @@ def _branch(
     return awarded, why
 
 
+def _wrong_extras(
+    rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
+) -> dict[str, int]:
+    """Per ``list_rule`` group, how many answer lines equal one of its members' wrong answers.
+
+    Each line counts once, however many entries it matches, and a line matching none (an
+    answer nobody authored as wrong) counts for nothing.
+    """
+    by_id = {point.id: point for point in rubric.points}
+    extras: dict[str, int] = {}
+    for group in rubric.groups:
+        if not group.list_rule:
+            continue
+        wrong = {_fill(c, display) for m in group.members for c in by_id[m].contradicts_any}
+        extras[group.id] = sum(line.text in wrong for line in answers)
+    return extras
+
+
 def _follow_through(
     rubric: Rubric,
     prior_awards: Mapping[str, AwardResult] | None,
     own_display: Mapping[str, str],
     content: _Content,
-) -> tuple[dict[str, bool], dict[str, str], AwardResult] | None:
+) -> tuple[dict[str, bool], dict[str, str], AwardResult, dict[str, str]] | None:
     ft, guard = rubric.ft_from, rubric.ft_guard
     if ft is None or guard is None:
         return None
@@ -1306,7 +1366,7 @@ def _follow_through(
         return None
     display = {**own_display, ft.symbol: prior.final_text}
     awarded, why = _branch(rubric, content, display, goals)
-    return awarded, why, prior
+    return awarded, why, prior, display
 
 
 def _final_value(answers: list[_Line]) -> tuple[Fraction | None, str | None]:
@@ -1361,6 +1421,7 @@ def evaluate(
     answers, working = content.answers, content.working
     blank = not (answers or working or content.tables or content.drawn)
     ft_prior: AwardResult | None = None
+    extras: dict[str, int] = {}
     if blank:
         awards = {point.id: False for point in model.points}
         reasons = {point.id: "blank response" for point in model.points}
@@ -1372,11 +1433,17 @@ def evaluate(
             if point.target is not None
         }
         awards, reasons = _branch(model, content, display, goals)
+        extras = _wrong_extras(model, answers, display)
         ft = _follow_through(model, prior_awards, display, content)
-        if ft is not None and _official(model, _earned(ft[0])) > _official(model, _earned(awards)):
-            awards, reasons, ft_prior = ft
-        awards, reasons = _settle_special(model, awards, reasons)
-    official = _official(model, _earned(awards))
+        if ft is not None:
+            ft_extras = _wrong_extras(model, answers, ft[3])
+            if _official(model, _earned(ft[0]), ft_extras) > _official(
+                model, _earned(awards), extras
+            ):
+                awards, reasons, ft_prior, _ = ft
+                extras = ft_extras
+        awards, reasons = _settle_special(model, awards, reasons, extras)
+    official = _official(model, _earned(awards), extras)
     scheme = None if model.parsed_scheme is None else _scheme_marks(model.parsed_scheme, awards)
     if model.scheme_fidelity == "clean" and scheme != official:
         raise ValueError(
@@ -1404,13 +1471,16 @@ def evaluate(
 
 
 def _settle_special(
-    rubric: Rubric, awards: dict[str, bool], reasons: dict[str, str]
+    rubric: Rubric,
+    awards: dict[str, bool],
+    reasons: dict[str, str],
+    extras: Mapping[str, int] | None = None,
 ) -> tuple[dict[str, bool], dict[str, str]]:
     """Keep only the side that counts: the main scheme, or the special case if it earns more."""
     special = _special(rubric)
     if not any(awards[pid] for pid in special):
         return awards, reasons
-    main, case = _sides(rubric, _earned(awards))
+    main, case = _sides(rubric, _earned(awards), extras)
     if case > main:
         drop, why = (
             (pid for pid in awards if pid not in special),

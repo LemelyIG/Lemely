@@ -1287,3 +1287,94 @@ def test_a_currency_written_only_in_the_working_is_the_unit():
     }
     pounds = _spec(answers=("27.80",), work=("= \N{POUND SIGN}27.80",))
     assert _engine().award(_rubric(p1), pounds) == {"p1": False}
+
+
+def _list_rubric(*extra: dict[str, Any], list_rule: bool = True, **fields: Any) -> dict[str, Any]:
+    """``0625_s25_43/4a`` in small: name any three of a, b, c, d; x, y and z are authored wrong."""
+    points = [
+        _point("p1", "B", evidence_any=["a"], contradicts_any=["x"]),
+        _point("p2", "B", evidence_any=["b"]),
+        _point("p3", "B", evidence_any=["c"]),
+        _point("p4", "B", evidence_any=["d"], contradicts_any=["y", "z"]),
+    ]
+    group = {
+        "id": "g",
+        "kind": "any_n",
+        "members": ["p1", "p2", "p3", "p4"],
+        "select_count": 3,
+        "list_rule": list_rule,
+    }
+    fields.setdefault("tariff", 3)
+    return _rubric(*points, *extra, groups=[group], **fields)
+
+
+@pytest.mark.parametrize(
+    ("lines", "list_rule", "expected"),
+    [
+        ("a\nb\nc", True, 3),
+        ("a\nb\nc\ny", True, 2),  # 4a: three right and one listed wrong extra
+        ("a\nb\nc\ny", False, 3),  # without the rule the extra is ignored
+        ("a\nb\nc\nd\ny", False, 3),
+        ("a\nb\nc\nq", True, 3),  # a line no member lists as wrong is not a wrong extra
+        ("a\nb\nc\ny z", True, 3),  # a whole line is matched, never a substring
+        ("a\nb\nc\nY", True, 3),
+        ("a\nb\nc\nd\ny", True, 2),  # four right: capped at three, then one wrong extra
+        ("a\nb\nc\ny\nz", True, 1),
+        ("a\nb\nc\ny\ny", True, 1),  # counted per line, so a repeated wrong line costs twice
+        ("a\nb\ny\nz\nx", True, 0),  # two right, three wrong: never below zero
+        ("a\nb\nc\nx", True, 2),  # a wrong answer p1 lists does not void p1's own right answer
+        ("b\nc\nd\nx", True, 2),
+        ("a\nb\nc\nx", False, 2),  # without the rule p1 is contradicted, as any B point is
+    ],
+)
+def test_a_list_rule_group_cancels_a_mark_for_each_listed_wrong_extra(lines, list_rule, expected):
+    result = _engine().evaluate(_list_rubric(list_rule=list_rule), _spec(answers=(lines,)))
+    assert result.official_marks == expected
+
+
+def test_a_list_rule_counts_only_answer_lines_that_still_stand():
+    rubric = _list_rubric()
+    engine = _engine()
+    wrong_in_working = _spec(work=("y",), answers=("a\nb\nc",))
+    assert engine.evaluate(rubric, wrong_in_working).official_marks == 3
+    right_in_working = _spec(work=("a", "b", "c"), answers=("y",))
+    assert engine.evaluate(rubric, right_in_working).official_marks == 2
+    struck = _spec(answers=("a\nb\nc\ny",), strikes=[{"block": 0, "line": 3}])
+    assert engine.evaluate(rubric, struck).official_marks == 3
+
+
+def test_a_list_rule_only_touches_its_own_group():
+    q = _point("q", "B", evidence_any=["q"])
+    rubric = _list_rubric(q, tariff=4)
+    result = _engine().evaluate(rubric, _spec(answers=("a\nb\nc\ny\nq",)))
+    assert result.official_marks == 3
+    assert result.awards["q"]
+
+
+def test_a_list_rule_deduction_decides_whether_a_special_case_beats_the_main_scheme():
+    sc = _point("sc", "SC", 3, evidence_any=["sc"])
+    result = _engine().evaluate(_list_rubric(sc), _spec(answers=("a\nb\nc\ny\nsc",)))
+    assert result.official_marks == 3
+    assert result.awards == {"p1": False, "p2": False, "p3": False, "p4": False, "sc": True}
+
+
+def test_a_list_rule_is_off_by_default_and_for_any_n_groups_only():
+    group = {"id": "g", "kind": "any_n", "members": ["p1", "p2"], "select_count": 1}
+    points = [_point(pid, "B", evidence_any=[pid]) for pid in ("p1", "p2")]
+    assert (
+        _engine().Rubric.model_validate(_rubric(*points, groups=[group])).groups[0].list_rule
+        is False
+    )
+    either = {"id": "g", "kind": "either_or", "members": ["p1", "p2"], "list_rule": True}
+    with pytest.raises(ValueError, match="list_rule needs an any_n group"):
+        _engine().award(_rubric(*points, groups=[either]), _spec(work=("p1",)))
+
+
+def test_a_list_rule_with_wrong_answers_cannot_claim_a_clean_scheme():
+    parsed = [AnswerPoint(id=f"p{i}", point=f"p{i}", marks=1) for i in range(1, 5)]
+    rubric = _list_rubric(
+        parsed_scheme={"marks": 3, "select_count": 3, "answer_points": parsed},
+        scheme_fidelity="clean",
+    )
+    with pytest.raises(ValueError, match=r"list_rule .* cannot be scheme_fidelity .clean"):
+        _engine().award(rubric, _spec(answers=("a\nb\nc",)))
