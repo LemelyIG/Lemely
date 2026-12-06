@@ -15,6 +15,9 @@ type Mode = "here" | "print"
 /** Hover and press for the raw buttons here, the same recipe `Button` uses: colour shift, 0.98 press, `--dur-fast`. */
 const PRESS =
   "transition-[color,background-color,transform] duration-[var(--dur-fast)] ease-out-soft active:scale-[0.98] lm-press lm-press-scale motion-reduce:transition-none"
+/** Each hover colour sits in the same recipe as the transition that animates it, so no button snaps between states. */
+const TONE_BUTTON = `hover:bg-primary-container/70 ${PRESS}`
+const PRIMARY_BUTTON = `hover:bg-primary-hover ${PRESS}`
 
 export function PracticeStart({
   run,
@@ -41,7 +44,7 @@ export function PracticeStart({
 
   return (
     <div ref={fit} className="relative isolate mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[640px] flex-col gap-3 px-5 pb-[26px] pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[radial-gradient(ellipse_46%_58%_at_50%_22%,color-mix(in_oklch,var(--md-primary-container)_60%,transparent),transparent)] before:[mask-image:linear-gradient(180deg,transparent,#000_26%)] before:content-['']">
-      <button type="button" aria-label="Close" onClick={onClose} className={cn("grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary hover:bg-primary-container/70", PRESS)}>
+      <button type="button" aria-label="Close" onClick={onClose} className={cn("grid size-11 place-items-center rounded-[14px] bg-primary-container text-primary", TONE_BUTTON)}>
         <X size={20} aria-hidden />
       </button>
       <div className="self-center">
@@ -79,11 +82,11 @@ export function PracticeStart({
         </button>
       </div>
       {mode === "here" ? (
-        <button type="button" onClick={onStart} className={cn("min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)] hover:bg-primary-hover", PRESS)}>
+        <button type="button" onClick={onStart} className={cn("min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-[0_14px_24px_-16px_oklch(0.3_0.07_242/0.7)]", PRIMARY_BUTTON)}>
           Start
         </button>
       ) : (
-        <button type="button" onClick={onPrint} className={cn("inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary hover:bg-primary-hover", PRESS)}>
+        <button type="button" onClick={onPrint} className={cn("inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary", PRIMARY_BUTTON)}>
           <Printer size={20} aria-hidden /> Print the questions
         </button>
       )}
