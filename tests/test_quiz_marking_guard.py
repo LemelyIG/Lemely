@@ -22,7 +22,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from lemely.db.models.enums import QuizSubmissionStatus
+from lemely.db.models.enums import QuizKind, QuizSubmissionStatus
 from lemely.db.models.quizzes import (
     Quiz,
     QuizAnswer,
@@ -87,7 +87,7 @@ class _Session:
                 marking_error=None,
             ),
             QuizAssignment: SimpleNamespace(id=assignment_id, quiz_id=quiz_id),
-            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625"),
+            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625", kind=QuizKind.teacher),
         }
         self._claim_reads = list(claim_reads)
         self.claim_checks = 0

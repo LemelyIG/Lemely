@@ -21,7 +21,7 @@ import pytest
 from pydantic import BaseModel
 
 from lemely.db import quiz_marking_repo
-from lemely.db.models.enums import QuizSubmissionStatus
+from lemely.db.models.enums import QuizKind, QuizSubmissionStatus
 from lemely.db.models.quizzes import Quiz, QuizAssignment, QuizSubmission
 from lemely.db.quiz_marking_repo import (
     MarkingClaimLostError,
@@ -138,7 +138,7 @@ class _FakeSession:
                 marking_error=None,
             ),
             QuizAssignment: SimpleNamespace(id=assignment_id, quiz_id=quiz_id),
-            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625"),
+            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625", kind=QuizKind.teacher),
         }
         self.write_rowcount = write_rowcount
         self.writes: list[dict[str, Any]] = []

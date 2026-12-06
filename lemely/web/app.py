@@ -80,6 +80,7 @@ from lemely.web.routers import (
     placement,
     practice,
     practice_hub,
+    practice_run,
     quiz,
     reference,
     review,
@@ -302,6 +303,7 @@ def create_app() -> FastAPI:
     app.include_router(quiz.student_router)
     app.include_router(placement.router)
     app.include_router(practice.router)
+    app.include_router(practice_run.router)
     app.include_router(practice_hub.router)
     app.include_router(flashcards.router)
     app.include_router(flashcards.worker_router)

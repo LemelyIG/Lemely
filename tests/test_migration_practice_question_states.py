@@ -1,0 +1,120 @@
+"""Migration 0062_practice_question_states: per-question practice-run state (L3).
+
+Additive: one table and one enum type. The downgrade removes exactly those two.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import sqlalchemy as sa
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+
+from lemely.db.base import Base
+from lemely.db.models import import_all_models
+from tests.test_migration_tutoring_enums import current_revision, head_revision, upgrade_head
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from sqlalchemy.orm import Session, sessionmaker
+
+import_all_models()
+
+# The quiz-claim revision this migration chains from, and the no-op join that merges it with
+# the billing/parent line (``0070_merge_billing_kind_check``) into the single head.
+REVISION = "0062_practice_question_states"
+DOWN_REVISION = "0062_quiz_marking_claim"
+JOIN_REVISION = "0071_merge_practice_states"
+BILLING_HEAD = "0070_merge_billing_kind_check"
+TABLE = "practice_question_states"
+ENUM = "practicecheckstatus"
+INDEX = "uq_practice_question_states"
+
+
+def _tables(session: Session) -> set[str]:
+    return set(
+        session.execute(
+            sa.text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        ).scalars()
+    )
+
+
+def _types(session: Session) -> set[str]:
+    return set(session.execute(sa.text("SELECT typname FROM pg_type")).scalars())
+
+
+def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -> None:
+    script_dir = ScriptDirectory.from_config(Config("alembic.ini"))
+    revision = script_dir.get_revision(REVISION)
+    assert revision is not None
+    assert revision.down_revision == DOWN_REVISION
+    join = script_dir.get_revision(JOIN_REVISION)
+    assert join is not None
+    assert set(join.down_revision or ()) == {REVISION, BILLING_HEAD}
+    for rev in (REVISION, JOIN_REVISION):
+        assert len(rev) <= 32  # alembic_version.version_num is varchar(32)
+    assert script_dir.get_heads() == [JOIN_REVISION]
+    assert head_revision() == JOIN_REVISION
+
+
+def test_the_table_matches_the_orm_and_is_unique_per_question(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    with migrated_sessionmaker.begin() as session:
+        assert TABLE in _tables(session)
+        indexes = dict(
+            session.execute(
+                sa.text("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = :t"),
+                {"t": TABLE},
+            )
+            .tuples()
+            .all()
+        )
+        assert INDEX in indexes
+        assert "UNIQUE" in indexes[INDEX]
+        assert "(submission_id, quiz_question_id)" in indexes[INDEX]
+        diff = compare_metadata(
+            MigrationContext.configure(session.connection(), opts={"compare_type": True}),
+            Base.metadata,
+        )
+    assert [d for d in diff if TABLE in repr(d)] == []
+
+
+def test_upgrade_downgrade_upgrade_round_trip(
+    migrated_sessionmaker_with_downgrade: tuple[sessionmaker[Session], Callable[[str], None]],
+) -> None:
+    sm, downgrade_to = migrated_sessionmaker_with_downgrade
+
+    downgrade_to(DOWN_REVISION)
+
+    with sm() as session:
+        assert current_revision(session) == DOWN_REVISION
+        assert TABLE not in _tables(session)
+        assert ENUM not in _types(session)
+
+    upgrade_head()
+
+    with sm() as session:
+        assert current_revision(session) == JOIN_REVISION
+        assert TABLE in _tables(session)
+        assert ENUM in _types(session)
+
+
+def test_check_attempts_is_a_not_null_integer_defaulting_to_zero(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    with migrated_sessionmaker.begin() as session:
+        row = session.execute(
+            sa.text(
+                "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_name = :t AND column_name = 'check_attempts'"
+            ),
+            {"t": TABLE},
+        ).one()
+    assert row.data_type == "integer"
+    assert row.is_nullable == "NO"
+    assert row.column_default == "0"

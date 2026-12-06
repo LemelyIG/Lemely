@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from structlog.testing import capture_logs
 
-from lemely.db.models.enums import QuizSubmissionStatus, Role
+from lemely.db.models.enums import QuizSubmissionStatus, Role, XpSource
 from lemely.db.quiz_marking_repo import QuizMarkingError
 from lemely.db.quiz_taking_repo import SubmitResultRow
 from lemely.web import create_app
@@ -34,13 +34,15 @@ from lemely.web.usage import UsageMeter, get_usage_meter
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+ASSIGNMENT_ID = uuid.UUID("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")
+SUBMIT_PATH = f"/api/student/quizzes/{str(ASSIGNMENT_ID).upper()}/submit"
 SUBMISSION_ID = uuid.UUID("11111111-2222-3333-4444-555555555555")
 TASK_PATH = "/api/internal/tasks/quiz-marking"
 SECRET = {"X-Cron-Secret": "s"}
 
 
 class _FakeTaking:
-    def submit(self, user_id: str, assignment_id: str) -> SubmitResultRow:
+    def submit(self, user_id: str, assignment_id: uuid.UUID) -> SubmitResultRow:
         return SubmitResultRow(
             submission_id=SUBMISSION_ID,
             submission_status=QuizSubmissionStatus.submitted,
@@ -103,8 +105,12 @@ def test_submit_enqueues_marking_once(
     submit_client: Callable[[_RecordingEnqueuer], TestClient],
 ) -> None:
     enqueuer = _RecordingEnqueuer()
-    resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+    client = submit_client(enqueuer)
+    xp_service = MagicMock()
+    client.app.dependency_overrides[get_xp_service] = lambda: xp_service  # type: ignore[union-attr]
+    resp = client.post(SUBMIT_PATH)
     assert resp.status_code == 200
+    assert xp_service.award.call_args.args[1:] == (XpSource.quiz_completed, str(ASSIGNMENT_ID))
     assert enqueuer.specs == [
         TaskSpec(
             name=f"quiz-mark-{SUBMISSION_ID}",
@@ -119,7 +125,7 @@ def test_submit_survives_an_enqueue_failure(
 ) -> None:
     enqueuer = _RecordingEnqueuer(TaskEnqueueError("boom"))
     with capture_logs() as logs:
-        resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+        resp = submit_client(enqueuer).post(SUBMIT_PATH)
     assert resp.status_code == 200
     assert resp.json()["submissionStatus"] == "submitted"
     assert any(e["event"] == "quiz_marking_enqueue_failed" for e in logs)
@@ -208,7 +214,7 @@ def test_submit_retries_a_transient_enqueue_failure(
     """The name makes a repeat idempotent, so one blip must not lose the marking job."""
     enqueuer = _FlakyEnqueuer(failures=1)
     with capture_logs() as logs:
-        resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+        resp = submit_client(enqueuer).post(SUBMIT_PATH)
     assert resp.status_code == 200
     assert len(enqueuer.specs) == 2
     assert enqueuer.specs[0] == enqueuer.specs[1]
@@ -219,7 +225,7 @@ def test_submit_gives_up_after_a_bounded_number_of_attempts(
     submit_client: Callable[[_RecordingEnqueuer], TestClient],
 ) -> None:
     enqueuer = _RecordingEnqueuer(TaskEnqueueError("down"))
-    resp = submit_client(enqueuer).post("/api/student/quizzes/a1/submit")
+    resp = submit_client(enqueuer).post(SUBMIT_PATH)
     assert resp.status_code == 200
     assert len(enqueuer.specs) == 2
 

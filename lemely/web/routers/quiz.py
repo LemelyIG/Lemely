@@ -21,6 +21,7 @@ quizzes").
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from functools import partial
 from typing import TYPE_CHECKING, Annotated, NoReturn
@@ -113,8 +114,6 @@ from lemely.web.usage import (
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
-    import uuid
-
     from sqlalchemy.orm import Session
 
     from lemely.core.difficulty import Band
@@ -971,12 +970,14 @@ def submit_student_quiz(
     )
     placed: list[MeteredJob] = []
     try:
+        # Canonical id: the XP dedupe key below must not vary with the spelling of the URL.
+        assignment_uuid = uuid.UUID(assignment_id)
         if ctx is None or ctx.exempt:
-            result = service.submit(auth.user_id, assignment_id)
+            result = service.submit(auth.user_id, assignment_uuid)
         else:
             result = service.submit(
                 auth.user_id,
-                assignment_id,
+                assignment_uuid,
                 before_commit=partial(_place_marking_hold, meter, ctx, placed),
             )
     except (QuizTakingNotFoundError, QuizTakingOwnershipError, QuizTakingValidationError) as exc:
@@ -1004,7 +1005,7 @@ def submit_student_quiz(
         xp_service,
         user_id=auth.user_id,
         source=XpSource.quiz_completed,
-        dedupe_key=str(assignment_id),
+        dedupe_key=str(assignment_uuid),
         subject_code=result.subject_code,
         seam="quiz_completed",
     )
