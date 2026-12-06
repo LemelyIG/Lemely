@@ -95,7 +95,7 @@ from lemely.web.schemas_student_profile import (
     StudentProfileWithEnrolmentsDTO,
     SubjectEnrolmentDTO,
 )
-from lemely.web.upload_utils import check_avatar_image, check_upload_cap
+from lemely.web.upload_utils import check_upload_cap, sanitise_avatar_image
 from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
 
 if TYPE_CHECKING:
@@ -600,14 +600,15 @@ async def upload_avatar(
     Accepts only ``image/png``, ``image/jpeg``, or ``image/webp`` by the
     upload's declared content type (415 otherwise) and caps the body at
     ``settings.storage.avatar_max_bytes`` (413 over). The declared type is
-    never trusted on its own: :func:`~lemely.web.upload_utils.check_avatar_image`
+    never trusted on its own: :func:`~lemely.web.upload_utils.sanitise_avatar_image`
     judges the bytes by content, in a sandbox worker, so this process never
     opens them (#303; an ICO that wraps a PNG once decoded inside the
     request). Real bytes of another format than declared (a GIF declared
     ``image/png``) are a 415, rather than stored under an extension that lies
     about them; bytes that are not an image, or whose header declares more
-    pixels than the scan cap lets through (a decompression bomb included),
-    are a 422. The object path is
+    than ``MAX_AVATAR_PX`` pixels (a decompression bomb included), are a 422.
+    What is stored is the worker's re-encode of the image, not the upload:
+    it carries no EXIF (GPS included), text, XMP or ICC data. The object path is
     server-generated (``{user_id}/{uuid4().hex}.{ext}``, inside the avatars
     bucket), never derived from the client's filename, and namespaced by the
     caller's own id so one account can never overwrite another's avatar.
@@ -626,14 +627,15 @@ async def upload_avatar(
     data = await image.read()
     check_upload_cap(data, max_bytes=settings.storage.avatar_max_bytes, content_type=content_type)
 
-    # Judged by content, in a sandbox worker: this process never opens the bytes.
-    await to_thread.run_sync(
-        check_avatar_image, data, _AVATAR_PIL_FORMATS[content_type], content_type
+    # Judged by content and stripped of metadata in a sandbox worker: this
+    # process never opens the bytes, and stores only what the worker returns.
+    clean = await to_thread.run_sync(
+        sanitise_avatar_image, data, _AVATAR_PIL_FORMATS[content_type], content_type
     )
 
     user_id = _require_user_id(auth)
     object_path = f"{user_id}/{uuid.uuid4().hex}.{ext}"
-    storage.upload(settings.storage.avatar_bucket, object_path, data, image.content_type)
+    storage.upload(settings.storage.avatar_bucket, object_path, clean, image.content_type)
     mirror.set_avatar_path(user_id, object_path)
 
     user = mirror.get_by_id(user_id)

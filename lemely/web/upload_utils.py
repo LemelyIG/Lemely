@@ -35,8 +35,8 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 #: The upload check :func:`check_scan_geometry` runs in the extraction worker.
 SCAN_CHECK_TARGET = "lemely.io.scan_limits.check_scan_bytes"
 
-#: The avatar check :func:`check_avatar_image` runs in the extraction worker.
-AVATAR_CHECK_TARGET = "lemely.io.scan_limits.check_avatar_bytes"
+#: The avatar check and re-encode :func:`sanitise_avatar_image` runs in the extraction worker.
+AVATAR_SANITISE_TARGET = "lemely.io.scan_limits.sanitise_avatar_bytes"
 
 
 def safe_upload_name(filename: str | None, fallback: str) -> str:
@@ -143,19 +143,20 @@ AVATAR_TOO_LARGE_DETAIL = "Image dimensions are too large."
 AVATAR_UNREADABLE_DETAIL = "Upload is not a valid image."
 
 
-def check_avatar_image(data: bytes, image_format: str, content_type: str | None = None) -> None:
-    """Raise 415 or 422 unless ``data`` is a sane ``image_format`` image (#303).
+def sanitise_avatar_image(data: bytes, image_format: str, content_type: str | None = None) -> bytes:
+    """The metadata-free bytes to store for an avatar upload (#303), or a 415/422 refusal.
 
     ``image_format`` is the Pillow format name the *declared* content type maps
     to; the check judges the bytes by their content, never by that
     declaration, so a client that lies about the type gets a refusal.
-    :func:`~lemely.io.scan_limits.check_avatar_bytes` opens the bytes with
-    that one plugin only and measures them from the header, in
+    :func:`~lemely.io.scan_limits.sanitise_avatar_bytes` checks the bytes
+    (that one plugin only, the header measured against the avatar pixel cap)
+    and then re-encodes them without EXIF, GPS or any other metadata, in
     :data:`~lemely.runtime.sandbox.EXTRACTION_WORKER` under its memory limit,
     within ``sandbox_settings().upload_check_timeout_seconds`` (counting any
     wait for an extraction already running there, as
     :func:`check_scan_geometry` does): the web process never decodes the
-    upload.
+    upload, and what it stores is the worker's output, never the upload.
 
     415 for another format (the detail names the mismatch), 422 for an image
     past the pixel cap or bytes that are not an image, each logged with
@@ -166,12 +167,12 @@ def check_avatar_image(data: bytes, image_format: str, content_type: str | None 
     ``anyio.to_thread.run_sync`` can pass them.
     """
     try:
-        sandbox.EXTRACTION_WORKER.call(
-            AVATAR_CHECK_TARGET,
+        return sandbox.EXTRACTION_WORKER.call(
+            AVATAR_SANITISE_TARGET,
             data,
             image_format,
             timeout=sandbox.sandbox_settings().upload_check_timeout_seconds,
-            result_type=type(None),
+            result_type=bytes,
         )
     except ScanRejectedError as exc:
         _log_refusal(type(exc).__name__, data, content_type, reason=exc.reason)
@@ -229,15 +230,15 @@ def sandbox_failure_to_http(
 
 
 __all__ = [
-    "AVATAR_CHECK_TARGET",
+    "AVATAR_SANITISE_TARGET",
     "MAX_UPLOAD_BYTES",
     "SANDBOX_FAILED_DETAIL",
     "SANDBOX_UNAVAILABLE_DETAIL",
     "SCAN_CHECK_TARGET",
     "SCHEME_PARSE_UNAVAILABLE_DETAIL",
-    "check_avatar_image",
     "check_scan_geometry",
     "check_upload_cap",
     "safe_upload_name",
     "sandbox_failure_to_http",
+    "sanitise_avatar_image",
 ]

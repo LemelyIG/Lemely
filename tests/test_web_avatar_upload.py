@@ -387,7 +387,7 @@ def test_png_at_a_sensible_size_is_stored(
     harness: _Harness,
     in_process_sandbox: None,  # noqa: F811
 ) -> None:
-    resp = harness.post(_png_declaring(1024, 1024), "image/png")
+    resp = harness.post(_real_png(1024, 1024), "image/png")
 
     assert resp.status_code == 200
     assert len(harness.stored()) == 1
@@ -633,3 +633,284 @@ def test_check_avatar_bytes_gives_every_refusal_a_reason() -> None:
         with pytest.raises(ScanRejectedError) as raised:
             check_avatar_bytes(data, image_format)
         assert raised.value.reason != "unspecified"
+
+
+# ---------------------------------------------------------------------------
+# The stored object is re-encoded: no EXIF/GPS or other metadata (#303, I1).
+# ---------------------------------------------------------------------------
+
+#: Strings the fixtures plant in every metadata container; none may be stored.
+_SECRETS = (b"SecretCamCo", b"secret-comment", b"secret-author", b"secret-xmp")
+_GPS_IFD = 0x8825
+_ORIENTATION = 0x0112
+_METADATA_KEYS = {"exif", "comment", "xmp", "icc_profile", "Author"}
+
+
+def _exif(orientation: int = 1) -> Image.Exif:
+    exif = Image.Exif()
+    exif[_ORIENTATION] = orientation
+    exif[0x010F] = "SecretCamCo"
+    gps = exif.get_ifd(_GPS_IFD)
+    gps[1], gps[2], gps[3], gps[4] = "N", (30.0, 2.0, 3.0), "E", (31.0, 14.0, 5.0)
+    return exif
+
+
+def _tagged(
+    image_format: str, size: tuple[int, int] = (16, 8), orientation: int = 1, mode: str = "RGB"
+) -> bytes:
+    """An image whose EXIF (with a GPS fix), comment, text or XMP carry ``_SECRETS``.
+
+    The left half is red and the right half blue, so a turn is visible.
+    """
+    from PIL import PngImagePlugin
+
+    image = Image.new(mode, size, (200, 0, 0) if mode in ("RGB", "RGBA") else 0)
+    if mode == "RGB":
+        image.paste((0, 0, 200), (size[0] // 2, 0, size[0], size[1]))
+    kwargs: dict[str, object] = {"exif": _exif(orientation)}
+    if image_format == "PNG":
+        text = PngImagePlugin.PngInfo()
+        text.add_text("Author", "secret-author")
+        kwargs["pnginfo"] = text
+    elif image_format == "JPEG":
+        kwargs["comment"] = b"secret-comment"
+        kwargs["quality"] = 95
+    elif image_format == "WEBP":
+        kwargs["xmp"] = b"<x:xmpmeta>secret-xmp</x:xmpmeta>"
+        kwargs["lossless"] = True
+    buf = BytesIO()
+    image.save(buf, format=image_format, **kwargs)
+    data = buf.getvalue()
+    source = Image.open(BytesIO(data))
+    # The control: the upload really does carry a GPS fix and the secrets.
+    assert source.getexif().get_ifd(_GPS_IFD)
+    planted = {
+        "JPEG": (b"SecretCamCo", b"secret-comment"),
+        "PNG": (b"SecretCamCo", b"secret-author"),
+        "WEBP": (b"SecretCamCo", b"secret-xmp"),
+    }[image_format]
+    assert all(secret in data for secret in planted)
+    return data
+
+
+def _assert_no_metadata(stored: bytes, image_format: str) -> Image.Image:
+    back = Image.open(BytesIO(stored))
+    assert back.format == image_format
+    assert dict(back.getexif()) == {}
+    assert back.getexif().get_ifd(_GPS_IFD) == {}
+    assert not _METADATA_KEYS & set(back.info)
+    for secret in _SECRETS:
+        assert secret not in stored
+    # The containers themselves: JPEG APP1, PNG eXIf, WebP EXIF / XMP chunks.
+    for container in (b"Exif", b"eXIf", b"EXIF", b"XMP ", b"ns.adobe.com"):
+        assert container not in stored
+    return back
+
+
+def _the_stored_object(harness: _Harness) -> bytes:
+    (path,) = harness.stored()
+    return harness.storage.download(load_settings().storage.avatar_bucket, path)
+
+
+_FORMATS = [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp")]
+
+
+@pytest.mark.parametrize(("image_format", "content_type"), _FORMATS, ids=["png", "jpeg", "webp"])
+def test_the_stored_avatar_carries_no_metadata(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    image_format: str,
+    content_type: str,
+) -> None:
+    resp = harness.post(_tagged(image_format), content_type)
+
+    assert resp.status_code == 200
+    back = _assert_no_metadata(_the_stored_object(harness), image_format)
+    assert back.size == (16, 8)
+
+
+def test_a_jpeg_with_a_gps_fix_is_stored_without_it_by_the_real_worker(
+    harness: _Harness,
+    sandboxed: None,  # noqa: F811
+) -> None:
+    """End to end: the child strips it, the web process never opens the bytes."""
+    resp = harness.post(_tagged("JPEG"), "image/jpeg")
+
+    assert resp.status_code == 200
+    assert sandbox.EXTRACTION_WORKER.last_outcome == "ok"
+    child = sandbox.EXTRACTION_WORKER.pid()
+    assert child is not None
+    assert child != os.getpid()
+    _assert_no_metadata(_the_stored_object(harness), "JPEG")
+
+
+def test_the_stored_png_keeps_every_pixel(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+) -> None:
+    original = _tagged("PNG")
+
+    assert harness.post(original, "image/png").status_code == 200
+
+    stored = Image.open(BytesIO(_the_stored_object(harness)))
+    before = Image.open(BytesIO(original))
+    assert (stored.mode, stored.size) == (before.mode, before.size)
+    assert stored.tobytes() == before.tobytes()
+
+
+@pytest.mark.parametrize(("image_format", "content_type"), _FORMATS[:2], ids=["png", "jpeg"])
+def test_the_exif_turn_is_applied_before_it_is_dropped(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    image_format: str,
+    content_type: str,
+) -> None:
+    """A phone photo is stored upright, not sideways because its orientation tag went."""
+    from PIL import ImageChops, ImageOps, ImageStat
+
+    original = _tagged(image_format, size=(16, 8), orientation=6)
+
+    assert harness.post(original, content_type).status_code == 200
+
+    stored = _assert_no_metadata(_the_stored_object(harness), image_format)
+    expected = ImageOps.exif_transpose(Image.open(BytesIO(original)))
+    assert expected is not None
+    assert stored.size == expected.size == (8, 16)
+    drift = ImageStat.Stat(ImageChops.difference(stored.convert("RGB"), expected.convert("RGB")))
+    assert max(drift.mean) < 8
+
+
+@pytest.mark.parametrize(
+    ("image_format", "content_type", "mode"),
+    [
+        ("PNG", "image/png", "1"),
+        ("PNG", "image/png", "L"),
+        ("PNG", "image/png", "LA"),
+        ("PNG", "image/png", "P"),
+        ("PNG", "image/png", "RGBA"),
+        ("PNG", "image/png", "I;16"),
+        ("JPEG", "image/jpeg", "L"),
+        ("JPEG", "image/jpeg", "CMYK"),
+        ("WEBP", "image/webp", "RGBA"),
+    ],
+)
+def test_every_mode_an_allowed_format_can_open_in_is_re_encoded(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    image_format: str,
+    content_type: str,
+    mode: str,
+) -> None:
+    image = Image.new(mode, (12, 6))
+    if mode == "P":
+        image.putpalette([0, 0, 0, 255, 0, 0] + [0] * 762)
+    buf = BytesIO()
+    save: dict[str, object] = {"exif": _exif()}
+    if mode == "P":
+        save["transparency"] = 0
+    image.save(buf, format=image_format, **save)
+
+    resp = harness.post(buf.getvalue(), content_type)
+
+    assert resp.status_code == 200
+    stored = Image.open(BytesIO(_the_stored_object(harness)))
+    assert stored.format == image_format
+    assert stored.size == (12, 6)
+    assert dict(stored.getexif()) == {}
+    if mode in ("LA", "RGBA", "P"):
+        assert stored.has_transparency_data
+
+
+def test_an_image_that_will_not_decode_is_422_not_stored(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+) -> None:
+    """Re-encoding decodes it: a header over missing pixel data used to pass, and is refused now."""
+    resp = harness.post(_png_declaring(1024, 1024), "image/png")
+
+    assert resp.status_code == 422
+    assert harness.stored() == []
+    assert harness.mirror.user.avatar_path is None
+
+
+# ---------------------------------------------------------------------------
+# The avatar pixel cap (#303, I2): its own, below the scan cap.
+# ---------------------------------------------------------------------------
+
+
+def test_the_avatar_pixel_cap_is_the_page_target_not_the_scan_ceiling() -> None:
+    from lemely.io.scan_limits import MAX_AVATAR_PX, MAX_DECODE_PX, MAX_PAGE_PX
+
+    assert MAX_AVATAR_PX == MAX_PAGE_PX == 16_000_000
+    assert MAX_AVATAR_PX < MAX_DECODE_PX
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(4001, 4000), (4200, 4000), (5000, 5000)],
+    ids=["one-row-over", "17Mpx", "25Mpx"],
+)
+def test_png_over_the_avatar_pixel_cap_is_422_with_the_usual_shape(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    width: int,
+    height: int,
+) -> None:
+    """Under the 40 Mpx scan cap, over the avatar's: the same 422 body as any too-large image."""
+    from lemely.web.upload_utils import AVATAR_TOO_LARGE_DETAIL
+
+    resp = harness.post(_png_declaring(width, height), "image/png")
+
+    assert resp.status_code == 422
+    assert resp.json() == {"detail": AVATAR_TOO_LARGE_DETAIL}
+    assert harness.stored() == []
+    assert harness.mirror.user.avatar_path is None
+    assert resp.json() == harness.post(_png_declaring(8000, 8000), "image/png").json()
+
+
+def test_png_exactly_at_the_avatar_pixel_cap_is_stored(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+) -> None:
+    resp = harness.post(_real_png(4000, 4000), "image/png")
+
+    assert resp.status_code == 200
+    assert Image.open(BytesIO(_the_stored_object(harness))).size == (4000, 4000)
+
+
+def test_the_avatar_cap_is_refused_inside_the_worker(
+    harness: _Harness,
+    sandboxed: None,  # noqa: F811
+) -> None:
+    resp = harness.post(_png_declaring(4200, 4000), "image/png")
+
+    assert resp.status_code == 422
+    assert sandbox.EXTRACTION_WORKER.last_outcome == "rejected"
+    assert harness.stored() == []
+
+
+# ---------------------------------------------------------------------------
+# The worker target.
+# ---------------------------------------------------------------------------
+
+
+def test_sanitise_avatar_bytes_returns_the_same_format_without_metadata() -> None:
+    from lemely.io.scan_limits import sanitise_avatar_bytes
+
+    for image_format in ("PNG", "JPEG", "WEBP"):
+        cleaned = sanitise_avatar_bytes(_tagged(image_format), image_format)
+        assert isinstance(cleaned, bytes)
+        _assert_no_metadata(cleaned, image_format)
+
+
+def test_sanitise_avatar_bytes_refuses_as_check_avatar_bytes_does() -> None:
+    from lemely.io.scan_limits import ScanTooLargeError, sanitise_avatar_bytes
+
+    with pytest.raises(ScanUnsupportedFormatError):
+        sanitise_avatar_bytes(_gif_bytes(), "PNG")
+    with pytest.raises(ScanTooLargeError) as too_big:
+        sanitise_avatar_bytes(_png_declaring(4200, 4000), "PNG")
+    assert too_big.value.reason == "image_px"
+    with pytest.raises(ScanRejectedError) as unreadable:
+        sanitise_avatar_bytes(_png_declaring(64, 64), "PNG")
+    assert unreadable.value.reason == "uncheckable"
