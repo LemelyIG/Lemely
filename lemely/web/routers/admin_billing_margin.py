@@ -3,6 +3,13 @@
 A lane router of ``admin_billing`` (DV-2, DV-T5a). It is mounted in ``app.py`` beside the parent
 with the full prefix and carries its own ``platform_admin`` guard, never nested into the parent
 (FastAPI 0.138 would hide its prefix from ``flatten_routes``). Read-only: no audit rows.
+
+Owner decision: when neither the request nor the admin's billing rules give a rate, the report
+uses the daily market USD to EGP reading (``MarketReference``, the settings router's dependency,
+so one override serves both in tests). The reading reaches this report and nothing that moves
+money. The router reaches the feed only through the settings router, so it is out of the
+import-linter contract "Money paths never reach the market FX hint" and never names the feed's
+module itself (``tests/test_fx_reference_isolation.py`` still scans it).
 """
 
 # FastAPI ``Depends``/``Query`` and pydantic construction need these type imports at runtime
@@ -20,6 +27,11 @@ from lemely.db.models.enums import Role
 from lemely.db.session import get_sessionmaker
 from lemely.web.admin_billing_common import mapped_errors, require_aware
 from lemely.web.deps import get_settings, require_role
+from lemely.web.routers.admin_billing_settings import (
+    MarketReference,
+    market_rate,
+    market_reference_dto,
+)
 from lemely.web.schemas_admin_billing_margin import (
     AccuracyRowDTO,
     CostDTO,
@@ -32,6 +44,7 @@ from lemely.web.schemas_admin_billing_margin import (
     MoneyByKeyDTO,
     RevenueDTO,
 )
+from lemely.web.schemas_admin_billing_settings import MarketReferenceDTO  # noqa: TC001
 
 router = APIRouter(
     prefix="/api/admin/billing/margin",
@@ -60,7 +73,8 @@ def _cost_row(row: CostRow) -> CostRowDTO:
     return CostRowDTO(key=row.key, jobs=row.jobs, costUsd=_usd(row.cost_usd))
 
 
-def margin_dto(r: MarginReport) -> MarginReportDTO:
+def margin_dto(r: MarginReport, market: MarketReferenceDTO | None = None) -> MarginReportDTO:
+    """``market`` is credited only when the report used it: any other rate has its own source."""
     return MarginReportDTO(
         windowStart=r.start,
         windowEnd=r.end,
@@ -81,6 +95,7 @@ def margin_dto(r: MarginReport) -> MarginReportDTO:
         ),
         egpPerUsd=None if r.egp_per_usd is None else format(r.egp_per_usd.normalize(), "f"),
         egpPerUsdSource=r.egp_per_usd_source,
+        marketReference=market if r.egp_per_usd_source == "market" else None,
         costMinor=r.cost_minor,
         marginMinor=r.margin_minor,
         accuracy=[
@@ -115,6 +130,7 @@ def margin_dto(r: MarginReport) -> MarginReportDTO:
 @router.get("", response_model=MarginReportDTO)
 def margin_report(
     service: MarginService,
+    reference: MarketReference,
     start: Annotated[datetime, Query(alias="from")],
     end: Annotated[datetime, Query(alias="to")],
     egpPerUsd: Annotated[
@@ -124,5 +140,11 @@ def margin_report(
     """The window is half-open ``[from, to)``; both ends need a time zone (DV-24)."""
     with mapped_errors():
         return margin_dto(
-            service.margin(_aware(start, "from"), _aware(end, "to"), egp_per_usd=egpPerUsd)
+            service.margin(
+                _aware(start, "from"),
+                _aware(end, "to"),
+                egp_per_usd=egpPerUsd,
+                market_egp_per_usd=market_rate(reference),
+            ),
+            market_reference_dto(reference),
         )

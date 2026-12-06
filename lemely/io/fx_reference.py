@@ -1,11 +1,14 @@
-"""Market USD to EGP reference rate, a display-only hint for the admin billing screens (P08-T21).
+"""Market USD to EGP reference rate: the default rate of the admin billing screens (P08-T21).
 
-DV-2 carve-out: this module reads a public market rate so an admin can compare it with the rate
-they set by hand. It never feeds a price, a credit conversion, a margin or any other money figure
-(UD-13: admins set every rate). Two guards keep the value out of money: the import-linter contract
-"Money paths never reach the market FX hint" (``pyproject.toml``, transitive, so a chain through
-the settings router counts) and ``tests/test_fx_reference_isolation.py`` (direct, dynamic and
-string forms anywhere under ``lemely/``).
+DV-2 carve-out, widened by an owner decision: the daily market rate is the default USD to EGP
+rate of the margin report and of the billing-rules screen, used wherever no admin override is set.
+It never reaches ``lemely.db``, ``lemely.core``, ``lemely.io.paymob``, a charge, a price or a
+credit conversion (UD-13: admins set every rate); the web layer hands the report a plain decimal.
+Two guards keep the value out of money: the import-linter contract "Money paths never reach the
+market FX hint" (``pyproject.toml``, transitive, so a chain through the settings router counts)
+and ``tests/test_fx_reference_isolation.py`` (direct, dynamic and string forms anywhere under
+``lemely/``). The margin report, the one money-adjacent reader, takes the rate through the
+settings router's dependency and is therefore outside the contract's source list.
 
 Source: ``https://open.er-api.com/v6/latest/USD`` (ExchangeRate-API open access: no key, one update
 a day, rate limited with a 20 minute 429 ban, attribution required, caching allowed, no
