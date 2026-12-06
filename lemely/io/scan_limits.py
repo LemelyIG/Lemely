@@ -152,6 +152,7 @@ __all__ = [
     "ScanUnsupportedEncodingError",
     "ScanUnsupportedFormatError",
     "canonical_pdf_bytes",
+    "check_avatar_bytes",
     "check_object_stream_bytes",
     "check_pdf_content",
     "check_pdf_content_bytes",
@@ -219,3 +220,38 @@ def check_scan_bytes(data: bytes) -> None:
         raise
     except Exception:
         return
+
+
+def check_avatar_bytes(data: bytes, image_format: str) -> None:
+    """The avatar upload's check (#303): is ``data`` really a ``image_format`` image of sane size?
+
+    ``image_format`` is the Pillow name the declared content type maps to
+    (``"PNG"``, ``"JPEG"`` or ``"WEBP"``), never a client value. Runs in a
+    sandbox worker (:data:`~lemely.web.upload_utils.AVATAR_CHECK_TARGET`), so
+    a reader that blows up while opening the bytes takes down the child, not
+    the web process. Nothing is decoded, and Pillow opens only the one
+    plugin for ``image_format``: bytes another plugin would claim by their
+    prefix (an ICO that wraps a PNG, a GIF, a JPEG sent as a PNG) raise
+    :class:`ScanUnsupportedFormatError` without that plugin's opener, the
+    step that decodes, ever running (see :func:`open_scan_image`). The size
+    is judged from the header by :func:`plan_image`, the rule scans use.
+
+    Raises :class:`ScanUnsupportedFormatError` for another format,
+    :class:`ScanTooLargeError` past the pixel cap (Pillow's own bomb error
+    included) and :class:`ScanRejectedError` for bytes that do not open or
+    verify as an image.
+    """
+    try:
+        with open_scan_image(io.BytesIO(data), formats=(image_format,)) as opened:
+            plan_image(opened.width, opened.height, opened.mode, opened.format)
+            opened.verify()
+    except Image.DecompressionBombError as exc:
+        raise ScanTooLargeError(
+            "This image is too large to process safely.", reason="image_px"
+        ) from exc
+    except ScanRejectedError:
+        raise
+    except (OSError, ValueError, SyntaxError, EOFError) as exc:
+        raise ScanRejectedError(
+            "This upload is not a readable image.", reason="uncheckable"
+        ) from exc
