@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   CONFIDENCE_TOPICS_SHOWN,
   confidenceTopicsFor,
+  isRetiredSubject,
   subjectFor,
   subjectNameFor,
 } from "@/lib/reference"
@@ -85,5 +86,13 @@ describe("confidenceTopicsFor", () => {
 
   it("pins the count so a change is a deliberate edit", () => {
     expect(CONFIDENCE_TOPICS_SHOWN).toBe(3)
+  })
+})
+
+describe("isRetiredSubject", () => {
+  it("is true only for a code absent from a loaded reference", () => {
+    expect(isRetiredSubject("0606", REFERENCE)).toBe(true)
+    expect(isRetiredSubject("0580", REFERENCE)).toBe(false)
+    expect(isRetiredSubject("0606", undefined)).toBe(false)
   })
 })

@@ -14,7 +14,8 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Walkthrough } from "@/components/redesign"
 import { PageHeading } from "@/components/ui/page-heading"
 import { QueryState, type QueryStateQuery } from "@/components/ui/query-state"
-import { useSubjectName } from "@/lib/hooks/useReferenceApi"
+import { useReference, useSubjectName } from "@/lib/hooks/useReferenceApi"
+import { isRetiredSubject } from "@/lib/reference"
 import { useSubject } from "@/lib/hooks/useStudentApi"
 import type { PaperHistoryRow } from "@/lib/studentTypes"
 import { PapersBody } from "./papers/PapersBody"
@@ -32,6 +33,8 @@ export function AllPapers() {
   const { code = "" } = useParams<{ code: string }>()
   const query = useSubject(code)
   const fallbackName = useSubjectName(code)
+  const { data: reference } = useReference()
+  const retired = isRetiredSubject(code, reference)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const now = new Date()
@@ -67,8 +70,14 @@ export function AllPapers() {
         isEmpty={(rows) => rows.length === 0}
         empty={
           <div className="ap-main">
-            <TipSection tip={emptyTip(code, name)} size={72} />
-            <Walkthrough steps={FIRST_RUN_STEPS(name).map((s, i) => ({ icon: ICONS[i], title: s.title, body: s.body }))} />
+            {retired ? (
+              <p className="sj-hint">No papers were marked for {name}, and it is no longer offered.</p>
+            ) : (
+              <>
+                <TipSection tip={emptyTip(code, name)} size={72} />
+                <Walkthrough steps={FIRST_RUN_STEPS(name).map((s, i) => ({ icon: ICONS[i], title: s.title, body: s.body }))} />
+              </>
+            )}
           </div>
         }
       >

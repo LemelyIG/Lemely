@@ -22,6 +22,7 @@ import { useExamCalendar } from "@/lib/hooks/useAnnouncementApi"
 import { useFlashcardDecks } from "@/lib/hooks/useFlashcardApi"
 import { useReference, useSubjectName } from "@/lib/hooks/useReferenceApi"
 import { useSubject } from "@/lib/hooks/useStudentApi"
+import { isRetiredSubject } from "@/lib/reference"
 import { subjectIdentifier } from "@/lib/subjectIdentifier"
 import { SubjectBody } from "./subject/SubjectBody"
 import { SubjectError } from "./subject/SubjectError"
@@ -59,7 +60,7 @@ export function Subject() {
 
   const catalogue = reference?.subjects.find((s) => s.code === code)
   // `/reference` lists only offered subjects, so once it has loaded an absent code is retired.
-  const retired = reference !== undefined && catalogue === undefined
+  const retired = isRetiredSubject(code, reference)
   const name = query.data?.header.name ?? fallbackName
   // Only the subject endpoint's two explicit absence responses supersede cached data.
   const absent = query.error instanceof ApiError && query.error.status === 404 &&
@@ -106,7 +107,7 @@ export function Subject() {
     return (
       <div className="flex flex-col gap-4">
         <SubjectHeader title={primary} subtitle="" examDate={null} planTo={links.plan(code)} now={now} />
-        <SubjectRetired name={name} />
+        <SubjectRetired name={name} code={code} hasPapers={(query.data?.paperHistory.length ?? 0) > 0} />
       </div>
     )
   }

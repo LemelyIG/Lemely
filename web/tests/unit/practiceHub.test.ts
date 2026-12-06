@@ -25,6 +25,7 @@ vi.mock("@/portals/student/screens/practice/hub/usePracticeHubData", () => ({
   }),
 }))
 vi.mock("@/portals/student/screens/practice/hub/useWide", () => ({ useWide: () => hub.wide }))
+vi.mock("@/lib/hooks/useReferenceApi", () => ({ useReference: () => ({ data: undefined }) }))
 
 const { PracticeHub } = await import("@/portals/student/screens/practice/PracticeHub")
 

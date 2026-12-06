@@ -5,7 +5,7 @@ import { useStudentProfile } from "@/lib/hooks/useMeApi"
 import { usePracticeRuns, usePracticeTopicsMany } from "@/lib/hooks/usePracticeHubApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { useOverview } from "@/lib/hooks/useStudentApi"
-import { subjectNameFor } from "@/lib/reference"
+import { isRetiredSubject, subjectNameFor } from "@/lib/reference"
 import { profileQueryState, type HubInput, type HubSubject } from "./hubModel"
 
 /**
@@ -34,7 +34,7 @@ export function usePracticeHubData(): {
     const fromEnrolments = (profile.data?.enrolments ?? [])
       .filter((e) => !seen.has(e.subjectCode))
       .map((e) => ({ code: e.subjectCode, name: subjectNameFor(reference, e.subjectCode), papers: 0 }))
-    return [...fromOverview, ...fromEnrolments]
+    return [...fromOverview, ...fromEnrolments].filter((s) => !isRetiredSubject(s.code, reference))
   }, [overview.data, profile.data, reference])
 
   const codes = subjects.map((s) => s.code)

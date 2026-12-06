@@ -31,6 +31,15 @@ export function subjectFor(
   return reference?.subjects.find((s) => s.code === code) ?? null
 }
 
+/**
+ * True once `/reference` has loaded and no longer lists `code`: `/reference` omits
+ * inactive subjects, so an enrolled code missing from it is retired. Never true
+ * while the reference is loading or has failed to load (`undefined`).
+ */
+export function isRetiredSubject(code: string, reference: ReferenceData | undefined): boolean {
+  return reference !== undefined && !reference.subjects.some((s) => s.code === code)
+}
+
 /** A subject's display name, falling back to the raw code. */
 export function subjectNameFor(reference: ReferenceData | undefined, code: string): string {
   return subjectFor(reference, code)?.name ?? code

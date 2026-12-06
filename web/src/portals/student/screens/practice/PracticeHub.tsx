@@ -2,6 +2,8 @@
 /* L4 · Practice tab root (mock C, practice-hub-final.html). Thin: every decision is in hubModel. */
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { BinnyLine } from "@/components/redesign"
+import { useReference } from "@/lib/hooks/useReferenceApi"
+import { isRetiredSubject } from "@/lib/reference"
 import { PageHeading } from "@/components/ui/page-heading"
 import { SetBuilderSheet } from "./builder/SetBuilderSheet"
 import { practiceHubView } from "./hub/hubModel"
@@ -23,6 +25,7 @@ export function PracticeHub() {
   const notice = view.notice ?? (hub.refreshError ? "refresh" : null)
 
   const { subjectCode } = useParams<{ subjectCode?: string }>()
+  const { data: reference } = useReference()
   const [search] = useSearchParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -88,7 +91,7 @@ export function PracticeHub() {
         />
       )}
 
-      {subjectCode ? (
+      {subjectCode && !isRetiredSubject(subjectCode, reference) ? (
         <SetBuilderSheet
           key={subjectCode}
           subjects={hub.builderSubjects}
