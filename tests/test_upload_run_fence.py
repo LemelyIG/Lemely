@@ -81,6 +81,28 @@ def test_a_run_that_confirms_its_claim_is_never_reclaimed(
     assert repo.claim_run(upload_id, stale_after=STALE_AFTER) is None
 
 
+def test_a_run_claimed_long_ago_stays_live_while_it_confirms_and_is_lost_when_it_stops(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """The window measures silence, not the run's age (issue #296, a run past the window)."""
+    repo, upload_id, _first = _claimed(pg_sessionmaker)
+    token = datetime.now(UTC) - 3 * STALE_AFTER
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == upload_id).values(run_started_at=token)
+        )
+
+    # The run has been going for three windows and confirmed a minute ago.
+    _age(pg_sessionmaker, upload_id, timedelta(minutes=1))
+    assert repo.confirm_run(upload_id, token) is True
+    assert repo.claim_run(upload_id, stale_after=STALE_AFTER) is None
+    assert _row(pg_sessionmaker, upload_id).run_started_at == token
+
+    # It stops confirming for the whole window: now a retry may take the paper.
+    _age(pg_sessionmaker, upload_id, STALE_AFTER + timedelta(minutes=1))
+    assert repo.claim_run(upload_id, stale_after=STALE_AFTER) not in (None, token)
+
+
 def test_a_taken_over_claim_rejects_the_old_token_everywhere(
     pg_sessionmaker: sessionmaker[Session],
 ) -> None:

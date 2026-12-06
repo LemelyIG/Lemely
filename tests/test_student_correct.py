@@ -10,12 +10,13 @@ role 403s.
 
 from __future__ import annotations
 
+import itertools
 import json
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -1096,13 +1097,15 @@ def _run_held_until_taken_over(
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
     *,
-    at_next_paid_call: bool,
+    hold_in: Literal["paid_call", "read", "persist"],
 ) -> tuple[str, datetime, str]:
-    """Run a marking whose claim is taken over while it reads the scan.
+    """Run a marking whose claim is taken over while it is held at ``hold_in``.
 
-    Returns ``(paper_id, new run's token, the first run's whole response)``. With
-    ``at_next_paid_call`` the read then makes a paid call (the guard's site); without it, it
-    returns its answers and the run goes on to store them.
+    Returns ``(paper_id, new run's token, the first run's whole response)``. The run is held
+    in the scan read: ``"paid_call"`` then makes a paid call (the guard's site), ``"read"``
+    returns its answers and goes on to the next step (which confirms the claim). ``"persist"``
+    is held at the store instead, after every confirmation the run makes, so only the
+    attempt's own fenced write stands between it and the paper.
     """
     api, _student_id, upload_repo = client
     up = api.post(
@@ -1113,14 +1116,26 @@ def _run_held_until_taken_over(
     reading = threading.Event()
     taken = threading.Event()
 
-    def held_read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+    def hold() -> None:
         reading.set()
         assert taken.wait(30), "the test never took the claim over"
-        if at_next_paid_call:
+
+    def held_read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        if hold_in != "persist":
+            hold()
+        if hold_in == "paid_call":
             run_paid_call_guard()
         return _extracted()
 
+    real_persist = AttemptRepository.persist_correction
+
+    def held_persist(self: AttemptRepository, *args: Any, **kwargs: Any) -> uuid.UUID:
+        hold()
+        return real_persist(self, *args, **kwargs)
+
     monkeypatch.setattr(student, "extract_answers", held_read)
+    if hold_in == "persist":
+        monkeypatch.setattr(AttemptRepository, "persist_correction", held_persist)
     responses: list[str] = []
     first_run = threading.Thread(
         target=lambda: responses.append(
@@ -1180,7 +1195,7 @@ def test_a_run_claimed_over_before_it_stores_its_answers_stores_nothing(
     monkeypatch.setattr(upload_repo, "set_status", record_status)
 
     paper_id, token, text = _run_held_until_taken_over(
-        client, pg_sessionmaker, monkeypatch, at_next_paid_call=False
+        client, pg_sessionmaker, monkeypatch, hold_in="persist"
     )
 
     assert _error_messages(text) == [student._ALREADY_MARKING_DETAIL]
@@ -1196,19 +1211,26 @@ def test_a_run_claimed_over_before_it_stores_its_answers_stores_nothing(
     alert.assert_not_called()
 
 
-def test_a_run_claimed_over_stops_before_its_next_paid_call(
+@pytest.mark.parametrize("hold_in", ["paid_call", "read"])
+def test_a_run_claimed_over_stops_before_it_grades(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
+    hold_in: Literal["paid_call", "read"],
 ) -> None:
-    """The route installs the paid-call guard: a superseded run never grades (and never pays)."""
+    """A superseded run never grades (and never pays): the guard or the next step stops it.
+
+    ``paid_call``: the read makes a paid call, where the route's paid-call guard confirms the
+    claim. ``read``: the read makes none (a cache hit) and returns, and the confirmation that
+    ends the step stops it.
+    """
     from lemely.db.models.attempts import Upload
 
     grade = MagicMock()
     monkeypatch.setattr(student, "grade_paper", grade)
 
     paper_id, token, text = _run_held_until_taken_over(
-        client, pg_sessionmaker, monkeypatch, at_next_paid_call=True
+        client, pg_sessionmaker, monkeypatch, hold_in=hold_in
     )
 
     assert _error_messages(text) == [student._ALREADY_MARKING_DETAIL]
@@ -1339,6 +1361,104 @@ def test_a_run_older_than_the_bound_reports_stale(
     failed = api.get(f"/api/student/uploads/{paper_id}").json()
     assert failed["status"] == "failed"
     assert failed["stale"] is False
+
+
+def test_a_live_run_past_the_window_is_neither_reported_stale_nor_claimable(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Issue #296: the card and the claim measure silence, not how long ago the run began.
+
+    A run that keeps confirming its claim can legitimately outlive the window (it waited a
+    long time for the one marking slot). Its card must not say "stopped, start again" while
+    a retry is refused with a 409, so both read the last confirmation. Once the run has
+    been silent for the whole window, both say it was lost.
+    """
+    from lemely.db.models.attempts import Upload
+
+    api, _student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    upload_id = uuid.UUID(paper_id)
+    claimed_long_ago = datetime.now(UTC) - 3 * student.MARKING_RUN_STALE_AFTER
+
+    def last_confirmed(age: timedelta) -> None:
+        with pg_sessionmaker.begin() as session:
+            session.execute(
+                sa.update(Upload)
+                .where(Upload.id == upload_id)
+                .values(
+                    status=UploadStatus.processing,
+                    run_started_at=claimed_long_ago,
+                    updated_at=datetime.now(UTC) - age,
+                )
+            )
+
+    last_confirmed(timedelta(minutes=1))
+    live = api.get(f"/api/student/uploads/{paper_id}").json()
+    assert (live["status"], live["stale"]) == ("processing", False)
+    assert upload_repo.claim_run(upload_id, stale_after=student.MARKING_RUN_STALE_AFTER) is None
+
+    last_confirmed(student.MARKING_RUN_STALE_AFTER + timedelta(minutes=1))
+    lost = api.get(f"/api/student/uploads/{paper_id}").json()
+    assert (lost["status"], lost["stale"]) == ("processing", True)
+    assert upload_repo.claim_run(upload_id, stale_after=student.MARKING_RUN_STALE_AFTER) is not None
+
+
+def test_a_run_confirms_its_claim_after_each_processing_step(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #296: a step that makes no paid call still keeps the row fresh.
+
+    The paid-call guard confirms the claim before each billed request, but a step answered
+    from a cache, or one that is the extraction worker's own time, makes none. The route
+    confirms between steps as well, so the longest a healthy run is silent is one step's
+    own work (the window is sized to that, see ``tests/test_marking_run_window.py``).
+    """
+    api, _student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    events: list[str] = []
+    real_require_run = upload_repo.require_run
+    real_grade = student.grade_paper
+
+    def confirm(upload_id: uuid.UUID, token: datetime) -> None:
+        events.append("confirm")
+        real_require_run(upload_id, token)
+
+    def scheme(*_args: object, **_kwargs: object) -> MarkScheme:
+        events.append("scheme")
+        return _mcq_scheme()
+
+    def read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        events.append("extract")
+        return _extracted()
+
+    def grade(*args: Any, **kwargs: Any) -> Any:
+        events.append("grade")
+        return real_grade(*args, **kwargs)
+
+    monkeypatch.setattr(upload_repo, "require_run", confirm)
+    monkeypatch.setattr(student, "resolve_mark_scheme", scheme)
+    monkeypatch.setattr(student, "extract_answers", read)
+    monkeypatch.setattr(student, "grade_paper", grade)
+
+    assert api.post("/api/student/correct", json={"paperId": paper_id}).status_code == 200
+
+    steps = ["scheme", "extract", "grade"]
+    assert [e for e in events if e != "confirm"] == steps
+    bounds = [0, *(events.index(step) for step in steps), len(events)]
+    confirms = [events[a:b].count("confirm") for a, b in itertools.pairwise(bounds)]
+    # Before the scheme, after it, after the read, and after grading (before the answers are
+    # stored): at least one confirmation in each.
+    assert all(n >= 1 for n in confirms), f"confirmations around the steps: {confirms}; {events}"
 
 
 def test_foreign_and_unknown_runs_are_404(

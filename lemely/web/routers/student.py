@@ -738,21 +738,30 @@ async def student_upload(
 #: So this is not a timeout and it does not cancel anything. It is the point at
 #: which a screen should stop saying "still marking" and start saying "this
 #: stopped and you can start it again", because past it, "still marking" is a
-#: claim nothing is behind. Twenty minutes is deliberately far beyond a real
-#: run: the slowest observed full-paper mark is a small number of minutes, and
-#: the cost of being early here is telling a student their paper failed while it
-#: is still being marked, which is much worse than a few extra minutes of
-#: honest waiting.
+#: claim nothing is behind. The cost of being early here is telling a student
+#: their paper failed while it is still being marked, which is much worse than a
+#: few extra minutes of honest waiting.
 #:
 #: It is also the window ``POST /student/correct`` honours when it claims a run
-#: (:meth:`StudentUploadRepository.claim_run`, issue #296): a ``processing`` row
-#: younger than this is a live run and a second POST is refused with a 409, and one
-#: older is a lost run that may be started again. One constant for both, so the card
-#: and the claim never disagree about which runs are alive. The 300 s a Cloud Run
-#: request lives is far inside it, and so is the longest the run itself can wait
-#: before it reads a scan: up to 180 s for the extraction worker plus 20 s for a
-#: scheme parse (200 s of the 300), then a queue for the one run slot.
-MARKING_RUN_STALE_AFTER = timedelta(minutes=20)
+#: (:meth:`StudentUploadRepository.claim_run`, issue #296). It measures silence, not
+#: age: a live run stamps the row each time it confirms its claim (before every paid
+#: model call, every minute while it waits for the one run slot, and between its
+#: processing steps), so a run that has been going for an hour is still live. A
+#: ``processing`` row written within this window is a live run: a second POST is
+#: refused with a 409 and the card says "marking". One written longer ago is a lost
+#: run: the card offers to start again and a POST may claim it. One constant for both,
+#: so the card and the claim never disagree about which runs are alive.
+#:
+#: Thirty minutes, from the longest stretch a healthy run can say nothing: one model
+#: request at its whole client timeout (the Anthropic SDK default the adapter uses, 5 s
+#: connect plus 600 s read, 605 s), the longest backoff before its retry (8 s with the
+#: defaults), and the extraction worker's 180 s that can follow before the next paid
+#: call checks again: 793 s. Thirty minutes is 2.3 times that; the old twenty was 1.5.
+#: ``tests/test_marking_run_window.py`` recomputes the 793 s from those settings and fails
+#: if the window stops being at least twice it. A call that stays silent longer than
+#: this is a stalled run, and claiming it over is safe: its claim token fences it, so it
+#: can no longer store an attempt, settle or release a hold, or write a status.
+MARKING_RUN_STALE_AFTER = timedelta(minutes=30)
 
 #: The ``detail`` of the 409 a second ``POST /student/correct`` gets while the paper's
 #: first run is still going. Shown to the student as is (``correctionFailureMessage``
@@ -777,7 +786,7 @@ def _run_dto(run: UploadRun, *, now: datetime | None = None) -> UploadRunDTO:
         status=run.status.value,
         filename=run.original_filename,
         startedAt=run.started_at if processing else None,
-        stale=processing and (moment - run.started_at) > MARKING_RUN_STALE_AFTER,
+        stale=processing and (moment - run.active_at) > MARKING_RUN_STALE_AFTER,
     )
 
 
@@ -1144,6 +1153,13 @@ def student_correct(
                     sibling_scheme = tmp_path / "mark_scheme.pdf"
                     sibling_scheme.write_bytes(scheme_bytes)
 
+                # Each step ends by confirming the claim. The paid-call guard confirms it
+                # before every billed request, but a step answered from a cache or spent in
+                # the extraction worker makes none, and a run must keep the row fresh through
+                # those too: it is only reclaimable after a whole window of silence
+                # (``MARKING_RUN_STALE_AFTER``).
+                owns_run()
+
                 with script_cost_scope(settings, script_key=f"upload:{owned.id}"):
                     metadata: ExamMetadata | None = None
                     if llm_key_configured(settings, "scan_metadata"):
@@ -1155,6 +1171,7 @@ def student_correct(
                                 paper_id=payload.paperId,
                                 message=f"Could not detect scan metadata: {exc}",
                             )
+                    owns_run()
                     # Spec §2.2: reserve on the chain for this paper's subject (None
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
@@ -1162,6 +1179,7 @@ def student_correct(
                     mark_scheme = resolve_mark_scheme(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
+                    owns_run()
                     if mark_scheme is None:
                         bus.publish(
                             EventType.WARNING,
@@ -1174,6 +1192,7 @@ def student_correct(
                         return
 
                     extracted = extract_answers(scan_path, mark_scheme, gemini_client=gemini_client)
+                    owns_run()
                     ensure_binding_allows_marking(extracted)
                     report = grade_paper(
                         mark_scheme,
@@ -1184,6 +1203,7 @@ def student_correct(
                         options=settings.grading.marking_options(),
                         scan_path=scan_path,
                     )
+                    owns_run()
                 attempt_id = attempt_repo.persist_correction(
                     user_id=auth.user_id,
                     report=report,

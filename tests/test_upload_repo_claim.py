@@ -30,7 +30,8 @@ if TYPE_CHECKING:
 # as in tests/test_usage_student_correct.py).
 pg_sessionmaker = _student_correct.pg_sessionmaker
 
-STALE_AFTER = timedelta(minutes=20)
+#: The window the route claims with, so these tests run on the one production uses.
+STALE_AFTER: timedelta = _student_correct.student.MARKING_RUN_STALE_AFTER
 
 
 def _upload(sm: sessionmaker[Session], *, status: UploadStatus = UploadStatus.pending) -> uuid.UUID:

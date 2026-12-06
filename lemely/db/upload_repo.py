@@ -73,12 +73,17 @@ class UploadRun:
     the moment its claim was made (``uploads.run_started_at``): ``updated_at`` cannot
     say, because a live run stamps it each time it confirms its claim. It is
     meaningless for the other three states and is not read for them.
+
+    ``active_at`` is the last time the row was written. A live run stamps it each time it
+    confirms its claim, so for a ``processing`` row it is how long the run has been
+    silent, which is what decides whether the run is still alive.
     """
 
     id: uuid.UUID
     status: UploadStatus
     original_filename: str | None
     started_at: datetime
+    active_at: datetime
 
 
 class StudentUploadRepository:
@@ -498,6 +503,7 @@ def _to_run(upload: Upload) -> UploadRun:
         status=upload.status,
         original_filename=upload.original_filename,
         started_at=_started_at(upload),
+        active_at=upload.updated_at,
     )
 
 
