@@ -38,8 +38,20 @@ export async function chooseStudent<S>(args: {
   }
 }
 
+/** The link the row `patchRecentLink` would change holds now: null for none, undefined when there is no such row. */
+export function recentLinkOf(list: RecentUploadList | undefined, paperId: string): PaperLink | null | undefined {
+  const row = list?.uploads.find((u) => u.paperId === paperId && u.batchId != null && u.papers === 1)
+  return row ? (row.link ?? null) : undefined
+}
+
+/** The link a batch holds for one paper: null for none, undefined when the paper is not in it. */
+export function batchLinkOf(batch: Batch | undefined, paperId: string): PaperLink | null | undefined {
+  const paper = batch?.papers.find((p) => p.paperId === paperId)
+  return paper ? paper.link : undefined
+}
+
 /** A single-paper batch's row with its new link, and its names and ready counts worked out again. */
-export function patchRecentLink(list: RecentUploadList, paperId: string, link: PaperLink): RecentUploadList {
+export function patchRecentLink(list: RecentUploadList, paperId: string, link: PaperLink | null): RecentUploadList {
   return {
     ...list,
     uploads: list.uploads.map((u) =>
@@ -51,7 +63,7 @@ export function patchRecentLink(list: RecentUploadList, paperId: string, link: P
 }
 
 /** A batch with one paper's new link, and its two counts worked out again. */
-export function patchBatchLink(batch: Batch, paperId: string, link: PaperLink): Batch {
+export function patchBatchLink(batch: Batch, paperId: string, link: PaperLink | null): Batch {
   const papers = batch.papers.map((p) => (p.paperId === paperId ? { ...p, link } : p))
   return {
     ...batch,

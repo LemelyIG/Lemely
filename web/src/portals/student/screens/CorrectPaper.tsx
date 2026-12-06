@@ -153,6 +153,7 @@ export function CorrectPaper() {
         markScheme,
         crops: pageCrops(capture),
         idempotencyKey,
+        ownerId,
         onProgress: (p) => setLocal({ phase: "sending", loaded: p.loaded, total: p.total, pages }),
       })
       setLocal(null)

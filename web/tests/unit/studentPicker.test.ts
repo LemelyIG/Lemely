@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { LinkLineView } from "@/components/scan/LinkLine"
 import { StudentPickerList } from "@/components/scan/StudentPicker"
 import {
+  activeRow,
   choiceFor,
   filterOptions,
   listboxKey,
@@ -143,5 +144,24 @@ describe("LinkLineView", () => {
     const bad = renderToStaticMarkup(createElement(LinkLineView, { line: linkLine({ state: "confirmed", student: null }, { kind: "save_failed" })!, onAction: noop }))
     expect(bad).toContain('role="alert"')
     expect(bad).toContain("We couldn’t save that. Try again.")
+  })
+})
+
+describe("activeRow", () => {
+  const ROSTER = [opt("Amira Hassan"), opt("Omar Yusuf")]
+
+  it("starts on the chosen student once the roster has arrived, not on the first row", () => {
+    expect(activeRow(null, [], "id-omar-yusuf")).toBe(0)
+    expect(activeRow(null, ROSTER, "id-omar-yusuf")).toBe(1)
+  })
+
+  it("starts on the first row when nobody is chosen or the chosen student is not listed", () => {
+    expect(activeRow(null, ROSTER, null)).toBe(0)
+    expect(activeRow(null, ROSTER, "id-gone")).toBe(0)
+  })
+
+  it("keeps the row the teacher moved to, or the search reset to", () => {
+    expect(activeRow(0, ROSTER, "id-omar-yusuf")).toBe(0)
+    expect(activeRow(2, ROSTER, "id-omar-yusuf")).toBe(2)
   })
 })

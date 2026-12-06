@@ -14,7 +14,7 @@ import {
   showPaperToStudent,
   streamMarkingProgress,
 } from "@/lib/markingApi"
-import { chooseStudent, patchBatchLink, patchRecentLink, type ChoiceResult } from "@/lib/marking/linkChoice"
+import { batchLinkOf, chooseStudent, patchBatchLink, patchRecentLink, recentLinkOf, type ChoiceResult } from "@/lib/marking/linkChoice"
 import { abortableSleep, followProgress } from "@/lib/marking/progressStream"
 import type {
   Batch,
@@ -27,6 +27,8 @@ import type {
   StudentOption,
   StudentOptions,
 } from "@/lib/markingTypes"
+
+const RECENT_POLL_MS = 4000
 
 // L6 query keys
 export const markingKeys = {
@@ -51,9 +53,19 @@ export function useMarkingProgress(paperId: string | undefined): LiveMarkingProg
   const [attempt, setAttempt] = useState(0)
   const query = useQuery({
     queryKey: markingKeys.progress(paperId ?? ""),
-    queryFn: () => getMarkingProgress(paperId as string),
+    queryFn: async () => {
+      // The stream writes this same entry. A read that was out while it wrote is the older answer, so the
+      // stream's frame stands: a late "processing" must not step the board back past "complete".
+      const key = markingKeys.progress(paperId as string)
+      const writes = queryClient.getQueryState(key)?.dataUpdateCount ?? 0
+      const read = await getMarkingProgress(paperId as string)
+      const now = queryClient.getQueryState<MarkingProgress>(key)
+      return now?.data && now.dataUpdateCount !== writes ? now.data : read
+    },
     enabled: Boolean(paperId),
     staleTime: Number.POSITIVE_INFINITY,
+    // The stream stops at a terminal state, but a cover read can still be going (or retried) after that.
+    refetchInterval: (q) => (q.state.data?.link?.state === "reading" ? RECENT_POLL_MS : false),
   })
 
   useEffect(() => {
@@ -100,25 +112,27 @@ export function useChoosePaper() {
   })
 }
 
-const RECENT_POLL_MS = 4000
-
 export function useRecentUploads(): UseQueryResult<RecentUploadList, Error> {
   return useQuery({
     queryKey: markingKeys.recent,
     queryFn: () => getRecentUploads(),
     refetchInterval: (q) =>
-      q.state.data?.uploads.some((u) => u.kind === "marking" || u.kind === "queued") ? RECENT_POLL_MS : false,
+      q.state.data?.uploads.some((u) => u.kind === "marking" || u.kind === "queued" || u.link?.state === "reading")
+        ? RECENT_POLL_MS
+        : false,
   })
 }
 
-/** One batch with its papers, followed while any paper is still being marked. */
+/** One batch with its papers, followed while any paper is still being marked or its cover still being read. */
 export function useBatch(batchId: string | null): UseQueryResult<Batch, Error> {
   return useQuery({
     queryKey: markingKeys.batch(batchId ?? ""),
     queryFn: () => getBatch(batchId as string),
     enabled: Boolean(batchId),
     refetchInterval: (q) =>
-      q.state.data?.papers.some((p) => p.status === "pending" || p.status === "processing") ? RECENT_POLL_MS : false,
+      q.state.data?.papers.some((p) => p.status === "pending" || p.status === "processing" || p.link?.state === "reading")
+        ? RECENT_POLL_MS
+        : false,
   })
 }
 
@@ -179,10 +193,13 @@ export function useShowPaper() {
   })
 }
 
+const linkOfProgress = (p: MarkingProgress | undefined): PaperLink | null | undefined => (p ? (p.link ?? null) : undefined)
+
+/** The paper's link as each cache held it before the choice (undefined: not cached there), all a failed save has to put back. */
 interface CacheSnapshot {
-  recent: RecentUploadList | undefined
-  batch: Batch | undefined
-  progress: MarkingProgress | undefined
+  recent: PaperLink | null | undefined
+  batch: PaperLink | null | undefined
+  progress: PaperLink | null | undefined
 }
 
 /**
@@ -198,26 +215,29 @@ export function useChooseStudent(): (paperId: string, option: StudentOption | nu
       const result = await chooseStudent<CacheSnapshot>({
         option,
         snapshot: () => ({
-          recent: queryClient.getQueryData<RecentUploadList>(markingKeys.recent),
-          batch: batchId ? queryClient.getQueryData<Batch>(batchKey) : undefined,
-          progress: queryClient.getQueryData<MarkingProgress>(progressKey),
+          recent: recentLinkOf(queryClient.getQueryData<RecentUploadList>(markingKeys.recent), paperId),
+          batch: batchId ? batchLinkOf(queryClient.getQueryData<Batch>(batchKey), paperId) : undefined,
+          progress: linkOfProgress(queryClient.getQueryData<MarkingProgress>(progressKey)),
         }),
         apply: (link) => {
           queryClient.setQueryData<RecentUploadList>(markingKeys.recent, (list) => (list ? patchRecentLink(list, paperId, link) : list))
           if (batchId) queryClient.setQueryData<Batch>(batchKey, (b) => (b ? patchBatchLink(b, paperId, link) : b))
           queryClient.setQueryData<MarkingProgress>(progressKey, (p) => (p ? { ...p, link } : p))
         },
+        // Put back this paper's link on what each cache holds now. Rows, papers and progress that moved on
+        // while the save was out (a poll, the stream) are kept.
         restore: (before) => {
-          queryClient.setQueryData(markingKeys.recent, before.recent)
-          if (batchId) queryClient.setQueryData(batchKey, before.batch)
-          queryClient.setQueryData(progressKey, before.progress)
+          const { recent, batch, progress } = before
+          if (recent !== undefined) queryClient.setQueryData<RecentUploadList>(markingKeys.recent, (list) => (list ? patchRecentLink(list, paperId, recent) : list))
+          if (batchId && batch !== undefined) queryClient.setQueryData<Batch>(batchKey, (b) => (b ? patchBatchLink(b, paperId, batch) : b))
+          if (progress !== undefined) queryClient.setQueryData<MarkingProgress>(progressKey, (p) => (p ? { ...p, link: progress } : p))
         },
         put: (studentId) => setPaperStudent(paperId, studentId),
       })
       void queryClient.invalidateQueries({ queryKey: markingKeys.recent })
       void queryClient.invalidateQueries({ queryKey: ["marking", "batch"] })
       void queryClient.invalidateQueries({ queryKey: markingKeys.options(paperId) })
-      if (result.ok) void queryClient.invalidateQueries({ queryKey: progressKey })
+      void queryClient.invalidateQueries({ queryKey: progressKey })
       return result
     },
     [queryClient],

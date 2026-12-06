@@ -50,6 +50,8 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const armedRef = useRef(true)
   const stopWatchRef = useRef<(() => void) | null>(null)
   const capturingRef = useRef(false)
+  // After a capture, auto-capture waits for the scene to change (motion, or the page lost) before it re-arms.
+  const awaitingChangeRef = useRef(false)
   const probedStreamRef = useRef<MediaStream | null>(null)
   const dismissTimerRef = useRef(0)
   const [phase, setPhase] = useState<Phase>(autoStart ? "starting" : "tap")
@@ -58,6 +60,8 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
   const [torch, setTorch] = useState<{ available: boolean; on: boolean }>({ available: false, on: false })
   const [live, setLive] = useState({ quadFound: false, stable: false })
   const [justCaptured, setJustCaptured] = useState(false)
+  // Render state for the photo in the making, so Done and the page stack cannot open the review before it lands.
+  const [capturing, setCapturing] = useState(false)
   const landscape = useLandscape()
 
   useWakeLock(phase === "live")
@@ -103,22 +107,29 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     if (phase === "live" && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current
   }, [phase])
 
-  // Re-arm auto-capture after every page (K9).
+  // A new page starts the stability count again (K9). Re-arming waits for the scene to change, in the analysis loop.
   useEffect(() => {
-    armedRef.current = true
     deltasRef.current = []
   }, [capture.flash])
+
+  const endCapture = (): void => {
+    capturingRef.current = false
+    setCapturing(false)
+  }
 
   const takePage = (): void => {
     const video = videoRef.current
     if (!video?.videoWidth || capturingRef.current) return
     capturingRef.current = true
+    setCapturing(true)
+    armedRef.current = false
+    awaitingChangeRef.current = true
     const canvas = document.createElement("canvas")
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     const ctx = canvas.getContext("2d")
     if (!ctx) {
-      capturingRef.current = false
+      endCapture()
       return
     }
     ctx.drawImage(video, 0, 0)
@@ -136,7 +147,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
     })
     canvas.toBlob((rawBlob) => {
       if (!rawBlob) {
-        capturingRef.current = false
+        endCapture()
         return
       }
       const originalUrl = URL.createObjectURL(rawBlob)
@@ -148,9 +159,9 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         }
       }
       canvas.toBlob((blob) => {
-        capturingRef.current = false
         if (!blob) {
           URL.revokeObjectURL(originalUrl)
+          endCapture()
           return
         }
         dispatch({
@@ -167,6 +178,7 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
             crop: null,
           },
         })
+        endCapture()
         setJustCaptured(true)
         window.clearTimeout(dismissTimerRef.current)
         dismissTimerRef.current = window.setTimeout(() => setJustCaptured(false), 900)
@@ -212,8 +224,11 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
         deltasRef.current = [...deltasRef.current, result.delta].slice(-8)
         const decision = scanner.stabilityDecision(deltasRef.current, result.quad !== null)
         setLive((s) => (s.quadFound === (result.quad !== null) && s.stable === (decision === "capture") ? s : { quadFound: result.quad !== null, stable: decision === "capture" }))
+        if (awaitingChangeRef.current && !capturingRef.current && scanner.sceneChanged(result.delta, result.quad !== null)) {
+          awaitingChangeRef.current = false
+          armedRef.current = true
+        }
         if (auto && !landscape && armedRef.current && decision === "capture") {
-          armedRef.current = false
           takeRef.current()
         }
       }
@@ -305,9 +320,9 @@ export function ScannerCamera({ capture, dispatch, autoStart, onDone, onClose, o
             {countLabel(capture.pages.length)}
           </div>
           <div className={`absolute inset-x-0 bottom-0 z-sticky grid grid-cols-[1fr_auto_1fr] items-center bg-inverse-surface/[.92] px-[22px] pt-4 ${SAFE_BOTTOM_BAR}`}>
-            <PageStack count={capture.pages.length} error={retaking} flash={capture.flash} onOpen={onDone} />
+            <PageStack count={capture.pages.length} error={retaking} flash={capture.flash} onOpen={onDone} disabled={capturing} />
             <button type="button" aria-label="Take photo" onClick={takePage} className="grid size-[76px] place-items-center rounded-full border-4 border-white after:size-[60px] after:rounded-full after:bg-white after:content-[''] transition-transform motion-safe:active:scale-[.97]" />
-            <button type="button" onClick={onDone} disabled={blocked} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-md font-bold text-(--md-stage-on-tide) disabled:opacity-50">
+            <button type="button" onClick={onDone} disabled={blocked || capturing} className="flex h-[52px] min-w-[52px] items-center gap-1.5 justify-self-end rounded-2xl bg-inverse-primary px-4 text-md font-bold text-(--md-stage-on-tide) disabled:opacity-50">
               Done<Icon.Arrow />
             </button>
           </div>

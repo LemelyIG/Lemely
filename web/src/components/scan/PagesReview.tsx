@@ -8,13 +8,15 @@ import { Icon } from "./scanIcons"
 import { PHONE_PAGE_HEIGHT, btnPrimary } from "./styles"
 
 /** "Your pages": the captured pages as a grid, the first problem with a one-tap fix, and the way on. */
-export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLabel = "Next: check paper" }: {
+export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLabel = "Next: check paper", pending = false }: {
   capture: CaptureState
   onBack: () => void
   onEdit: (pageId: string) => void
   onAddPage: () => void
   onNext: () => void
   nextLabel?: string
+  /** A send is under way: the pages are being put into one file and uploaded, so nothing here may change or send again. */
+  pending?: boolean
 }) {
   const problem = firstProblem(capture)
   const [pdfError, setPdfError] = useState<string | null>(null)
@@ -40,10 +42,10 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
 
   return (
     <div className={`flex flex-col bg-surface ${PHONE_PAGE_HEIGHT}`}>
-      <AppBar title="Your pages" sub={countLabel(n)} onBack={onBack} onDownload={n > 0 ? () => void downloadPdf() : undefined} />
+      <AppBar title="Your pages" sub={countLabel(n)} onBack={onBack} onDownload={n > 0 ? () => void downloadPdf() : undefined} disabled={pending} />
       <div className="grid flex-1 content-start gap-4 overflow-auto px-4 pb-2 pt-1">
         {problem ? (
-          <InlineAlert action={{ label: problem.action === "fix_crop" ? "Fix crop" : "Retake", onClick: () => onEdit(problem.pageId) }}>
+          <InlineAlert action={pending ? undefined : { label: problem.action === "fix_crop" ? "Fix crop" : "Retake", onClick: () => onEdit(problem.pageId) }}>
             {problem.message}
           </InlineAlert>
         ) : null}
@@ -54,6 +56,7 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
               <button
                 type="button"
                 onClick={() => onEdit(page.id)}
+                disabled={pending}
                 aria-label={`Fix crop, page ${i + 1}`}
                 className={`relative h-[118px] w-full overflow-hidden rounded-row bg-surface-container-lowest ${page.issue ? "ring-2 ring-inset ring-error" : "ring-1 ring-inset ring-outline"}`}
               >
@@ -64,14 +67,14 @@ export function PagesReview({ capture, onBack, onEdit, onAddPage, onNext, nextLa
             </li>
           ))}
           <li className="grid">
-            <button type="button" onClick={onAddPage} className="grid h-[118px] w-full place-content-center justify-items-center gap-1 rounded-row text-dense font-bold text-primary outline-2 -outline-offset-2 outline-dashed outline-outline">
+            <button type="button" onClick={onAddPage} disabled={pending} className="grid h-[118px] w-full place-content-center justify-items-center gap-1 rounded-row text-dense font-bold text-primary outline-2 -outline-offset-2 outline-dashed outline-outline">
               <Icon.Plus />Add page
             </button>
           </li>
         </ul>
       </div>
       <div className="grid gap-2 bg-surface px-4 pb-[26px] pt-3 shadow-[0_-12px_14px_-10px_var(--color-surface)] tablet:shadow-none">
-        <button type="button" className={btnPrimary} onClick={onNext} disabled={!canSendPages(capture)}>{nextLabel}</button>
+        <button type="button" className={btnPrimary} onClick={onNext} disabled={pending || !canSendPages(capture)}>{nextLabel}</button>
       </div>
     </div>
   )

@@ -26,6 +26,15 @@ describe("DropZone", () => {
     expect(html).not.toContain("make sure each student’s name")
     expect(zone()).not.toContain("cover page")
   })
+  it("lets a long mark-scheme filename wrap inside the zone, whole", () => {
+    const name = `${"a".repeat(120)}.pdf`
+    const html = zone({ role: "teacher", schemeName: name })
+    expect(html).toContain(`Mark scheme: ${name}`)
+    const button = html.match(/<button[^>]*>Mark scheme:/)?.[0] ?? ""
+    expect(button).toContain("max-w-full")
+    expect(button).toContain("min-w-0")
+    expect(button).toContain("[overflow-wrap:anywhere]")
+  })
   it("tells a teacher with no classes that papers are still marked, and where to add a class", () => {
     const html = zone({ role: "teacher", noClasses: true })
     expect(html).toContain("Papers are still marked. Add a class to link them to students.")

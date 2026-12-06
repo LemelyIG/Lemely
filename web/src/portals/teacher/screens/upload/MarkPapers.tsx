@@ -16,7 +16,7 @@ import { setHasUnsubmittedScan } from "@/lib/activeScanGuard"
 import { useRegradePaper, useTeacherClasses } from "@/lib/hooks/useTeacherApi"
 import { markingKeys, useBatch, useChooseStudent, useRecentUploads, useReleaseBatch, useRetryCoverRead, useShowPaper } from "@/lib/hooks/useMarkingApi"
 import { createBatch, uploadTeacherScan } from "@/lib/markingApi"
-import { batchesBeingSent, isReleaseHeld, retryPlan } from "@/lib/marking/bulkUpload"
+import { batchesBeingSent, hasUnsentWork, isReleaseHeld, retryPlan } from "@/lib/marking/bulkUpload"
 import { BATCH_COPY } from "@/lib/marking/linkCopy"
 import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/lib/marking/sendSession"
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
@@ -126,9 +126,8 @@ export function MarkPapers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // K21: a reload would lose captured pages and any upload still in flight.
-  const uploading = received.some((f) => !f.skipped && f.state === "sending")
-  const unsent = capture.pages.length > 0 || uploading
+  // K21: a reload would lose captured pages, any upload still in flight and any failed file held for a retry.
+  const unsent = hasUnsentWork({ pages: capture.pages.length, received, failedRows })
   useEffect(() => {
     setHasUnsubmittedScan(unsent)
     return () => setHasUnsubmittedScan(false)
@@ -224,22 +223,34 @@ export function MarkPapers() {
     else navigate("/teacher/upload")
   }
 
+  // One send at a time: the pages are the ones on screen when it starts, and the review stays locked until it ends.
+  const [sendingPages, setSendingPages] = useState(false)
+  const sendingPagesRef = useRef(false)
+
   async function sendCapture() {
-    let file: File
+    if (sendingPagesRef.current) return
+    sendingPagesRef.current = true
+    setSendingPages(true)
     try {
-      const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-      const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-      file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
-    } catch {
-      toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
-      return
+      let file: File
+      try {
+        const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
+        const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
+        file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+      } catch {
+        toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
+        return
+      }
+      const key = randomUuid()
+      setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
+      await sendFiles([{ key, file, crops: pageCrops(capture) }])
+      capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
+      dispatch({ type: "reset" })
+      setPhoneStep("start")
+    } finally {
+      sendingPagesRef.current = false
+      setSendingPages(false)
     }
-    const key = randomUuid()
-    setReceived((r) => [...r, { key, name: file.name, size: file.size, skipped: null, state: "sending" }])
-    await sendFiles([{ key, file, crops: pageCrops(capture) }])
-    capture.pages.forEach((p) => { URL.revokeObjectURL(p.url); URL.revokeObjectURL(p.originalUrl) })
-    dispatch({ type: "reset" })
-    setPhoneStep("start")
   }
 
   // K44: teacher phone capture; desktop never gets a camera.
@@ -247,7 +258,7 @@ export function MarkPapers() {
     return <ScannerCamera capture={capture} dispatch={dispatch} autoStart onDone={() => setPhoneStep("pages")} onClose={() => setPhoneStep("start")} onOpenUploadSheet={() => setPhoneStep("start")} />
   }
   if (mode === "camera" && phoneStep === "pages") {
-    return <PagesReview capture={capture} onBack={() => setPhoneStep("camera")} onEdit={(id) => { setCropId(id); setPhoneStep("crop") }} onAddPage={() => setPhoneStep("camera")} onNext={() => void sendCapture()} nextLabel="Send for marking" />
+    return <PagesReview capture={capture} pending={sendingPages} onBack={() => setPhoneStep("camera")} onEdit={(id) => { setCropId(id); setPhoneStep("crop") }} onAddPage={() => setPhoneStep("camera")} onNext={() => void sendCapture()} nextLabel="Send for marking" />
   }
   const cropPage = capture.pages.find((p) => p.id === cropId)
   if (mode === "camera" && phoneStep === "crop" && cropPage) {

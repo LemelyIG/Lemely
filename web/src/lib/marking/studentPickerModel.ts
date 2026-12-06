@@ -63,3 +63,11 @@ export function listboxKey(key: string, active: number, count: number): ListKey 
       return null
   }
 }
+
+/**
+ * The row the picker highlights. Until the teacher moves (arrow keys, hover, a search), it is the chosen student,
+ * found in the roster as it stands now: the roster may arrive after the picker opens.
+ */
+export function activeRow(moved: number | null, options: readonly StudentOption[], selectedId: string | null | undefined): number {
+  return moved ?? Math.max(0, options.findIndex((o) => o.studentId === selectedId))
+}

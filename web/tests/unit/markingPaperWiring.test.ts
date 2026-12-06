@@ -49,8 +49,9 @@ describe("CorrectPaper reload guard and offline save", () => {
 
 describe("MarkPapers", () => {
   const mark = read("portals/teacher/screens/upload/MarkPapers.tsx")
-  it("guards reload while an upload is in flight, off once it is done", () => {
-    expect(mark).toMatch(/const uploading = received\.some\(\(f\) => !f\.skipped && f\.state === "sending"\)/)
+  it("guards reload while pages, sending files or failed rows are unsent, off once none are (decided in hasUnsentWork)", () => {
+    expect(mark).toContain("const unsent = hasUnsentWork({ pages: capture.pages.length, received, failedRows })")
+    expect(mark).toMatch(/setHasUnsubmittedScan\(unsent\)/)
   })
   it("keeps the drop zone and appends to what was received", () => {
     expect(mark).toContain("setReceived((r) => [...r, ...entries")

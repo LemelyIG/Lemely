@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 */
 import { useEffect, useState } from "react"
 
-export function PageStack({ count, error, flash, onOpen }: { count: number; error: boolean; flash: number; onOpen: () => void }) {
+export function PageStack({ count, error, flash, onOpen, disabled = false }: { count: number; error: boolean; flash: number; onOpen: () => void; disabled?: boolean }) {
   const [bump, setBump] = useState(false)
   useEffect(() => {
     if (flash === 0) return
@@ -10,7 +10,7 @@ export function PageStack({ count, error, flash, onOpen }: { count: number; erro
     return () => window.clearTimeout(t)
   }, [flash])
   return (
-    <button type="button" onClick={onOpen} disabled={count === 0} aria-label={`Your pages, ${count}`} className="relative h-[68px] w-[52px] justify-self-start disabled:opacity-40">
+    <button type="button" onClick={onOpen} disabled={count === 0 || disabled} aria-label={`Your pages, ${count}`} className="relative h-[68px] w-[52px] justify-self-start disabled:opacity-40">
       <span className="absolute inset-0 -rotate-[7deg] rounded-md bg-surface-container-lowest shadow-[0_0_0_1px_oklch(0_0_0/.08)]" />
       <span className="absolute inset-0 rotate-[4deg] rounded-md bg-surface-container-lowest shadow-[0_0_0_1px_oklch(0_0_0/.08)]" />
       <span

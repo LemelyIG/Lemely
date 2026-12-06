@@ -112,6 +112,19 @@ export function batchesBeingSent(files: readonly { state: string; batchId?: stri
   return sending
 }
 
+/**
+ * Whether leaving the page now would lose something the teacher has not sent: captured pages, a file still going up,
+ * or a file that failed and is held for a retry. The last one stays until the retry succeeds.
+ */
+export function hasUnsentWork(args: {
+  pages: number
+  received: readonly { skipped: unknown; state: string }[]
+  failedRows: readonly unknown[]
+}): boolean {
+  const uploading = args.received.some((f) => !f.skipped && f.state === "sending")
+  return args.pages > 0 || uploading || args.failedRows.length > 0
+}
+
 /** Whether Release must wait for `batchId`: this tab is still sending files into it. No batch is never held. */
 export function isReleaseHeld(batchId: string | null, sending: ReadonlySet<string>): boolean {
   return batchId !== null && sending.has(batchId)

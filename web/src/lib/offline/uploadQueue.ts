@@ -143,10 +143,29 @@ export function needsStudent(entry: QueuedUpload, ownerId: string, now: number):
 }
 
 /** Put this student's failed entries back in line, for their "Try again": the
- * attempt count starts over and the 24h window restarts from `now`. */
-export async function rearmFailedUploads(ownerId: string, now: number, store: UploadQueueAdapter = defaultStore): Promise<void> {
-  const failed = (await listQueuedUploads(store)).filter((entry) => needsStudent(entry, ownerId, now))
-  await Promise.all(failed.map((entry) => store.set(keyFor(entry.id), { ...entry, attempts: 0, retriedAt: now })))
+ * attempt count starts over and the 24h window restarts from `now`. Each entry
+ * is read and rewritten in the same IndexedDB transaction, so one that was
+ * removed meanwhile (their Remove, a sign-out) is not brought back. */
+export async function rearmFailedUploads(
+  ownerId: string,
+  now: number,
+  // Open the same object store used by idb-keyval's default operations above.
+  withStore: UseStore = createStore("keyval-store", "keyval"),
+): Promise<void> {
+  await withStore("readwrite", (store) => {
+    const keys = store.getAllKeys()
+    keys.onsuccess = () => {
+      for (const key of keys.result) {
+        if (typeof key !== "string" || !key.startsWith(QUEUE_PREFIX)) continue
+        const request = store.get(key)
+        request.onsuccess = () => {
+          const entry = request.result as QueuedUpload | undefined
+          if (entry && needsStudent(entry, ownerId, now)) store.put({ ...entry, attempts: 0, retriedAt: now }, key)
+        }
+      }
+    }
+    return promisifyRequest(store.transaction)
+  })
 }
 
 /** Delete the papers that are due to go for age (`isExpiredUpload`), whoever

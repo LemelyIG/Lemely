@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useStudentOptions } from "@/lib/hooks/useMarkingApi"
 import { LINK_COPY, PICKER_COPY } from "@/lib/marking/linkCopy"
 import {
+  activeRow,
   choiceFor,
   listboxKey,
   noResultCopy,
@@ -216,7 +217,8 @@ function StudentPickerBody({ paperId, selectedId, onChoose, onClose }: {
   const roster = useStudentOptions(paperId, true)
   const ordered = useMemo(() => orderOptions(roster.data?.options ?? []), [roster.data])
   const [query, setQuery] = useState("")
-  const [active, setActive] = useState(() => Math.max(0, ordered.findIndex((o) => o.studentId === selectedId)))
+  const [moved, setMoved] = useState<number | null>(null)
+  const active = activeRow(moved, ordered, selectedId)
 
   if (roster.isPending) {
     return (
@@ -237,9 +239,9 @@ function StudentPickerBody({ paperId, selectedId, onChoose, onClose }: {
       autoFocus
       onQuery={(q) => {
         setQuery(q)
-        setActive(0)
+        setMoved(0)
       }}
-      onActive={setActive}
+      onActive={setMoved}
       onChoose={(option) => {
         onChoose(option)
         onClose()

@@ -145,6 +145,8 @@ export function selectMarkingView(input: MarkingViewInput): MarkingView {
   if (progress.status === "failed" || progress.lost) {
     return { kind: "stopped", sent: true, tiles: groupTiles(progress.questions, { running: false }), message: progress.error }
   }
+  // The follow gave up on a run that was not over: what is on screen is stale, so offer Try again.
+  if (input.progressError) return { kind: "status_error" }
   if (progress.stage === "queued") return { kind: "next_in_line" }
   if (progress.questions.length === 0) return input.cameBack ? { kind: "came_back" } : { kind: "reading" }
   const tiles = groupTiles(progress.questions, { running: progress.status === "processing" && progress.stage === "mark" })

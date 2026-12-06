@@ -33,6 +33,17 @@ describe("MarkPapers: Release is held while files go up", () => {
   })
 })
 
+describe("MarkPapers: leaving and double sends", () => {
+  it("keeps reload protection while failed files wait for a retry", () => {
+    expect(flat).toContain("const unsent = hasUnsentWork({ pages: capture.pages.length, received, failedRows })")
+  })
+
+  it("sends a scan once: a second tap while the first is assembling or uploading does nothing, and the review is locked", () => {
+    expect(flat).toContain("if (sendingPagesRef.current) return")
+    expect(flat).toMatch(/<PagesReview\b[^>]*pending=\{sendingPages\}/)
+  })
+})
+
 describe("MarkPapers: release and its errors", () => {
   it("shows the release error line from the release mutation, so a 409 is not silent", () => {
     const sheet = flat.match(/<ReleaseConfirmSheet\b.*?\/>/)?.[0]

@@ -56,7 +56,7 @@ export function ReceivedFiles({ files, note, onRetry }: {
                   aria-valuenow={Math.round(f.progress * 100)}
                   className="block h-1.5 w-28 overflow-hidden rounded-bar bg-surface-container-high"
                 >
-                  <b className="block h-full bg-primary transition-[width] duration-200 ease-out" style={{ width: `${f.progress * 100}%` }} />
+                  <b className="block h-full origin-left rtl:origin-right bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${f.progress})` }} />
                 </span>
               ) : null}
               <small className="font-mono text-xs font-semibold text-on-surface-variant">{detail(f)}</small>

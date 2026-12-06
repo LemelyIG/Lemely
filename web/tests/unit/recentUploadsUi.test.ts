@@ -53,6 +53,13 @@ describe("ReceivedFiles", () => {
     expect(html.match(/role="progressbar"/g)).toHaveLength(1)
     expect(renderToStaticMarkup(createElement(ReceivedFiles, { files: [files[3]], note: "" }))).not.toContain("progressbar")
   })
+  it("fills the sending bar with a transform, never by resizing it", () => {
+    const html = renderToStaticMarkup(createElement(ReceivedFiles, { files: [{ ...files[3], progress: 0.4 }], note: "" }))
+    expect(html).toContain("scaleX(0.4)")
+    expect(html).toContain("origin-left")
+    expect(html).not.toMatch(/style="[^"]*width:\s*40%/)
+    expect(html).not.toContain("transition-[width]")
+  })
   it("offers Try again only on a file that failed to send, and only when asked", () => {
     const withRetry = renderToStaticMarkup(createElement(ReceivedFiles, { files, note: "", onRetry: noop }))
     expect(withRetry.match(/>Try again</g)).toHaveLength(1)
@@ -129,6 +136,14 @@ describe("RecentUploads", () => {
     }
     const html = list({ rows: [row] })
     expect(html).toMatch(/<button[^>]*>3 to review<\/button>/)
+  })
+  it("fills a marking row's bar with a transform, never by resizing it", () => {
+    const row: RecentRow = { key: "m", title: "Maths", sub: "1 paper", paperId: "p1", status: { text: "Marking 2 of 8", tone: "muted", bar: 0.25 }, action: null }
+    const html = list({ rows: [row] })
+    expect(html).toContain("scaleX(0.25)")
+    expect(html).toContain("origin-left")
+    expect(html).not.toMatch(/style="[^"]*width:\s*25%/)
+    expect(html).not.toContain("transition-[width]")
   })
   it("opens a batch of several papers from its title", () => {
     const row: RecentRow = {

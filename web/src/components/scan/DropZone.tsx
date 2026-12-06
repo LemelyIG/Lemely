@@ -35,7 +35,7 @@ export function DropZone({ role, onFiles, onPickScheme, schemeName, error, noCla
       <p className="max-w-[52ch] text-on-surface-variant">{COPY[role].body}</p>
       {COPY[role].note ? <p className="max-w-[52ch] text-sm text-on-surface-variant">{COPY[role].note}</p> : null}
       <button type="button" className={btnPrimary} onClick={() => input.current?.click()}>Choose files</button>
-      <button type="button" className="min-h-11 text-md font-bold text-primary" onClick={onPickScheme}>
+      <button type="button" className="min-h-11 min-w-0 max-w-full text-md font-bold text-primary [overflow-wrap:anywhere]" onClick={onPickScheme}>
         {schemeName ? `Mark scheme: ${schemeName}` : "Add your own mark scheme (optional)"}
       </button>
       <span className="font-mono text-xs font-semibold text-on-surface-variant">PDF, JPG or PNG · up to 25 MB</span>

@@ -55,7 +55,7 @@ const failWith = (status: number) => async (): Promise<{ paperId: string }> => {
 }
 
 /**
- * A fake IndexedDB object store over `store`, so `expireStaleUploads` can be driven without
+ * A fake IndexedDB object store over `store`, so `expireStaleUploads` and `rearmFailedUploads` can be driven without
  * `indexedDB`. Requests run in the order they were made and the transaction completes only after
  * all of them have, as a real one does.
  */
@@ -78,6 +78,7 @@ function fakeObjectStore(store: UploadQueueAdapter) {
       getAllKeys: () => request(store.keys()),
       get,
       delete: (key: string) => request(store.del(key)),
+      put: (value: unknown, key: string) => request(store.set(key, value)),
     } as unknown as IDBObjectStore)
     for (const work of pending) await work
     transaction.oncomplete?.()
@@ -374,7 +375,7 @@ describe("failed uploads: the student's own Try again and Remove", () => {
 
   it("Try again re-arms only the failed entries, and the next drain sends them", async () => {
     const now = Date.now()
-    await rearmFailedUploads("a", now, store)
+    await rearmFailedUploads("a", now, fakeObjectStore(store).useStore)
     const byId = Object.fromEntries((await listQueuedUploads(store)).map((e) => [e.id, e]))
     expect(byId.capped).toMatchObject({ attempts: 0, retriedAt: now })
     expect(byId.old).toMatchObject({ attempts: 0, retriedAt: now })
@@ -390,6 +391,17 @@ describe("failed uploads: the student's own Try again and Remove", () => {
     expect(result.drained.sort()).toEqual(["capped", "old", "waiting"])
   })
 
+  it("Try again checks each paper and rewrites it in one read-write transaction, so a Remove cannot be undone", async () => {
+    const now = Date.now()
+    const fake = fakeObjectStore(store)
+    await rearmFailedUploads("a", now, fake.useStore)
+    expect(fake.calls).toHaveBeenCalledTimes(1)
+    // Every write is of an entry read inside that transaction, and only of a failed one.
+    expect(fake.get).toHaveBeenCalledWith("lemely-upload:capped")
+    expect(fake.get).toHaveBeenCalledWith("lemely-upload:old")
+    expect(await store.get("lemely-upload:waiting")).toMatchObject({ attempts: 2 })
+  })
+
   it("Remove deletes only the papers the screen showed as failed: one that crossed 24h since is kept", async () => {
     const shown = ["capped", "old"]
     const confirmTime = Date.now() + DAY_MS + 1
@@ -401,7 +413,7 @@ describe("failed uploads: the student's own Try again and Remove", () => {
 
   it("Remove keeps a shown paper that is no longer failed, such as one sent again from another tab", async () => {
     const now = Date.now()
-    await rearmFailedUploads("a", now, store)
+    await rearmFailedUploads("a", now, fakeObjectStore(store).useStore)
     await removeFailedUploads("a", ["capped", "old"], now, store)
     expect((await listQueuedUploads(store)).map((e) => e.id).sort()).toEqual(["capped", "old", "waiting"])
   })
@@ -409,7 +421,7 @@ describe("failed uploads: the student's own Try again and Remove", () => {
   it("Try again and Remove never touch another student's failed paper", async () => {
     await store.set("lemely-upload:theirs", { ...baseEntry("theirs"), ownerId: "b", attempts: 5, status: "queued" })
     const now = Date.now()
-    await rearmFailedUploads("a", now, store)
+    await rearmFailedUploads("a", now, fakeObjectStore(store).useStore)
     await removeFailedUploads("a", ["theirs"], now, store)
     const [theirs] = (await listQueuedUploads(store)).filter((e) => e.id === "theirs")
     expect(theirs).toMatchObject({ ownerId: "b", attempts: 5 })
@@ -468,7 +480,7 @@ describe("papers saved before owners were recorded", () => {
 
   it("Try again and Remove cannot reach it", async () => {
     const now = Date.now()
-    await rearmFailedUploads("a", now, store)
+    await rearmFailedUploads("a", now, fakeObjectStore(store).useStore)
     await removeFailedUploads("a", ["legacy"], now, store)
     const [entry] = await listQueuedUploads(store)
     expect(entry).toMatchObject({ id: "legacy", attempts: 0 })

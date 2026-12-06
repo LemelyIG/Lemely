@@ -56,7 +56,7 @@ export function RecentUploads({ rows, extraRows = [], loading, error, onRetry, o
                 ) : (
                   <div className="grid gap-1.5">
                     {row.status.bar !== undefined ? (
-                      <div className="h-1.5 overflow-hidden rounded-bar bg-surface-container-high"><b className="block h-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${row.status.bar * 100}%` }} /></div>
+                      <div className="h-1.5 overflow-hidden rounded-bar bg-surface-container-high"><b className="block h-full origin-left rtl:origin-right bg-primary transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${row.status.bar})` }} /></div>
                     ) : null}
                     <span className={`font-mono text-dense-sm font-semibold ${TONE[row.status.tone]}`}>{row.status.text}</span>
                     {row.chip ? (

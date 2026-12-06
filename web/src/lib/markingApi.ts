@@ -60,6 +60,8 @@ export interface ScanUploadOptions {
   onProgress?: (progress: UploadProgress) => void
   signal?: AbortSignal
   idempotencyKey?: string
+  /** The account that started this upload. A retry after another account signs in fails instead of sending the scan under it. */
+  ownerId?: string
   /** The upload batch this scan joins. Left out, the server makes a batch of one. */
   batchId?: string
 }
@@ -77,6 +79,7 @@ export function uploadStudentScan(scan: File, opts: ScanUploadOptions): Promise<
   return uploadWithProgress<StudentUploadResponse>("/student/uploads", scanForm(scan, opts), {
     onProgress: opts.onProgress,
     signal: opts.signal,
+    ownerId: opts.ownerId,
     headers: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
   })
 }

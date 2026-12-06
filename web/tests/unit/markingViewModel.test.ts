@@ -123,6 +123,16 @@ describe("selectMarkingView", () => {
     expect(selectMarkingView({ ...base, progress: prog({ stage: "extract" }), cameBack: true }).kind).toBe("came_back")
     expect(selectMarkingView({ ...base, progress: prog({ stage: "extract" }) }).kind).toBe("reading")
   })
+  it("shows Try again when polling fails after a snapshot, but keeps finished results", () => {
+    const failed = { ...base, progressError: true }
+    expect(selectMarkingView({ ...failed, progress: prog({ questions: [q("1", "done"), q("2", "waiting")] }) }).kind).toBe("status_error")
+    expect(selectMarkingView({ ...failed, progress: prog({ stage: "queued" }) }).kind).toBe("status_error")
+    expect(selectMarkingView({ ...failed, progress: prog({ stage: "extract" }) }).kind).toBe("status_error")
+    expect(selectMarkingView({ ...failed, progress: prog({ status: "complete" }) }).kind).toBe("complete")
+    expect(selectMarkingView({ ...failed, progress: prog({ status: "failed", questions: [q("1", "done")] }) }).kind).toBe("stopped")
+    expect(selectMarkingView({ ...failed, progress: prog({ status: "failed", stage: "no_scheme" }) }).kind).toBe("no_scheme")
+    expect(selectMarkingView({ ...failed, local: { phase: "sending", loaded: 1, total: 2, pages: null }, progress: prog() }).kind).toBe("sending")
+  })
   it("marking counts tiles, not leaves", () => {
     const v = selectMarkingView({
       ...base,

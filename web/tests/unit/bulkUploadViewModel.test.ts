@@ -112,7 +112,7 @@ describe("recentRowFromUpload for batches", () => {
   it("offers Release when unreleased, every name is settled and papers are ready", () => {
     const row = recentRowFromUpload(up({ readyToRelease: 5 }), NOW)
     expect(row.action).toMatchObject({ kind: "release", label: "Release" })
-    expect(row.sub).toContain("5 papers · 5 marked · only you can see these")
+    expect(row.sub).toContain("5 papers · 5 marked · not released to students yet")
   })
   it("offers no Release when nothing is ready, and opens the marking board instead", () => {
     const row = recentRowFromUpload(up({ readyToRelease: 0 }), NOW)

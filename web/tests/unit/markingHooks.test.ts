@@ -1,6 +1,6 @@
 import { MutationObserver, QueryClient, QueryObserver, type Query } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { MarkingProgress, RecentUpload, RecentUploadList } from "@/lib/markingTypes"
+import type { Batch, MarkingProgress, PaperLink, RecentUpload, RecentUploadList, StudentOption } from "@/lib/markingTypes"
 
 /*
  * Marking query hooks (redesign L6, Task 8).
@@ -29,6 +29,7 @@ vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>()
   return {
     ...actual,
+    useCallback: (fn: unknown) => fn,
     useEffect: (fn: () => void | (() => void)) => {
       harness.effects.push(fn)
     },
@@ -59,6 +60,7 @@ const api = vi.hoisted(() => ({
   detectPaper: vi.fn(),
   choosePaper: vi.fn(),
   getRecentUploads: vi.fn(),
+  setPaperStudent: vi.fn(),
 }))
 vi.mock("@/lib/markingApi", () => api)
 
@@ -75,7 +77,7 @@ interface QueryOptions {
   queryFn: () => Promise<unknown>
   enabled?: boolean
   staleTime?: number
-  refetchInterval?: (query: Query<RecentUploadList, Error>) => number | false
+  refetchInterval?: (query: Query<never, Error>) => number | false
 }
 
 interface MutationOptions<V> {
@@ -149,7 +151,7 @@ describe("useRecentUploads", () => {
     if (data) client.setQueryData(hooks.markingKeys.recent, data)
     client.getQueryCache().build(client, { queryKey: [...hooks.markingKeys.recent] })
     const query = client.getQueryCache().find<RecentUploadList, Error>({ queryKey: hooks.markingKeys.recent })
-    return opts.refetchInterval!(query as Query<RecentUploadList, Error>)
+    return opts.refetchInterval!(query as never)
   }
 
   it("fetches the default page of recent uploads under the recent key", async () => {
@@ -294,5 +296,190 @@ describe("useMarkingProgress", () => {
     const bump = harness.setAttempt.mock.calls[0][0] as (n: number) => number
     expect(bump(4)).toBe(5)
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("useMarkingProgress: one ordered writer", () => {
+  const key = () => hooks.markingKeys.progress("p1")
+
+  /** Start the first read, held open, with the follower's `onProgress` ready to write. */
+  async function readInFlight() {
+    let answer!: (p: MarkingProgress) => void
+    api.getMarkingProgress.mockReturnValue(
+      new Promise<MarkingProgress>((resolve) => {
+        answer = resolve
+      }),
+    )
+    hooks.useMarkingProgress("p1")
+    const opts = harness.queryOptions as QueryOptions
+    harness.effects[0]()
+    const [deps] = follow.followProgress.mock.calls[0]
+    const read = client.fetchQuery({ ...opts, staleTime: 0 } as never)
+    await vi.waitFor(() => expect(api.getMarkingProgress).toHaveBeenCalled())
+    return { answer, read, onProgress: deps.onProgress as (p: MarkingProgress) => void }
+  }
+
+  it("keeps a frame the stream wrote while the first read was still in flight", async () => {
+    const { answer, read, onProgress } = await readInFlight()
+    onProgress(progress({ status: "complete", done: 3 }))
+    answer(progress({ status: "processing", done: 1 }))
+    await read
+    expect(client.getQueryData(key())).toEqual(progress({ status: "complete", done: 3 }))
+  })
+
+  it("keeps the failure the stream reported while a refetch was in flight", async () => {
+    const { answer, read, onProgress } = await readInFlight()
+    onProgress(progress({ status: "failed", done: 1, error: "boom" }))
+    answer(progress({ status: "processing", done: 1 }))
+    await read
+    expect(client.getQueryData<MarkingProgress>(key())?.status).toBe("failed")
+  })
+
+  it("takes the read when the stream wrote nothing meanwhile", async () => {
+    const { answer, read } = await readInFlight()
+    answer(progress({ status: "processing", done: 2 }))
+    await read
+    expect(client.getQueryData(key())).toEqual(progress({ status: "processing", done: 2 }))
+  })
+
+  it("takes a read that began after the stream's last frame", async () => {
+    client.setQueryData(key(), progress({ status: "processing", done: 1 }))
+    api.getMarkingProgress.mockResolvedValue(progress({ status: "processing", done: 2 }))
+    hooks.useMarkingProgress("p1")
+    await client.fetchQuery({ ...(harness.queryOptions as QueryOptions), staleTime: 0 } as never)
+    expect(client.getQueryData(key())).toEqual(progress({ status: "processing", done: 2 }))
+  })
+})
+
+describe("useChooseStudent", () => {
+  const OPTION: StudentOption = { studentId: "s1", displayName: "Sam", className: "10A", suggested: false }
+  const OPEN: PaperLink = { state: "no_match", student: null }
+  const progressKey = () => hooks.markingKeys.progress("p1")
+  const batchKey = () => hooks.markingKeys.batch("b1")
+  const row = (over: Partial<RecentUpload> = {}): RecentUpload => ({
+    ...upload("marked"),
+    paperId: "p1",
+    batchId: "b1",
+    papers: 1,
+    link: OPEN,
+    ...over,
+  })
+  const paper = (id: string, over: Partial<Batch["papers"][number]> = {}): Batch["papers"][number] => ({
+    paperId: id,
+    status: "processing",
+    link: OPEN,
+    released: false,
+    notShown: false,
+    ...over,
+  })
+  const batch = (papers: Batch["papers"]): Batch => ({
+    batchId: "b1",
+    released: false,
+    releasedAt: null,
+    papers,
+    namesNeedYou: papers.length,
+    readyToRelease: 0,
+    classResults: [],
+  })
+
+  /** A save that stays open until the test settles it. */
+  function heldSave() {
+    let fail!: (error: unknown) => void
+    let succeed!: () => void
+    api.setPaperStudent.mockReturnValue(
+      new Promise((resolve, reject) => {
+        fail = reject
+        succeed = () => resolve({ link: OPEN, options: [] })
+      }),
+    )
+    return { fail, succeed }
+  }
+
+  it("puts back only the link when the save fails, leaving progress that moved on", async () => {
+    client.setQueryData(progressKey(), progress({ status: "processing", done: 1, link: OPEN }))
+    const save = heldSave()
+    const pending = hooks.useChooseStudent()("p1", OPTION, null)
+    expect(client.getQueryData<MarkingProgress>(progressKey())?.link?.state).toBe("confirmed")
+    // The stream reports completion while the save is out.
+    client.setQueryData(progressKey(), progress({ status: "complete", done: 3, link: { state: "confirmed", student: { studentId: "s1", displayName: "Sam" } } }))
+    save.fail(Object.assign(new Error("nope"), { status: 500 }))
+    expect((await pending).ok).toBe(false)
+    const after = client.getQueryData<MarkingProgress>(progressKey())
+    expect(after?.status).toBe("complete")
+    expect(after?.done).toBe(3)
+    expect(after?.link).toEqual(OPEN)
+  })
+
+  it("puts back one paper's link in the batch and the recent list, keeping rows and papers that arrived meanwhile", async () => {
+    client.setQueryData(markingKeysRecent(), { uploads: [row()] })
+    client.setQueryData(batchKey(), batch([paper("p1")]))
+    const save = heldSave()
+    const pending = hooks.useChooseStudent()("p1", OPTION, "b1")
+    // A poll lands while the save is out: p1 finished, p2 appeared, a new upload is listed.
+    client.setQueryData(batchKey(), batch([paper("p1", { status: "complete", link: { state: "confirmed", student: { studentId: "s1", displayName: "Sam" } } }), paper("p2")]))
+    client.setQueryData(markingKeysRecent(), { uploads: [row({ link: { state: "confirmed", student: { studentId: "s1", displayName: "Sam" } } }), row({ paperId: "p9", batchId: "b9", link: OPEN })] })
+    save.fail(Object.assign(new Error("nope"), { status: 500 }))
+    await pending
+    const b = client.getQueryData<Batch>(batchKey())
+    expect(b?.papers.map((p) => p.paperId)).toEqual(["p1", "p2"])
+    expect(b?.papers[0].status).toBe("complete")
+    expect(b?.papers[0].link).toEqual(OPEN)
+    const list = client.getQueryData<RecentUploadList>(markingKeysRecent())
+    expect(list?.uploads.map((u) => u.paperId)).toEqual(["p1", "p9"])
+    expect(list?.uploads[0].link).toEqual(OPEN)
+  })
+
+  it("reconciles progress after a failed save as well as a good one", async () => {
+    const invalidate = vi.spyOn(client, "invalidateQueries")
+    const failing = heldSave()
+    const failed = hooks.useChooseStudent()("p1", OPTION, null)
+    failing.fail(Object.assign(new Error("nope"), { status: 500 }))
+    await failed
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: progressKey() })
+    invalidate.mockClear()
+    const good = heldSave()
+    const saved = hooks.useChooseStudent()("p1", OPTION, null)
+    good.succeed()
+    await saved
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: progressKey() })
+  })
+})
+
+function markingKeysRecent() {
+  return hooks.markingKeys.recent
+}
+
+describe("polling while a cover read is under way", () => {
+  const READING: PaperLink = { state: "reading", student: null }
+  const DONE: PaperLink = { state: "auto", student: { studentId: "s1", displayName: "Sam" } }
+
+  function intervalOf(key: readonly unknown[], data: unknown): number | false {
+    const opts = harness.queryOptions as QueryOptions
+    client.setQueryData(key, data)
+    return opts.refetchInterval!(client.getQueryCache().find({ queryKey: key }) as never)
+  }
+
+  it("keeps reading a finished paper's progress while its link is being read", () => {
+    hooks.useMarkingProgress("p1")
+    const key = hooks.markingKeys.progress("p1")
+    expect(intervalOf(key, progress({ status: "complete", done: 3, link: READING }))).toBe(4000)
+    expect(intervalOf(key, progress({ status: "complete", done: 3, link: DONE }))).toBe(false)
+    expect(intervalOf(key, progress({ status: "complete", done: 3 }))).toBe(false)
+  })
+
+  it("keeps reading a batch whose finished paper's link is being read", () => {
+    hooks.useBatch("b1")
+    const paper = (link: PaperLink | null) => ({ paperId: "p1", status: "complete" as const, link, released: false, notShown: false })
+    const batch = (link: PaperLink | null) => ({ batchId: "b1", released: false, releasedAt: null, papers: [paper(link)], namesNeedYou: 0, readyToRelease: 0, classResults: [] })
+    const key = hooks.markingKeys.batch("b1")
+    expect(intervalOf(key, batch(READING))).toBe(4000)
+    expect(intervalOf(key, batch(DONE))).toBe(false)
+  })
+
+  it("keeps reading the recent list while a marked upload's link is being read", () => {
+    hooks.useRecentUploads()
+    const list = (link: PaperLink) => ({ uploads: [{ ...upload("marked"), link }] })
+    expect(intervalOf(hooks.markingKeys.recent, list(READING))).toBe(4000)
+    expect(intervalOf(hooks.markingKeys.recent, list(DONE))).toBe(false)
   })
 })

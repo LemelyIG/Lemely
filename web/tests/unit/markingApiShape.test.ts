@@ -76,6 +76,12 @@ describe("markingApi paths", () => {
     expect(opts.headers).toBeUndefined()
   })
 
+  it("forwards the scan owner, so a replay after another account signs in is refused", async () => {
+    const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
+    await api.uploadStudentScan(scan, { ownerId: "student-1" })
+    expect(uploadWithProgress.mock.calls[0][2].ownerId).toBe("student-1")
+  })
+
   it("forwards the abort signal and progress callback to uploads", async () => {
     const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
     const signal = new AbortController().signal

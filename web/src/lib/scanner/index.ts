@@ -21,7 +21,7 @@ import { sobelMagnitude } from "./edges"
 import { findDocumentQuad, type Quad } from "./quad"
 import { warpToRect } from "./homography"
 
-export { stabilityDecision, type StabilityOptions } from "./stability"
+export { sceneChanged, stabilityDecision, type StabilityOptions } from "./stability"
 export { torchSupported, setTorch } from "./torch"
 export type { Point, Quad } from "./quad"
 

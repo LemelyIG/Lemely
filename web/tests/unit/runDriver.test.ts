@@ -52,6 +52,7 @@ function fakeServer() {
     for (const f of frames) {
       // The result is persisted before its frame is sent; a follower still polling sees it and stops.
       if (f.phase === "complete") current = snap("complete", 3)
+      if (f.type === "error") current = snap("failed", 1)
       yield f
     }
   }
@@ -109,8 +110,10 @@ describe("driveRun and the progress follower", () => {
       restartFollower: server.restartFollower,
       onFrame: () => undefined,
     })
+    await server.settled()
     expect(outcome).toEqual({ kind: "failed", message: "No mark scheme" })
     expect(server.starts()).toBe(2) // once on admission, once to read the failure
+    expect(server.delivered.at(-1)?.status).toBe("failed") // the restarted follower hands the board the failure
   })
 
   it("gives a failure frame without a message the generic sentence", async () => {

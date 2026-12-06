@@ -25,7 +25,7 @@ export const LINK_COPY = {
 } as const
 
 export const BATCH_COPY = {
-  unreleased: (n: number, marked: number): string => `${papers(n)} · ${marked} marked · only you can see these`,
+  unreleased: (n: number, marked: number): string => `${papers(n)} · ${marked} marked · not released to students yet`,
   released: (n: number): string => `${papers(n)} · released to students`,
   noneLinked: (n: number): string => `${papers(n)} · none linked to a student`,
   checkNames: "Check names",
@@ -36,7 +36,7 @@ export const BATCH_COPY = {
   releaseFailed: "We couldn’t release these papers. Try again.",
   nothingToRelease: "Nothing is ready to release yet.",
   sheetTitle: "Check names",
-  sheetHint: "Only you can see these until you release them.",
+  sheetHint: "Not released to students yet.",
   noPapers: "No papers in this upload yet.",
   stillSending: "Still sending files",
   releaseHeld: "Still sending files. You can release once they’re all in.",

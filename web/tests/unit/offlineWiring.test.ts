@@ -52,6 +52,11 @@ describe("CorrectPaper.tsx — offline enqueue and queued banner", () => {
     expect(source.indexOf("const ownerId = getSession()?.userId")).toBeLessThan(source.indexOf("await uploadStudentScan("))
   })
 
+  it("hands the owner to the upload, so a 401 replay cannot send the scan under another account", () => {
+    const call = source.slice(source.indexOf("await uploadStudentScan("), source.indexOf('send({ type: "sent"'))
+    expect(call).toMatch(/\bownerId\b/)
+  })
+
   it("leaves the queued banner to the app-wide shell, not the screen", () => {
     expect(source).not.toMatch(/QueuedBanner|QueuedUploadsBanner/)
     expect(read("src/portals/student/shell.tsx")).toMatch(/QueuedUploadsBanner/)
