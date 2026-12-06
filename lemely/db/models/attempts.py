@@ -84,6 +84,9 @@ class Upload(TimestampMixin, Base):
         server_default=sa.text("'pending'::uploadstatus"),
     )
     idempotency_key: Mapped[str | None] = mapped_column(sa.String(128), nullable=True)
+    run_started_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When the student deleted this row; NULL means live (design 2026-09-22 §3).
 
