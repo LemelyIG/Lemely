@@ -83,6 +83,7 @@ from lemely.io.det.profiles import get_profile
 from lemely.io.gemini import GeminiClient, paid_call_guard, script_cost_scope
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+from lemely.io.rasterise import RENDER_FAILED_MESSAGE, ScanRenderFailedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.scheme_parse import WorkerSchemeParser
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
@@ -1527,7 +1528,13 @@ def student_correct(
                     EventType.ERROR, paper_id=payload.paperId, message=_MARKED_NOT_SHOWN_DETAIL
                 )
             else:
-                bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+                log.warning("student_run_failed", upload_id=str(owned.id), exc_info=True)
+                detail = (
+                    RENDER_FAILED_MESSAGE
+                    if isinstance(exc, ScanRenderFailedError)
+                    else _RUN_INTERRUPTED_DETAIL
+                )
+                bus.publish(EventType.ERROR, paper_id=payload.paperId, message=detail)
                 end_run(UploadStatus.failed)
         finally:
             bus.publish_done()

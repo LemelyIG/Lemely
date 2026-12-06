@@ -816,9 +816,7 @@ def test_a_worker_failure_in_extraction_never_reaches_the_students_error_frame(
     client: tuple[TestClient, str, StudentUploadRepository],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#260 (Task 10 review item 2): when the extraction worker fails, the
-    student's error frame says the fixed "Could not render this scan", never
-    the child's exception text. The route sends ``str(exc)`` as it always has."""
+    """The student sees the fixed scan error, never the extraction worker's exception text."""
     from lemely.io import rasterise
 
     api, _, _ = client
@@ -1419,6 +1417,29 @@ def test_a_refused_retry_leaves_only_the_first_runs_hold_on_the_real_ledger(
     assert not first_run.is_alive()
     (job,) = jobs_for(pg_sessionmaker, student_uuid)
     assert job.status is UsageJobStatus.settled
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_an_unexpected_failure_shows_no_internal_details_and_releases_the_hold(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _student_id, _ = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    def fail(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        raise RuntimeError("internal db-host.internal secret detail")
+
+    monkeypatch.setattr(student, "extract_answers", fail)
+    paper_id = _upload_scan(api)
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _error_messages(text) == ["Marking was interrupted. Please start it again."]
+    assert "db-host.internal" not in text
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert (job.status, job.charged) == (UsageJobStatus.released, 0)
 
 
 @pytest.mark.usefixtures("stub_grading")
