@@ -27,6 +27,9 @@ _MAX_GRID_PITCH = 20.0
 _REGULAR_SHARE = 0.7
 _PITCH_TOLERANCE = 0.3
 _MAX_WORDS_IN_GRID = 3
+_MAX_WORD_DENSITY = 0.02  # annotations (A, B, 'best-fit line') per square on graph paper
+_ROW_TOLERANCE = 3.0
+_MIN_CLOSED_SHARE = 0.5  # of the cells between lines, bounded on all four sides
 _AXIS_RESIDUAL = 2.0
 _MINUS = "\u2212"
 _NUMERIC = re.compile(rf"^[-{_MINUS}]?\d+(\.\d+)?$")
@@ -127,24 +130,63 @@ def _positions(values: list[float]) -> list[float]:
     return merged
 
 
+def _spans(strokes: list[tuple[float, float, float]], at: float, low: float, high: float) -> bool:
+    """A stroke at ``at`` (a y for horizontals, an x for verticals) covers ``low`` to ``high``."""
+    return any(
+        abs(pos - at) <= _TOUCH and start - _TOUCH <= low and end + _TOUCH >= high
+        for pos, start, end in strokes
+    )
+
+
+def _closed_share(
+    hs: list[tuple[float, float, float]],
+    vs: list[tuple[float, float, float]],
+    xs: list[float],
+    ys: list[float],
+) -> float:
+    """Share of the cells between neighbouring lines that have a stroke on every side."""
+    cells = list(itertools.product(itertools.pairwise(xs), itertools.pairwise(ys)))
+    closed = sum(
+        _spans(hs, top, left, right)
+        and _spans(hs, bottom, left, right)
+        and _spans(vs, left, top, bottom)
+        and _spans(vs, right, top, bottom)
+        for (left, right), (top, bottom) in cells
+    )
+    return closed / len(cells)
+
+
 def _is_grid(xs: list[float], ys: list[float], words_inside: int) -> bool:
     if len(xs) < _MIN_GRID_LINES or len(ys) < _MIN_GRID_LINES:
         return False
-    if words_inside > _MAX_WORDS_IN_GRID:
+    squares = (len(xs) - 1) * (len(ys) - 1)
+    if words_inside > max(_MAX_WORDS_IN_GRID, _MAX_WORD_DENSITY * squares):
         return False
     for positions in (xs, ys):
-        gaps = [b - a for a, b in itertools.pairwise(positions)]
-        pitch = statistics.median(gaps)
-        regular = sum(abs(g - pitch) <= _PITCH_TOLERANCE for g in gaps) / len(gaps)
-        if pitch > _MAX_GRID_PITCH or regular < _REGULAR_SHARE:
+        pitch = _pitch(positions)
+        if pitch > _MAX_GRID_PITCH or _regular_share(positions, pitch) < _REGULAR_SHARE:
             return False
     return True
 
 
-def _axis(ticks: list[tuple[float, float]]) -> dict[str, float] | None:
-    """Least-squares ``page = a * value + b`` through (value, page) ticks."""
-    if len(ticks) < 2:
-        return None
+def _pitch(positions: list[float]) -> float:
+    """The spacing most lines share; stray lines (curves, axes) do not shift it."""
+    gaps = [b - a for a, b in itertools.pairwise(positions)]
+    best = max(gaps, key=lambda g: sum(abs(other - g) <= _PITCH_TOLERANCE for other in gaps))
+    return statistics.mean(g for g in gaps if abs(g - best) <= _PITCH_TOLERANCE)
+
+
+def _regular_share(positions: list[float], pitch: float) -> float:
+    """Share of lines with a neighbour one pitch away; stray lines (axes, curves) have none."""
+    on_pitch = sum(
+        any(abs(abs(other - position) - pitch) <= _PITCH_TOLERANCE for other in positions)
+        for position in positions
+    )
+    return on_pitch / len(positions)
+
+
+def _fit(ticks: list[tuple[float, float]]) -> tuple[dict[str, float], float] | None:
+    """Least-squares ``page = a * value + b`` through (value, page) ticks, and its worst miss."""
     n = len(ticks)
     sv, sp = sum(v for v, _ in ticks), sum(p for _, p in ticks)
     svv, svp = sum(v * v for v, _ in ticks), sum(v * p for v, p in ticks)
@@ -153,23 +195,48 @@ def _axis(ticks: list[tuple[float, float]]) -> dict[str, float] | None:
         return None
     a = (n * svp - sv * sp) / denominator
     b = (sp - a * sv) / n
-    if max(abs(a * v + b - p) for v, p in ticks) > _AXIS_RESIDUAL:
-        raise LatticeError("axis labels are not linear on the grid")
-    return {"a": a, "b": b}
+    return {"a": a, "b": b}, max(abs(a * v + b - p) for v, p in ticks)
+
+
+def _axis(ticks: list[tuple[float, float]]) -> dict[str, float] | None:
+    """Axis transform from labelled ticks; an off-tick origin '0' is dropped if others agree."""
+    if len(ticks) < 2:
+        return None
+    fitted = _fit(ticks)
+    if fitted is None:
+        return None
+    if fitted[1] <= _AXIS_RESIDUAL:
+        return fitted[0]
+    others = [tick for tick in ticks if tick[0] != 0]
+    if 3 <= len(others) < len(ticks):
+        retried = _fit(others)
+        if retried is not None and retried[1] <= _AXIS_RESIDUAL:
+            return retried[0]
+    raise LatticeError("axis labels are not linear on the grid")
 
 
 def _number(text: str) -> float:
     return float(text.replace(_MINUS, "-"))
 
 
+def _tick_row(words: list[WordLike]) -> list[WordLike]:
+    """The row of labels nearest the grid; an axis title further down is not a tick."""
+    rows: list[list[WordLike]] = []
+    for word in sorted(words, key=lambda w: w.y0):
+        if rows and word.y0 - rows[-1][0].y0 <= _ROW_TOLERANCE:
+            rows[-1].append(word)
+        else:
+            rows.append([word])
+    return next((row for row in rows if len(row) >= 2), rows[0] if rows else [])
+
+
 def _grid_axes(bbox: Box, words: Sequence[WordLike]) -> tuple[dict[str, float] | None, ...]:
     x0, y0, x1, y1 = bbox
     numeric = [w for w in words if _NUMERIC.match(w.text)]
-    x_ticks = [
-        (_number(w.text), (w.x0 + w.x1) / 2)
-        for w in numeric
-        if x0 - 3 <= (w.x0 + w.x1) / 2 <= x1 + 3 and y1 - 2 <= w.y0 <= y1 + 30
+    below = [
+        w for w in numeric if x0 - 3 <= (w.x0 + w.x1) / 2 <= x1 + 3 and y1 - 2 <= w.y0 <= y1 + 30
     ]
+    x_ticks = [(_number(w.text), (w.x0 + w.x1) / 2) for w in _tick_row(below)]
     y_ticks = [
         (_number(w.text), (w.y0 + w.y1) / 2)
         for w in numeric
@@ -214,18 +281,17 @@ def detect_lattices(page: fitz.Page, words: Sequence[WordLike]) -> list[Lattice]
             if bbox[0] <= (w.x0 + w.x1) / 2 <= bbox[2] and bbox[1] <= (w.y0 + w.y1) / 2 <= bbox[3]
         ]
         if _is_grid(xs, ys, len(inside)):
-            x_gaps = [b - a for a, b in itertools.pairwise(xs)]
-            y_gaps = [b - a for a, b in itertools.pairwise(ys)]
             x_axis, y_axis = _grid_axes(bbox, words)
             grid = {
-                "pitch_x": statistics.median(x_gaps),
-                "pitch_y": statistics.median(y_gaps),
+                "pitch_x": _pitch(xs),
+                "pitch_y": _pitch(ys),
                 "columns": len(xs) - 1,
                 "rows": len(ys) - 1,
                 "x_axis": x_axis,
                 "y_axis": y_axis,
             }
             found.append(Lattice("grid", bbox, grid=grid))
-        else:
+        elif _closed_share(hs, vs, xs, ys) >= _MIN_CLOSED_SHARE:
             found.append(Lattice("table", bbox, cells=_cells(xs, ys, words)))
+        # else: a circuit's connected wires close few cells, so they are art, not a table
     return sorted(found, key=lambda lat: (lat.bbox[1], lat.bbox[0]))

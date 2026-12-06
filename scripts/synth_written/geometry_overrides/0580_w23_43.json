@@ -1,0 +1,18 @@
+{
+ "stem": "0580_w23_43",
+ "overrides": [
+  {
+   "leaf": "2b_i",
+   "reason": "The pie chart sector angle column to complete is in the table printed in the stem of question 2.",
+   "regions": [
+    {
+     "lattice": [
+      4,
+      300,
+      150
+     ]
+    }
+   ]
+  }
+ ]
+}

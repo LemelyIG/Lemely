@@ -1,0 +1,21 @@
+{
+ "stem": "0625_s23_42",
+ "overrides": [
+  {
+   "leaf": "1b_i",
+   "reason": "Fig. 1.2 is printed in the stem of (b), above the label of (b)(i), which asks the candidate to label points on it.",
+   "regions": [
+    {
+     "kind": "diagram",
+     "page": 3,
+     "bbox": [
+      104,
+      96,
+      508,
+      278
+     ]
+    }
+   ]
+  }
+ ]
+}

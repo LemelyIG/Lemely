@@ -1,0 +1,39 @@
+{
+ "stem": "0625_s23_61",
+ "overrides": [
+  {
+   "leaf": "1a",
+   "rename": "1a_i",
+   "reason": "The paper prints part (a) with no sub-part; the scheme names the leaf 1a_i."
+  },
+  {
+   "leaf": "2b_i",
+   "reason": "Table 2.1 is printed below (b)(ii); (b)(i) asks for its column headings.",
+   "regions": [
+    {
+     "lattice": [
+      5,
+      300,
+      300
+     ]
+    }
+   ]
+  },
+  {
+   "leaf": "3c_i",
+   "reason": "Fig. 3.1 is printed on the previous page, above part (a); (c)(i) draws on it.",
+   "regions": [
+    {
+     "kind": "diagram",
+     "page": 7,
+     "bbox": [
+      94,
+      118,
+      482,
+      514
+     ]
+    }
+   ]
+  }
+ ]
+}

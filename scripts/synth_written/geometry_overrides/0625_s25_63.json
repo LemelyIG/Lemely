@@ -1,0 +1,48 @@
+{
+ "stem": "0625_s25_63",
+ "overrides": [
+  {
+   "leaf": "3b_i",
+   "continued_to": 11,
+   "reason": "The readings go on the first line of Table 3.1, printed at the top of the next page.",
+   "regions": [
+    {
+     "lattice": [
+      11,
+      300,
+      150
+     ]
+    }
+   ]
+  },
+  {
+   "leaf": "3b_ii",
+   "reason": "The resistances are recorded in Table 3.1, printed above the question text.",
+   "regions": [
+    {
+     "lattice": [
+      11,
+      300,
+      150
+     ]
+    }
+   ]
+  },
+  {
+   "leaf": "3e_i",
+   "reason": "The circuit symbol is drawn in the blank space under the question; the space has no rule or art.",
+   "regions": [
+    {
+     "kind": "diagram",
+     "page": 12,
+     "bbox": [
+      118,
+      474,
+      520,
+      506
+     ]
+    }
+   ]
+  }
+ ]
+}

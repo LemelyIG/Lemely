@@ -1,0 +1,18 @@
+{
+ "stem": "0580_w23_21",
+ "overrides": [
+  {
+   "leaf": "6b",
+   "reason": "The point is plotted on the scatter diagram printed in the stem of question 6.",
+   "regions": [
+    {
+     "lattice": [
+      4,
+      300,
+      300
+     ]
+    }
+   ]
+  }
+ ]
+}

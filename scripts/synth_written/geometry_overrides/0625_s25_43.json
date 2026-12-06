@@ -1,0 +1,28 @@
+{
+ "stem": "0625_s25_43",
+ "overrides": [
+  {
+   "leaf": "11b_i",
+   "reason": "Answer space of the nuclear equation is the blank to the right of the printed arrow; there is no rule or lattice to detect.",
+   "regions": [
+    {
+     "kind": "answer",
+     "page": 16,
+     "bbox": [
+      330,
+      200,
+      530,
+      236
+     ],
+     "lines": [
+      [
+       330,
+       224,
+       530
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

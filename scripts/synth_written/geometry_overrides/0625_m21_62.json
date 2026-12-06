@@ -1,0 +1,19 @@
+{
+ "stem": "0625_m21_62",
+ "overrides": [
+  {
+   "leaf": "3a",
+   "continued_to": 10,
+   "reason": "The readings are recorded in Table 3.1, which is printed at the top of the next page.",
+   "regions": [
+    {
+     "lattice": [
+      10,
+      300,
+      180
+     ]
+    }
+   ]
+  }
+ ]
+}
