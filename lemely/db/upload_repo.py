@@ -38,12 +38,18 @@ if TYPE_CHECKING:
 IDEMPOTENCY_KEY_WINDOW = timedelta(hours=24)
 
 
+#: The message of a lost claim: fixed and plain, because it can reach a student's screen
+#: (never the upload's id, never a statement about how the service is built).
+RUN_CLAIM_LOST_MESSAGE = "This paper is already being marked."
+
+
 class RunClaimLostError(RunStopError):
     """This run's claim on the upload was taken over, so it must stop and write nothing.
 
     A :class:`~lemely.runtime.errors.RunStopError`, so ``paid_call_guard`` keeps it as it
-    is and no retry policy swallows it. The run that holds the claim now owns the upload,
-    its status and its hold.
+    is and no retry policy swallows it. The run that holds the claim now owns the upload
+    and its status. The usage hold is not shared: every request reserves its own, so this
+    run's hold is its own to give back (released, never settled).
     """
 
 
@@ -405,7 +411,7 @@ class StudentUploadRepository:
         What the run hands ``paid_call_guard`` and ``marking_run_slot``'s queue tick.
         """
         if not self.confirm_run(upload_id, token):
-            raise RunClaimLostError(f"Marking claim on {upload_id} was taken over")
+            raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)
 
     def complete_run_in(self, session: Session, upload_id: uuid.UUID, token: datetime) -> None:
         """Mark the paper ``complete`` in ``session``, only while ``token`` owns the run.
@@ -426,7 +432,7 @@ class StudentUploadRepository:
             .execution_options(synchronize_session=False)
         )
         if result.scalar_one_or_none() is None:
-            raise RunClaimLostError(f"Marking claim on {upload_id} was taken over")
+            raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)
 
     def set_status(
         self,
@@ -441,8 +447,10 @@ class StudentUploadRepository:
         With a ``token`` (a run that claimed the paper through :meth:`claim_run`) the write
         is conditional on that run still owning it, and ``before_commit``, if given, runs
         in the same transaction and only for the owner: a failed run closes its usage hold
-        there (``job.release_in``), so a run that was taken over closes nothing. It
-        returns ``False`` for a run that was taken over. The row is locked first, ahead
+        there (``job.release_in``); a run that was taken over closes nothing in this
+        transaction, and its caller gives that run's own hold back. It
+        returns ``False`` for a run that was taken over, and for one whose paper already
+        ended (``complete``, stored and settled together). The row is locked first, ahead
         of the hold's ledger rows, the order :meth:`complete_run_in` also keeps.
 
         A soft-deleted upload keeps its status (nothing may be written to a deleted
@@ -462,9 +470,18 @@ class StudentUploadRepository:
                 return True
         # An ``UPDATE`` carries no loader criterion, so this sees (and locks) a soft-deleted
         # row without the escape hatch ``tests/test_include_deleted_scope.py`` contains.
+        #
+        # Only a run that is still ``processing`` (or whose paper was deleted, which ended
+        # ``processing`` itself) owns a status write. A ``complete`` paper was stored and charged in
+        # one transaction (:meth:`complete_run_in`); a raise after that point must not turn it into
+        # ``failed``, which :meth:`claim_run` takes, so a retry would charge it again.
         owned = (
             update(Upload)
-            .where(Upload.id == upload_id, Upload.run_started_at == token)
+            .where(
+                Upload.id == upload_id,
+                Upload.run_started_at == token,
+                or_(Upload.status == UploadStatus.processing, Upload.deleted_at.is_not(None)),
+            )
             .values(updated_at=func.now())
             .returning(Upload.id)
             .execution_options(synchronize_session=False)
@@ -507,4 +524,10 @@ def _to_run(upload: Upload) -> UploadRun:
     )
 
 
-__all__ = ["OwnedUpload", "RunClaimLostError", "StudentUploadRepository", "UploadRun"]
+__all__ = [
+    "RUN_CLAIM_LOST_MESSAGE",
+    "OwnedUpload",
+    "RunClaimLostError",
+    "StudentUploadRepository",
+    "UploadRun",
+]

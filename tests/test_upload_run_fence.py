@@ -16,15 +16,20 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import sqlalchemy as sa
 
+from lemely.core.metered_actions import MeteredAction
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
+from lemely.db.models.usage import UsageJobStatus
 from lemely.db.upload_repo import RunClaimLostError, StudentUploadRepository
 from lemely.io import run_cap
-from lemely.io.gemini import paid_call_guard
+from lemely.io.gemini import paid_call_guard, run_paid_call_guard
 from lemely.runtime.errors import RunStopError
+from lemely.web.deps import AuthContext
+from lemely.web.usage import request_from_auth
 from tests.test_attempt_repo import _report
 from tests.test_upload_repo_claim import STALE_AFTER, _age, _row, _upload, pg_sessionmaker
+from tests.usage_helpers import enforcing_meter, give, jobs_for, seed_catalogue, seed_user
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -288,3 +293,78 @@ def test_a_live_waiter_confirms_its_claim_on_every_queue_tick(
 
     # Before each timed wait (after 1, 2 and 3 tries), and once more holding the slot.
     assert confirmed == [1, 2, 3, 4]
+
+
+def test_a_run_cannot_fail_or_unhold_a_paper_it_already_completed(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A paper completed and charged stays so, whatever its own run raises afterwards.
+
+    The attempt, ``complete`` and the settlement committed together; a raise after that point
+    (presentation, a notification) reaches the run's failure handler. That write must find the
+    paper already ended: otherwise ``complete`` becomes ``failed``, the retry card offers a new
+    run (``claim_run`` takes a ``failed`` paper) and the student is charged a second time.
+    """
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    attempts = AttemptRepository(pg_sessionmaker)
+    attempts.persist_correction(
+        user_id=_owner(pg_sessionmaker, upload_id),
+        report=_report(),
+        upload_id=upload_id,
+        before_commit=lambda session, _attempt_id: repo.complete_run_in(session, upload_id, token),
+    )
+    closed: list[str] = []
+
+    assert (
+        repo.set_status(
+            upload_id, UploadStatus.failed, token, before_commit=lambda _s: closed.append("hold")
+        )
+        is False
+    )
+    assert (
+        repo.set_status(upload_id, None, token, before_commit=lambda _s: closed.append("x"))
+        is False
+    )
+
+    assert closed == []
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.complete
+    assert _attempts(pg_sessionmaker, upload_id) == 1
+
+
+class _Abort(BaseException):
+    """What is neither an ``Exception`` nor a ``RunStopError``: ``SystemExit``, a cancellation."""
+
+
+def test_a_base_exception_leaves_the_guard_as_itself_and_resets_it() -> None:
+    def lost() -> None:
+        raise RunClaimLostError("claim lost")
+
+    with pytest.raises(_Abort), paid_call_guard(lost):
+        with pytest.raises(RunStopError):
+            run_paid_call_guard()  # the guard has recorded its stop
+        raise _Abort
+
+    run_paid_call_guard()  # the guard is gone: outside one this is a no-op
+
+
+def test_a_base_exception_in_a_fenced_run_settles_nothing_and_leaves_the_hold_for_the_sweeper(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    sm = pg_sessionmaker
+    seed_catalogue(sm)
+    student = seed_user(sm)
+    give(sm, student, units=1000)
+    meter = enforcing_meter(sm)
+    job = meter.reserve(
+        meter.authorize(
+            request_from_auth(
+                AuthContext(user_id=str(student), role="student"), MeteredAction.MARK_PAPER
+            )
+        )
+    )
+
+    with pytest.raises(_Abort), job.run(fenced=True):
+        raise _Abort
+
+    (row,) = jobs_for(sm, student)
+    assert (row.status, row.charged) == (UsageJobStatus.open, 0)

@@ -17,6 +17,7 @@ reclaimable, a deleted row never) is proven against Postgres in
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -26,6 +27,7 @@ from typing import Any, cast
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
+from starlette.requests import ClientDisconnect
 
 from lemely.db.models.enums import UploadStatus
 from lemely.db.upload_repo import OwnedUpload
@@ -42,9 +44,13 @@ class _Job:
     """A usage job that records whether its hold was given back."""
 
     released: int = 0
+    released_in: int = 0
 
     def release(self) -> None:
         self.released += 1
+
+    def release_in(self, _session: object) -> None:
+        self.released_in += 1
 
 
 @dataclass
@@ -71,6 +77,7 @@ class _UploadRepo:
         )
         self.status = status
         self.claims: list[timedelta] = []
+        self.ended: list[UploadStatus | None] = []
 
     def get_owned_upload(self, *, user_id: str, upload_id: str) -> OwnedUpload | None:
         return self.upload if upload_id == str(self.upload.id) else None
@@ -81,6 +88,18 @@ class _UploadRepo:
             return None
         self.status = UploadStatus.processing
         return _TOKEN
+
+    def set_status(
+        self,
+        upload_id: uuid.UUID,
+        status: UploadStatus | None,
+        token: datetime | None = None,
+        *,
+        before_commit: Any = None,
+    ) -> bool:
+        assert token == _TOKEN
+        self.ended.append(status)
+        return True
 
 
 def _correct(repo: _UploadRepo, meter: _Meter) -> StreamingResponse:
@@ -142,3 +161,61 @@ def test_a_paper_that_is_not_running_is_claimed_and_streams() -> None:
         assert isinstance(response, StreamingResponse)
         assert repo.status is UploadStatus.processing
         assert [job.released for job in meter.jobs] == [0]
+
+
+def _disconnected_before_the_stream_starts(response: StreamingResponse) -> None:
+    """Drive ``response`` as the server does when the client is gone before the first read."""
+
+    async def receive() -> dict[str, str]:
+        return {"type": "http.disconnect"}
+
+    async def send(_message: object) -> None:
+        raise OSError("client gone")
+
+    async def drive() -> None:
+        with pytest.raises(ClientDisconnect):
+            await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
+
+    asyncio.run(drive())
+
+
+def test_a_claim_whose_stream_never_starts_is_given_back() -> None:
+    """A client that drops before the first read leaves no worker to end the run.
+
+    The claim was taken in the request, ahead of the stream, so nothing else would close it:
+    the paper would read ``processing`` (and a retry a 409) until the stale window passed.
+    """
+    repo = _UploadRepo(uuid.uuid4())
+    meter = _Meter()
+
+    response = _correct(repo, meter)
+    _disconnected_before_the_stream_starts(response)
+
+    assert repo.ended == [UploadStatus.failed]
+
+
+def test_a_run_that_started_is_never_given_back_by_the_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Once the worker runs, the run alone ends the paper; the stream's close adds nothing."""
+    repo = _UploadRepo(uuid.uuid4())
+
+    async def started(run: Any, **_kwargs: object) -> Any:
+        run()  # the worker ran (it fails at once here: the job stand-in cannot run)
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr("lemely.web.sse.bus_event_stream", started)
+    response = _correct(repo, _Meter())
+    sent: list[object] = []
+
+    async def receive() -> dict[str, str]:
+        await asyncio.sleep(3600)
+        return {"type": "http.disconnect"}
+
+    async def send(message: object) -> None:
+        sent.append(message)
+
+    asyncio.run(response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send))
+
+    assert sent  # the stream ran to its end
+    assert repo.ended == [UploadStatus.failed]  # the run's own end, once

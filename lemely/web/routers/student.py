@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import tempfile
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -86,6 +87,7 @@ from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.scheme_parse import WorkerSchemeParser
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
+from lemely.runtime.errors import PaidCallGuardError, RunStopError
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
@@ -176,7 +178,11 @@ from lemely.web.usage import (
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy.orm import Session
+    from starlette.responses import ContentStream
+    from starlette.types import Receive, Scope, Send
 
 router = APIRouter(prefix="/api")
 
@@ -771,6 +777,45 @@ _ALREADY_MARKING_DETAIL = (
     "This paper is already being marked. Its result will appear here when it is ready."
 )
 
+#: What a student is told when their run had to stop for a reason of ours (the claim check
+#: could not be answered): one fixed sentence, never the check's own text or the database's.
+_RUN_INTERRUPTED_DETAIL = "Marking was interrupted. Please start it again."
+
+#: What a student is told when something fails *after* their paper was marked and stored: the
+#: result is saved (and charged once), so the paper stays complete and this says where to look.
+_MARKED_NOT_SHOWN_DETAIL = (
+    "Your paper was marked, but we could not show the result here. Open it from your papers."
+)
+
+
+class _NoMarkSchemeError(Exception):
+    """No mark scheme could be found for the paper: a failed run, never a charged one."""
+
+
+class _ClaimedStreamingResponse(StreamingResponse):
+    """A stream whose run already holds the paper's claim (``POST /student/correct``).
+
+    The claim is taken in the request, before the stream opens, and the run that ends it starts
+    with the stream's first read. A client that drops in between leaves a claim and no worker,
+    so the paper would read ``processing`` (and a retry a 409) until the stale window passed:
+    when the response ends, ``give_back`` hands the claim back if the run never started.
+    """
+
+    def __init__(
+        self, content: ContentStream, *, give_back: Callable[[], None], media_type: str
+    ) -> None:
+        super().__init__(content, media_type=media_type)
+        self._give_back = give_back
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Shielded: a cancelled response (the usual way a client's drop arrives) must still
+            # hand the claim back.
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(self._give_back)
+
 
 def _run_dto(run: UploadRun, *, now: datetime | None = None) -> UploadRunDTO:
     """Render one upload's run state, including the staleness judgement.
@@ -1072,32 +1117,72 @@ def student_correct(
     # (a dead run, e.g. a deploy).
     #
     # The token the winner gets fences everything its run writes: a run that goes quiet
-    # for the whole window and is claimed over can no longer store an attempt, settle,
-    # release or write a status, so the paper is paid for once, by the run that owns it.
+    # for the whole window and is claimed over can no longer store an attempt, settle or
+    # write a status, so the paper is paid for once, by the run that owns it. Every request
+    # reserves a hold of its own, so the run that lost the claim still has one to give back:
+    # it is released (never settled) wherever that run ends.
     #
     # Ordered after `reserve`, as the teacher route does: a 402 above leaves the
     # upload exactly as it was. The claim is made here, not in the worker, because the
-    # refusal has to be an HTTP status the client sees before any stream opens. If a
-    # client vanishes in the instant between this claim and the stream's first read,
-    # the row stays `processing` until that stale window passes, and a retry in
-    # between is told the paper is being marked; the recovery card says the same.
+    # refusal has to be an HTTP status the client sees before any stream opens. A client
+    # that vanishes in the instant between this claim and the stream's first read leaves no
+    # worker to end the run: the response gives the claim back when it closes unstarted
+    # (`_ClaimedStreamingResponse`), and the stale window covers a process that died first.
     token = upload_repo.claim_run(owned.id, stale_after=MARKING_RUN_STALE_AFTER)
     if token is None:
         job.release()
         raise HTTPException(status_code=409, detail=_ALREADY_MARKING_DETAIL)
 
+    # Where the run is: "claimed" until its worker starts, then "started"; "given_back" once the
+    # response closed without a worker (the worker then never runs). One lock decides the race.
+    phase = "claimed"
+    phase_lock = threading.Lock()
+    # True once the attempt, `complete` and the settlement are committed (one transaction).
+    persisted = False
+
     def owns_run() -> None:
-        """Confirm the claim (and so keep the row fresh); raise if it was taken over."""
-        upload_repo.require_run(owned.id, token)
+        """Confirm the claim (and so keep the row fresh); raise if it was taken over.
+
+        A database error is retried once: a dropped connection is not a reason to end a paid run
+        (the run would otherwise stop on one blip and be marked again, and paid for again). The
+        second failure ends the run as a ``PaidCallGuardError``, the one fixed-text stop, so
+        nothing of the database reaches the student.
+        """
+        try:
+            upload_repo.require_run(owned.id, token)
+        except SQLAlchemyError:
+            log.warning("student_run_claim_check_retry", upload_id=str(owned.id), exc_info=True)
+            try:
+                upload_repo.require_run(owned.id, token)
+            except SQLAlchemyError as exc:
+                raise PaidCallGuardError("The claim check failed") from exc
 
     def end_run(status: UploadStatus | None) -> None:
         """Write the status that ends this run and close its hold, in one transaction.
 
-        Only while this run still owns the paper. A run that was taken over writes no
-        status and closes no hold: the run that holds the claim now owns both, and a hold
-        left open expires on its own.
+        Only while this run still owns the paper. A run that was taken over writes no status
+        and closes nothing there, and this run's own hold (every request reserved one) is
+        released on its own: never settled, never left for the sweeper. A paper this run
+        already stored and settled has nothing left to end.
         """
-        upload_repo.set_status(owned.id, status, token, before_commit=job.release_in)
+        if persisted:
+            return
+        if not upload_repo.set_status(owned.id, status, token, before_commit=job.release_in):
+            job.release()
+
+    def give_back_unstarted() -> None:
+        """Close the run if the response ended before its worker started (a client that left)."""
+        nonlocal phase
+        with phase_lock:
+            if phase != "claimed":
+                return
+            phase = "given_back"
+        log.warning("student_run_never_started", upload_id=str(owned.id))
+        try:
+            end_run(UploadStatus.failed)
+        except Exception:
+            # The claim goes stale on its own; this runs in a response that is ending anyway.
+            log.warning("student_run_give_back_failed", upload_id=str(owned.id), exc_info=True)
 
     def store_and_settle(session: Session, attempt_id: uuid.UUID) -> None:
         """The attempt's own transaction: the paper completes and its cost settles with it."""
@@ -1105,6 +1190,12 @@ def student_correct(
         job.settle_in(session)
 
     def run() -> None:
+        nonlocal persisted, phase
+        with phase_lock:
+            if phase == "given_back":
+                bus.publish_done()
+                return
+            phase = "started"
         # P6.2. `UploadStatus.processing` existed from the first migration and
         # **no code path had ever written it**: an upload went `pending` at
         # creation and jumped straight to `complete`/`failed`. So a paper being
@@ -1127,8 +1218,8 @@ def student_correct(
             # fenced: the run's exit closes no hold. The attempt's transaction settles it
             # (`store_and_settle`) and the handlers below release it (`end_run`), each only
             # while this run still owns the paper, so a run that was claimed over never
-            # settles or releases the hold of the run that owns it now. The guard confirms
-            # the claim before every paid model call, and ends the run when it is gone.
+            # settles: its own hold is released instead. The guard confirms the claim before
+            # every paid model call, and ends the run when it is gone.
             with (
                 job.run(fenced=True),
                 paid_call_guard(owns_run),
@@ -1165,6 +1256,10 @@ def student_correct(
                     if llm_key_configured(settings, "scan_metadata"):
                         try:
                             metadata = ScanMetadataExtractor(gemini_client)(scan_path)
+                        except RunStopError:
+                            # The whole run must stop: absorbing it here would let the run
+                            # go on (and pay) after its claim was lost.
+                            raise
                         except Exception as exc:
                             bus.publish(
                                 EventType.WARNING,
@@ -1186,10 +1281,8 @@ def student_correct(
                             paper_id=payload.paperId,
                             message="No mark scheme available for this paper; cannot mark.",
                         )
-                        # Failed without raising: release, never charge (spec §2.4).
-                        end_run(UploadStatus.failed)
-                        job.abandon()
-                        return
+                        # Failed without charging (spec §2.4): the handler below releases.
+                        raise _NoMarkSchemeError
 
                     extracted = extract_answers(scan_path, mark_scheme, gemini_client=gemini_client)
                     owns_run()
@@ -1211,6 +1304,7 @@ def student_correct(
                     mark_scheme=mark_scheme,
                     before_commit=store_and_settle,
                 )
+                persisted = True
                 # The self-review routes address a question by its
                 # question_results row id, which only exists once persisted.
                 # Ordered *after* the attempt, the `complete` status and the
@@ -1374,11 +1468,15 @@ def student_correct(
                 )
         except RunClaimLostError:
             # A newer run claimed this paper while this one was quiet for the whole window
-            # (a stalled queue, a long pause). That run owns the paper, its status and its
-            # hold now: this one writes nothing, settles nothing and releases nothing, and
-            # the student is told what they would hear from a retry.
+            # (a stalled queue, a long pause). That run owns the paper and its status: this one
+            # writes no status and settles nothing, and the student is told what they would
+            # hear from a retry. The hold is this run's own (the retry reserved another), so it
+            # is released, never settled.
             log.warning("student_run_claim_lost", upload_id=str(owned.id))
+            job.release()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=_ALREADY_MARKING_DETAIL)
+        except _NoMarkSchemeError:
+            end_run(UploadStatus.failed)
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and
             # persist refused to write onto the deleted upload. The same error
@@ -1412,14 +1510,32 @@ def student_correct(
                 reason=exc.reason.value,
             )
             end_run(UploadStatus.failed)
-        except Exception as exc:
-            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+        except PaidCallGuardError:
+            # The claim check could not be answered (the database, twice). The run stops, never
+            # on the check's own text: the student gets one plain sentence.
+            log.warning("student_run_guard_failed", upload_id=str(owned.id), exc_info=True)
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=_RUN_INTERRUPTED_DETAIL)
             end_run(UploadStatus.failed)
+        except Exception as exc:
+            if persisted:
+                # Stored and settled in one commit before this: the paper is complete, charged
+                # once, and not this handler's to fail (a retry would charge it again).
+                log.warning(
+                    "student_run_failed_after_persist", upload_id=str(owned.id), exc_info=True
+                )
+                bus.publish(
+                    EventType.ERROR, paper_id=payload.paperId, message=_MARKED_NOT_SHOWN_DETAIL
+                )
+            else:
+                bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
+                end_run(UploadStatus.failed)
         finally:
             bus.publish_done()
 
-    return StreamingResponse(
-        bus_event_stream(run, run_id=f"student:{payload.paperId}"), media_type="text/event-stream"
+    return _ClaimedStreamingResponse(
+        bus_event_stream(run, run_id=f"student:{payload.paperId}"),
+        give_back=give_back_unstarted,
+        media_type="text/event-stream",
     )
 
 
