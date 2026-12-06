@@ -56,7 +56,7 @@ from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, si
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
-from lemely.db.catalogue_repo import CatalogueService, PaperRefusedError, paper_refusal
+from lemely.db.catalogue_repo import CatalogueService, PaperRefusedError
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import (
@@ -1088,6 +1088,17 @@ def _email_parents_of_marked_paper(
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
 
 
+def _require_markable(catalogue: CatalogueService, subject_code: str, paper_number: int) -> None:
+    """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
+
+    A switched-off subject or a practical test. Called before the scheme is looked up or
+    parsed, so a refused paper costs nothing.
+    """
+    refusal = catalogue.marking_refusal(subject_code, paper_number)
+    if refusal is not None:
+        raise PaperRefusedError(refusal)
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1422,19 +1433,15 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
+                    # Retired subjects are read-only and practical tests are not marked. Decided
+                    # from the scan's detected identity before anything is reserved or looked up,
+                    # so a refused paper costs nothing: no hold on the subject's chain, no scheme
+                    # read, no marking call.
+                    if metadata is not None:
+                        _require_markable(catalogue, metadata.subject_code, metadata.paper_number)
                     # Spec §2.2: reserve on the chain for this paper's subject (None
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
-
-                    # Checked before the scheme is looked up or parsed, so a refused paper costs
-                    # nothing: no scheme read, no marking call, and the hold is released below.
-                    if metadata is not None:
-                        with catalogue.sessionmaker() as catalogue_session:
-                            refusal = paper_refusal(
-                                catalogue_session, metadata.subject_code, metadata.paper_number
-                            )
-                        if refusal is not None:
-                            raise PaperRefusedError(refusal)
 
                     record_progress(
                         "stage_scheme",
@@ -1444,6 +1451,14 @@ def student_correct(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     owns_run()
+                    # A scan whose subject could not be read is identified by its scheme; still
+                    # before the extraction and marking calls that cost the most.
+                    if metadata is None and mark_scheme is not None:
+                        _require_markable(
+                            catalogue,
+                            mark_scheme.metadata.subject_code,
+                            mark_scheme.metadata.paper_number,
+                        )
                     if mark_scheme is None:
                         record_progress(
                             "stage_no_scheme",

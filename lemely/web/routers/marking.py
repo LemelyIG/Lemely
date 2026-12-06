@@ -25,9 +25,9 @@ from fastapi.responses import StreamingResponse
 from lemely.core.metered_actions import MeteredAction
 from lemely.core.object_keys import holds_own_scheme_key, sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
-from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.catalogue_repo import PAPER_REFUSAL_MESSAGES, CatalogueService
 from lemely.db.history_repo import parse_user_id
-from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.db.marking_progress_repo import MarkingProgressRepository, ProgressSnapshot
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
@@ -109,7 +109,9 @@ _TEACHER_STAGES = {"scheme", "extract", "mark"}
 
 #: The only failure sentences a teacher row may show a browser as they are. Any other
 #: stored text is ``Grading failed: <exception>`` and is replaced by the generic one.
-_TEACHER_FACING_ERRORS = frozenset({NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE})
+_TEACHER_FACING_ERRORS = frozenset(
+    {NO_SCHEME_MESSAGE, TEACHER_BINDING_HELD_MESSAGE, *PAPER_REFUSAL_MESSAGES}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +129,7 @@ class ResolvedPaper:
     counter: tuple[int, int] | None
     no_scheme: bool
     link: LinkDTO | None = None  # the uploader's own batch paper only
+    refused: bool = False  # a practical test or a retired subject: refused before any charge
 
 
 def _not_found(paper_id: str) -> HTTPException:
@@ -199,6 +202,7 @@ def resolve_paper(
         counter=row.progress,
         no_scheme=row.error == NO_SCHEME_MESSAGE,
         link=_batch_link(row, viewer, teacher_repo),
+        refused=row.error in PAPER_REFUSAL_MESSAGES,
     )
 
 
@@ -230,6 +234,23 @@ def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFou
     )
 
 
+def _refusal_error(paper: ResolvedPaper, snapshot: ProgressSnapshot | None) -> str | None:
+    """The paper's error for a browser; a student's refused run shows its refusal sentence.
+
+    A student's stored failure text is never sent, except the two sentences written for a
+    paper Lemely does not mark (a practical test, a retired subject): they say nothing of
+    ours, and without one the screen could only say "something went wrong".
+    """
+    if (
+        paper.error is None
+        and snapshot is not None
+        and snapshot.stage == "refused"
+        and snapshot.error in PAPER_REFUSAL_MESSAGES
+    ):
+        return snapshot.error
+    return paper.error
+
+
 def _load_progress(
     paper_id: str,
     auth: AuthContext,
@@ -248,11 +269,13 @@ def _load_progress(
         fallback_stage=paper.teacher_stage,
         counter=paper.counter,
         paper=paper_found(paper.metadata, catalogue) if paper.metadata else None,
-        error=paper.error,
+        error=_refusal_error(paper, snapshot),
         now=datetime.now(UTC),
     )
     if paper.no_scheme:
         dto = dto.model_copy(update={"stage": "no_scheme"})
+    elif paper.refused:
+        dto = dto.model_copy(update={"stage": "refused"})
     if paper.link is not None:
         dto = dto.model_copy(update={"link": paper.link})
     return dto

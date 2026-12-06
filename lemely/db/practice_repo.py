@@ -147,6 +147,9 @@ class PracticeUnavailableReason(StrEnum):
     row for this subject yet — falling back to "no topic filter" here would
     silently defeat the entire point of the mode rather than say so."""
 
+    inactive_subject = "inactive_subject"
+    """The subject is retired: it stays readable, but no new practice is assembled."""
+
     insufficient_pool = "insufficient_pool"
     """The pool matched at least one question but fewer than requested.
     Not a refusal: :meth:`PracticeService.create` still succeeds with the
@@ -697,7 +700,7 @@ class PracticeService:
         if not is_subject_active(session, request.subject_code):
             return PracticePreview(
                 available=False,
-                reason=PracticeUnavailableReason.no_questions.value,
+                reason=PracticeUnavailableReason.inactive_subject.value,
                 requested_count=request.count,
                 available_count=0,
                 topics=[],

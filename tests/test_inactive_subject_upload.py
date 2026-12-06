@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import (
-    INACTIVE_SUBJECT_MESSAGE,
+    INACTIVE_UPLOAD_MESSAGE,
     PRACTICAL_PAPER_MESSAGE,
     CatalogueService,
 )
@@ -22,6 +22,7 @@ from lemely.db.models.catalogue import SyllabusPaper
 from lemely.db.models.enums import UploadStatus
 from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.profiles import StudentSubjectEnrolment
+from lemely.db.models.usage import UsageJob, UsageJobStatus
 from lemely.db.practice_repo import PracticeRequest, PracticeService, PracticeUnavailableError
 from lemely.db.student_profile_repo import StudentProfileService, StudentProfileValidationError
 from lemely.web.deps import get_catalogue_service
@@ -170,11 +171,11 @@ def test_upload_inactive_subject_fails_cleanly(
     _seed_subject(pg_sessionmaker, "0606", active=False)
     calls = _forbid_scheme_work(monkeypatch)
     body, pid, repo = _correct(client, monkeypatch, _meta("0606", 1), pg_sessionmaker)
-    assert INACTIVE_SUBJECT_MESSAGE in body
+    assert INACTIVE_UPLOAD_MESSAGE in body
     assert '"phase": "complete"' not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.failed
     assert calls == []
-    assert _progress(pg_sessionmaker, pid) == ("refused", INACTIVE_SUBJECT_MESSAGE)
+    assert _progress(pg_sessionmaker, pid) == ("refused", INACTIVE_UPLOAD_MESSAGE)
 
 
 @pytest.mark.parametrize(("code", "paper"), [("0610", 5), ("5070", 3)])
@@ -222,3 +223,36 @@ def test_upload_no_metadata_unchanged(
     body, pid, repo = _correct(client, monkeypatch, None, pg_sessionmaker)
     assert "no longer offered" not in body
     assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+def assert_nothing_held_or_charged(sm: sessionmaker[Session]) -> None:
+    with sm() as session:
+        jobs = session.scalars(select(UsageJob)).all()
+    assert all(j.status is not UsageJobStatus.open for j in jobs)
+    assert all(j.charged == 0 for j in jobs)
+
+
+def test_refused_upload_leaves_no_open_hold_or_charge(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    _correct(client, monkeypatch, _meta("0606", 1), pg_sessionmaker)
+    assert_nothing_held_or_charged(pg_sessionmaker)
+
+
+def test_upload_refused_from_the_resolved_scheme_when_detection_is_empty(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    scheme = SimpleNamespace(metadata=_meta("0606", 1))
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: scheme)
+    body, pid, _repo = _correct(client, monkeypatch, None, pg_sessionmaker)
+    assert "no longer offered" in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert_nothing_held_or_charged(pg_sessionmaker)

@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from lemely.db.catalogue_repo import INACTIVE_UPLOAD_MESSAGE, PRACTICAL_PAPER_MESSAGE
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
@@ -317,6 +318,51 @@ def test_no_scheme_stage_is_reported(pg_sessionmaker: sessionmaker[Session]) -> 
     repo.set_stage(pid, "no_scheme", attempt=attempt)
     body = _client(sm, student, Role.student).get(f"/api/marking/{pid}/progress").json()
     assert (body["status"], body["stage"]) == ("failed", "no_scheme")
+
+
+def test_student_refused_run_shows_its_refusal_sentence(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A practical test or retired subject: the stage and the one sentence written for it."""
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    repo = MarkingProgressRepository(sm)
+    for sentence in (PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE):
+        pid = seed_upload(sm, student, status=UploadStatus.failed)
+        attempt = repo.reset(pid, owner_kind="student")
+        repo.set_stage(pid, "refused", attempt=attempt)
+        repo.set_error(pid, sentence, attempt=attempt)
+        body = _client(sm, student, Role.student).get(f"/api/marking/{pid}/progress").json()
+        assert (body["status"], body["stage"], body["error"]) == ("failed", "refused", sentence)
+
+
+def test_student_refused_stage_never_leaks_other_stored_text(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.failed)
+    repo = MarkingProgressRepository(sm)
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.set_stage(pid, "refused", attempt=attempt)
+    repo.set_error(pid, "psycopg.OperationalError: host=db.internal secret-detail", attempt=attempt)
+    resp = _client(sm, student, Role.student).get(f"/api/marking/{pid}/progress")
+    assert resp.json()["error"] is None
+    assert "secret-detail" not in resp.text
+
+
+def test_teacher_refusal_reports_the_refused_stage_and_its_sentence(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    teacher = seed_user(sm, Role.teacher)
+    pid = seed_teacher_paper(sm, teacher, status=UploadStatus.failed, error=PRACTICAL_PAPER_MESSAGE)
+    body = _client(sm, teacher, Role.teacher).get(f"/api/marking/{pid}/progress").json()
+    assert (body["status"], body["stage"], body["error"]) == (
+        "failed",
+        "refused",
+        PRACTICAL_PAPER_MESSAGE,
+    )
 
 
 def test_events_endpoint_streams_a_terminal_frame(

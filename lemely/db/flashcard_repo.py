@@ -56,6 +56,7 @@ from sqlalchemy.exc import IntegrityError
 from lemely.core.spaced_repetition import AGAIN_REVIEW_DELAY, CardSchedule, initial_schedule
 from lemely.core.spaced_repetition import ReviewGrade as CoreReviewGrade
 from lemely.core.spaced_repetition import review as apply_review
+from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, is_subject_active
 from lemely.db.models.attempts import Attempt, WeaknessRecord
 from lemely.db.models.flashcards import (
     CardSource,
@@ -458,6 +459,9 @@ class FlashcardService:
         if origin == DeckOrigin.manual:
             raise FlashcardValidationError("origin='manual' has no AI content to generate")
         student_uuid = _as_uuid(student_id)
+        with self._sessionmaker() as session:
+            if not is_subject_active(session, subject_code):
+                raise FlashcardValidationError(INACTIVE_SUBJECT_MESSAGE)
         resolved_topic = self._resolve_deck_topic(student_uuid, subject_code, origin, topic)
         if resolved_topic is None:
             raise FlashcardValidationError("could not resolve a topic to generate for")

@@ -128,7 +128,7 @@ class RecentUploadDTO(BaseModel):
     code: str | None
     uploadedAt: datetime
     papers: int
-    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme"]
+    kind: Literal["queued", "marking", "marked", "stopped", "no_scheme", "refused"]
     done: int | None
     total: int | None
     toReview: int | None

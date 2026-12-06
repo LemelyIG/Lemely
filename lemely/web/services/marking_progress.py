@@ -13,6 +13,7 @@ import anyio
 import structlog
 from pydantic import TypeAdapter, ValidationError
 
+from lemely.db.catalogue_repo import PAPER_REFUSAL_MESSAGES
 from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.enums import UploadStatus
 from lemely.db.session import get_sessionmaker
@@ -434,7 +435,13 @@ def recent_upload_dto(
         kind = "marked"
         to_review = open_review_items
     elif row.stale or row.status is UploadStatus.failed:
-        kind = "no_scheme" if row.error == NO_SCHEME_MESSAGE else "stopped"
+        kind = (
+            "no_scheme"
+            if row.error == NO_SCHEME_MESSAGE
+            else "refused"
+            if row.error in PAPER_REFUSAL_MESSAGES
+            else "stopped"
+        )
     elif row.status is UploadStatus.processing and row.stage != _QUEUED_STAGE:
         kind = "marking"
         if row.progress is not None:

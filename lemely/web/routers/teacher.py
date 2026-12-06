@@ -88,6 +88,7 @@ from lemely.db.at_risk_repo import (
     AtRiskAckOwnershipError,
     AtRiskAckService,
 )
+from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, CatalogueService
 from lemely.db.class_repo import ClassService, RosterEntry
 from lemely.db.deletion_repo import (
     DeletedTeacherPaper,
@@ -149,6 +150,7 @@ from lemely.web.deps import (
     get_at_risk_ack_service,
     get_auth_context,
     get_boundary_store,
+    get_catalogue_service,
     get_class_service,
     get_exam_cells_repo,
     get_gemini_client,
@@ -658,6 +660,11 @@ GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
 DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
 
 
+class _PaperIdentity(Protocol):
+    subject_code: str
+    paper_number: int
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -667,6 +674,7 @@ def _run_grading_job(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
     claim_token: datetime | None,
 ) -> None:
@@ -831,10 +839,30 @@ def _run_grading_job(
                                     message=DETECTION_FAILED_MESSAGE,
                                 )
 
+                    # Retired subjects are read-only and practical papers unmarkable:
+                    # refused from the scan's identity, then again from the scheme it
+                    # resolves to. Nothing is charged.
+                    def refused(identity: _PaperIdentity | None) -> bool:
+                        reason = (
+                            catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+                            if identity is not None
+                            else None
+                        )
+                        if reason is None:
+                            return False
+                        repo.fail(paper_id, reason, run_token=claim_token)
+                        job.abandon()
+                        return True
+
+                    if refused(metadata):
+                        return
+
                     repo.set_stage(paper_id, "scheme")
                     scheme = row.mark_scheme or resolve_mark_scheme(
                         sibling, corpus, settings, gemini_client, metadata=metadata
                     )
+                    if scheme is not None and refused(scheme.metadata):
+                        return
                     if scheme is None:
                         repo.fail(paper_id, NO_SCHEME_MESSAGE, run_token=claim_token)
                         job.abandon()
@@ -927,6 +955,7 @@ def _start_run_if_claimed(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
 ) -> bool:
     """Claim the run on the row; if this instance won, submit it to the local pool.
@@ -959,6 +988,7 @@ def _start_run_if_claimed(
         history_store,
         gemini_client,
         corpus,
+        catalogue=catalogue,
         job=job,
         claim_token=claim_token,
     )
@@ -1164,6 +1194,7 @@ async def upload_paper(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
@@ -1274,7 +1305,15 @@ async def upload_paper(
         # Marking starts here, not when a browser asks for it. A teacher who
         # uploads and immediately closes the tab still gets a graded paper.
         _start_run_if_claimed(
-            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            paper_id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         # A ledger transaction: off the event loop (D6.13), and shielded so a
@@ -1734,6 +1773,7 @@ def regrade_paper(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Queue a paper for (re-)grading and return immediately.
@@ -1753,10 +1793,22 @@ def regrade_paper(
     """
     auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
+    # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
+    known = row.metadata or (row.mark_scheme.metadata if row.mark_scheme else None)
+    if known is not None and not catalogue.is_active(known.subject_code):
+        raise HTTPException(status_code=409, detail=INACTIVE_SUBJECT_MESSAGE)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
     try:
         _start_run_if_claimed(
-            row.id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            row.id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         job.release()

@@ -182,7 +182,7 @@ def student_options(
 
 # -- the recent-uploads row --------------------------------------------------------------------
 
-_KIND_ORDER = ("marking", "queued", "stopped", "no_scheme", "marked")
+_KIND_ORDER = ("marking", "queued", "stopped", "no_scheme", "refused", "marked")
 
 
 def recent_group_dto(

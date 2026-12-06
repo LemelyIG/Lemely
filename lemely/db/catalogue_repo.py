@@ -55,11 +55,13 @@ PRACTICAL_PAPER_MESSAGE = (
     "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab."
 )
 #: What a scan of a subject Lemely no longer offers is told.
-INACTIVE_SUBJECT_MESSAGE = "This subject is no longer offered, so this paper can't be marked."
+INACTIVE_UPLOAD_MESSAGE = "This subject is no longer offered, so this paper can't be marked."
+#: What a request for new work in a retired subject is told (it is read-only).
+INACTIVE_SUBJECT_MESSAGE = "This subject is no longer offered."
 
-#: Both refusal texts: written for the person marking, so they may be shown as they are.
+#: Both marking refusals: written for the person marking, so they may be shown as they are.
 PAPER_REFUSAL_MESSAGES: frozenset[str] = frozenset(
-    {PRACTICAL_PAPER_MESSAGE, INACTIVE_SUBJECT_MESSAGE}
+    {PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE}
 )
 
 
@@ -85,10 +87,23 @@ def paper_refusal(session: Session, code: str, paper_number: int) -> str | None:
     refused paper costs nothing.
     """
     if not is_subject_active(session, code):
-        return INACTIVE_SUBJECT_MESSAGE
+        return INACTIVE_UPLOAD_MESSAGE
     if is_practical_paper(session, code, paper_number):
         return PRACTICAL_PAPER_MESSAGE
     return None
+
+
+class InactiveSubjectError(ValueError):
+    """A retired subject was asked for new work (it is read-only). A 422 where ``ValueError`` is."""
+
+    def __init__(self) -> None:
+        super().__init__(INACTIVE_SUBJECT_MESSAGE)
+
+
+def require_active_subject(session: Session, code: str) -> None:
+    """Raise :class:`InactiveSubjectError` for a catalogued, switched-off subject."""
+    if not is_subject_active(session, code):
+        raise InactiveSubjectError
 
 
 class CatalogueService:
@@ -97,10 +112,18 @@ class CatalogueService:
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
 
-    @property
-    def sessionmaker(self) -> sessionmaker[Session]:
-        """The session factory this service was built on (for the guards above)."""
-        return self._sessionmaker
+    def marking_refusal(self, code: str, paper_number: int) -> str | None:
+        """Why a paper of this subject cannot be marked, or ``None`` when it can.
+
+        Unknown subjects and papers return ``None``: today's behaviour is kept for them.
+        """
+        with self._sessionmaker() as session:
+            return paper_refusal(session, code, paper_number)
+
+    def is_active(self, code: str) -> bool:
+        """False only for a catalogued subject that is switched off."""
+        with self._sessionmaker() as session:
+            return is_subject_active(session, code)
 
     def subjects(self) -> list[CatalogueSubject]:
         """Every active subject, ordered by ``code``.
