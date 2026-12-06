@@ -14,7 +14,14 @@ from lemely.core.loose_schemas import MarkScheme, PaperType, Question
 from lemely.io.det import gmp as _gmp
 from lemely.io.det import metadata as _meta
 from lemely.io.det import reconcile as _reconcile
-from lemely.io.det.columns import detect_columns
+from lemely.io.det.columns import (
+    CANONICAL_LAYOUT,
+    EMBEDDED_LAYOUT,
+    ColumnLayout,
+    detect_columns,
+    header_layout,
+    normalise_row,
+)
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 from lemely.io.det.rows import build_questions
 from lemely.io.det.tables import select_tables
@@ -167,17 +174,22 @@ class DeterministicMarkSchemeParser:
     def _parse_theory_tables(self, tables: list[list[list[str | None]]]) -> list[Question]:
         cfg = self._cfg
 
-        # Merge rows across tables, filtering out header rows.
-        merged: list[list[str | None]] = []
+        # Rows per table, header rows filtered out. Table boundaries are kept
+        # until each table's own layout is known: one PDF mixes table widths,
+        # so one layout for the whole document reads the wrong marks column.
+        bodies: list[list[list[str | None]]] = []
         for table in tables:
+            body: list[list[str | None]] = []
             for row in table:
                 if not row or len(row) < 2:
                     continue
                 cells_lower = {(c or "").strip().lower() for c in row}
                 if cells_lower & cfg.header_keywords:
                     continue
-                merged.append(row)
+                body.append(row)
+            bodies.append(body)
 
+        merged = [row for body in bodies for row in body]
         if not merged:
             raise ParseError("No valid theory table rows found — expected tables with ≥ 2 columns")
 
@@ -185,6 +197,32 @@ class DeterministicMarkSchemeParser:
         if ncols < 2:
             raise ParseError(f"Table has fewer than 2 columns ({ncols} found)")
 
+        printed = [
+            header_layout(table, body, cfg.max_mark_per_point)
+            for table, body in zip(tables, bodies, strict=True)
+        ]
+        if any(layout is not None for layout in printed):
+            layouts = self._table_layouts(tables, printed)
+            log.debug(
+                "det_parser_table_columns",
+                marks_cols=sorted({layout.marks_col for layout in layouts}),
+            )
+            rows: list[list[str | None]] = []
+            for body, layout in zip(bodies, layouts, strict=True):
+                normalised = [normalise_row(row, layout) for row in body]
+                if layout is EMBEDDED_LAYOUT:
+                    _append_embedded_table(rows, normalised)
+                else:
+                    rows.extend(normalised)
+            return build_questions(
+                _hoist_marks_printed_above_label(rows),
+                CANONICAL_LAYOUT,
+                max_mark=cfg.max_mark_per_point,
+                header_keywords=cfg.header_keywords,
+                marks_column_known=True,
+            )
+
+        # No table prints a Question/Marks header: infer one layout from the data.
         layout = detect_columns(merged, max_mark=cfg.max_mark_per_point)
         log.debug(
             "det_parser_columns",
@@ -200,3 +238,67 @@ class DeterministicMarkSchemeParser:
             max_mark=cfg.max_mark_per_point,
             header_keywords=cfg.header_keywords,
         )
+
+    def _table_layouts(
+        self,
+        tables: list[list[list[str | None]]],
+        printed: list[ColumnLayout | None],
+    ) -> list[ColumnLayout]:
+        """One layout per table: its printed header, else a same-width table's.
+
+        A headerless table of a width no headed table shares is an embedded
+        answer table, not a scheme table: it gets :data:`EMBEDDED_LAYOUT`, so
+        its cells stay answer text. Reading a question or marks column out of
+        its own numbers would open phantom questions and mint marks.
+        """
+        by_width: dict[int, ColumnLayout] = {}
+        for table, layout in zip(tables, printed, strict=True):
+            if layout is not None:
+                by_width.setdefault(max(len(r) for r in table), layout)
+
+        layouts: list[ColumnLayout] = []
+        for table, layout in zip(tables, printed, strict=True):
+            if layout is None:
+                layout = by_width.get(max(len(r) for r in table))
+            if layout is None:
+                layout = EMBEDDED_LAYOUT
+            layouts.append(layout)
+        return layouts
+
+
+def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | None]]) -> None:
+    """Add an embedded answer table's text to the answer row it sits under.
+
+    The table illustrates the answer above it and carries no marks of its own
+    (`0610_w25_ms_51` prints a numbered key under 1(d)(ii)), so its lines must
+    neither open questions nor become separately marked points.
+    """
+    text = "\n".join(answer for _, answer, _, _ in table if answer)
+    if not text:
+        return
+    for row in reversed(rows):
+        if row[0] or row[1]:
+            row[1] = f"{row[1]}\n{text}" if row[1] else text
+            return
+    rows.append(["", text, "", ""])
+
+
+def _hoist_marks_printed_above_label(rows: list[list[str | None]]) -> list[list[str | None]]:
+    """Move a tariff extracted one row above its question label onto that row.
+
+    Rows are ``[question, answer, guidance, marks]``. `0610_s21_ms_41` yields
+    ``['', '', '', '6']`` and then ``['1(c)', 'total of six from:', '', '']``:
+    left alone, the 6 is added to question 1(b) and 1(c) is minted from its
+    answer lines. Only a marks-only row directly above a labelled row with an
+    empty marks cell moves; blank rows between them are skipped.
+    """
+    out = [list(row) for row in rows]
+    pending: int | None = None
+    for index, row in enumerate(out):
+        question, answer, guidance, marks = ((cell or "").strip() for cell in row)
+        if not (question or answer or guidance or marks):
+            continue
+        if pending is not None and question and not marks:
+            row[3], out[pending][3] = out[pending][3], ""
+        pending = index if marks and not (question or answer or guidance) else None
+    return out

@@ -169,6 +169,7 @@ def build_questions(
     layout: ColumnLayout,
     max_mark: int = 40,
     header_keywords: frozenset[str] | None = None,
+    marks_column_known: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -181,6 +182,18 @@ def build_questions(
         max_mark: Upper bound for ``parse_marks_cell``; avoids false positives.
         header_keywords: Optional extra set of words to filter remaining header
             rows inline (in addition to the pre-filtering already done upstream).
+        marks_column_known: True when every row's marks cell was located from
+            the table's printed header. A question row printing a bare
+            multi-mark total ("21", not "B1") then states the tariff for the
+            WHOLE answer, so an unmarked text row below it continues the
+            previous point instead of minting a 1-mark point. `5070_s19_ms_31`
+            question 2 prints 21 beside its first row and nothing beside the
+            next four; minting 1 for each parsed the paper to 45 against 40.
+
+            Narrow on purpose. Where marks are printed row by row (a 1-mark
+            first row, or a mark code), an unmarked row is a dropped cell and
+            the 1-mark default stays: `0625_s20_ms_52` question 4 lists seven
+            numbered points and the last one's cell is empty.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -193,6 +206,7 @@ def build_questions(
     point_idx = 0
     q_row_had_answer = False  # True when the Q-number row itself carried answer text
     in_alt_branch = False  # True after a standalone OR until the next question
+    whole_answer_tariff = False  # see ``marks_column_known``
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
     # the current leaf question. Per CAIE's own Generic Marking Principles ("C mark:
     # Compensatory mark which may be scored when the final answer (A) mark for a
@@ -211,7 +225,7 @@ def build_questions(
     # -----------------------------------------------------------------------
 
     def flush() -> None:
-        nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark
+        nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
         if stack and current_points:
             stack[-1].answer_points = list(current_points)
             if q_row_had_answer:
@@ -228,6 +242,7 @@ def build_questions(
         in_alt_branch = False
         q_row_had_answer = False
         has_a_mark = False
+        whole_answer_tariff = False
 
     def unwind_to(target_depth: int) -> None:
         while len(stack) > target_depth:
@@ -252,6 +267,9 @@ def build_questions(
             notes=guidance_cell if is_leaf else None,
         )
         stack.append(q)
+        if is_leaf:
+            nonlocal whole_answer_tariff
+            whole_answer_tariff = marks_column_known and math_type is None and (marks_int or 0) > 1
 
     def make_point(
         text: str,
@@ -277,6 +295,25 @@ def build_questions(
             math_mark_type=math_type,
             is_alternative=is_alt,
         )
+
+    def continue_previous_point(text: str, marks_int: int | None) -> bool:
+        """Fold an unmarked text row into the open leaf; False when not applicable."""
+        if not whole_answer_tariff or marks_int is not None or not stack or stack[-1].parts:
+            return False
+        if current_points:
+            last = current_points[-1]
+            current_points[-1] = last.model_copy(update={"point": f"{last.point}\n{text}"})
+            return True
+        if not q_row_had_answer and (stack[-1].marks or 0) > 0:
+            # The question row printed the tariff and no text: this row is the
+            # answer that earns it. flush() keeps the printed tariff.
+            nonlocal point_idx
+            point_idx += 1
+            current_points.append(
+                AnswerPoint(id=f"p{point_idx}", point=text, marks=stack[-1].marks)
+            )
+            return True
+        return False
 
     # -----------------------------------------------------------------------
     # Main loop
@@ -393,6 +430,8 @@ def build_questions(
             # silently — that would be inventing question identity rather than
             # reading it. It stays distinct so the reconcile check can flag it.
             if len(components) == 1 and labels and components[0] == labels[0]:
+                if answer_cell and continue_previous_point(answer_cell, marks_int):
+                    continue
                 if answer_cell:
                     current_points.append(
                         make_point(answer_cell, marks_int, math_type, mark_is_alternative)
@@ -495,6 +534,26 @@ def build_questions(
                 q_row_had_answer = True
                 continue
 
+            # A marks-only row with NO preceding point, in a table whose Marks
+            # column was located from its printed header: the answer is a
+            # drawing, so the question row and its continuation rows carry mark
+            # codes and no text (`0625_s23_ms_33` 8(a): three "B1" rows beside
+            # a ray diagram, printed 3). The marks are read off the printed
+            # column, so they belong to the open leaf's tariff. Without a
+            # printed header the column is inferred and the row stays dropped.
+            if (
+                marks_column_known
+                and not answer_cell
+                and marks_int is not None
+                and not mark_is_alternative
+                and not current_points
+                and not q_row_had_answer
+                and stack
+                and not stack[-1].parts
+            ):
+                stack[-1].marks = (stack[-1].marks or 0) + marks_int
+                continue
+
             if not answer_cell or not stack:
                 continue
 
@@ -573,6 +632,9 @@ def build_questions(
                 is_alt = True
 
             if not text:
+                continue
+
+            if not is_alt and split is None and continue_previous_point(text, marks_int):
                 continue
 
             current_points.append(
