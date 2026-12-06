@@ -34,7 +34,6 @@ function summary(over: Partial<PracticeSummary> = {}): PracticeSummary {
     maximumMarks: 13,
     marksToWin: 9,
     marksBack: 7,
-    bestCombo: 3,
     xpAwarded: 30,
     focusTopic: "Vectors",
     includedTopics: ["Vectors"],
@@ -80,7 +79,7 @@ describe("result screen", () => {
   it("marked with a target: marks back hero, gains, mastery, rows and Next", () => {
     const view = practiceResultScreen(result(), summary(), "Mathematics")
     if (view.kind !== "marked") throw new Error("expected marked")
-    expect(view.hero).toEqual({ title: "7 of 9 back", sub: "You scored 7 of 13 on Vectors · best combo ×3", mood: "wink", awarded: 7, max: 13 })
+    expect(view.hero).toEqual({ title: "7 of 9 back", sub: "You scored 7 of 13 on Vectors", mood: "wink", awarded: 7, max: 13 })
     expect(view.gains).toEqual({ marks: { value: 7, label: "marks back" }, xp: 30, today: [1, 0, 0], todayLabel: "Today 1 of 3" })
     expect(view.mastery?.afterPct).toBe(63)
     expect(view.answers.map((r) => [r.position, r.title, r.mark, r.tone, r.sub])).toEqual([
@@ -100,7 +99,7 @@ describe("result screen", () => {
   })
 
   it("without a target, without next topic, and before the summary loads", () => {
-    const noTarget = practiceResultScreen(result(), summary({ marksToWin: null, marksBack: null, nextTopic: null, xpAwarded: 0, bestCombo: 1 }), "Mathematics")
+    const noTarget = practiceResultScreen(result(), summary({ marksToWin: null, marksBack: null, nextTopic: null, xpAwarded: 0 }), "Mathematics")
     if (noTarget.kind !== "marked") throw new Error("expected marked")
     expect(noTarget.hero.title).toBe("7 of 13 marks")
     expect(noTarget.hero.sub).toBe("You scored 7 of 13 on Vectors")
@@ -158,7 +157,7 @@ describe("fix round 1", () => {
   it("full marks without a target gets its own headline, not a repeat of the sub line", () => {
     const v = marked(result({ awardedMarks: 13 }), summary({ marksToWin: null, marksBack: null }))
     expect(v.hero.title).toBe("Full marks")
-    expect(v.hero.sub).toBe("You scored 13 of 13 on Vectors · best combo ×3")
+    expect(v.hero.sub).toBe("You scored 13 of 13 on Vectors")
   })
 
   it("mood: zero is open, 50% winks, 80% happy", () => {

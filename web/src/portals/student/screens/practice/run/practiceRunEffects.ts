@@ -1,5 +1,5 @@
 /*
- * L3 run effects as plain functions: the autosave queue, the check poll, and
+ * L3 run effects as plain functions: the autosave queue, the flag queue and
  * the small mappers the controller hook uses. Timers and the API are injected,
  * so the node-only Vitest setup can drive them with fake timers. The hook
  * (`usePracticeRunController`) only wires these to React.
@@ -13,19 +13,9 @@ import {
   type CachedAnswers,
   type LocalAnswer,
 } from "@/components/quiz/quizTakerData"
-import { CHECK_POLL_MS, practiceRunKeys } from "@/lib/hooks/usePracticeRunApi"
-import { isCheckLimitReached, type PracticeCheck, type PracticeCheckResult } from "@/lib/practiceRunTypes"
-import { CHECK_TIMEOUT_MS, type RunAction } from "./practiceRunModel"
+import { practiceRunKeys } from "@/lib/hooks/usePracticeRunApi"
 
 export const AUTOSAVE_DEBOUNCE_MS = 600
-
-/**
- * Drafts set aside while a question's answer is locked (the screen shows the server's answer) live under their
- * own key, so `Autosave.adopt` rewriting the answer cache never removes them, and they survive a reload.
- */
-export function heldDraftsKey(assignmentId: string): string {
-  return `lm.practice.held.${assignmentId}`
-}
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error"
 
@@ -48,11 +38,9 @@ export interface Autosave {
   cache: () => CachedAnswers
   edit: (questionRef: string, entry: LocalAnswer) => void
   markClean: (questionRef: string, entry: LocalAnswer) => void
-  /** Replaces the question's entry with `entry` (clean) and drops any pending save, so a draft the screen no longer shows is never sent. */
-  adopt: (questionRef: string, entry: LocalAnswer) => void
   /** Saves now (blocking). With `refs`, only those questions. True when none of them is left dirty. */
   flush: (refs?: string[]) => Promise<boolean>
-  retryDirty: (canSave?: (questionRef: string) => boolean) => Promise<void>
+  retryDirty: () => Promise<void>
   dispose: () => void
 }
 
@@ -126,10 +114,6 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
       cancel(ref)
       write(ref, entry, false)
     },
-    adopt(ref, entry) {
-      cancel(ref)
-      write(ref, entry, false)
-    },
     async flush(refs) {
       for (const ref of refs ?? [...handles.keys()]) cancel(ref)
       const pending = refs ?? refsToFlush(cache, busy)
@@ -137,8 +121,8 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
       const dirty = dirtyQuestionRefs(cache)
       return refs ? refs.every((r) => !dirty.includes(r)) : dirty.length === 0
     },
-    async retryDirty(canSave = () => true) {
-      await Promise.all(refsToRetry(cache, busy).filter(canSave).map(enqueue))
+    async retryDirty() {
+      await Promise.all(refsToRetry(cache, busy).map(enqueue))
     },
     dispose() {
       disposed = true
@@ -147,87 +131,7 @@ export function createAutosave(deps: AutosaveDeps): Autosave {
   }
 }
 
-export class CheckDeadlineError extends Error {}
-
-/** Bound a request even when it never settles (for example, while auth is being refreshed). */
-export async function withCheckDeadline<T>(
-  request: (signal: AbortSignal) => Promise<T>,
-  timers: Timers,
-): Promise<T> {
-  const controller = new AbortController()
-  let handle: unknown
-  const timeout = new Promise<never>((_, reject) => {
-    handle = timers.setTimeout(() => {
-      reject(new CheckDeadlineError("Check request timed out"))
-      controller.abort()
-    }, CHECK_TIMEOUT_MS)
-  })
-  try {
-    return await Promise.race([request(controller.signal), timeout])
-  } finally {
-    timers.clearTimeout(handle)
-  }
-}
-
-export interface CheckPollDeps {
-  fetchCheck: () => Promise<PracticeCheck>
-  onCheck: (check: PracticeCheck) => void
-  onTimeout: () => void
-  timers: Timers
-  intervalMs?: number
-  timeoutMs?: number
-}
-
-/** Polls one running check every `intervalMs` until it settles or `timeoutMs` passes. Returns a stop function. */
-export function startCheckPoll(deps: CheckPollDeps): () => void {
-  const intervalMs = deps.intervalMs ?? CHECK_POLL_MS
-  const timeoutMs = deps.timeoutMs ?? CHECK_TIMEOUT_MS
-  let stopped = false
-  let pollHandle: unknown
-
-  const stop = (): void => {
-    stopped = true
-    deps.timers.clearTimeout(pollHandle)
-    deps.timers.clearTimeout(timeoutHandle)
-  }
-
-  const schedule = (): void => {
-    pollHandle = deps.timers.setTimeout(() => void tick(), intervalMs)
-  }
-
-  const tick = async (): Promise<void> => {
-    let next: PracticeCheck | null = null
-    try {
-      next = await deps.fetchCheck()
-    } catch {
-      next = null
-    }
-    if (stopped) return
-    if (next && next.status !== "checking") {
-      stop()
-      deps.onCheck(next)
-      return
-    }
-    schedule()
-  }
-
-  const timeoutHandle = deps.timers.setTimeout(() => {
-    if (stopped) return
-    stop()
-    deps.onTimeout()
-  }, timeoutMs)
-  schedule()
-  return stop
-}
-
-/** A 429 `limitReached` becomes `checkLimitReached`; a real check becomes `checkUpdated`. */
-export function checkResultAction(questionRef: string, result: PracticeCheckResult): RunAction {
-  return isCheckLimitReached(result)
-    ? { type: "checkLimitReached", questionRef }
-    : { type: "checkUpdated", check: result }
-}
-
-/** The mutation hooks do not invalidate, so the controller does it after a check or submit. */
+/** The mutation hooks do not invalidate, so the controller does it after a submit. */
 export function practiceInvalidationKeys(id: string): (readonly string[])[] {
   return [practiceRunKeys.run(id), practiceRunKeys.summary(id)]
 }

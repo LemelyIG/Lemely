@@ -1,42 +1,7 @@
 /*
  * Wire types for the L3 practice-run routes (`lemely/web/schemas_practice_run.py`).
- * camelCase, mirroring the DTOs field for field. Scheme text (`points`) and
- * `correctOption` appear only on a check whose `status` is "checked".
+ * camelCase, mirroring the DTOs field for field.
  */
-
-export type PracticeCheckStatus = "checking" | "checked" | "failed"
-
-/** The server refused another model check: this question used all its tries (HTTP 429, `check_limit_reached`). */
-export interface PracticeCheckLimitReached {
-  limitReached: true
-}
-
-export type PracticeCheckResult = PracticeCheck | PracticeCheckLimitReached
-
-export function isCheckLimitReached(result: PracticeCheckResult): result is PracticeCheckLimitReached {
-  return "limitReached" in result
-}
-
-export interface PracticeCheckPoint {
-  text: string
-  verdict: "awarded" | "withheld" | "unverifiable"
-  note: string | null
-}
-
-export interface PracticeCheck {
-  questionRef: string
-  status: PracticeCheckStatus
-  awardedMarks: number | null
-  maximumMarks: number
-  points: PracticeCheckPoint[]
-  correctOption: string | null
-  feedback: string | null
-  needsTeacherReview: boolean
-  error: "check_failed" | null
-  combo: number
-  bestCombo: number
-  wonMarks: number
-}
 
 export interface PracticeRunQuestion {
   questionRef: string
@@ -49,7 +14,6 @@ export interface PracticeRunQuestion {
   answerText: string | null
   workingText: string | null
   flagged: boolean
-  check: PracticeCheck | null
 }
 
 export interface PracticeRun {
@@ -62,15 +26,8 @@ export interface PracticeRun {
   marksToWin: number | null
   totalMarks: number
   questions: PracticeRunQuestion[]
-  combo: number
-  bestCombo: number
-  wonMarks: number
+  /** Index of the first question with no saved answer, else the last question. */
   resumeIndex: number
-}
-
-export interface PracticeCheckRequest {
-  answerText: string | null
-  workingText: string | null
 }
 
 export interface PracticeFlag {
@@ -103,7 +60,6 @@ export interface PracticeSummary {
   maximumMarks: number | null
   marksToWin: number | null
   marksBack: number | null
-  bestCombo: number
   xpAwarded: number
   focusTopic: string | null
   includedTopics: string[]

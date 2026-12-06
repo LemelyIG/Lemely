@@ -1,37 +1,12 @@
 """DTOs for the practice-run routes (redesign L3, ``lemely.web.routers.practice_run``).
 
-camelCase on the wire, like ``schemas_practice``. Scheme-point text and the
-correct option appear only inside ``check`` for a question whose check is
-``checked``, so after the answer is locked. An unchecked question carries no
-field shaped like an answer key.
+camelCase on the wire, like ``schemas_practice``. The run payload carries no
+field shaped like an answer key: the set is marked once, at submit.
 """
 
 from __future__ import annotations
 
-from typing import Literal
-
 from lemely.web.schemas import ApiModel
-
-
-class PracticeCheckPointDTO(ApiModel):
-    text: str
-    verdict: Literal["awarded", "withheld", "unverifiable"]
-    note: str | None
-
-
-class PracticeCheckDTO(ApiModel):
-    questionRef: str
-    status: Literal["checking", "checked", "failed"]
-    awardedMarks: int | None
-    maximumMarks: int
-    points: list[PracticeCheckPointDTO]
-    correctOption: str | None
-    feedback: str | None
-    needsTeacherReview: bool
-    error: Literal["check_failed"] | None
-    combo: int
-    bestCombo: int
-    wonMarks: int
 
 
 class PracticeRunQuestionDTO(ApiModel):
@@ -45,7 +20,6 @@ class PracticeRunQuestionDTO(ApiModel):
     answerText: str | None
     workingText: str | None
     flagged: bool
-    check: PracticeCheckDTO | None
 
 
 class PracticeRunDTO(ApiModel):
@@ -58,15 +32,7 @@ class PracticeRunDTO(ApiModel):
     marksToWin: int | None
     totalMarks: int
     questions: list[PracticeRunQuestionDTO]
-    combo: int
-    bestCombo: int
-    wonMarks: int
     resumeIndex: int
-
-
-class PracticeCheckRequestDTO(ApiModel):
-    answerText: str | None = None
-    workingText: str | None = None
 
 
 class PracticeFlagRequestDTO(ApiModel):
@@ -103,7 +69,6 @@ class PracticeSummaryDTO(ApiModel):
     maximumMarks: int | None
     marksToWin: int | None
     marksBack: int | None
-    bestCombo: int
     xpAwarded: int
     focusTopic: str | None
     includedTopics: list[str]
@@ -114,9 +79,6 @@ class PracticeSummaryDTO(ApiModel):
 
 
 __all__ = [
-    "PracticeCheckDTO",
-    "PracticeCheckPointDTO",
-    "PracticeCheckRequestDTO",
     "PracticeFlagDTO",
     "PracticeFlagRequestDTO",
     "PracticeMasteryDTO",

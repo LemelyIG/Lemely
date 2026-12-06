@@ -93,7 +93,7 @@ from lemely.core.schemas import (
 from lemely.db.attempt_repo import fill_correction_topics
 from lemely.db.models.admin_audit import AdminAuditLog
 from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizSubmissionStatus
-from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
+from lemely.db.models.practice_runs import PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.users import User
 from lemely.io.correction_ai import correct_paper
@@ -103,7 +103,7 @@ from lemely.runtime.config import IntegritySettings, MarkingOptions
 from lemely.runtime.errors import PaidCallGuardError, RunStopError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -690,48 +690,19 @@ class QuizMarkingService:
                 ).all()
             }
 
-            # L3 practice run: answers already checked one at a time are not
-            # marked again, and flagged questions go to review. Empty for
-            # teacher quizzes and placement tests. Only a genuinely checked
-            # row whose checked text equals the submitted answer is reusable;
-            # a stale 'checking' or failed row, or a 'checked' row that stores
-            # the marker's failure fallback (no marker scored it), falls through
-            # to marking.
-            practice_states = {}
+            # L3 practice run: flagged questions go to teacher review. Empty for teacher
+            # quizzes and placement tests. Every question is marked fresh, here, once.
+            flagged_refs: set[str] = set()
             if quiz.kind == QuizKind.practice:
-                practice_states = {
-                    s.quiz_question_id: s
-                    for s in session.scalars(
-                        select(PracticeQuestionState).where(
-                            PracticeQuestionState.submission_id == submission.id
+                flagged_ids = set(
+                    session.scalars(
+                        select(PracticeQuestionState.quiz_question_id).where(
+                            PracticeQuestionState.submission_id == submission.id,
+                            PracticeQuestionState.flagged.is_(True),
                         )
                     ).all()
-                }
-            reused = {
-                q.question_ref: dict(practice_states[q.id].corrected or {})
-                for q in questions
-                if q.id in practice_states
-                and practice_states[q.id].check_status == PracticeCheckStatus.checked
-                and practice_states[q.id].corrected is not None
-                and not practice_states[q.id].holds_unscored_result()
-                and (practice_states[q.id].checked_answer_text or "")
-                == (
-                    answers_by_question[q.id].answer_text or ""
-                    if q.id in answers_by_question
-                    else ""
                 )
-                and (practice_states[q.id].checked_working_text or "")
-                == (
-                    answers_by_question[q.id].working_text or ""
-                    if q.id in answers_by_question
-                    else ""
-                )
-            }
-            flagged_refs = {
-                q.question_ref
-                for q in questions
-                if q.id in practice_states and practice_states[q.id].flagged
-            }
+                flagged_refs = {q.question_ref for q in questions if q.id in flagged_ids}
 
             # Everything needed to build the marking call, snapshotted before
             # leaving the session — the Gemini round trip below must not run
@@ -790,24 +761,20 @@ class QuizMarkingService:
         try:
             with guard:
                 mark_scheme = _build_mark_scheme(subject_code, scheme_questions)
-                if reused or flagged_refs:
-                    correction = _correct_with_reuse(
-                        subject_code=subject_code,
+                correction = correct_paper(
+                    mark_scheme=mark_scheme,
+                    extracted_answers=extracted,
+                    gemini_client=self._gemini_client,
+                    options=self._marking_options,
+                    expects_pages=False,  # typed answers: there is no scan to adjudicate from
+                )
+                if flagged_refs:
+                    correction = _send_flagged_to_review(
+                        correction,
                         mark_scheme=mark_scheme,
                         scheme_questions=scheme_questions,
                         extracted=extracted,
-                        reused=reused,
                         flagged_refs=flagged_refs,
-                        gemini_client=self._gemini_client,
-                        options=self._marking_options,
-                    )
-                else:
-                    correction = correct_paper(
-                        mark_scheme=mark_scheme,
-                        extracted_answers=extracted,
-                        gemini_client=self._gemini_client,
-                        options=self._marking_options,
-                        expects_pages=False,  # typed answers: there is no scan to adjudicate from
                     )
                 correction = apply_integrity_checks(
                     correction,
@@ -891,58 +858,31 @@ def _student_flagged(cq: CorrectedQuestion) -> CorrectedQuestion:
     )
 
 
-def _correct_with_reuse(
+def _send_flagged_to_review(
+    correction: CorrectionResult,
     *,
-    subject_code: str,
     mark_scheme: MarkScheme,
     scheme_questions: list[Question],
     extracted: ExtractedAnswers,
-    reused: Mapping[str, Mapping[str, object]],
     flagged_refs: set[str],
-    gemini_client: GeminiClient,
-    options: MarkingOptions,
 ) -> CorrectionResult:
-    """Mark only the questions the practice run did not check, then merge in scheme order.
+    """Send every flagged question to teacher review, whatever its marks.
 
-    ``reused`` maps question ref to the stored ``CorrectedQuestion`` JSON.
-    Flagged questions are sent to teacher review whatever their marks.
+    The marker skips zero-mark questions, but a flag on one must still reach
+    review, so it gets a zero-mark placeholder row. Questions come back in scheme order.
     """
-    # A stored check that no longer validates (schema drift, an empty object)
-    # is not reusable: that question is marked fresh instead of failing the submit.
-    by_id: dict[str, CorrectedQuestion] = {}
-    for ref, data in reused.items():
-        try:
-            by_id[ref] = CorrectedQuestion.model_validate(data)
-        except ValueError:
-            log.warning("practice_check_unusable", question_ref=ref)
-    remaining = [q for q in scheme_questions if q.id not in by_id]
-    if remaining:
-        fresh = correct_paper(
-            mark_scheme=_build_mark_scheme(subject_code, remaining),
-            extracted_answers=ExtractedAnswers(
-                paper_id=extracted.paper_id,
-                source_scan=extracted.source_scan,
-                answers=[a for a in extracted.answers if a.question_id not in by_id],
-            ),
-            gemini_client=gemini_client,
-            options=options,
-            expects_pages=False,
-        )
-        by_id.update({cq.question_id: cq for cq in fresh.questions})
-    merged = []
+    by_id = {cq.question_id: cq for cq in correction.questions}
     answers = {answer.question_id: answer.answer for answer in extracted.answers}
+    merged = []
     for q in scheme_questions:
         corrected = by_id.get(q.id)
         if corrected is None:
-            if q.marks > 0:
-                raise KeyError(q.id)
             if q.id not in flagged_refs:
                 continue
-            # The marker skips zero-mark questions, but a flag must still reach review.
             corrected = CorrectedQuestion(
                 question_id=q.id,
                 awarded_marks=0,
-                maximum_marks=0,
+                maximum_marks=q.marks,
                 confidence=ConfidenceBand.LOW,
                 confidence_score=0,
                 needs_teacher_review=True,

@@ -1,32 +1,24 @@
-"""Practice-run endpoints (redesign L3): run payload, per-question check, flags, summary.
+"""Practice-run endpoints (redesign L3): run payload, flags, summary.
 
 Same ``/api/student/practice`` prefix as ``lemely.web.routers.practice``, in
 its own file so L4's additions to that router never conflict with this one.
 Every path has a literal second segment (``run``, ``questions``, ``summary``),
 so none collides with ``/{subject_code}/preview`` or ``/{assignment_id}/result``.
 
-Autosave and submit stay on ``/api/student/quizzes/{id}/...``. A typed check
-runs on a daemon thread like quiz marking does
-(``lemely.web.routers.quiz._trigger_marking_in_background``), so a model round
-trip never sits inside the request. An MCQ check is deterministic and runs inline.
+Autosave and submit stay on ``/api/student/quizzes/{id}/...``. The set is
+marked once, at submit, under the ``mark_quiz`` hold; nothing here calls a model.
 """
 
 from __future__ import annotations
 
-import threading
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, NoReturn
 
-import structlog
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
 
 from lemely.db.models.enums import Role, XpSource
 from lemely.db.practice_run_repo import (
-    CheckJob,
-    PracticeCheckRow,
     PracticeRunError,
-    PracticeRunLimitError,
     PracticeRunNotFoundError,
     PracticeRunOwnershipError,
     PracticeRunRow,
@@ -40,7 +32,6 @@ from lemely.db.quiz_taking_repo import (
     QuizTakingService,
 )
 from lemely.db.xp_repo import UserZoneReader, XpService, civil_date_in_zone, week_bounds
-from lemely.runtime.events import current_run_id
 from lemely.web.deps import (
     AuthContext,
     get_practice_run_service,
@@ -50,9 +41,6 @@ from lemely.web.deps import (
     require_role,
 )
 from lemely.web.schemas_practice_run import (
-    PracticeCheckDTO,
-    PracticeCheckPointDTO,
-    PracticeCheckRequestDTO,
     PracticeFlagDTO,
     PracticeFlagRequestDTO,
     PracticeMasteryDTO,
@@ -63,34 +51,9 @@ from lemely.web.schemas_practice_run import (
     PracticeTodayDTO,
 )
 
-log = structlog.get_logger(__name__)
-
 router = APIRouter(
     prefix="/api/student/practice", dependencies=[Depends(require_role(Role.student))]
 )
-
-CheckLauncher = Callable[[PracticeRunService, CheckJob], None]
-
-
-def _launch_in_thread(service: PracticeRunService, job: CheckJob) -> None:
-    state_id = job.state_id
-
-    def run() -> None:
-        # Scope bus events to this check so they reach no other stream (DS10).
-        token = current_run_id.set(f"practice_check:{state_id}")
-        try:
-            service.perform_check(job)
-        except Exception:
-            log.exception("practice_check_unexpected_error", state_id=str(state_id))
-        finally:
-            current_run_id.reset(token)
-
-    threading.Thread(target=run, daemon=True).start()
-
-
-def get_check_launcher() -> CheckLauncher:
-    """How a typed check is started. Tests override this with a synchronous launcher."""
-    return _launch_in_thread
 
 
 def _raise_for(exc: PracticeRunError | QuizTakingError) -> NoReturn:
@@ -98,29 +61,7 @@ def _raise_for(exc: PracticeRunError | QuizTakingError) -> NoReturn:
         raise HTTPException(status_code=404, detail="not_found") from exc
     if isinstance(exc, (PracticeRunOwnershipError, QuizTakingOwnershipError)):
         raise HTTPException(status_code=403, detail="not_yours") from exc
-    if isinstance(exc, PracticeRunLimitError):
-        raise HTTPException(status_code=429, detail="check_limit_reached") from exc
     raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-def _check_to_dto(row: PracticeCheckRow) -> PracticeCheckDTO:
-    return PracticeCheckDTO(
-        questionRef=row.question_ref,
-        status=row.status,  # pyright: ignore[reportArgumentType]
-        awardedMarks=row.awarded_marks,
-        maximumMarks=row.maximum_marks,
-        points=[
-            PracticeCheckPointDTO(text=p.text, verdict=p.verdict, note=p.note)  # pyright: ignore[reportArgumentType]
-            for p in row.points
-        ],
-        correctOption=row.correct_option,
-        feedback=row.feedback,
-        needsTeacherReview=row.needs_teacher_review,
-        error="check_failed" if row.failed else None,
-        combo=row.combo,
-        bestCombo=row.best_combo,
-        wonMarks=row.won_marks,
-    )
 
 
 def _run_to_dto(row: PracticeRunRow) -> PracticeRunDTO:
@@ -145,13 +86,9 @@ def _run_to_dto(row: PracticeRunRow) -> PracticeRunDTO:
                 answerText=q.answer_text,
                 workingText=q.working_text,
                 flagged=q.flagged,
-                check=_check_to_dto(q.check) if q.check else None,
             )
             for q in row.questions
         ],
-        combo=row.combo,
-        bestCombo=row.best_combo,
-        wonMarks=row.won_marks,
         resumeIndex=row.resume_index,
     )
 
@@ -183,7 +120,6 @@ def _summary_to_dto(row: PracticeSummaryRow, today: PracticeTodayDTO) -> Practic
         maximumMarks=row.maximum_marks,
         marksToWin=row.marks_to_win,
         marksBack=row.marks_back,
-        bestCombo=row.best_combo,
         xpAwarded=row.xp_awarded,
         focusTopic=row.focus_topic,
         includedTopics=list(row.included_topics),
@@ -225,62 +161,6 @@ def practice_run(
     return _run_to_dto(row)
 
 
-@router.post(
-    "/{assignment_id}/questions/{question_ref}/check",
-    response_model=PracticeCheckDTO,
-    responses={202: {"model": PracticeCheckDTO}},
-)
-def check_question(
-    assignment_id: str,
-    question_ref: str,
-    body: PracticeCheckRequestDTO,
-    response: Response,
-    auth: Auth,
-    service: RunService,
-    launcher: Annotated[CheckLauncher, Depends(get_check_launcher)],
-) -> PracticeCheckDTO:
-    """Save the answer, lock it, and check it. 200 when the result is known, 202 while checking.
-
-    A question already checking or checked returns its stored state, and the
-    body is ignored: a checked answer cannot change.
-    """
-    try:
-        job = service.begin_check(
-            auth.user_id,
-            assignment_id,
-            question_ref,
-            submitted_answer=(body.answerText, body.workingText),
-        )
-        if job.start:
-            if job.is_mcq:
-                service.perform_check(job)
-            else:
-                launcher(service, job)
-        row = service.get_check(auth.user_id, assignment_id, question_ref)
-    except (PracticeRunError, QuizTakingError) as exc:
-        _raise_for(exc)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if row is None:  # pragma: no cover - begin_check always leaves a row
-        raise HTTPException(status_code=500, detail="check_missing")
-    response.status_code = 202 if row.status == "checking" else 200
-    return _check_to_dto(row)
-
-
-@router.get("/{assignment_id}/questions/{question_ref}/check", response_model=PracticeCheckDTO)
-def get_question_check(
-    assignment_id: str, question_ref: str, auth: Auth, service: RunService
-) -> PracticeCheckDTO:
-    """Poll target for a running check. 404 ``not_checked`` when never checked."""
-    try:
-        row = service.get_check(auth.user_id, assignment_id, question_ref)
-    except PracticeRunError as exc:
-        _raise_for(exc)
-    if row is None:
-        raise HTTPException(status_code=404, detail="not_checked")
-    return _check_to_dto(row)
-
-
 @router.put("/{assignment_id}/questions/{question_ref}/flag", response_model=PracticeFlagDTO)
 def flag_question(
     assignment_id: str,
@@ -313,4 +193,4 @@ def practice_summary(
     return _summary_to_dto(row, _today(xp, zones, auth.user_id))
 
 
-__all__ = ["get_check_launcher", "router"]
+__all__ = ["router"]

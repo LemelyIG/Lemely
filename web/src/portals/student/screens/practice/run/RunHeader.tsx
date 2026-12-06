@@ -2,22 +2,18 @@
 // web/src/portals/student/screens/practice/run/RunHeader.tsx
 import { Flag, X } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
-import { ComboChip } from "@/components/redesign"
 import type { PracticeRun } from "@/lib/practiceRunTypes"
-import { progressDots, wonMeta } from "./practiceRunModel"
+import { progressDots } from "./practiceRunModel"
 import type { PracticeRunController } from "./usePracticeRunController"
 
 const DOT: Record<string, string> = {
-  ok: "bg-success-text",
-  part: "bg-grade-c",
-  no: "bg-error",
+  done: "bg-primary-container",
   now: "bg-primary shadow-[0_0_0_3px_var(--md-primary-container)]",
   todo: "bg-surface-container-highest",
 }
 
 export function RunHeader({ run, ctl }: { run: PracticeRun; ctl: PracticeRunController }) {
   const dots = progressDots(run, ctl.state)
-  const won = wonMeta(run, ctl.state)
   const flagged = ctl.current ? !!ctl.state.flagged[ctl.current.questionRef] : false
   return (
     <>
@@ -48,15 +44,6 @@ export function RunHeader({ run, ctl }: { run: PracticeRun; ctl: PracticeRunCont
         >
           <Flag size={18} weight={flagged ? "fill" : "regular"} aria-hidden />
         </button>
-      </div>
-      <div className="flex items-center gap-2.5 px-[18px] pb-1 pt-1.5 font-sans text-[13px] font-medium text-on-surface-variant">
-        <span>
-          <b className="font-mono text-[15px] font-extrabold text-success-text">+{won.won}</b> {won.suffix}
-        </span>
-        <span className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-surface-container-highest" aria-hidden>
-          <i className="pr-wbar block h-full rounded-[3px] bg-success-text" style={{ width: `${won.pct * 100}%` }} />
-        </span>
-        <ComboChip count={ctl.state.combo} />
       </div>
     </>
   )

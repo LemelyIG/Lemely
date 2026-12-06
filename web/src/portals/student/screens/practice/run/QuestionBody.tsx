@@ -20,8 +20,6 @@ export function QuestionBody({
   kind,
   answer,
   locked,
-  correct,
-  dim,
   saveStatus,
   onAnswer,
   onChoose,
@@ -31,9 +29,6 @@ export function QuestionBody({
   kind: AnswerInputKind
   answer: LocalAnswer
   locked: boolean
-  /** The checked answer earned every mark. */
-  correct: boolean
-  dim: boolean
   saveStatus: "idle" | "saving" | "saved" | "error"
   onAnswer: (field: "answerText" | "workingText", value: string) => void
   onChoose: (option: string) => void
@@ -41,7 +36,7 @@ export function QuestionBody({
   const tiles = mcqTiles(question.mcqOptions ?? [])
   const selected = tiles.findIndex((tile) => tile.option === answer.answerText)
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 pb-3 pt-[18px]", dim && "opacity-40")}>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 pb-3 pt-[18px]">
       <div ref={promptRef} tabIndex={-1} role="group" aria-label={`Question ${question.position}`} className="grid gap-4">
         <span className="font-sans text-[13px] font-semibold text-on-surface-variant">
           Question {question.position} · <span className="font-mono">{question.totalMarks}</span> mark{question.totalMarks === 1 ? "" : "s"}
@@ -64,11 +59,9 @@ export function QuestionBody({
                 className={cn(
                   "pr-tile relative grid min-h-[84px] place-items-center rounded-[18px] bg-surface-container-lowest text-[20px] text-on-surface sidebar:min-h-[110px] sidebar:text-[24px]",
                   "focus-visible:outline-[2.5px] focus-visible:outline-offset-[3px] focus-visible:outline-primary",
-                  on && correct
-                    ? "bg-success-container shadow-[inset_0_0_0_2.5px_var(--md-success-text)]"
-                    : on
-                      ? "bg-primary-container shadow-[inset_0_0_0_2.5px_var(--md-primary)]"
-                      : "shadow-[inset_0_0_0_1.5px_var(--md-outline)]",
+                  on
+                    ? "bg-primary-container shadow-[inset_0_0_0_2.5px_var(--md-primary)]"
+                    : "shadow-[inset_0_0_0_1.5px_var(--md-outline)]",
                 )}
               >
                 <span className="absolute start-2.5 top-2 font-sans text-[12px] font-bold text-on-surface-variant">{t.letter}</span>

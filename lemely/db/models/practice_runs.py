@@ -1,13 +1,15 @@
 """Per-question state for a student's practice run (redesign lane L3).
 
 One row per ``(submission, question)``, written when the student flags a
-question or asks for it to be checked. ``quiz_answers`` keeps what the
-student wrote. This table keeps what the run did with it: the flag, and the
-outcome of the per-question check. ``corrected`` is the marker's
-:class:`~lemely.core.schemas.CorrectedQuestion`, stored verbatim
-(``model_dump(mode="json")``) so the final submit
-(:mod:`lemely.db.quiz_marking_repo`) reuses it and never marks the same
-answer twice.
+question. ``quiz_answers`` keeps what the student wrote; this table keeps the
+flag, which sends the question to teacher review at submit.
+
+The ``check_*``, ``checked_*``, ``awarded_marks``, ``corrected``, ``cost_usd``
+and ``check_attempts`` columns, and the ``practicecheckstatus`` enum, are
+retired. The per-question "check this question" feature was removed on
+2026-12-06 and nothing reads or writes them. They stay mapped only because the
+migration (``0062_practice_question_states``) created them: dropping them takes
+a new migration, which is the owner's decision.
 
 Only ``practice``-kind quizzes write rows here. Teacher quizzes and
 placement tests never do, so their marking path is unchanged.
@@ -17,24 +19,18 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from lemely.core.schemas import marker_scored
 from lemely.db.base import Base
 from lemely.db.models.enums import TimestampMixin
 
-#: A ``checking`` row older than this is treated as failed (the server
-#: restarted mid-check, say). It reads as ``failed``, can be restarted, and no
-#: longer locks the answer.
-CHECK_STALE_AFTER = timedelta(minutes=2)
-
 
 class PracticeCheckStatus(enum.Enum):
-    """Where one question's check is. ``failed`` is retryable and unlocks the answer."""
+    """Retired: where one question's check was. Kept for the ``practicecheckstatus`` column."""
 
     checking = "checking"
     checked = "checked"
@@ -42,7 +38,7 @@ class PracticeCheckStatus(enum.Enum):
 
 
 class PracticeQuestionState(TimestampMixin, Base):
-    """The flag and check outcome for one question of one practice submission."""
+    """The student's flag for one question of one practice submission."""
 
     __tablename__ = "practice_question_states"
     __table_args__ = (
@@ -65,6 +61,7 @@ class PracticeQuestionState(TimestampMixin, Base):
         nullable=False,
     )
     flagged: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
+    # Retired columns (see the module docstring): nothing reads or writes them.
     check_status: Mapped[PracticeCheckStatus | None] = mapped_column(
         sa.Enum(PracticeCheckStatus, name="practicecheckstatus"),
         nullable=True,
@@ -83,30 +80,5 @@ class PracticeQuestionState(TimestampMixin, Base):
     )
     checked_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
 
-    def is_stale(self, now: datetime) -> bool:
-        """Whether a running check's lease has expired."""
-        return self.check_status == PracticeCheckStatus.checking and (
-            self.check_started_at is None or now - self.check_started_at > CHECK_STALE_AFTER
-        )
 
-    def holds_unscored_result(self) -> bool:
-        """Whether a ``checked`` row stores the marker's failure fallback, not a mark.
-
-        ``correct_paper`` turns a per-question marker failure into a 0-mark row
-        no marker scored and returns normally. Builds that stored that row as
-        ``checked`` left it behind. It must never count as a check: it reads as
-        ``failed``, unlocks the answer, and the final submit marks the question fresh.
-        """
-        if self.check_status != PracticeCheckStatus.checked or not self.corrected:
-            return False
-        source = self.corrected.get("marker_source")
-        return isinstance(source, str) and not marker_scored(source)
-
-    def retire_check(self) -> None:
-        """Release an expired lease so its worker cannot write back."""
-        self.check_status = PracticeCheckStatus.failed
-        self.check_error = "check_failed"
-        self.check_started_at = None
-
-
-__all__ = ["CHECK_STALE_AFTER", "PracticeCheckStatus", "PracticeQuestionState"]
+__all__ = ["PracticeCheckStatus", "PracticeQuestionState"]

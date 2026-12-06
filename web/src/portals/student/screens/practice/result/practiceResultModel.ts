@@ -109,7 +109,6 @@ export function practiceResultScreen(
   const shownBack = target !== null && back !== null && back > 0 ? Math.min(back, target) : null
   const title =
     shownBack !== null && target !== null ? `${shownBack} of ${target} back` : a === 0 && target !== null ? "Round one done" : a === m && m > 0 ? "Full marks" : `${a} of ${m} marks`
-  const combo = summary && summary.bestCombo >= 2 ? ` · best combo ×${summary.bestCombo}` : ""
 
   const gains = summary
     ? (() => {
@@ -143,7 +142,7 @@ export function practiceResultScreen(
 
   return {
     kind: "marked",
-    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${combo}${summary || summaryFailed ? "" : " · Your summary is on its way."}`, mood, awarded: a, max: m },
+    hero: { title, sub: `You scored ${a} of ${m} on ${topicName}${summary || summaryFailed ? "" : " · Your summary is on its way."}`, mood, awarded: a, max: m },
     gains,
     mastery: masteryView(summary?.mastery ?? null),
     answers,

@@ -4,11 +4,11 @@ import { watchConsole } from "./console-errors"
 import { injectSession, readSeed, type SeedAccount } from "./seed"
 
 /*
- * L3 happy paths. The run: start screen, answer, check, reveal, leave sheet.
- * The check and answer-save endpoints are stubbed with page.route: CI never
- * makes a model call (the marker path is covered by pytest with a stubbed
- * correct_paper), and the seeded set is never changed, so every attempt,
- * a CI retry included, must meet the Start screen.
+ * L3 happy paths. The run: start screen, answer, next question, leave sheet.
+ * The set is answered, submitted and marked once at the end. The answer-save
+ * endpoint is stubbed with page.route, and nothing here submits, so the seeded
+ * set is never changed and every attempt, a CI retry included, must meet the
+ * Start screen.
  * The result: a real marked set from the seed.
  */
 
@@ -16,27 +16,17 @@ async function asStudent(page: Page, account: SeedAccount) {
   await injectSession(page, { accessToken: account.accessToken, userId: account.userId, role: "student" })
 }
 
-test("practice run · start, answer, check, reveal, leave", async ({ page }) => {
+test("practice run · start, answer, next question, leave", async ({ page }) => {
   const seed = readSeed()
   const errors = watchConsole(page)
   const student = seed.practice.students.active
   await asStudent(page, student)
 
-  // Order of the stubbed writes: the answer must be saved before Check sends anything (R4).
   const writes: string[] = []
+  // The per-question check is gone: nothing may call it.
   await page.route("**/api/student/practice/*/questions/*/check", async (route) => {
-    if (route.request().method() !== "POST") return route.continue()
     writes.push("check")
-    const ref = route.request().url().split("/questions/")[1].split("/")[0]
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        questionRef: decodeURIComponent(ref), status: "checked", awardedMarks: 1, maximumMarks: 1,
-        points: [], correctOption: null, feedback: null, needsTeacherReview: false, error: null,
-        combo: 1, bestCombo: 1, wonMarks: 1,
-      }),
-    })
+    await route.abort()
   })
 
   await page.route("**/api/student/quizzes/*/answers/*", async (route) => {
@@ -74,14 +64,14 @@ test("practice run · start, answer, check, reveal, leave", async ({ page }) => 
   } else {
     await page.getByLabel("Your final answer").fill("42")
   }
-  await page.getByRole("button", { name: /^Check/ }).click()
-  await expect(page.getByText("Spot on", { exact: true })).toBeVisible()
-  expect(writes, "the answer is saved before Check, and Check ran once").toEqual([...writes.filter((w) => w === "save"), "check"])
-  expect(writes.length).toBeGreaterThan(1)
+  await expect(page.getByRole("button", { name: /^Check/ })).toHaveCount(0)
   const next = page.getByRole("button", { name: "Next question" })
+  await expect(next).toBeEnabled()
   await next.focus()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("group", { name: `Question ${position + 1}` })).toBeFocused()
+  await expect.poll(() => writes.filter((w) => w === "save").length, { message: "the answer is autosaved" }).toBeGreaterThan(0)
+  expect(writes, "nothing calls a per-question check").not.toContain("check")
 
   await page.getByRole("button", { name: "Leave for now" }).first().click()
   await expect(page.getByText("Leave for now?")).toBeVisible()

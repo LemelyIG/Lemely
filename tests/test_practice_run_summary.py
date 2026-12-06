@@ -83,9 +83,7 @@ def test_unmarked_summary_carries_no_scores(pg_sessionmaker: sessionmaker[Sessio
     QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker)).get_take(
         seeded.student_id, seeded.assignment_id
     )
-    summary = PracticeRunService(pg_sessionmaker, gemini_client=None).summary(
-        seeded.student_id, seeded.assignment_id
-    )
+    summary = PracticeRunService(pg_sessionmaker).summary(seeded.student_id, seeded.assignment_id)
     assert summary.marked is False
     assert summary.awarded_marks is None and summary.marks_back is None
     assert summary.question_count == 2
@@ -100,9 +98,7 @@ def test_marked_summary_reports_marks_back_mastery_next_topic_and_xp(
     _paper_with_losses(pg_sessionmaker, seeded.student_id, {TOPIC: 3, "2 Waves": 7})
     taking = QuizTakingService(pg_sessionmaker, ClassService(pg_sessionmaker))
     taking.save_answer(seeded.student_id, seeded.assignment_id, seeded.mcq_ref, answer_text="A")
-    service = PracticeRunService(pg_sessionmaker, gemini_client=None)
-    job = service.begin_check(seeded.student_id, seeded.assignment_id, seeded.mcq_ref)
-    service.perform_check(job)
+    service = PracticeRunService(pg_sessionmaker)
     submitted = taking.submit(seeded.student_id, seeded.assignment_id)
     QuizMarkingService(
         pg_sessionmaker,
@@ -132,7 +128,6 @@ def test_marked_summary_reports_marks_back_mastery_next_topic_and_xp(
     assert (summary.awarded_marks, summary.maximum_marks) == (1, 4)
     assert summary.marks_to_win == 3
     assert summary.marks_back == 1
-    assert summary.best_combo == 1
     assert summary.xp_awarded == 30
     assert summary.focus_topic == TOPIC
     assert summary.next_topic is not None
@@ -167,9 +162,7 @@ def test_marks_back_is_capped_at_the_target(pg_sessionmaker: sessionmaker[Sessio
         AttemptRepository(pg_sessionmaker),
         gemini_client=_no_call_gemini(),  # type: ignore[arg-type]
     ).mark_submission(submitted.submission_id)
-    summary = PracticeRunService(pg_sessionmaker, gemini_client=None).summary(
-        seeded.student_id, seeded.assignment_id
-    )
+    summary = PracticeRunService(pg_sessionmaker).summary(seeded.student_id, seeded.assignment_id)
     assert summary.marks_to_win == 1
     assert summary.awarded_marks == 2 > summary.marks_to_win
     assert summary.marks_back == 1
@@ -187,9 +180,7 @@ def _mark_mcq_only(sm: sessionmaker[Session], seeded: SeededSet) -> None:
 
 
 def _summary(sm: sessionmaker[Session], seeded: SeededSet) -> PracticeSummaryRow:
-    return PracticeRunService(sm, gemini_client=None).summary(
-        seeded.student_id, seeded.assignment_id
-    )
+    return PracticeRunService(sm).summary(seeded.student_id, seeded.assignment_id)
 
 
 def test_unmarked_summary_skips_history_and_reports_zero_xp(
@@ -214,7 +205,7 @@ def test_summary_is_scoped_to_the_owner_and_to_practice_sets(
     # tests/test_practice_run_repo.py covers run() ownership only, not summary().
     seeded = seed_practice_set(pg_sessionmaker)
     stranger = seed_user(pg_sessionmaker)
-    service = PracticeRunService(pg_sessionmaker, gemini_client=None)
+    service = PracticeRunService(pg_sessionmaker)
     with pytest.raises(PracticeRunOwnershipError):
         service.summary(stranger, seeded.assignment_id)
     with pytest.raises(PracticeRunNotFoundError):

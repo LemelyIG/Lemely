@@ -66,7 +66,7 @@ export function PracticeStart({
         <button type="button" role="radio" aria-checked={mode === "here"} tabIndex={mode === "here" ? 0 : -1} onClick={() => setMode("here")} className={card("here")}>
           <Keyboard size={20} aria-hidden className="mb-1 text-primary" />
           <b className="font-sans text-[15px] font-bold">Answer here</b>
-          <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Type or tap. Checked after each one.</span>
+          <span className="font-sans text-[12.5px] leading-[1.35] text-on-surface-variant">Type or tap. Marked when you finish.</span>
         </button>
         <button type="button" role="radio" aria-checked={mode === "print"} tabIndex={mode === "print" ? 0 : -1} onClick={() => setMode("print")} className={card("print")}>
           <Printer size={20} aria-hidden className="mb-1 text-primary" />

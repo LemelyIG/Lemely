@@ -82,7 +82,7 @@ from lemely.db.upload_repo import StudentUploadRepository
 from lemely.db.xp_repo import UserZoneReader, XpService
 from lemely.io.evidence_judge import GeminiEvidenceJudge
 from lemely.io.flashcard_generation import FlashcardGenerator
-from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.gemini import GeminiClient
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.notify_email import build_transactional_provider
 from lemely.io.storage import StorageBackend, build_corpus_store, default_corpus_store
@@ -757,19 +757,11 @@ def get_practice_service() -> PracticeService:
 def get_practice_run_service() -> PracticeRunService:
     """Return the process-wide :class:`PracticeRunService` singleton (redesign L3).
 
-    Same marker wiring as :func:`get_quiz_marking_service`, so a one-question
-    check and the final submit mark identically. Each check runs inside
-    ``script_cost_scope``, so its cost is summed, stored and checked against
-    ``paper_cost_target_usd``. Tests override this with a throwaway-DB service
-    and a stubbed marker.
+    Wired with the DB session factory alone: the service reads and stores the run,
+    its flags and its summary, and calls no model. The set is marked once, at submit,
+    by the quiz marking service. Tests override this with a throwaway-DB service.
     """
-    settings = get_settings()
-    return PracticeRunService(
-        get_sessionmaker(settings),
-        get_gemini_client(),
-        marking_options=settings.grading.marking_options(),
-        cost_scope=lambda key: script_cost_scope(settings, script_key=key),
-    )
+    return PracticeRunService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)

@@ -1,8 +1,7 @@
 /* Hallmark · pre-emit critique: P3 H3 E3 S4 R4 V3 */
 // web/src/portals/student/screens/practice/result/AnswerSheet.tsx
 /* A tapped answer row ("Practice answer: Qn" in the mock). It shows the prompt,
-   what the student wrote, and the stored check's points, from GET .../run. */
-import { Check } from "@phosphor-icons/react"
+   and what the student wrote, from GET .../run. */
 import { QueryState } from "@/components/ui/query-state"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { SkeletonLine } from "@/components/ui/skeleton"
@@ -36,16 +35,6 @@ export function AnswerSheet({ assignmentId, questionRef, onClose }: { assignment
                 <p className="m-0 whitespace-pre-line font-sans text-[16px] font-semibold leading-[1.5] text-on-surface">{item.prompt}</p>
                 {item.workingText ? <pre className="m-0 whitespace-pre-wrap font-mono text-[14px] text-on-surface-variant">{item.workingText}</pre> : null}
                 <p className="m-0 font-mono text-[15px] text-on-surface">{item.answerText ?? "No answer"}</p>
-                {item.check?.points.length ? (
-                  <ul className="m-0 grid list-none gap-2 p-0 font-sans text-[15px] text-on-surface">
-                    {item.check.points.map((pt) => (
-                      <li key={pt.text} className="flex items-center gap-2.5">
-                        {pt.verdict === "awarded" ? <Check size={16} weight="bold" aria-label="Met" className="text-success-text" /> : <span aria-label="Missed" className="size-4 rounded-full shadow-[inset_0_0_0_2px_var(--md-error)]" />}
-                        {pt.note ?? pt.text}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
               </>
             )
           }}

@@ -56,7 +56,7 @@ export function OfflineBanner() {
   return (
     <div role="status" className="mx-[18px] mt-2 flex items-center gap-2 rounded-[12px] bg-tertiary-container px-3 py-2.5 font-sans text-[13.5px] font-semibold leading-[1.35] text-on-tertiary-container">
       <WifiSlash size={16} aria-hidden className="flex-none" />
-      Offline. Your answer is saved here and checks when you're back.
+      Offline. Your answers are saved here and send when you're back.
     </div>
   )
 }
