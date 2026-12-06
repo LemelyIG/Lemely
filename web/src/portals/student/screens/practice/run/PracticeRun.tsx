@@ -82,7 +82,7 @@ export function PracticeRun({ run }: { run: Run }) {
           onClick={onPrimary}
           disabled={ctl.submitting}
           aria-disabled={ctl.submitting}
-          className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-hover disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none"
+          className="min-h-[50px] w-full rounded-[18px] bg-primary font-sans text-[15.5px] font-bold text-on-primary shadow-hover transition-[color,background-color,transform] duration-[var(--dur-fast)] ease-out-soft hover:bg-primary-hover active:scale-[0.98] lm-press lm-press-scale motion-reduce:transition-none disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none disabled:pointer-events-none"
         >
           {ctl.submitting ? "Submitting…" : p.label}
           <Kbd className="ms-2 hidden bg-on-primary/20 text-current sidebar:inline">Enter</Kbd>

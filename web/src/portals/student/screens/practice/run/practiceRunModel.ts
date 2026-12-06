@@ -35,7 +35,6 @@ export type RunAction =
   | { type: "answer"; questionRef: string; field: "answerText" | "workingText"; value: string }
   | { type: "goTo"; index: number }
   | { type: "next" }
-  | { type: "skip" }
   | { type: "flag"; questionRef: string; flagged: boolean }
   | { type: "openSheet"; sheet: "leave" | "blank" }
   | { type: "closeSheet" }
@@ -70,7 +69,6 @@ export function runReducer(state: RunState, action: RunAction): RunState {
     case "goTo":
       return { ...state, index: clamp(action.index, state.total), sheet: null }
     case "next":
-    case "skip":
       return { ...state, index: clamp(state.index + 1, state.total) }
     case "flag":
       return { ...state, flagged: { ...state.flagged, [action.questionRef]: action.flagged } }

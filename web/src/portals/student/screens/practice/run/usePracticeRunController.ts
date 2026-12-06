@@ -219,7 +219,6 @@ export function usePracticeRunController(run: PracticeRun) {
     onAnswer,
     onChoose,
     onPrimary,
-    onSkip: () => dispatch({ type: "skip" }),
     onGoTo: (index: number) => dispatch({ type: "goTo", index }),
     onToggleFlag,
     openLeave: () => dispatch({ type: "openSheet", sheet: "leave" }),

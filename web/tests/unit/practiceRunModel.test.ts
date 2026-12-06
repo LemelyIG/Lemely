@@ -103,11 +103,11 @@ describe("reducer", () => {
     expect(state.answers.q1).toEqual({ answerText: "6", workingText: "2a" })
   })
 
-  it("next and skip move on, and goTo clamps", () => {
+  it("next moves on, and goTo clamps", () => {
     let state = initialRunState(run(), null)
     state = runReducer(state, { type: "next" })
     expect(state.index).toBe(1)
-    state = runReducer(state, { type: "skip" })
+    state = runReducer(state, { type: "next" })
     expect(state.index).toBe(2)
     state = runReducer(state, { type: "next" })
     expect(state.index).toBe(2)
