@@ -12,13 +12,12 @@ they are still ``/api/me/*`` settings — but they are gated
 from __future__ import annotations
 
 import uuid
-from io import BytesIO
 from typing import TYPE_CHECKING, Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
+from anyio import to_thread
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from PIL import Image
 
 from lemely.auth.mirror import UserMirror
 from lemely.core.history import HistoryStoreProtocol
@@ -96,7 +95,7 @@ from lemely.web.schemas_student_profile import (
     StudentProfileWithEnrolmentsDTO,
     SubjectEnrolmentDTO,
 )
-from lemely.web.upload_utils import check_upload_cap
+from lemely.web.upload_utils import check_avatar_image, check_upload_cap
 from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
 
 if TYPE_CHECKING:
@@ -599,19 +598,16 @@ async def upload_avatar(
     """Set the authenticated caller's profile picture (every role, like ``get_profile``).
 
     Accepts only ``image/png``, ``image/jpeg``, or ``image/webp`` by the
-    upload's declared content type (415 otherwise), caps the body at
-    ``settings.storage.avatar_max_bytes`` (413 over), and confirms the bytes
-    actually decode as an image with Pillow (422 on failure) — a client that
-    lies about the content type does not get to write an arbitrary blob into
-    the avatars bucket under an image content type. An image that decodes
-    cleanly but sniffs as a *different* format than the declared content type
-    (e.g. real GIF bytes declared ``image/png``) is also rejected (415),
-    rather than stored under an extension that lies about the bytes. An
-    image whose declared dimensions are absurdly large for its byte size —
-    Pillow's decompression-bomb guard — is a 422, not an unhandled 500: unlike
-    a plain corrupt/truncated file (``OSError``/``ValueError``), Pillow raises
-    :class:`PIL.Image.DecompressionBombError` for that case, which subclasses
-    ``Exception`` directly rather than either of those. The object path is
+    upload's declared content type (415 otherwise) and caps the body at
+    ``settings.storage.avatar_max_bytes`` (413 over). The declared type is
+    never trusted on its own: :func:`~lemely.web.upload_utils.check_avatar_image`
+    judges the bytes by content, in a sandbox worker, so this process never
+    opens them (#303; an ICO that wraps a PNG once decoded inside the
+    request). Real bytes of another format than declared (a GIF declared
+    ``image/png``) are a 415, rather than stored under an extension that lies
+    about them; bytes that are not an image, or whose header declares more
+    pixels than the scan cap lets through (a decompression bomb included),
+    are a 422. The object path is
     server-generated (``{user_id}/{uuid4().hex}.{ext}``, inside the avatars
     bucket), never derived from the client's filename, and namespaced by the
     caller's own id so one account can never overwrite another's avatar.
@@ -630,20 +626,10 @@ async def upload_avatar(
     data = await image.read()
     check_upload_cap(data, max_bytes=settings.storage.avatar_max_bytes, content_type=content_type)
 
-    try:
-        with Image.open(BytesIO(data)) as img:
-            sniffed_format = img.format
-            img.verify()
-    except Image.DecompressionBombError as exc:
-        raise HTTPException(status_code=422, detail="Image dimensions are too large.") from exc
-    except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail="Upload is not a valid image.") from exc
-
-    if sniffed_format != _AVATAR_PIL_FORMATS[content_type]:
-        raise HTTPException(
-            status_code=415,
-            detail="Image content does not match its declared content type.",
-        )
+    # Judged by content, in a sandbox worker: this process never opens the bytes.
+    await to_thread.run_sync(
+        check_avatar_image, data, _AVATAR_PIL_FORMATS[content_type], content_type
+    )
 
     user_id = _require_user_id(auth)
     object_path = f"{user_id}/{uuid.uuid4().hex}.{ext}"
