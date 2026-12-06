@@ -68,7 +68,7 @@ def test_subject_row() -> None:
 def test_papers_match_profile_and_practical_only_p5() -> None:
     papers = _of("paper")
     numbers = {p["paperNumber"] for p in papers}
-    profile_numbers = set(get_profile("0610").paper_type_by_number) or {1, 2, 3, 4, 5, 6}
+    profile_numbers = set(get_profile("0610").paper_type_by_number)
     assert numbers == profile_numbers == {1, 2, 3, 4, 5, 6}
     assert {p["paperNumber"] for p in papers if p["practical"]} == {5}
     assert all(p["subjectCode"] == "0610" and p["durationMinutes"] > 0 for p in papers)
