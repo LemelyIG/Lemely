@@ -108,10 +108,17 @@ def test_downgrade_restores_the_name_0062_created(
     downgrade_to(DOWN_REVISION)
     with sm() as session:
         assert _check_names(session) == [OLD_NAME]
-        # Other branches (the upload and billing chains) stay at their own heads: only this
-        # branch is rewound to DOWN_REVISION.
-        heads = set(session.execute(sa.text("SELECT version_num FROM alembic_version")).scalars())
-        assert DOWN_REVISION in heads
+        # Downgrading below a merge revision leaves every sibling branch applied, so the table
+        # holds one row per head: DOWN_REVISION, 0065_merge_reference_billing (the other parent
+        # of 0066_merge_billing_parent_email) and 0065_merge_upload_reference (the upload
+        # chain's join with reference admin). Their ancestors are not heads.
+        assert set(
+            session.execute(sa.text("SELECT version_num FROM alembic_version")).scalars()
+        ) == {
+            DOWN_REVISION,
+            "0065_merge_reference_billing",
+            "0065_merge_upload_reference",
+        }
     upgrade_head()
     with sm() as session:
         assert _check_names(session) == [NEW_NAME]
