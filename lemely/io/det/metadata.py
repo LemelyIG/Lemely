@@ -50,7 +50,7 @@ _SESSION_PATTERNS: list[tuple[re.Pattern[str], SessionMonth]] = [
 
 # Lines on the cover page that are definitely NOT the subject name
 _SKIP_LINE_TOKENS = frozenset(
-    ["cambridge", "igcse", "mark scheme", "©", "maximum", "published", "confidential"]
+    ["cambridge", "igcse", "o level", "mark scheme", "©", "maximum", "published", "confidential"]
 )
 
 

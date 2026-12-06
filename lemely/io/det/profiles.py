@@ -8,6 +8,7 @@ per-subject basis without code changes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Literal
 
 from lemely.core.loose_schemas import PaperType
 
@@ -45,6 +46,7 @@ class SubjectProfile:
     code: str
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
+    level: Literal["igcse", "o_level"] = "igcse"
 
     def paper_type(self, paper_number: int, cover_text: str = "") -> PaperType:
         """Resolve PaperType from the cover text, falling back to paper number.
@@ -154,6 +156,31 @@ _ADDITIONAL_MATHEMATICS_PROFILE = SubjectProfile(
     },
 )
 
+_BIOLOGY_PROFILE = SubjectProfile(
+    code="0610",
+    name="Biology",
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.MCQ,
+        3: PaperType.THEORY_CORE,
+        4: PaperType.THEORY_EXTENDED,
+        5: PaperType.PRACTICAL,
+        6: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
+_CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
+    code="5070",
+    name="Chemistry",
+    level="o_level",
+    paper_type_by_number={
+        1: PaperType.MCQ,
+        2: PaperType.THEORY_EXTENDED,
+        3: PaperType.PRACTICAL,
+        4: PaperType.ALTERNATIVE_PRACTICAL,
+    },
+)
+
 _DEFAULT_PROFILE = SubjectProfile(
     code="0000",
     name="",
@@ -167,12 +194,21 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0625": _PHYSICS_PROFILE,
     "0580": _MATHEMATICS_PROFILE,
     "0606": _ADDITIONAL_MATHEMATICS_PROFILE,
+    "0610": _BIOLOGY_PROFILE,
+    "5070": _CHEMISTRY_O_LEVEL_PROFILE,
 }
 
 
 def get_profile(subject_code: str) -> SubjectProfile:
     """Return the profile for *subject_code*, or the default profile if unknown."""
     return _REGISTRY.get(subject_code, _DEFAULT_PROFILE)
+
+
+def exam_label(subject_code: str | None) -> str:
+    """Qualification name for prompts: O Level for o_level profiles, else IGCSE."""
+    if subject_code is not None and get_profile(subject_code).level == "o_level":
+        return "Cambridge O Level"
+    return "Cambridge IGCSE"
 
 
 def register_profile(profile: SubjectProfile) -> None:
