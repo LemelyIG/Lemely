@@ -292,7 +292,7 @@
     "board": "caie",
     "subjectCode": "5070",
     "code": "2.4",
-    "name": "Ions and ionic bonds",
+    "name": "Ion and ionic bonds",
     "parentCode": "2",
     "strong": [
       "ionic bond",
@@ -444,6 +444,27 @@
       "aqueous solution",
       "half-equation",
       "inert electrode"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "caie",
+    "subjectCode": "5070",
+    "code": "4.2",
+    "name": "Hydrogen–oxygen fuel cells",
+    "parentCode": "4",
+    "strong": [
+      "fuel cell",
+      "hydrogen",
+      "oxygen"
+    ],
+    "keywords": [
+      "electricity",
+      "water",
+      "anode",
+      "cathode",
+      "half-equation",
+      "pollution"
     ]
   },
   {
@@ -615,7 +636,7 @@
     "name": "Arrangement of elements",
     "parentCode": "8",
     "strong": [
-      "periods and groups",
+      "period",
       "metallic character",
       "proton number"
     ],
@@ -636,7 +657,7 @@
     "strong": [
       "alkali metals",
       "reactivity trend",
-      "lithium sodium potassium"
+      "sodium"
     ],
     "keywords": [
       "soft",
@@ -921,7 +942,7 @@
     "parentCode": "11",
     "strong": [
       "IUPAC naming",
-      "alkane alkene alcohol",
+      "alkane",
       "carboxylic acid"
     ],
     "keywords": [

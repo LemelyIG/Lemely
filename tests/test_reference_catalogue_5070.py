@@ -58,6 +58,7 @@ def test_topic_tree() -> None:
     parents = {t["parentCode"] for t in topics if t["parentCode"]}
     assert parents <= codes
     assert {t["code"] for t in topics if t["parentCode"] is None} == {str(n) for n in range(1, 13)}
+    assert len(topics) == 12 + 49
     for t in topics:
         if t["code"] not in parents:
             assert t["keywords"], t["code"]
