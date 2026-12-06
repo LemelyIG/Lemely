@@ -147,7 +147,7 @@ export const SETTINGS_FIELDS: FieldSpec[] = [
     hint: "Customers on a plan whose price or terms get worse are emailed this many days before they move. 7 to 90.",
   },
   { name: "maxExtraSeats", label: "Extra-seat ceiling", kind: "number", min: 1, max: 10_000, hint: "Most extra seats one teacher can hold. 1 to 10,000." },
-  { name: "marginEgpPerUsd", label: "Margin rate (EGP per USD)", kind: "decimal", optional: true, places: 4, max: 10_000, hint: "Default rate for margin reports. Empty means none." },
+  { name: "marginEgpPerUsd", label: "EGP per USD override", kind: "decimal", optional: true, places: 4, max: 10_000, hint: "Leave empty to use the daily market rate." },
   {
     name: "codeExecutionUsdPerHour",
     label: "Code execution (USD per container hour)",
@@ -164,6 +164,15 @@ export const SETTINGS_FIELDS: FieldSpec[] = [
     showWhen: (_v, error) => billingErrorCode(error) === "unusual_price",
   },
 ]
+
+/** The read-only line for the USD to EGP rate: the admin's override, else the daily market rate in force. */
+export function marginRateLine(s: BillingSettings): string {
+  if (s.marginEgpPerUsd !== null) return `Override: ${trimDecimal(s.marginEgpPerUsd)} EGP per USD`
+  if (s.effectiveEgpPerUsdSource !== "market" || s.effectiveEgpPerUsd === null) return "Not available right now"
+  const rate = `Market rate: ${trimDecimal(s.effectiveEgpPerUsd)} EGP per USD`
+  const ref = s.marketReference
+  return ref ? `${rate} (${ref.source}, as of ${ref.asOf}, updated daily)` : rate
+}
 
 export function settingsValues(s: BillingSettings): FormValues {
   return {

@@ -95,8 +95,13 @@ describe("Margin range", () => {
 
 describe("Margin rate", () => {
   const rate = () => screen.getByLabelText("EGP per USD") as HTMLInputElement
-  const withDefault = (egpPerUsd: string | null, source: "settings" | "request" | null = "settings") =>
-    okQuery({ ...fx.margin, egpPerUsd, egpPerUsdSource: source })
+  const withDefault = (egpPerUsd: string | null, source: "settings" | "request" | "market" | null = "settings") =>
+    okQuery({
+      ...fx.margin,
+      egpPerUsd,
+      egpPerUsdSource: source,
+      marketReference: source === "market" ? { rate: "50.12", source: "open.er-api.com", asOf: "2026-12-05" } : null,
+    })
 
   it("sends no rate until one is typed, then sends it as an override for this visit", () => {
     mount()
@@ -111,14 +116,36 @@ describe("Margin rate", () => {
     mount()
     expect(rate().value).toBe("48.5")
     expect(last()[2]).toBeNull()
-    expect(screen.getByText("The default from billing rules.")).toBeTruthy()
+    expect(screen.getByText("Default: 48.5 EGP per USD, set in billing rules.")).toBeTruthy()
+  })
+
+  it("shows the market rate as the default, credited to its feed and date", () => {
+    s.result = withDefault("50.12", "market")
+    mount()
+    expect(rate().value).toBe("50.12")
+    expect(last()[2]).toBeNull()
+    expect(screen.getByText("Default: 50.12 EGP per USD, market rate from open.er-api.com as of 2026-12-05, updated daily.")).toBeTruthy()
   })
 
   it("says so when no default is set", () => {
     s.result = withDefault(null, null)
     mount()
     expect(rate().value).toBe("")
-    expect(screen.getByText("No default is set. Add one in billing rules, or type a rate.")).toBeTruthy()
+    expect(screen.getByText("No exchange rate is available right now. Type a rate, or set one in billing rules.")).toBeTruthy()
+    expect(screen.queryByText(/No default is set/)).toBeNull()
+  })
+
+  it("keeps the market default after an override is answered, and returns to it", () => {
+    s.result = withDefault("50.12", "market")
+    mount()
+    fireEvent.change(rate(), { target: { value: "52" } })
+    s.result = withDefault("52", "request")
+    fireEvent.change(rate(), { target: { value: "52.5" } })
+    expect(last()[2]).toBe("52.5")
+    fireEvent.click(screen.getByRole("button", { name: "Use default" }))
+    expect(last()[2]).toBeNull()
+    expect(rate().value).toBe("50.12")
+    expect(screen.getByText(/^Default: 50\.12 EGP per USD, market rate/)).toBeTruthy()
   })
 
   it("keeps the default after an override is answered, and returns to it", () => {

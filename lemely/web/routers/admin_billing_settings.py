@@ -19,6 +19,7 @@ from lemely.db.billing_settings_repo import (
     BillingSettingsService,
     BillingSettingsView,
     CreditRateView,
+    effective_egp_per_usd,
 )
 from lemely.db.llm_price_repo import LlmPriceService, LlmPriceView
 from lemely.db.models.enums import Role
@@ -117,11 +118,21 @@ def market_reference_dto(reference: _fx.FxReference | None) -> MarketReferenceDT
     )
 
 
+#: Every USD to EGP rate in billing has at most four places (the override's own column).
+_RATE_PLACES = Decimal("0.0001")
+
+
+def market_rate(reference: _fx.FxReference | None) -> Decimal | None:
+    """The market reading as a rate the report and the screen can use: four places, or ``None``."""
+    return None if reference is None else reference.rate.quantize(_RATE_PLACES)
+
+
 def settings_dto(
     view: BillingSettingsView, reference: _fx.FxReference | None = None
 ) -> BillingSettingsDTO:
     margin = view.margin_egp_per_usd
     code = view.code_execution_usd_per_hour
+    effective, source = effective_egp_per_usd(override=margin, market=market_rate(reference))
     return BillingSettingsDTO(
         creditValidityMonths=view.credit_validity_months,
         graceDays=view.grace_days,
@@ -133,6 +144,8 @@ def settings_dto(
         updatedAt=view.updated_at,
         updatedBy=optional_id(view.updated_by),
         marketReference=market_reference_dto(reference),
+        effectiveEgpPerUsd=None if effective is None else format(effective.normalize(), "f"),
+        effectiveEgpPerUsdSource=source,
     )
 
 

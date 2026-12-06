@@ -5,7 +5,11 @@ import {
   MAX_RANGE_DAYS,
   accuracyFlag,
   costByActionBars,
+  convertedNote,
   defaultRange,
+  defaultRateNote,
+  rateDefaultOf,
+  rateHint,
   formatShare,
   formatUsd,
   marginShare,
@@ -18,6 +22,8 @@ import {
 import { fx } from "./support/billingFixtures"
 import { errorQuery, okQuery, pendingQuery, renderStatic } from "./support/billingRender"
 
+const market = { rate: "50.1234", source: "open.er-api.com", asOf: "2026-12-05" }
+const marketReport = { ...fx.margin, egpPerUsd: "50.1234", egpPerUsdSource: "market" as const, marketReference: market }
 const noRate = { ...fx.margin, egpPerUsd: null, egpPerUsdSource: null, costMinor: null, marginMinor: null }
 
 const s = vi.hoisted(() => ({ report: null as unknown }))
@@ -55,6 +61,38 @@ describe("margin model", () => {
       { label: "mark_paper", value: 38.12 },
       { label: "Unattributed", value: 0.4 },
     ])
+  })
+
+  it("learns the default from a settings or market report, never from a typed rate or none", () => {
+    expect(rateDefaultOf(fx.margin)).toEqual({ rate: "50", source: "settings", feed: null, asOf: null })
+    expect(rateDefaultOf(marketReport)).toEqual({ rate: "50.1234", source: "market", feed: "open.er-api.com", asOf: "2026-12-05" })
+    expect(rateDefaultOf({ ...fx.margin, egpPerUsdSource: "request" })).toBeNull()
+    expect(rateDefaultOf(noRate)).toBeNull()
+  })
+
+  it("says where the default in use came from", () => {
+    expect(defaultRateNote({ rate: "49.5", source: "settings", feed: null, asOf: null })).toBe("Default: 49.5 EGP per USD, set in billing rules.")
+    expect(defaultRateNote(rateDefaultOf(marketReport)!)).toBe(
+      "Default: 50.1234 EGP per USD, market rate from open.er-api.com as of 2026-12-05, updated daily.",
+    )
+    expect(defaultRateNote({ rate: "50", source: "market", feed: null, asOf: null })).toBe("Default: 50 EGP per USD, market rate, updated daily.")
+  })
+
+  it("hints at the override, the default or an empty box in turn, and at a missing rate", () => {
+    const d = rateDefaultOf(marketReport)
+    expect(rateHint({ overriding: true, rateText: "52", rateDefault: d })).toBe("Your override, for this visit.")
+    expect(rateHint({ overriding: false, rateText: null, rateDefault: d })).toBe(defaultRateNote(d!))
+    expect(rateHint({ overriding: false, rateText: "", rateDefault: d })).toBe("Empty uses the default, 50.1234.")
+    expect(rateHint({ overriding: false, rateText: null, rateDefault: null })).toBe(
+      "No exchange rate is available right now. Type a rate, or set one in billing rules.",
+    )
+  })
+
+  it("names the rate behind the converted cost", () => {
+    expect(convertedNote(fx.margin)).toBe(" (default)")
+    expect(convertedNote({ ...fx.margin, egpPerUsdSource: "request" })).toBe(" (your override)")
+    expect(convertedNote(marketReport)).toBe(" (market rate, as of 2026-12-05)")
+    expect(convertedNote({ ...marketReport, marketReference: null })).toBe(" (market rate)")
   })
 
   it("flags estimators that miss too often", () => {
@@ -147,6 +185,14 @@ describe("Margin", () => {
     expect(html).toContain("Metered settled cost")
     expect(html).not.toContain("LLM cost")
     expect(html).not.toContain("No USD to EGP rate set")
+  })
+
+  it("credits the market rate as of its date when that is what converted the cost", () => {
+    s.report = okQuery(marketReport)
+    const html = renderStatic(h(Margin))
+    expect(html).toContain("1 USD = 50.1234 EGP (market rate, as of 2026-12-05)")
+    expect(html).toContain("Default: 50.1234 EGP per USD, market rate from open.er-api.com as of 2026-12-05, updated daily.")
+    expect(html).not.toContain("No default is set")
   })
 
   it("says when there is no USD to EGP rate, and shows no EGP cost or margin", () => {

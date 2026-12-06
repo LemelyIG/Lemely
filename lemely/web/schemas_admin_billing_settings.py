@@ -15,6 +15,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from lemely.db.billing_settings_repo import EgpPerUsdSource  # noqa: TC001 - pydantic needs it
 from lemely.web.schemas_admin import ApiModel
 from lemely.web.schemas_admin_billing import Reason  # noqa: TC001 - pydantic resolves it
 
@@ -34,13 +35,18 @@ class BillingSettingsDTO(ApiModel):
     graceDays: int
     maxExtraSeats: int
     priceChangeNoticeDays: int
+    #: The admin's override of the USD to EGP rate; ``null`` while the market rate is in force.
     marginEgpPerUsd: str | None
     codeExecutionUsdPerHour: str | None
     version: int
     updatedAt: datetime
     updatedBy: str | None
-    #: Read-only market hint; ``null`` when the feed has no usable reading. Never accepted on PUT.
+    #: Read-only daily market rate; ``null`` when the feed has no usable reading. Never on PUT.
     marketReference: MarketReferenceDTO | None = None
+    #: The USD to EGP rate in force (the override, else the market rate to four places) and which
+    #: one it is; both ``null`` with no override and no market reading. Never accepted on PUT.
+    effectiveEgpPerUsd: str | None = None
+    effectiveEgpPerUsdSource: EgpPerUsdSource | None = None
 
 
 class BillingSettingsUpdate(ApiModel):
