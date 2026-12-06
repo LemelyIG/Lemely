@@ -1451,9 +1451,10 @@ def student_correct(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     owns_run()
-                    # A scan whose subject could not be read is identified by its scheme; still
-                    # before the extraction and marking calls that cost the most.
-                    if metadata is None and mark_scheme is not None:
+                    # The scheme names a paper too, and a scan whose subject could not be read is
+                    # known by it alone: each stored identity is checked on its own, before the
+                    # extraction and marking calls that cost the most.
+                    if mark_scheme is not None:
                         _require_markable(
                             catalogue,
                             mark_scheme.metadata.subject_code,

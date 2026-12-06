@@ -691,6 +691,9 @@ class FlashcardService:
             self._expire_if_stale(deck, moment)
             if deck.generation_status != DeckGenerationStatus.failed.value:
                 raise FlashcardValidationError("only a deck whose writing failed can be retried")
+            if not is_subject_active(session, deck.subject_code):
+                # Retired subjects are read-only: no new AI writing, and the deck stays as is.
+                raise FlashcardValidationError(INACTIVE_SUBJECT_MESSAGE)
             deck.generation_status = DeckGenerationStatus.writing.value
             deck.generation_started_at = moment
             deck.generation_attempt_id = attempt_id or uuid.uuid4()

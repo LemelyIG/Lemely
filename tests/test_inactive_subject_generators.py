@@ -62,3 +62,27 @@ def test_quiz_generation_refused(pg_sessionmaker: sessionmaker[Session]) -> None
         session.execute(sa.update(Subject).where(Subject.code == "0606").values(active=False))
     with pytest.raises(QuizValidationError, match="no longer offered"):
         service.generate_questions(teacher, quiz.quiz_id)
+
+
+def test_quiz_submission_refused_before_state_or_hold(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    from lemely.db.models.enums import QuizSubmissionStatus
+    from lemely.db.models.quizzes import QuizSubmission
+    from lemely.db.quiz_taking_repo import QuizTakingService, QuizTakingValidationError
+    from tests.usage_helpers import quiz_with_assignment
+
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    assigned = quiz_with_assignment(pg_sessionmaker, subject="0606", included=2)
+    service = QuizTakingService(pg_sessionmaker, MagicMock())
+    service.get_take(assigned.owner, assigned.assignment_id)
+    hold = MagicMock()
+
+    with pytest.raises(QuizTakingValidationError, match="no longer offered"):
+        service.submit(assigned.owner, assigned.assignment_id, before_commit=hold)
+
+    hold.assert_not_called()
+    with pg_sessionmaker() as session:
+        status = session.scalars(sa.select(QuizSubmission.status)).one()
+    assert status is QuizSubmissionStatus.in_progress
+    assert service.get_take(assigned.owner, assigned.assignment_id).questions

@@ -202,7 +202,8 @@ def resolve_paper(
         counter=row.progress,
         no_scheme=row.error == NO_SCHEME_MESSAGE,
         link=_batch_link(row, viewer, teacher_repo),
-        refused=row.error in PAPER_REFUSAL_MESSAGES,
+        # A regraded paper that keeps its earlier grade shows the refusal beside it, not instead.
+        refused=row.status is not UploadStatus.complete and row.error in PAPER_REFUSAL_MESSAGES,
     )
 
 

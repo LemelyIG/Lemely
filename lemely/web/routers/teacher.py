@@ -665,6 +665,22 @@ class _PaperIdentity(Protocol):
     paper_number: int
 
 
+def _stored_identities(
+    row: TeacherPaperRow, detected: _PaperIdentity | None = None
+) -> list[_PaperIdentity]:
+    """Every subject/paper a paper is known by: detected scan, saved scheme, saved grade.
+
+    Each is checked against the catalogue on its own: one allowed identity never
+    vouches for another that names a retired subject or a practical paper.
+    """
+    candidates: list[_PaperIdentity | None] = [
+        detected or row.metadata,
+        row.mark_scheme.metadata if row.mark_scheme else None,
+        row.report.correction.metadata if row.report else None,
+    ]
+    return [identity for identity in candidates if identity is not None]
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -850,11 +866,12 @@ def _run_grading_job(
                         )
                         if reason is None:
                             return False
-                        repo.fail(paper_id, reason, run_token=claim_token)
+                        # A regrade's earlier grade stays visible; only the re-mark is refused.
+                        repo.refuse(paper_id, reason, run_token=claim_token)
                         job.abandon()
                         return True
 
-                    if refused(metadata):
+                    if any(refused(identity) for identity in _stored_identities(row, metadata)):
                         return
 
                     repo.set_stage(paper_id, "scheme")
@@ -1794,9 +1811,10 @@ def regrade_paper(
     auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
     # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
-    known = row.metadata or (row.mark_scheme.metadata if row.mark_scheme else None)
-    if known is not None and not catalogue.is_active(known.subject_code):
-        raise HTTPException(status_code=409, detail=INACTIVE_SUBJECT_MESSAGE)
+    for identity in _stored_identities(row):
+        reason = catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+        if reason is not None:
+            raise HTTPException(status_code=409, detail=reason)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
     try:
         _start_run_if_claimed(
@@ -2531,6 +2549,7 @@ def _build_quiz_metered(
     count: int,
     topics: list[str] | None,
     persist: Callable[[GeneratedQuiz, set[str]], None] | None = None,
+    catalogue: CatalogueService,
 ) -> tuple[GeneratedQuiz, set[str]]:
     """Run :func:`_build_quiz` as the metered job the route reserved the hold for.
 
@@ -2544,6 +2563,11 @@ def _build_quiz_metered(
     ``persist`` (the generate route's bank write) runs inside the job, on a non-empty quiz,
     before the settle: a write that fails releases the hold, so a 500 never bills.
     """
+    # Retired subjects get no new quiz: refused before the hold, whether the subject
+    # was asked for or inferred from history.
+    resolved_subject = subject_code or _infer_subject_code(history_store) or "0000"
+    if not catalogue.is_active(resolved_subject):
+        raise HTTPException(status_code=422, detail=INACTIVE_SUBJECT_MESSAGE)
     with meter.job(usage) as job:
         quiz, reused_prompts = _build_quiz(
             settings,
@@ -2552,7 +2576,7 @@ def _build_quiz_metered(
             bank_service,
             caller_id,
             school_ids,
-            subject_code=subject_code,
+            subject_code=resolved_subject,
             count=count,
             topics=topics,
         )
@@ -2578,6 +2602,7 @@ def quiz_preview(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 4,
     topics: list[str] | None = None,
@@ -2603,6 +2628,7 @@ def quiz_preview(
         subject_code=subject_code,
         count=count,
         topics=topics,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 
@@ -2624,6 +2650,7 @@ def quiz_generate(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 5,
     topics: list[str] | None = None,
@@ -2666,6 +2693,7 @@ def quiz_generate(
         count=count,
         topics=topics,
         persist=_persist,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 

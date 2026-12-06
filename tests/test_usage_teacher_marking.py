@@ -31,6 +31,7 @@ from starlette.datastructures import Headers
 
 from lemely.core.metered_actions import JOB_SLACK, MeteredAction
 from lemely.core.payer_chain import UsageBlockReason
+from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.models import TeacherPaper
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.team import TeacherMember, TeacherMemberStatus
@@ -1112,6 +1113,7 @@ def test_a_cancelled_upload_still_releases_its_hold(
                 gemini_client=MagicMock(spec=GeminiClient),
                 corpus=SchemeCorpusRepository(sm),
                 batches=UploadBatchRepository(sm),
+                catalogue=CatalogueService(sm),
                 meter=enforcing_meter(sm),
                 scan=UploadFile(
                     file=io.BytesIO(_SCAN),

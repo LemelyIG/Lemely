@@ -27,6 +27,7 @@ from lemely.db.practice_repo import PracticeRequest, PracticeService, PracticeUn
 from lemely.db.student_profile_repo import StudentProfileService, StudentProfileValidationError
 from lemely.web.deps import get_catalogue_service
 from lemely.web.routers import student
+from lemely.web.usage import get_usage_meter
 from tests.test_student_correct import (  # noqa: F401
     client,
     corpus_repo,
@@ -34,6 +35,7 @@ from tests.test_student_correct import (  # noqa: F401
     pg_sessionmaker,
     settings,
 )
+from tests.usage_helpers import enforcing_meter, give, jobs_for
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -232,14 +234,40 @@ def assert_nothing_held_or_charged(sm: sessionmaker[Session]) -> None:
     assert all(j.charged == 0 for j in jobs)
 
 
-def test_refused_upload_leaves_no_open_hold_or_charge(
+@pytest.mark.parametrize("refusal_source", ["scan", "scheme"])
+def test_refused_upload_creates_no_hold(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
+    refusal_source: str,
 ) -> None:
+    from types import SimpleNamespace
+
+    api, user_id, _ = client
+    actor = uuid.UUID(user_id)
+    give(pg_sessionmaker, actor, units=10_000)
+    cast("FastAPI", api.app).dependency_overrides[get_usage_meter] = lambda: enforcing_meter(
+        pg_sessionmaker
+    )
     _seed_subject(pg_sessionmaker, "0606", active=False)
-    _correct(client, monkeypatch, _meta("0606", 1), pg_sessionmaker)
-    assert_nothing_held_or_charged(pg_sessionmaker)
+    if refusal_source == "scheme":
+        _seed_subject(pg_sessionmaker, "0610")
+        scan = _meta("0610", 6)
+        scheme = SimpleNamespace(metadata=_meta("0606", 1))
+        monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: scheme)
+    else:
+        scan = _meta("0606", 1)
+    body, pid, _ = _correct(client, monkeypatch, scan, pg_sessionmaker)
+    assert "no longer offered" in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    jobs = jobs_for(pg_sessionmaker, actor)
+    if refusal_source == "scan":
+        # Refused on the scan's identity, before the subject's chain was touched: no job at all.
+        assert jobs == []
+    else:
+        # The scheme is read under the scan's subject chain (develop's order), so a job exists:
+        # it is released, never settled, and nothing is held or charged.
+        assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
 
 
 def test_upload_refused_from_the_resolved_scheme_when_detection_is_empty(
