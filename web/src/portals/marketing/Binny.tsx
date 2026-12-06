@@ -227,9 +227,11 @@ export function BinnyPeek() {
         opacity=".55"
         fill="var(--brand-art-18)"
       />
-      <ellipse cx="78" cy="132" rx="11" ry="12" fill="var(--brand-white)" />
-      <circle cx="80" cy="133" r="6.5" fill="var(--brand-ink)" />
-      <circle cx="82.5" cy="130" r="2.2" fill="var(--brand-white)" />
+      <g className="brand-binny-eyes">
+        <ellipse cx="78" cy="132" rx="11" ry="12" fill="var(--brand-white)" />
+        <circle cx="80" cy="133" r="6.5" fill="var(--brand-ink)" />
+        <circle cx="82.5" cy="130" r="2.2" fill="var(--brand-white)" />
+      </g>
       <path
         d="M112 135 Q122 122 132 135"
         fill="none"
