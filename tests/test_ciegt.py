@@ -115,7 +115,6 @@ def test_source_url_points_at_the_official_document() -> None:
 
 def test_fetch_rows_5070_o_level(monkeypatch: pytest.MonkeyPatch) -> None:
     import io
-    import json as _json
 
     from lemely.io import ciegt
 
@@ -129,8 +128,9 @@ def test_fetch_rows_5070_o_level(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = ciegt.fetch_rows("5070")
     assert seen == ["https://ciegt.pooruli.com/olevel/5070/__data.json"]
     assert rows
-    assert {g for r in rows for g in r.thresholds} <= {"A*", "A", "B", "C", "D", "E"}
-    _ = _json
+    grades = {g for r in rows for g in r.thresholds}
+    assert {"A", "B", "C", "D", "E"} <= grades
+    assert not ({"F", "G"} & grades)
 
 
 def test_qualification_slug_follows_profile_level() -> None:

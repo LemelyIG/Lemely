@@ -505,7 +505,7 @@ def test_ingest_skips_admin_row_and_updates_the_rest(
     assert options == {"AX": {"A": 70}, "AY": {"A": 60}}
 
 
-def test_ingest_defaults_from_registry() -> None:
+def test_ingest_default_subjects_are_launch_set() -> None:
     assert DEFAULT_SUBJECTS == ("0580", "0610", "0625", "5070")
 
 
