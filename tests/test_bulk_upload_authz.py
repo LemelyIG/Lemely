@@ -115,6 +115,28 @@ def test_release_a_batch(bulk: Bulk) -> None:  # noqa: F811
     _check(scene, lambda c: c.post(f"/api/papers/batches/{scene.batch}/release"), expected)
 
 
+def test_release_with_nothing_ready_is_refused_to_the_uploader_only_and_a_repeat_stays_200(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    scene = _scene(bulk)  # its only paper still needs a name: nothing is ready
+    release = f"/api/papers/batches/{scene.batch}/release"
+    # Every other caller is refused exactly as in `test_release_a_batch`; the uploader's first
+    # release finds nothing ready.
+    _check(scene, lambda c: c.post(release), {**UPLOADER_ONLY_WRITE, "uploader": 409})
+    refusal = scene.callers["uploader"].post(release).json()["detail"]
+    assert refusal["code"] == "nothing_to_release"
+
+    # A paper becomes ready: the release goes through. When that paper is declined afterwards the
+    # batch has nothing ready again, and a repeat release is still not refused.
+    ready = seed_marked(
+        bulk.sm, bulk.w.t1, uuid.UUID(scene.batch), link_state="confirmed", student=bulk.w.omar
+    )
+    uploader = scene.callers["uploader"]
+    assert uploader.post(release).status_code == 200
+    set_link_state(bulk.sm, ready, "declined")
+    assert uploader.post(release).status_code == 200
+
+
 def test_read_the_student_options(bulk: Bulk) -> None:  # noqa: F811
     scene = _scene(bulk)
     expected = {**UPLOADER_ONLY_WRITE, "uploader": 200}

@@ -59,6 +59,7 @@ from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
 from lemely.io import scheme_parse
 from lemely.io.gemini import GeminiClient
 from lemely.io.history_store import HistoryStore
+from lemely.io.scan_metadata import CoverRead
 from lemely.runtime import sandbox
 from lemely.runtime.config import DatabaseSettings, SandboxSettings, Settings, load_settings
 from lemely.runtime.errors import ExternalServiceError
@@ -1036,9 +1037,13 @@ def test_detection_failure_is_recorded_without_failing_the_upload(
     real consequences of a crash there: a ``WARNING`` naming it, and the scan
     itself still sitting in storage regardless — the job goes on to its
     (unrelated) terminal state rather than losing the upload or dying on the
-    detection exception.
+    detection exception. Every upload is a batch of one and its exam is read
+    with its cover, so the warning is the cover read's fixed sentence; the
+    exam-only ``DETECTION_FAILED_MESSAGE`` is for a paper with no cover to
+    read (``tests/test_teacher_cover_job.py``).
     """
     from lemely.runtime.events import EventType, bus
+    from lemely.web.services.cover_link import COVER_READ_FAILED_MESSAGE
 
     def _boom(_client: object) -> object:
         raise RuntimeError("detection exploded")
@@ -1070,7 +1075,7 @@ def test_detection_failure_is_recorded_without_failing_the_upload(
     finally:
         bus.unsubscribe(EventType.WARNING, _capture)
 
-    assert teacher.DETECTION_FAILED_MESSAGE in warnings
+    assert COVER_READ_FAILED_MESSAGE in warnings
     assert not any("detection exploded" in w for w in warnings)
     assert storage_backend.download(settings.storage.bucket, row.storage_path) == b"%PDF-1.4"
 
@@ -1329,9 +1334,10 @@ def test_upload_does_not_wait_on_metadata_detection(
     class _SlowExtractor:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> ExamMetadata:
+        # Every upload is a batch of one, so its exam is read with its cover.
+        def read_cover(self, _scan_path: object, *, pages: int) -> CoverRead:
             release.wait(timeout=10)
-            return detected
+            return CoverRead(metadata=detected, candidate_name=None)
 
     monkeypatch.setattr(teacher, "ScanMetadataExtractor", _SlowExtractor)
 
@@ -2151,8 +2157,9 @@ def test_card_name_is_the_detected_paper_label(
     class _Extractor:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> ExamMetadata:
-            return detected
+        # Every upload is a batch of one, so its exam is read with its cover.
+        def read_cover(self, _scan_path: object, *, pages: int) -> CoverRead:
+            return CoverRead(metadata=detected, candidate_name=None)
 
     monkeypatch.setattr(teacher, "ScanMetadataExtractor", _Extractor)
     monkeypatch.setattr(student_router, "resolve_mark_scheme", lambda *_a, **_k: None)

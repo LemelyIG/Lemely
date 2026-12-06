@@ -100,7 +100,7 @@ from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -813,6 +813,27 @@ def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> Release
         or attempt.origin is not AttemptOrigin.past_paper
     ):
         return None  # only the released-attempt writer makes an attempt with no upload
+    from_paper = _paper_report_flags(session, attempt_id)
+    if from_paper is not None:
+        return from_paper
+    rows = (
+        session.execute(
+            select(QuestionResult.question_id, QuestionResult.review_reason)
+            .where(QuestionResult.attempt_id == attempt_id)
+            .execution_options(**{INCLUDE_DELETED: True})
+        )
+        .tuples()
+        .all()
+    )
+    return ReleasedFlags(_flagged_by_reason(rows))
+
+
+def _paper_report_flags(session: Session, attempt_id: uuid.UUID) -> ReleasedFlags | None:
+    """What the stored report of the batch paper that points at this attempt flagged.
+
+    ``None`` when no batch paper points at it. A report that is missing or does not parse
+    closes every question (fail closed).
+    """
     stored = session.execute(
         select(TeacherPaper.report_json)
         .where(TeacherPaper.result_attempt_id == attempt_id, TeacherPaper.batch_id.is_not(None))
@@ -820,7 +841,7 @@ def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> Release
         .execution_options(**{INCLUDE_DELETED: True})
     ).first()
     if stored is None:
-        return ReleasedFlags(_flagged_by_reason(session, attempt_id))
+        return None
     try:
         report = AccuracyReport.model_validate(stored[0])
     except ValueError:
@@ -830,13 +851,8 @@ def released_integrity_flags(session: Session, attempt_id: uuid.UUID) -> Release
     )
 
 
-def _flagged_by_reason(session: Session, attempt_id: uuid.UUID) -> frozenset[str]:
-    """The attempt's questions whose stored ``review_reason`` carries an integrity finding."""
-    rows = session.execute(
-        select(QuestionResult.question_id, QuestionResult.review_reason)
-        .where(QuestionResult.attempt_id == attempt_id)
-        .execution_options(**{INCLUDE_DELETED: True})
-    ).all()
+def _flagged_by_reason(rows: Iterable[tuple[str, str | None]]) -> frozenset[str]:
+    """The ids, of ``(question_id, review_reason)`` rows, whose reason has an integrity finding."""
     return frozenset(qid for qid, reason in rows if has_integrity_finding(reason))
 
 
@@ -889,9 +905,11 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
     One query for the whole attempt (plus the visibility rule once), for the callers
     that list questions.
     """
-    # One statement for the unmarked questions, with whether a batch paper points at this attempt
-    # (then the paper's stored report is read, see released_integrity_flags) and whether the
-    # attempt has the shape of a released copy (then, with no paper, the stored reasons are read).
+    # One statement for every question of the attempt (the self-marked ones too: a flagged question
+    # id closes every row that carries it), with whether a batch paper points at this attempt (then
+    # the paper's stored report is read, one more query, see released_integrity_flags) and whether
+    # the attempt has the shape of a released copy (then, with no paper, the stored reasons of these
+    # same rows are read: no second query).
     behind_a_paper = (
         select(TeacherPaper.id)
         .where(TeacherPaper.result_attempt_id == attempt_id, TeacherPaper.batch_id.is_not(None))
@@ -906,32 +924,32 @@ def self_review_withheld_ids(session: Session, attempt_id: uuid.UUID) -> set[uui
         )
         .exists()
     )
-    rows = session.execute(
+    all_rows = session.execute(
         select(
             QuestionResult.id,
             QuestionResult.question_id,
             QuestionResult.review_reason,
             QuestionResult.student_answer,
             QuestionResult.marker_source,
+            QuestionResult.student_selfmarked_at.is_(None),
             behind_a_paper,
             copy_shaped,
         )
-        .where(
-            QuestionResult.attempt_id == attempt_id,
-            QuestionResult.student_selfmarked_at.is_(None),
-        )
+        .where(QuestionResult.attempt_id == attempt_id)
         .execution_options(**{INCLUDE_DELETED: True})
     ).all()
+    rows = [row for row in all_rows if row[5]]
     closed: set[uuid.UUID] = set()
-    if any(row[5] or row[6] for row in rows):
+    if rows and rows[0][7]:
         # One rule for both cases, so the list agrees with the submit gate: every row of a
         # flagged question id is closed, paper or no paper.
-        flags = released_integrity_flags(session, attempt_id)
-        if flags is not None:
-            closed = {row[0] for row in rows if row[1] in flags}
+        flags = _paper_report_flags(session, attempt_id) if rows[0][6] else None
+        if flags is None:
+            flags = ReleasedFlags(_flagged_by_reason((row[1], row[2]) for row in all_rows))
+        closed = {row[0] for row in rows if row[1] in flags}
     doubted = {
         rid: (reason, answer, source.value)
-        for rid, _question_id, reason, answer, source, _paper, _shape in rows
+        for rid, _question_id, reason, answer, source, _unmarked, _paper, _shape in rows
         if has_binding_doubt(reason)
     }
     if not doubted:
