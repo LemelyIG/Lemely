@@ -1,0 +1,224 @@
+# ruff: noqa: F811
+"""Inactive subjects are read-only and practical papers are refused (launch-subjects A4)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from lemely.core.schemas import ExamMetadata
+from lemely.db.catalogue_repo import (
+    INACTIVE_SUBJECT_MESSAGE,
+    PRACTICAL_PAPER_MESSAGE,
+    CatalogueService,
+)
+from lemely.db.models import Subject
+from lemely.db.models.attempts import Upload
+from lemely.db.models.catalogue import SyllabusPaper
+from lemely.db.models.enums import UploadStatus
+from lemely.db.models.marking import MarkingProgress
+from lemely.db.models.profiles import StudentSubjectEnrolment
+from lemely.db.practice_repo import PracticeRequest, PracticeService, PracticeUnavailableError
+from lemely.db.student_profile_repo import StudentProfileService, StudentProfileValidationError
+from lemely.web.deps import get_catalogue_service
+from lemely.web.routers import student
+from tests.test_student_correct import (  # noqa: F401
+    client,
+    corpus_repo,
+    gemini_client,
+    pg_sessionmaker,
+    settings,
+)
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from lemely.db.upload_repo import StudentUploadRepository
+
+
+def _seed_subject(sm: sessionmaker[Session], code: str, *, active: bool = True) -> None:
+    with sm.begin() as session:
+        session.add(Subject(code=code, name=code, active=active))
+
+
+def _seed_paper(sm: sessionmaker[Session], code: str, number: int, *, practical: bool) -> None:
+    with sm.begin() as session:
+        session.add(
+            SyllabusPaper(
+                subject_code=code,
+                paper_number=number,
+                name=f"Paper {number}",
+                duration_minutes=60,
+                total_marks=40,
+                practical=practical,
+                source_document="x",
+                source_url="x",
+                syllabus_version="x",
+            )
+        )
+
+
+def _user(sm: sessionmaker[Session]) -> uuid.UUID:
+    from lemely.db.models import User
+    from lemely.db.models.enums import Role
+
+    uid = uuid.uuid4()
+    with sm.begin() as session:
+        session.add(User(id=uid, email=f"{uid}@example.com", role=Role.student))
+    return uid
+
+
+def test_add_inactive_subject_refused(pg_sessionmaker: sessionmaker[Session]) -> None:
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    user = _user(pg_sessionmaker)
+    with pytest.raises(StudentProfileValidationError):
+        StudentProfileService(pg_sessionmaker).upsert_enrolment(user, "0606")
+
+
+def test_existing_inactive_enrolment_resave_ok(pg_sessionmaker: sessionmaker[Session]) -> None:
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    user = _user(pg_sessionmaker)
+    with pg_sessionmaker.begin() as session:
+        session.add(StudentSubjectEnrolment(user_id=user, subject_code="0606"))
+    row = StudentProfileService(pg_sessionmaker).upsert_enrolment(user, "0606", target_grade="A")
+    assert row.subject_code == "0606"
+
+
+def test_practice_inactive_subject_refused(pg_sessionmaker: sessionmaker[Session]) -> None:
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    user = _user(pg_sessionmaker)
+    with pytest.raises(PracticeUnavailableError):
+        PracticeService(pg_sessionmaker).create(user, PracticeRequest(subject_code="0606", count=5))
+
+
+def _correct(
+    client_t: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+    metadata: ExamMetadata | None,
+    sm: sessionmaker[Session],
+) -> tuple[str, str, StudentUploadRepository]:
+    api, user_id, repo = client_t
+    cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: CatalogueService(
+        sm
+    )
+    monkeypatch.setattr(student, "llm_key_configured", lambda *a, **k: True)
+
+    class _Detector:
+        def __init__(self, _c: object) -> None: ...
+
+        def __call__(self, _p: object) -> ExamMetadata | None:
+            return metadata
+
+    monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    return resp.text, paper_id, repo
+
+
+def _meta(code: str, paper: int) -> ExamMetadata:
+    return ExamMetadata(
+        subject_code=code,
+        paper_number=paper,
+        paper_variant=1,
+        session_month="May/June",
+        session_year=2023,
+    )
+
+
+def _status(sm: sessionmaker[Session], paper_id: str) -> UploadStatus:
+    with sm() as session:
+        return session.scalars(select(Upload.status).where(Upload.id == uuid.UUID(paper_id))).one()
+
+
+def _forbid_scheme_work(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every step after the refusal point: any call to one means a refused paper cost something."""
+    calls: list[str] = []
+
+    def spy(name: str) -> object:
+        def _fail(*_a: object, **_k: object) -> object:
+            calls.append(name)
+            raise AssertionError(f"{name} ran for a refused paper")
+
+        return _fail
+
+    for name in ("resolve_mark_scheme", "extract_answers", "grade_paper"):
+        monkeypatch.setattr(student, name, spy(name))
+    return calls
+
+
+def _progress(sm: sessionmaker[Session], paper_id: str) -> tuple[str | None, str | None]:
+    with sm() as session:
+        row = session.get(MarkingProgress, uuid.UUID(paper_id))
+        assert row is not None
+        return row.stage, row.error
+
+
+def test_upload_inactive_subject_fails_cleanly(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    calls = _forbid_scheme_work(monkeypatch)
+    body, pid, repo = _correct(client, monkeypatch, _meta("0606", 1), pg_sessionmaker)
+    assert INACTIVE_SUBJECT_MESSAGE in body
+    assert '"phase": "complete"' not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert calls == []
+    assert _progress(pg_sessionmaker, pid) == ("refused", INACTIVE_SUBJECT_MESSAGE)
+
+
+@pytest.mark.parametrize(("code", "paper"), [("0610", 5), ("5070", 3)])
+def test_upload_practical_paper_refused_before_any_scheme_work(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+    paper: int,
+) -> None:
+    _seed_subject(pg_sessionmaker, code)
+    _seed_paper(pg_sessionmaker, code, paper, practical=True)
+    calls = _forbid_scheme_work(monkeypatch)
+    body, pid, repo = _correct(client, monkeypatch, _meta(code, paper), pg_sessionmaker)
+    assert PRACTICAL_PAPER_MESSAGE in body
+    # Neutral paper-type wording: never "missing data", never "not supported yet".
+    lowered = body.lower()
+    assert "no mark scheme" not in lowered
+    assert "isn't supported" not in lowered
+    assert "can't be marked yet" not in lowered
+    assert "went wrong" not in lowered
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    # The scheme was never resolved, nothing was extracted or marked.
+    assert calls == []
+    assert _progress(pg_sessionmaker, pid) == ("refused", PRACTICAL_PAPER_MESSAGE)
+
+
+def test_upload_non_practical_paper_proceeds(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _seed_subject(pg_sessionmaker, "0610")
+    _seed_paper(pg_sessionmaker, "0610", 6, practical=False)
+    body, pid, repo = _correct(client, monkeypatch, _meta("0610", 6), pg_sessionmaker)
+    assert PRACTICAL_PAPER_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+def test_upload_no_metadata_unchanged(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body, pid, repo = _correct(client, monkeypatch, None, pg_sessionmaker)
+    assert "no longer offered" not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete

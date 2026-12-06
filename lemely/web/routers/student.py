@@ -56,6 +56,7 @@ from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, si
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
+from lemely.db.catalogue_repo import CatalogueService, PaperRefusedError, paper_refusal
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import (
@@ -95,6 +96,7 @@ from lemely.runtime.errors import PaidCallGuardError, RunStopError
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
+    get_catalogue_service,
     get_class_service,
     get_gemini_client,
     get_history_store,
@@ -206,8 +208,8 @@ MARKING_FAILED_MESSAGE = "Something went wrong while marking this paper. Please 
 METADATA_DETECTION_FAILED_MESSAGE = "Could not detect scan metadata"
 #: Failures whose ``str()`` is written for the student (what was wrong with the scan and
 #: what to do about it), so the error frame carries it. Every other exception is shown
-#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError`` and ``BindingHeldError`` have
-#: their own handlers in the run.
+#: :data:`MARKING_FAILED_MESSAGE`. ``UploadDeletedError``, ``BindingHeldError`` and
+#: ``PaperRefusedError`` have their own handlers in the run.
 _STUDENT_FACING_ERRORS: tuple[type[Exception], ...] = (
     ScanRejectedError,
     RenderRefused,
@@ -1110,6 +1112,7 @@ def student_correct(
     parent_service: Annotated[ParentLinkService, Depends(get_parent_link_service)],
     zones: Annotated[UserZoneReader, Depends(get_user_zone_reader)],
     progress_repo: Annotated[MarkingProgressRepository, Depends(get_marking_progress_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     # Declared after the role guard above, so a wrong role is a 403 before any ledger read.
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> StreamingResponse:
@@ -1423,6 +1426,16 @@ def student_correct(
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
 
+                    # Checked before the scheme is looked up or parsed, so a refused paper costs
+                    # nothing: no scheme read, no marking call, and the hold is released below.
+                    if metadata is not None:
+                        with catalogue.sessionmaker() as catalogue_session:
+                            refusal = paper_refusal(
+                                catalogue_session, metadata.subject_code, metadata.paper_number
+                            )
+                        if refusal is not None:
+                            raise PaperRefusedError(refusal)
+
                     record_progress(
                         "stage_scheme",
                         lambda: progress_repo.set_stage(owned.id, "scheme", attempt=attempt),
@@ -1654,6 +1667,19 @@ def student_correct(
             job.release()
             bus.publish(EventType.ERROR, paper_id=payload.paperId, message=_ALREADY_MARKING_DETAIL)
         except _NoMarkSchemeError:
+            end_run(UploadStatus.failed)
+        except PaperRefusedError as exc:
+            # A practical test, or a subject Lemely no longer offers. Refused before the
+            # scheme was looked up, so no model call ran and nothing is charged: the hold is
+            # released. The sentence is the refusal's own, and the progress screen shows it
+            # as a refusal, not as a failure on our side.
+            log.info("student_run_refused", upload_id=str(owned.id))
+            record_progress(
+                "stage_refused",
+                lambda: progress_repo.set_stage(owned.id, "refused", attempt=attempt),
+            )
+            stop_progress(str(exc))
+            bus.publish(EventType.ERROR, paper_id=payload.paperId, message=str(exc))
             end_run(UploadStatus.failed)
         except UploadDeletedError as exc:
             # The student deleted this paper while it was being marked, and

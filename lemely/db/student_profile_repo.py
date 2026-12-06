@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.history import GRADE_ORDER
+from lemely.db.catalogue_repo import is_subject_active
 from lemely.db.exam_zones import EXAM_LOCATIONS
 from lemely.db.models.academic import Subject
 from lemely.db.models.enums import QualificationLevel, SessionMonth
@@ -326,7 +327,8 @@ class StudentProfileService:
 
         Raises:
             StudentProfileValidationError: ``subject_code`` does not exist in
-                ``subjects``, or ``target_grade`` is supplied and not a
+                ``subjects``, or a new enrolment targets an inactive subject, or
+                ``target_grade`` is supplied and not a
                 member of :data:`~lemely.core.history.GRADE_ORDER`, or
                 ``qualification_level`` is supplied as a string that is not a
                 member of :class:`QualificationLevel`.
@@ -362,6 +364,10 @@ class StudentProfileService:
             ).first()
             is_new = row is None
             if row is None:
+                if not is_subject_active(session, subject_code):
+                    raise StudentProfileValidationError(
+                        f"Subject {subject_code!r} is no longer offered"
+                    )
                 row = StudentSubjectEnrolment(user_id=uid, subject_code=subject_code)
                 session.add(row)
             if not isinstance(target_grade, _UnsetType):

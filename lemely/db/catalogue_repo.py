@@ -43,11 +43,64 @@ class CatalogueSubject:
     topics: list[str]
 
 
+def is_subject_active(session: Session, code: str) -> bool:
+    """False only for a catalogued subject switched off; unknown codes keep today's behaviour."""
+    active = session.scalars(sa.select(Subject.active).where(Subject.code == code)).first()
+    return active is not False
+
+
+#: What a student or teacher is told when a scan turns out to be a practical test. Worded as a
+#: fact about the paper's type, never as missing data (owner decision 80).
+PRACTICAL_PAPER_MESSAGE = (
+    "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab."
+)
+#: What a scan of a subject Lemely no longer offers is told.
+INACTIVE_SUBJECT_MESSAGE = "This subject is no longer offered, so this paper can't be marked."
+
+#: Both refusal texts: written for the person marking, so they may be shown as they are.
+PAPER_REFUSAL_MESSAGES: frozenset[str] = frozenset(
+    {PRACTICAL_PAPER_MESSAGE, INACTIVE_SUBJECT_MESSAGE}
+)
+
+
+class PaperRefusedError(Exception):
+    """A scan Lemely will not mark; ``str()`` is the sentence the person is shown."""
+
+
+def is_practical_paper(session: Session, code: str, paper_number: int) -> bool:
+    """True when the catalogue marks this paper a practical test (not markable from a scan)."""
+    practical = session.scalars(
+        sa.select(SyllabusPaper.practical).where(
+            SyllabusPaper.subject_code == code, SyllabusPaper.paper_number == paper_number
+        )
+    ).first()
+    return practical is True
+
+
+def paper_refusal(session: Session, code: str, paper_number: int) -> str | None:
+    """Why a scan of this paper is refused, or ``None`` when it may be marked.
+
+    A switched-off subject and a practical test are refused. The check reads two catalogue
+    rows and nothing else, so a caller runs it before any scheme lookup or model call and a
+    refused paper costs nothing.
+    """
+    if not is_subject_active(session, code):
+        return INACTIVE_SUBJECT_MESSAGE
+    if is_practical_paper(session, code, paper_number):
+        return PRACTICAL_PAPER_MESSAGE
+    return None
+
+
 class CatalogueService:
     """Reads the offered catalogue."""
 
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
+
+    @property
+    def sessionmaker(self) -> sessionmaker[Session]:
+        """The session factory this service was built on (for the guards above)."""
+        return self._sessionmaker
 
     def subjects(self) -> list[CatalogueSubject]:
         """Every active subject, ordered by ``code``.
@@ -61,8 +114,11 @@ class CatalogueService:
             subjects = session.scalars(
                 sa.select(Subject).where(Subject.active.is_(True)).order_by(Subject.code)
             ).all()
+            # Practical tests are not offered, so no picker or search lists them (decision 71).
             papers = session.scalars(
-                sa.select(SyllabusPaper).order_by(SyllabusPaper.paper_number)
+                sa.select(SyllabusPaper)
+                .where(SyllabusPaper.practical.is_(False))
+                .order_by(SyllabusPaper.paper_number)
             ).all()
             topics = session.scalars(
                 sa.select(SubjectTopic).where(SubjectTopic.parent_id.is_(None))

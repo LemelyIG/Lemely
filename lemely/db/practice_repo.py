@@ -79,6 +79,7 @@ import sqlalchemy as sa
 from sqlalchemy import func, select
 
 from lemely.core.placement import syllabus_group, topic_sort_key
+from lemely.db.catalogue_repo import is_subject_active
 from lemely.db.models.academic import Paper
 from lemely.db.models.attempts import Attempt, QuestionResult, WeaknessRecord
 from lemely.db.models.enums import (
@@ -693,6 +694,14 @@ class PracticeService:
     def _preview(
         self, session: Session, student_uuid: uuid.UUID, request: PracticeRequest
     ) -> PracticePreview:
+        if not is_subject_active(session, request.subject_code):
+            return PracticePreview(
+                available=False,
+                reason=PracticeUnavailableReason.no_questions.value,
+                requested_count=request.count,
+                available_count=0,
+                topics=[],
+            )
         if request.weak_topics_only:
             topics = self._weak_topics_for(session, student_uuid, request.subject_code)
             if not topics:

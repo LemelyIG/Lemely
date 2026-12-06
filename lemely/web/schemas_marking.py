@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 from lemely.web.schemas import ApiModel
 
 TileStateLiteral = Literal["waiting", "done", "missing", "stopped"]
-StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme"]
+StageLiteral = Literal["queued", "scheme", "extract", "mark", "done", "no_scheme", "refused"]
 SessionMonthLiteral = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
 
 #: The most pages one saved set of crops may describe; a crop's ``page`` is 1..this.
