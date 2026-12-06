@@ -640,10 +640,59 @@ def test_check_avatar_bytes_gives_every_refusal_a_reason() -> None:
 # ---------------------------------------------------------------------------
 
 #: Strings the fixtures plant in every metadata container; none may be stored.
-_SECRETS = (b"SecretCamCo", b"secret-comment", b"secret-author", b"secret-xmp")
+_SECRETS = (
+    b"SecretCamCo",
+    b"secret-comment",
+    b"secret-author",
+    b"secret-itxt",
+    b"secret-xmp",
+)
 _GPS_IFD = 0x8825
 _ORIENTATION = 0x0112
-_METADATA_KEYS = {"exif", "comment", "xmp", "icc_profile", "Author"}
+_METADATA_KEYS = {"exif", "comment", "xmp", "icc_profile", "Author", "Comment", "Software"}
+
+#: The only parts a re-encoded file may be made of: pixels, their size and palette,
+#: and (JPEG) the JFIF header. Every other part is a metadata container.
+_PIXEL_PARTS = {
+    "PNG": {"IHDR", "PLTE", "tRNS", "IDAT", "IEND"},
+    "WEBP": {"VP8 ", "VP8L", "VP8X", "ALPH"},
+    "JPEG": {"APP0", "DQT", "SOF0", "SOF1", "SOF2", "DHT", "DRI", "SOS"},
+}
+#: What each fixture plants outside the pixels; the control that it is really there.
+_PLANTED_PARTS = {
+    "PNG": {"tEXt", "zTXt", "iTXt", "eXIf", "iCCP"},
+    "WEBP": {"EXIF", "XMP ", "ICCP"},
+    "JPEG": {"APP1", "APP2", "COM"},
+}
+
+
+def _parts(data: bytes, image_format: str) -> list[str]:
+    """The names of the chunks (PNG, WebP) or marker segments (JPEG) ``data`` is made of."""
+    parts: list[str] = []
+    if image_format == "PNG":
+        pos = 8
+        while pos < len(data):
+            length = struct.unpack(">I", data[pos : pos + 4])[0]
+            parts.append(data[pos + 4 : pos + 8].decode("latin-1"))
+            pos += 12 + length
+    elif image_format == "WEBP":
+        pos = 12
+        while pos < len(data):
+            length = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
+            parts.append(data[pos : pos + 4].decode("latin-1"))
+            pos += 8 + length + (length & 1)
+    else:
+        names = {0xDB: "DQT", 0xC4: "DHT", 0xDD: "DRI", 0xDA: "SOS", 0xFE: "COM"}
+        names |= {0xC0: "SOF0", 0xC1: "SOF1", 0xC2: "SOF2"}
+        names |= {0xE0 + n: f"APP{n}" for n in range(16)}
+        pos = 2
+        while pos < len(data):
+            marker = data[pos + 1]
+            parts.append(names.get(marker, f"0x{marker:02X}"))
+            if marker == 0xDA:
+                break
+            pos += 2 + struct.unpack(">H", data[pos + 2 : pos + 4])[0]
+    return parts
 
 
 def _exif(orientation: int = 1) -> Image.Exif:
@@ -658,19 +707,24 @@ def _exif(orientation: int = 1) -> Image.Exif:
 def _tagged(
     image_format: str, size: tuple[int, int] = (16, 8), orientation: int = 1, mode: str = "RGB"
 ) -> bytes:
-    """An image whose EXIF (with a GPS fix), comment, text or XMP carry ``_SECRETS``.
+    """An image whose every metadata container is filled: EXIF (with a GPS fix) and the rest.
 
-    The left half is red and the right half blue, so a turn is visible.
+    PNG: tEXt, zTXt, iTXt, eXIf and iCCP chunks. JPEG: the EXIF, ICC and
+    comment segments. WebP: EXIF, XMP and ICCP chunks. The left half is red and
+    the right half blue, so a turn is visible.
     """
-    from PIL import PngImagePlugin
+    from PIL import ImageCms, PngImagePlugin
 
     image = Image.new(mode, size, (200, 0, 0) if mode in ("RGB", "RGBA") else 0)
     if mode == "RGB":
         image.paste((0, 0, 200), (size[0] // 2, 0, size[0], size[1]))
-    kwargs: dict[str, object] = {"exif": _exif(orientation)}
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    kwargs: dict[str, object] = {"exif": _exif(orientation), "icc_profile": icc}
     if image_format == "PNG":
         text = PngImagePlugin.PngInfo()
         text.add_text("Author", "secret-author")
+        text.add_text("Software", "secret-ztxt", zip=True)
+        text.add_itxt("Comment", "secret-itxt", lang="en", tkey="Kommentar")
         kwargs["pnginfo"] = text
     elif image_format == "JPEG":
         kwargs["comment"] = b"secret-comment"
@@ -681,12 +735,12 @@ def _tagged(
     buf = BytesIO()
     image.save(buf, format=image_format, **kwargs)
     data = buf.getvalue()
-    source = Image.open(BytesIO(data))
-    # The control: the upload really does carry a GPS fix and the secrets.
-    assert source.getexif().get_ifd(_GPS_IFD)
+    # The control: the upload really does carry a GPS fix, every container and the secrets.
+    assert Image.open(BytesIO(data)).getexif().get_ifd(_GPS_IFD)
+    assert _PLANTED_PARTS[image_format] <= set(_parts(data, image_format))
     planted = {
         "JPEG": (b"SecretCamCo", b"secret-comment"),
-        "PNG": (b"SecretCamCo", b"secret-author"),
+        "PNG": (b"SecretCamCo", b"secret-author", b"secret-itxt"),
         "WEBP": (b"SecretCamCo", b"secret-xmp"),
     }[image_format]
     assert all(secret in data for secret in planted)
@@ -701,9 +755,8 @@ def _assert_no_metadata(stored: bytes, image_format: str) -> Image.Image:
     assert not _METADATA_KEYS & set(back.info)
     for secret in _SECRETS:
         assert secret not in stored
-    # The containers themselves: JPEG APP1, PNG eXIf, WebP EXIF / XMP chunks.
-    for container in (b"Exif", b"eXIf", b"EXIF", b"XMP ", b"ns.adobe.com"):
-        assert container not in stored
+    # Nothing but pixels: no tEXt/zTXt/iTXt/eXIf/iCCP, EXIF/XMP/ICCP, APP1/APP2/COM part at all.
+    assert set(_parts(stored, image_format)) <= _PIXEL_PARTS[image_format]
     return back
 
 
@@ -914,3 +967,89 @@ def test_sanitise_avatar_bytes_refuses_as_check_avatar_bytes_does() -> None:
     with pytest.raises(ScanRejectedError) as unreadable:
         sanitise_avatar_bytes(_png_declaring(64, 64), "PNG")
     assert unreadable.value.reason == "uncheckable"
+
+
+# ---------------------------------------------------------------------------
+# Animation: PNG (APNG) and WebP may be animated; the stored avatar is a still (#303).
+# ---------------------------------------------------------------------------
+
+
+def _animated(image_format: str) -> bytes:
+    """A three-frame animation: a red first frame, then two blue ones."""
+    red = Image.new("RGB", (16, 8), (200, 0, 0))
+    blue = Image.new("RGB", (16, 8), (0, 0, 200))
+    options: dict[str, object] = {"lossless": True} if image_format == "WEBP" else {}
+    buf = BytesIO()
+    red.save(
+        buf,
+        format=image_format,
+        save_all=True,
+        append_images=[blue, blue],
+        duration=100,
+        loop=0,
+        **options,
+    )
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("image_format", "content_type"), [_FORMATS[0], _FORMATS[2]], ids=["apng", "webp"]
+)
+def test_an_animated_avatar_is_stored_as_its_first_frame(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    image_format: str,
+    content_type: str,
+) -> None:
+    """The re-encode keeps one picture: the first frame, as Pillow reads it, and no animation."""
+    original = _animated(image_format)
+    assert getattr(Image.open(BytesIO(original)), "n_frames", 1) > 1  # the control
+
+    resp = harness.post(original, content_type)
+
+    assert resp.status_code == 200
+    stored = Image.open(BytesIO(_the_stored_object(harness)))
+    assert stored.format == image_format
+    assert getattr(stored, "n_frames", 1) == 1
+    assert getattr(stored, "is_animated", False) is False
+    assert stored.size == (16, 8)
+    pixel = stored.convert("RGB").getpixel((8, 4))  # WebP is re-saved lossy
+    assert isinstance(pixel, tuple)
+    red, green, blue = pixel
+    assert red > 180
+    assert green < 20
+    assert blue < 20
+
+
+@pytest.mark.parametrize("content_type", ["image/gif", "image/png"])
+def test_an_animated_gif_is_refused_whatever_it_is_declared(
+    harness: _Harness,
+    in_process_sandbox: None,  # noqa: F811
+    content_type: str,
+) -> None:
+    """GIF is not an avatar format, so there is no GIF animation to keep or drop."""
+    buf = BytesIO()
+    frames = [Image.new("P", (8, 8), n) for n in range(3)]
+    frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:], duration=50)
+
+    resp = harness.post(buf.getvalue(), content_type)
+
+    assert resp.status_code == 415
+    assert harness.stored() == []
+
+
+# ---------------------------------------------------------------------------
+# The avatar's pixel cap is its own: Pillow's global limit is left alone (#303, I2).
+# ---------------------------------------------------------------------------
+
+
+def test_the_avatar_check_does_not_touch_pillows_global_pixel_limit() -> None:
+    from lemely.io.scan_limits import ScanTooLargeError, sanitise_avatar_bytes
+
+    before = Image.MAX_IMAGE_PIXELS
+
+    sanitise_avatar_bytes(_png_bytes(), "PNG")
+    with pytest.raises(ScanTooLargeError):
+        sanitise_avatar_bytes(_png_declaring(4200, 4000), "PNG")
+
+    assert before == Image.MAX_IMAGE_PIXELS
