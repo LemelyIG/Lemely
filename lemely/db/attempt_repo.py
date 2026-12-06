@@ -153,6 +153,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None = None,
         recorded_at: str | None = None,
         mark_scheme: MarkScheme | None = None,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Persist a self-marked past paper's :class:`AccuracyReport`.
 
@@ -171,6 +172,11 @@ class AttemptRepository:
                 to derive the per-point ledger (spec 2026-09-17). ``None`` when
                 the caller has none — every existing caller, until Task 6 wires
                 one through — in which case no point rows are written.
+            before_commit: Called with the session and the new attempt id inside the same
+                transaction, after every row is added (as for
+                :meth:`persist_quiz_correction`). A self-marked paper advances its upload
+                to ``complete`` and settles its usage hold here, under its claim token;
+                raising rolls the attempt back with them.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
@@ -188,6 +194,7 @@ class AttemptRepository:
             upload_id=upload_id,
             recorded_at=recorded_at,
             mark_scheme=mark_scheme,
+            before_commit=before_commit,
         )
 
     def persist_quiz_correction(
