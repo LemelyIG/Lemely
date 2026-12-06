@@ -87,6 +87,7 @@ from lemely.db.models.enums import (
     ReviewReason,
     ReviewStatus,
     RevisionSource,
+    UploadStatus,
 )
 from lemely.db.models.enums import ConfidenceBand as DBConfidenceBand
 from lemely.db.models.marking import MarkingProgress
@@ -179,6 +180,7 @@ class AttemptRepository:
         recorded_at: str | None = None,
         mark_scheme: MarkScheme | None = None,
         run_attempt: int | None = None,
+        complete_upload: bool = False,
     ) -> uuid.UUID:
         """Persist a self-marked past paper's :class:`AccuracyReport`.
 
@@ -203,16 +205,22 @@ class AttemptRepository:
                 under a ``FOR UPDATE`` lock on the progress row in the same transaction
                 as the insert, so a run a retry has superseded cannot save a second
                 result over the current run's. ``None`` skips the check.
+            complete_upload: Also write ``UploadStatus.complete`` on ``upload_id`` in the same
+                transaction, so the result and the terminal status commit together or not at
+                all (a run superseded between two separate writes could otherwise leave a
+                committed result under a status another run now owns). Needs ``upload_id``.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
 
         Raises:
-            ValueError: ``user_id`` is not a valid UUID, or ``session_month`` is
-                not a recognised CAIE label.
+            ValueError: ``user_id`` is not a valid UUID, ``session_month`` is
+                not a recognised CAIE label, or ``complete_upload`` has no ``upload_id``.
             RunSupersededError: ``run_attempt`` is no longer the upload's current
                 progress attempt (or the row is gone); nothing is written.
         """
+        if complete_upload and upload_id is None:
+            raise ValueError("complete_upload needs an upload_id")
         return self._persist(
             owner=parse_user_id(user_id),
             correction=report.correction,
@@ -223,6 +231,7 @@ class AttemptRepository:
             recorded_at=recorded_at,
             mark_scheme=mark_scheme,
             run_attempt=run_attempt,
+            before_commit=_complete_upload_hook(upload_id) if complete_upload else None,
         )
 
     def persist_quiz_correction(
@@ -520,6 +529,23 @@ class AttemptRepository:
         if before_commit is not None:
             before_commit(session, attempt_id)
         return attempt_id
+
+
+def _complete_upload_hook(
+    upload_id: uuid.UUID | None,
+) -> Callable[[Session, uuid.UUID], None]:
+    """A ``before_commit`` step that marks ``upload_id`` ``complete`` in the attempt's transaction.
+
+    ``_persist_in`` has already locked the upload row (and the progress row, for a fenced run),
+    so this write lands only for the run that holds both.
+    """
+
+    def complete(session: Session, _attempt_id: uuid.UUID) -> None:
+        upload = session.get(Upload, upload_id)
+        if upload is not None:
+            upload.status = UploadStatus.complete
+
+    return complete
 
 
 def _lock_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> None:

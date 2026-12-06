@@ -2160,6 +2160,48 @@ def test_correct_records_progress_and_reuses_stored_metadata(
     assert upload_repo.get_metadata(uuid.UUID(paper_id)) == stored
 
 
+def test_progress_is_seeded_with_the_leaf_ids_the_marker_emits(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A parent question is not marked; its parts are, so the board waits for the parts.
+
+    Seeded with the parent ``1``, both parts would be appended beside it and ``1`` would wait
+    forever, so the board read two of three after every question had finished.
+    """
+    nested = MarkScheme.model_validate(
+        {
+            "metadata": _mcq_scheme().metadata.model_dump(mode="json") | {"maximum_mark": 3},
+            "questions": [
+                {
+                    "id": "1",
+                    "marks": 2,
+                    "type": "recall",
+                    "parts": [
+                        {"id": "1(a)", "marks": 1, "type": "mcq", "mcq_answer": "A"},
+                        {"id": "1(b)", "marks": 1, "type": "mcq", "mcq_answer": "B"},
+                    ],
+                },
+                {"id": "2", "marks": 1, "type": "mcq", "mcq_answer": "C"},
+            ],
+        }
+    )
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: nested)
+
+    def _stop(*_a: object, **_k: object) -> None:
+        raise RuntimeError("stop once the board is seeded")
+
+    monkeypatch.setattr(student, "grade_paper", _stop)
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    api.post("/api/student/correct", json={"paperId": paper_id})
+
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert [q.id for q in snap.questions] == ["1(a)", "1(b)", "2"]
+
+
 def test_an_older_run_cannot_write_progress_into_a_newer_one(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],

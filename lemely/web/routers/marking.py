@@ -9,6 +9,7 @@ sentences.
 
 from __future__ import annotations
 
+import functools
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -21,7 +22,7 @@ import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
-from lemely.core.object_keys import sibling_scheme_key
+from lemely.core.object_keys import holds_own_scheme_key, sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.history_repo import parse_user_id
@@ -53,6 +54,7 @@ from lemely.web.deps import (
     require_role,
     require_verified_email,
 )
+from lemely.web.routers import student as student_routes
 from lemely.web.routers.student import (
     BEING_MARKED_MESSAGE,
     MARKING_FAILED_MESSAGE,
@@ -90,6 +92,13 @@ log = structlog.get_logger(__name__)
 
 #: The one sentence a refused mark scheme gets: the file is not a PDF.
 SCHEME_NOT_PDF_MESSAGE = "A mark scheme must be a PDF."
+
+#: The one sentence an upload made before scan and scheme names were kept apart gets when a
+#: scheme is attached: its scan sits where the scheme would, so attaching would replace the scan.
+SCHEME_NEEDS_REUPLOAD_MESSAGE = (
+    "This paper's file is named like a mark scheme, so a scheme cannot be added to it. "
+    "Upload the paper again, with its mark scheme."
+)
 
 router = APIRouter(prefix="/api")
 
@@ -301,15 +310,18 @@ def _scheme_source(
     A storage failure while looking is "unknown" (logged server-side), not an error: the
     own scheme wins over the corpus, so with no answer about it there is no honest one.
     """
-    try:
-        storage.download(settings.storage.bucket, sibling_scheme_key(storage_path))
-    except StorageObjectNotFoundError:
-        pass
-    except Exception:
-        log.warning("scheme_lookup_failed", exc_info=True)
-        return "unknown"
-    else:
-        return "own"
+    # A scan that sits at the scheme's own key (an upload from before the name was reserved) is
+    # not a scheme: reading it as one would mark against the student's own scan.
+    if not holds_own_scheme_key(storage_path):
+        try:
+            storage.download(settings.storage.bucket, sibling_scheme_key(storage_path))
+        except StorageObjectNotFoundError:
+            pass
+        except Exception:
+            log.warning("scheme_lookup_failed", exc_info=True)
+            return "unknown"
+        else:
+            return "own"
     if metadata is None:
         return "unknown"
     return "official" if corpus.find_for(metadata) is not None else "none"
@@ -427,9 +439,11 @@ def choose_paper(
     Always written, over a detection or an earlier choice. 409 while the paper is being
     marked, as for detect (a lost run is not refused).
 
-    The status check and the write are two steps, not one transaction: a run that starts in
-    between keeps the exam it read, and the student's retry then gets the 409. Small window,
-    recorded rather than closed.
+    The first check gives the student a fast, specific refusal; the write itself is conditional
+    on the same state and serialised with the run claim
+    (:meth:`~lemely.db.upload_repo.StudentUploadRepository.set_exam_choice`), so a run that
+    claims the paper in between is a 409 and the exam it reads is never one the student was then
+    told they had changed.
     """
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
     if detail is None:
@@ -442,7 +456,15 @@ def choose_paper(
         session_month=choice.sessionMonth,
         session_year=choice.sessionYear,
     )
-    upload_repo.set_metadata(detail.id, metadata)
+    # Read through the module so the one stale window stays the one every reader judges by.
+    window = student_routes.MARKING_RUN_STALE_AFTER
+    if not upload_repo.set_exam_choice(detail.id, metadata, stale_after=window):
+        # A run claimed the paper after the check above, or it was marked or removed meanwhile.
+        current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+        if current is None:
+            raise _not_found(paper_id)
+        _refuse_while_marking(current)
+        raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue),
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
@@ -460,7 +482,6 @@ async def attach_mark_scheme(
     settings: Annotated[Settings, Depends(get_settings)],
     upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
-    corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
 ) -> DetectResultDTO:
     """Store the student's own mark scheme beside a scan already uploaded.
@@ -471,18 +492,31 @@ async def attach_mark_scheme(
     instead. Same refusals as the paper check: 409 while marking and once marked. No model
     call is made here.
 
+    An upload whose scan itself sits at the scheme's key (a scan named ``mark_scheme.pdf``,
+    made before that name was reserved) is refused with a 409: storing the scheme would replace
+    the scan. Every blocking call (the repository reads and the storage writes) runs off the
+    event loop.
+
     The file is checked before it is kept: the body is read through a bound one byte past
     the cap (413, never buffered whole) and must begin ``%PDF-`` whatever type the client
     declared (415); it is stored as ``application/pdf``, a type the server chose. Storage is
-    create-only and the key is fixed, so a second send clears the first before it writes.
-    The status is read again once the file is stored: a run that claimed the paper in
-    between is a 409, so the student is told rather than left with a scheme that may not
-    have been read.
+    create-only and the key is fixed, so a second send clears the first before it writes, and a
+    send that fails to write puts the first back (:func:`_replace_scheme`).
+    The write happens while the upload row is held against a run claiming the paper
+    (:meth:`~lemely.db.upload_repo.StudentUploadRepository.run_while_idle`): a run that claims
+    it meanwhile waits and then reads the new scheme, and one that claimed it first is a 409
+    with nothing written, so the scheme a run reads is never one the student was told was refused.
     """
-    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
+    detail = await anyio.to_thread.run_sync(
+        functools.partial(
+            upload_repo.get_detail, user_id=auth.user_id, upload_id=paper_id, log_invalid=True
+        )
+    )
     if detail is None:
         raise _not_found(paper_id)
     _refuse_while_marking(detail)
+    if holds_own_scheme_key(detail.storage_path):
+        raise HTTPException(status_code=409, detail=SCHEME_NEEDS_REUPLOAD_MESSAGE)
     data = await mark_scheme.read(MAX_UPLOAD_BYTES + 1)
     check_upload_cap(data, max_bytes=MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type)
     if not looks_like_pdf(data):
@@ -494,19 +528,54 @@ async def attach_mark_scheme(
         )
         raise HTTPException(status_code=415, detail=SCHEME_NOT_PDF_MESSAGE)
     key = sibling_scheme_key(detail.storage_path)
-    await anyio.to_thread.run_sync(storage.delete, settings.storage.bucket, key)
-    await anyio.to_thread.run_sync(
-        storage.upload, settings.storage.bucket, key, data, "application/pdf"
+    stored = await anyio.to_thread.run_sync(
+        functools.partial(
+            upload_repo.run_while_idle,
+            detail.id,
+            stale_after=student_routes.MARKING_RUN_STALE_AFTER,
+            action=functools.partial(_replace_scheme, storage, settings.storage.bucket, key, data),
+        )
     )
-    current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    current = await anyio.to_thread.run_sync(
+        functools.partial(upload_repo.get_detail, user_id=auth.user_id, upload_id=paper_id)
+    )
     if current is None:
         raise _not_found(paper_id)
-    _refuse_while_marking(current)
+    if not stored:
+        # A run claimed the paper after the first check (or it was marked or removed meanwhile):
+        # nothing was written, so the scheme the run reads is the one it would have read anyway.
+        _refuse_while_marking(current)
+        raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
     metadata = current.metadata
-    return DetectResultDTO(
-        paper=paper_found(metadata, catalogue) if metadata else None,
-        schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
-    )
+    paper = await anyio.to_thread.run_sync(paper_found, metadata, catalogue) if metadata else None
+    # The scheme just stored is the one marking will read ("own" wins over the corpus), so it is
+    # reported as it is: reading it back would block on storage to learn what was just written.
+    return DetectResultDTO(paper=paper, schemeSource="own")
+
+
+def _replace_scheme(storage: StorageBackend, bucket: str, key: str, data: bytes) -> None:
+    """Store ``data`` as the scheme at ``key``; a scheme already there survives a failed write.
+
+    Storage is create-only (no atomic replace), so a replacement is delete then write. The old
+    bytes are read first and put back when the write fails, so the student is not left without
+    the scheme they had (a correction would then silently use the official one). Only a failure
+    of that restore, or a process dying between the delete and the write, loses it.
+    """
+    try:
+        previous: bytes | None = storage.download(bucket, key, max_bytes=MAX_UPLOAD_BYTES)
+    except StorageObjectNotFoundError:
+        previous = None
+    if previous is not None:
+        storage.delete(bucket, key)
+    try:
+        storage.upload(bucket, key, data, "application/pdf")
+    except Exception:
+        if previous is not None:
+            try:
+                storage.upload(bucket, key, previous, "application/pdf")
+            except Exception:
+                log.error("scheme_restore_failed", exc_info=True)
+        raise
 
 
 #: The most bytes the PDF download reads from storage, and the most it sends: the

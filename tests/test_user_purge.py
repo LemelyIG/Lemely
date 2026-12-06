@@ -2614,3 +2614,66 @@ def test_execute_purge_leaves_the_transactions_lock_timeout_as_it_found_it(engin
         before = conn.execute(sa.text("SHOW lock_timeout")).scalar_one()
         execute_purge(conn, plan_purge(conn, KEEP))
         assert conn.execute(sa.text("SHOW lock_timeout")).scalar_one() == before
+
+
+def test_purge_removes_the_marking_progress_of_a_doomed_users_papers_only(engine: Engine) -> None:
+    """Progress has no foreign key to the paper, so the purge must reach it through the paper id.
+
+    A doomed student's upload and a doomed teacher's paper each leave a progress row that the
+    owner kind ties to its table; the kept user's rows of both kinds, and a progress row that
+    belongs to neither, stay.
+    """
+    doomed, kept = uuid.uuid4(), uuid.uuid4()
+    upload = {"doomed": uuid.uuid4(), "kept": uuid.uuid4()}
+    paper = {"doomed": uuid.uuid4(), "kept": uuid.uuid4()}
+    stray = uuid.uuid4()
+    with engine.begin() as conn:
+        for uid, email, role in (
+            (doomed, "gone@example.com", "student"),
+            (kept, "keeper@lemelyig.com", "teacher"),
+        ):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO users (id, email, role, email_verified_at) "
+                    "VALUES (:i, :e, :r, now())"
+                ),
+                {"i": uid, "e": email, "r": role},
+            )
+        for who, owner in (("doomed", doomed), ("kept", kept)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO uploads (id, user_id, storage_path, status) "
+                    "VALUES (:i, :u, :p, 'pending')"
+                ),
+                {"i": upload[who], "u": owner, "p": f"uploads/{owner}/{upload[who].hex}/scan.pdf"},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO teacher_papers (id, uploaded_by, storage_path, status) "
+                    "VALUES (:i, :u, :p, 'pending')"
+                ),
+                {"i": paper[who], "u": owner, "p": f"teacher/{owner}/{paper[who].hex}/scan.pdf"},
+            )
+        progress = (
+            (upload["doomed"], "student"),
+            (upload["kept"], "student"),
+            (paper["doomed"], "teacher"),
+            (paper["kept"], "teacher"),
+            (stray, "student"),
+        )
+        for paper_id, kind in progress:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO marking_progress (paper_id, owner_kind, questions, missing_pages, "
+                    "attempt) VALUES (:p, :k, '[]'::jsonb, '[]'::jsonb, 1)"
+                ),
+                {"p": paper_id, "k": kind},
+            )
+    with engine.begin() as conn:
+        plan = plan_purge(conn, KEEP)
+        assert plan.deleted_rows["marking_progress"] == 2
+        execute_purge(conn, plan)
+
+    with engine.connect() as conn:
+        left = {r[0] for r in conn.execute(sa.text("SELECT paper_id FROM marking_progress"))}
+    assert left == {upload["kept"], paper["kept"], stray}

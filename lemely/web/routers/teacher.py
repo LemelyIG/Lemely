@@ -72,6 +72,7 @@ from lemely.core.history import (
     latest_grade_bearing,
 )
 from lemely.core.metered_actions import MAX_ESTIMATE_INPUTS, MeteredAction, UsageTarget
+from lemely.core.object_keys import SCHEME_OBJECT_NAME
 from lemely.core.payer_chain import UsageBlockReason
 from lemely.core.rounding import round_half_up
 from lemely.core.schemas import (
@@ -119,6 +120,7 @@ from lemely.db.upload_batch_repo import (
     BatchNotFoundError,
     BatchReleasedError,
     BatchRow,
+    NothingToReleaseError,
     UploadBatchRepository,
 )
 
@@ -236,6 +238,7 @@ from lemely.web.upload_utils import (
     check_upload_cap,
     safe_upload_name,
     sandbox_failure_to_http,
+    scan_object_name,
 )
 from lemely.web.usage import (
     USAGE_UNAVAILABLE_MESSAGE,
@@ -1219,7 +1222,7 @@ async def upload_paper(
     )
     job = await anyio.to_thread.run_sync(meter.reserve, usage)
     try:
-        scan_key = f"{prefix}/{_safe_upload_name(scan.filename, 'scan.pdf')}"
+        scan_key = f"{prefix}/{scan_object_name(scan.filename)}"
         await anyio.to_thread.run_sync(
             storage.upload, settings.storage.bucket, scan_key, scan_bytes, scan.content_type
         )
@@ -1235,7 +1238,7 @@ async def upload_paper(
             check_upload_cap(
                 scheme_bytes, max_bytes=_MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type
             )
-            scheme_key = f"{prefix}/mark_scheme.pdf"
+            scheme_key = f"{prefix}/{SCHEME_OBJECT_NAME}"
             await anyio.to_thread.run_sync(
                 storage.upload,
                 settings.storage.bucket,
@@ -1260,6 +1263,7 @@ async def upload_paper(
                     byte_size=len(scan_bytes),
                     batch_id=batch_id,
                     own_batch=batch_id is None,
+                    page_crops=[c.model_dump(mode="json") for c in page_crops],
                 )
             )
         except (BatchNotFoundError, BatchReleasedError) as exc:
@@ -1267,8 +1271,6 @@ async def upload_paper(
             # request stored. The batch's own scheme is not this request's to delete.
             await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
             raise _batch_unavailable(exc, str(batch_id)) from None
-        if page_crops:
-            repo.set_page_crops(paper_id, [c.model_dump(mode="json") for c in page_crops])
         # Marking starts here, not when a browser asks for it. A teacher who
         # uploads and immediately closes the tab still gets a graded paper.
         _start_run_if_claimed(
@@ -1450,15 +1452,21 @@ def release_batch(
     if batch.uploaded_by != viewer_id:
         raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
     roster = _roster_by_id(repo, viewer_id)
-    if batch.released_at is None and ready_to_release(repo.list_batch(batch.id), roster) == 0:
+    try:
+        # Readiness is asked under the batch lock that closes it, so a link declined in
+        # another tab cannot slip in between the check and the release.
+        released = batches.release(
+            batch.id,
+            actor_id=viewer_id,
+            ready=lambda: ready_to_release(repo.list_batch(batch.id), roster) > 0,
+        )
+    except BatchNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}") from None
+    except NothingToReleaseError:
         raise HTTPException(
             status_code=409,
             detail={"code": "nothing_to_release", "message": _NOTHING_TO_RELEASE},
-        )
-    try:
-        released = batches.release(batch.id, actor_id=viewer_id)
-    except BatchNotFoundError:
-        raise HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}") from None
+        ) from None
     for row in repo.list_batch(batch.id):
         try:
             repo.sync_released_attempt(row.id)

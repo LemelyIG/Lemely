@@ -183,6 +183,12 @@ def _candidates_json(outcome: MatchOutcome) -> list[dict[str, object]]:
     return [{"studentId": str(sid), "score": score} for sid, score in outcome.candidates]
 
 
+# A write about the cover (its read, its match, the link) must not move the paper's
+# ``updated_at``: that column is also the grading run's liveness clock, and a refresh would
+# make a dead run look live and refuse the regrade the teacher asks for next.
+_KEEP_RUN_CLOCK = {"updated_at": TeacherPaper.updated_at}
+
+
 def _write_match(
     session: Session,
     paper_id: uuid.UUID,
@@ -200,7 +206,12 @@ def _write_match(
             TeacherPaper.deleted_at.is_(None),
             or_(*writable),
         )
-        .values(link_state=state, student_id=student_id, link_candidates=candidates)
+        .values(
+            link_state=state,
+            student_id=student_id,
+            link_candidates=candidates,
+            **_KEEP_RUN_CLOCK,
+        )
     )
 
 
@@ -531,23 +542,23 @@ class TeacherPaperRepository:
             order = list(session.scalars(top))
             if not order:
                 return []
-            rows = session.scalars(
-                select(TeacherPaper)
+            # One statement for the papers and their batch's release state: a release and its
+            # copy sync commit together, so the two are read from the same snapshot (two
+            # statements could show a released group beside papers read before their copies).
+            rows = session.execute(
+                select(TeacherPaper, TeacherUploadBatch.released_at.is_not(None))
+                .outerjoin(TeacherUploadBatch, TeacherUploadBatch.id == TeacherPaper.batch_id)
                 .where(group.in_(order), *visible)
                 .order_by(TeacherPaper.created_at, TeacherPaper.id)
             )
             papers: dict[uuid.UUID, list[TeacherPaperRow]] = {gid: [] for gid in order}
-            for row in rows:
-                papers[row.batch_id or row.id].append(self._snapshot(row))
-            released = set(
-                session.scalars(
-                    select(TeacherUploadBatch.id).where(
-                        TeacherUploadBatch.id.in_(order),
-                        TeacherUploadBatch.released_at.is_not(None),
-                    )
-                )
-            )
-        # A group whose papers were all deleted between the two statements has none left: skip it.
+            released: set[uuid.UUID] = set()
+            for row, is_released in rows:
+                gid = row.batch_id or row.id
+                papers[gid].append(self._snapshot(row))
+                if is_released:
+                    released.add(gid)
+        # A group whose papers were all deleted between the two reads has none left: skip it.
         return [
             UploadGroup(
                 batch_id=None if papers[gid][0].batch_id is None else gid,
@@ -572,8 +583,12 @@ class TeacherPaperRepository:
         byte_size: int | None,
         batch_id: uuid.UUID | None = None,
         own_batch: bool = False,
+        page_crops: list[dict[str, object]] | None = None,
     ) -> uuid.UUID:
         """Insert a ``pending`` row under the caller-generated ``paper_id``.
+
+        ``page_crops`` (the per-page crops a phone capture produced) go in the same insert, so a
+        paper never exists without the crops its upload carried.
 
         With a ``batch_id`` the batch row is locked ``FOR SHARE`` first: it must be the
         uploader's and still open, and the retention purge (which locks it ``FOR UPDATE``)
@@ -610,6 +625,7 @@ class TeacherPaperRepository:
                     original_filename=original_filename,
                     content_type=content_type,
                     byte_size=byte_size,
+                    page_crops=page_crops or None,
                 )
             )
         return paper_id
@@ -699,15 +715,8 @@ class TeacherPaperRepository:
         self._update(paper_id, progress_index=index, progress_total=total)
 
     def set_metadata(self, paper_id: uuid.UUID, metadata: ExamMetadata) -> None:
-        """Cache the detected exam metadata."""
-        self._update(paper_id, metadata_json=metadata.model_dump(mode="json"))
-
-    def set_page_crops(self, paper_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
-        """Save the per-page crops a teacher's phone capture produced."""
-        with self._sm.begin() as session:
-            row = session.get(TeacherPaper, paper_id)
-            if row is not None:
-                row.page_crops = crops
+        """Cache the detected exam metadata (not a run event: see :data:`_KEEP_RUN_CLOCK`)."""
+        self._update(paper_id, metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
 
     def set_mark_scheme(self, paper_id: uuid.UUID, scheme: MarkScheme) -> None:
         """Cache the resolved scheme so a regrade need not re-parse."""
@@ -810,6 +819,10 @@ class TeacherPaperRepository:
             session.flush()
             session.refresh(paper)
             if not sync:
+                if paper.batch_id is None:
+                    # No released copy to withdraw: a paper outside a batch keeps the results
+                    # link the teacher set, as the normal sync does.
+                    return False
                 withdraw_released_attempt_in(session, paper)
                 return True
             return sync_keeping_the_marking(session, paper, self._attempts(), replace=True)
@@ -817,22 +830,24 @@ class TeacherPaperRepository:
     def link_class_exam(self, paper_id: uuid.UUID, *, class_id: uuid.UUID, exam_key: str) -> None:
         """Point a class-set upload at its class-exam results. Only the owner's own class.
 
-        Clears a student-paper link: a paper has one results target.
+        Clears a student-paper link: a paper has one results target. The paper and the class
+        are locked (``FOR SHARE`` on the class) for the check and the write, so a class that is
+        reassigned or deleted meanwhile waits for the link, or is seen as gone here and refused
+        as a :class:`ResultsLinkError`, never as a foreign-key error from the write.
         """
         with self._sm.begin() as session:
-            row = session.get(TeacherPaper, paper_id)
-            klass = session.get(SchoolClass, class_id)
+            row = self._lock_live_paper(session, paper_id)
+            klass = session.scalars(
+                select(SchoolClass).where(SchoolClass.id == class_id).with_for_update(read=True)
+            ).one_or_none()
             if row is None or klass is None or klass.teacher_id != row.uploaded_by:
                 raise ResultsLinkError(f"paper {paper_id} cannot link to class {class_id}")
             if row.batch_id is not None:
                 raise ResultsLinkError(f"paper {paper_id} is in an upload batch")
-        self._update(
-            paper_id,
-            result_class_id=class_id,
-            result_exam_key=exam_key,
-            student_id=None,
-            result_attempt_id=None,
-        )
+            row.result_class_id = class_id
+            row.result_exam_key = exam_key
+            row.student_id = None
+            row.result_attempt_id = None
 
     def link_student_paper(
         self, paper_id: uuid.UUID, *, student_id: uuid.UUID, attempt_id: uuid.UUID
@@ -1007,7 +1022,7 @@ class TeacherPaperRepository:
                     TeacherPaper.deleted_at.is_(None),
                     TeacherPaper.link_state.is_(None),
                 )
-                .values(link_state="read_failed")
+                .values(link_state="read_failed", **_KEEP_RUN_CLOCK)
             )
 
     def reset_cover_read(self, paper_id: uuid.UUID, *, actor_id: uuid.UUID) -> bool:
@@ -1026,7 +1041,7 @@ class TeacherPaperRepository:
                     TeacherPaper.deleted_at.is_(None),
                     TeacherPaper.link_state == "read_failed",
                 )
-                .values(link_state=None)
+                .values(link_state=None, **_KEEP_RUN_CLOCK)
             )
             return _rowcount(result) == 1
 
@@ -1066,6 +1081,7 @@ class TeacherPaperRepository:
                     raise BatchStudentTakenError(str(paper_id))
                 row.student_id = student_id
                 row.link_state = "confirmed"
+            row.updated_at = TeacherPaper.updated_at  # keep the run clock
             try:
                 session.flush()
             except IntegrityError as exc:

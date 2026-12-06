@@ -70,7 +70,10 @@ scheme and copies its key onto every paper that has none, so a ``scheme_storage_
 deleted only when no other row still names it: another paper (soft-deleted ones inside the
 retention window count, they can still be restored and re-marked), a batch, or an ``uploads``
 row reading it as its sibling scheme. The batch's own object goes with the *last* paper of
-the batch, together with the batch row, so no file is left behind.
+the batch, together with the batch row, so no file is left behind. The batch is closed to new
+papers (marked released by its uploader) in a commit of its own before that object is deleted:
+the lock held while it goes does not outlive a rollback, and an open batch left without its
+scheme would take the next upload. A failed delete leaves a closed batch the next pass finishes.
 
 **A batch that never received a paper is swept too.** ``POST /api/papers/batches`` stores the
 scheme before any paper exists, so a drop whose uploads all failed leaves a batch row and its
@@ -425,21 +428,14 @@ def _purge_empty_batch(
     pass). The object is deleted under the batch lock, as in :func:`_purge_teacher_paper`.
     """
     with session_factory.begin() as session:
-        batch = session.scalars(
-            select(TeacherUploadBatch)
-            .where(TeacherUploadBatch.id == batch_id, TeacherUploadBatch.created_at <= cutoff)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).one_or_none()
+        batch = _lock_paperless_batch(session, batch_id, cutoff)
         if batch is None:
             return False
-        has_paper = session.scalars(
-            select(TeacherPaper.id)
-            .where(TeacherPaper.batch_id == batch_id)
-            .limit(1)
-            .execution_options(**{INCLUDE_DELETED: True})
-        ).first()
-        if has_paper is not None:
+        if batch.scheme_storage_path is not None:
+            _close_batch(session, batch_id)  # committed here, before the scheme object goes
+    with session_factory.begin() as session:
+        batch = _lock_paperless_batch(session, batch_id, cutoff)
+        if batch is None:
             return False
         key = batch.scheme_storage_path
         if key is not None and not _scheme_key_in_use(session, key, except_batch=batch_id):
@@ -452,6 +448,57 @@ def _purge_empty_batch(
                 return False
         session.execute(sa.delete(TeacherUploadBatch).where(TeacherUploadBatch.id == batch_id))
         return True
+
+
+def _lock_paperless_batch(
+    session: Session, batch_id: uuid.UUID, cutoff: datetime
+) -> TeacherUploadBatch | None:
+    """Lock a batch created by ``cutoff`` that has no paper row (deleted or not), else ``None``."""
+    batch = session.scalars(
+        select(TeacherUploadBatch)
+        .where(TeacherUploadBatch.id == batch_id, TeacherUploadBatch.created_at <= cutoff)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if batch is None:
+        return None
+    has_paper = session.scalars(
+        select(TeacherPaper.id)
+        .where(TeacherPaper.batch_id == batch_id)
+        .limit(1)
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).first()
+    return None if has_paper is not None else batch
+
+
+def _close_batch(session: Session, batch_id: uuid.UUID) -> None:
+    """Refuse new papers in a batch whose scheme object is about to be deleted.
+
+    A batch released by its uploader takes no paper (``TeacherPaperRepository.create`` refuses
+    it), and the mark lives in the row, so it survives a rollback that the batch lock does not.
+    If the object delete or the row delete then fails, the next purge pass finishes the
+    batch rather than leaving it open with a scheme that is gone. Call with the batch locked.
+    """
+    session.execute(
+        sa.update(TeacherUploadBatch)
+        .where(TeacherUploadBatch.id == batch_id, TeacherUploadBatch.released_at.is_(None))
+        .values(released_at=sa.func.now(), released_by=TeacherUploadBatch.uploaded_by)
+    )
+
+
+def _close_batch_of_last_paper(
+    session_factory: sessionmaker[Session], paper_id: uuid.UUID, cutoff: datetime
+) -> None:
+    """Commit the closing of the batch whose scheme this purge is about to delete.
+
+    Only when the paper is still the batch's last and the scheme is still free to delete,
+    judged under the lock chain; otherwise the second phase finds the change and keeps it.
+    """
+    with session_factory.begin() as session:
+        paper = _lock_teacher_paper(session, paper_id)
+        plan = None if paper is None else _teacher_paper_plan(session, paper, cutoff)
+        if plan is not None and plan.batch_id is not None and plan.batch_scheme is not None:
+            _close_batch(session, plan.batch_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,6 +538,8 @@ def _purge_teacher_paper(
     except ExternalServiceError:
         log.warning("purge_teacher_object_delete_failed", paper_id=str(paper_id), exc_info=True)
         return 0
+    if decision.batch_scheme is not None:
+        _close_batch_of_last_paper(session_factory, paper_id, cutoff)
 
     with session_factory.begin() as session:
         paper = _lock_teacher_paper(session, paper_id)

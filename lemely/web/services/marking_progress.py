@@ -316,15 +316,31 @@ _ASCII_SUBJECT_CODE = re.compile(r"[0-9]{4}")
 def scan_bytes_as_pdf(data: bytes, content_type: str | None, max_bytes: int) -> bytes:
     """The stored scan as a PDF: a stored PDF byte for byte, an image converted page-for-page.
 
-    A PDF is recognised by its bytes or by the type it was accepted as, and is
-    returned unchanged. An image is converted in
-    :data:`~lemely.runtime.sandbox.INTERACTIVE_WORKER` (memory-limited, killed past
+    A PDF is recognised by its bytes: the magic at the start, or, for a scan accepted as a
+    PDF, within the first kilobyte (readers tolerate leading junk there). The declared type
+    alone never decides: a PNG sent as ``application/pdf`` is an image and is converted, or
+    the download would be a PNG named ``.pdf``. A PDF is returned unchanged. An image is
+    converted in :data:`~lemely.runtime.sandbox.INTERACTIVE_WORKER` (memory-limited, killed past
     ``preview_timeout_seconds``) by :func:`~lemely.io.scan_render.image_scan_as_pdf`,
     whose PDF is at most ``max_bytes``. Its refusals arrive as
     :class:`~lemely.io.scan_limits.ScanRejectedError`; a worker failure as
     :class:`~lemely.runtime.sandbox.SandboxFailure`. The caller maps both.
     """
-    if looks_like_pdf(data) or content_type == "application/pdf":
+    # Accepted scan images may contain PDF markers in metadata or trailing bytes.
+    image_signature = data.startswith(
+        (
+            b"\x89PNG\r\n\x1a\n",
+            b"\xff\xd8\xff",
+            b"II*\x00",
+            b"MM\x00*",
+            b"II+\x00",
+            b"MM\x00+",
+            b"BM",
+        )
+    ) or (data.startswith(b"RIFF") and data[8:12] == b"WEBP")
+    if looks_like_pdf(data) or (
+        not image_signature and content_type == "application/pdf" and b"%PDF-" in data[:1024]
+    ):
         return data
     return sandbox.INTERACTIVE_WORKER.call(
         SCAN_PDF_TARGET,

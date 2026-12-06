@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-import sqlalchemy as sa
 from sqlalchemy import select
 
 from lemely.db.models.enums import Role
@@ -20,6 +19,7 @@ from lemely.db.uploader_scope import uploader_visible
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Callable
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -30,6 +30,10 @@ class BatchNotFoundError(Exception):
 
 class BatchReleasedError(Exception):
     """The batch is released, so no paper can be added to it."""
+
+
+class NothingToReleaseError(Exception):
+    """A first release found no paper ready to show a student, so the batch stays open."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,21 +112,36 @@ class UploadBatchRepository:
             ).one_or_none()
             return None if batch is None else _row(batch)
 
-    def release(self, batch_id: uuid.UUID, *, actor_id: uuid.UUID) -> BatchRow:
-        """Release the batch. Uploader only; the first release wins, later calls are no-ops."""
+    def release(
+        self,
+        batch_id: uuid.UUID,
+        *,
+        actor_id: uuid.UUID,
+        ready: Callable[[], bool] | None = None,
+    ) -> BatchRow:
+        """Release the batch. Uploader only; the first release wins, later calls are no-ops.
+
+        The batch row is locked first, the lock every writer of the batch's links waits on, so
+        ``ready`` (is any paper ready to show a student?) is answered for the batch as it will
+        be when it closes. A first release with nothing ready raises
+        :class:`NothingToReleaseError` and closes nothing; a batch already released is returned
+        as it is, without asking ``ready``.
+        """
         with self._sm.begin() as session:
-            session.execute(
-                sa.update(TeacherUploadBatch)
-                .where(
-                    TeacherUploadBatch.id == batch_id,
-                    TeacherUploadBatch.uploaded_by == actor_id,
-                    TeacherUploadBatch.released_at.is_(None),
-                )
-                .values(released_at=datetime.now(UTC), released_by=actor_id)
-            )
-            batch = session.get(TeacherUploadBatch, batch_id, populate_existing=True)
+            batch = session.scalars(
+                select(TeacherUploadBatch)
+                .where(TeacherUploadBatch.id == batch_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).one_or_none()
             if batch is None or batch.uploaded_by != actor_id:
                 raise BatchNotFoundError(str(batch_id))
+            if batch.released_at is None:
+                if ready is not None and not ready():
+                    raise NothingToReleaseError(str(batch_id))
+                batch.released_at = datetime.now(UTC)
+                batch.released_by = actor_id
+                session.flush()
             return _row(batch)
 
 
@@ -130,5 +149,6 @@ __all__ = [
     "BatchNotFoundError",
     "BatchReleasedError",
     "BatchRow",
+    "NothingToReleaseError",
     "UploadBatchRepository",
 ]

@@ -52,7 +52,7 @@ from lemely.core.history import (
 )
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.metered_actions import MeteredAction
-from lemely.core.object_keys import sibling_scheme_key
+from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, sibling_scheme_key
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, RunSupersededError, UploadDeletedError
@@ -171,7 +171,7 @@ from lemely.web.subject_paths import (
 from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
-from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, safe_upload_name
+from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, scan_object_name
 from lemely.web.usage import (
     USAGE_BLOCKED_MESSAGE,
     UsageBlocked,
@@ -693,7 +693,7 @@ async def student_upload(
     scan_bytes = await scan.read()
     check_upload_cap(scan_bytes, content_type=scan.content_type)
     await anyio.to_thread.run_sync(check_scan_geometry, scan_bytes, scan.content_type)
-    object_path = f"{object_prefix}/{safe_upload_name(scan.filename, 'scan.pdf')}"
+    object_path = f"{object_prefix}/{scan_object_name(scan.filename)}"
     # Off the event loop: this is ``async def``, and a blocking network call
     # made inline here would freeze every other request in the process for as
     # long as it took (the same shape decision D6.13 removed from the teacher
@@ -709,7 +709,7 @@ async def student_upload(
         await anyio.to_thread.run_sync(
             storage_backend.upload,
             settings.storage.bucket,
-            f"{object_prefix}/mark_scheme.pdf",
+            f"{object_prefix}/{SCHEME_OBJECT_NAME}",
             scheme_bytes,
             mark_scheme.content_type,
         )
@@ -722,9 +722,8 @@ async def student_upload(
         byte_size=len(scan_bytes),
         upload_id=paper_id,
         idempotency_key=idempotency_key,
+        page_crops=[c.model_dump(mode="json") for c in page_crops],
     )
-    if new_id == paper_id and page_crops:
-        upload_repo.set_page_crops(new_id, [c.model_dump(mode="json") for c in page_crops])
     if new_id != paper_id:
         # A concurrent request holding the same idempotency key won the
         # race inside `create_upload` (see its docstring): the DB row this
@@ -744,7 +743,7 @@ async def student_upload(
                 await anyio.to_thread.run_sync(
                     storage_backend.delete,
                     settings.storage.bucket,
-                    f"{object_prefix}/mark_scheme.pdf",
+                    f"{object_prefix}/{SCHEME_OBJECT_NAME}",
                 )
         except Exception:
             log.exception("orphaned_upload_cleanup_failed", paper_id=str(new_id))
@@ -1188,18 +1187,21 @@ def student_correct(
                 scan_path.write_bytes(scan_bytes)
 
                 # A sibling mark_scheme.pdf, if the student uploaded one, lives
-                # next to the scan under the same object-key prefix.
+                # next to the scan under the same object-key prefix. An upload whose scan
+                # sits at that very key (made before the name was reserved) has none: the
+                # scan is not a scheme.
                 scheme_object_path = sibling_scheme_key(owned.storage_path)
                 sibling_scheme: Path | None = None
-                try:
-                    scheme_bytes = storage_backend.download(
-                        settings.storage.bucket, scheme_object_path
-                    )
-                except StorageObjectNotFoundError:
-                    pass
-                else:
-                    sibling_scheme = tmp_path / "mark_scheme.pdf"
-                    sibling_scheme.write_bytes(scheme_bytes)
+                if not holds_own_scheme_key(owned.storage_path):
+                    try:
+                        scheme_bytes = storage_backend.download(
+                            settings.storage.bucket, scheme_object_path
+                        )
+                    except StorageObjectNotFoundError:
+                        pass
+                    else:
+                        sibling_scheme = tmp_path / "mark_scheme.pdf"
+                        sibling_scheme.write_bytes(scheme_bytes)
 
                 with script_cost_scope(settings, script_key=f"upload:{owned.id}"):
                     # The paper check (POST /student/uploads/{id}/detect) may already
@@ -1258,7 +1260,14 @@ def student_correct(
                         job.abandon()
                         return
 
-                    scheme_question_ids = [q.id for q in mark_scheme.questions]
+                    # The ids the marker reports: its marked leaves, not their parents. Seeded
+                    # with a parent, the recorder would append every part beside it and leave the
+                    # parent waiting, so the board could not reach its total.
+                    scheme_question_ids = [
+                        q.id
+                        for q in mark_scheme.all_questions_flat()
+                        if q.marks > 0 and not q.parts
+                    ]
                     record_progress(
                         "seed_questions",
                         lambda: progress_repo.seed_questions(
@@ -1281,18 +1290,21 @@ def student_correct(
                         scan_path=scan_path,
                     )
                 # Fenced on this run's attempt: a retry that started while this run was
-                # marking owns the paper's result, and this run then saves nothing.
+                # marking owns the paper's result, and this run then saves nothing. The
+                # terminal ``complete`` status is written in the same transaction, so a
+                # superseded run leaves neither a result nor a status, and the frame below
+                # is published only for a result that is committed and current.
                 attempt_id = attempt_repo.persist_correction(
                     user_id=auth.user_id,
                     report=report,
                     upload_id=owned.id,
                     mark_scheme=mark_scheme,
                     run_attempt=attempt,
+                    complete_upload=True,
                 )
-                upload_repo.set_status(owned.id, UploadStatus.complete, run_attempt=attempt)
                 # The self-review routes address a question by its
                 # question_results row id, which only exists once persisted.
-                # Ordered *after* set_status and swallowed on failure for the
+                # Ordered *after* the commit above and swallowed on failure for the
                 # same reason the XP call below is: the paper is marked and
                 # stored by this point, and a database blip on a
                 # presentation-only lookup must not fall into the handler at

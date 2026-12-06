@@ -61,10 +61,10 @@ def read_and_match(
     exam it read only when the paper had none. Returns ``known`` when it was given, else the
     exam read (``None`` when it could not be read).
 
-    The match is made against the uploader's own classes. Within a batch, siblings that read as
-    the same student are all made ``weak`` before anything is written, and a sibling that was
-    ``auto`` is rewritten through the same conditional write, which never overwrites a choice
-    the teacher made. Never raises: a failure marks the paper ``read_failed``.
+    The match is made against the uploader's own classes. Within a batch, a paper that reads as
+    a student another paper holds is stored ``weak`` and the holder is demoted in the same
+    transaction (``record_match``'s locked conflict path), which never overwrites a choice the
+    teacher made. Never raises: a failure marks the paper ``read_failed``.
     """
     row = repo.get(paper_id)
     if row is None:
@@ -82,11 +82,10 @@ def read_and_match(
         name_read=cover.candidate_name is not None,
         call_seconds=round(time.monotonic() - started, 3),
     )
-    metadata = known
+    metadata = known if known is not None else cover.metadata
     try:
         if known is None and cover.metadata is not None:
             repo.set_metadata(paper_id, cover.metadata)
-            metadata = cover.metadata
         _match(paper_id, row, cover.candidate_name, repo)
     except Exception as exc:
         fail_cover_read(paper_id, repo, exc)
@@ -128,7 +127,9 @@ def _match(
     outcome = decide(name, roster)
     siblings = [(pid, o) for pid, o in repo.batch_outcomes(row.batch_id) if pid != paper_id]
     assigned = assign_batch([o for _, o in siblings] + [outcome])
-    stored = repo.record_match(paper_id, assigned[-1])
+    # The original outcome, not its demoted form: when another paper holds the student,
+    # ``record_match`` stores this one ``weak`` and demotes the holder in the same transaction.
+    stored = repo.record_match(paper_id, outcome)
     log.info(
         "cover_match",
         paper_id=str(paper_id),

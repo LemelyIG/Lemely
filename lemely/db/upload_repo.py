@@ -111,8 +111,13 @@ class StudentUploadRepository:
         byte_size: int | None,
         upload_id: uuid.UUID | None = None,
         idempotency_key: str | None = None,
+        page_crops: list[dict[str, object]] | None = None,
     ) -> uuid.UUID:
         """Insert a pending :class:`Upload` and return its id.
+
+        ``page_crops`` (the per-page crops a phone capture produced) and the page count they
+        imply are written in the same insert, so an upload never exists without them: a retry
+        that finds the row by its idempotency key gets the winner's crops, never none.
 
         When ``upload_id`` is supplied it becomes the row's primary key (so the
         router can pre-generate the id, namespace the on-disk directory by it,
@@ -153,6 +158,9 @@ class StudentUploadRepository:
                 status=UploadStatus.pending,
                 idempotency_key=idempotency_key,
             )
+            if page_crops:
+                row.page_crops = page_crops
+                row.page_count = len(page_crops)
             if upload_id is not None:
                 row.id = upload_id
             return row
@@ -380,8 +388,11 @@ class StudentUploadRepository:
         1. the progress row is locked ``FOR UPDATE`` (when it exists), the order every
            fenced writer takes, so an older run's fenced write cannot slip in between;
         2. one conditional ``UPDATE ... RETURNING`` moves the upload to ``processing``
-           and restamps its clock, but only if no live run holds it. Two claims racing
-           on one upload serialise on the row lock that ``UPDATE`` takes, and Postgres
+           and restamps its clock, but only if no live run holds it. Both the stale check
+           and the new stamp read ``clock_timestamp()``, not ``now()``: ``now()`` is the
+           transaction's start, so a claim that waited on the lock in step 1 would admit
+           itself with a lease that began before the wait and may already be stale. Two claims
+           racing on one upload serialise on the row lock that ``UPDATE`` takes, and Postgres
            re-checks the condition against the winner's committed row, so the loser
            matches nothing;
         3. the progress row's attempt is raised (:func:`begin_attempt_statement`), which
@@ -406,10 +417,10 @@ class StudentUploadRepository:
                     Upload.deleted_at.is_(None),
                     or_(
                         Upload.status != UploadStatus.processing,
-                        Upload.updated_at < func.now() - stale_after,
+                        Upload.updated_at < func.clock_timestamp() - stale_after,
                     ),
                 )
-                .values(status=UploadStatus.processing, updated_at=func.now())
+                .values(status=UploadStatus.processing, updated_at=func.clock_timestamp())
                 .returning(Upload.id)
                 .execution_options(synchronize_session=False)
             ).scalar_one_or_none()
@@ -471,10 +482,11 @@ class StudentUploadRepository:
             return _valid_metadata(upload.id, upload.metadata_json)
 
     def set_metadata(self, upload_id: uuid.UUID, metadata: ExamMetadata) -> None:
-        """Store the detected (or student-chosen) exam for this upload.
+        """Store an exam for this upload, whatever its status.
 
-        Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`). A soft-deleted upload is
-        skipped, like every ORM read of it (a Core UPDATE is not filtered by itself).
+        Unconditional: a student's choice goes through :meth:`set_exam_choice`, which refuses a
+        paper a run holds. Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`). A
+        soft-deleted upload is skipped, like every ORM read of it (a Core UPDATE is not filtered).
         """
         with self._sm.begin() as session:
             session.execute(
@@ -517,13 +529,70 @@ class StudentUploadRepository:
             )
             return True
 
-    def set_page_crops(self, upload_id: uuid.UUID, crops: list[dict[str, object]]) -> None:
-        """Save the per-page crops and the page count they imply."""
+    def run_while_idle(
+        self, upload_id: uuid.UUID, *, stale_after: timedelta, action: Callable[[], None]
+    ) -> bool:
+        """Run ``action`` while no run can claim the paper; ``False`` if one already holds it.
+
+        The upload row is locked ``FOR SHARE`` for the whole of ``action``, and :meth:`claim_run`
+        takes a row lock to admit a run, so a claim made meanwhile waits for ``action`` to finish
+        and then reads what it wrote, while a claim that committed first is seen here and refuses
+        ``action`` (left unrun) before it touches anything. Refused for a marked (``complete``)
+        paper and for a ``processing`` one not yet past ``stale_after`` (the window
+        :meth:`claim_run` uses), or
+        one that is soft-deleted. For work a run reads back (storing the student's own mark
+        scheme): ``action`` is a blocking call that holds a connection and the lock for its
+        duration, so keep it short and its own failure the caller's to handle.
+        """
         with self._sm.begin() as session:
-            upload = session.get(Upload, upload_id)
-            if upload is not None:
-                upload.page_crops = crops
-                upload.page_count = len(crops) or upload.page_count
+            idle = session.execute(
+                select(Upload.id)
+                .where(
+                    Upload.id == upload_id,
+                    Upload.deleted_at.is_(None),
+                    Upload.status != UploadStatus.complete,
+                    or_(
+                        Upload.status != UploadStatus.processing,
+                        Upload.updated_at < func.clock_timestamp() - stale_after,
+                    ),
+                )
+                .with_for_update(read=True)
+            ).scalar_one_or_none()
+            if idle is None:
+                return False
+            action()
+            return True
+
+    def set_exam_choice(
+        self, upload_id: uuid.UUID, metadata: ExamMetadata, *, stale_after: timedelta
+    ) -> bool:
+        """Store the exam a student chose, unless a live run holds the paper or it is marked.
+
+        ``True`` when written. One conditional ``UPDATE``, serialised with :meth:`claim_run` on the
+        upload row's lock: if the choice commits first, the run that claims next reads it; if the
+        claim commits first, this matches nothing and returns ``False``, so a run never marks
+        against an exam the student was then told they had changed. Refused for a marked
+        (``complete``) paper and for a ``processing`` one not yet past ``stale_after`` (the window
+        :meth:`claim_run` uses); a ``pending``, ``failed`` or lost run takes the choice. A
+        soft-deleted upload is skipped. Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`).
+        """
+        with self._sm.begin() as session:
+            written = session.execute(
+                update(Upload)
+                .where(
+                    Upload.id == upload_id,
+                    Upload.deleted_at.is_(None),
+                    Upload.status != UploadStatus.complete,
+                    or_(
+                        Upload.status != UploadStatus.processing,
+                        Upload.updated_at < func.clock_timestamp() - stale_after,
+                    ),
+                )
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .returning(Upload.id)
+                .execution_options(synchronize_session=False)
+            ).scalar_one_or_none()
+            return written is not None
 
 
 #: ``updated_at`` is the run's clock: every write of ``processing`` stamps it and every

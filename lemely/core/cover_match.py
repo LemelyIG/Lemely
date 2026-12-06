@@ -59,15 +59,27 @@ class MatchOutcome:
     margin: float
 
 
-def normalise_tokens(name: str) -> tuple[str, ...]:
+def _normalised_text(name: str) -> str:
     decomposed = unicodedata.normalize("NFKD", name)
     stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
     text = stripped.casefold().translate(_ARABIC_FOLD)
-    text = text.translate(_DELETE).translate(_TO_SPACE)
-    tokens = _DISALLOWED.sub("", text).split()
+    return text.translate(_DELETE).translate(_TO_SPACE)
+
+
+def normalise_tokens(name: str) -> tuple[str, ...]:
+    tokens = _DISALLOWED.sub("", _normalised_text(name)).split()
     if tokens and tokens[0] in _HONORIFICS:
         tokens = tokens[1:]
     return tuple(tokens)
+
+
+def _lost_letters(name: str) -> bool:
+    """Did normalising drop letters (a script the scorer does not read) from the name?
+
+    ``王 Alex`` and ``李 Alex`` both reduce to ``alex``: the score is blind to what was lost,
+    so a name that lost letters can never be as sure as one that kept all of its own.
+    """
+    return any(c.isalpha() for c in _DISALLOWED.findall(_normalised_text(name)))
 
 
 def _token_pair(t: str, u: str) -> float:
@@ -99,7 +111,10 @@ def _score_tokens(a: tuple[str, ...], b: tuple[str, ...]) -> float:
 
 
 def name_score(read: str, roster_name: str) -> float:
-    return _score_tokens(normalise_tokens(read), normalise_tokens(roster_name))
+    score = _score_tokens(normalise_tokens(read), normalise_tokens(roster_name))
+    if _lost_letters(read) or _lost_letters(roster_name):
+        score = min(score, INITIAL_CAP)  # a teacher confirms what the scorer could not read
+    return score
 
 
 def _reads_as_auto(best: float, margin: float) -> bool:
@@ -111,14 +126,14 @@ def decide(read_name: str | None, roster: Sequence[RosterCandidate]) -> MatchOut
     if not roster:
         return MatchOutcome("no_roster", None, (), 0.0, 0.0)
     read_tokens = normalise_tokens(read_name) if read_name is not None else ()
-    if not read_tokens:
+    if read_name is None or not read_tokens:
         return MatchOutcome("no_name", None, (), 0.0, 0.0)
 
     scored: list[tuple[float, str, uuid.UUID]] = []
     for cand in roster:
         if cand.display_name is None:
             continue
-        score = _score_tokens(read_tokens, normalise_tokens(cand.display_name))
+        score = name_score(read_name, cand.display_name)
         scored.append((score, cand.display_name.casefold(), cand.student_id))
     scored.sort(key=lambda s: (-s[0], s[1], str(s[2])))
 

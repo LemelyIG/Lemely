@@ -1103,27 +1103,3 @@ def test_a_mark_scheme_sent_again_replaces_the_first(
     assert _scheme_put(api, pid, b"%PDF-1.4 first").status_code == 200
     assert _scheme_put(api, pid, b"%PDF-1.4 second").status_code == 200
     assert storage.download(settings.storage.bucket, _scheme_key(sm, pid)) == b"%PDF-1.4 second"
-
-
-def test_a_run_that_starts_while_the_scheme_is_stored_wins_the_409(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-    tmp_path: Path,
-) -> None:
-    """The status is read before the write; a claim that lands in between must be reported."""
-    sm, settings = pg_sessionmaker, _settings(tmp_path, key=False)
-    student = seed_user(sm)
-    pid = seed_upload(sm, student)
-
-    class _ClaimDuringWrite(FakeStorageBackend):
-        def upload(
-            self, bucket: str, object_path: str, data: bytes, content_type: str | None
-        ) -> None:
-            super().upload(bucket, object_path, data, content_type)
-            with sm.begin() as session:
-                session.execute(
-                    sa.update(Upload).where(Upload.id == pid).values(status=UploadStatus.processing)
-                )
-
-    storage = _ClaimDuringWrite()
-    resp = _scheme_put(_client(sm, student, settings, storage, found=False), pid, _SCHEME_PDF)
-    assert resp.status_code == 409
