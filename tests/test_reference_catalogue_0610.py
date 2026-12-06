@@ -7,7 +7,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict, cast
 
 import pytest
 import sqlalchemy as sa
@@ -27,13 +27,31 @@ import_all_models()
 FILE = Path(__file__).resolve().parents[1] / "reference" / "catalogue" / "0610.json"
 
 
-def _rows() -> list[dict[str, Any]]:
+class Row(TypedDict):
+    kind: str
+    code: NotRequired[str]
+    board: NotRequired[str]
+    active: NotRequired[bool]
+    qualificationLevel: NotRequired[str]
+    syllabusVersion: NotRequired[str]
+    sourceUrl: NotRequired[str]
+    subjectCode: NotRequired[str]
+    paperNumber: NotRequired[int]
+    tier: NotRequired[str | None]
+    durationMinutes: NotRequired[int]
+    practical: NotRequired[bool]
+    parentCode: NotRequired[str | None]
+    strong: NotRequired[list[str]]
+    keywords: NotRequired[list[str]]
+
+
+def _rows() -> list[Row]:
     rows = json.loads(FILE.read_text(encoding="utf-8"))
     assert isinstance(rows, list)
-    return rows
+    return cast("list[Row]", rows)
 
 
-def _of(kind: str) -> list[dict[str, Any]]:
+def _of(kind: str) -> list[Row]:
     return [r for r in _rows() if r["kind"] == kind]
 
 
