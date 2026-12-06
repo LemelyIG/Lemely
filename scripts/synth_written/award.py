@@ -15,10 +15,18 @@ Matching rules (plan §3.2):
   rubric ``inputs`` (or, on the follow-through branch, from the earlier leaf's
   written value).
 * Final answers are the counted, non-blank lines of ``answer``/``unit_line``
-  blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b`` and
-  standard form, as rationals); units are compared case-sensitively against
-  ``unit`` and ``unit_aliases``, falling back to the block's ``printed_unit``.
-  Table cells and text written on a drawing are evidence, never final answers.
+  blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b``, mixed
+  numbers such as ``36 2/3`` and standard form, ``2.04 x 10^8`` or ``2.04e+8``, as
+  rationals); units are compared
+  case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
+  ``printed_unit``. A right value with no unit on the answer line (and no printed unit) takes
+  the unit of the last working line stating that same value (``= 11.5 m/s`` in the working,
+  ``11.5`` as the answer); a unit written on the answer line, right or wrong, is never
+  replaced by the working's. A negative may start with a hyphen, minus sign or en dash, and a
+  currency symbol before the number (``$27.80``) counts as its unit.
+  A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
+  ignore it, as they ignore a line that starts with a letter. Table cells and text
+  written on a drawing are evidence, never final answers.
 * Two different numeric final answers where one is right is a contradiction
   and earns nothing for value points. Without ``isw``, a wrong value stated in
   working after the answer spoils it; under ``cao`` an unsimplified fraction
@@ -31,8 +39,23 @@ Matching rules (plan §3.2):
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
   optional own evidence), ``SC`` (evidence). An awarded ``A`` awards every
   point in its ``implies``.
+* Answer slots: a point with ``slot`` k reads only the k-th ``answer`` or ``unit_line``
+  block (0-based, in spec order; a blank block still counts), so two answers swapped
+  between their lines earn nothing. A value point's contradiction, unit, ``cao``,
+  ``nfww`` and spoil checks run over that block alone. Slotted evidence earns only when
+  every non-blank line in the block is one of its forms, so a final answer written and
+  then spoilt in the same block earns nothing; unslotted evidence still matches any line
+  (a mark for work "seen"). In a rubric with any slotted point a struck answer line is
+  superseded only by a line written in its own block.
+* A blank or missing answer line: when no answer line holds text, the last working line is
+  credited as the final answer (slot 0) if it states a value (``= 24``). A ``show_that``
+  rubric does so whatever the last line says, since its last line is the thing shown (a
+  slot-0 evidence form can match it). The line also stays in the working.
 * Official marks: independent points add, each authored group adds its
-  ``select_count`` best earned members, special-case points replace the main
+  ``select_count`` best earned members (a ``list_rule`` group then loses one mark for each
+  answer line that equals a member's ``contradicts_any`` entry, down to zero; a member's own
+  point is not voided by those entries, and a line matching no entry costs nothing),
+  special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
   ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded point set
   through production's parsed-scheme group cap
@@ -43,7 +66,9 @@ Matching rules (plan §3.2):
   Under ``cao`` value points cannot earn on that branch.
 * Crossed out: a struck working line, cell or drawing counts unless the strike
   names ``replaced_by``; a struck final answer counts unless another final
-  answer is still written.
+  answer is still written, and a struck answer replaced by a working line hands
+  that line its place as the answer. ``crossed_out`` is true only when a strike
+  was replaced (crossed out then corrected), not for any struck line.
 """
 
 from __future__ import annotations
@@ -84,16 +109,38 @@ Kind = Literal["B", "M", "A", "C", "SC", "dep"]
 
 _BLANK_MARKS = frozenset({"", "?", "-", "\N{EM DASH}", "\N{EN DASH}", "\N{MINUS SIGN}"})
 _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_SIGN = r"[+\-\N{MINUS SIGN}\N{EN DASH}]"
+"""A sign: handwriting and typesetting write a negative as a hyphen, a minus or an en dash."""
+_CURRENCIES = {
+    "$": ("dollar", "usd", "sgd", "aud", "cad", "$"),
+    "\N{POUND SIGN}": ("pound", "gbp", "\N{POUND SIGN}"),
+    "\N{EURO SIGN}": ("euro", "eur", "\N{EURO SIGN}"),
+}
+"""Currency prefixes and the lower-case words that a unit written in words may contain."""
 # Space-grouped thousands (``1 200``, the CAIE style) come before bare digit runs.
-_NUMBER = r"[+\-\N{MINUS SIGN}]?(?:(?:\d{1,3}(?: \d{3})+|\d+)(?:\.\d*)?|\.\d+)"
+_NUMBER = rf"{_SIGN}?(?:(?:\d{{1,3}}(?: \d{{3}})+|\d+)(?:\.\d*)?|\.\d+)"
 _VALUE = re.compile(
-    rf"^=?\s*(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
+    r"^=?\s*(?:(?P<cur>[$\N{POUND SIGN}\N{EURO SIGN}])\s*)?"
+    rf"(?P<number>(?P<a>{_NUMBER})(?:\s*/\s*(?P<b>{_NUMBER}))?"
     r"(?:\s*[\N{MULTIPLICATION SIGN}x*]\s*10\s*"
-    r"(?:\^\s*(?P<e>[+\-\N{MINUS SIGN}]?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)))?)"
+    rf"(?:\^\s*(?P<e>{_SIGN}?\d+)|(?P<s>[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))"
+    rf"|[eE](?P<c>{_SIGN}?\d+))?)"  # calculator style: 2.04e+8, 2.04E+08
     r"(?P<rest>.*)$"
 )
+# ``36 2/3``: whole part, space, proper fraction. Tried before ``_VALUE`` so it is never read as
+# the whole part with a leftover; an improper part (``1 200/3``) falls back to thousands.
+_MIXED = re.compile(
+    rf"^=?\s*(?P<number>(?P<sign>{_SIGN})?(?P<w>\d+) (?P<n>\d+)\s*/\s*(?P<d>\d+))"
+    r"(?!\d|\.\d)(?P<rest>.*)$"
+)
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
-_NOT_A_UNIT = re.compile(r"\d|=|^[\N{MULTIPLICATION SIGN}x*/÷+\-\N{MINUS SIGN}^]")
+# What cannot follow a number if the rest is a unit: an operator, ``=`` or a ``+`` that is not an
+# exponent sign (``m s^+1``), or a digit that is not a unit exponent (``cm2``, ``m s^-1``,
+# ``m s-1``), so ``2x + 1`` is no value.
+_NOT_A_UNIT = re.compile(
+    r"=|(?<!\^)\+|^[\N{MULTIPLICATION SIGN}x*/÷\-\N{MINUS SIGN}\N{EN DASH}^]"
+    r"|(?<![A-Za-z°µΩ^+\-\N{MINUS SIGN}\N{EN DASH}⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
+)
 
 _MAX_EXPRESSION = 300
 _MAX_CLEAN_POINTS = 14
@@ -130,6 +177,10 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+def _ascii_sign(text: str) -> str:
+    return text.replace("\N{MINUS SIGN}", "-").replace("\N{EN DASH}", "-")
+
+
 def _is_blank(text: str) -> bool:
     return _normalise(text) in _BLANK_MARKS
 
@@ -138,11 +189,7 @@ def _fraction(value: object) -> Fraction:
     """An authored or written number as an exact rational; bools and non-finite refused."""
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         raise ValueError(f"not a number: {value!r}")
-    text = (
-        (repr(value) if isinstance(value, float) else str(value))
-        .strip()
-        .replace("\N{MINUS SIGN}", "-")
-    )
+    text = _ascii_sign(repr(value) if isinstance(value, float) else str(value).strip())
     if isinstance(value, str) and re.fullmatch(r"[+\-]?\d{1,3}(?: \d{3})+(?:\.\d*)?", text):
         text = text.replace(" ", "")
     try:
@@ -175,10 +222,29 @@ class _Parsed:
     rest: str
     unsimplified: bool = False
     """Written as ``a/b`` that is not in lowest terms (or not over whole numbers)."""
+    currency: str | None = None
+    """The currency symbol written before the number (``$27.80``), if any."""
+
+
+def _parse_mixed(text: str) -> _Parsed | None:
+    match = _MIXED.match(text)
+    if match is None:
+        return None
+    whole, numerator, divisor = (int(match[name]) for name in ("w", "n", "d"))
+    rest = _normalise(match["rest"])
+    if not 0 < numerator < divisor or _NOT_A_UNIT.search(rest):
+        return None
+    value = Fraction(whole * divisor + numerator, divisor)
+    if match["sign"] is not None and _ascii_sign(match["sign"]) == "-":
+        value = -value
+    return _Parsed(value, match["number"], rest, math.gcd(numerator, divisor) != 1)
 
 
 def _parse_value(text: str) -> _Parsed | None:
-    match = _VALUE.match(_normalise(text))
+    text = _normalise(text)
+    if (mixed := _parse_mixed(text)) is not None:
+        return mixed
+    match = _VALUE.match(text)
     if match is None:
         return None
     value = _fraction(match["a"])
@@ -190,18 +256,22 @@ def _parse_value(text: str) -> _Parsed | None:
         whole = value.denominator == 1 and divisor.denominator == 1
         unsimplified = not whole or divisor <= 1 or Fraction(value, divisor).denominator != divisor
         value /= divisor
-    exponent = match["e"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
+    exponent = match["e"] or match["c"] or (match["s"] and match["s"].translate(_SUPERSCRIPT))
     if exponent:
-        value *= Fraction(10) ** int(exponent.replace("\N{MINUS SIGN}", "-"))
-    return _Parsed(value, match["number"].strip(), _normalise(match["rest"]), unsimplified)
+        power = int(_ascii_sign(exponent))
+        if abs(power) > _MAX_EXPONENT:  # no answer is that big, and the power would be enormous
+            return None
+        value *= Fraction(10) ** power
+    rest = _normalise(match["rest"])
+    if _NOT_A_UNIT.search(rest):  # an expression such as ``2/x - 1`` is never its leading number
+        return None
+    return _Parsed(value, match["number"].strip(), rest, unsimplified, match["cur"])
 
 
 def _line_value(text: str) -> Fraction | None:
     """The value of a working line that states one (``= 24 N``), else None."""
     parsed = _parse_value(text)
-    if parsed is None or _NOT_A_UNIT.search(parsed.rest):
-        return None
-    return parsed.value
+    return None if parsed is None else parsed.value
 
 
 # --------------------------------------------------------------------------- expressions
@@ -390,10 +460,14 @@ class Point(_Model):
     depends_on: list[str] = Field(default_factory=list)
     implies: list[str] = Field(default_factory=list)
     standalone: StrictBool = False
+    slot: StrictInt | None = Field(default=None, ge=0)
+    """Read only the k-th ``answer``/``unit_line`` block (0-based, spec order), not every answer."""
 
     @model_validator(mode="after")
     def _shape(self) -> Point:
         name = f"point {self.id!r}"
+        if self.slot is not None and not (self.evidence_any or self.target is not None):
+            raise ValueError(f"{name}: a slot needs evidence_any or a target")
         if any(not _normalise(text) for text in (*self.evidence_any, *self.contradicts_any)):
             raise ValueError(f"{name}: empty evidence text")
         if self.target is not None and self.kind not in ("A", "B"):
@@ -434,11 +508,19 @@ class Group(_Model):
     kind: Literal["either_or", "any_n"]
     members: list[str] = Field(min_length=2)
     select_count: StrictInt | None = Field(default=None, ge=1)
+    list_rule: StrictBool = False
+    """Cambridge's list rule: each wrong extra answer written cancels one earned mark.
+
+    A wrong extra is an answer line equal to a ``contradicts_any`` entry of any member, so only
+    authored wrong answers count. Members' ``contradicts_any`` then no longer void their own point.
+    """
 
     @model_validator(mode="after")
     def _shape(self) -> Group:
         if len(set(self.members)) != len(self.members):
             raise ValueError(f"group {self.id!r}: duplicate member")
+        if self.list_rule and self.kind != "any_n":
+            raise ValueError(f"group {self.id!r}: list_rule needs an any_n group")
         if self.kind == "either_or" and self.select_count not in (None, 1):
             raise ValueError(f"group {self.id!r}: an either_or group selects exactly 1")
         if self.kind == "any_n" and (
@@ -494,6 +576,8 @@ class Rubric(_Model):
     paraphrases: list[str] = Field(default_factory=list)
     answer_type: str | None = None
     ambiguous: StrictBool = False
+    show_that: StrictBool = False
+    """A "show that" leaf: the last working line is its one final answer (slot 0)."""
     parsed_scheme: ParsedScheme | None = None
     scheme_fidelity: Literal["clean", "mismatch", "unverified"] = "unverified"
     fidelity_note: str | None = None
@@ -504,6 +588,7 @@ class Rubric(_Model):
         _check_graph(self)
         _check_tariff(self)
         _check_expressions(self)
+        _check_show_that(self)
         _check_fidelity(self)
         return self
 
@@ -569,17 +654,36 @@ def _check_graph(rubric: Rubric) -> None:
             )
 
 
-def _subtotal(rubric: Rubric, earned: set[str]) -> int:
-    """Independent points add; each group adds its ``count`` best earned members."""
+def _lists_wrong_answers(rubric: Rubric) -> bool:
+    """Some list_rule group has a member that authors a wrong answer."""
+    by_id = {point.id: point for point in rubric.points}
+    return any(
+        by_id[member].contradicts_any
+        for group in rubric.groups
+        if group.list_rule
+        for member in group.members
+    )
+
+
+def _subtotal(rubric: Rubric, earned: set[str], extras: Mapping[str, int] | None = None) -> int:
+    """Independent points add; each group adds its ``count`` best earned members.
+
+    A ``list_rule`` group then loses one mark for each of its wrong extras (``extras`` maps a
+    group id to how many), never going below zero.
+    """
     values = {point.id: point.value for point in rubric.points}
     grouped = {member for group in rubric.groups for member in group.members}
     independent = sum(
         value for pid, value in values.items() if pid in earned and pid not in grouped
     )
-    from_groups = sum(
-        sum(sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count])
-        for group in rubric.groups
-    )
+    from_groups = 0
+    for group in rubric.groups:
+        best = sum(
+            sorted((values[m] for m in group.members if m in earned), reverse=True)[: group.count]
+        )
+        if group.list_rule:
+            best = max(0, best - (extras or {}).get(group.id, 0))
+        from_groups += best
     return independent + from_groups
 
 
@@ -587,7 +691,9 @@ def _special(rubric: Rubric) -> set[str]:
     return {point.id for point in rubric.points if point.kind == "SC"}
 
 
-def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
+def _sides(
+    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
+) -> tuple[int, int]:
     """``(main scheme, special case)`` subtotals; an SC replaces the main scheme.
 
     Cambridge mark schemes write special cases as an alternative route to the main
@@ -595,11 +701,13 @@ def _sides(rubric: Rubric, awarded: Iterable[str]) -> tuple[int, int]:
     add to marks the main scheme earned: the leaf takes the better of the two.
     """
     earned, special = set(awarded), _special(rubric)
-    return _subtotal(rubric, earned - special), _subtotal(rubric, earned & special)
+    return _subtotal(rubric, earned - special, extras), _subtotal(rubric, earned & special, extras)
 
 
-def _official(rubric: Rubric, awarded: Iterable[str]) -> int:
-    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded)))
+def _official(
+    rubric: Rubric, awarded: Iterable[str], extras: Mapping[str, int] | None = None
+) -> int:
+    return min(rubric.cap or rubric.tariff, max(_sides(rubric, awarded, extras)))
 
 
 def _check_tariff(rubric: Rubric) -> None:
@@ -657,11 +765,21 @@ def _check_expressions(rubric: Rubric) -> None:
                     raise ValueError(f"point {point.id!r}: unknown placeholder {{{placeholder}}}")
 
 
+def _check_show_that(rubric: Rubric) -> None:
+    if rubric.show_that and any(point.slot not in (None, 0) for point in rubric.points):
+        raise ValueError(f"leaf {rubric.leaf_id!r}: show_that has one final answer, so slot is 0")
+
+
 def _check_fidelity(rubric: Rubric) -> None:
     if rubric.scheme_fidelity == "mismatch" and not (rubric.fidelity_note or "").strip():
         raise ValueError("scheme_fidelity 'mismatch' needs a fidelity_note")
     if rubric.scheme_fidelity != "unverified" and rubric.parsed_scheme is None:
         raise ValueError(f"scheme_fidelity {rubric.scheme_fidelity!r} needs a parsed scheme")
+    if rubric.scheme_fidelity == "clean" and _lists_wrong_answers(rubric):
+        raise ValueError(
+            "a list_rule group with wrong answers cannot be scheme_fidelity 'clean': "
+            "the parsed scheme has no list rule"
+        )
     if rubric.scheme_fidelity == "clean" and rubric.parsed_scheme is not None:
         parsed = {point.id for point in rubric.parsed_scheme.answer_points}
         missing = sorted(point.id for point in rubric.points if point.id not in parsed)
@@ -788,7 +906,14 @@ class _Line:
     block: int
 
 
-def _counted_lines(spec: ResponseSpec) -> list[_Line]:
+def _counted_lines(spec: ResponseSpec, *, per_slot: bool) -> tuple[list[_Line], bool]:
+    """The lines that still count, and whether any strike was a correction (was replaced).
+
+    A struck answer line replaced by a working line hands that line its place: it becomes
+    a line of the struck answer block, so ``28`` struck and corrected to ``= 24`` in the
+    working reads as the final answer ``= 24``. With ``per_slot`` each answer block is its
+    own answer: a struck line is superseded only by another line written in its own block.
+    """
     rows = [block.rows() for block in spec.blocks]
 
     def where(ref: _Ref) -> tuple[int, int]:
@@ -797,6 +922,7 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
         return ref.block, ref.line
 
     struck: dict[tuple[int, int], Strike] = {where(strike): strike for strike in spec.strikes}
+    moved: dict[tuple[int, int], int] = {}  # working line -> the answer block it now belongs to
     for key, strike in struck.items():
         if strike.replaced_by is not None:
             replacement = where(strike.replaced_by)
@@ -804,25 +930,35 @@ def _counted_lines(spec: ResponseSpec) -> list[_Line]:
                 raise ValueError("strike replaced_by must name a different, unstruck line")
             if _is_blank(rows[replacement[0]][replacement[1]]):
                 raise ValueError("strike replaced_by names a blank line")
-    answer_written = any(
-        not _is_blank(text) and (b, i) not in struck
+            if (
+                spec.blocks[key[0]].region in _ANSWER_REGIONS
+                and spec.blocks[replacement[0]].region == "working"
+            ):
+                moved.setdefault(replacement, key[0])
+    written_in = {
+        b: any(not _is_blank(text) and (b, i) not in struck for i, text in enumerate(rows[b]))
         for b, block in enumerate(spec.blocks)
         if block.region in _ANSWER_REGIONS
-        for i, text in enumerate(rows[b])
-    )
+    }
+    answer_written = any(written_in.values())
     counted: list[_Line] = []
+    corrected = False
     for b, block in enumerate(spec.blocks):
         for i, raw in enumerate(rows[b]):
             strike = struck.get((b, i))
+            superseded = written_in.get(b, False) if per_slot else answer_written
             replaced = strike is not None and (
-                strike.replaced_by is not None
-                or (block.region in _ANSWER_REGIONS and answer_written)
+                strike.replaced_by is not None or (block.region in _ANSWER_REGIONS and superseded)
             )
-            if not replaced:
-                counted.append(
-                    _Line(block.region, _normalise(raw), raw, block.printed_unit, len(counted), b)
-                )
-    return counted
+            if replaced:
+                corrected = True
+                continue
+            home = moved.get((b, i), b)
+            role = spec.blocks[home]
+            counted.append(
+                _Line(role.region, _normalise(raw), raw, role.printed_unit, len(counted), home)
+            )
+    return counted, corrected
 
 
 @dataclass(frozen=True)
@@ -830,6 +966,8 @@ class _Content:
     """What the response shows once strikes are settled: text by role, and drawings."""
 
     answers: list[_Line]
+    slots: list[list[_Line]]
+    """``answers`` split by answer block, in spec order; a blank block is an empty slot."""
     working: list[_Line]
     tables: list[_Line]
     """Evidence-only text: table cells and labels written on a drawing (never final answers)."""
@@ -837,19 +975,52 @@ class _Content:
     """Counted grid and diagram blocks."""
     measured: list[Block]
     """Every counted block that carries measures: drawings plus measured tables."""
+    corrected: bool
+    """Some strike was replaced: crossed out and then corrected."""
 
 
-def _content(spec: ResponseSpec) -> _Content:
-    counted = _counted_lines(spec)
+def _content(spec: ResponseSpec, *, per_slot: bool = False, show_that: bool = False) -> _Content:
+    counted, corrected = _counted_lines(spec, per_slot=per_slot)
     text = [line for line in counted if line.raw != _DRAWN and not _is_blank(line.text)]
+    slot_of = {
+        b: k
+        for k, b in enumerate(
+            b for b, block in enumerate(spec.blocks) if block.region in _ANSWER_REGIONS
+        )
+    }
+    slots: list[list[_Line]] = [[] for _ in slot_of]
+    for line in text:
+        if line.region in _ANSWER_REGIONS:
+            slots[slot_of[line.block]].append(line)
     drawn = [spec.blocks[line.block] for line in counted if line.raw == _DRAWN]
     tables = [block for block in spec.blocks if block.region == "table" and block.measures]
+    answers = [line for line in text if line.region in _ANSWER_REGIONS]
+    working = [line for line in text if line.region == "working"]
+    if not answers and working and (show_that or _line_value(working[-1].text) is not None):
+        # The answer line is blank or absent: the last working line is the final answer (slot 0).
+        home = next(
+            (b for b, block in enumerate(spec.blocks) if block.region in _ANSWER_REGIONS), None
+        )
+        last = working[-1]
+        role = None if home is None else spec.blocks[home]
+        promoted = _Line(
+            "answer" if role is None else role.region,
+            last.text,
+            last.raw,
+            None if role is None else role.printed_unit,
+            last.order,
+            last.block if home is None else home,
+        )
+        answers = [promoted]
+        slots = [[promoted], *slots[1:]]
     return _Content(
-        answers=[line for line in text if line.region in _ANSWER_REGIONS],
-        working=[line for line in text if line.region == "working"],
+        answers=answers,
+        slots=slots,
+        working=working,
         tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
         drawn=drawn,
         measured=[*drawn, *tables],
+        corrected=corrected,
     )
 
 
@@ -866,6 +1037,7 @@ class AwardResult:
     scheme_fidelity: str
     blank: bool
     crossed_out: bool
+    """Some strike was replaced (crossed out then corrected); an unreplaced strike is not one."""
     canonical_answer: str
     canonical_working: str
     final_value: Fraction | None
@@ -904,13 +1076,54 @@ def _typed_goal(target: Target, *, cao: bool) -> _Goal:
     return _Goal(value=_sym(_fraction(target.value)), tol=tol)
 
 
-def _unit_ok(target: Target, rest: str, printed: str | None) -> tuple[bool, str]:
+def _currency_ok(symbol: str, units: set[str]) -> bool:
+    """A currency symbol suits only a target whose unit names that currency.
+
+    A stray unit is refused whatever it is (``24 cm`` against a unit-less target), so the
+    symbol is too; an author who wants money accepted lists a currency ``unit``.
+    """
+    words = _CURRENCIES[symbol]
+    return any(word in unit.lower() for unit in units for word in words)
+
+
+def _worked_line(parsed: _Parsed, working: Sequence[_Line]) -> _Parsed | None:
+    """The last working line that states the answer's value, read as a value with its unit."""
+    for line in reversed(working):
+        worked = _parse_value(line.text)
+        if worked is not None and worked.value == parsed.value:
+            return worked
+    return None
+
+
+def _unit_ok(
+    target: Target,
+    rest: str,
+    printed: str | None,
+    currency: str | None = None,
+    worked: _Parsed | None = None,
+) -> tuple[bool, str]:
+    """Whether the unit written with a value suits the target.
+
+    A bare value with no printed unit is also accepted when ``worked`` (the last working line
+    stating the same value) carries a suitable unit. A unit on the answer line, right or wrong,
+    is never replaced by one from the working.
+    """
     units = {_normalise(unit) for unit in (target.unit, *target.unit_aliases) if unit}
+    if currency is not None and not _currency_ok(currency, units):
+        return False, f"currency {currency!r} not accepted"
     if rest:
         return (True, "") if rest in units else (False, f"unit {rest!r} not accepted")
+    if currency is not None:  # the symbol supplies the unit
+        return True, ""
     if target.unit is None or not target.unit_required:
         return True, ""
-    if printed is not None and _normalise(printed) in units:
+    if printed is not None and _normalise(printed):
+        return (True, "") if _normalise(printed) in units else (False, "required unit missing")
+    if worked is not None and (
+        _currency_ok(worked.currency, units)
+        if worked.currency is not None
+        else bool(worked.rest) and worked.rest in units
+    ):
         return True, ""
     return False, "required unit missing"
 
@@ -963,7 +1176,13 @@ def _value_status(
             return False, f"value {parsed.text} outside {goal.describe()}"
         if rubric.flags.cao and parsed.unsimplified:
             return False, f"cao: {parsed.text} is not in its simplest form"
-        ok, why = _unit_ok(point.target, parsed.rest, line.printed_unit)
+        ok, why = _unit_ok(
+            point.target,
+            parsed.rest,
+            line.printed_unit,
+            parsed.currency,
+            _worked_line(parsed, working),
+        )
         if not ok:
             return False, why
     if rubric.flags.nfww and (why := _nfww(rubric, goal, working)):
@@ -998,6 +1217,28 @@ def _criteria_status(point: Point, measured: Sequence[Block]) -> tuple[bool, str
     return True, "criteria met: " + "; ".join(c.describe() for c in point.criteria)
 
 
+def _slot_evidence(
+    point: Point, content: _Content, display: Mapping[str, str]
+) -> tuple[str | None, str | None]:
+    """``(matching form, None)`` when the point's answer block is exactly its evidence.
+
+    Slotted evidence is the final answer in one block, so every non-blank line written there
+    must be one of its forms: ``14x - 22`` then ``14x - 20`` in the block is a spoilt answer.
+    """
+    slot = point.slot
+    if slot is None or slot >= len(content.slots) or not content.slots[slot]:
+        return None, f"nothing written in answer slot {slot}"
+    forms = {_fill(form, display): form for form in point.evidence_any}
+    texts = [line.text for line in content.slots[slot]]
+    found = next((forms[text] for text in texts if text in forms), None)
+    if found is None:
+        return None, f"evidence not written in answer slot {slot}"
+    stray = next((text for text in texts if text not in forms), None)
+    if stray is not None:
+        return None, f"contradiction: {stray!r} also written in answer slot {slot}"
+    return found, None
+
+
 def _branch(
     rubric: Rubric,
     content: _Content,
@@ -1006,23 +1247,37 @@ def _branch(
 ) -> tuple[dict[str, bool], dict[str, str]]:
     answers, working = content.answers, content.working
     written = {line.text for line in (*working, *answers, *content.tables)}
+    listed = {m for group in rubric.groups if group.list_rule for m in group.members}
     base: dict[str, bool] = {}
     why: dict[str, str] = {}
     for point in rubric.points:
         if point.target is not None:
+            lines = answers
+            if point.slot is not None:
+                lines = content.slots[point.slot] if point.slot < len(content.slots) else []
+                if not lines:
+                    base[point.id] = False
+                    why[point.id] = f"nothing written in answer slot {point.slot}"
+                    continue
             base[point.id], why[point.id] = _value_status(
-                rubric, point, goals[point.id], answers, working
+                rubric, point, goals[point.id], lines, working
             )
             continue
         if point.criteria:
             base[point.id], why[point.id] = _criteria_status(point, content.measured)
             continue
-        found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
-        against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
+        slot_why = None
+        if point.slot is not None and point.evidence_any:
+            found, slot_why = _slot_evidence(point, content, display)
+        else:
+            found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
+        against = None  # a list_rule member's wrong answers are counted, not a veto on its point
+        if point.id not in listed:
+            against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
         if not point.evidence_any:
             base[point.id], why[point.id] = True, "no own evidence required"
         elif found is None:
-            base[point.id], why[point.id] = False, "evidence not written"
+            base[point.id], why[point.id] = False, slot_why or "evidence not written"
         elif against is not None:
             base[point.id], why[point.id] = False, f"contradicted by {_fill(against, display)!r}"
         else:
@@ -1050,12 +1305,30 @@ def _branch(
     return awarded, why
 
 
+def _wrong_extras(
+    rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
+) -> dict[str, int]:
+    """Per ``list_rule`` group, how many answer lines equal one of its members' wrong answers.
+
+    Each line counts once, however many entries it matches, and a line matching none (an
+    answer nobody authored as wrong) counts for nothing.
+    """
+    by_id = {point.id: point for point in rubric.points}
+    extras: dict[str, int] = {}
+    for group in rubric.groups:
+        if not group.list_rule:
+            continue
+        wrong = {_fill(c, display) for m in group.members for c in by_id[m].contradicts_any}
+        extras[group.id] = sum(line.text in wrong for line in answers)
+    return extras
+
+
 def _follow_through(
     rubric: Rubric,
     prior_awards: Mapping[str, AwardResult] | None,
     own_display: Mapping[str, str],
     content: _Content,
-) -> tuple[dict[str, bool], dict[str, str], AwardResult] | None:
+) -> tuple[dict[str, bool], dict[str, str], AwardResult, dict[str, str]] | None:
     ft, guard = rubric.ft_from, rubric.ft_guard
     if ft is None or guard is None:
         return None
@@ -1093,7 +1366,7 @@ def _follow_through(
         return None
     display = {**own_display, ft.symbol: prior.final_text}
     awarded, why = _branch(rubric, content, display, goals)
-    return awarded, why, prior
+    return awarded, why, prior, display
 
 
 def _final_value(answers: list[_Line]) -> tuple[Fraction | None, str | None]:
@@ -1140,10 +1413,15 @@ def evaluate(
         raise ValueError(
             f"response leaf {spec.leaf_id!r} does not match rubric leaf {model.leaf_id!r}"
         )
-    content = _content(spec)
+    content = _content(
+        spec,
+        per_slot=any(point.slot is not None for point in model.points),
+        show_that=model.show_that,
+    )
     answers, working = content.answers, content.working
     blank = not (answers or working or content.tables or content.drawn)
     ft_prior: AwardResult | None = None
+    extras: dict[str, int] = {}
     if blank:
         awards = {point.id: False for point in model.points}
         reasons = {point.id: "blank response" for point in model.points}
@@ -1155,11 +1433,17 @@ def evaluate(
             if point.target is not None
         }
         awards, reasons = _branch(model, content, display, goals)
+        extras = _wrong_extras(model, answers, display)
         ft = _follow_through(model, prior_awards, display, content)
-        if ft is not None and _official(model, _earned(ft[0])) > _official(model, _earned(awards)):
-            awards, reasons, ft_prior = ft
-        awards, reasons = _settle_special(model, awards, reasons)
-    official = _official(model, _earned(awards))
+        if ft is not None:
+            ft_extras = _wrong_extras(model, answers, ft[3])
+            if _official(model, _earned(ft[0]), ft_extras) > _official(
+                model, _earned(awards), extras
+            ):
+                awards, reasons, ft_prior, _ = ft
+                extras = ft_extras
+        awards, reasons = _settle_special(model, awards, reasons, extras)
+    official = _official(model, _earned(awards), extras)
     scheme = None if model.parsed_scheme is None else _scheme_marks(model.parsed_scheme, awards)
     if model.scheme_fidelity == "clean" and scheme != official:
         raise ValueError(
@@ -1175,7 +1459,7 @@ def evaluate(
         scheme_marks=scheme,
         scheme_fidelity=model.scheme_fidelity,
         blank=blank,
-        crossed_out=bool(spec.strikes),
+        crossed_out=content.corrected,
         canonical_answer="\n".join(line.raw.strip() for line in answers),
         canonical_working="\n".join(line.raw.strip() for line in (*working, *content.tables)),
         final_value=final_value,
@@ -1187,13 +1471,16 @@ def evaluate(
 
 
 def _settle_special(
-    rubric: Rubric, awards: dict[str, bool], reasons: dict[str, str]
+    rubric: Rubric,
+    awards: dict[str, bool],
+    reasons: dict[str, str],
+    extras: Mapping[str, int] | None = None,
 ) -> tuple[dict[str, bool], dict[str, str]]:
     """Keep only the side that counts: the main scheme, or the special case if it earns more."""
     special = _special(rubric)
     if not any(awards[pid] for pid in special):
         return awards, reasons
-    main, case = _sides(rubric, _earned(awards))
+    main, case = _sides(rubric, _earned(awards), extras)
     if case > main:
         drop, why = (
             (pid for pid in awards if pid not in special),

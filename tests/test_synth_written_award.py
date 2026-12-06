@@ -890,3 +890,491 @@ def test_missing_parsed_scheme_does_not_invent_scheme_mark_or_fidelity():
     assert row["official_marks"] == 1
     assert row["scheme_marks"] is None
     assert row["scheme_fidelity"] == "unverified"
+
+
+@pytest.mark.parametrize("answer", ["2/x - 1", "2x + 1", "2 - x", "3 × 4"])
+def test_an_expression_answer_is_never_read_as_its_leading_number(answer):
+    p1 = _point("p1", "A", standalone=True, target={"value": 2})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=(answer,)))
+    assert result.awards == {"p1": False}
+    assert "no numeric final answer" in result.reasons["p1"]
+    assert result.final_value is None
+
+
+def test_a_non_numeric_line_beside_the_answer_is_not_a_second_value():
+    p1 = _point("p1", "A", standalone=True, target={"value": 5})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=("5", "2x + 1")))
+    assert result.awards == {"p1": True}
+    assert result.final_value == 5
+
+
+_BIG = {"value": 204000000}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("2.04e+8", _BIG, True),
+        ("2.04E+08", _BIG, True),
+        ("2.04e8", _BIG, True),
+        ("2.04e-3", {"value": "0.00204"}, True),
+        ("2.04 \N{MULTIPLICATION SIGN} 10^+8", _BIG, True),
+        ("2.04e+8 m", _BIG | {"unit": "m", "unit_required": True}, True),
+        ("3 m s^+1", {"value": 3, "unit": "m s^+1", "unit_required": True}, True),
+        ("3 m^+2", {"value": 3, "unit": "m^+2", "unit_required": True}, True),
+        ("2.04e+9", _BIG, False),
+        ("2.04e+99999", _BIG, False),  # refused outright, never computed
+        ("2.04e+x", {"value": "2.04"}, False),  # a variable exponent is an expression
+        ("2.04 + 8", {"value": "2.04"}, False),
+    ],
+)
+def test_a_signed_exponent_is_not_an_expression(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+def test_follow_through_never_takes_an_expression_as_the_earlier_value():
+    engine = _engine()
+    earlier = engine.evaluate(
+        _rubric(_point("p1", "A", standalone=True, target={"value": 2}), leaf_id="1a"),
+        _spec(answers=("2/x - 1",), leaf_id="1a"),
+    )
+    assert earlier.final_value is None
+    rubric = _rubric(
+        _point("p1", "A", standalone=True, target={"value": 6}),
+        leaf_id="1b",
+        inputs={"a": 3},
+        compute="a*2",
+        ft_from={"leaf": "1a", "symbol": "a"},
+        ft_guard="a > 0",
+    )
+    result = engine.evaluate(rubric, _spec(answers=("4",), leaf_id="1b"), {"1a": earlier})
+    assert result.awards == {"p1": False}
+    assert result.ft_from is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "flags", "expected"),
+    [
+        ("36 2/3", {"value": "110/3"}, {}, True),
+        ("36 2/3 %", {"value": "110/3", "unit": "%", "unit_required": True}, {}, True),
+        ("\N{MINUS SIGN}1 1/2", {"value": "-3/2"}, {}, True),
+        ("36 4/6", {"value": "110/3"}, {"cao": True}, False),
+        ("1 200/3", {"value": 400}, {}, True),
+        ("1 200", {"value": 1200}, {}, True),
+    ],
+)
+def test_a_mixed_number_is_one_value(answer, target, flags, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    result = _engine().evaluate(_rubric(p1, flags=flags), _spec(answers=(answer,)))
+    assert result.awards == {"p1": expected}
+    if flags.get("cao") and not expected:
+        assert "simplest form" in result.reasons["p1"]
+
+
+def test_a_mixed_number_in_later_working_spoils_without_isw():
+    p1 = _point("p1", "A", standalone=True, target={"value": 36.7})
+    spec = _spec()
+    spec["blocks"] = [
+        {"region": "answer", "text": "36.7"},
+        {"region": "working", "lines": ["= 36 1/3"]},
+    ]
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": False}
+    assert "isw" in result.reasons["p1"]
+    assert _engine().evaluate(_rubric(p1, flags={"isw": True}), spec).awards == {"p1": True}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("-273", {"value": -273}, True),
+        ("\N{MINUS SIGN}273", {"value": -273}, True),
+        ("\N{EN DASH}273", {"value": -273}, True),
+        ("= \N{EN DASH}273", {"value": -273}, True),
+        ("\N{EN DASH}273 \N{DEGREE SIGN}C", {"value": -273, "unit": "\N{DEGREE SIGN}C"}, True),
+        ("\N{EN DASH}1 1/2", {"value": "-3/2"}, True),
+        ("\N{EN DASH}273", {"value": 273}, False),
+        ("2 \N{EN DASH} x", {"value": 2}, False),
+    ],
+)
+def test_an_en_dash_or_unicode_minus_is_a_negative_sign(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+_DOLLARS = {"value": 27.8, "unit": "dollars", "unit_aliases": ["dollar", "USD"]}
+_POUNDS = {"value": 250, "unit": "pounds", "unit_aliases": ["pound"]}
+
+
+@pytest.mark.parametrize(
+    ("answer", "target", "expected"),
+    [
+        ("$27.80", _DOLLARS, True),
+        ("= $27.80", _DOLLARS, True),
+        ("$ 27.80", _DOLLARS, True),
+        ("$27.80", _DOLLARS | {"unit_required": True}, True),
+        ("$27.80 dollars", _DOLLARS, True),
+        ("\N{POUND SIGN}27.80", _DOLLARS, False),
+        ("$27.80 cm", _DOLLARS, False),
+        ("\N{POUND SIGN}250", _POUNDS, True),
+        ("\N{POUND SIGN}250", _POUNDS | {"unit_required": True}, True),
+        ("\N{POUND SIGN}250", {"value": 250}, False),
+        ("$27.80", {"value": 27.8, "unit": "cm"}, False),
+        ("$26.80", _DOLLARS, False),
+    ],
+)
+def test_a_currency_prefix_is_read_as_the_unit(answer, target, expected):
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,))) == {"p1": expected}
+
+
+def test_a_struck_answer_replaced_by_working_takes_the_replacement_as_its_answer():
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = _spec(
+        answers=("28",),
+        work=("= 24",),
+        strikes=[{"block": 1, "line": 0, "replaced_by": {"block": 0, "line": 0}}],
+    )
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": True}
+    assert result.canonical_answer == "= 24"
+    assert result.final_value == 24
+    assert result.crossed_out is True
+
+
+@pytest.mark.parametrize(
+    ("work", "answers", "strikes", "expected"),
+    [
+        (("= 12", "= 24"), ("24",), [{"block": 0, "line": 0}], False),
+        ((), ("28\n24",), [{"block": 0, "line": 0}], True),
+        (
+            ("= 12", "= 24"),
+            ("24",),
+            [{"block": 0, "line": 0, "replaced_by": {"block": 0, "line": 1}}],
+            True,
+        ),
+        (("= 24",), ("24",), [], False),
+        ((), ("28",), [{"block": 0, "line": 0}], False),
+    ],
+)
+def test_crossed_out_means_struck_and_replaced(work, answers, strikes, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    result = _engine().evaluate(_rubric(p1), _spec(answers=answers, work=work, strikes=strikes))
+    assert result.crossed_out is expected
+
+
+def _two_slots() -> dict[str, Any]:
+    x = _point("x", "A", standalone=True, slot=0, target={"value": 3})
+    y = _point("y", "A", standalone=True, slot=1, target={"value": 5})
+    return _rubric(x, y, tariff=2)
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        (("3", "5"), {"x": True, "y": True}),
+        (("5", "3"), {"x": False, "y": False}),
+        (("3",), {"x": True, "y": False}),
+        (("3", "5", "4"), {"x": True, "y": True}),
+        (("-", "5"), {"x": False, "y": True}),
+    ],
+)
+def test_slotted_targets_read_only_their_own_answer_block(answers, expected):
+    result = _engine().evaluate(_two_slots(), _spec(answers=answers))
+    assert result.awards == expected
+    assert result.official_marks == sum(expected.values())
+    if answers == ("3",):
+        assert "slot 1" in result.reasons["y"]
+
+
+def test_a_struck_answer_is_replaced_only_within_its_own_slot():
+    spec = _spec(answers=("3", "5"), strikes=[{"block": 0, "line": 0}])
+    assert _engine().award(_two_slots(), spec) == {"x": True, "y": True}
+    control = _rubric(_point("y", "A", standalone=True, target={"value": 5}))
+    result = _engine().evaluate(control, spec)  # slot-less: block 0 is superseded by block 1
+    assert result.awards == {"y": True}
+    assert result.canonical_answer == "5"
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        _point("b", "B", slot=0, criteria=[{"measure": "m", "min": 1}]),
+        _point("d", "dep", slot=0, depends_on=["m"]),
+    ],
+)
+def test_a_slot_needs_evidence_or_a_target(point):
+    rubric = _rubric(_point("m", "M", evidence_any=["x"]), point, tariff=2)
+    with pytest.raises(ValueError, match="a slot needs evidence_any or a target"):
+        _engine().award(rubric, _spec(work=("x",)))
+
+
+def _spoil_rubric() -> dict[str, Any]:
+    p1 = _point("p1", "B", 2, slot=0, evidence_any=["14x - 22"])
+    x2 = _point("x2", "B", 1, evidence_any=["14x - 22"])
+    group = {"id": "g", "kind": "either_or", "members": ["p1", "x2"]}
+    return _rubric(p1, x2, tariff=2, groups=[group])
+
+
+@pytest.mark.parametrize(
+    ("work", "answers", "expected", "marks", "why"),
+    [
+        (("14x - 22",), ("14x - 20",), {"p1": False, "x2": True}, 1, "evidence not written"),
+        ((), ("14x - 22\n14x - 20",), {"p1": False, "x2": True}, 1, "contradiction"),
+        (("7x - 11",), ("14x - 22",), {"p1": True, "x2": True}, 2, "evidence"),
+        (("14x - 22",), (), {"p1": False, "x2": True}, 1, "slot 0"),
+    ],
+)
+def test_slotted_evidence_must_be_the_whole_answer_in_its_slot(work, answers, expected, marks, why):
+    result = _engine().evaluate(_spoil_rubric(), _spec(work=work, answers=answers))
+    assert result.awards == expected
+    assert result.official_marks == marks
+    assert why in result.reasons["p1"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"), [(("0.044", "0.067"), False), (("0.067", "0.044"), True)]
+)
+def test_slotted_evidence_reads_its_own_slot(answers, expected):
+    g1 = _point("g1", "B", slot=0, evidence_any=["0.067"])
+    assert _engine().award(_rubric(g1), _spec(answers=answers)) == {"g1": expected}
+
+
+def _show_that_rubric(**fields: Any) -> dict[str, Any]:
+    m = _point("m", "M", evidence_any=["F = 0.16 × 18 / 0.12"])
+    a = _point("a", "A", depends_on=["m"], target={"value": 24})
+    return _rubric(m, a, tariff=2, **fields)
+
+
+def test_show_that_reads_the_last_working_line_as_the_final_answer():
+    engine = _engine()
+    rubric = _show_that_rubric(show_that=True)
+    result = engine.evaluate(rubric, _spec(work=("F = 0.16 × 18 / 0.12", "= 24")))
+    assert result.awards == {"m": True, "a": True}
+    assert result.official_marks == 2
+    assert result.final_value == 24
+    assert result.canonical_answer == "= 24"
+    later = engine.evaluate(rubric, _spec(work=("F = 0.16 × 18 / 0.12", "= 24", "= 12")))
+    assert later.awards == {"m": True, "a": False}  # the last line is the answer
+    not_a_value = engine.evaluate(rubric, _spec(work=("= 24", "F = 0.16 × 18 / 0.12")))
+    assert not_a_value.awards == {"m": True, "a": False}
+
+
+def test_show_that_slot_zero_evidence_is_the_last_line():
+    form = "5x² - 15x - 8 = 0"
+    m = _point("m", "M", evidence_any=["3x(5x - 1) = 2x² + 8"])
+    p4 = _point("p4", "dep", depends_on=["m"], slot=0, evidence_any=[form])
+    rubric = _rubric(m, p4, tariff=2, show_that=True)
+    ends_on_form = _spec(work=("3x(5x - 1) = 2x² + 8", form))
+    assert _engine().award(rubric, ends_on_form) == {"m": True, "p4": True}
+    copied_first = _spec(work=(form, "3x(5x - 1) = 2x² + 8"))
+    assert _engine().award(rubric, copied_first) == {"m": True, "p4": False}
+
+
+def test_show_that_has_one_final_answer():
+    p = _point("p", "B", slot=1, evidence_any=["x"])
+    with pytest.raises(ValueError, match="show_that has one final answer"):
+        _engine().award(_rubric(p, show_that=True), _spec(work=("x",)))
+
+
+@pytest.mark.parametrize(
+    ("blocks", "expected"),
+    [
+        (
+            [{"region": "working", "lines": ["F = ma", "= 24"]}, {"region": "answer", "text": "-"}],
+            True,
+        ),
+        ([{"region": "working", "lines": ["F = ma", "= 24"]}], True),
+        (
+            [{"region": "working", "lines": ["= 24", "F = ma"]}, {"region": "answer", "text": "-"}],
+            False,
+        ),
+        ([{"region": "working", "lines": ["= 24"]}, {"region": "answer", "text": "28"}], False),
+        (
+            [{"region": "working", "lines": ["= 28", "= 24"]}, {"region": "answer", "text": ""}],
+            True,
+        ),
+    ],
+)
+def test_a_blank_answer_line_is_credited_from_the_last_working_line(blocks, expected):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    spec = {"leaf_id": "1a", "class": "test", "blocks": blocks}
+    result = _engine().evaluate(_rubric(p1), spec)
+    assert result.awards == {"p1": expected}
+    if expected:
+        assert result.final_value == 24
+        assert result.canonical_answer == "= 24"
+
+
+@pytest.mark.parametrize(
+    ("answers", "strikes"),
+    [
+        (("28",), []),  # a wrong answer line is not blank
+        (("28",), [{"block": 1, "line": 0}]),  # nor is one struck with nothing written instead
+        (("see working",), []),  # nor words
+        (("-", "28"), []),  # one blank answer block does not blank the other
+    ],
+)
+def test_a_working_answer_is_credited_only_when_every_answer_line_is_blank(answers, strikes):
+    p1 = _point("p1", "A", standalone=True, target={"value": 24})
+    blocks = [{"region": "working", "lines": ["F = ma", "= 24"]}]
+    blocks += [{"region": "answer", "text": text} for text in answers]
+    spec = {"leaf_id": "1a", "class": "test", "blocks": blocks, "strikes": strikes}
+    assert _engine().award(_rubric(p1), spec) == {"p1": False}
+
+
+def test_a_credited_working_answer_takes_the_printed_unit_of_the_blank_answer_line():
+    target = {"value": 24, "unit": "N", "unit_required": True}
+    p1 = _point("p1", "A", standalone=True, target=target)
+    work = {"region": "working", "lines": ["= 24"]}
+    printed = {"region": "unit_line", "text": "", "printed_unit": "N"}
+    bare = {"region": "unit_line", "text": ""}
+    spec = {"leaf_id": "1a", "class": "test", "blocks": [work, printed]}
+    assert _engine().award(_rubric(p1), spec) == {"p1": True}
+    assert _engine().award(_rubric(p1), spec | {"blocks": [work, bare]}) == {"p1": False}
+
+
+_SPEED = {"value": 11.5, "unit": "m/s", "unit_required": True, "unit_aliases": ["m s⁻¹"]}
+
+
+@pytest.mark.parametrize(
+    ("work", "answer", "expected"),
+    [
+        (("v = d / t", "= 11.5 m/s"), "11.5", True),  # 0625_s25_43/1a: unit only in the working
+        (("= 11.50 m s⁻¹",), "11.5", True),  # same value, another spelling and a unit alias
+        (("= 11.5 m/s", "= 12"), "11.5", True),  # a later line with another value is not the one
+        (("= 11.5 m/s",), "= 11.5", True),
+        (("= 11.5 s", "= 11.5 m/s"), "11.5", True),  # the last line stating the value decides
+        (("= 11.5 m/s",), "11.5 m/s", True),  # a unit on the answer line is read as before
+        (("= 11.5 m/s",), "11.5 kg", False),  # a wrong unit on the answer line is not rescued
+        (("= 11.5 m/s", "= 11.5 s"), "11.5", False),  # the last line stating the value is wrong
+        (("= 11.5 m/s", "= 11.5"), "11.5", False),  # ... or has no unit at all
+        (("= 11.5",), "11.5", False),  # no unit anywhere
+        (("= 12 m/s",), "11.5", False),  # the unit belongs to another value
+        (("v = 11.5 m/s",), "11.5", False),  # not a line that states a value (it starts with v)
+        ((), "11.5", False),
+    ],
+)
+def test_a_unit_written_only_in_the_working_is_credited(work, answer, expected):
+    p1 = _point("p1", "A", standalone=True, target=_SPEED)
+    assert _engine().award(_rubric(p1), _spec(answers=(answer,), work=work)) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [(None, True), ("", True), ("m/s", True), ("s", False)],
+)
+def test_a_printed_unit_on_the_answer_line_is_not_overridden_by_the_working(printed, expected):
+    p1 = _point("p1", "A", standalone=True, target=_SPEED)
+    work = {"region": "working", "lines": ["= 11.5 m/s"]}
+    answer = {"region": "unit_line", "text": "11.5", "printed_unit": printed}
+    spec = {"leaf_id": "1a", "class": "test", "blocks": [work, answer]}
+    assert _engine().award(_rubric(p1), spec) == {"p1": expected}
+
+
+def test_a_unit_in_the_working_does_not_rescue_a_value_the_target_refuses():
+    p1 = _point("p1", "A", standalone=True, target=_SPEED | {"value": 12})
+    work = ("= 11.5 m/s",)
+    assert _engine().award(_rubric(p1), _spec(answers=("11.5",), work=work)) == {"p1": False}
+
+
+def test_a_currency_written_only_in_the_working_is_the_unit():
+    target = {"value": 27.8, "unit": "dollars", "unit_required": True}
+    p1 = _point("p1", "A", standalone=True, target=target)
+    assert _engine().award(_rubric(p1), _spec(answers=("27.80",), work=("= $27.80",))) == {
+        "p1": True
+    }
+    pounds = _spec(answers=("27.80",), work=("= \N{POUND SIGN}27.80",))
+    assert _engine().award(_rubric(p1), pounds) == {"p1": False}
+
+
+def _list_rubric(*extra: dict[str, Any], list_rule: bool = True, **fields: Any) -> dict[str, Any]:
+    """``0625_s25_43/4a`` in small: name any three of a, b, c, d; x, y and z are authored wrong."""
+    points = [
+        _point("p1", "B", evidence_any=["a"], contradicts_any=["x"]),
+        _point("p2", "B", evidence_any=["b"]),
+        _point("p3", "B", evidence_any=["c"]),
+        _point("p4", "B", evidence_any=["d"], contradicts_any=["y", "z"]),
+    ]
+    group = {
+        "id": "g",
+        "kind": "any_n",
+        "members": ["p1", "p2", "p3", "p4"],
+        "select_count": 3,
+        "list_rule": list_rule,
+    }
+    fields.setdefault("tariff", 3)
+    return _rubric(*points, *extra, groups=[group], **fields)
+
+
+@pytest.mark.parametrize(
+    ("lines", "list_rule", "expected"),
+    [
+        ("a\nb\nc", True, 3),
+        ("a\nb\nc\ny", True, 2),  # 4a: three right and one listed wrong extra
+        ("a\nb\nc\ny", False, 3),  # without the rule the extra is ignored
+        ("a\nb\nc\nd\ny", False, 3),
+        ("a\nb\nc\nq", True, 3),  # a line no member lists as wrong is not a wrong extra
+        ("a\nb\nc\ny z", True, 3),  # a whole line is matched, never a substring
+        ("a\nb\nc\nY", True, 3),
+        ("a\nb\nc\nd\ny", True, 2),  # four right: capped at three, then one wrong extra
+        ("a\nb\nc\ny\nz", True, 1),
+        ("a\nb\nc\ny\ny", True, 1),  # counted per line, so a repeated wrong line costs twice
+        ("a\nb\ny\nz\nx", True, 0),  # two right, three wrong: never below zero
+        ("a\nb\nc\nx", True, 2),  # a wrong answer p1 lists does not void p1's own right answer
+        ("b\nc\nd\nx", True, 2),
+        ("a\nb\nc\nx", False, 2),  # without the rule p1 is contradicted, as any B point is
+    ],
+)
+def test_a_list_rule_group_cancels_a_mark_for_each_listed_wrong_extra(lines, list_rule, expected):
+    result = _engine().evaluate(_list_rubric(list_rule=list_rule), _spec(answers=(lines,)))
+    assert result.official_marks == expected
+
+
+def test_a_list_rule_counts_only_answer_lines_that_still_stand():
+    rubric = _list_rubric()
+    engine = _engine()
+    wrong_in_working = _spec(work=("y",), answers=("a\nb\nc",))
+    assert engine.evaluate(rubric, wrong_in_working).official_marks == 3
+    right_in_working = _spec(work=("a", "b", "c"), answers=("y",))
+    assert engine.evaluate(rubric, right_in_working).official_marks == 2
+    struck = _spec(answers=("a\nb\nc\ny",), strikes=[{"block": 0, "line": 3}])
+    assert engine.evaluate(rubric, struck).official_marks == 3
+
+
+def test_a_list_rule_only_touches_its_own_group():
+    q = _point("q", "B", evidence_any=["q"])
+    rubric = _list_rubric(q, tariff=4)
+    result = _engine().evaluate(rubric, _spec(answers=("a\nb\nc\ny\nq",)))
+    assert result.official_marks == 3
+    assert result.awards["q"]
+
+
+def test_a_list_rule_deduction_decides_whether_a_special_case_beats_the_main_scheme():
+    sc = _point("sc", "SC", 3, evidence_any=["sc"])
+    result = _engine().evaluate(_list_rubric(sc), _spec(answers=("a\nb\nc\ny\nsc",)))
+    assert result.official_marks == 3
+    assert result.awards == {"p1": False, "p2": False, "p3": False, "p4": False, "sc": True}
+
+
+def test_a_list_rule_is_off_by_default_and_for_any_n_groups_only():
+    group = {"id": "g", "kind": "any_n", "members": ["p1", "p2"], "select_count": 1}
+    points = [_point(pid, "B", evidence_any=[pid]) for pid in ("p1", "p2")]
+    assert (
+        _engine().Rubric.model_validate(_rubric(*points, groups=[group])).groups[0].list_rule
+        is False
+    )
+    either = {"id": "g", "kind": "either_or", "members": ["p1", "p2"], "list_rule": True}
+    with pytest.raises(ValueError, match="list_rule needs an any_n group"):
+        _engine().award(_rubric(*points, groups=[either]), _spec(work=("p1",)))
+
+
+def test_a_list_rule_with_wrong_answers_cannot_claim_a_clean_scheme():
+    parsed = [AnswerPoint(id=f"p{i}", point=f"p{i}", marks=1) for i in range(1, 5)]
+    rubric = _list_rubric(
+        parsed_scheme={"marks": 3, "select_count": 3, "answer_points": parsed},
+        scheme_fidelity="clean",
+    )
+    with pytest.raises(ValueError, match=r"list_rule .* cannot be scheme_fidelity .clean"):
+        _engine().award(rubric, _spec(answers=("a\nb\nc",)))

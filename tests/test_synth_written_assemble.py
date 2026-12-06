@@ -1517,7 +1517,13 @@ def _real_rows() -> list[dict[str, Any]]:
         _real_row(one, spec(None, **{"class": "blank"})),
         _real_row(two, {**spec("24"), "blocks": [working, {"region": "answer", "text": "24"}]}),
         _real_row({**one, "answer_type": "graph"}, spec("heat")),
-        _real_row(one, {**spec("cold heat"), "strikes": [{"block": 0, "line": 0}]}),
+        _real_row(
+            one,
+            {
+                **spec("cold\nheat"),
+                "strikes": [{"block": 0, "line": 0, "replaced_by": {"block": 0, "line": 1}}],
+            },
+        ),
         _real_row(one, spec("heat", source="llm", llm={"model": "x"})),
         _real_row(one, spec("heat", **{"class": "full_paraphrase"})),
         _real_row(one, spec("heat", **{"class": "overflow"})),
