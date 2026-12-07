@@ -56,7 +56,6 @@ _MAX_SPLITS = 8
 _P_PAINT = 0x7A
 _P_STRIKE_KIND = 0x7B
 _PAINT_PAD_PT = 4.0  # how far past its region a painter's ink may reach (pen width, arrow tips)
-_THIN_RULE_PT = 2.0  # a printed stroke this thin is an answer rule if it is as long as one
 _FRAME_PAD_PT = 2.0
 # A painter's measure must equal the spec's: painters do not round and a JSON round trip is exact,
 # so this only forgives the last digits of a sum taken in another order, whatever the unit.
@@ -162,34 +161,43 @@ def _box(rect: Sequence[float]) -> BBox:
     return (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))
 
 
+def _is_answer_rule(drawing: Mapping[str, Any], rules: set[tuple[float, float, float]]) -> bool:
+    """Whether every part of ``drawing`` is a stroke the geometry stage found as an answer rule.
+
+    A part is judged on its own, by the geometry stage's own test (``_flat_stroke``): a sloping
+    line, a tall bar, or a stroke too short to be a rule makes the whole drawing a figure, however
+    thin and long its outer box is (two in-line dashes with a gap between them).
+    """
+    parts = [geometry._flat_stroke(item) for item in drawing["items"]]
+    return bool(parts) and all(part in rules for part in parts)
+
+
 def figure_boxes(qp_pdf: Path) -> dict[int, list[BBox]]:
-    """Boxes of each page's printed vector art and images (1-based pages), thin rules included."""
+    """Boxes of each page's printed vector art and images (1-based pages), answer rules aside.
+
+    A drawing is left out when it is an answer rule: ``_is_answer_rule``, with the rules taken
+    from the geometry stage's own ``_vector_lines`` at its own length for the page (40% of the
+    text width), so a stroke is a rule here exactly when it is one there. A thin stroke that is
+    shorter than a rule (an arrow shaft, a dimension line, a short axis) is part of a figure.
+    """
     boxes: dict[int, list[BBox]] = {}
     with fitz.open(qp_pdf) as doc:
         for number in range(1, doc.page_count + 1):
             page = doc[number - 1]
-            found = [_box(drawing["rect"]) for drawing in page.get_drawings()]
+            lines = geometry._vector_lines(page, geometry._rule_length(geometry._words(page)))
+            rules = {(line.x0, line.x1, line.y) for line in lines}
+            found = [
+                _box(drawing["rect"])
+                for drawing in page.get_drawings()
+                if not _is_answer_rule(drawing, rules)
+            ]
             found += [_box(info["bbox"]) for info in page.get_image_info()]
             boxes[number] = found
     return boxes
 
 
-def answer_rule_lengths(qp_pdf: Path) -> dict[int, float]:
-    """Each page's shortest stroke taken as an answer rule (1-based pages): 40% of its text width.
-
-    This is the geometry stage's own figure, so a stroke is a rule here exactly when it is there.
-    """
-    with fitz.open(qp_pdf) as doc:
-        return {
-            number: geometry._rule_length(geometry._words(doc[number - 1]))
-            for number in range(1, doc.page_count + 1)
-        }
-
-
-def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry, rule_length: float) -> bool:
+def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry) -> bool:
     """Whether handwriting for ``leaf`` must keep clear of a printed figure part at ``box``."""
-    if box[3] - box[1] <= _THIN_RULE_PT and box[2] - box[0] >= rule_length:
-        return False  # an answer rule drawn as a line; a short thin stroke is part of a figure
     for region in leaf.regions:
         if region.page != page:
             continue
@@ -205,18 +213,15 @@ def _is_obstacle(box: BBox, page: int, leaf: LeafGeometry, rule_length: float) -
 
 
 def leaf_figures(
-    leaf: LeafGeometry,
-    figures: Mapping[int, Sequence[BBox]],
-    rule_lengths: Mapping[int, float],
+    leaf: LeafGeometry, figures: Mapping[int, Sequence[BBox]]
 ) -> dict[int, list[BBox]]:
     """The printed figure parts ``leaf``'s handwriting must keep clear of, by page.
 
-    Left out: an answer rule drawn as a line (thin and at least ``rule_lengths[page]`` long), the
-    leaf's own gridlines and table borders, and a frame round its answer space. A thin stroke that
-    is shorter than a rule (an arrow shaft, a dimension line, a short axis) is part of a figure.
+    Left out: the leaf's own gridlines and table borders, and a frame round its answer space.
+    (``figure_boxes`` has already left out the answer rules.)
     """
     return {
-        page: [box for box in boxes if _is_obstacle(box, page, leaf, rule_lengths[page])]
+        page: [box for box in boxes if _is_obstacle(box, page, leaf)]
         for page, boxes in figures.items()
     }
 
@@ -641,11 +646,8 @@ def assemble_paper(
                 raise AssemblyError(f"{paper.stem}: page {number} is rotated; geometry is not")
             canvases[number] = m.render_page(page, dpi)
             sizes.append((float(page.rect.width), float(page.rect.height)))
-    rules = answer_rule_lengths(paper.qp_pdf)
     records = [
-        _lay_out(
-            canvases, dpi, paper, leaf, printed, leaf_figures(leaf, figures, rules), painters or {}
-        )
+        _lay_out(canvases, dpi, paper, leaf, printed, leaf_figures(leaf, figures), painters or {})
         for leaf in paper.leaves
     ]
     captured = [

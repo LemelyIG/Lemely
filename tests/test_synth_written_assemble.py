@@ -1172,15 +1172,13 @@ def test_printed_boxes_leave_out_a_soft_hyphen_answer_rule(tmp_path: Path):
     assert boxes[0][2] < 200  # it ends before the rule starts
 
 
-def test_figures_leave_out_answer_rules_the_leafs_own_drawn_regions_and_frames():  # I6, M-a
+def test_figures_leave_out_the_leafs_own_drawn_regions_and_frames():  # I6, M-a
     work = Region("working", 1, (100.0, 100.0, 300.0, 200.0))
     grid = Region("grid", 1, (100.0, 300.0, 300.0, 500.0))
     leaf = LeafGeometry("x", 1, 1, (work, grid))
     shaft = (60.0, 220.0, 120.0, 220.0)
     figures = {
         1: [
-            (50.0, 205.0, 550.0, 206.0),  # an answer rule drawn as a line: thin and long
-            (10.0, 600.0, 410.0, 600.0),  # a thin line exactly as long as a rule is
             (120.0, 320.0, 140.0, 480.0),  # a gridline inside the leaf's own grid
             (90.0, 90.0, 310.0, 210.0),  # the printed frame round the working band
             (400.0, 100.0, 500.0, 190.0),  # a figure
@@ -1188,7 +1186,7 @@ def test_figures_leave_out_answer_rules_the_leafs_own_drawn_regions_and_frames()
         ],
         2: [(0.0, 0.0, 10.0, 10.0)],
     }
-    got = assemble.leaf_figures(leaf, figures, {1: 400.0, 2: 400.0})
+    got = assemble.leaf_figures(leaf, figures)
     assert got == {1: [(400.0, 100.0, 500.0, 190.0), shaft], 2: [(0.0, 0.0, 10.0, 10.0)]}
 
 
@@ -1201,36 +1199,52 @@ def _text_width_rule(pdf: Path, page: int) -> float:
     return max(40.0, 0.4 * (max(x1 for _, x1 in spans) - min(x0 for x0, _ in spans)))
 
 
-def test_answer_rule_lengths_are_forty_percent_of_each_pages_text_width(qp, tmp_path: Path):  # M-a
-    path, _ = qp
-    got = assemble.answer_rule_lengths(path)
-    assert got == {
-        1: pytest.approx(_text_width_rule(path, 1)),
-        2: pytest.approx(_text_width_rule(path, 2)),
-    }
-    assert got[1] > 150.0 and got[2] < got[1]  # page 2 is only dotted lines and one bracket
-    empty = tmp_path / "empty.pdf"
+def _stroke_boxes(tmp_path: Path, texts: list[list[tuple[float, str]]], length: float) -> list[int]:
+    """Each page's figure box count, with ``texts`` in it and a ``length`` pt stroke across it."""
+    pdf = tmp_path / "strokes.pdf"
     doc = fitz.open()
-    doc.new_page(width=600, height=800)
-    doc.save(empty)
+    for words in texts:
+        page = doc.new_page(width=600, height=800)
+        for x, word in words:
+            page.insert_text((x, 100), word)
+        page.draw_line((50, 500), (50 + length, 500), color=(0, 0, 0), width=1)
+    doc.save(pdf)
     doc.close()
-    assert assemble.answer_rule_lengths(empty) == {1: 40.0}
+    figures = assemble.figure_boxes(pdf)
+    return [len(figures[number]) for number in sorted(figures)]
 
 
-def _stroke_pdf(qp, tmp_path: Path, length: float) -> Path:
-    """The paper with a thin stroke of ``length`` pt across leaf 1's first working line."""
+def test_figure_boxes_take_a_stroke_as_a_rule_at_the_geometry_stages_length(tmp_path: Path):
+    wide, narrow = [(40, "wide"), (500, "text")], [(100, "a"), (200, "b")]  # M1, M-a
+    assert _stroke_boxes(tmp_path, [wide], 100.0) == [1]  # a 100 pt stroke is short of this rule
+    rule = _text_width_rule(tmp_path / "strokes.pdf", 1)  # 40% of the text width: over 150 pt
+    assert rule > 150.0
+    assert _stroke_boxes(tmp_path, [wide], rule - 0.5) == [1]
+    assert _stroke_boxes(tmp_path, [wide], rule + 20.0) == [0]
+    assert _stroke_boxes(tmp_path, [wide, narrow], 100.0) == [1, 0]  # page 2's rule is only 40 pt
+    assert _stroke_boxes(tmp_path, [[]], 45.0) == [0]  # no words: the 40 pt floor
+    assert _stroke_boxes(tmp_path, [[]], 35.0) == [1]
+
+
+def _art_pdf(qp, tmp_path: Path, draw: Callable[[fitz.Page, float, float], None]) -> Path:
+    """The paper with ``draw(page, x, y)`` run at the start of leaf 1's first working line."""
     path, leaves = qp
     control = assemble.assemble_paper(_paper(path, leaves), tmp_path / "control")
     record = next(r for r in control.leaves if r.leaf_id == "1")
     x0, y0, _, y1 = record.placed[0].line_bboxes[0]
-    y = (y0 + y1) / 2
-
-    def stroke(page: fitz.Page) -> None:
-        page.draw_line((x0 - 5.0, y), (x0 - 5.0 + length, y), color=(0, 0, 0), width=1)
 
     drawn = tmp_path / "stroke.pdf"
-    _make_qp(drawn, stroke)
+    _make_qp(drawn, lambda page: draw(page, x0 - 5.0, (y0 + y1) / 2))
     return drawn
+
+
+def _stroke_pdf(qp, tmp_path: Path, length: float) -> Path:
+    """The paper with a thin stroke of ``length`` pt across leaf 1's first working line."""
+
+    def stroke(page: fitz.Page, x: float, y: float) -> None:
+        page.draw_line((x, y), (x + length, y), color=(0, 0, 0), width=1)
+
+    return _art_pdf(qp, tmp_path, stroke)
 
 
 def test_a_short_thin_stroke_is_an_obstacle_and_a_long_one_is_an_answer_rule(
@@ -1244,6 +1258,77 @@ def test_a_short_thin_stroke_is_an_obstacle_and_a_long_one_is_an_answer_rule(
         assemble.assemble_paper(_paper(short, leaves), tmp_path / "short" / "scans")
     long = _stroke_pdf(qp, tmp_path / "long", rule + 20.0)
     assemble.assemble_paper(_paper(long, leaves), tmp_path / "long" / "scans")  # the control
+
+
+def test_a_stroke_just_under_a_rule_is_an_obstacle(qp, tmp_path: Path):  # M1: the 40% line
+    path, leaves = qp
+    rule = _text_width_rule(path, 1)
+    under = _stroke_pdf(qp, tmp_path / "under", rule - 0.5)  # 0.5 pt short
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 1.*would land on a printed figure"):
+        assemble.assemble_paper(_paper(under, leaves), tmp_path / "under" / "scans")
+
+
+def _two_dashes(rule: float) -> Callable[[fitz.Page, float, float], None]:
+    """One drawing of two in-line parts, each short of a rule, whose outer box is as long as one."""
+
+    def draw(page: fitz.Page, x: float, y: float) -> None:
+        part, gap = (rule - 10.0) / 2, 20.0
+        shape = page.new_shape()
+        shape.draw_line((x, y), (x + part, y))
+        shape.draw_line((x + part + gap, y), (x + 2 * part + gap, y))
+        shape.finish(color=(0, 0, 0), width=1)
+        shape.commit()
+
+    return draw
+
+
+def _slope(rule: float, rise: float) -> Callable[[fitz.Page, float, float], None]:
+    def draw(page: fitz.Page, x: float, y: float) -> None:
+        page.draw_line((x, y - rise / 2), (x + rule + 20.0, y + rise / 2), color=(0, 0, 0), width=1)
+
+    return draw
+
+
+def _bar(rule: float, height: float) -> Callable[[fitz.Page, float, float], None]:
+    def draw(page: fitz.Page, x: float, y: float) -> None:
+        rect = fitz.Rect(x, y - height / 2, x + rule + 20.0, y + height / 2)
+        page.draw_rect(rect, color=None, fill=(0, 0, 0))
+
+    return draw
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda rule: _two_dashes(rule), id="two-dashes-in-one-drawing"),
+        pytest.param(lambda rule: _slope(rule, 1.5), id="line-sloping-1.5-pt"),
+        pytest.param(lambda rule: _bar(rule, 1.8), id="filled-bar-1.8-pt-tall"),
+    ],
+)
+def test_a_drawing_the_geometry_stage_finds_no_rule_in_is_an_obstacle(
+    qp, tmp_path: Path, make
+):  # M2: the outer box is thin and long, but no part is an answer rule
+    path, leaves = qp
+    rule = _text_width_rule(path, 1)
+    figure = _art_pdf(qp, tmp_path / "figure", make(rule))
+    with pytest.raises(assemble.AssemblyError, match=r"leaf 1.*would land on a printed figure"):
+        assemble.assemble_paper(_paper(figure, leaves), tmp_path / "figure" / "scans")
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda rule: _slope(rule, 0.5), id="line-sloping-0.5-pt"),
+        pytest.param(lambda rule: _bar(rule, 1.2), id="filled-bar-1.2-pt-tall"),
+    ],
+)
+def test_a_drawing_the_geometry_stage_finds_a_rule_in_is_an_answer_rule(
+    qp, tmp_path: Path, make
+):  # M2: the same strokes, flat enough to be rules
+    path, leaves = qp
+    rule = _text_width_rule(path, 1)
+    figure = _art_pdf(qp, tmp_path / "figure", make(rule))
+    assemble.assemble_paper(_paper(figure, leaves), tmp_path / "figure" / "scans")
 
 
 @pytest.mark.parametrize(
