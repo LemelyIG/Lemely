@@ -25,6 +25,9 @@ from starlette.routing import Match
 
 from lemely.auth.tokens import mint_access_token
 from lemely.db.models.enums import Role
+from lemely.reference_admin.canonical import key_id
+from lemely.reference_admin.datasets._table import TableDataset
+from lemely.reference_admin.drafts import save_draft, state_hash
 from lemely.reference_admin.errors import AdminError
 from lemely.reference_admin.registry import REGISTRY
 from lemely.reference_admin.types import Change
@@ -33,7 +36,7 @@ from lemely.web import create_app
 from lemely.web.deps import get_device_registry, get_settings, get_user_mirror
 from lemely.web.routers import admin_reference
 from tests.auth_fakes import FakeDeviceRegistry, FakeUserMirror
-from tests.reference_admin_db import admin, ds, engine, sm
+from tests.reference_admin_db import admin, ds, engine, live, sm
 from tests.test_reference_corpus_rows import SHA, FakeCorpusStore, _upload
 from tests.test_reference_corpus_rows import row as corpus_row
 from tests.test_reference_datasets import component, exam_date, option, paper, subject, topic
@@ -708,6 +711,191 @@ def test_drafts_publish_and_rollback(web: _Web, sm: sessionmaker[Session]) -> No
     assert web.get("/grade_boundaries/rows").json()["rows"][0]["rowSha256"] == live["rowSha256"]
     res = web.post(f"/changesets/{changeset['id']}/rollback", {"requestId": str(uuid.uuid4())})
     assert (res.status_code, _code(res)) == (409, "already_rolled_back")
+
+
+# ── the review list is in publish order ──────────────────────────────────────
+
+
+def _stage(
+    sm: sessionmaker[Session],
+    admin: uuid.UUID,
+    drafts: list[tuple[str, str, dict[str, Any]]],
+) -> None:
+    """Save ``(dataset, op, row)`` drafts as one import does: one ``created_at``,
+    and ids that sort in reverse, so the last draft has the smallest id."""
+    with sm.begin() as s:
+        saved = [
+            save_draft(
+                s,
+                dataset=dataset,  # type: ignore[arg-type]
+                op=op,  # type: ignore[arg-type]
+                key=ds(dataset).key(row),
+                payload=row if op == "upsert" else None,
+                base_sha256=state_hash(live(s, dataset, row)),
+                draft_revision=None,
+                origin="import",
+                admin_id=admin,
+            )
+            for dataset, op, row in drafts
+        ]
+        for n, draft in enumerate(saved):
+            s.execute(
+                sa.text(
+                    "UPDATE reference_drafts SET id = :new, created_at = '2026-12-07T00:00:00Z' "
+                    "WHERE id = :old"
+                ),
+                {"new": uuid.UUID(int=len(saved) - n), "old": draft.id},
+            )
+
+
+def test_each_drafts_page_publishes_in_turn(
+    web: _Web, sm: sessionmaker[Session], admin: uuid.UUID
+) -> None:
+    """A new subject's topics and grade boundaries span pages; each page publishes."""
+    roots = [topic(subjectCode="9709", code=str(i), keywords=[]) for i in range(1, 261)]
+    children = [
+        topic(subjectCode="9709", code=f"{i}.1", parentCode=str(i), keywords=[])
+        for i in range(1, 261)
+    ]
+    boundaries = [
+        component(subjectCode="9709", sessionYear=year, paperNumber=number, paperVariant=variant)
+        for year in range(2000, 2025)
+        for number in range(1, 7)
+        for variant in range(1, 4)
+    ]
+    # Reversed ids put children before their parents and their subject.
+    _stage(
+        sm,
+        admin,
+        [("grade_boundaries", "upsert", row) for row in boundaries]
+        + [("catalogue", "upsert", subject(code="9709"))]
+        + [("catalogue", "upsert", row) for row in roots + children],
+    )
+    total = 1 + len(roots) + len(children) + len(boundaries)
+    published = 0
+    while (listing := web.get("/drafts").json())["total"]:
+        assert listing["total"] == total - published
+        refs = [{"id": r["id"], "revision": r["revision"]} for r in listing["rows"]]
+        res = web.post("/publish", {"requestId": str(uuid.uuid4()), "drafts": refs})
+        assert res.status_code == 201, res.text
+        assert len(refs) == min(500, listing["total"])
+        published += len(refs)
+    assert published == total
+    with sm() as s:
+        tree = dict(
+            s.execute(
+                sa.text(
+                    "SELECT t.code, p.code FROM subject_topics t "
+                    "LEFT JOIN subject_topics p ON p.id = t.parent_id "
+                    "WHERE t.subject_code = '9709'"
+                )
+            ).all()
+        )
+        boundary_count = s.execute(
+            sa.text("SELECT count(*) FROM component_thresholds WHERE subject_code = '9709'")
+        ).scalar_one()
+    assert tree == {str(i): None for i in range(1, 261)} | {f"{i}.1": str(i) for i in range(1, 261)}
+    assert boundary_count == len(boundaries)
+
+
+def test_draft_pages_move_an_ancestor_before_reparenting(
+    web: _Web, sm: sessionmaker[Session], admin: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Moving 1 under 3 needs 2 to move first, even though 3 has no draft."""
+    _seed(
+        sm,
+        "catalogue",
+        topic(code="1"),
+        topic(code="2", parentCode="1"),
+        topic(code="3", parentCode="2"),
+    )
+    _stage(
+        sm,
+        admin,
+        [
+            ("catalogue", "upsert", topic(code="2")),
+            ("catalogue", "upsert", topic(code="1", parentCode="3")),
+        ],
+    )
+    monkeypatch.setattr(admin_reference, "DRAFTS_PAGE_SIZE", 1)
+    for expected in ("2", "1"):
+        (draft,) = web.get("/drafts").json()["rows"]
+        res = web.post(
+            "/publish",
+            {
+                "requestId": str(uuid.uuid4()),
+                "drafts": [{"id": draft["id"], "revision": draft["revision"]}],
+            },
+        )
+        assert res.status_code == 201, res.text
+        assert draft["key"]["code"] == expected
+
+
+def test_drafts_list_in_the_order_publish_writes(
+    web: _Web, sm: sessionmaker[Session], admin: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upserts, moves and deletes over three datasets: the list order is the write order."""
+    _seed(
+        sm,
+        "catalogue",
+        topic(code="1"),
+        topic(code="1.1", parentCode="1"),
+        topic(code="1.1.1", parentCode="1.1"),
+        topic(code="2"),
+        topic(code="2.1", parentCode="2"),
+    )
+    gone = component(sessionYear=2020)
+    _seed(sm, "grade_boundaries", gone)
+    _stage(
+        sm,
+        admin,
+        [
+            ("catalogue", "upsert", subject(code="9709")),
+            ("catalogue", "upsert", paper(subjectCode="9709")),
+            ("catalogue", "upsert", topic(code="3")),
+            ("catalogue", "upsert", topic(code="2.1", parentCode="3")),  # moves off 2
+            ("catalogue", "delete", topic(code="2")),
+            ("catalogue", "delete", topic(code="1")),
+            ("catalogue", "delete", topic(code="1.1", parentCode="1")),
+            ("catalogue", "delete", topic(code="1.1.1", parentCode="1.1")),
+            ("exam_dates", "upsert", exam_date()),
+            ("grade_boundaries", "delete", gone),
+            ("grade_boundaries", "upsert", component(subjectCode="9709")),
+            ("grade_boundaries", "upsert", option(subjectCode="9709")),
+        ],
+    )
+    # Independent drafts must use the same ID tie-break even when their dates disagree.
+    with sm.begin() as s:
+        s.execute(
+            sa.text(
+                "UPDATE reference_drafts SET created_at = created_at + interval '1 day' "
+                "WHERE id = :id"
+            ),
+            {"id": uuid.UUID(int=1)},
+        )
+    listing = web.get("/drafts").json()
+    listed = [(r["dataset"], r["keyId"]) for r in listing["rows"]]
+    assert listing["total"] == len(listed) == 12
+
+    written: list[tuple[str, str]] = []
+    write = TableDataset._write
+
+    def spy(self: TableDataset, session: Session, kind: Any, key: Any, *rest: Any) -> None:
+        written.append((self.id, key_id(key)))
+        write(self, session, kind, key, *rest)
+
+    monkeypatch.setattr(TableDataset, "_write", spy)
+    with sm() as s:  # the drafts as staged, which is not the order they apply in
+        staged = s.execute(
+            sa.text(
+                "SELECT id, revision FROM reference_drafts WHERE status = 'pending' "
+                "ORDER BY created_at, id"
+            )
+        ).all()
+    refs = [{"id": str(i), "revision": rev} for i, rev in staged]
+    res = web.post("/publish", {"requestId": str(uuid.uuid4()), "drafts": refs})
+    assert res.status_code == 201, res.text
+    assert written == listed
 
 
 def test_discard(web: _Web) -> None:
