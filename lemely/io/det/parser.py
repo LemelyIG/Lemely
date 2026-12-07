@@ -170,9 +170,11 @@ class DeterministicMarkSchemeParser:
             source=metadata.source_document,
             table_count=len(all_tables),
         )
-        return self._parse_theory_tables(all_tables)
+        return self._parse_theory_tables(all_tables, source=metadata.source_document or "")
 
-    def _parse_theory_tables(self, tables: list[list[list[str | None]]]) -> list[Question]:
+    def _parse_theory_tables(
+        self, tables: list[list[list[str | None]]], source: str = ""
+    ) -> list[Question]:
         cfg = self._cfg
 
         # Rows per table, header rows filtered out. Table boundaries are kept
@@ -215,6 +217,7 @@ class DeterministicMarkSchemeParser:
                     _append_embedded_table(rows, normalised)
                 else:
                     rows.extend(normalised)
+            _correct_misprinted_labels(rows, source)
             return build_questions(
                 _expand_printed_criteria(
                     _hoist_marks_printed_above_label(rows), cfg.max_mark_per_point
@@ -284,6 +287,31 @@ def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | 
             row[1] = f"{row[1]}\n{text}" if row[1] else text
             return
     rows.append(["", text, "", ""])
+
+
+# Question labels Cambridge misprinted, each checked against the question paper.
+# Scheme stem -> (label printed twice, how the mislabelled row's answer starts,
+# the label the question paper gives that answer). Applied only while the page
+# still shows the misprint: the label on exactly two rows, one of them that answer.
+_LABEL_ERRATA: dict[str, tuple[str, str, str]] = {
+    # 0625_s20_qp_61 3(b)(ii) "measure ... the length a", (iii) "the length b".
+    "0625_s20_ms_61": ("3(b)(iii)", "Correct a to within", "3(b)(ii)"),
+    # 5070_s20_qp_42 2(a): test (ii) limewater [2], test (iii) barium nitrate.
+    "5070_s20_ms_42": ("2(a)(ii)", "(solution contains) SO", "2(a)(iii)"),
+}
+
+
+def _correct_misprinted_labels(rows: list[list[str | None]], source: str) -> None:
+    """Rename, in place, the one row a verified erratum names for ``source``."""
+    erratum = _LABEL_ERRATA.get(source.removesuffix(".pdf"))
+    if erratum is None:
+        return
+    printed, answer_start, corrected = erratum
+    labelled = [row for row in rows if (row[0] or "").strip() == printed]
+    wrong = [row for row in labelled if (row[1] or "").strip().startswith(answer_start)]
+    if len(labelled) == 2 and len(wrong) == 1:
+        wrong[0][0] = corrected
+        log.warning("det_parser_label_erratum", source=source, printed=printed, read_as=corrected)
 
 
 def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:

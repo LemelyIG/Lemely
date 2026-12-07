@@ -847,3 +847,64 @@ def _walk(questions: list[Question]) -> list[Question]:
         out.append(q)
         out.extend(_walk(q.parts))
     return out
+
+
+# 0625_s20_ms_61 prints "3(b)(iii)" twice. 0625_s20_qp_61 asks for length a in
+# (b)(ii) and length b in (b)(iii), so the first is a misprint of 3(b)(ii).
+PHYSICS_MISPRINTED_LABEL: Table = [
+    ["Question", "Answer", "Marks"],
+    ["3(b)(i)", "Correct line and correct position of Y labelled", "1"],
+    ["3(b)(iii)", "Correct a to within +/- 2 mm", "1"],
+    ["3(b)(iii)", "Correct b to within +/- 2 mm", "1"],
+    ["3(c)(i)", "Correct x measured and correct unit seen", "1"],
+]
+
+# 5070_s20_ms_42 prints "2(a)(ii)" twice. 5070_s20_qp_42 has test (ii) limewater
+# [2] and test (iii) barium nitrate, so the second is a misprint of 2(a)(iii).
+CHEM_MISPRINTED_LABEL: Table = [
+    ["Question", "Answer", "Marks"],
+    ["2(a)(i)", "green precipitate / ppt", "1"],
+    ["2(a)(ii)", "carbon dioxide (1)\ncarbonate (1)", "2"],
+    ["2(a)(ii)", "(solution contains) SO 2- / sulfate ions\n4", "1"],
+    ["2(b)", "white ppt", "1"],
+]
+
+
+def _parse_as(source: str, *tables: Table) -> list[Question]:
+    return DeterministicMarkSchemeParser()._parse_theory_tables(list(tables), source=source)
+
+
+def test_misprinted_label_in_0625_s20_ms_61_is_read_as_the_question_paper_numbers_it() -> None:
+    leaves = _leaves(_parse_as("0625_s20_ms_61.pdf", PHYSICS_MISPRINTED_LABEL))
+    assert [(k, q.marks) for k, q in leaves.items()] == [
+        ("3b_i", 1),
+        ("3b_ii", 1),
+        ("3b_iii", 1),
+        ("3c_i", 1),
+    ]
+    assert "Correct a" in leaves["3b_ii"].answer_points[0].point
+    assert "Correct b" in leaves["3b_iii"].answer_points[0].point
+
+
+def test_misprinted_label_in_5070_s20_ms_42_is_read_as_the_question_paper_numbers_it() -> None:
+    leaves = _leaves(_parse_as("5070_s20_ms_42.pdf", CHEM_MISPRINTED_LABEL))
+    assert [(k, q.marks) for k, q in leaves.items()] == [
+        ("2a_i", 1),
+        ("2a_ii", 2),
+        ("2a_iii", 1),
+        ("2b", 1),
+    ]
+    assert "sulfate" in leaves["2a_iii"].answer_points[0].point
+
+
+def test_a_repeated_label_in_any_other_scheme_is_still_a_duplicate() -> None:
+    questions = _parse_as("0625_s20_ms_62.pdf", PHYSICS_MISPRINTED_LABEL)
+    ids = [q.id for q in _walk(questions) if not q.parts]
+    assert ids.count("3b_iii") == 2
+
+
+def test_a_label_erratum_is_not_applied_when_the_page_no_longer_matches_it() -> None:
+    # A corrected reprint: the label appears once, so nothing is renamed.
+    table = [row for row in PHYSICS_MISPRINTED_LABEL if "Correct b" not in row[1]]
+    ids = [q.id for q in _walk(_parse_as("0625_s20_ms_61.pdf", table)) if not q.parts]
+    assert ids == ["3b_i", "3b_iii", "3c_i"]
