@@ -164,7 +164,10 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
     mode = _mode(_POOL_RE.sub("", text))
     if mode is None:
         if pools:
-            raise Ambiguous('"any N from" with no marker separating the ideas')
+            listed = _slash_list(text, pools, marks)
+            if listed is None:
+                raise Ambiguous('"any N from" with no marker separating the ideas')
+            return listed
         return None
     if len(pools) + len(caps) > 1:
         raise Ambiguous("more than one stated cap in one point")
@@ -207,6 +210,33 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
             raise Ambiguous(f'"max" in the cell disagrees with the tariff of {marks}')
         return [Idea(i.text, i.marks, True) for i in ideas]
     raise Ambiguous(f"marked ideas are worth {total} against a tariff of {marks}")
+
+
+def _slash_list(text: str, pools: list[re.Match[str]], marks: int) -> list[Idea] | None:
+    """``any two from:`` then ``a / b / c ;;``: one answer per slash, N semicolons.
+
+    ``None`` unless the shape is provable: the heading opens the cell and
+    states the whole tariff, the list is closed by exactly that many
+    semicolons, and every line break sits beside a slash. A break inside an
+    answer would make lines and answers indistinguishable.
+    """
+    if len(pools) != 1 or text[: pools[0].start()].strip():
+        return None
+    stated = _number(pools[0].group(1))
+    body = text[pools[0].end() :].strip()
+    closing = _SEMICOLONS_RE.search(body)
+    if stated != marks or closing is None or closing.end() != len(body):
+        return None
+    if closing.group(0).count(";") != stated:
+        return None
+    body = body[: closing.start()].strip()
+    lines = [line.strip() for line in body.splitlines()]
+    if any(not a.endswith("/") and not b.startswith("/") for a, b in pairwise(lines)):
+        return None
+    answers = [answer.strip() for answer in " ".join(lines).split("/")]
+    if len(answers) <= stated or not all(answers):
+        return None
+    return [Idea(answer, 1, pooled=True) for answer in answers]
 
 
 def _has_marker(text: str, mode: str) -> bool:

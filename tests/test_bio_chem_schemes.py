@@ -755,3 +755,54 @@ def test_the_answer_or_with_its_own_mark_is_an_answer_not_a_marker() -> None:
     leaf = _parse(table)["8c_i"]
     assert leaf.marks == 2
     assert [p.point for p in leaf.answer_points] == ["AND", "OR"]
+
+
+def test_any_n_from_a_slash_list_closed_by_n_semicolons_is_a_pool() -> None:
+    # 0610_w20_ms_31: "any two from:" then one line of "/"-separated answers
+    # closed by two semicolons, tariff 2. 0610_m22_ms_52: the same list wraps
+    # at a "/".
+    table: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["1(a)", "any two from:\nlipase / amylase / protease / AVP ;;", "2", ""],
+        [
+            "1(b)",
+            "any two from:\nbeaker / balance / Bunsen (burner) or water-bath\n/ gauze / tripod ;;",
+            "2",
+            "",
+        ],
+    ]
+
+    leaves = _parse(table)
+    first = leaves["1a"]
+    assert first.marks == 2
+    assert [(p.point, p.marks, p.is_optional) for p in first.answer_points] == [
+        ("lipase", 1, True),
+        ("amylase", 1, True),
+        ("protease", 1, True),
+        ("AVP", 1, True),
+    ]
+    assert _group_capped_total(first, {p.id for p in first.answer_points})[0] == 2
+    assert [p.point for p in leaves["1b"].answer_points] == [
+        "beaker",
+        "balance",
+        "Bunsen (burner) or water-bath",
+        "gauze",
+        "tripod",
+    ]
+
+
+def test_any_n_from_a_slash_list_that_wraps_inside_an_answer_rejects() -> None:
+    # 0610_w19_ms_32: the line break falls inside "excretion through / kidney",
+    # so lines and answers cannot be told apart. 0610_s21_ms_31: numbered rows
+    # of a two-column table with "/" inside the rows.
+    wrapped: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["1(a)", "any two from:\nurine or excretion through\nkidney / sweat / tears ;;", "2", ""],
+    ]
+    numbered: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["1(a)", "any two from:\n1 one parent two parents\n2 fast / slow\n;;", "2", ""],
+    ]
+    for table in (wrapped, numbered):
+        with pytest.raises(ParseError):
+            _parse(table)
