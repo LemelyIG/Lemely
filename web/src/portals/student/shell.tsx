@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V3 */
 import { Link, matchPath, useLocation } from "react-router-dom"
+import { UpgradePlanButton } from "@/components/billing/upgrade-plan-button"
 import { Camera, CalendarDots, House, Notepad, UserCircle, type Icon } from "@phosphor-icons/react"
 import type { AccountLink } from "@/components/shell/AccountPanel"
 import { ShellIcon, type ShellIconName } from "@/components/shell/icons"
@@ -223,6 +224,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
                 className={cn("shell-lg:hidden native:hidden", backPlan.control === "trail" && "max-sm:hidden")}
               />
             ) : null}
+            <UpgradePlanButton role="student" />
             {/* Not on the scan screen itself, where it would do nothing; the rail (from shell-lg) carries it there. */}
             {location.pathname === "/student/correct" ? null : scan("me-2.5 max-shell-sm:hidden shell-lg:hidden")}
           </>

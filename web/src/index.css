@@ -1887,6 +1887,43 @@ html[data-direction="swipe"]::view-transition-new(root) {
   animation: lm-slide-out-start var(--dur-fast) var(--ease-in-soft) both;
 }
 
+/* Web sheets (components/ui/sheet.tsx). Enter on the spring-free soft ease at
+   --dur-slow, leave faster on ease-in. `--lm-sheet-from` is the off-screen
+   offset for the sheet's side; inline sides multiply by --lm-dir for RTL. */
+.lm-web-sheet { --lm-sheet-from: translateX(calc(100% * var(--lm-dir))); }
+.lm-web-sheet[data-side="left"] { --lm-sheet-from: translateX(calc(-100% * var(--lm-dir))); }
+.lm-web-sheet[data-side="top"] { --lm-sheet-from: translateY(-100%); }
+.lm-web-sheet[data-side="bottom"] { --lm-sheet-from: translateY(100%); }
+@media (max-width: 39.99rem) {
+  .lm-web-sheet[data-side="adaptive"] { --lm-sheet-from: translateY(calc(100% + var(--space-2, 0.5rem))); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-web-sheet[data-state="open"] {
+    animation: lm-web-sheet-in var(--dur-slow) var(--ease-out-soft) both;
+  }
+  .lm-web-sheet[data-state="closed"] {
+    animation: lm-web-sheet-out var(--dur-base) var(--ease-in-soft) both;
+  }
+  .lm-sheet-scrim[data-state="open"] {
+    animation: lm-fade-in var(--dur-slow) var(--ease-out-soft) both;
+  }
+  .lm-sheet-scrim[data-state="closed"] {
+    animation: lm-fade-out var(--dur-base) var(--ease-in-soft) both;
+  }
+}
+@keyframes lm-web-sheet-in {
+  from { transform: var(--lm-sheet-from); }
+}
+@keyframes lm-web-sheet-out {
+  to { transform: var(--lm-sheet-from); }
+}
+@keyframes lm-fade-in {
+  from { opacity: 0; }
+}
+@keyframes lm-fade-out {
+  to { opacity: 0; }
+}
+
 /* The Read lane's column (DESIGN.md §2, §13). Study content — flashcards,
    worksheets, plan sessions — is a single centred column, not a well beside a
    sidebar, and §13 fixes its container at 680px.
