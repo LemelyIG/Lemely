@@ -34,6 +34,14 @@ or ``SystemExit`` too) and, since a thread cannot be cancelled, the end of a
 run whose client has gone (an SSE stream closed mid-run keeps its worker
 thread to the end, ``lemely.web.sse``) or whose awaiting task was cancelled.
 
+A student's stream is cut by Cloud Run at 300 s while its run keeps waiting, so a
+long queue (or a scheme attached to the scan, which can take up to 200 s of the
+300 before the scan is read: up to 180 s for the extraction worker and 20 s to parse)
+shows the student "Marking stopped" with a retry. That retry must not start a second
+run: ``POST /student/correct`` claims the upload first
+(:meth:`~lemely.db.upload_repo.StudentUploadRepository.claim_run`, issue #296) and
+answers a 409 while the first run is live.
+
 The cap is per process. The container runs one web process
 (``python -m lemely.web``), so it is per instance there.
 """
@@ -90,15 +98,27 @@ def marking_run_slot() -> Iterator[None]:
     A run that took a free slot publishes neither. The slot is given back
     however the block ends, including when a subscriber raises on the
     dequeue publish.
+
+    Inside a :func:`~lemely.io.gemini.paid_call_guard` (a student's run holds its upload's
+    claim there, issue #296) the check runs before every queue tick and once more holding the
+    slot. A tick is the run's heartbeat, so a run that waits for an hour is never taken for a
+    dead one; a check that raises (the claim was taken over) ends the wait without ever
+    taking the slot, or gives it straight back. Outside a guard it does nothing.
     """
+    from lemely.io.gemini import run_paid_call_guard
+
     queued_at: float | None = None
     if not _slots.acquire(blocking=False):
         queued_at = time.monotonic()
         log.info("marking_run_queued", in_flight=MAX_CONCURRENT_RUNS)
         bus.publish(EventType.EXTRACTION_QUEUED, message=RUN_QUEUED_MESSAGE)
-        while not _slots.acquire(timeout=QUEUED_HEARTBEAT_SECONDS):
+        while True:
+            run_paid_call_guard()
+            if _slots.acquire(timeout=QUEUED_HEARTBEAT_SECONDS):
+                break
             bus.publish(EventType.EXTRACTION_QUEUED, message=RUN_QUEUED_MESSAGE)
     try:
+        run_paid_call_guard()
         if queued_at is not None:
             log.info("marking_run_dequeued", waited_seconds=round(time.monotonic() - queued_at, 3))
             bus.publish(EventType.EXTRACTION_DEQUEUED, message=RUN_DEQUEUED_MESSAGE)

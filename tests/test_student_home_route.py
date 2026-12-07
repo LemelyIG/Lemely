@@ -208,7 +208,11 @@ def test_home_marking_moment_from_the_active_run(
     tmp_path: Path, fakes: dict[str, MagicMock]
 ) -> None:
     fakes["uploads"].get_active_run.return_value = MagicMock(
-        id=uuid.uuid4(), status=UploadStatus.processing, original_filename="p.pdf", started_at=NOW
+        id=uuid.uuid4(),
+        status=UploadStatus.processing,
+        original_filename="p.pdf",
+        started_at=NOW,
+        active_at=NOW,
     )
     body = _client(HistoryStore(tmp_path / "h"), fakes).get("/api/student/home").json()
     assert body["moments"][0]["kind"] == "marking"

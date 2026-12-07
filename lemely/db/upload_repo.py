@@ -18,12 +18,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from lemely.db.history_repo import parse_user_id
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
+from lemely.runtime.errors import RunStopError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,6 +36,21 @@ if TYPE_CHECKING:
 #: above ``ux_uploads_user_idempotency`` (migration 0036), which has no time
 #: bound of its own — see :meth:`StudentUploadRepository.create_upload`.
 IDEMPOTENCY_KEY_WINDOW = timedelta(hours=24)
+
+
+#: The message of a lost claim: fixed and plain, because it can reach a student's screen
+#: (never the upload's id, never a statement about how the service is built).
+RUN_CLAIM_LOST_MESSAGE = "This paper is already being marked."
+
+
+class RunClaimLostError(RunStopError):
+    """This run's claim on the upload was taken over, so it must stop and write nothing.
+
+    A :class:`~lemely.runtime.errors.RunStopError`, so ``paid_call_guard`` keeps it as it
+    is and no retry policy swallows it. The run that holds the claim now owns the upload
+    and its status. The usage hold is not shared: every request reserves its own, so this
+    run's hold is its own to give back (released, never settled).
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,16 +75,21 @@ class UploadRun:
     needs to answer "what is happening to my paper" after the browser that
     started the run has gone away.
 
-    ``started_at`` is the row's ``updated_at``, which is the moment the status
-    last changed. While the status is ``processing`` that is exactly the moment
-    marking began, because ``processing`` is written once, at the top of the
-    run. It is meaningless for the other three states and is not read for them.
+    ``started_at`` is when the run began. While the status is ``processing`` that is
+    the moment its claim was made (``uploads.run_started_at``): ``updated_at`` cannot
+    say, because a live run stamps it each time it confirms its claim. It is
+    meaningless for the other three states and is not read for them.
+
+    ``active_at`` is the last time the row was written. A live run stamps it each time it
+    confirms its claim, so for a ``processing`` row it is how long the run has been
+    silent, which is what decides whether the run is still alive.
     """
 
     id: uuid.UUID
     status: UploadStatus
     original_filename: str | None
     started_at: datetime
+    active_at: datetime
 
 
 class StudentUploadRepository:
@@ -316,18 +337,180 @@ class StudentUploadRepository:
             upload = session.scalars(stmt).one_or_none()
             return None if upload is None else _to_run(upload)
 
-    def set_status(self, upload_id: uuid.UUID, status: UploadStatus) -> None:
-        """Update a single upload's processing status.
+    def claim_run(self, upload_id: uuid.UUID, *, stale_after: timedelta) -> datetime | None:
+        """Atomically claim the upload for one run; return that run's token, or ``None``.
 
-        ``updated_at`` moves with every call (``TimestampMixin.onupdate``), so
-        the write of :attr:`UploadStatus.processing` is also the record of when
-        marking started. That is what lets a reload find a run in flight without
-        a new column or a job table.
+        The student twin of ``TeacherPaperRepository.claim_run`` (issue #296). One
+        conditional ``UPDATE``, so two requests (or two instances) racing for the same
+        paper cannot both win: the database decides, not a lock held in this process.
+        The winner gets ``uploads.run_started_at``, the database's clock at the claim,
+        and every later write of its run is conditional on holding exactly that value
+        (:meth:`confirm_run`, :meth:`set_status`, :meth:`complete_run_in`). A claim made
+        again, after the first run went quiet, stores a new value, so the first run's
+        writes stop matching and it can neither store an attempt nor close a hold.
+
+        A ``pending``, ``failed`` or ``complete`` upload is claimable (a paper may be
+        re-marked). A ``processing`` one is claimable only once its ``updated_at`` is
+        older than ``stale_after``. A live run keeps ``updated_at`` fresh: it confirms its
+        claim before every paid model call and every minute it waits for the marking
+        slot, each a write of ``updated_at`` (:meth:`confirm_run`), so only a run that
+        stopped (a crash, a deploy) goes stale. Both sides of the comparison are the
+        database's clock, so a skewed app clock cannot make a live run look stale. A
+        soft-deleted upload is never claimed. An ``UPDATE`` carries no loader criterion,
+        so ``deleted_at`` is excluded here and not by the session listener.
         """
+        stmt = (
+            update(Upload)
+            .where(
+                Upload.id == upload_id,
+                Upload.deleted_at.is_(None),
+                or_(
+                    Upload.status != UploadStatus.processing,
+                    Upload.updated_at < func.now() - stale_after,
+                ),
+            )
+            .values(
+                status=UploadStatus.processing,
+                run_started_at=func.now(),
+                updated_at=func.now(),
+            )
+            .returning(Upload.run_started_at)
+            .execution_options(synchronize_session=False)
+        )
         with self._sm.begin() as session:
-            upload = session.get(Upload, upload_id)
-            if upload is not None:
+            return session.execute(stmt).scalar_one_or_none()
+
+    def confirm_run(self, upload_id: uuid.UUID, token: datetime) -> bool:
+        """Heartbeat and fence check in one: ``True`` iff ``token`` still owns a live run.
+
+        Stamps ``updated_at``, which is what keeps a run that is working (or waiting for
+        the marking slot) from looking stale to :meth:`claim_run`. ``False`` means the
+        claim was taken over (or the row is no longer being marked); the run must stop.
+        A soft-deleted upload still confirms, though the delete already ended
+        ``processing`` (``PaperDeletionService.delete``): nothing can claim a deleted
+        paper, and the run ends at persist, which refuses it
+        (:class:`~lemely.db.attempt_repo.UploadDeletedError`) and gives its hold back.
+        """
+        stmt = (
+            update(Upload)
+            .where(
+                Upload.id == upload_id,
+                Upload.run_started_at == token,
+                or_(Upload.status == UploadStatus.processing, Upload.deleted_at.is_not(None)),
+            )
+            .values(updated_at=func.now())
+            .returning(Upload.id)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sm.begin() as session:
+            return session.execute(stmt).scalar_one_or_none() is not None
+
+    def require_run(self, upload_id: uuid.UUID, token: datetime) -> None:
+        """:meth:`confirm_run`, raising :class:`RunClaimLostError` when the claim is gone.
+
+        What the run hands ``paid_call_guard`` and ``marking_run_slot``'s queue tick.
+        """
+        if not self.confirm_run(upload_id, token):
+            raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)
+
+    def complete_run_in(self, session: Session, upload_id: uuid.UUID, token: datetime) -> None:
+        """Mark the paper ``complete`` in ``session``, only while ``token`` owns the run.
+
+        For :meth:`AttemptRepository.persist_correction`'s ``before_commit``: the attempt,
+        this status and the usage settlement then commit together or not at all. Raises
+        :class:`RunClaimLostError` (rolling the attempt back) when the claim was taken over.
+        """
+        result = session.execute(
+            update(Upload)
+            .where(
+                Upload.id == upload_id,
+                Upload.run_started_at == token,
+                Upload.status == UploadStatus.processing,
+            )
+            .values(status=UploadStatus.complete, updated_at=func.now())
+            .returning(Upload.id)
+            .execution_options(synchronize_session=False)
+        )
+        if result.scalar_one_or_none() is None:
+            raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)
+
+    def set_status(
+        self,
+        upload_id: uuid.UUID,
+        status: UploadStatus | None,
+        token: datetime | None = None,
+        *,
+        before_commit: Callable[[Session], None] | None = None,
+    ) -> bool:
+        """Write the status that ends a run; ``True`` iff it was written.
+
+        With a ``token`` (a run that claimed the paper through :meth:`claim_run`) the write
+        is conditional on that run still owning it, and ``before_commit``, if given, runs
+        in the same transaction and only for the owner: a failed run closes its usage hold
+        there (``job.release_in``); a run that was taken over closes nothing in this
+        transaction, and its caller gives that run's own hold back. It
+        returns ``False`` for a run that was taken over, and for one whose paper already
+        ended (``complete``, stored and settled together). The row is locked first, ahead
+        of the hold's ledger rows, the order :meth:`complete_run_in` also keeps.
+
+        A soft-deleted upload keeps its status (nothing may be written to a deleted
+        paper), but its run still owns it, so
+        ``before_commit`` still runs and a hold is not left open; pass ``status=None`` to
+        run only that. Without a ``token`` this is the plain write: the status of one
+        upload, ``updated_at`` moving with it (``TimestampMixin.onupdate``).
+        """
+        if token is None:
+            if status is None:
+                raise ValueError("a status is required without a token")
+            with self._sm.begin() as session:
+                upload = session.get(Upload, upload_id)
+                if upload is None:
+                    return False
                 upload.status = status
+                return True
+        # An ``UPDATE`` carries no loader criterion, so this sees (and locks) a soft-deleted
+        # row without the escape hatch ``tests/test_include_deleted_scope.py`` contains.
+        #
+        # Only a run that is still ``processing`` (or whose paper was deleted, which ended
+        # ``processing`` itself) owns a status write. A ``complete`` paper was stored and charged in
+        # one transaction (:meth:`complete_run_in`); a raise after that point must not turn it into
+        # ``failed``, which :meth:`claim_run` takes, so a retry would charge it again.
+        owned = (
+            update(Upload)
+            .where(
+                Upload.id == upload_id,
+                Upload.run_started_at == token,
+                or_(Upload.status == UploadStatus.processing, Upload.deleted_at.is_not(None)),
+            )
+            .values(updated_at=func.now())
+            .returning(Upload.id)
+            .execution_options(synchronize_session=False)
+        )
+        with self._sm.begin() as session:
+            if session.execute(owned).scalar_one_or_none() is None:
+                return False
+            if status is not None:
+                session.execute(
+                    update(Upload)
+                    .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
+                    .values(status=status, updated_at=func.now())
+                    .execution_options(synchronize_session=False)
+                )
+            if before_commit is not None:
+                before_commit(session)
+            return True
+
+
+def _started_at(upload: Upload) -> datetime:
+    """When the run began: the claim time while processing, else the last status change.
+
+    ``updated_at`` cannot say, since a live run stamps it as it confirms its claim. A row
+    that was ``processing`` before the column existed has no claim time, and reads as it
+    did then.
+    """
+    if upload.status is UploadStatus.processing and upload.run_started_at is not None:
+        return upload.run_started_at
+    return upload.updated_at
 
 
 def _to_run(upload: Upload) -> UploadRun:
@@ -336,8 +519,15 @@ def _to_run(upload: Upload) -> UploadRun:
         id=upload.id,
         status=upload.status,
         original_filename=upload.original_filename,
-        started_at=upload.updated_at,
+        started_at=_started_at(upload),
+        active_at=upload.updated_at,
     )
 
 
-__all__ = ["OwnedUpload", "StudentUploadRepository", "UploadRun"]
+__all__ = [
+    "RUN_CLAIM_LOST_MESSAGE",
+    "OwnedUpload",
+    "RunClaimLostError",
+    "StudentUploadRepository",
+    "UploadRun",
+]
