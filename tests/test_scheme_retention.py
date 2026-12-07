@@ -404,6 +404,35 @@ def test_one_live_generation_among_ended_ones_keeps_the_shared_scheme(
     assert _row(sm, version).scheme == SCHEME
 
 
+@pytest.mark.parametrize("via", ["generation", "publication"])
+def test_the_erase_checks_use_again_once_it_holds_the_rows(
+    sm: sessionmaker[Session], via: str
+) -> None:
+    """A reference that commits between the erase's two statements keeps the copy.
+    The foreign key's KEY SHARE does not conflict with the lock step one holds, so the second
+    statement must look at the references again: a copy whose clock is due, or was started wrongly,
+    is never erased while something live uses it.
+    """
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    params: dict[str, object] = {"now": SINCE + RETENTION, "age": RETENTION}
+    with sm() as session:
+        held = session.execute(retention._LOCK_DUE, {**params, "limit": 10})
+        ids = held.scalars().all()
+        assert ids == [version]
+        # Committed from another connection while this one holds the row.
+        if via == "generation":
+            _generation(sm, upload, version, state="current")
+        else:
+            generation = _generation(sm, upload, version, state="withdrawn")
+            _publication(sm, generation, upload)
+        erased = session.execute(retention._ERASE, {**params, "ids": ids})
+        assert erased.all() == []
+        session.rollback()
+    assert _row(sm, version).scheme == SCHEME
+    assert _row(sm, version).retired_at is None
+
+
 # --- idempotence ---------------------------------------------------------------
 
 
