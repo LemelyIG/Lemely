@@ -276,6 +276,8 @@ def split_sections(text: str, marks: int) -> list[tuple[int | None, list[Idea]]]
     tariff. A line that is neither could be a wrapped idea, so it rejects.
     """
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if sum(1 for line in lines if _LEAD_RE.match(line)) >= 2:
+        return None  # numbered points: their scope is read by split_plan
     if lines and (opening := _POOL_RE.fullmatch(lines[0])):
         if _number(opening.group(1)) != marks:
             return None
@@ -343,3 +345,156 @@ def split_ladders(text: str, marks: int) -> list[list[Idea]] | None:
     if all(len(unit) == 1 for unit in units) or sum(unit[0].marks for unit in units) != marks:
         return None
     return units
+
+
+# "1 ...", "3 and 4 ...", "6 & 7 ...", "3/4/5 ...", "1&2 ...": numbered marking points.
+_LEAD_RE = re.compile(r"^(\d+(?:\s*(?:&|and|,|/)\s*\d+)*)\s+(?=\S)")
+_BULLET_LINE_RE = re.compile(r"^[•●▪]\s*")
+_MP_RANGE_RE = re.compile(r"\bmp\s*(\d+)\s*[-\u2013]\s*(\d+)", re.IGNORECASE)
+_WORD_RE = re.compile(r"[A-Za-z]{3}")
+_BARE_ALTERNATIVE_RE = re.compile(r"^(?:or|either)\b\W*$", re.IGNORECASE)
+
+
+def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | None:
+    """A numbered planning scheme as ``(cap, ideas)`` units, or ``None``.
+
+    `0610_s24_ms_61` question 2: ``1 ... ;`` and ``2 ... ;`` are one mark
+    each; ``3 and 4 detail of method ;;`` / ``max two from:`` / bullets is a
+    pool of the bullets capped at two; a heading with ``max N`` caps the
+    numbered points under it. Numbers and bullets mark where ideas start,
+    so a line with neither continues the open idea; after an idea closed by
+    ``;`` it is a heading, shown on the next idea. ``None`` unless numbering
+    runs 1, 2, 3 ... with no gap, every span of N numbers owns a bullet pool
+    of at least N whose stated cap is N, every bullet sits in such a pool,
+    a capped heading's ``mp 4-8`` range (or, unprinted, every point up to the
+    next heading) is filled, an opening "total of N from:" states the tariff,
+    no bare OR, "any N from" or unnumbered ``;`` idea is printed, and the
+    units can reach the tariff. The tariff caps the whole.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    leads = [_LEAD_RE.match(line) for line in lines]
+    bodies = [line[lead.end() :] for line, lead in zip(lines, leads, strict=True) if lead]
+    if len(bodies) < 2 or ";" not in text or not all(_WORD_RE.search(b) for b in bodies):
+        return None  # not biology notation: a stem-and-leaf diagram's rows are numbered too
+    if lines and (opening := _POOL_RE.fullmatch(lines[0])):
+        if _number(opening.group(1)) != marks:
+            return None
+        lines = lines[1:]
+    if any(_POOL_RE.fullmatch(line) for line in lines):
+        return None
+    units: list[tuple[int | None, list[Idea]]] = []
+    expected = 1
+    heading = ""
+    open_idea = False  # the last idea or bullet still takes continuation lines
+    span = 0  # marks of the numbered span whose bullet pool is being read
+    span_label = ""
+    # cap and the numbers it covers; None covers every point up to the next heading
+    section: tuple[int, list[int] | None] | None = None
+    for line in lines:
+        if _BARE_ALTERNATIVE_RE.match(line):
+            return None
+        lead = _LEAD_RE.match(line)
+        if lead:
+            numbers = [int(n) for n in re.findall(r"\d+", lead.group(1))]
+            if numbers != list(range(expected, expected + len(numbers))):
+                return None
+            expected += len(numbers)
+            if span and len(units[-1][1]) < span:
+                return None  # the previous span's pool lists fewer answers than marks
+            body = line[lead.end() :]
+            closing = _SEMICOLONS_RE.search(body)
+            closed = closing is not None and closing.end() == len(body)
+            if closed and closing is not None:
+                if closing.group(0).count(";") != len(numbers):
+                    return None
+                body = body[: closing.start()].strip()
+            stated = _MAX_RE.search(body)
+            label = f"{heading}\n{lead.group(1)} {body}".strip()
+            heading = ""
+            if len(numbers) > 1:
+                if stated and _number(stated.group(1)) != len(numbers):
+                    return None
+                section = None
+                span, span_label = len(numbers), label
+                units.append((span, []))
+                open_idea = False
+                continue
+            span = 0
+            idea = Idea(label, 1)
+            if section is not None and (section[1] is None or numbers[0] in section[1]):
+                if section[1] is not None:
+                    section[1].remove(numbers[0])
+                units[-1][1].append(idea)
+            else:
+                if section is not None and section[1]:
+                    return None  # a heading's mp range left unfinished
+                section = None
+                units.append((None, [idea]))
+            open_idea = not closed
+            continue
+        bullet = _BULLET_LINE_RE.match(line)
+        if bullet:
+            if not span:
+                return None
+            body = line[bullet.end() :].strip().removesuffix(";").strip()
+            pool = units[-1][1]
+            if not pool and span_label:
+                body = f"{span_label}\n{body}"
+            pool.append(Idea(body, 1, pooled=True))
+            open_idea = True
+            continue
+        stated = _MAX_RE.search(line)
+        if stated and span and not units[-1][1]:
+            if _number(stated.group(1)) != span:
+                return None  # "max two from:" under the span it caps
+            continue
+        if open_idea and not stated and not line.endswith(":"):
+            ideas = units[-1][1]
+            last = ideas[-1]
+            closing = _SEMICOLONS_RE.search(line)
+            if closing is not None and closing.end() == len(line):
+                if last.pooled or closing.group(0).count(";") != last.marks:
+                    return None
+                line = line[: closing.start()].strip()
+                open_idea = False
+            elif ";" in line:
+                return None
+            ideas[-1] = Idea(f"{last.text}\n{line}", last.marks, last.pooled)
+            continue
+        if ";" in line:
+            return None  # an idea with no number of its own
+        if span and len(units[-1][1]) < span:
+            return None
+        span, open_idea = 0, False
+        if stated:
+            cap = _number(stated.group(1))
+            if section is not None and section[1]:
+                return None
+            scope = _MP_RANGE_RE.search(line)
+            if scope is None:
+                section = (cap, None)
+            else:
+                first, last_number = int(scope.group(1)), int(scope.group(2))
+                if first != expected or last_number - first + 1 <= cap:
+                    return None
+                section = (cap, list(range(first, last_number + 1)))
+            units.append((cap, []))
+            heading = ""
+            continue
+        if section is not None and section[1]:
+            return None
+        section = None
+        heading = f"{heading}\n{line}".strip()
+    if section is not None and section[1]:
+        return None
+    if span and len(units[-1][1]) < span:
+        return None
+    if heading or any(not ideas for _, ideas in units):
+        return None
+    reachable = sum(
+        sum(i.marks for i in ideas) if cap is None else min(cap, sum(i.marks for i in ideas))
+        for cap, ideas in units
+    )
+    if reachable < marks:
+        return None
+    return [(cap, [Idea(i.text, i.marks) for i in ideas]) for cap, ideas in units]

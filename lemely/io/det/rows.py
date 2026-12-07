@@ -33,7 +33,13 @@ import structlog
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
 from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule, validate_scoring_rule
 from lemely.io.det import routes as _routes
-from lemely.io.det.ideas import Ambiguous, split_ideas, split_ladders, split_sections
+from lemely.io.det.ideas import (
+    Ambiguous,
+    split_ideas,
+    split_ladders,
+    split_plan,
+    split_sections,
+)
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
 from lemely.runtime.errors import ParseError
 
@@ -190,14 +196,11 @@ def split_multi_idea_points(
     absorbed unmarked rows; one of those that cannot be split is a
     whole-answer tariff with no way to attribute it, and is rejected too.
 
-    With *sections*, a leaf whose only point is a cell of headed sections
-    each capped by its own ``max N`` gets one 1-mark point per idea and a
-    ``scoring_rule`` that caps each section and the whole at the tariff.
+    With *sections*, a leaf whose only point cannot be split that way but is
+    a cell of capped sections, graded ladders or a numbered planning scheme
+    gets its ideas as points and a ``scoring_rule`` (see
+    :func:`_split_sectioned_point`). A cell that splits plainly carries no rule.
     """
-    if sections and len(points) == 1:
-        sectioned = _split_sectioned_point(question, points[0])
-        if sectioned is not None:
-            return sectioned
     out: list[AnswerPoint] = []
     pools = 0
     for index, point in enumerate(points):
@@ -211,6 +214,10 @@ def split_multi_idea_points(
             try:
                 ideas = split_ideas(point.point, point.marks)
             except Ambiguous as exc:
+                if sections and len(points) == 1:
+                    sectioned = _split_sectioned_point(question, point)
+                    if sectioned is not None:
+                        return sectioned
                 raise ParseError(
                     f"Question {question.id}: a {point.marks}-mark point lists several "
                     f"creditable ideas that cannot be marked separately ({exc})"
@@ -263,7 +270,7 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
 
     children: list[dict[str, object]] = []
     root: dict[str, object]
-    sections = split_sections(point.point, point.marks)
+    sections = split_plan(point.point, point.marks) or split_sections(point.point, point.marks)
     if sections is not None:
         for cap, ideas in sections:
             nodes = [node(idea.text, idea.marks) for idea in ideas]

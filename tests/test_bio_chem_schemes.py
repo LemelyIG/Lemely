@@ -1631,3 +1631,110 @@ def test_a_graded_ladder_is_rejected_without_rules() -> None:
     text = "all points plotted (2)\n4 points plotted (1)"
     with pytest.raises(ParseError, match="sub-tariff"):
         _parse_without_rules(_cell("1(d)(ii)", text, "2"))
+
+
+# 0610_s24_ms_61 question 2 [6]: a numbered planning scheme. "3 and 4" is a
+# two-mark pool over the bullets below it; lines wrap inside ideas and bullets.
+BIO_PLAN = (
+    "independent variable\n1 (at least) idea of two / different, light intensities ;\n"
+    "dependent variable\n2 (measuring) volume of, gas / oxygen, produced\n"
+    "OR counting (number of) bubbles ;\n3 and 4 detail of method ;;\nmax two from:\n"
+    "• method of changing light intensity\ne.g. different lamp distances / dimmer switch\n"
+    "altered / different bulbs\n• method of, collecting gas / measuring volume of gas\n"
+    "• method to avoid heating effect of light e.g. heat\nshield / use LED bulbs\n"
+    "5 and 6 constant variables ;;\nmax two from:\n• colour / wavelength, of light\n"
+    "• temperature\n• same, type / species / (named) plant / age\n"
+    "7 two or more repeats ;\n8 relevant safety ;"
+)
+
+
+def test_a_numbered_planning_scheme_becomes_points_and_capped_pools() -> None:
+    leaf = _parse_rules(_cell("2", BIO_PLAN, "6"))["2"]
+    assert leaf.marks == 6
+    texts = [p.point for p in leaf.answer_points]
+    assert (
+        texts[0] == "independent variable\n1 (at least) idea of two / different, light intensities"
+    )
+    assert texts[1].endswith("OR counting (number of) bubbles")
+    assert texts[3] == "method of, collecting gas / measuring volume of gas"
+    assert texts[4].endswith("shield / use LED bulbs")
+    assert [p.marks for p in leaf.answer_points] == [1] * 10
+    assert _rule(leaf) == (
+        "sum",
+        6,
+        ["p1", "p2", ("sum", 2, ["p3", "p4", "p5"]), ("sum", 2, ["p6", "p7", "p8"]), "p9", "p10"],
+    )
+    assert _score(leaf, "p3", "p4", "p5", "p6", "p7", "p8") == 4
+    assert _score(leaf, *[f"p{n}" for n in range(1, 11)]) == 6
+
+
+# 0610_s20_ms_61 1(e) shape: a heading caps the numbered points under it.
+BIO_PLAN_SECTION = (
+    "independent variable:\n1 at least two temperatures ;\n2 at least two repeats ;\n"
+    "variables kept constant - max two from mp 3-5:\n3 same type of enzyme ;\n"
+    "4 concentration of starch ;\n5 same pH ;\n6 safety ;"
+)
+
+
+def test_a_capped_heading_over_numbered_points_is_a_capped_section() -> None:
+    leaf = _parse_rules(_cell("1(e)", BIO_PLAN_SECTION, "4"))["1e"]
+    assert _rule(leaf) == ("sum", 4, ["p1", "p2", ("sum", 2, ["p3", "p4", "p5"]), "p6"])
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        (
+            (
+                "max two from:\n• method of changing light intensity\n"
+                "e.g. different lamp distances / dimmer switch\naltered / different bulbs\n"
+                "• method of, collecting gas / measuring volume of gas\n"
+                "• method to avoid heating effect of light e.g. heat\nshield / use LED bulbs\n",
+                "",
+            ),
+            "no bullets",
+        ),
+        (("max two from:\n• method of changing", "max three from:\n• method of changing"), "cap"),
+        (("7 two or more repeats", "9 two or more repeats"), "numbering gap"),
+        (("dependent variable\n", "keep the plant in water ;\n"), "unnumbered idea"),
+    ],
+)
+def test_a_planning_scheme_that_is_not_provable_still_rejects(
+    change: tuple[str, str], why: str
+) -> None:
+    text = BIO_PLAN.replace(*change, 1)
+    assert text != BIO_PLAN, why
+    with pytest.raises(ParseError):
+        _parse_rules(_cell("2", text, "6"))
+
+
+def test_a_capped_heading_with_no_range_caps_the_points_to_the_end_of_the_cell() -> None:
+    # 0610_w24_ms_41 4(c) [5].
+    text = (
+        "total of five from:\n1 only the first neurone releases neurotransmitters ;\n"
+        "2 only the second neurone has (complementary) receptors ;\nmax four from:\n"
+        "3 ref. to neurotransmitter (molecules) ;\n"
+        "4 (neurotransmitter is released) from vesicles ;\n"
+        "5 into the synaptic gap ;\n6 the junction between the neurones is the synapse ;\n"
+        "7 (neurotransmitter molecules) diffuse (across the gap) ;"
+    )
+    leaf = _parse_rules(_cell("4(c)", text, "5"))["4c"]
+    assert _rule(leaf) == ("sum", 5, ["p1", "p2", ("sum", 4, ["p3", "p4", "p5", "p6", "p7"])])
+
+
+def test_numbered_ideas_that_split_cleanly_carry_no_rule() -> None:
+    # 0610_m20_ms_62 1(a)(i) [3]: three numbered ideas, three marks.
+    text = (
+        "1 table drawn with header lines and at least 2 columns ;\n"
+        "2 headings with unit for temperature ;\n3 recording of two correct temperatures ;"
+    )
+    leaf = _parse_rules(_cell("1(a)(i)", text, "3"))["1a_i"]
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1]
+    assert leaf.scoring_rule is None
+
+
+def test_a_stem_and_leaf_diagram_is_not_read_as_numbered_ideas() -> None:
+    # 0580_m20_ms_12 11(a) [2]: the rows of the diagram are its answer.
+    leaf = _parse_rules(_cell("11(a)", "1 3 5 8\n2 1 4 6 8\n3 6 8 8\n4 5 8", "2"))["11a"]
+    assert leaf.scoring_rule is None
+    assert len(leaf.answer_points) == 1
