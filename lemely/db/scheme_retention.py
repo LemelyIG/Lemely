@@ -4,7 +4,10 @@ Owner decisions of 2026-12-04:
 
 * when the drain withdraws work, a private scheme copy (``upload_scheme_versions.scheme``) that
   only withdrawn or drained work uses is **kept for thirty days**, then a scheduled job erases it;
-* a rerun reuses a cached copy when the source hash matches **exactly**, and never an erased one;
+* a rerun reuses a cached copy when the source hash matches **exactly**, and never an erased one
+  (and, so that a copy built by another kind of source or from other inputs is not mistaken for
+  it, only when the stored ``source_kind`` and ``input_identity`` match as well, and it is not
+  retired: review I4);
 * a user delete still clears a generation's ``mark_scheme`` and report at once; this module does
   not touch that.
 
@@ -191,27 +194,38 @@ def erase_backlog(session: Session, *, now: datetime | None = None) -> int:
 
 
 def find_reusable_scheme(
-    session: Session, upload_id: uuid.UUID, source_revision: str
+    session: Session,
+    upload_id: uuid.UUID,
+    source_revision: str,
+    *,
+    source_kind: str,
+    input_identity: str,
 ) -> UploadSchemeVersion | None:
-    """The cached scheme of ``upload_id`` whose source hash is exactly ``source_revision``.
+    """The cached scheme of ``upload_id`` that was built from exactly this source and these inputs.
 
-    Exact equality only (no prefix, case folding or trimming), and never a copy whose scheme was
-    erased. Of several matches the newest version wins. An empty hash matches nothing.
-
+    A copy matches only when ``source_revision`` (the source hash), ``source_kind`` and
+    ``input_identity`` all equal what it was stored with: the same bytes under another kind of
+    source, or built from other inputs, are not the same scheme (review I4). Exact equality only
+    (no prefix, case folding or trimming); an empty hash, kind or identity matches nothing. Never
+    a copy whose scheme was erased, and never a retired one: retiring withdraws a copy from use,
+    so only the live version can be a cache hit. Of several matches the newest version wins.
     A match is **taken**: the row is locked ``FOR NO KEY UPDATE`` and its ``unused_since`` is
     cleared, in the caller's transaction, so the erase job neither erases it under the caller nor
     after a commit. Call this in the transaction that writes the new generation's
     ``scheme_version_id``; if the caller rolls back, the clock is as it was. The copy is read from
     the returned row's ``scheme``.
     """
-    if not source_revision:
+    if not (source_revision and source_kind and input_identity):
         return None
     row = session.execute(
         sa.select(UploadSchemeVersion)
         .where(
             UploadSchemeVersion.upload_id == upload_id,
             UploadSchemeVersion.source_revision == source_revision,
+            UploadSchemeVersion.source_kind == source_kind,
+            UploadSchemeVersion.input_identity == input_identity,
             UploadSchemeVersion.scheme.is_not(None),
+            UploadSchemeVersion.retired_at.is_(None),
         )
         .order_by(UploadSchemeVersion.version.desc())
         .limit(1)

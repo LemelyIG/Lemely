@@ -1391,7 +1391,15 @@ def test_a_copy_reused_after_the_drain_loses_its_clock_and_gets_a_new_one_next_d
     assert first is not None
 
     with sm.begin() as session:
-        reused = retention.find_reusable_scheme(session, up.upload, "rev-1")
+        stored = session.get(UploadSchemeVersion, version)
+        assert stored is not None
+        reused = retention.find_reusable_scheme(
+            session,
+            up.upload,
+            "rev-1",
+            source_kind=stored.source_kind,
+            input_identity=stored.input_identity,
+        )
         assert reused is not None
         assert reused.id == version
     assert _clock(sm, version) is None

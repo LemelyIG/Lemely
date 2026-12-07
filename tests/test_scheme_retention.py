@@ -49,6 +49,9 @@ import_all_models()
 SINCE = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 RETENTION = timedelta(days=30)
 SCHEME: dict[str, object] = {"questions": [{"id": "q1"}]}
+#: The identity a copy is stored with; a reuse must match all of it (I4), not only the hash.
+KIND = "corpus"
+IDENTITY = "scan+crops+paper"
 
 
 # --- plumbing -----------------------------------------------------------------
@@ -107,6 +110,8 @@ def _version(
     *,
     number: int = 1,
     source_revision: str = "rev-1",
+    source_kind: str = KIND,
+    input_identity: str = IDENTITY,
     unused_since: datetime | None = SINCE,
     scheme: dict[str, object] | None = SCHEME,
     retired_at: datetime | None = None,
@@ -115,9 +120,9 @@ def _version(
         row = UploadSchemeVersion(
             upload_id=upload,
             version=number,
-            source_kind="corpus",
+            source_kind=source_kind,
             source_revision=source_revision,
-            input_identity="scan+crops+paper",
+            input_identity=input_identity,
             scheme_sha256="a" * 64,
             scheme=scheme,
             retired_at=retired_at,
@@ -202,6 +207,24 @@ def _publication(
                 retire_reason=reason,
             )
         )
+
+
+def _find(
+    session: Session,
+    upload: uuid.UUID,
+    source_revision: str,
+    *,
+    source_kind: str = KIND,
+    input_identity: str = IDENTITY,
+) -> UploadSchemeVersion | None:
+    """A reuse lookup that presents the stored identity unless a test changes one part of it."""
+    return retention.find_reusable_scheme(
+        session,
+        upload,
+        source_revision,
+        source_kind=source_kind,
+        input_identity=input_identity,
+    )
 
 
 def _row(sm: sessionmaker[Session], version: uuid.UUID) -> UploadSchemeVersion:
@@ -430,7 +453,7 @@ def test_a_matching_hash_reuses_the_cached_scheme(sm: sessionmaker[Session]) -> 
     version = _version(sm, upload, source_revision="abc123", unused_since=None)
 
     with sm.begin() as session:
-        found = retention.find_reusable_scheme(session, upload, "abc123")
+        found = _find(session, upload, "abc123")
         assert found is not None
         assert found.id == version
         assert found.scheme == SCHEME
@@ -441,12 +464,12 @@ def test_a_different_hash_gives_no_scheme(sm: sessionmaker[Session]) -> None:
     _version(sm, upload, source_revision="abc123")
 
     with sm.begin() as session:
-        assert retention.find_reusable_scheme(session, upload, "abc124") is None
+        assert _find(session, upload, "abc124") is None
         # An exact match: neither a prefix, nor another case, nor padding matches.
-        assert retention.find_reusable_scheme(session, upload, "abc12") is None
-        assert retention.find_reusable_scheme(session, upload, "ABC123") is None
-        assert retention.find_reusable_scheme(session, upload, "abc123 ") is None
-        assert retention.find_reusable_scheme(session, upload, "") is None
+        assert _find(session, upload, "abc12") is None
+        assert _find(session, upload, "ABC123") is None
+        assert _find(session, upload, "abc123 ") is None
+        assert _find(session, upload, "") is None
 
 
 def test_another_uploads_scheme_is_never_reused(sm: sessionmaker[Session]) -> None:
@@ -454,7 +477,7 @@ def test_another_uploads_scheme_is_never_reused(sm: sessionmaker[Session]) -> No
     _version(sm, theirs, source_revision="abc123")
 
     with sm.begin() as session:
-        assert retention.find_reusable_scheme(session, mine, "abc123") is None
+        assert _find(session, mine, "abc123") is None
 
 
 def test_an_erased_scheme_is_never_returned(sm: sessionmaker[Session]) -> None:
@@ -463,7 +486,7 @@ def test_an_erased_scheme_is_never_returned(sm: sessionmaker[Session]) -> None:
     assert _erase(sm, now=SINCE + RETENTION) == 1
 
     with sm.begin() as session:
-        assert retention.find_reusable_scheme(session, upload, "abc123") is None
+        assert _find(session, upload, "abc123") is None
 
 
 def test_the_newest_unerased_match_wins(sm: sessionmaker[Session]) -> None:
@@ -483,10 +506,60 @@ def test_the_newest_unerased_match_wins(sm: sessionmaker[Session]) -> None:
     newer = _version(sm, upload, number=3, source_revision="abc123", unused_since=None)
 
     with sm.begin() as session:
-        found = retention.find_reusable_scheme(session, upload, "abc123")
+        found = _find(session, upload, "abc123")
         assert found is not None
         assert found.id == newer
         assert found.id != older
+
+
+def test_reuse_needs_the_same_source_kind(sm: sessionmaker[Session]) -> None:
+    """The same hash under another kind of source is another scheme (review I4)."""
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", source_kind="model_parse")
+    with sm.begin() as session:
+        assert _find(session, upload, "abc123", source_kind="corpus") is None
+        assert _find(session, upload, "abc123", source_kind="sibling_upload") is None
+        found = _find(session, upload, "abc123", source_kind="model_parse")
+        assert found is not None
+        assert found.id == version
+
+
+def test_reuse_needs_the_same_input_identity(sm: sessionmaker[Session]) -> None:
+    """The same hash built from other inputs may be another scheme (review I4)."""
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", input_identity="scan+crops+paper")
+    with sm.begin() as session:
+        assert _find(session, upload, "abc123", input_identity="scan+crops+paper2") is None
+        assert _find(session, upload, "abc123", input_identity="SCAN+CROPS+PAPER") is None
+        assert _find(session, upload, "abc123", input_identity="scan+crops+paper ") is None
+        found = _find(session, upload, "abc123", input_identity="scan+crops+paper")
+        assert found is not None
+        assert found.id == version
+
+
+def test_an_empty_kind_or_identity_matches_nothing(sm: sessionmaker[Session]) -> None:
+    """An empty hash matches nothing; so does an empty kind or identity, even a stored empty one."""
+    upload = _upload(sm)
+    _version(sm, upload, source_revision="abc123", input_identity="")
+    with sm.begin() as session:
+        assert _find(session, upload, "abc123", input_identity="") is None
+        assert _find(session, upload, "abc123", source_kind="") is None
+
+
+def test_a_retired_copy_is_never_reused_even_with_its_scheme_still_held(
+    sm: sessionmaker[Session],
+) -> None:
+    """A retired copy was withdrawn from use: only an unretired one is a cache hit (review I4)."""
+    upload = _upload(sm)
+    retired = _version(sm, upload, number=1, source_revision="abc123", retired_at=SINCE)
+    with sm.begin() as session:
+        assert _find(session, upload, "abc123") is None
+    live = _version(sm, upload, number=2, source_revision="abc123", unused_since=None)
+    with sm.begin() as session:
+        found = _find(session, upload, "abc123")
+        assert found is not None
+        assert found.id == live
+        assert found.id != retired
 
 
 def test_reusing_a_scheme_clears_its_clock(sm: sessionmaker[Session]) -> None:
@@ -494,7 +567,7 @@ def test_reusing_a_scheme_clears_its_clock(sm: sessionmaker[Session]) -> None:
     version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
 
     with sm.begin() as session:
-        assert retention.find_reusable_scheme(session, upload, "abc123") is not None
+        assert _find(session, upload, "abc123") is not None
 
     assert _row(sm, version).unused_since is None
     # With its clock cleared the job leaves it alone however much time passes.
@@ -519,7 +592,7 @@ def test_reuse_clears_a_clock_started_after_the_session_loaded_the_row(
         assert held.unused_since is None
         with sm.begin() as other:
             assert retention.mark_unused(other, [version]) == 1
-        found = retention.find_reusable_scheme(session, upload, "abc123")
+        found = _find(session, upload, "abc123")
         assert found is held
         assert held.unused_since is None
 
@@ -533,7 +606,7 @@ def test_a_reuse_that_rolls_back_leaves_the_clock_running(sm: sessionmaker[Sessi
     version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
 
     with sm() as session:
-        assert retention.find_reusable_scheme(session, upload, "abc123") is not None
+        assert _find(session, upload, "abc123") is not None
         session.rollback()
 
     assert _row(sm, version).unused_since == SINCE
@@ -549,7 +622,7 @@ def test_the_job_skips_a_scheme_a_reuse_holds_and_takes_it_later(
     now = SINCE + RETENTION
 
     with sm() as reuse:
-        assert retention.find_reusable_scheme(reuse, upload, "abc123") is not None
+        assert _find(reuse, upload, "abc123") is not None
         assert _erase(sm, now=now) == 0  # does not block, erases nothing
         assert _row(sm, version).scheme == SCHEME
         reuse.commit()  # the reuse wins: the clock is cleared
@@ -570,7 +643,7 @@ def test_reuse_waiting_for_erase_returns_no_scheme(sm: sessionmaker[Session]) ->
         with sm.begin() as session:
             session.execute(sa.text("SET LOCAL statement_timeout = '120s'"))
             reuse_pid.put(session.execute(sa.text("SELECT pg_backend_pid()")).scalar_one())
-            return retention.find_reusable_scheme(session, upload, "abc123")
+            return _find(session, upload, "abc123")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         with sm.begin() as eraser:
@@ -604,7 +677,7 @@ def test_the_job_erases_a_scheme_a_reuse_gave_up_on(sm: sessionmaker[Session]) -
     now = SINCE + RETENTION
 
     with sm() as reuse:
-        assert retention.find_reusable_scheme(reuse, upload, "abc123") is not None
+        assert _find(reuse, upload, "abc123") is not None
         assert _erase(sm, now=now) == 0
         reuse.rollback()
 
