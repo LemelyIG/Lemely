@@ -465,9 +465,12 @@ def _insert_generation(
     paper). That identity exists where the run resolves its inputs, in the writer that stores the
     first readable generation behind ``life.begin_fenced``, which also writes ``resolved_inputs``
     and ``input_revision``. TODO(retention): there, call
-    ``scheme_retention.find_reusable_scheme(session, upload_id, source_revision)`` in the same
-    transaction that writes ``scheme_version_id``, and call ``mark_unused`` in any transaction that
-    ends the last live reference to a scheme.
+    ``scheme_retention.find_reusable_scheme(session, upload_id, source_revision,
+    source_kind=..., input_identity=...)`` in the same transaction that writes
+    ``scheme_version_id``. All three identity values are required: a copy is reused only when the
+    stored ``source_revision``, ``source_kind`` and ``input_identity`` all match (an empty one
+    matches nothing, and a retired copy never matches). Call ``mark_unused`` in any transaction
+    that ends the last live reference to a scheme.
     """
     record = locked.record
     identity = life.make_claim_identity(request.photos, request.confirmed_paper)
