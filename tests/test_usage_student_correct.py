@@ -72,6 +72,17 @@ RESOLVE_USD = Decimal("0.020")
 _WAIT = 15.0
 
 
+def _exam(subject_code: str = "0580") -> ExamMetadata:
+    """The exam a fake scan reader returns: a real model, as the route stores it."""
+    return ExamMetadata(
+        subject_code=subject_code,
+        paper_number=4,
+        paper_variant=2,
+        session_month="May/June",
+        session_year=2025,
+    )
+
+
 class _Calls:
     """What the stubbed pipeline did, so a 402 can be shown to start no work."""
 
@@ -96,10 +107,10 @@ def calls(
     class _Detector:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> SimpleNamespace:
+        def __call__(self, _scan_path: object) -> ExamMetadata:
             seen.detected += 1
             record_llm_cost(DETECT_USD)
-            return SimpleNamespace(subject_code="0580")
+            return _exam()
 
     extracted = _student_correct._extracted()
 
@@ -158,13 +169,25 @@ def _attempts(sm: sessionmaker[Session], student_id: uuid.UUID) -> int:
         return len(session.scalars(select(Attempt).where(Attempt.user_id == student_id)).all())
 
 
+def _run_threads_alive() -> list[threading.Thread]:
+    """The pipeline workers `sse.bus_event_stream` started and has not yet finished."""
+    return [t for t in threading.enumerate() if "_scoped_run" in t.name and t.is_alive()]
+
+
 def _terminal_job(sm: sessionmaker[Session], student_id: uuid.UUID) -> UsageJob:
-    """The student's one job, once the worker has settled or released it."""
+    """The student's one job, once the worker has settled or released it.
+
+    The worker keeps writing after it closes the job (the upload's status, the attempt's
+    XP), and a client that hung up does not wait for it. Returns only once it has ended, so
+    it cannot outlive the test and write into a database the next test has already reset.
+    """
     deadline = time.monotonic() + _WAIT
     while time.monotonic() < deadline:
         jobs = jobs_for(sm, student_id)
         if jobs and jobs[0].status is not UsageJobStatus.open:
-            (job,) = jobs
+            while _run_threads_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            (job,) = jobs_for(sm, student_id)
             return job
         time.sleep(0.05)
     raise AssertionError(f"the job never left 'open': {jobs_for(sm, student_id)}")
@@ -535,7 +558,7 @@ class _FailingDetector:
 
     def __init__(self, _client: object) -> None: ...
 
-    def __call__(self, _scan_path: object) -> SimpleNamespace:
+    def __call__(self, _scan_path: object) -> ExamMetadata:
         raise RuntimeError("the metadata read fell over")
 
 
@@ -577,13 +600,7 @@ def test_a_paper_check_then_marking_pays_the_detection_once(
         def __call__(self, _scan_path: object) -> ExamMetadata:
             reads.append(object())
             record_llm_cost(DETECT_USD)
-            return ExamMetadata(
-                subject_code="0580",
-                paper_number=4,
-                paper_variant=2,
-                session_month="May/June",
-                session_year=2025,
-            )
+            return _exam()
 
     monkeypatch.setattr(marking, "ScanMetadataExtractor", _Check)
     monkeypatch.setattr(marking, "llm_key_configured", lambda *_a, **_k: True)
@@ -753,10 +770,10 @@ def test_two_concurrent_streams_on_150_credits_settle_one_and_block_one(
     class _Detector:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> SimpleNamespace:
+        def __call__(self, _scan_path: object) -> ExamMetadata:
             both_authorized.wait()
             record_llm_cost(DETECT_USD)
-            return SimpleNamespace(subject_code="0580")
+            return _exam()
 
     real_bind = MeteredJob.bind_subject
 
