@@ -19,13 +19,13 @@ vi.mock("@/portals/student/screens/practice/hub/usePracticeHubData", () => ({
   usePracticeHubData: () => ({
     input: hub.input,
     builderSubjects: hub.input.subjects.map(({ code, name }) => ({ code, name })),
+    isRetired: () => false,
     refetchAll: () => {},
     refetching: hub.refetching,
     refreshError: hub.refreshError,
   }),
 }))
 vi.mock("@/portals/student/screens/practice/hub/useWide", () => ({ useWide: () => hub.wide }))
-vi.mock("@/lib/hooks/useReferenceApi", () => ({ useReference: () => ({ data: undefined }) }))
 
 const { PracticeHub } = await import("@/portals/student/screens/practice/PracticeHub")
 

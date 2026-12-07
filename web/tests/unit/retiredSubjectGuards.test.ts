@@ -11,7 +11,7 @@ describe("retired subjects never offer practice or upload", () => {
   })
   it("a ?subject deep link to a retired subject does not open the set builder", () => {
     const src = read("src/portals/student/screens/practice/PracticeHub.tsx")
-    expect(src).toMatch(/subjectCode && !isRetiredSubject\(subjectCode, reference\)/)
+    expect(src).toMatch(/subjectCode && !hub\.isRetired\(subjectCode\)/)
   })
   it("the sidebar offers a retired subject only its past papers", () => {
     const src = read("src/portals/student/shell.tsx")

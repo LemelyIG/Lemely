@@ -20,6 +20,7 @@ import { profileQueryState, type HubInput, type HubSubject } from "./hubModel"
 export function usePracticeHubData(): {
   input: HubInput
   builderSubjects: { code: string; name: string }[]
+  isRetired: (code: string) => boolean
   refetchAll: () => void
   refetching: boolean
   refreshError: boolean
@@ -66,6 +67,7 @@ export function usePracticeHubData(): {
   return {
     input,
     refreshError: [overview, profile, runs, ...topicQueries].some((q) => q.isError && q.data !== undefined),
+    isRetired: (code) => isRetiredSubject(code, reference),
     builderSubjects: subjects.map(({ code, name }) => ({ code, name })),
     refetchAll: () => {
       void overview.refetch()
