@@ -1696,6 +1696,105 @@ def test_the_lock_gives_up_after_three_laps_and_holds_nothing(
             run.lock_row(probe, nowait=True)
 
 
+def test_a_lock_that_stays_busy_is_503_try_again_and_holds_nothing(
+    sm: sessionmaker[Session], switches_on: None, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lap queued behind a stuck holder gives up: the retry is bounded by a lock timeout too.
+
+    The statement timeout is only a net. Without a lock timeout the wait ends there, as a database
+    error, and the assertion on the error type fails instead of the test hanging.
+    """
+    monkeypatch.setattr(life, "_LOCK_TIMEOUT", "200ms")
+    with sm.begin() as holder:
+        run.lock_row(holder)
+        with sm.begin() as session:
+            session.execute(sa.text("SET LOCAL statement_timeout = '3s'"))
+            with pytest.raises(life.LockOrderError) as caught:
+                _lock(session, run)
+            assert (caught.value.code, caught.value.status) == ("try_again", 503)
+            with sm.begin() as probe:  # the failed lap's shared switch lock must be gone
+                probe.execute(sa.text("SET LOCAL lock_timeout = '300ms'"))
+                repo.lock_switches(probe, exclusive=True)
+
+
+@pytest.mark.parametrize("prior", [None, "300ms"])
+@pytest.mark.parametrize("outcome", ["locked", "busy"])
+def test_the_lock_leaves_the_callers_lock_timeout_as_it_found_it(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    run: Run,
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+    prior: str | None,
+) -> None:
+    """``SET LOCAL`` lasts to the end of the transaction, which the caller goes on using.
+
+    A bound the caller set is its own to keep: the module's value is 30 s in that case, so a wait
+    that ends in ``LockOrderError`` ended at the caller's 300 ms (the statement timeout would
+    otherwise end it first, as a database error), and the setting is the same afterwards.
+    """
+    monkeypatch.setattr(life, "_LOCK_TIMEOUT", "200ms" if prior is None else "30s")
+    show = sa.text("SELECT current_setting('lock_timeout')")
+    with sm.begin() as session:
+        session.execute(sa.text("SET LOCAL statement_timeout = '3s'"))
+        if prior is not None:
+            session.execute(sa.text(f"SET LOCAL lock_timeout = '{prior}'"))
+        before = session.execute(show).scalar_one()
+        if outcome == "busy":
+            with sm.begin() as holder:
+                run.lock_row(holder)
+                with pytest.raises(life.LockOrderError):
+                    _lock(session, run)
+        else:
+            _lock(session, run)
+        assert session.execute(show).scalar_one() == before
+
+
+@pytest.mark.parametrize("sqlstate", ["55P03", "40P01"])
+def test_a_lock_timeout_and_a_deadlock_in_a_lap_are_both_503_try_again(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    run: Run,
+    monkeypatch: pytest.MonkeyPatch,
+    sqlstate: str,
+) -> None:
+    """The database aborts a deadlock victim; the lap is rolled back and the caller sees a 503."""
+
+    class _Failure(Exception):
+        pass
+
+    _Failure.sqlstate = sqlstate  # type: ignore[attr-defined]
+
+    def fails(*_args: Any, **_kwargs: Any) -> life.Locked:
+        raise OperationalError("SELECT 1", {}, _Failure(sqlstate))
+
+    monkeypatch.setattr(life, "_lock_lap", fails)
+    with sm.begin() as session, pytest.raises(life.LockOrderError) as caught:
+        _lock(session, run)
+    assert (caught.value.code, caught.value.status) == ("try_again", 503)
+
+
+@pytest.mark.parametrize("sqlstate", ["23505", "40001", "57014"])
+def test_any_other_database_error_in_a_lap_is_not_swallowed_as_busy(
+    sm: sessionmaker[Session],
+    switches_on: None,
+    run: Run,
+    monkeypatch: pytest.MonkeyPatch,
+    sqlstate: str,
+) -> None:
+    class _Failure(Exception):
+        pass
+
+    _Failure.sqlstate = sqlstate  # type: ignore[attr-defined]
+
+    def fails(*_args: Any, **_kwargs: Any) -> life.Locked:
+        raise OperationalError("SELECT 1", {}, _Failure(sqlstate))
+
+    monkeypatch.setattr(life, "_lock_lap", fails)
+    with sm.begin() as session, pytest.raises(OperationalError):
+        _lock(session, run)
+
+
 # --- a main run that ends with no result frees its record (§4.1.1 "Expire", §4.1) ------------
 
 
