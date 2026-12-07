@@ -33,7 +33,7 @@ import structlog
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
 from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule, validate_scoring_rule
 from lemely.io.det import routes as _routes
-from lemely.io.det.ideas import Ambiguous, split_ideas
+from lemely.io.det.ideas import Ambiguous, split_ideas, split_sections
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
 from lemely.runtime.errors import ParseError
 
@@ -168,7 +168,11 @@ def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
 
 
 def split_multi_idea_points(
-    question: Question, points: list[AnswerPoint], folded: set[int]
+    question: Question,
+    points: list[AnswerPoint],
+    folded: set[int],
+    *,
+    sections: bool = False,
 ) -> list[AnswerPoint]:
     """Replace each multi-idea point with one point per creditable idea.
 
@@ -185,7 +189,15 @@ def split_multi_idea_points(
     names one creditable step. *folded* holds the indexes of points that
     absorbed unmarked rows; one of those that cannot be split is a
     whole-answer tariff with no way to attribute it, and is rejected too.
+
+    With *sections*, a leaf whose only point is a cell of headed sections
+    each capped by its own ``max N`` gets one 1-mark point per idea and a
+    ``scoring_rule`` that caps each section and the whole at the tariff.
     """
+    if sections and len(points) == 1:
+        sectioned = _split_sectioned_point(question, points[0])
+        if sectioned is not None:
+            return sectioned
     out: list[AnswerPoint] = []
     pools = 0
     for index, point in enumerate(points):
@@ -230,6 +242,53 @@ def split_multi_idea_points(
                 "alternative or an unmatched tariff cannot be capped correctly"
             )
     return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
+
+
+def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[AnswerPoint] | None:
+    """Points and rule for a cell of capped sections, or ``None`` when it is not one."""
+    if (
+        point.marks < 2
+        or point.math_mark_type is not None
+        or point.marks_defaulted
+        or point.is_alternative
+    ):
+        return None
+    found = split_sections(point.point, point.marks)
+    if found is None:
+        return None
+    out: list[AnswerPoint] = []
+    children: list[dict[str, object]] = []
+    for cap, ideas in found:
+        nodes: list[dict[str, object]] = []
+        for idea in ideas:
+            point_id = f"p{len(out) + 1}"
+            out.append(
+                point.model_copy(
+                    update={
+                        "id": point_id,
+                        "point": idea.text,
+                        "marks": idea.marks,
+                        "is_optional": False,
+                    }
+                )
+            )
+            nodes.append({"kind": "point", "point_id": point_id})
+        if cap is None:
+            children.extend(nodes)
+        else:
+            children.append({"kind": "sum", "cap": cap, "children": nodes})
+    rule = ScoringRule.model_validate(
+        {"version": 1, "root": {"kind": "sum", "cap": point.marks, "children": children}}
+    )
+    point_marks = {p.id: p.marks for p in out}
+    try:
+        validate_scoring_rule(rule, point_marks, maximum_marks=point.marks)
+    except ValueError as exc:
+        raise ParseError(
+            f"Question {question.id}: capped sections cannot be scored ({exc})"
+        ) from exc
+    question.scoring_rule = rule
+    return out
 
 
 def build_questions(
@@ -313,7 +372,12 @@ def build_questions(
         if stack and current_points:
             printed_points = list(current_points)
             if marks_column_known:
-                current_points[:] = split_multi_idea_points(stack[-1], printed_points, folded)
+                current_points[:] = split_multi_idea_points(
+                    stack[-1],
+                    printed_points,
+                    folded,
+                    sections=emit_scoring_rules and not route_starts,
+                )
             stack[-1].answer_points = list(current_points)
             ruled = (
                 emit_scoring_rules

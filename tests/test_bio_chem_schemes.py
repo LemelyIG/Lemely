@@ -1466,3 +1466,106 @@ def test_a_method_then_or_then_a_shared_answer_keeps_its_plain_alternative() -> 
     )["3a"]
     assert leaf.scoring_rule is None
     assert leaf.marks == 2
+
+
+# 0610_m22_ms_42 4(a)(i) [4]: two headed sections, each capped at two.
+BIO_SECTIONED_CAPS: Table = [
+    ["Question", "Answer", "Marks", "Guidance"],
+    [
+        "4(a)(i)",
+        "similarities max two from:\n(presence of) cell wall ;\n(presence of) cell membrane ;\n"
+        "(presence of) DNA / genetic material ;\n(presence of) ribosomes ;\n"
+        "differences max two from:\nno plasmids ;\nno flagella ;\npresence of nucleus ;\nAVP ;",
+        "4",
+        "",
+    ],
+    ["4(a)(ii)", "cellulose ;", "1", ""],
+]
+
+
+def test_headed_sections_each_with_a_cap_become_a_capped_rule() -> None:
+    leaf = _parse_rules(BIO_SECTIONED_CAPS)["4a_i"]
+    assert leaf.marks == 4
+    assert [p.marks for p in leaf.answer_points] == [1] * 8
+    assert leaf.answer_points[0].point == "(presence of) cell wall"
+    assert _rule(leaf) == (
+        "sum",
+        4,
+        [("sum", 2, ["p1", "p2", "p3", "p4"]), ("sum", 2, ["p5", "p6", "p7", "p8"])],
+    )
+    assert _score(leaf, "p1", "p2", "p3") == 2
+    assert _score(leaf, "p1", "p2", "p5", "p6") == 4
+
+
+def test_headed_sections_are_still_rejected_without_rules() -> None:
+    with pytest.raises(ParseError, match="more than one stated cap"):
+        _parse_without_rules(BIO_SECTIONED_CAPS)
+
+
+# 0610_s21_ms_41 3(d) [3]: "total of three from:", a capped section, then a
+# second heading with no colon or cap, which a wrapped idea line could also be.
+BIO_SECTIONS_WITH_UNPROVEN_HEADING: Table = [
+    ["Question", "Answer", "Marks", "Guidance"],
+    [
+        "3(d)",
+        "total of three from:\nimportance of iron to max 2\nto make / for, haemoglobin ;\n"
+        "for transport of oxygen ;\nAVP ;\neffects of iron deficiency\n"
+        "(iron-deficiency) anaemia ;\nany symptom of anaemia ;",
+        "3",
+        "",
+    ],
+]
+
+
+def test_a_section_heading_that_could_be_a_wrapped_idea_still_rejects() -> None:
+    with pytest.raises(ParseError, match="more than one stated cap"):
+        _parse_rules(BIO_SECTIONS_WITH_UNPROVEN_HEADING)
+
+
+def test_an_overall_cap_over_a_capped_and_an_uncapped_section_is_one_rule() -> None:
+    table = [
+        row
+        if row[0] != "3(d)"
+        else [row[0], row[1].replace("deficiency\n", "deficiency:\n"), *row[2:]]
+        for row in BIO_SECTIONS_WITH_UNPROVEN_HEADING
+    ]
+    leaf = _parse_rules(table)["3d"]
+    assert leaf.marks == 3
+    assert _rule(leaf) == ("sum", 3, [("sum", 2, ["p1", "p2", "p3"]), "p4", "p5"])
+    assert _score(leaf, "p1", "p2", "p3") == 2
+    assert _score(leaf, "p1", "p4", "p5") == 3
+
+
+def test_section_caps_that_cannot_reach_the_tariff_reject() -> None:
+    table = [
+        row if row[0] != "4(a)(i)" else [row[0], row[1], "5", ""] for row in BIO_SECTIONED_CAPS
+    ]
+    with pytest.raises(ParseError):
+        _parse_rules(table)
+
+
+def test_a_rule_scored_leaf_is_not_reported_as_a_primary_sum_breach() -> None:
+    # Question.validate_mark_point_sum leaves a ruled leaf to its rule; so must reconcile.
+    leaf = _parse_rules(BIO_SECTIONED_CAPS)["4a_i"]
+    assert reconcile._primary_sum_breaches([leaf]) == []
+
+
+# 0610_s22_ms_41 2(a)(ii) [3]: an idea before the first heading stands on its own.
+BIO_IDEA_BEFORE_CAPPED_SECTION: Table = [
+    ["Question", "Answer", "Marks", "Guidance"],
+    [
+        "2(a)(ii)",
+        "total of three from:\nvena cava ;\nmax. two from:\nhas valves ;\nwide, lumen / AW ;\n"
+        "thin wall ;\n(wall) contains muscle (fibres) ;",
+        "3",
+        "",
+    ],
+]
+
+
+def test_an_idea_before_the_first_capped_section_is_scored_on_its_own() -> None:
+    leaf = _parse_rules(BIO_IDEA_BEFORE_CAPPED_SECTION)["2a_ii"]
+    assert leaf.marks == 3
+    assert _rule(leaf) == ("sum", 3, ["p1", ("sum", 2, ["p2", "p3", "p4", "p5"])])
+    assert _score(leaf, "p2", "p3", "p4") == 2
+    assert _score(leaf, "p1", "p2", "p3") == 3

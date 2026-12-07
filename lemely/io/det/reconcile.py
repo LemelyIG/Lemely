@@ -57,6 +57,8 @@ def _primary_sum_breaches(questions: list[Question]) -> list[str]:
             continue
         if getattr(q.type, "value", q.type) in _SUM_EXEMPT_TYPES:
             continue
+        if q.scoring_rule is not None:
+            continue  # the validator leaves a ruled leaf to its rule
         points = q.answer_points or []
         if not points or (q.marks or 0) <= 0:
             continue

@@ -247,3 +247,49 @@ def _has_marker(text: str, mode: str) -> bool:
         "bullet": _BULLET_RE,
     }[mode]
     return pattern.search(text) is not None
+
+
+def split_sections(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | None:
+    """Headed sections of one cell, each with its own optional ``max N``.
+
+    Ideas before the first heading form an uncapped section.
+    ``similarities max two from:`` / ideas / ``differences max two from:`` /
+    ideas beside a 4 (`0610_m22_ms_42` 4(a)(i)). Returns ``(cap, ideas)`` per
+    section; the cell's tariff caps the whole. ``None`` unless every line is
+    provably a heading (it states ``max N`` or ends with ``:``) or one idea
+    closed by its own ``;``, an opening "total of N from:" states the tariff,
+    at least one section is capped, and the section maxima can reach the
+    tariff. A line that is neither could be a wrapped idea, so it rejects.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if lines and (opening := _POOL_RE.fullmatch(lines[0])):
+        if _number(opening.group(1)) != marks:
+            return None
+        lines = lines[1:]
+    sections: list[tuple[int | None, list[Idea]]] = []
+    for line in lines:
+        closing = _SEMICOLONS_RE.search(line)
+        if closing is not None and closing.end() == len(line):
+            body = line[: closing.start()].strip()
+            if not body or ";" in body or _MAX_RE.search(body):
+                return None
+            if not sections:
+                sections.append((None, []))  # ideas before any heading stand alone
+            sections[-1][1].append(Idea(body, closing.group(0).count(";")))
+        elif ";" not in line and ((stated := _MAX_RE.search(line)) or line.endswith(":")):
+            sections.append((_number(stated.group(1)) if stated else None, []))
+        else:
+            return None
+    if not sections or any(not ideas for _, ideas in sections):
+        return None
+    if not any(cap is not None for cap, _ in sections):
+        return None
+    reachable = 0
+    for cap, ideas in sections:
+        listed = sum(i.marks for i in ideas)
+        if cap is not None and cap > listed:
+            return None
+        reachable += listed if cap is None else cap
+    if reachable < marks:
+        return None
+    return sections
