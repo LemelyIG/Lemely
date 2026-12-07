@@ -24,6 +24,18 @@ which nothing live uses. The row stays: ended generations keep pointing at it an
 ``live_has_scheme`` check (``retired_at IS NOT NULL OR scheme IS NOT NULL``) holds. The job is
 idempotent: an erased version has no scheme and is not picked again.
 
+**Keeping the clock true.** The clock follows the references, but a writer that ends or adds a
+reference can miss :func:`mark_unused` or :func:`find_reusable_scheme`, and the database cannot
+stop it (the foreign key takes only ``KEY SHARE``, which ``NO KEY UPDATE`` does not conflict
+with). :func:`reconcile_clocks` is the safety net the job runs next to the erase: it **clears** a
+running clock on a copy something still uses (otherwise the copy loses its thirty days of grace
+when it is freed, because ``mark_unused`` never moves a running clock: review m1), and it
+**starts** a clock on a copy nothing uses whose clock is not running (otherwise an ender that
+forgot ``mark_unused`` keeps the copy forever: review I2). Neither erases or reads a scheme, both
+skip a row a writer holds, and both are bounded by a limit, so a pass that finds either is a
+signal that some writer broke the contract, not a way for it to stay broken. What it cannot do is
+undo a generation that already points at an erased copy: that needs a database constraint.
+
 **Locks.** A version row is locked ``FOR NO KEY UPDATE`` by all three writers. It is the last lock
 taken: the drain takes it after the record, generation and publication locks (v17 §4.1), and a
 claim path that reuses a copy must too. The erase job takes no other lock, so it cannot be one
@@ -57,7 +69,7 @@ caller that has already authorised the record.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 import sqlalchemy as sa
 
@@ -142,6 +154,45 @@ _ERASE: Final = sa.text(
     """  # noqa: S608 - constants
 )
 
+#: Repair, step one: running clocks on copies something still uses. Oldest first, skipping any a
+#: writer holds, so a reuse or a drain in flight is never waited for.
+_LOCK_STALE_CLOCKS: Final = sa.text(
+    f"""
+    SELECT v.id FROM upload_scheme_versions v
+    WHERE v.unused_since IS NOT NULL AND v.scheme IS NOT NULL AND {_IN_USE}
+    ORDER BY v.unused_since, v.id
+    LIMIT :limit
+    FOR NO KEY UPDATE OF v SKIP LOCKED
+    """  # noqa: S608 - constants
+)
+_CLEAR_CLOCKS: Final = sa.text(
+    f"""
+    UPDATE upload_scheme_versions v
+    SET unused_since = NULL
+    WHERE v.id = ANY(CAST(:ids AS uuid[]))
+      AND v.unused_since IS NOT NULL AND v.scheme IS NOT NULL AND {_IN_USE}
+    RETURNING v.id
+    """  # noqa: S608 - constants
+)
+#: Repair, step two: copies nothing uses and no clock is running on. Oldest copy first.
+_LOCK_UNCLOCKED: Final = sa.text(
+    f"""
+    SELECT v.id FROM upload_scheme_versions v
+    WHERE v.unused_since IS NULL AND v.scheme IS NOT NULL AND NOT {_IN_USE}
+    ORDER BY v.created_at, v.id
+    LIMIT :limit
+    FOR NO KEY UPDATE OF v SKIP LOCKED
+    """  # noqa: S608 - constants
+)
+_START_CLOCKS: Final = sa.text(
+    f"""
+    UPDATE upload_scheme_versions v
+    SET unused_since = {_NOW}
+    WHERE v.id = ANY(CAST(:ids AS uuid[]))
+      AND v.unused_since IS NULL AND v.scheme IS NOT NULL AND NOT {_IN_USE}
+    RETURNING v.id
+    """  # noqa: S608 - constants
+)
 _BACKLOG: Final = sa.text(
     f"""
     SELECT count(*) FROM upload_scheme_versions v
@@ -181,6 +232,40 @@ def erase_unused_schemes(
     if not due:
         return 0
     return len(session.execute(_ERASE, {**params, "ids": sorted(due)}).all())
+
+
+class ClockRepairs(NamedTuple):
+    """What one :func:`reconcile_clocks` pass changed; both counts are zero when writers behave."""
+
+    cleared: int
+    started: int
+
+
+def reconcile_clocks(
+    session: Session, *, now: datetime | None = None, limit: int = DEFAULT_ERASE_LIMIT
+) -> ClockRepairs:
+    """Make every clock agree with the references: the safety net behind the writers' contract.
+
+    Clears the running clock of a copy a live generation or publication still uses (review m1:
+    a freed copy then gets the full thirty days, not what is left of an old clock), and starts a
+    clock at ``now`` on a copy nothing uses whose clock is not running (review I2: an ender that
+    forgot :func:`mark_unused` no longer keeps the copy forever). Up to ``limit`` rows per kind;
+    a row a writer holds is skipped and taken on the next pass; each row is checked again under
+    its lock, so a reference that committed meanwhile wins. Idempotent, works in the caller's
+    transaction and does not commit. Run it in the same pass as :func:`erase_unused_schemes`.
+    """
+    if limit < 1:
+        raise ValueError("limit must be at least 1")
+    params: dict[str, object] = {"now": now, "limit": limit}
+    stale = session.execute(_LOCK_STALE_CLOCKS, params).scalars().all()
+    cleared = len(session.execute(_CLEAR_CLOCKS, {"ids": sorted(stale)}).all()) if stale else 0
+    unclocked = session.execute(_LOCK_UNCLOCKED, params).scalars().all()
+    started = (
+        len(session.execute(_START_CLOCKS, {"now": now, "ids": sorted(unclocked)}).all())
+        if unclocked
+        else 0
+    )
+    return ClockRepairs(cleared=cleared, started=started)
 
 
 def erase_backlog(session: Session, *, now: datetime | None = None) -> int:
@@ -245,8 +330,10 @@ __all__ = [
     "BACKLOG_GRACE",
     "DEFAULT_ERASE_LIMIT",
     "RETENTION",
+    "ClockRepairs",
     "erase_backlog",
     "erase_unused_schemes",
     "find_reusable_scheme",
     "mark_unused",
+    "reconcile_clocks",
 ]
