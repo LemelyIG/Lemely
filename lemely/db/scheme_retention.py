@@ -71,6 +71,7 @@ caller that has already authorised the record.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -80,7 +81,7 @@ from lemely.db.models.missing_pages import UploadSchemeVersion
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from datetime import datetime
 
     from sqlalchemy.orm import Session
@@ -97,6 +98,11 @@ BACKLOG_GRACE: Final = timedelta(days=1)
 #: that moment could erase a copy the next write is about to use. It reuses the one-day margin of
 #: :data:`BACKLOG_GRACE`, which dwarfs any request or lease.
 NEW_COPY_GRACE: Final = BACKLOG_GRACE
+
+#: The constraint name the database reports when a generation is written against an erased copy
+#: (the trigger of migration 0069); :func:`translate_erased_scheme` recognises it by this name.
+ERASED_SCHEME_CONSTRAINT: Final = "ck_marking_generations_scheme_not_erased"
+
 #: Versions erased by one run. The sweeper runs every minute; the rest wait for the next pass.
 DEFAULT_ERASE_LIMIT: Final = 100
 
@@ -340,14 +346,39 @@ def find_reusable_scheme(
     return row
 
 
+class SchemeErasedError(Exception):
+    """A generation was written against a scheme copy the retention job has erased."""
+
+
+@contextmanager
+def translate_erased_scheme() -> Iterator[None]:
+    """Turn the database's refusal of an erased copy into :class:`SchemeErasedError`.
+
+    Wrap the statement that writes ``marking_generations.scheme_version_id`` (the flush of the new
+    generation). Any other :class:`~sqlalchemy.exc.IntegrityError` passes through untouched. The
+    statement has failed, so the caller's transaction is unusable until it rolls back (or the write
+    ran in a savepoint): the handler stores a fresh copy and writes again, or reports the failure.
+    """
+    try:
+        yield
+    except sa.exc.IntegrityError as exc:
+        diag = getattr(exc.orig, "diag", None)
+        if getattr(diag, "constraint_name", None) != ERASED_SCHEME_CONSTRAINT:
+            raise
+        raise SchemeErasedError("the scheme copy was erased") from exc
+
+
 __all__ = [
     "BACKLOG_GRACE",
     "DEFAULT_ERASE_LIMIT",
+    "ERASED_SCHEME_CONSTRAINT",
     "RETENTION",
     "ClockRepairs",
+    "SchemeErasedError",
     "erase_backlog",
     "erase_unused_schemes",
     "find_reusable_scheme",
     "mark_unused",
     "reconcile_clocks",
+    "translate_erased_scheme",
 ]
