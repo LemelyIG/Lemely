@@ -286,6 +286,9 @@ def build_questions(
     # a C-type mark that follows an A-type mark within the same leaf is an
     # alternative/partial-credit route to that SAME allocation, not an additional
     # one — it must never be summed with the A mark it compensates for.
+    # Only an A mark worth MORE than one can hold compensation marks: after an
+    # A1 the next C1 opens the next answer's working (`0625_m19_ms_42`
+    # 1(b)(ii): C1 A1 C1 A1, printed [4]).
 
     q_col = layout.q_col
     answer_col_end = layout.answer_col_end
@@ -517,7 +520,7 @@ def build_questions(
                     )
                     q_row_had_answer = True
                     if math_type == MathMarkType.A:
-                        has_a_mark = True
+                        has_a_mark = (marks_int or 0) > 1
                 continue
 
             flush()
@@ -550,7 +553,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
             elif upper in ("EITHER", "OR"):
                 # Structural bracket: signals q_row_had_answer (so flush()
                 # recounts from primary branch) but produces no AnswerPoint.
@@ -569,7 +572,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
 
         elif _LEVEL_2_RE.match(q_cell):
             flush()
@@ -582,7 +585,7 @@ def build_questions(
                 )
                 q_row_had_answer = True
                 if math_type == MathMarkType.A:
-                    has_a_mark = True
+                    has_a_mark = (marks_int or 0) > 1
 
         else:
             # Continuation row — add an AnswerPoint to the deepest question.
@@ -643,6 +646,18 @@ def build_questions(
             # marker followed by a newline, "Alternative" in the vocabulary,
             # and a marker that is not at the cell start.
             split = split_on_alternative_marker(answer_cell)
+            compensatory = math_type == MathMarkType.C and has_a_mark
+            marker_is_the_answer = (
+                marks_int is not None
+                and not mark_is_alternative
+                and _ALT_MARKER_LINE_RE.fullmatch(answer_cell) is not None
+            )
+            if compensatory or marker_is_the_answer:
+                # A compensation mark is one alternative point whatever "OR"
+                # lines its cell holds (`0625_s23_ms_41` 1(a)(i)); and a cell
+                # that is only "OR" beside a mark of its own is the answer, a
+                # logic gate's name (`0625_s21_ms_43` 8(c)(i)).
+                split = None
             if split is not None:
                 before, after, marker = split
                 # EITHER opens the FIRST route; OR / ALTERNATIVE open the
@@ -724,7 +739,7 @@ def build_questions(
                 in_alt_branch = False
                 sticky_reset = False
             if math_type == MathMarkType.A:
-                has_a_mark = True
+                has_a_mark = (marks_int or 0) > 1
 
     # Final flush and full unwind
     flush()

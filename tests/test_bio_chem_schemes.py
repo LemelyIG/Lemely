@@ -707,3 +707,51 @@ def test_one_bare_mark_per_line_becomes_one_criterion_per_line() -> None:
         ("unit correct", 1),
     ]
     assert any(p.marks_defaulted for p in leaves["1c_i"].answer_points)
+
+
+def test_method_marks_before_each_one_mark_answer_all_count() -> None:
+    # 0625_m19_ms_42 1(b)(ii), [4] on the question paper: two answers, each a
+    # C1 method mark then an A1. The second C1 is not compensation for the
+    # first A1: a one-mark answer has nothing to compensate.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(b)(ii)", "1 Total distance / total time OR 300/40", "C1"],
+        ["", "7.5 m/s", "A1"],
+        ["", "2 Change of distance / change of time OR 180/15", "C1"],
+        ["", "12 m/s", "A1"],
+    ]
+
+    leaf = _parse(table)["1b_ii"]
+    assert leaf.marks == 4
+    assert [p.is_alternative for p in leaf.answer_points] == [False] * 4
+
+
+def test_compensation_mark_holding_an_or_line_stays_compensation() -> None:
+    # 0625_s23_ms_41 1(a)(i), [4] on the question paper: A2 then a C1 whose
+    # cell has "OR" on a line of its own, twice over.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(a)(i)", "(magnitude of velocity =) 0.90 m / s", "A2"],
+        ["", "use of Pythagoras' theorem\nOR\ncorrect vector triangle", "C1"],
+        ["", "(direction of velocity =) 53 degrees (to riverbank)", "A2"],
+        ["", "use of trigonometry to find angle\nOR\nangle identified on the diagram", "C1"],
+    ]
+
+    leaf = _parse(table)["1a_i"]
+    assert leaf.marks == 4
+    assert sum(p.marks for p in leaf.answer_points if not p.is_alternative) == 4
+
+
+def test_the_answer_or_with_its_own_mark_is_an_answer_not_a_marker() -> None:
+    # 0625_s21_ms_43 8(c)(i), [2] on the question paper: the two logic gates
+    # are named AND and OR, one B1 each.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["8(c)(i)", "AND", "B1"],
+        ["", "OR", "B1"],
+        ["8(c)(ii)", "rows 1, 2, 5, 6 all 1", "B1"],
+    ]
+
+    leaf = _parse(table)["8c_i"]
+    assert leaf.marks == 2
+    assert [p.point for p in leaf.answer_points] == ["AND", "OR"]
