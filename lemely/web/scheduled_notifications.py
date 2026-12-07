@@ -16,7 +16,8 @@ sweeper runs a fourth that is not a notification:
   bucket. :func:`lemely.web.purge.purge_expired_teacher_papers` runs beside it,
   under the same condition, for a teacher's deleted console papers (R2).
 * :func:`erase_unused_schemes_job` — not a notification either: erases a private
-  mark scheme thirty days after nothing live used it
+  mark scheme thirty days after nothing live used it, then repairs any retention
+  clock that disagrees with the references
   (:mod:`lemely.db.scheme_retention`). It needs only the database, so it runs on
   every sweeper, last.
 
@@ -58,7 +59,7 @@ from lemely.db.models.study_plan import StudyPlan as DbStudyPlan
 from lemely.db.models.study_plan import StudyPlanSession
 from lemely.db.models.users import User
 from lemely.db.parent_repo import ParentLinkService
-from lemely.db.scheme_retention import erase_unused_schemes
+from lemely.db.scheme_retention import erase_unused_schemes, reconcile_clocks
 from lemely.db.xp_repo import DEFAULT_ZONE, resolve_zone
 from lemely.runtime.config import (
     CHARGE_REQUESTS,
@@ -658,11 +659,24 @@ def erase_unused_schemes_job(session_factory: sessionmaker[Session], *, now: dat
 
     One transaction, one bounded batch per pass; the rest wait for the next minute. Not a
     notification and needs no storage, so it runs on every sweeper. Returns the copies erased.
+
+    Then, in a transaction of its own, it keeps each copy's clock true to its references
+    (:func:`~lemely.db.scheme_retention.reconcile_clocks`): a pass that clears or starts a clock
+    means some writer skipped the retention contract, so it is logged as a warning. A failing
+    repair is logged and never undoes or delays the erase, which is the retention promise.
     """
     with session_factory.begin() as session:
         erased = erase_unused_schemes(session, now=now)
     if erased:
         log.info("erase_unused_schemes", count=erased)
+    try:
+        with session_factory.begin() as session:
+            repairs = reconcile_clocks(session, now=now)
+    except Exception:
+        log.warning("scheme_clock_repair_failed", exc_info=True)
+    else:
+        if repairs.cleared or repairs.started:
+            log.warning("scheme_clocks_repaired", cleared=repairs.cleared, started=repairs.started)
     return erased
 
 

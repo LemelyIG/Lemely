@@ -124,7 +124,8 @@ def _version(
             source_revision=source_revision,
             input_identity=input_identity,
             scheme_sha256="a" * 64,
-            scheme=scheme,
+            # ``None`` is a real SQL NULL (an erased copy), not the JSON value ``null``.
+            scheme=sa.null() if scheme is None else scheme,
             retired_at=retired_at,
             unused_since=unused_since,
         )
@@ -792,3 +793,231 @@ def test_an_erased_version_is_never_marked_again(sm: sessionmaker[Session]) -> N
 
 def test_marking_nothing_is_a_no_op(sm: sessionmaker[Session]) -> None:
     assert _mark(sm) == 0
+
+
+# --- keeping the clock in step with the references (review m1 and I2) -----------------
+def _reconcile(sm: sessionmaker[Session], *, now: datetime, **kw: Any) -> retention.ClockRepairs:
+    """One repair pass in its own transaction, as the sweeper makes it."""
+    with sm.begin() as session:
+        return retention.reconcile_clocks(session, now=now, **kw)
+
+
+@pytest.mark.parametrize("state", ["claimed", "draft", "current", "replaced"])
+def test_a_running_clock_on_a_scheme_a_live_generation_uses_is_cleared(
+    sm: sessionmaker[Session], state: str
+) -> None:
+    """m1: a copy referenced while its clock runs must not keep that clock."""
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, version, state=state)
+    assert _reconcile(sm, now=SINCE + timedelta(days=1)) == retention.ClockRepairs(1, 0)
+    assert _row(sm, version).unused_since is None
+
+
+@pytest.mark.parametrize("reason", [None, "delete"])
+def test_a_running_clock_behind_a_live_or_restorable_publication_is_cleared(
+    sm: sessionmaker[Session], reason: str | None
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    generation = _generation(sm, upload, version, state="withdrawn")
+    _publication(sm, generation, upload, reason=reason)
+    assert _reconcile(sm, now=SINCE + timedelta(days=1)).cleared == 1
+    assert _row(sm, version).unused_since is None
+
+
+def test_a_copy_that_was_in_use_gets_a_fresh_thirty_days_once_it_is_free_again(
+    sm: sessionmaker[Session],
+) -> None:
+    """The m1 scenario: marked unused on day 0, pointed at again on day 1 by a writer that
+    bypassed the reuse, its run drained on day 40. Without the repair the stale day-0 clock
+    makes the copy due within a minute; with it, the copy gets thirty days from day 40.
+    """
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    generation = _generation(sm, upload, version, state="current")
+    assert _reconcile(sm, now=SINCE + timedelta(days=1)).cleared == 1
+    with sm.begin() as session:  # the run ends (here: its row goes) and the ender marks the copy
+        session.execute(sa.text("DELETE FROM marking_generations WHERE id = :g"), {"g": generation})
+        assert retention.mark_unused(session, [version]) == 1
+    freed = datetime.now(UTC)
+    assert _erase(sm, now=freed + timedelta(days=29)) == 0
+    assert _row(sm, version).scheme == SCHEME
+    assert _erase(sm, now=freed + RETENTION + timedelta(minutes=1)) == 1
+    assert _is_erased(_row(sm, version))
+
+
+def test_clearing_leaves_a_running_clock_nothing_uses_and_erased_rows_alone(
+    sm: sessionmaker[Session],
+) -> None:
+    unused = _version(sm, _upload(sm), unused_since=SINCE)
+    erased = _version(sm, _upload(sm), unused_since=SINCE, scheme=None, retired_at=SINCE)
+    upload = _upload(sm)
+    ended_only = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, ended_only, state="failed")
+    assert _reconcile(sm, now=SINCE + timedelta(days=1)) == retention.ClockRepairs(0, 0)
+    assert _row(sm, unused).unused_since == SINCE
+    assert _row(sm, ended_only).unused_since == SINCE
+    row = _row(sm, erased)
+    assert (row.unused_since, row.scheme, row.retired_at) == (SINCE, None, SINCE)
+
+
+def test_clearing_skips_a_row_another_transaction_holds_and_takes_it_later(
+    sm: sessionmaker[Session],
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, version, state="current")
+    now = SINCE + timedelta(days=1)
+    with sm() as holder:
+        holder.execute(
+            sa.text("SELECT id FROM upload_scheme_versions WHERE id = :v FOR NO KEY UPDATE"),
+            {"v": version},
+        )
+        assert _reconcile(sm, now=now) == retention.ClockRepairs(0, 0)  # does not wait for it
+        holder.rollback()
+    assert _row(sm, version).unused_since == SINCE
+    assert _reconcile(sm, now=now).cleared == 1
+    assert _row(sm, version).unused_since is None
+
+
+def test_clearing_is_bounded_by_the_limit_and_idempotent(sm: sessionmaker[Session]) -> None:
+    versions = []
+    for _ in range(3):
+        upload = _upload(sm)
+        version = _version(sm, upload, unused_since=SINCE)
+        _generation(sm, upload, version, state="current")
+        versions.append(version)
+    now = SINCE + timedelta(days=1)
+    assert _reconcile(sm, now=now, limit=2).cleared == 2
+    assert _reconcile(sm, now=now, limit=2).cleared == 1
+    assert _reconcile(sm, now=now, limit=2).cleared == 0
+    assert all(_row(sm, v).unused_since is None for v in versions)
+
+
+def test_a_copy_nothing_uses_and_nobody_clocked_gets_a_clock(sm: sessionmaker[Session]) -> None:
+    """I2 safety net: an ender that forgot ``mark_unused`` must not keep a copy forever."""
+    version = _version(sm, _upload(sm), unused_since=None)
+    assert _reconcile(sm, now=SINCE) == retention.ClockRepairs(0, 1)
+    assert _row(sm, version).unused_since == SINCE
+    # Started, not erased: the thirty days run from the moment the job noticed.
+    assert _erase(sm, now=SINCE + timedelta(days=29)) == 0
+    assert _erase(sm, now=SINCE + RETENTION) == 1
+    assert _is_erased(_row(sm, version))
+
+
+@pytest.mark.parametrize("state", ["withdrawn", "superseded", "failed", "held"])
+def test_a_copy_only_ended_work_points_at_gets_a_clock_when_its_ender_forgot(
+    sm: sessionmaker[Session], state: str
+) -> None:
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=None)
+    generation = _generation(sm, upload, version, state=state)
+    _publication(sm, generation, upload, reason="shutdown")
+    assert _reconcile(sm, now=SINCE).started == 1
+    assert _row(sm, version).unused_since == SINCE
+
+
+def test_starting_leaves_in_use_copies_running_clocks_and_erased_rows_alone(
+    sm: sessionmaker[Session],
+) -> None:
+    upload = _upload(sm)
+    in_use = _version(sm, upload, unused_since=None)
+    _generation(sm, upload, in_use, state="current")
+    running = _version(sm, _upload(sm), unused_since=SINCE - timedelta(days=3))
+    erased = _version(sm, _upload(sm), unused_since=None, scheme=None, retired_at=SINCE)
+    assert _reconcile(sm, now=SINCE) == retention.ClockRepairs(0, 0)
+    assert _row(sm, in_use).unused_since is None
+    assert _row(sm, running).unused_since == SINCE - timedelta(days=3)
+    assert _row(sm, erased).unused_since is None
+
+
+def test_starting_skips_a_row_another_transaction_holds_and_takes_it_later(
+    sm: sessionmaker[Session],
+) -> None:
+    """A reuse in flight holds its copy with the clock cleared and the generation unwritten."""
+    version = _version(sm, _upload(sm), unused_since=None)
+    with sm() as holder:
+        holder.execute(
+            sa.text("SELECT id FROM upload_scheme_versions WHERE id = :v FOR NO KEY UPDATE"),
+            {"v": version},
+        )
+        assert _reconcile(sm, now=SINCE) == retention.ClockRepairs(0, 0)
+        holder.rollback()
+    assert _row(sm, version).unused_since is None
+    assert _reconcile(sm, now=SINCE).started == 1
+
+
+def test_starting_is_bounded_by_the_limit_and_idempotent(sm: sessionmaker[Session]) -> None:
+    versions = [_version(sm, _upload(sm), unused_since=None) for _ in range(3)]
+    assert _reconcile(sm, now=SINCE, limit=2).started == 2
+    assert _reconcile(sm, now=SINCE + timedelta(days=1), limit=2).started == 1
+    assert _reconcile(sm, now=SINCE + timedelta(days=2), limit=2).started == 0
+    stamps = sorted(_row(sm, v).unused_since for v in versions)  # type: ignore[type-var]
+    assert stamps == [SINCE, SINCE, SINCE + timedelta(days=1)]
+
+
+def test_starting_checks_again_once_it_holds_the_rows(sm: sessionmaker[Session]) -> None:
+    """A generation that commits between the two statements wins: the foreign key's KEY SHARE
+    does not conflict with the lock the repair holds, so the second statement must look again.
+    """
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=None)
+    with sm() as session:
+        held = session.execute(retention._LOCK_UNCLOCKED, {"now": SINCE, "limit": 10})
+        ids = held.scalars().all()
+        assert ids == [version]
+        _generation(sm, upload, version, state="current")  # commits while the row is held
+        started = session.execute(retention._START_CLOCKS, {"now": SINCE, "ids": ids})
+        assert started.all() == []
+        session.rollback()
+    assert _row(sm, version).unused_since is None
+
+
+def test_clearing_checks_again_once_it_holds_the_rows(sm: sessionmaker[Session]) -> None:
+    """A reference that ends between the two statements leaves an honest running clock alone."""
+    upload = _upload(sm)
+    version = _version(sm, upload, unused_since=SINCE)
+    generation = _generation(sm, upload, version, state="current")
+    with sm() as session:
+        held = session.execute(retention._LOCK_STALE_CLOCKS, {"limit": 10})
+        ids = held.scalars().all()
+        assert ids == [version]
+        with sm.begin() as other:
+            other.execute(
+                sa.text("DELETE FROM marking_generations WHERE id = :g"), {"g": generation}
+            )
+        cleared = session.execute(retention._CLEAR_CLOCKS, {"ids": ids})
+        assert cleared.all() == []
+        session.rollback()
+    assert _row(sm, version).unused_since == SINCE
+
+
+def test_a_reuse_in_flight_beats_the_repair_whichever_goes_first(
+    sm: sessionmaker[Session],
+) -> None:
+    """The reuse holds the copy with its clock cleared: the repair must not start one on it."""
+    upload = _upload(sm)
+    version = _version(sm, upload, source_revision="abc123", unused_since=SINCE)
+    with sm() as reuse:
+        assert _find(reuse, upload, "abc123") is not None
+        assert _reconcile(sm, now=SINCE + timedelta(days=1)) == retention.ClockRepairs(0, 0)
+        reuse.commit()
+    assert _row(sm, version).unused_since is None
+
+
+def test_the_repair_never_commits_for_the_caller(sm: sessionmaker[Session]) -> None:
+    upload = _upload(sm)
+    stale = _version(sm, upload, unused_since=SINCE)
+    _generation(sm, upload, stale, state="current")
+    unclocked = _version(sm, _upload(sm), unused_since=None)
+    with sm() as session:
+        assert retention.reconcile_clocks(session, now=SINCE) == retention.ClockRepairs(1, 1)
+        session.rollback()
+    assert _row(sm, stale).unused_since == SINCE
+    assert _row(sm, unclocked).unused_since is None
+
+
+def test_a_limit_below_one_is_refused_by_the_repair(sm: sessionmaker[Session]) -> None:
+    with pytest.raises(ValueError, match="limit"), sm.begin() as session:
+        retention.reconcile_clocks(session, now=SINCE, limit=0)
