@@ -2,8 +2,8 @@
 r"""M-ALL smoke run: the legacy reader and the label reader on synthetic all-MCQ scans.
 
     run_smoke.py run --mode fake --data DIR --out DIR      # free dry run, fake provider
-    run_smoke.py run --mode live --data DIR --out DIR --ledger-start 2.80517607 \
-        --ceiling 4.30517607 --confirm-live-spend 2.10      # PAID, needs ANTHROPIC_API_KEY
+    run_smoke.py run --mode live --data DIR --out DIR --resume --retry-failed \
+        --program-ledger FILE --confirm-live-spend 40       # PAID, magpie Haiku only
     run_smoke.py report --out DIR                           # write report.md from a run
 
 ``DIR`` for ``--data`` holds ``<stem>.pdf`` per paper and ``truth.jsonl`` (``make_synthetic.py``).
@@ -12,20 +12,27 @@ routing for an all-MCQ scheme. The label path is the same extraction with
 ``orchestrate.all_multiple_choice`` patched to False, in this script only, so the label binder
 runs on a scheme production would send to the legacy reader.
 
-Spend is bounded twice: production's ledger ceiling, and ``SmokeGuardClient`` (see ``guard.py``),
-which refuses an attempt whose worst case could reach the ceiling. The ledger is a COPY of the
-shared one, in ``--out``; the shared ledger is read once and never written. A live run is made
-once: a failed paper is recorded, never retried.
+Spend is bounded three times: production's ledger ceiling, ``SmokeGuardClient`` (see
+``guard.py``), which refuses an attempt whose worst case could reach the ceiling, and the
+programme's durable ledger (``spend_ledger.py``, ``--program-ledger``): append-only, fsynced,
+every attempt reserved before it is sent and settled after, a hard cap of $40 in total for all
+M-ALL runs (owner decision 54), seeded with the $5.22 runs 1 and 2 already spent. The ledger
+under ``--out`` is a COPY of the shared one; the shared ledger is read once and never written
+unless ``--mirror-ledger``.
 
-Keys: ``ANTHROPIC_API_KEY`` is read from the environment, never printed or written. A live
-run starts from a wrapper that exports it from ``~/.config/lemely/anthropic_key``.
+Every model call goes to the local magpie gateway (``guard.GATEWAY_URL``) as
+``claude-haiku-5-5``; any other model or endpoint is refused. No API key is read: the SDK client
+carries a dummy one. A failed paper is recorded and never overwritten. ``--resume`` skips every
+paper-path already run; with ``--retry-failed`` it skips only the successful ones and retries
+the failed ones as a new, numbered attempt (the failed attempt's rows stay in the files).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import os
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime
@@ -44,7 +51,13 @@ from lemely.runtime.config import PathsSettings, load_settings
 from lemely.runtime.errors import CostCeilingError
 from scripts.mall_smoke import score
 from scripts.mall_smoke.fake_reader import FakeReader, Noise
-from scripts.mall_smoke.guard import SmokeGuardClient
+from scripts.mall_smoke.guard import GATEWAY_DUMMY_KEY, GATEWAY_URL, SmokeGuardClient
+from scripts.mall_smoke.spend_ledger import (
+    ALLOWED_MODEL,
+    PROGRAM_CAP_USD,
+    DurableLedger,
+    LedgerError,
+)
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -64,6 +77,21 @@ APPROVED_HARD_CAP_USD = 40.0
 PATHS = ("legacy", "label")
 #: Consecutive failed papers after which a run stops, so a bad key is not paid for twenty times.
 MAX_CONSECUTIVE_FAILURES = 3
+#: Every ``GeminiSettings`` field that names a model; ``build_settings`` sets them all to Haiku.
+HAIKU_ONLY_GEMINI_FIELDS = (
+    "model",
+    "mark_scheme_model",
+    "extraction_model",
+    "correction_model",
+    "generation_model",
+    "study_plan_model",
+    "scan_metadata_model",
+    "self_review_judge_model",
+    "escalation_model",
+    "adjudication_model",
+    "cascade_strong_model",
+    "second_read_model",
+)
 
 
 class _NoGemini:
@@ -94,20 +122,41 @@ def build_settings(out: Path, ceiling: float, *, live: bool) -> Settings:
     # max_retries=0: a transient failure is not re-sent. The guard would reserve a retry like any
     # attempt, but a failed attempt with no usage is charged its whole reservation, so retries
     # would burn the budget on phantom charges.
+    # Every model this run can name is Claude Haiku (owner decision 54). Sonnet (the binder's
+    # retry default) and Gemini (the scheme-parse and cross-model second-read defaults) are
+    # replaced here and refused again at the request (``guard.SpendGuard.reserve``).
+    model_updates = {name: ALLOWED_MODEL for name in HAIKU_ONLY_GEMINI_FIELDS}
+    # Page images go inline in the message (no Files API upload): the guard refuses ``files``, and
+    # the gateway takes ``/v1/messages`` only. The request the model sees is the same.
+    other_updates: dict[str, Any] = {"claude_files_api": False}
+    unknown = {*model_updates, *other_updates} - set(type(base.gemini).model_fields)
+    if unknown:
+        raise AssertionError(f"not Gemini settings fields: {sorted(unknown)}")
     gemini = base.gemini.model_copy(
         update={
+            **model_updates,
+            **other_updates,
             "total_usd_ceiling": ceiling,
             "reread_concurrency": 1,
             "upload_concurrency": 1,
             "max_retries": 0,
         }
     )
+    binding = base.binding.model_copy(
+        update={
+            "read_model": ALLOWED_MODEL,
+            "second_read_model": ALLOWED_MODEL,
+            "retry_model": ALLOWED_MODEL,
+        }
+    )
+    # The SDK key setting is a placeholder in every mode: the live client is built by
+    # ``guard.build_gateway_client`` with a dummy key, and no real key is ever read or sent.
     update: dict[str, Any] = {
         "gemini": gemini,
+        "binding": binding,
         "paths": PathsSettings(cache_dir=out / "cache", output_dir=out / "outputs"),
+        "anthropic_api_key": SecretStr("fake" if not live else GATEWAY_DUMMY_KEY),
     }
-    if not live:
-        update["anthropic_api_key"] = SecretStr("fake")
     return base.model_copy(update=update)
 
 
@@ -146,16 +195,69 @@ def _append(path: Path, record: dict[str, Any]) -> None:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def finished_pairs(
+    earlier: list[dict[str, Any]], *, retry_failed: bool
+) -> tuple[set[tuple[str, str]], dict[tuple[str, str], int]]:
+    """Paper-paths a resumed run skips, and how many attempts each has had so far.
+
+    A skipped (``not_run``) row is not an attempt. A pair is finished when it was run; with
+    ``retry_failed`` a pair whose latest attempt failed (it has an ``error``) is not finished.
+    """
+    attempts: dict[tuple[str, str], int] = {}
+    last_error: dict[tuple[str, str], object] = {}
+    for r in earlier:
+        if "not_run" in r:
+            continue
+        key = (r["paper_id"], r["path"])
+        attempts[key] = attempts.get(key, 0) + 1
+        last_error[key] = r.get("error")
+    done = {k for k in attempts if not (retry_failed and last_error[k])}
+    return done, attempts
+
+
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def git_head() -> str | None:
+    try:
+        out = subprocess.run(  # noqa: S603
+            ["git", "-C", str(REPO), "rev-parse", "HEAD"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None
+
+
+def live_refusal(args: argparse.Namespace) -> str | None:
+    """Why a live run may not start (before anything is read or sent), else None."""
+    if args.confirm_live_spend != APPROVED_HARD_CAP_USD:
+        return f"live run needs --confirm-live-spend {APPROVED_HARD_CAP_USD}"
+    if str(args.gateway_url).rstrip("/") != GATEWAY_URL:
+        return f"--gateway-url must be {GATEWAY_URL} (local magpie gateway), got {args.gateway_url}"
+    if args.model != ALLOWED_MODEL:
+        return f"--model must be {ALLOWED_MODEL}, got {args.model}"
+    if not args.program_ledger:
+        return "a live run needs --program-ledger (the durable $40 programme ledger)"
+    if args.program_cap_usd > PROGRAM_CAP_USD + 1e-9:
+        return f"--program-cap-usd {args.program_cap_usd} is over the approved ${PROGRAM_CAP_USD}"
+    return None
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     live = args.mode == "live"
     out = Path(args.out).resolve()
+    durable: DurableLedger | None = None
     if live:
-        if args.confirm_live_spend != APPROVED_HARD_CAP_USD:
-            print(f"live run needs --confirm-live-spend {APPROVED_HARD_CAP_USD}", file=sys.stderr)
+        problem = live_refusal(args)
+        if problem is not None:
+            print(problem, file=sys.stderr)
             return 2
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            print("ANTHROPIC_API_KEY is not set (start from the wrapper script)", file=sys.stderr)
-            return 2
+        durable = DurableLedger(args.program_ledger, args.program_cap_usd)
         if out.exists() and any(out.iterdir()) and not args.resume:
             print(
                 f"{out} is not empty: a live run is made once, never over a previous one",
@@ -190,12 +292,18 @@ def cmd_run(args: argparse.Namespace) -> int:
         smoke_start_usd = float(old_meta["ledger_start_usd"])
         guard_start_usd = ledger.total()
         earlier = [json.loads(x) for x in (out / "runs.jsonl").read_text("utf-8").splitlines() if x]
-        # A pair that was run is finished, failed or not (never retried); a skipped one is not.
-        done = {(r["paper_id"], r["path"]) for r in earlier if "not_run" not in r}
+        done, attempts_so_far = finished_pairs(earlier, retry_failed=args.retry_failed)
     else:
         ledger.add(args.ledger_start, thresholds=[])
         smoke_start_usd = guard_start_usd = args.ledger_start
-        done = set()
+        done, attempts_so_far = set(), {}
+    if durable is not None:
+        try:
+            durable.init()
+            durable.committed_usd()
+        except LedgerError as exc:
+            print(f"program ledger unusable, nothing was sent: {exc}", file=sys.stderr)
+            return 2
     mirror = CostLedger(SHARED_LEDGER) if args.mirror_ledger else None
     mirrored_usd = 0.0
     settings = build_settings(out, args.ceiling, live=live)
@@ -210,6 +318,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         ledger=ledger,
         ceiling_usd=args.ceiling,
         start_usd=guard_start_usd,
+        durable=durable,
+        offline=not live,
         default_cache_mode="bypass",
         _genai_client=_NoGemini(),
         _anthropic_client=fake,
@@ -222,6 +332,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         "papers": stems,
         "paths": list(paths),
         "label_reads_in_turn": in_turn,
+        "gateway_url": GATEWAY_URL if live else None,
+        "gateway_model": ALLOWED_MODEL if live else None,
+        "program_ledger": None if durable is None else str(durable.path),
+        "program_cap_usd": None if durable is None else durable.cap_usd,
+        "retry_failed": bool(args.retry_failed),
+        "git_head": git_head(),
+        "truth_sha256": sha256_of(data / "truth.jsonl"),
+        "pdf_sha256": {
+            s: sha256_of(data / f"{s}.pdf") for s in stems if (data / f"{s}.pdf").exists()
+        },
         "concurrency": {
             "papers": 1,
             "reread": settings.gemini.reread_concurrency,
@@ -269,6 +389,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 continue
             if fake is not None:
                 fake.current_paper = stem
+            attempt_no = attempts_so_far.get((stem, path), 0) + 1
+            client.guard.context = f"{stem}/{path}/attempt{attempt_no}"
             before = ledger.total()
             first_attempt = len(client.guard.attempts)
             started = time.monotonic()
@@ -282,13 +404,14 @@ def cmd_run(args: argparse.Namespace) -> int:
             seconds = round(time.monotonic() - started, 2)
             after = ledger.total()
             for row in score.score_paper(truth[stem], path=path, result=result, error=error):
-                _append(results_file, row)
+                _append(results_file, {**row, "attempt": attempt_no})
             verdict = result.binding.verdict if result and result.binding else None
             _append(
                 runs_file,
                 {
                     "path": path,
                     "paper_id": stem,
+                    "attempt": attempt_no,
                     "seconds": seconds,
                     "error": error,
                     "verdict": verdict,
@@ -319,6 +442,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                             "output_bound": a.output_bound,
                             "images": a.images,
                             "reserved_usd": a.reserved_usd,
+                            "ledger_id": a.ledger_id,
+                            "held_usd": a.held_usd,
                             "actual_usd": a.actual_usd,
                             "charged_usd": a.charged_usd,
                             "reported_input_tokens": a.reported_input_tokens,
@@ -330,11 +455,18 @@ def cmd_run(args: argparse.Namespace) -> int:
                         for a in client.guard.attempts[first_attempt:]
                     ],
                     "guard_spent_usd": client.guard.spent_usd,
+                    "program_committed_usd": None if durable is None else durable.committed_usd(),
                 },
+            )
+            committed_note = (
+                ""
+                if durable is None
+                else f" program=${durable.committed_usd():.4f}/${durable.cap_usd:g}"
             )
             print(
                 f"{stem} {path:6s} {'ERROR ' + error[:80] if error else 'ok'} "
-                f"verdict={verdict} calls={len(calls)} delta=${after - before:.4f} {seconds}s",
+                f"verdict={verdict} calls={len(calls)} delta=${after - before:.4f} {seconds}s"
+                f"{committed_note}",
                 flush=True,
             )
             paper_deltas[path] = after - before
@@ -375,6 +507,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         guard_spent_usd=client.guard.spent_usd,
         guard_reserved_total_usd=sum(a.reserved_usd for a in client.guard.attempts),
         guard_tripped=client.guard.tripped,
+        program_status=None if durable is None else durable.status(),
     )
     (out / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
     room = args.ceiling - smoke_start_usd
@@ -397,11 +530,25 @@ def summary_of(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     }
 
 
+def latest_attempt_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``rows`` of the latest attempt of each paper-path (a row without ``attempt`` is attempt 1).
+
+    The earlier attempts stay in ``results.jsonl``; the scores count each paper-path once, so a
+    retried failure replaces its failed rows in the summary without shrinking the denominator.
+    """
+    latest: dict[tuple[str, str], int] = {}
+    for r in rows:
+        key = (r["paper_id"], r["path"])
+        latest[key] = max(latest.get(key, 1), int(r.get("attempt", 1)))
+    return [r for r in rows if int(r.get("attempt", 1)) == latest[(r["paper_id"], r["path"])]]
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     from scripts.mall_smoke.report import write_report
 
     out = Path(args.out).resolve()
-    meta, rows, runs = load_results(out)
+    meta, all_rows, runs = load_results(out)
+    rows = latest_attempt_rows(all_rows)
     summary = summary_of(rows)
     (out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     target = Path(args.report) if args.report else out / "report.md"
@@ -426,6 +573,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="continue the run in --out: keep its files and ledger copy, skip finished pairs",
     )
+    run.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="with --resume: run again the paper-paths whose latest attempt failed, as a new "
+        "numbered attempt (the failed rows are kept); successful ones are still skipped",
+    )
+    run.add_argument("--program-ledger", help="durable programme ledger file (live runs need it)")
+    run.add_argument(
+        "--program-cap-usd",
+        type=float,
+        default=PROGRAM_CAP_USD,
+        help=f"programme-wide hard cap (never above {PROGRAM_CAP_USD:g}, owner decision 54)",
+    )
+    run.add_argument("--gateway-url", default=GATEWAY_URL, help=f"only {GATEWAY_URL} is accepted")
+    run.add_argument("--model", default=ALLOWED_MODEL, help=f"only {ALLOWED_MODEL} is accepted")
     run.add_argument(
         "--stop-on-error", action="store_true", help="stop after the first failed paper-path"
     )

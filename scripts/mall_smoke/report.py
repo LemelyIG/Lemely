@@ -122,17 +122,21 @@ def _cost_section(meta: dict[str, Any], runs: list[dict[str, Any]]) -> str:
     by_path: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in done:
         by_path[r["path"]].append(r)
+    final = {(r["paper_id"], r["path"]): r for r in done}  # the latest attempt of each
     rows = []
     for path, rs in by_path.items():
         total = sum(r["ledger_delta_usd"] for r in rs)
         tags = Counter(c["tag"] for r in rs for c in r["calls"])
         models = Counter(c["model"] for r in rs for c in r["calls"])
+        finals = [r for (_, p), r in final.items() if p == path]
+        ok = [r for r in finals if not r.get("error")]
+        per_paper = f"${sum(r['ledger_delta_usd'] for r in ok) / len(ok):.4f}" if ok else "n/a"
         rows.append(
             [
                 path,
-                str(len(rs)),
+                f"{len(finals)} ({len(rs)} attempts)" if len(rs) != len(finals) else str(len(rs)),
                 f"${total:.4f}",
-                f"${total / len(rs):.4f}",
+                per_paper,
                 f"{sum(len(r['calls']) for r in rs)}",
                 ", ".join(f"{t}={n}" for t, n in sorted(tags.items(), key=lambda kv: str(kv[0]))),
                 ", ".join(f"{m}={n}" for m, n in sorted(models.items())),
@@ -148,6 +152,28 @@ def _cost_section(meta: dict[str, Any], runs: list[dict[str, Any]]) -> str:
     not_run = [r for r in runs if "not_run" in r]
     if not_run:
         lines.append(f"\nNot run ({not_run[0]['not_run']}): {len(not_run)} path-papers.")
+    return "\n".join(lines)
+
+
+def _attempts_section(runs: list[dict[str, Any]]) -> str:
+    """Every paper-path that was run more than once: each attempt, kept, with its error and cost."""
+    by_pair: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for r in runs:
+        if "not_run" not in r:
+            by_pair[(r["paper_id"], r["path"])].append(r)
+    again = {k: v for k, v in by_pair.items() if len(v) > 1}
+    if not again:
+        return ""
+    lines = ["### Paper-paths run more than once", ""]
+    for (paper, path), rs in sorted(again.items()):
+        lines.append(f"- {paper} {path}:")
+        for r in rs:
+            what = (
+                f"failed: {r['error'][:120]}" if r.get("error") else f"ok, verdict {r['verdict']}"
+            )
+            lines.append(
+                f"  - attempt {r.get('attempt', 1)}: {what}; spend ${r['ledger_delta_usd']:.4f}"
+            )
     return "\n".join(lines)
 
 
@@ -231,6 +257,9 @@ def write_report(
     if meta.get("noise"):
         lines.append(f"- Fake reader error settings: {meta['noise']}")
     lines += ["", "## Spend", "", _cost_section(meta, runs), ""]
+    attempts = _attempts_section(runs)
+    if attempts:
+        lines += [attempts, ""]
     lines += ["## Option accuracy against truth", ""]
     for path, s in summary.items():
         o = s["overall"]

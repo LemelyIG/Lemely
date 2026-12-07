@@ -303,6 +303,7 @@ def test_a_live_run_refuses_when_the_label_reads_would_overlap(
     monkeypatch.setattr(run_smoke, "reads_are_in_turn", lambda _settings: False)
     out = tmp_path / "out"
     argv = ["run", "--mode", "live", "--confirm-live-spend", "40.0", "--data", str(data)]
+    argv += ["--program-ledger", str(tmp_path / "program.jsonl")]
     assert run_smoke.main([*argv, "--out", str(out), "--only", STEM]) == 2
     assert not (out / "runs.jsonl").exists()  # no paper was read
 
@@ -351,7 +352,7 @@ def test_the_spend_guard_stops_the_run_before_any_call(
     [
         # Live without the spend confirmation.
         ["--mode", "live"],
-        # Live with the confirmation but no key in the environment.
+        # Live with the confirmation but no programme ledger.
         ["--mode", "live", "--confirm-live-spend", "40.0"],
         # A ceiling over the approved cumulative cap.
         ["--mode", "fake", "--ceiling", "40.1"],
@@ -368,14 +369,16 @@ def test_refuses_to_start_outside_the_approved_envelope(
 
 
 def test_a_live_run_never_reuses_an_output_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     out = tmp_path / "out"
     out.mkdir()
     (out / "runs.jsonl").write_text("")
     argv = ["run", "--mode", "live", "--confirm-live-spend", "40.0", "--data", str(tmp_path)]
+    argv += ["--program-ledger", str(tmp_path / "program.jsonl")]
     assert run_smoke.main([*argv, "--out", str(out)]) == 2
+    assert "is not empty" in capsys.readouterr().err
 
 
 def _jsonl(path: Path) -> list[dict[str, Any]]:
@@ -460,6 +463,7 @@ def test_a_live_resume_passes_the_reuse_check_but_still_needs_a_previous_run(
     out.mkdir()
     (out / "runs.jsonl").write_text("")  # a directory with some files, but no finished first part
     argv = ["run", "--mode", "live", "--confirm-live-spend", "40.0", "--data", str(tmp_path)]
+    argv += ["--program-ledger", str(tmp_path / "program.jsonl")]
     assert run_smoke.main([*argv, "--out", str(out), "--resume"]) == 2
     err = capsys.readouterr().err
     assert "--resume needs a previous run" in err and "is not empty" not in err

@@ -154,7 +154,12 @@ def _rig(
         clients = {"_genai_client": fake}
     if guarded:
         client: GeminiClient = SmokeGuardClient(
-            base, ledger=ledger, ceiling_usd=ceiling, default_cache_mode="bypass", **clients
+            base,
+            ledger=ledger,
+            ceiling_usd=ceiling,
+            default_cache_mode="bypass",
+            offline=True,
+            **clients,
         )
     else:
         client = GeminiClient(base, ledger=ledger, default_cache_mode="bypass", **clients)
@@ -596,6 +601,11 @@ def test_bound_refuses_what_it_cannot_size() -> None:
     assert request_bound(base).input_tokens >= REQUEST_OVERHEAD_TOKENS
 
 
+def _wrap(inner: Any, guard: SpendGuard) -> GuardedAnthropic:
+    """The wrapper on an in-memory fake: offline, since nothing here touches a network."""
+    return GuardedAnthropic(inner, guard, offline=True)
+
+
 def _guard(tmp_path: Path, ceiling: float) -> SpendGuard:
     return SpendGuard(ledger=CostLedger(tmp_path / "l.json"), ceiling_usd=ceiling, start_usd=0.0)
 
@@ -606,7 +616,7 @@ _KW = {"model": _HAIKU, "max_tokens": 1_000, "messages": [{"role": "user", "cont
 def test_streamed_attempt_without_a_final_message_is_charged_in_full(tmp_path: Path) -> None:
     guard = _guard(tmp_path, 10.0)
     fake = _FakeAnthropic(_message("{}"))
-    client = GuardedAnthropic(fake, guard)
+    client = _wrap(fake, guard)
     with client.messages.stream(**_KW):
         pass  # the stream ended without get_final_message: no usage seen
     (attempt,) = guard.attempts
@@ -618,9 +628,7 @@ def test_streamed_attempt_without_a_final_message_is_charged_in_full(tmp_path: P
 
 def test_streamed_attempt_with_usage_is_charged_its_cost(tmp_path: Path) -> None:
     guard = _guard(tmp_path, 10.0)
-    client = GuardedAnthropic(
-        _FakeAnthropic(_message("{}", input_tokens=10, output_tokens=5)), guard
-    )
+    client = _wrap(_FakeAnthropic(_message("{}", input_tokens=10, output_tokens=5)), guard)
     with client.messages.stream(**_KW) as stream:
         stream.get_final_message()
     (attempt,) = guard.attempts
@@ -632,7 +640,7 @@ def test_count_tokens_and_unknown_endpoints_never_reach_the_sdk(tmp_path: Path) 
     import anthropic
 
     fake = _FakeAnthropic()
-    client = GuardedAnthropic(fake, _guard(tmp_path, 10.0))
+    client = _wrap(fake, _guard(tmp_path, 10.0))
     with pytest.raises(anthropic.APIConnectionError):
         client.messages.count_tokens(**_KW)
     assert fake.messages.count_calls == []
@@ -645,7 +653,7 @@ def test_count_tokens_and_unknown_endpoints_never_reach_the_sdk(tmp_path: Path) 
 def test_refusal_happens_before_the_sdk_is_called(tmp_path: Path) -> None:
     fake = _FakeAnthropic(_message("{}"))
     guard = _guard(tmp_path, 1e-6)
-    client = GuardedAnthropic(fake, guard)
+    client = _wrap(fake, guard)
     with pytest.raises(CostCeilingError, match="Smoke guard"):
         client.messages.create(**_KW)
     assert fake.messages.calls == []
@@ -654,8 +662,8 @@ def test_refusal_happens_before_the_sdk_is_called(tmp_path: Path) -> None:
 
 def test_a_reply_over_its_bound_trips_the_guard(tmp_path: Path) -> None:
     guard = _guard(tmp_path, 10.0)
-    huge = _message("{}", input_tokens=10, output_tokens=5_000)  # over max_tokens=1000
-    client = GuardedAnthropic(_FakeAnthropic(huge, _message("{}")), guard)
+    huge = _message("{}", input_tokens=10, output_tokens=50_000)  # far over max_tokens=1000
+    client = _wrap(_FakeAnthropic(huge, _message("{}")), guard)
     client.messages.create(**_KW)
     assert guard.tripped is not None
     with pytest.raises(CostCeilingError, match="tripped"):
@@ -730,7 +738,7 @@ def test_the_observed_reply_trips_a_guard_that_reserved_less_and_is_booked_in_fu
 ) -> None:
     """Streamed like production (max_tokens > 21,333); a small reservation is exceeded."""
     guard = _guard(tmp_path, 10.0)
-    client = GuardedAnthropic(_FakeAnthropic(_observed_reply(), _message("{}")), guard)
+    client = _wrap(_FakeAnthropic(_observed_reply(), _message("{}")), guard)
     with client.messages.stream(**_KW) as stream:
         stream.get_final_message()
     (attempt,) = guard.attempts
