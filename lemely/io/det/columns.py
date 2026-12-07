@@ -166,6 +166,9 @@ def header_layout(
     return None
 
 
+_SHIFTED_MARK_MAX = 40
+
+
 def normalise_row(row: list[str | None], layout: ColumnLayout) -> list[str | None]:
     """Rewrite *row* as ``[question, answer, guidance, marks]`` (:data:`CANONICAL_LAYOUT`).
 
@@ -202,6 +205,15 @@ def normalise_row(row: list[str | None], layout: ColumnLayout) -> list[str | Non
         # so read both from the next slot.
         question, marks = cell(layout.q_col + 1), cell(layout.marks_col + 1)
         answer_start += 1
+    elif (
+        not marks
+        and (layout.guidance_col is None or layout.guidance_col > layout.marks_col + 1)
+        and parse_marks_cell(cell(layout.marks_col + 1), _SHIFTED_MARK_MAX) is not None
+        and not any(cell(i) for i in range(len(row)) if i != layout.marks_col + 1)
+    ):
+        # A row holding only a mark, one slot right of the Marks column
+        # (`0625_w25_ms_41` 7(b)(i) M1): nothing else in the row could own it.
+        marks = cell(layout.marks_col + 1)
     answer = span(answer_start, layout.answer_col_end)
     # Labels printed "2 (a)(i)" (`0610_w19_ms_63`) or with a heading under
     # them, "2(b)\nConclusions" (`5070_w19_ms_31`): keep the label, move the

@@ -970,6 +970,98 @@ def test_the_same_or_row_in_any_other_scheme_stays_an_alternative() -> None:
     assert leaves["5b"].marks == 2
 
 
+# 0625_s26_ms_42 11(c)(ii): the answer's A2 ends one page and the next page
+# reprints the label beside the C1 that compensates for it.
+PHYSICS_REPRINT_WITH_COMPENSATION: Table = [
+    ["Question", "Answer", "Marks"],
+    ["11(c)(i)", "distance travelled by light in one year", "B1"],
+    ["11(c)(ii)", "3.3 x 106 (m / s)", "A2"],
+    ["Question", "Answer", "Marks"],
+    ["11(c)(ii)", "(v =) H0d", "C1"],
+]
+
+
+def test_a_label_reprinted_beside_the_compensation_mark_continues_its_answer() -> None:
+    leaves = _leaves(_parse_as("0625_s26_ms_42.pdf", PHYSICS_REPRINT_WITH_COMPENSATION))
+    assert list(leaves) == ["11c_i", "11c_ii"]
+    assert leaves["11c_ii"].marks == 2
+
+
+# 0625_w25_ms_41 5(d): "5(d)" printed on two of its three B1 rows;
+# 0625_w25_qp_41 5(d) is one question worth [3].
+PHYSICS_REPRINTED_B_LABEL: Table = [
+    ["Question", "Answer", "Marks"],
+    ["5(c)", "one mark for each column correct", "B2"],
+    ["5(d)", "Particles", "B1"],
+    ["5(d)", "high pressure\nAND\nlow pressure", "B1"],
+    ["", "Parallel", "B1"],
+]
+
+
+def test_a_reprinted_label_in_0625_w25_ms_41_continues_as_the_question_paper_shows() -> None:
+    leaves = _leaves(_parse_as("0625_w25_ms_41.pdf", PHYSICS_REPRINTED_B_LABEL))
+    assert list(leaves) == ["5c", "5d"]
+    assert leaves["5d"].marks == 3
+
+
+def test_the_same_reprinted_label_in_any_other_scheme_stays_a_duplicate() -> None:
+    ids = [q.id for q in _walk(_parse_as("0625_w25_ms_42.pdf", PHYSICS_REPRINTED_B_LABEL))]
+    assert ids.count("5d") == 2
+
+
+# 0625_w19_ms_61 prints "1(a)(i)" twice; 0625_w19_qp_61 1(a)(i) is the distance
+# b [1] and 1(a)(ii) is a / b [1].
+PHYSICS_MISPRINTED_LABEL_W19: Table = [
+    ["Question", "Answer", "Marks"],
+    ["1(a)(i)", "b 16.9", "1"],
+    ["1(a)(i)", "a / b 1.37 (ecf allowed)", "1"],
+    ["1(b)", "Axes correctly labelled and right way round", "1"],
+]
+
+
+def test_misprinted_label_in_0625_w19_ms_61_is_read_as_the_question_paper_numbers_it() -> None:
+    leaves = _leaves(_parse_as("0625_w19_ms_61.pdf", PHYSICS_MISPRINTED_LABEL_W19))
+    assert {k: q.marks for k, q in leaves.items()} == {"1a_i": 1, "1a_ii": 1, "1b": 1}
+
+
+# 0625_w25_ms_41 8(b)(iii): the PDF prints M1 level with "Any one from:", but
+# extraction leaves the text row unmarked and the M1 on an empty row below.
+PHYSICS_MARK_BELOW_TEXT: Table = [
+    ["Question", "Answer", "Marks"],
+    ["8(b)(ii)", "attraction between solenoid and the iron", "B1"],
+    ["8(b)(iii)", "Any one from:\n- contacts are broken\n- circuit is broken", ""],
+    ["", "", "M1"],
+    ["", "", ""],
+    ["", "Any one from:\n- solenoid stops being a magnet\n- soft iron loses magnetism", "A1"],
+    ["8(c)", "bell rings continuously", "B1"],
+]
+
+
+def test_a_mark_extracted_below_its_text_belongs_to_that_text() -> None:
+    leaves = _parse(PHYSICS_MARK_BELOW_TEXT)
+    assert leaves["8b_iii"].marks == 2
+    assert [p.marks for p in leaves["8b_iii"].answer_points] == [1, 1]
+    assert _no_minted_marks(leaves)
+
+
+# 0625_w25_ms_41 7(b)(i): the M1 is extracted alone, one cell right of Marks.
+PHYSICS_MARK_RIGHT_OF_COLUMN: Table = [
+    ["Question", "Answer", "Marks", ""],
+    ["7(b)(i)", "Current in lower branch is 0.16(0) A", "B1", ""],
+    ["", "ammeter reading is sum of currents in each branch", "", ""],
+    ["", "", "", "M1"],
+    ["", "", "", ""],
+    ["", "(ammeter reading =) 0.24 A", "A1", ""],
+    ["7(b)(ii)", "less than", "B1", ""],
+]
+
+
+def test_a_lone_mark_one_cell_right_of_the_marks_column_is_read() -> None:
+    leaves = _parse(PHYSICS_MARK_RIGHT_OF_COLUMN)
+    assert leaves["7b_i"].marks == 3
+    assert _no_minted_marks(leaves)
+
+
 def test_a_missing_tariff_in_any_other_scheme_is_still_minted() -> None:
     leaves = _leaves(_parse_as("0625_m21_ms_43.pdf", PHYSICS_MISSING_TARIFF))
     assert not _no_minted_marks(leaves)

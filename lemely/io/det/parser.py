@@ -222,7 +222,9 @@ class DeterministicMarkSchemeParser:
             return build_questions(
                 _expand_printed_criteria(
                     _hoist_marks_printed_above_label(
-                        _place_centred_labels(rows, cfg.max_mark_per_point)
+                        _place_centred_labels(
+                            _join_marks_extracted_below_text(rows), cfg.max_mark_per_point
+                        )
                     ),
                     cfg.max_mark_per_point,
                 ),
@@ -302,6 +304,18 @@ _LABEL_ERRATA: dict[str, tuple[str, str, str]] = {
     "0625_s20_ms_61": ("3(b)(iii)", "Correct a to within", "3(b)(ii)"),
     # 5070_s20_qp_42 2(a): test (ii) limewater [2], test (iii) barium nitrate.
     "5070_s20_ms_42": ("2(a)(ii)", "(solution contains) SO", "2(a)(iii)"),
+    # 0625_w19_qp_61 1(a)(i) the distance b [1], 1(a)(ii) a / b [1].
+    "0625_w19_ms_61": ("1(a)(i)", "a / b", "1(a)(ii)"),
+}
+
+
+# Labels Cambridge reprinted on a later row of the same question, each checked
+# against the question paper. Scheme stem -> labels whose second printing
+# continues the first. Applied only while the label is on exactly two rows.
+_CONTINUED_LABELS: dict[str, tuple[str, ...]] = {
+    # 0625_w25_qp_41 2(c)(i) [2] (arrow, then its 30 N label on the next
+    # page) and 5(d) [3] (three B1 blanks, two rows labelled).
+    "0625_w25_ms_41": ("2(c)(i)", "5(d)"),
 }
 
 
@@ -347,6 +361,11 @@ def _apply_errata(rows: list[list[str | None]], source: str) -> None:
         if len(named) == 1 and (named[0][3] or "").strip() == printed_mark:
             named[0][3] = mark
             log.warning("det_parser_tariff_erratum", source=source, answer=answer_start, mark=mark)
+    for continued in _CONTINUED_LABELS.get(stem, ()):
+        labelled = [row for row in rows if (row[0] or "").strip() == continued]
+        if len(labelled) == 2:
+            labelled[1][0] = ""
+            log.warning("det_parser_label_continued", source=source, label=continued)
     erratum = _LABEL_ERRATA.get(stem)
     if erratum is None:
         return
@@ -491,6 +510,39 @@ def _place_centred_labels(rows: list[list[str | None]], max_mark: int) -> list[l
         else:
             out.append([question, *below[1:]])
             taken = index + 1
+    return out
+
+
+def _join_marks_extracted_below_text(rows: list[list[str | None]]) -> list[list[str | None]]:
+    """Join a marks-only row to the unmarked text row directly above it.
+
+    `0625_w25_ms_41` 7(b)(i) and 8(b)(iii) print each M1 level with its text;
+    extraction leaves the text row with no mark and puts the M1 on an empty
+    row below (blank rows may sit between). Left apart, the text is minted 1
+    and the M1 is added to the tariff. Not joined when the next row is a
+    labelled row with no mark: that row may be the one the mark belongs to
+    (see `_hoist_marks_printed_above_label`).
+    """
+    out = [list(row) for row in rows]
+
+    def cells(row: list[str | None]) -> tuple[str, str, str, str]:
+        question, answer, guidance, marks = ((cell or "").strip() for cell in row)
+        return question, answer, guidance, marks
+
+    filled = [index for index, row in enumerate(out) if any(cells(row))]
+    for position, index in enumerate(filled):
+        question, answer, guidance, marks = cells(out[index])
+        if not marks or question or answer or guidance or position == 0:
+            continue
+        above = filled[position - 1]
+        _, above_answer, _, above_marks = cells(out[above])
+        if not above_answer or above_marks:
+            continue
+        if position + 1 < len(filled):
+            next_question, _, _, next_marks = cells(out[filled[position + 1]])
+            if next_question and not next_marks:
+                continue
+        out[above][3], out[index][3] = out[index][3], ""
     return out
 
 

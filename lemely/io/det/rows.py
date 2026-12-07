@@ -493,6 +493,13 @@ def build_questions(
             if q_components is None or len(q_components) == 1:
                 answer_cell = ""
 
+        # A C mark is only ever compensation for the open leaf's answer mark, so
+        # that leaf's label reprinted beside one (on the next page, as
+        # `0625_s26_ms_42` 11(c)(ii) and 6(a) do) continues the answer.
+        compensating = math_type == MathMarkType.C and has_a_mark and bool(labels)
+        if compensating and decompose_compound_q(q_cell) == labels:
+            q_cell = ""
+
         # --- Determine if this row starts a new question --------------------
         components = decompose_compound_q(q_cell)
 
