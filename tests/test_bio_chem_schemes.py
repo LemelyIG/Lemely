@@ -1027,3 +1027,53 @@ def test_an_unmarked_instruction_separated_by_blank_rows_from_its_criterion_is_g
     assert leaves["1d"].marks == 1
     assert [p.marks for p in leaves["1d"].answer_points] == [1]
     assert _no_minted_marks(leaves)
+
+
+def test_a_mark_omitted_beside_the_second_criterion_of_0625_w19_ms_33_is_restored() -> None:
+    # 8(c) prints one B1 beside two criteria; 0625_w19_qp_33 8(c) is [2].
+    leaves = _leaves(
+        _parse_as(
+            "0625_w19_ms_33.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["8(b)", "angle of refraction: P", "B1"],
+                ["8(c)", "refraction\nchange in speed OR different refractive indices", "B1"],
+            ],
+        )
+    )
+    assert [(p.point, p.marks) for p in leaves["8c"].answer_points] == [
+        ("refraction", 1),
+        ("change in speed OR different refractive indices", 1),
+    ]
+
+
+def test_method_marks_printed_above_a_centred_label_belong_to_that_question() -> None:
+    # 0625_w23_ms_43: the label 2(b)(i) is centred beside its two rows, so it is
+    # extracted between them. A question cannot end on a method mark, so the M1
+    # row above the label is the first row of 2(b)(i). 0625_w23_qp_43 gives
+    # 2(a)(ii) [1] and 2(b)(i) [2].
+    leaves = _parse(
+        [
+            ["Question", "Answer", "Marks"],
+            ["2(a)(ii)", "mark at end of straight-line portion", "B1"],
+            ["", "arrow below the horizontal and to the left of vertically down", "M1"],
+            ["2(b)(i)", "", ""],
+            ["", "arrow radial", "A1"],
+            ["2(b)(ii)", "(force) increases", "B1"],
+        ]
+    )
+    assert {k: q.marks for k, q in leaves.items()} == {"2a_ii": 1, "2b_i": 2, "2b_ii": 1}
+    assert [p.marks for p in leaves["2b_i"].answer_points] == [1, 1]
+
+
+def test_an_answer_mark_above_a_centred_label_stays_with_the_question_above() -> None:
+    leaves = _parse(
+        [
+            ["Question", "Answer", "Marks"],
+            ["2(a)(ii)", "F = ma seen", "M1"],
+            ["", "6900 N", "A1"],
+            ["2(b)(i)", "", ""],
+            ["", "arrow radial", "B1"],
+        ]
+    )
+    assert {k: q.marks for k, q in leaves.items()} == {"2a_ii": 2, "2b_i": 1}

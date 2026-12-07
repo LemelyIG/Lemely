@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from pydantic import ValidationError
 
-from lemely.core.loose_schemas import MarkScheme, PaperType, Question
+from lemely.core.loose_schemas import MarkScheme, MathMarkType, PaperType, Question
 from lemely.io.det import gmp as _gmp
 from lemely.io.det import metadata as _meta
 from lemely.io.det import reconcile as _reconcile
@@ -221,7 +221,10 @@ class DeterministicMarkSchemeParser:
             _apply_errata(rows, source)
             return build_questions(
                 _expand_printed_criteria(
-                    _hoist_marks_printed_above_label(rows), cfg.max_mark_per_point
+                    _hoist_marks_printed_above_label(
+                        _place_centred_labels(rows, cfg.max_mark_per_point)
+                    ),
+                    cfg.max_mark_per_point,
                 ),
                 CANONICAL_LAYOUT,
                 max_mark=cfg.max_mark_per_point,
@@ -302,26 +305,32 @@ _LABEL_ERRATA: dict[str, tuple[str, str, str]] = {
 }
 
 
-# Marks Cambridge left out of the Marks column, each read from the question
-# paper. Scheme stem -> (how the unmarked row's answer starts, its mark). Applied
-# only while exactly one row starts that way and its marks cell is still empty.
-_TARIFF_ERRATA: dict[str, tuple[tuple[str, str], ...]] = {
+# Marks Cambridge misprinted in or left out of the Marks column, each read from
+# the question paper. Scheme stem -> (how the row's answer starts, the marks
+# cell as printed, the marks cell as read). Applied only while exactly one row
+# starts that way and its marks cell still shows the misprint.
+_TARIFF_ERRATA: dict[str, tuple[tuple[str, str, str], ...]] = {
     # 0625_m21_qp_42 9(c)(i) "Complete the column for point R" [1].
-    "0625_m21_ms_42": (("1\n0\n1\n0", "B1"),),
+    "0625_m21_ms_42": (("1\n0\n1\n0", "", "B1"),),
     # 0625_s24_qp_43 10(c)(i) [1] and 10(c)(ii) [1].
-    "0625_s24_ms_43": (("(very short half-life)", "B1"), ("(very long half-life)", "B1")),
+    "0625_s24_ms_43": (
+        ("(very short half-life)", "", "B1"),
+        ("(very long half-life)", "", "B1"),
+    ),
     # 0625_s20_qp_52 question 4 [7]: MP1 to MP7, the first six printed as 1 each.
-    "0625_s20_ms_52": (("MP7 ", "1"),),
+    "0625_s20_ms_52": (("MP7 ", "", "1"),),
+    # 0625_w19_qp_33 8(c) [2]: the process and the reason, one B1 printed.
+    "0625_w19_ms_33": (("refraction\nchange in speed", "B1", "B1\nB1"),),
 }
 
 
 def _apply_errata(rows: list[list[str | None]], source: str) -> None:
     """Apply, in place, the verified errata recorded for ``source``."""
     stem = source.removesuffix(".pdf")
-    for answer_start, mark in _TARIFF_ERRATA.get(stem, ()):
-        unmarked = [row for row in rows if (row[1] or "").strip().startswith(answer_start)]
-        if len(unmarked) == 1 and not (unmarked[0][3] or "").strip():
-            unmarked[0][3] = mark
+    for answer_start, printed_mark, mark in _TARIFF_ERRATA.get(stem, ()):
+        named = [row for row in rows if (row[1] or "").strip().startswith(answer_start)]
+        if len(named) == 1 and (named[0][3] or "").strip() == printed_mark:
+            named[0][3] = mark
             log.warning("det_parser_tariff_erratum", source=source, answer=answer_start, mark=mark)
     erratum = _LABEL_ERRATA.get(stem)
     if erratum is None:
@@ -419,6 +428,55 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
                 [question if offset == 0 else "", criterion, guidance if offset == 0 else "", code]
             )
     return expanded
+
+
+def _place_centred_labels(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:
+    """Put a label extracted on a row of its own onto the first row of its question.
+
+    A label centred beside several rows is extracted as an empty labelled row
+    among them (`0625_w23_ms_43` 2(b)(i): an M1 row, the label, an A1 row). Rows
+    are ``[question, answer, guidance, marks]``. The question starts at the
+    method marks (M or C) printed directly above the label, because a question
+    cannot end on a method mark; with none above, it starts at the row below.
+    Only a label not seen before is moved: a repeated one continues a question.
+    """
+    out: list[list[str | None]] = []
+    seen: set[str] = set()
+    taken = -1  # index of a row already emitted under the label above it
+    for index, row in enumerate(rows):
+        if index == taken:
+            continue
+        question = (row[0] or "").strip()
+        first_sight = bool(question) and question not in seen
+        seen.add(question)
+        below = rows[index + 1] if index + 1 < len(rows) else None
+        if not (
+            first_sight
+            and not any(row[1:])
+            and below is not None
+            and not below[0]
+            and (below[1] or below[3])
+        ):
+            out.append(list(row))
+            continue
+        start = len(out)
+        while start > 0:
+            above = out[start - 1]
+            mark = parse_marks_cell(above[3] or "", max_mark)
+            method = (
+                mark is not None
+                and not mark.is_alternative
+                and mark.math_mark_type in {MathMarkType.M, MathMarkType.C}
+            )
+            if above[0] or not method:
+                break
+            start -= 1
+        if start < len(out):
+            out[start][0] = question
+        else:
+            out.append([question, *below[1:]])
+            taken = index + 1
+    return out
 
 
 def _hoist_marks_printed_above_label(rows: list[list[str | None]]) -> list[list[str | None]]:
