@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING
 import structlog
 
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
+from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule, validate_scoring_rule
+from lemely.io.det import routes as _routes
 from lemely.io.det.ideas import Ambiguous, split_ideas
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
 from lemely.runtime.errors import ParseError
@@ -236,6 +238,7 @@ def build_questions(
     max_mark: int = 40,
     header_keywords: frozenset[str] | None = None,
     marks_column_known: bool = False,
+    emit_scoring_rules: bool = False,
 ) -> list[Question]:
     """Row-by-row state machine that builds nested :class:`Question` objects.
 
@@ -265,6 +268,10 @@ def build_questions(
             first row, or a mark code), an unmarked row is a dropped cell and
             the 1-mark default stays: `0625_s20_ms_52` question 4 lists seven
             numbered points and the last one's cell is empty.
+        emit_scoring_rules: Give a leaf whose points are not additive (a
+            compensation ladder, an alternative route) an explicit
+            ``scoring_rule``; see :mod:`lemely.io.det.routes`. Off, such a
+            leaf is parsed as before.
     """
     _hkw = header_keywords or frozenset(
         {"question", "answer", "marks", "guidance", "notes", "input", "output"}
@@ -279,6 +286,8 @@ def build_questions(
     in_alt_branch = False  # True after a standalone OR until the next question
     whole_answer_tariff = False  # see ``marks_column_known``
     folded: set[int] = set()  # indexes of points that absorbed unmarked rows
+    kinds: list[str] = []  # per point: how its mark was printed (see routes)
+    route_starts: list[_routes.RouteStart] = []
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
     # the current leaf question. Per CAIE's own Generic Marking Principles ("C mark:
     # Compensatory mark which may be scored when the final answer (A) mark for a
@@ -306,8 +315,13 @@ def build_questions(
             if marks_column_known:
                 current_points[:] = split_multi_idea_points(stack[-1], printed_points, folded)
             stack[-1].answer_points = list(current_points)
+            ruled = (
+                emit_scoring_rules
+                and marks_column_known
+                and apply_scoring_rule(stack[-1], len(printed_points))
+            )
             current_points[:] = printed_points  # the tariff below is the printed one
-            if q_row_had_answer:
+            if q_row_had_answer and not ruled:
                 # Sum only the PRIMARY branch (non-alternative points).
                 # This correctly handles EITHER/OR: the alternative branch is
                 # excluded, so the question's marks reflect only one method.
@@ -318,11 +332,47 @@ def build_questions(
                     stack[-1].marks = primary_total
         current_points.clear()
         folded.clear()
+        kinds.clear()
+        route_starts.clear()
         point_idx = 0
         in_alt_branch = False
         q_row_had_answer = False
         has_a_mark = False
         whole_answer_tariff = False
+
+    def apply_scoring_rule(question: Question, printed: int) -> bool:
+        """Give *question* the rule its ladders and routes need; False when none."""
+        points = question.answer_points
+        headed = any(start.kind == "heading" for start in route_starts)
+        try:
+            if len(points) != printed:
+                if headed:
+                    raise _routes.UnprovenRouteError(
+                        "an alternative route beside a point split into ideas"
+                    )
+                return False
+            root = _routes.build_rule(points, kinds, route_starts)
+            if root is None:
+                return False
+            rule = ScoringRule(version=1, root=root)
+            point_marks = {point.id: point.marks for point in points}
+            marks = evaluate_scoring_rule(rule, point_marks, set(point_marks), maximum_marks=10**6)
+            if not q_row_had_answer and (question.marks or marks) != marks:
+                raise _routes.UnprovenRouteError(
+                    f"the routes reach {marks} against a printed {question.marks}"
+                )
+            validate_scoring_rule(rule, point_marks, maximum_marks=marks)
+        except ValueError as exc:
+            raise ParseError(
+                f"Question {question.id}: an alternative route cannot be scored ({exc})"
+            ) from exc
+        question.answer_points = [p.model_copy(update={"is_alternative": False}) for p in points]
+        question.marks = marks
+        question.scoring_rule = rule
+        return True
+
+    def note_route(kind: str, scope: tuple[str, int] | None = None) -> None:
+        route_starts.append(_routes.RouteStart(len(current_points), kind, scope))
 
     def unwind_to(target_depth: int) -> None:
         while len(stack) > target_depth:
@@ -359,6 +409,12 @@ def build_questions(
     ) -> AnswerPoint:
         nonlocal point_idx
         point_idx += 1
+        if mark_is_alternative:
+            kinds.append(_routes.BRACKETED)
+        elif math_type == MathMarkType.C and has_a_mark:
+            kinds.append(_routes.COMPENSATION)
+        else:
+            kinds.append(_routes.PLAIN)
         # #38 (M1.3): when `marks_int is None` the marks cell was absent or
         # unparseable and this 1-mark value is MINTED, not read. Record that.
         #
@@ -393,6 +449,7 @@ def build_questions(
             current_points.append(
                 AnswerPoint(id=f"p{point_idx}", point=text, marks=stack[-1].marks)
             )
+            kinds.append(_routes.PLAIN)
             folded.add(len(current_points) - 1)
             return True
         return False
@@ -560,6 +617,8 @@ def build_questions(
                 )
 
             upper = answer_cell.upper()
+            if re.match(r"EITHER\b", upper):
+                note_route("either")
             if answer_cell and upper not in ("EITHER", "OR"):
                 # Real answer on the Q row — add as a point.
                 current_points.append(
@@ -659,6 +718,18 @@ def build_questions(
             # actually delivers it. Handles all three sub-defects at once —
             # marker followed by a newline, "Alternative" in the vocabulary,
             # and a marker that is not at the cell start.
+            if emit_scoring_rules:
+                first_line, _, below = answer_cell.partition("\n")
+                if _routes.is_route_heading(first_line):
+                    try:
+                        note_route("heading", _routes.heading_scope(first_line))
+                    except _routes.UnprovenRouteError as exc:
+                        raise ParseError(f"Question {stack[-1].id}: {exc}") from exc
+                    answer_cell = below.strip()
+                    if not answer_cell:
+                        continue
+                    upper = answer_cell.upper()
+
             split = split_on_alternative_marker(answer_cell)
             compensatory = math_type == MathMarkType.C and has_a_mark
             marker_is_the_answer = (
@@ -702,6 +773,10 @@ def build_questions(
                         )
                     )
                     q_row_had_answer = True
+                if marker == "EITHER":
+                    note_route("either")
+                elif not before:  # OR inside a cell is one mark, two wordings
+                    note_route("or")
                 # "criterion:\nEITHER: … OR: …" in one cell lists wordings of
                 # that cell's one mark (`0625_m20_ms_52` 2(e)(i), paper [2]),
                 # so the EITHER half is an alternative of the criterion.
@@ -730,6 +805,7 @@ def build_questions(
             elif upper.startswith("EITHER "):
                 text = answer_cell[7:].strip()
                 is_alt = True
+                note_route("either")
 
             # Compensatory C mark: per CAIE's own Generic Marking Principles, a
             # C-type mark is "scored when the final answer (A) mark for a

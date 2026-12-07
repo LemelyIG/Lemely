@@ -19,6 +19,7 @@ from lemely.core.loose_schemas import (
     SchemeFormat,
     SessionMonth,
 )
+from lemely.core.scoring_rules import evaluate_scoring_rule
 from lemely.io.correction_ai import _group_capped_total
 from lemely.io.det import DeterministicMarkSchemeParser, reconcile
 from lemely.io.det.parser import _hoist_marks_printed_above_label
@@ -103,6 +104,11 @@ def _leaves(questions: list[Question]) -> dict[str, Question]:
 
 def _parse(*tables: Table) -> dict[str, Question]:
     return _leaves(DeterministicMarkSchemeParser()._parse_theory_tables(list(tables)))
+
+
+def _parse_without_rules(*tables: Table) -> dict[str, Question]:
+    parser = DeterministicMarkSchemeParser(DetParserSettings(emit_scoring_rules=False))
+    return _leaves(parser._parse_theory_tables(list(tables)))
 
 
 def _no_minted_marks(leaves: dict[str, Question]) -> bool:
@@ -671,7 +677,7 @@ def test_unmarked_model_answer_above_its_criteria_is_guidance_not_a_point() -> N
     ]
 
 
-def test_alternative_route_heading_above_bracketed_marks_is_not_a_point() -> None:
+def test_without_rules_a_route_heading_above_bracketed_marks_is_not_a_point() -> None:
     # 0625_s21_ms_42 5(b): three B1 rows, then an unmarked heading row, then
     # two bracketed (B1) rows that replace the last two marking points.
     table: Table = [
@@ -684,7 +690,7 @@ def test_alternative_route_heading_above_bracketed_marks_is_not_a_point() -> Non
         ["", "less / no evaporation (from surface / container)", "(B1)"],
     ]
 
-    leaf = _parse(table)["5b"]
+    leaf = _parse_without_rules(table)["5b"]
     assert leaf.marks == 3
     assert [(p.marks, p.is_alternative) for p in leaf.answer_points] == [
         (1, False),
@@ -697,7 +703,7 @@ def test_alternative_route_heading_above_bracketed_marks_is_not_a_point() -> Non
     assert leaf.answer_points[3].point.startswith("alternative route for last 2 m.p.s")
 
 
-def test_alternative_route_heading_above_unbracketed_marks_still_rejects() -> None:
+def test_without_rules_a_route_heading_above_unbracketed_marks_still_rejects() -> None:
     # 0625_w25_ms_43 4(a)(ii): the second route repeats A4 C1 C1 C1 unbracketed,
     # so reading it would count the tariff twice. The heading stays a minted
     # point and the minted-marks gate rejects the scheme.
@@ -710,7 +716,7 @@ def test_alternative_route_heading_above_unbracketed_marks_still_rejects() -> No
         ["", "(F =) mg OR 140 x 9.8", "C1"],
     ]
 
-    leaf = _parse(table)["4a_ii"]
+    leaf = _parse_without_rules(table)["4a_ii"]
     assert any(p.marks_defaulted for p in leaf.answer_points)
 
 
@@ -1214,3 +1220,249 @@ def test_an_answer_mark_above_a_centred_label_stays_with_the_question_above() ->
         ]
     )
     assert {k: q.marks for k, q in leaves.items()} == {"2a_ii": 2, "2b_i": 1}
+
+
+# --- explicit scoring rules (``emit_scoring_rules``, on by default) -------------
+
+
+def _parse_rules(*tables: Table) -> dict[str, Question]:
+    parser = DeterministicMarkSchemeParser(DetParserSettings(emit_scoring_rules=True))
+    return _leaves(parser._parse_theory_tables(list(tables)))
+
+
+def _rule(question: Question) -> object:
+    """The rule as nested lists: a point id, ``("sum", cap, [...])`` or ``("best", [...])``."""
+
+    def shape(node: dict[str, object]) -> object:
+        if node["kind"] == "point":
+            return node["point_id"]
+        children = [shape(child) for child in node["children"]]  # type: ignore[attr-defined]
+        return ("best", children) if node["kind"] == "best" else ("sum", node["cap"], children)
+
+    assert question.scoring_rule is not None
+    return shape(question.scoring_rule.model_dump()["root"])
+
+
+def _score(question: Question, *awarded: str) -> int:
+    assert question.scoring_rule is not None
+    marks = {point.id: point.marks for point in question.answer_points}
+    return evaluate_scoring_rule(
+        question.scoring_rule, marks, set(awarded), maximum_marks=question.marks
+    )
+
+
+# 0625_w24_ms_33 1(a)(ii) and 8(c). The notes page: "If a final numerical answer,
+# eligible for A marks, is correct ... all the marks for that question are awarded."
+PHYSICS_LADDER: Table = [
+    ["Question", "Answer", "Marks"],
+    [
+        "1(a)(ii)",
+        "18 (m)\n4.5 x 4(.0)\n(distance =) area under graph OR (distance=) speed x time",
+        "A3\n(C2)\n(C1)",
+    ],
+    ["8(c)", "3.2\n0.53 x 6(.0)\n(P =) I x V\nW", "A3\n(C2)\n(C1)\nB1"],
+]
+
+
+def test_a_compensation_ladder_scores_its_best_step_only() -> None:
+    leaves = _parse_rules(PHYSICS_LADDER)
+    ladder = leaves["1a_ii"]
+    assert [p.marks for p in ladder.answer_points] == [3, 2, 1]
+    assert ladder.marks == 3
+    assert _rule(ladder) == ("best", ["p1", "p2", "p3"])
+    assert _score(ladder, "p2", "p3") == 2
+    assert _score(ladder, "p1", "p2", "p3") == 3
+
+    with_unit = leaves["8c"]
+    assert with_unit.marks == 4
+    assert _rule(with_unit) == ("sum", None, [("best", ["p1", "p2", "p3"]), "p4"])
+    assert _score(with_unit, "p3", "p4") == 2
+
+
+def test_a_compensation_ladder_is_rejected_while_rules_are_switched_off() -> None:
+    with pytest.raises(ParseError, match="minted"):
+        reconcile.check(
+            DeterministicMarkSchemeParser(
+                DetParserSettings(emit_scoring_rules=False)
+            )._parse_theory_tables([PHYSICS_LADDER]),
+            _meta(7),
+            escalate_on_duplicate_leaf_ids=True,
+        )
+
+
+# 0625_s19_ms_41 6(b)(ii): the whole method printed twice, [4] on the question paper.
+PHYSICS_WHOLE_ROUTE: Table = [
+    ["Question", "Answer", "Marks"],
+    ["6(b)(ii)", "v = c / n in any form", "C1"],
+    ["", "2.3 x 108 OR 3.0 x 108 / 1.3", "C1"],
+    ["", "wavelength = v / f in any form", "C1"],
+    ["", "4.0 x 10-7 m", "A1"],
+    ["", "OR (alternative approach)", ""],
+    ["", "wavelength = v / f in any form OR 3.0 x 108 / 5.7 x 1014", "C1"],
+    ["", "5.3 x 10-7 OR 3.0 x 108 / 5.7 x 1014", "C1"],
+    ["", "wavelength in glass = wavelength in air / n in any form", "C1"],
+    ["", "4.0 x 10-7 m", "A1"],
+]
+
+
+def test_a_whole_alternative_route_scores_the_better_route() -> None:
+    leaf = _parse_rules(PHYSICS_WHOLE_ROUTE)["6b_ii"]
+    assert leaf.marks == 4
+    assert [p.marks for p in leaf.answer_points] == [1] * 8
+    assert _rule(leaf) == (
+        "best",
+        [("sum", None, ["p1", "p2", "p3", "p4"]), ("sum", None, ["p5", "p6", "p7", "p8"])],
+    )
+    assert _score(leaf, "p1", "p2", "p5", "p6", "p7") == 3
+    assert not any(p.is_alternative for p in leaf.answer_points)
+
+
+def test_an_alternative_route_with_different_marks_rejects_the_scheme() -> None:
+    table = [row for row in PHYSICS_WHOLE_ROUTE if "5.3 x 10-7" not in (row[1] or "")]
+    with pytest.raises(ParseError, match="alternative route"):
+        _parse_rules(table)
+
+
+# 0625_w20_ms_42 10(a)(iii): one route replaces the first three marking points,
+# another the whole method. [4] on the question paper.
+PHYSICS_PARTIAL_ROUTES: Table = [
+    ["Question", "Answer", "Marks"],
+    ["10(a)(iii)", "V = IR in any form", "C1"],
+    ["", "(V = 2 x 2.5 =) 5 V", "C1"],
+    ["", "(I = 5 / 4 =) 1.3 A", "C1"],
+    ["", "(I = 2.5 + 1.3 =) 3.8 A", "A1"],
+    ["", "Alternative route for first 3 mps", ""],
+    ["", "I proportional to 1 / R", "C1"],
+    ["", "I in 4 ohm = I in 2 ohm / 2", "C1"],
+    ["", "(I = 2.5 / 2 =) 1.3 A", "C1"],
+    ["", "Alternative route by potential divider", ""],
+    ["", "V = IR in any form", "C1"],
+    ["", "(V = 2 x 2.5 =) 5 V", "C1"],
+    ["", "V = 7.33 x 5 / 1.33 (= 27.51 V)", "C1"],
+    ["", "(I = 27.51 / 7.33 =) 3.8 A", "A1"],
+]
+
+
+def test_a_route_for_the_first_marking_points_replaces_only_those() -> None:
+    leaf = _parse_rules(PHYSICS_PARTIAL_ROUTES)["10a_iii"]
+    assert leaf.marks == 4
+    first_three = ("best", [("sum", None, ["p1", "p2", "p3"]), ("sum", None, ["p5", "p6", "p7"])])
+    assert _rule(leaf) == (
+        "best",
+        [("sum", None, [first_three, "p4"]), ("sum", None, ["p8", "p9", "p10", "p11"])],
+    )
+    assert _score(leaf, "p1", "p5", "p6", "p4") == 3
+
+
+# 0625_s21_ms_42 3(a) and 5(b): bracketed routes for the first and last two
+# marking points; the unbracketed rows after them carry on the main method.
+PHYSICS_BRACKETED_ROUTES: Table = [
+    ["Question", "Answer", "Marks"],
+    ["3(a)", "(PE loss =) mgh AND (KE gain =) 1/2 mv2", "B1"],
+    ["", "PE (loss) = KE (gain)", "B1"],
+    ["", "alternative route 1 for 1st two m.p.s\nv2 = u2 + 2as", "(B1)"],
+    ["", "u = 0", "(B1)"],
+    ["", "alternative route 2 for 1st two m.p.s\ns = ut + 0.5at2 OR h = 0.5gt2", "(B1)"],
+    ["", "u = 0 AND t = 1.73", "(B1)"],
+    ["", "v2 (= 2gh) = 2 x 10 x 15 OR v2 = 300", "B1"],
+    ["", "v = 17.3(2) m / s", "B1"],
+    ["5(b)", "(put a) lid / cover (on cup)", "B1"],
+    ["", "mention of convection", "B1"],
+    ["", "less / no convection (from surface)", "B1"],
+    ["", "alternative route for last 2 m.p.s\nmention of evaporation", "(B1)"],
+    ["", "less / no evaporation (from surface / container)", "(B1)"],
+]
+
+
+def test_bracketed_routes_replace_the_marking_points_they_name() -> None:
+    leaves = _parse_rules(PHYSICS_BRACKETED_ROUTES)
+    first = leaves["3a"]
+    assert first.marks == 4
+    assert _rule(first) == (
+        "sum",
+        None,
+        [
+            (
+                "best",
+                [
+                    ("sum", None, ["p1", "p2"]),
+                    ("sum", None, ["p3", "p4"]),
+                    ("sum", None, ["p5", "p6"]),
+                ],
+            ),
+            "p7",
+            "p8",
+        ],
+    )
+    assert _score(first, "p1", "p3", "p5", "p7") == 2
+    assert first.answer_points[2].point == "v2 = u2 + 2as"
+
+    last = leaves["5b"]
+    assert last.marks == 3
+    assert _rule(last) == (
+        "sum",
+        None,
+        ["p1", ("best", [("sum", None, ["p2", "p3"]), ("sum", None, ["p4", "p5"])])],
+    )
+    assert _score(last, "p1", "p2", "p4") == 2
+
+
+# 0625_s20_ms_43 5(a)(iii), [2] on the question paper.
+PHYSICS_EITHER_OR: Table = [
+    ["Question", "Answer", "Marks"],
+    ["5(a)(iii)", "EITHER some of energy supplied by the heater goes to surroundings", "M1"],
+    ["", "specific heat capacity is lower than value in (ii)", "A1"],
+    ["", "OR\nsome energy may be absorbed from surroundings", "M1"],
+    ["", "specific heat capacity is higher than value in (ii)", "A1"],
+]
+
+
+def test_either_or_routes_of_equal_marks_score_the_better_route() -> None:
+    leaf = _parse_rules(PHYSICS_EITHER_OR)["5a_iii"]
+    assert leaf.marks == 2
+    assert _rule(leaf) == ("best", [("sum", None, ["p1", "p2"]), ("sum", None, ["p3", "p4"])])
+    assert _score(leaf, "p1", "p4") == 1
+
+
+# 0625_w25_ms_43 4(a)(ii): each route is an answer mark with its compensation marks.
+PHYSICS_ROUTES_WITH_COMPENSATION: Table = [
+    ["Question", "Answer", "Marks"],
+    ["4(a)(ii)", "1400 N", "A4"],
+    ["", "p = density x g x h OR 930 x 9.8 x 1.1", "C1"],
+    ["", "area = length x width OR 0.45 x 0.30", "C1"],
+    ["", "(F=) p x A OR 10 000 x 0.14", "C1"],
+    ["", "Alternative method:", ""],
+    ["", "1400 N", "A4"],
+    ["", "volume = length x width x height", "C1"],
+    ["", "mass = density x v OR 930 x 0.15", "C1"],
+    ["", "(F =) mg OR 140 x 9.8", "C1"],
+]
+
+
+def test_routes_made_of_an_answer_mark_and_its_compensation_marks() -> None:
+    leaf = _parse_rules(PHYSICS_ROUTES_WITH_COMPENSATION)["4a_ii"]
+    assert leaf.marks == 4
+    assert _rule(leaf) == (
+        "best",
+        [
+            ("best", ["p1", ("sum", None, ["p2", "p3", "p4"])]),
+            ("best", ["p5", ("sum", None, ["p6", "p7", "p8"])]),
+        ],
+    )
+    assert _score(leaf, "p2", "p3", "p7") == 2
+    assert _score(leaf, "p5") == 4
+
+
+def test_a_method_then_or_then_a_shared_answer_keeps_its_plain_alternative() -> None:
+    # The OR covers one row; the answer mark below belongs to both methods, so
+    # the two sides differ and no rule is claimed.
+    leaf = _parse_rules(
+        [
+            ["Question", "Answer", "Marks"],
+            ["3(a)", "F = ma seen", "M1"],
+            ["", "OR\nuse of impulse = change in momentum", "M1"],
+            ["", "6900 N", "A1"],
+        ]
+    )["3a"]
+    assert leaf.scoring_rule is None
+    assert leaf.marks == 2

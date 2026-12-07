@@ -708,6 +708,10 @@ class DetParserSettings(BaseModel):
     # the fallback parser; a wrong mark is worse than an absent scheme.
     # See lemely.io.det.reconcile.check for the measured prevalence.
     escalate_on_duplicate_leaf_ids: bool = True
+    # Emit ``Question.scoring_rule`` for compensation ladders and alternative
+    # routes the mark scheme's own text proves (lemely.io.det.routes). Off, a
+    # question that needs a rule is rejected as before.
+    emit_scoring_rules: bool = True
     # #39 bullet 1: a leaf question whose FILTERED primary point sum exceeds its
     # tariff. The invariant is already written, and correctly, on
     # Question.validate_mark_point_sum — but it never RUNS on det output,

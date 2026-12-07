@@ -227,11 +227,13 @@ class DeterministicMarkSchemeParser:
                         )
                     ),
                     cfg.max_mark_per_point,
+                    ladders=cfg.emit_scoring_rules,
                 ),
                 CANONICAL_LAYOUT,
                 max_mark=cfg.max_mark_per_point,
                 header_keywords=cfg.header_keywords,
                 marks_column_known=True,
+                emit_scoring_rules=cfg.emit_scoring_rules,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -382,7 +384,9 @@ def _is_plain_mark(code: str, max_mark: int) -> bool:
     return mark is not None and not mark.is_alternative
 
 
-def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:
+def _expand_printed_criteria(
+    rows: list[list[str | None]], max_mark: int, *, ladders: bool = False
+) -> list[list[str | None]]:
     """Recover criteria merged into one cell despite printing one tariff per line."""
     expanded: list[list[str | None]] = []
     # A labelled row with text and no mark, directly above unlabelled marked
@@ -455,8 +459,15 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
         # The existing group cap can represent a final answer and one alternative.
         alternatives = [i for i, mark in enumerate(parsed) if mark and mark.is_alternative]
         if alternatives and (alternatives != [1] or len(codes) != 2):
-            expanded.append(row)
-            continue
+            # With scoring rules, a ladder -- A3, (C2), (C1), each bracketed
+            # mark lower than the one above -- is one answer and its steps.
+            values = [mark.value if mark else 0 for mark in parsed]
+            is_ladder = 0 not in alternatives and all(
+                values[i] < values[i - 1] for i in alternatives
+            )
+            if not (ladders and is_ladder):
+                expanded.append(row)
+                continue
         for offset, (criterion, code) in enumerate(zip(criteria, codes, strict=True)):
             expanded.append(
                 [question if offset == 0 else "", criterion, guidance if offset == 0 else "", code]
