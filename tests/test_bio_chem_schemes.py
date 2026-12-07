@@ -806,3 +806,44 @@ def test_any_n_from_a_slash_list_that_wraps_inside_an_answer_rejects() -> None:
     for table in (wrapped, numbered):
         with pytest.raises(ParseError):
             _parse(table)
+
+
+def test_open_leaf_reprinted_without_a_mark_continues_instead_of_duplicating() -> None:
+    # 0580_s22_ms_41: 5(b)(ii) is reprinted at the top of the next page beside
+    # the rest of its Partial Marks text, with no answer and no mark.
+    first: Table = [
+        ["Question", "Answer", "Marks", "Partial Marks"],
+        ["5(b)(i)", "15", "1", ""],
+        ["5(b)(ii)", "33.9 or 33.91 to 33.92", "4", "M3 for 0.5 x 15 x 15 x sin 0.452"],
+    ]
+    second: Table = [
+        ["Question", "Answer", "Marks", "Partial Marks"],
+        ["5(b)(ii)", "", "", "or M1 for 0.5 x 15 x 15 x sin(..)"],
+        ["5(c)", "7.5", "2", "M1 for 15 / 2"],
+    ]
+
+    questions = DeterministicMarkSchemeParser()._parse_theory_tables([first, second])
+    ids = [q.id for q in _walk(questions) if not q.parts]
+    assert ids == ["5b_i", "5b_ii", "5c"]
+    assert _leaves(questions)["5b_ii"].marks == 4
+
+
+def test_open_leaf_reprinted_with_a_mark_of_its_own_stays_a_duplicate() -> None:
+    # 0625_s20_ms_61 prints 3(b)(iii) twice, one mark each, for two different
+    # measurements: a misprinted label, not a continuation.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["3(b)(iii)", "Correct a to within 2 mm", "1"],
+        ["3(b)(iii)", "Correct b to within 2 mm", "1"],
+    ]
+
+    questions = DeterministicMarkSchemeParser()._parse_theory_tables([table])
+    assert [q.id for q in _walk(questions) if not q.parts] == ["3b_iii", "3b_iii"]
+
+
+def _walk(questions: list[Question]) -> list[Question]:
+    out: list[Question] = []
+    for q in questions:
+        out.append(q)
+        out.extend(_walk(q.parts))
+    return out

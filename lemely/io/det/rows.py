@@ -511,7 +511,14 @@ def build_questions(
             # whose first column holds small integers) and must not be folded in
             # silently — that would be inventing question identity rather than
             # reading it. It stays distinct so the reconcile check can flag it.
-            if len(components) == 1 and labels and components[0] == labels[0]:
+            #
+            # A compound label is a continuation only when it names the open
+            # LEAF and prints no mark (`0580_s22_ms_41` 5(b)(ii): the rest of
+            # its Partial Marks text on the next page). With a mark of its own
+            # it is a second question under a misprinted label
+            # (`0625_s20_ms_61` 3(b)(iii)) and stays a duplicate for reconcile.
+            reprinted_leaf = len(components) > 1 and components == labels and marks_int is None
+            if reprinted_leaf or (len(components) == 1 and labels and components[0] == labels[0]):
                 if answer_cell and continue_previous_point(answer_cell, marks_int):
                     continue
                 if answer_cell:
