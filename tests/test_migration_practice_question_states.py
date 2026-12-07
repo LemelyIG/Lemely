@@ -26,14 +26,17 @@ import_all_models()
 
 # The quiz-claim revision this migration chains from, and the no-op join that merges it with
 # the billing/parent line (``0070_merge_billing_kind_check``); ``0072_merge_practice_automation``
-# then joins that with the reference-automation line (``0071_reference_automation``) into the
-# single head.
+# then joins that with the reference-automation line (``0071_reference_automation``), and
+# ``0073_merge_run_claim_practice`` joins that with the upload-run-claim line
+# (``0071_upload_run_claim``) into the single head.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
 JOIN_REVISION = "0071_merge_practice_states"
 BILLING_HEAD = "0070_merge_billing_kind_check"
 AUTOMATION_HEAD = "0071_reference_automation"
-HEAD_REVISION = "0072_merge_practice_automation"
+AUTOMATION_JOIN_REVISION = "0072_merge_practice_automation"
+RUN_CLAIM_HEAD = "0071_upload_run_claim"
+HEAD_REVISION = "0073_merge_run_claim_practice"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -59,10 +62,13 @@ def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -
     join = script_dir.get_revision(JOIN_REVISION)
     assert join is not None
     assert set(join.down_revision or ()) == {REVISION, BILLING_HEAD}
+    automation_join = script_dir.get_revision(AUTOMATION_JOIN_REVISION)
+    assert automation_join is not None
+    assert set(automation_join.down_revision or ()) == {JOIN_REVISION, AUTOMATION_HEAD}
     head = script_dir.get_revision(HEAD_REVISION)
     assert head is not None
-    assert set(head.down_revision or ()) == {JOIN_REVISION, AUTOMATION_HEAD}
-    for rev in (REVISION, JOIN_REVISION, HEAD_REVISION):
+    assert set(head.down_revision or ()) == {AUTOMATION_JOIN_REVISION, RUN_CLAIM_HEAD}
+    for rev in (REVISION, JOIN_REVISION, AUTOMATION_JOIN_REVISION, HEAD_REVISION):
         assert len(rev) <= 32  # alembic_version.version_num is varchar(32)
     assert script_dir.get_heads() == [HEAD_REVISION]
     assert head_revision() == HEAD_REVISION
