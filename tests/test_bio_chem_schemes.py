@@ -578,3 +578,45 @@ def test_a_mark_above_a_label_whose_block_has_its_own_mark_is_not_moved() -> Non
     leaves = _parse(table)
 
     assert leaves["1a"].marks == 2
+
+
+def test_multiline_marks_cell_preserves_individual_physics_criteria() -> None:
+    # 0625_w24_ms_33, pp. 8-9: separate printed criteria share one extracted cell.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["2(b)(i)", "1.6 (cm)\nany indication of correct attempt on graph", "A2\n(C1)"],
+        [
+            "2(a)",
+            "measure the diameter of n loops\nn = 5 or more loops\nmeasurement ÷ n",
+            "B1\nB1\nB1",
+        ],
+    ]
+
+    leaves = _parse(table)
+    final_answer = leaves["2b_i"]
+    measurement = leaves["2a"]
+    assert [(p.marks, p.is_alternative) for p in final_answer.answer_points] == [
+        (2, False),
+        (1, True),
+    ]
+    assert [p.marks for p in measurement.answer_points] == [1, 1, 1]
+    assert _group_capped_total(final_answer, {final_answer.answer_points[1].id})[0] == 1
+    assert _group_capped_total(measurement, {measurement.answer_points[1].id})[0] == 1
+    assert _no_minted_marks(leaves)
+
+
+def test_unmarked_graph_heading_does_not_add_a_point() -> None:
+    # 0625_s19_ms_51: the Graph: heading has no tariff; four rows below it do.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(b)", "Graph:", ""],
+        ["", "Axes correctly labelled with quantity and unit and right way round", "1"],
+        ["", "Suitable scales", "1"],
+        ["", "All plots correct to ½ small square", "1"],
+        ["", "Good line judgement, thin, continuous line", "1"],
+    ]
+
+    leaf = _parse(table)["1b"]
+    assert leaf.marks == 4
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1, 1]
+    assert not any(p.marks_defaulted for p in leaf.answer_points)

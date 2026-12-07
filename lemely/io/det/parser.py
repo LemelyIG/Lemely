@@ -22,6 +22,7 @@ from lemely.io.det.columns import (
     header_layout,
     normalise_row,
 )
+from lemely.io.det.marks import parse_marks_cell
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 from lemely.io.det.rows import build_questions
 from lemely.io.det.tables import select_tables
@@ -215,7 +216,9 @@ class DeterministicMarkSchemeParser:
                 else:
                     rows.extend(normalised)
             return build_questions(
-                _hoist_marks_printed_above_label(rows),
+                _expand_printed_criteria(
+                    _hoist_marks_printed_above_label(rows), cfg.max_mark_per_point
+                ),
                 CANONICAL_LAYOUT,
                 max_mark=cfg.max_mark_per_point,
                 header_keywords=cfg.header_keywords,
@@ -281,6 +284,45 @@ def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | 
             row[1] = f"{row[1]}\n{text}" if row[1] else text
             return
     rows.append(["", text, "", ""])
+
+
+def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:
+    """Recover criteria merged into one cell despite printing one tariff per line."""
+    expanded: list[list[str | None]] = []
+    graph_question: str | None = None
+    for index, row in enumerate(rows):
+        question, answer, guidance, marks = (cell or "" for cell in row)
+        if graph_question:
+            question, graph_question = graph_question, None
+            row = [question, answer, guidance, marks]
+        heading_only = question and answer.casefold() == "graph:" and not marks and not guidance
+        if heading_only and index + 1 < len(rows):
+            next_question, next_answer, _, next_marks = rows[index + 1]
+            next_mark = parse_marks_cell(next_marks or "", max_mark)
+            if not next_question and next_answer and next_mark:
+                graph_question = question
+                continue
+
+        codes = marks.splitlines()
+        criteria = answer.splitlines()
+        if len(codes) < 2 or len(criteria) != len(codes) or not all(criteria):
+            expanded.append(row)
+            continue
+        parsed = [parse_marks_cell(code, max_mark) for code in codes]
+        if any(mark is None or mark.math_mark_type is None for mark in parsed):
+            expanded.append(row)
+            continue
+        # Several compensatory levels for the same answer are mutually exclusive.
+        # The existing group cap can represent a final answer and one alternative.
+        alternatives = [i for i, mark in enumerate(parsed) if mark and mark.is_alternative]
+        if alternatives and (alternatives != [1] or len(codes) != 2):
+            expanded.append(row)
+            continue
+        for offset, (criterion, code) in enumerate(zip(criteria, codes, strict=True)):
+            expanded.append(
+                [question if offset == 0 else "", criterion, guidance if offset == 0 else "", code]
+            )
+    return expanded
 
 
 def _hoist_marks_printed_above_label(rows: list[list[str | None]]) -> list[list[str | None]]:

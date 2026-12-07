@@ -298,6 +298,22 @@ class FindMCQAnswerColTests(unittest.TestCase):
 
 
 class ParseMCQTablesTests(unittest.TestCase):
+    def test_sparse_header_shares_answer_column_with_data(self) -> None:
+        # 0610_w19_ms_13, p. 2: header labels occupy sparse slots.
+        table = [
+            ["", "Question", "", "Answer", "", "", "Marks", ""],
+            ["1", None, None, "C", None, "1", None, None],
+            ["2", None, None, "D", None, "1", None, None],
+        ]
+        questions = parse_mcq_tables([table])
+        self.assertEqual(
+            [(q.id, q.mcq_answer, q.marks) for q in questions],
+            [
+                ("1", MCQAnswer.C, 1),
+                ("2", MCQAnswer.D, 1),
+            ],
+        )
+
     def test_extracts_answer_key(self) -> None:
         table: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "C"]]
         questions = parse_mcq_tables([table])
@@ -910,6 +926,31 @@ class MetadataExtractionTests(unittest.TestCase):
     def test_maximum_mark_from_cover(self) -> None:
         md = extract_metadata(self._pdf_with_cover(_THEORY_COVER), Path("0625_s19_ms_42.pdf"))
         self.assertEqual(md.maximum_mark, 80)
+
+    def test_matching_question_papers_correct_verified_scheme_maxima(self) -> None:
+        cases = [
+            ("0610_w20_ms_43", "0610/43\nMaximum Mark: 40", 80),
+            ("5070_s22_ms_22", "5070/22\nMaximum Mark: 40", 75),
+            ("5070_s22_ms_22", "5070/22\nMaximum Mark: 80", 80),
+            ("0610_w20_ms_43", "0610/42\nMaximum Mark: 40", 40),
+        ]
+        for stem, cover, maximum in cases:
+            with self.subTest(stem=stem, cover=cover):
+                md = extract_metadata(self._pdf_with_cover(cover), Path(f"{stem}.pdf"))
+                self.assertEqual(md.maximum_mark, maximum)
+
+    def test_misprinted_cover_maximum_of_5070_s22_ms_22_is_replaced_by_the_paper_total(
+        self,
+    ) -> None:
+        # Every public copy of this scheme prints "Maximum Mark: 40". The body
+        # carries 45 marks in Section A and three 10-mark Section B answers,
+        # and the question paper and threshold table both say 75.
+        cover = "Cambridge O Level\nCHEMISTRY 5070/22\nMARK SCHEME\nMaximum Mark: 40\nPublished\n"
+        md = extract_metadata(self._pdf_with_cover(cover), Path("5070_s22_ms_22.pdf"))
+        self.assertEqual(md.maximum_mark, 75)
+        # The same misprint on any other scheme is not second-guessed.
+        other = extract_metadata(self._pdf_with_cover(cover), Path("5070_s21_ms_22.pdf"))
+        self.assertEqual(other.maximum_mark, 40)
 
     def test_paper_type_theory(self) -> None:
         md = extract_metadata(self._pdf_with_cover(_THEORY_COVER), Path("0625_s19_ms_42.pdf"))

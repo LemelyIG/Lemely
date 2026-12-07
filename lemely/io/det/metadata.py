@@ -48,6 +48,12 @@ _SESSION_PATTERNS: list[tuple[re.Pattern[str], SessionMonth]] = [
     (re.compile(r"Specimen", re.IGNORECASE), SessionMonth.SPECIMEN),
 ]
 
+# Mark-scheme cover errata verified against the matching question papers.
+_MAX_MARK_ERRATA: dict[str, tuple[str, int, int]] = {
+    "0610_w20_ms_43": ("0610/43", 40, 80),
+    "5070_s22_ms_22": ("5070/22", 40, 75),
+}
+
 # Lines on the cover page that are definitely NOT the subject name
 _SKIP_LINE_TOKENS = frozenset(
     ["cambridge", "igcse", "mark scheme", "©", "maximum", "published", "confidential"]
@@ -115,9 +121,15 @@ def extract_metadata(
 
     # --- Maximum mark (required) ---
     m3 = _MAX_MARK_RE.search(cover_text)
-    if not m3:
+    printed_maximum = int(m3.group(1)) if m3 else None
+    # An erratum applies only to the exact document it was verified against:
+    # same file stem, same paper code on the page, same misprinted value.
+    erratum = _MAX_MARK_ERRATA.get(pdf_path.stem)
+    if erratum is not None and erratum[0] in cover_text and erratum[1] == printed_maximum:
+        printed_maximum = erratum[2]
+    if printed_maximum is None:
         raise ParseError(f"Cannot extract maximum_mark from cover page of {pdf_path.name}")
-    maximum_mark = int(m3.group(1))
+    maximum_mark = printed_maximum
 
     # --- Subject profile (drives name + paper_type) ---
     profile = get_profile(subject_code)

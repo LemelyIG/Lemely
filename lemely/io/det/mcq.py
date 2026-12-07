@@ -180,7 +180,14 @@ def parse_mcq_tables(
             )
             continue
 
-        answer_col = find_mcq_answer_col(data_rows)
+        # Sparse headers may put Answer in the same slot as the body letters.
+        answer_rows = [
+            row
+            for row in data_rows
+            if tuple(cell.strip().casefold() for cell in row if cell and cell.strip())
+            != ("question", "answer", "marks")
+        ]
+        answer_col = find_mcq_answer_col(answer_rows)
         if answer_col is None:
             rejection = describe_answer_col_rejection(data_rows)
             diag.tables_without_answer_col += 1
