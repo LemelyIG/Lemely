@@ -1569,3 +1569,65 @@ def test_an_idea_before_the_first_capped_section_is_scored_on_its_own() -> None:
     assert _rule(leaf) == ("sum", 3, ["p1", ("sum", 2, ["p2", "p3", "p4", "p5"])])
     assert _score(leaf, "p2", "p3", "p4") == 2
     assert _score(leaf, "p1", "p2", "p3") == 3
+
+
+def _cell(label: str, text: str, marks: str) -> Table:
+    return [["Question", "Answer", "Marks"], [label, text, marks]]
+
+
+def test_a_bracketed_digit_glued_to_a_number_is_a_significant_figure_not_a_mark() -> None:
+    # 5070_s19_ms_22 7(b) [3]: "0.04(0)" is 0.040, the marks are the three (1)s.
+    text = (
+        "2.9\nmoles of ammonium iodide OR 0.02(00) (1)\n145\n"
+        "moles of gas = 2 x 0.02 OR 0.04(0) (1)\n"
+        "volume of gas = (0.04 x 24) = 0.96 dm3 OR 960 cm3 (1)"
+    )
+    leaf = _parse(_cell("7(b)", text, "3"))["7b"]
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1]
+    assert "0.04(0)" in leaf.answer_points[1].point
+
+
+def test_a_bracketed_mark_glued_to_a_number_at_the_line_end_is_still_a_mark() -> None:
+    # 5070_w22_ms_41 5(e): "Average = 22.4(1)" closes the idea with its mark.
+    leaf = _parse(_cell("5(e)", "readings recorded (1)\nAverage = 22.4(1)", "2"))["5e"]
+    assert [p.marks for p in leaf.answer_points] == [1, 1]
+
+
+def test_a_graded_ladder_scores_its_best_step() -> None:
+    # 5070_w19_ms_22 5(d) [2].
+    text = "x = 5 (2)\nif 2 marks not scored 1 mark for:\nmolar mass of NaIO = 198 (1)\n3"
+    leaf = _parse_rules(_cell("5(d)", text, "2"))["5d"]
+    assert leaf.marks == 2
+    assert [p.marks for p in leaf.answer_points] == [2, 1]
+    assert _rule(leaf) == ("best", ["p1", "p2"])
+    assert _score(leaf, "p1", "p2") == 2
+
+
+def test_a_graded_ladder_beside_an_independent_mark() -> None:
+    # 5070_s20_ms_41 2(a) [3].
+    text = "all readings correct (2)\n1 row or one column incorrect (1)\nall volumes correct (1)"
+    leaf = _parse_rules(_cell("2(a)", text, "3"))["2a"]
+    assert _rule(leaf) == ("sum", None, [("best", ["p1", "p2"]), "p3"])
+    assert _score(leaf, "p2", "p3") == 2
+
+
+def test_a_zero_step_of_a_ladder_is_guidance_on_the_step_above() -> None:
+    # 5070_w20_ms_42 2(d)(i) [2].
+    text = "All 4 correct (2) 3 or 2 correct (1) 1 or 0 correct (0)"
+    leaf = _parse_rules(_cell("2(d)(i)", text, "2"))["2d_i"]
+    assert [p.marks for p in leaf.answer_points] == [2, 1]
+    assert leaf.answer_points[1].point.endswith("1 or 0 correct (0)")
+    assert _rule(leaf) == ("best", ["p1", "p2"])
+
+
+def test_a_sub_tariff_with_no_ladder_below_it_still_rejects() -> None:
+    # 5070_w21_ms_41 4(g) [4]: the (3) for the table has no printed partial steps.
+    text = "1 2 3\n23.8 34.6 36.1\n0.0 10.4 12.3\n(3)\naverage = 23.8 (cm3) (1)"
+    with pytest.raises(ParseError, match="sub-tariff"):
+        _parse_rules(_cell("4(g)", text, "4"))
+
+
+def test_a_graded_ladder_is_rejected_without_rules() -> None:
+    text = "all points plotted (2)\n4 points plotted (1)"
+    with pytest.raises(ParseError, match="sub-tariff"):
+        _parse_without_rules(_cell("1(d)(ii)", text, "2"))

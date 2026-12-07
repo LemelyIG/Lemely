@@ -47,7 +47,9 @@ _POOL_RE = re.compile(
 )
 _MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*" + _NUMBER + r"\b", re.IGNORECASE)
 _SEMICOLONS_RE = re.compile(r";(?:\s*;)*")
-_BRACKET_MARK_RE = re.compile(r"\((\d)\)")
+# "(1)" after an idea. Glued to a number it is a significant figure ("0.04(0)",
+# "0.122(4) mol") unless it ends the line ("Average = 22.4(1)").
+_BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)", re.MULTILINE)
 _NUMBERED_RE = re.compile(r"^[^\S\n]*MP?\s?(\d+)\b", re.MULTILINE)
 _BULLET_RE = re.compile(r"[•]")
 # Text after the last marker that qualifies the idea before it, not a new idea.
@@ -75,16 +77,28 @@ def _number(token: str) -> int:
     return _NUMBER_WORDS.get(token.lower()) or int(token)
 
 
-def _by_terminator(text: str, pattern: re.Pattern[str], *, bracket: bool) -> list[Idea]:
-    """Ideas closed by a marker printed AFTER them (``;`` or ``(1)``)."""
+def _by_terminator(
+    text: str, pattern: re.Pattern[str], *, bracket: bool, graded: bool = False
+) -> list[Idea]:
+    """Ideas closed by a marker printed AFTER them (``;`` or ``(1)``).
+
+    *graded* accepts any bracketed value; a ``(0)`` step is kept as text on
+    the idea before it.
+    """
     ideas: list[Idea] = []
     position = 0
     for match in pattern.finditer(text):
         body = text[position : match.start()].strip()
         position = match.end()
         if bracket:
-            marks = int(match.group(1))
-            if marks != 1:
+            marks = int(match.group(1) or match.group(2))
+            if graded and marks == 0:
+                if not ideas or not body:
+                    raise Ambiguous("a zero step with nothing above it")
+                last = ideas[-1]
+                ideas[-1] = Idea(f"{last.text}\n{body} (0)", last.marks)
+                continue
+            if marks != 1 and not graded:
                 # "Accuracy (6)" is a graded scale, not six ideas.
                 raise Ambiguous(f"a bracketed sub-tariff of {marks} cannot be one idea")
         else:
@@ -293,3 +307,39 @@ def split_sections(text: str, marks: int) -> list[tuple[int | None, list[Idea]]]
     if reachable < marks:
         return None
     return sections
+
+
+def split_ladders(text: str, marks: int) -> list[list[Idea]] | None:
+    """Bracketed ideas grouped into graded ladders, or ``None`` when not provable.
+
+    ``all readings correct (2)`` / ``1 row or one column incorrect (1)`` is one
+    2-mark step with a 1-mark step below it: a candidate earns the best step
+    reached (`5070_s20_ms_41` 2(a)). A unit is a single ``(1)`` idea or a
+    ``(N)`` idea followed directly by ``(N-1)`` ... ``(1)``. Every larger value
+    must start such a ladder, there must be at least one, no "any"/"max" cap
+    may be printed, and the units' top steps must add up to the tariff.
+    """
+    if _POOL_RE.search(text) or _MAX_RE.search(text) or _mode(text) != "bracket":
+        return None
+    try:
+        ideas = _by_terminator(text, _BRACKET_MARK_RE, bracket=True, graded=True)
+    except Ambiguous:
+        return None
+    units: list[list[Idea]] = []
+    index = 0
+    while index < len(ideas):
+        top = ideas[index].marks
+        run = [ideas[index]]
+        while (
+            len(run) < top
+            and index + len(run) < len(ideas)
+            and ideas[index + len(run)].marks == top - len(run)
+        ):
+            run.append(ideas[index + len(run)])
+        if run[-1].marks != 1:
+            return None
+        units.append(run)
+        index += len(run)
+    if all(len(unit) == 1 for unit in units) or sum(unit[0].marks for unit in units) != marks:
+        return None
+    return units

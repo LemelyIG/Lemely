@@ -33,7 +33,7 @@ import structlog
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
 from lemely.core.scoring_rules import ScoringRule, evaluate_scoring_rule, validate_scoring_rule
 from lemely.io.det import routes as _routes
-from lemely.io.det.ideas import Ambiguous, split_ideas, split_sections
+from lemely.io.det.ideas import Ambiguous, split_ideas, split_ladders, split_sections
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
 from lemely.runtime.errors import ParseError
 
@@ -245,7 +245,7 @@ def split_multi_idea_points(
 
 
 def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[AnswerPoint] | None:
-    """Points and rule for a cell of capped sections, or ``None`` when it is not one."""
+    """Points and rule for a cell of capped sections or graded ladders, else ``None``."""
     if (
         point.marks < 2
         or point.math_mark_type is not None
@@ -253,39 +253,40 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
         or point.is_alternative
     ):
         return None
-    found = split_sections(point.point, point.marks)
-    if found is None:
-        return None
     out: list[AnswerPoint] = []
+
+    def node(text: str, marks: int) -> dict[str, object]:
+        point_id = f"p{len(out) + 1}"
+        update = {"id": point_id, "point": text, "marks": marks, "is_optional": False}
+        out.append(point.model_copy(update=update))
+        return {"kind": "point", "point_id": point_id}
+
     children: list[dict[str, object]] = []
-    for cap, ideas in found:
-        nodes: list[dict[str, object]] = []
-        for idea in ideas:
-            point_id = f"p{len(out) + 1}"
-            out.append(
-                point.model_copy(
-                    update={
-                        "id": point_id,
-                        "point": idea.text,
-                        "marks": idea.marks,
-                        "is_optional": False,
-                    }
-                )
-            )
-            nodes.append({"kind": "point", "point_id": point_id})
-        if cap is None:
-            children.extend(nodes)
-        else:
-            children.append({"kind": "sum", "cap": cap, "children": nodes})
-    rule = ScoringRule.model_validate(
-        {"version": 1, "root": {"kind": "sum", "cap": point.marks, "children": children}}
-    )
+    root: dict[str, object]
+    sections = split_sections(point.point, point.marks)
+    if sections is not None:
+        for cap, ideas in sections:
+            nodes = [node(idea.text, idea.marks) for idea in ideas]
+            if cap is None:
+                children.extend(nodes)
+            else:
+                children.append({"kind": "sum", "cap": cap, "children": nodes})
+        root = {"kind": "sum", "cap": point.marks, "children": children}
+    else:
+        ladders = split_ladders(point.point, point.marks)
+        if ladders is None:
+            return None
+        for unit in ladders:
+            nodes = [node(idea.text, idea.marks) for idea in unit]
+            children.append(nodes[0] if len(nodes) == 1 else {"kind": "best", "children": nodes})
+        root = children[0] if len(children) == 1 else {"kind": "sum", "children": children}
+    rule = ScoringRule.model_validate({"version": 1, "root": root})
     point_marks = {p.id: p.marks for p in out}
     try:
         validate_scoring_rule(rule, point_marks, maximum_marks=point.marks)
     except ValueError as exc:
         raise ParseError(
-            f"Question {question.id}: capped sections cannot be scored ({exc})"
+            f"Question {question.id}: capped sections or graded steps cannot be scored ({exc})"
         ) from exc
     question.scoring_rule = rule
     return out
