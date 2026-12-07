@@ -891,6 +891,12 @@ def check_no_relabel(locked: Locked, generation: MarkingGeneration, *, basis: st
     :func:`acquire` reports the earlier-run fact at acquisition. Raises ``missing_found_earlier``.
     Finishing on a proven basis, or before any classification, is fine; ``input_revision`` still
     governs finish and publish separately.
+
+    **Call it before assigning the new basis (or evidence version) to ``generation``.** The run's
+    own proof is read from the loaded row, which is the committed value only until the caller
+    overwrites it: a finish that sets ``unknown`` first would hide the proof from this check. Pass
+    the basis about to be stored as ``basis`` instead. Re-selecting the row would not help, as a
+    transaction reads its own flushed writes.
     """
     if basis == "unknown" and (
         _proved_missing_now(generation) or known_missing_earlier(locked, generation)
