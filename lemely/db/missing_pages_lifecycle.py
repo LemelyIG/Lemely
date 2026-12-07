@@ -34,11 +34,13 @@ from __future__ import annotations
 
 import re
 import uuid
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError, InvalidRequestError, OperationalError
 
 from lemely.db import missing_pages_repo as _pages
 from lemely.db.missing_pages_repo import (
@@ -59,7 +61,7 @@ from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.released_attempt import lock_paper_chain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from datetime import datetime
 
     from sqlalchemy.orm import Session
@@ -204,6 +206,14 @@ class Locked:
 #: while it queues for the upload (a restart needs one extra lap; a third means something is wrong).
 _LOCK_LAPS = 3
 
+#: Bounds every lock wait of :func:`lock` that its caller has not already bounded; the value the
+#: claim and the delete paths use (a test pins that).
+_LOCK_TIMEOUT = "5s"
+#: A lock wait that ended without the work: the wait ran out (``55P03``), or the database aborted
+#: this transaction to break a cycle (``40P01``). Either way nothing was written and the caller
+#: may try again.
+RETRYABLE_LOCK_FAILURES = frozenset({"55P03", "40P01"})
+
 
 class LockOrderError(MissingPagesError):
     """The §4.1 locks could not be taken in order after :data:`_LOCK_LAPS` laps (503 ``try_again``).
@@ -215,6 +225,39 @@ class LockOrderError(MissingPagesError):
 
     def __init__(self) -> None:
         super().__init__("try_again")
+
+
+class LockBusyError(LockOrderError):
+    """A lock wait ran out or this transaction was a deadlock victim: 503 ``try_again``.
+
+    The wait is bounded by :data:`_LOCK_TIMEOUT` (or the caller's own bound); the database picks
+    the victim of a cycle. Nothing was written either way.
+    """
+
+
+@contextmanager
+def _bounded_lock_waits(session: Session) -> Iterator[None]:
+    """Bound every lock wait of the block by :data:`_LOCK_TIMEOUT`, unless the caller already did.
+
+    ``SET LOCAL`` lasts to the end of the transaction, and the caller goes on using this one, so
+    the value that was in force is read first and put back on the way out, whatever the outcome.
+    A bound the caller set (the claim's, say) is its own and is left alone. After a database error
+    that was not rolled back the transaction is aborted and the restore cannot run; the caller's
+    rollback then ends the setting with everything else, so that case is skipped, not hidden.
+    """
+    previous = session.execute(sa.text("SELECT current_setting('lock_timeout')")).scalar_one()
+    if previous != "0":
+        yield
+        return
+    session.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TIMEOUT}'"))
+    try:
+        yield
+    finally:
+        with suppress(DBAPIError, InvalidRequestError):  # aborted: the rollback restores it
+            session.execute(
+                sa.text("SELECT set_config('lock_timeout', :previous, true)"),
+                {"previous": previous},
+            )
 
 
 def _progress_attempt(session: Session, upload_id: uuid.UUID, *, lock: bool) -> int | None:
@@ -298,20 +341,35 @@ def lock(
     rolled back, which releases every lock it took (and nothing the caller took earlier), and the
     locks are taken again from the top, now in order. At most :data:`_LOCK_LAPS` passes, then
     :class:`LockOrderError`.
+
+    **Bounded waits.** The retry is bounded in time as well as in laps: every lock wait here ends
+    after :data:`_LOCK_TIMEOUT` unless the caller already set a ``lock_timeout`` (that bound is
+    kept). A wait that ran out, or a deadlock the database broke by aborting this pass, rolls the
+    pass back and raises :class:`LockBusyError` (a :class:`LockOrderError`); any other database
+    error propagates unchanged. The value in force is put back before this returns or raises.
     """
-    for _ in range(_LOCK_LAPS):
-        lap = session.begin_nested()
-        try:
-            locked = _lock_lap(session, upload_id=upload_id, paper_id=paper_id, switches=switches)
-        except BaseException:
-            if lap.is_active:
+    with _bounded_lock_waits(session):
+        for _ in range(_LOCK_LAPS):
+            lap = session.begin_nested()
+            try:
+                locked = _lock_lap(
+                    session, upload_id=upload_id, paper_id=paper_id, switches=switches
+                )
+            except OperationalError as exc:
+                if lap.is_active:
+                    lap.rollback()
+                if getattr(exc.orig, "sqlstate", None) in RETRYABLE_LOCK_FAILURES:
+                    raise LockBusyError from None
+                raise
+            except BaseException:
+                if lap.is_active:
+                    lap.rollback()
+                raise
+            if locked is None:
                 lap.rollback()
-            raise
-        if locked is None:
-            lap.rollback()
-            continue
-        lap.commit()
-        return locked
+                continue
+            lap.commit()
+            return locked
     raise LockOrderError
 
 

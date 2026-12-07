@@ -460,6 +460,12 @@ def test_ownership_lost_between_the_unlocked_check_and_the_lock_is_still_refused
 
 def test_the_lock_timeout_is_the_delete_paths_own() -> None:
     assert mpc._LOCK_TIMEOUT == deletion_repo._LOCK_TIMEOUT
+    assert life._LOCK_TIMEOUT == deletion_repo._LOCK_TIMEOUT
+
+
+def test_a_wait_that_ran_out_inside_the_lock_and_outside_it_is_one_error() -> None:
+    assert mpc.LockBusyError is life.LockBusyError
+    assert issubclass(mpc.LockBusyError, life.LockOrderError)
 
 
 def test_a_lock_that_stays_busy_is_503_try_again_and_writes_nothing(

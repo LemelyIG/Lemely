@@ -22,6 +22,7 @@ import pytest
 import sqlalchemy as sa
 
 from lemely.core.deletion import RETENTION_DAYS, restore_deadline
+from lemely.db import deletion_repo
 from lemely.db import missing_pages_repo as repo
 from lemely.db.deletion_repo import (
     DeletedUpload,
@@ -995,6 +996,20 @@ def test_a_teacher_restore_waits_for_a_switch_off_in_flight(sm: sessionmaker[Ses
     assert not _live(sm, p)
 
 
+def test_a_stranger_teacher_restore_is_a_404_without_queueing_on_the_switches(
+    sm: sessionmaker[Session],
+) -> None:
+    """A stranger is refused before the switch rows are requested."""
+    p = paper_world(sm)
+    _tdelete(p)  # retires the partial with reason 'delete', so the owner's restore would lock them
+    stranger = seed_user(sm, Role.teacher)
+    with sm.begin() as holder:
+        repo.lock_switches(holder, exclusive=True)
+        with pytest.raises(PaperNotFoundError):
+            _tsvc(sm).restore(str(stranger), str(p.paper), current_input_revision=REVISION)
+    assert paper_row(sm, p.paper).deleted_at is not None
+
+
 def test_an_ordinary_teacher_restore_takes_no_feature_lock(sm: sessionmaker[Session]) -> None:
     """A paper without a retired partial restores while another transaction locks the switches."""
     teacher = seed_user(sm, Role.teacher)
@@ -1018,3 +1033,77 @@ def test_an_ordinary_teacher_restore_takes_no_feature_lock(sm: sessionmaker[Sess
     assert finished
     assert not failures
     assert paper_row(sm, paper).deleted_at is None
+
+
+# --- every delete and restore gives up on a busy lock as a 409, not a hang (review #4) ----------
+
+
+def _expect_busy(
+    sm: sessionmaker[Session], hold: str, call: Callable[[], object], **params: Any
+) -> None:
+    """Run ``call`` while another transaction holds ``hold``'s row: it must give up as busy.
+
+    The call runs on a thread so that a path with no lock timeout fails this test instead of
+    hanging it: after ten seconds the holder lets go, the call finishes unbothered, and the
+    first assertion reports that it waited.
+    """
+    failures: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            call()
+        except BaseException as exc:
+            failures.append(exc)
+
+    thread = threading.Thread(target=run)
+    with sm.begin() as holder:
+        holder.execute(sa.text(hold), params)
+        thread.start()
+        thread.join(timeout=10)
+        gave_up = not thread.is_alive()
+    thread.join(timeout=20)
+    assert gave_up, "the call waited on the lock instead of giving up"
+    assert len(failures) == 1
+    assert type(failures[0]) is PaperDeletionError  # the route's plain 409, not a 404 or a hold
+    assert "busy" in str(failures[0])
+
+
+_HOLD_GENERATION = "SELECT id FROM marking_generations WHERE id = :record FOR UPDATE"
+_HOLD_PAPER = "SELECT id FROM teacher_papers WHERE id = :record FOR UPDATE"
+
+
+def test_a_busy_generation_lock_ends_the_attempt_delete_as_a_retryable_conflict(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(deletion_repo, "_LOCK_TIMEOUT", "200ms")
+    w, attempt = _upload_with_attempt(sm)
+    _expect_busy(
+        sm,
+        _HOLD_GENERATION,
+        lambda: _svc(sm).delete(str(w.owner), str(attempt)),
+        record=w.generation,
+    )
+    assert upload_row(sm, w.upload).deleted_at is None
+    assert gen_row(sm, w.generation).state == "current"
+
+
+def test_a_busy_generation_lock_ends_the_teacher_delete_as_a_retryable_conflict(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(deletion_repo, "_LOCK_TIMEOUT", "200ms")
+    p = paper_world(sm)
+    _expect_busy(sm, _HOLD_GENERATION, lambda: _tdelete(p), record=p.generation)
+    assert paper_row(sm, p.paper).deleted_at is None
+    assert _live(sm, p)
+
+
+def test_a_busy_paper_row_ends_an_ordinary_teacher_restore_as_a_retryable_conflict(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The restore that takes no feature lock still waits on the paper row, and still gives up."""
+    monkeypatch.setattr(deletion_repo, "_LOCK_TIMEOUT", "200ms")
+    teacher = seed_user(sm, Role.teacher)
+    paper = seed_teacher_paper(sm, teacher)
+    _tsvc(sm).delete(str(teacher), str(paper))
+    _expect_busy(sm, _HOLD_PAPER, lambda: _tsvc(sm).restore(str(teacher), str(paper)), record=paper)
+    assert paper_row(sm, paper).deleted_at is not None

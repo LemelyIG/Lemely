@@ -640,6 +640,7 @@ class PaperDeletionService:
             PaperNotDeletableError: a sibling is not an uploaded past paper
                 (``deletable_from=None``), or a sibling is under the integrity
                 hold (``deletable_from`` = the latest hold end among them).
+            PaperDeletionError: a lock stayed busy (409); nothing was written.
         """
         owner = _parse_uuid(user_id)
         parsed_id = _parse_uuid(attempt_id)
@@ -647,7 +648,8 @@ class PaperDeletionService:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
 
-        with self._sessionmaker.begin() as session:
+        with _busy_on_lock_timeout(), self._sessionmaker.begin() as session:
+            _set_lock_timeout(session)
             # An unlocked read first, only to learn the upload: locking the
             # addressed row before its siblings would break id-order locking.
             addressed = session.scalars(
@@ -1277,6 +1279,7 @@ class TeacherPaperDeletionService:
         Raises:
             PaperNotFoundError: no live console paper with this id was uploaded
                 by ``user_id`` (including a malformed id, or another teacher's).
+            PaperDeletionError: a lock stayed busy (409); nothing was written.
         """
         owner = _parse_uuid(user_id)
         parsed_id = _parse_uuid(paper_id)
@@ -1284,7 +1287,8 @@ class TeacherPaperDeletionService:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
 
-        with self._sessionmaker.begin() as session:
+        with _busy_on_lock_timeout(), self._sessionmaker.begin() as session:
+            _set_lock_timeout(session)
             paper = self._lock_paper(session, parsed_id)
             if paper.uploaded_by != owner or paper.deleted_at is not None:
                 raise PaperNotFoundError("No such paper")
@@ -1356,9 +1360,10 @@ class TeacherPaperDeletionService:
         now = datetime.now(UTC)
 
         with self._sessionmaker.begin() as session:
+            _set_lock_timeout(session)
+            self._owned_deleted_paper(session, owner, parsed_id)
             switches = None
             if _has_delete_retired_partial(session, paper_id=parsed_id):
-                _set_lock_timeout(session)
                 switches = mp.lock_switches(session)
             paper = self._lock_paper(session, parsed_id)
             instant = paper.deleted_at
@@ -1439,6 +1444,21 @@ class TeacherPaperDeletionService:
                 for paper in session.scalars(stmt)
                 if paper.deleted_at is not None
             ]
+
+    def _owned_deleted_paper(self, session: Session, owner: uuid.UUID, paper_id: uuid.UUID) -> None:
+        """An unlocked look: the paper is deleted and this teacher's, else a 404.
+
+        Only to decide what to lock first, so a stranger is refused before the switch rows are
+        asked for (as :meth:`PaperDeletionService._owned_upload` does for a student); every fact
+        that counts is read again under the locks.
+        """
+        row = session.execute(
+            select(TeacherPaper.uploaded_by, TeacherPaper.deleted_at)
+            .where(TeacherPaper.id == paper_id)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).one_or_none()
+        if row is None or row.uploaded_by != owner or row.deleted_at is None:
+            raise PaperNotFoundError("No such paper")
 
     def _lock_paper(self, session: Session, paper_id: uuid.UUID) -> TeacherPaper:
         """Lock the batch row, then the paper row, deleted or not; a missing row is a 404."""

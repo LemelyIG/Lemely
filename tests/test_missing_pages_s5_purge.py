@@ -23,6 +23,7 @@ import structlog.testing
 from lemely.core.deletion import PURGE_GRACE, RETENTION_DAYS
 from lemely.db.deletion_repo import PaperDeletionService
 from lemely.db.models.attempts import Attempt, Upload
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.missing_pages import MarkingGeneration, ResultPublication, UploadSchemeVersion
 from lemely.runtime.errors import ExternalServiceError
 from lemely.web import purge as purge_module
@@ -32,6 +33,7 @@ from tests.mp_s5_support import (
     count_rows,
     generation,
     now,
+    progress_row,
     seed_attempt,
     throwaway_database,
     upload_row,
@@ -137,6 +139,47 @@ def test_an_expired_no_attempt_upload_loses_its_objects_row_and_feature_rows(
     assert _feature_rows(sm, w) == (0, 0, 0)
 
 
+def test_a_purged_upload_takes_its_marking_progress_row_with_it(sm: sessionmaker[Session]) -> None:
+    """The progress row has no foreign key and must be removed with the upload."""
+    storage = Storage()
+    w = _expired_upload(sm, storage)
+    assert progress_row(sm, w.upload) is not None  # the fixture does carry one
+    assert _purge(sm, storage) >= 1
+    assert not _present(sm, w)
+    assert progress_row(sm, w.upload) is None
+
+
+def test_a_purged_attempt_upload_takes_its_marking_progress_row_with_it(
+    sm: sessionmaker[Session],
+) -> None:
+    storage = Storage()
+    w = _expired_attempt_upload(sm, storage, age=_EXPIRED)
+    assert progress_row(sm, w.upload) is not None
+    _hold_back_every_other_deleted_row(sm, [w.upload])
+    assert _purge(sm, storage) >= 1
+    assert not _present(sm, w)
+    assert progress_row(sm, w.upload) is None
+
+
+def test_a_purge_leaves_a_progress_row_that_belongs_to_a_teacher_paper(
+    sm: sessionmaker[Session],
+) -> None:
+    """A progress id names an upload or a teacher paper: only a student row is the upload's."""
+    storage = Storage()
+    w = _expired_upload(sm, storage)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(MarkingProgress)
+            .where(MarkingProgress.paper_id == w.upload)
+            .values(owner_kind="teacher")
+        )
+    assert _purge(sm, storage) >= 1
+    assert not _present(sm, w)
+    kept = progress_row(sm, w.upload)
+    assert kept is not None
+    assert kept.owner_kind == "teacher"
+
+
 def test_the_scan_object_goes_before_the_row(sm: sessionmaker[Session]) -> None:
     storage = Storage()
     w = _expired_upload(sm, storage)
@@ -153,6 +196,7 @@ def test_a_storage_failure_leaves_every_row_for_the_next_pass(sm: sessionmaker[S
     assert _purge(sm, FailingStorage()) == 0
     assert _present(sm, w)
     assert all(n > 0 for n in _feature_rows(sm, w))
+    assert progress_row(sm, w.upload) is not None
     assert _purge(sm, storage) >= 1  # the next pass takes it
     assert not _present(sm, w)
 
@@ -247,6 +291,7 @@ def test_an_upload_restored_after_its_objects_go_keeps_its_row_and_logs_it(
         assert _purge(sm, storage) == 0
     assert _present(sm, w)
     assert all(n > 0 for n in _feature_rows(sm, w))
+    assert progress_row(sm, w.upload) is not None
     assert any(e["event"] == "purge_paper_changed_after_object_delete" for e in logs)
 
 

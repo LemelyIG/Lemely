@@ -80,11 +80,6 @@ _LEAF_KEY_MAX = 64
 
 #: Bounds every lock wait of the claim; the same value the delete paths use (a test pins that).
 _LOCK_TIMEOUT = "5s"
-_LOCK_NOT_AVAILABLE = "55P03"
-_DEADLOCK_DETECTED = "40P01"
-#: A lock wait that ended without the work: the wait ran out, or the database aborted this
-#: transaction to break a cycle. Either way nothing was written and the caller may try again.
-_RETRYABLE_LOCK_FAILURES = frozenset({_LOCK_NOT_AVAILABLE, _DEADLOCK_DETECTED})
 _DT = sa.DateTime(timezone=True)
 
 
@@ -244,12 +239,9 @@ class Refused:
     expired: tuple[life.ExpiredClaim, ...]
 
 
-class LockBusyError(life.LockOrderError):
-    """A lock wait ran out or this transaction was a deadlock victim: 503 ``try_again``.
-
-    The wait is bounded by :data:`_LOCK_TIMEOUT`; the database picks the victim of a cycle.
-    Nothing was written either way.
-    """
+#: The lifecycle's own class, so a wait that ran out inside ``life.lock`` and one that ran out in
+#: the claim's other statements are the same error to the caller.
+LockBusyError = life.LockBusyError
 
 
 @contextmanager
@@ -258,7 +250,7 @@ def _busy_on_lock_timeout() -> Iterator[None]:
     try:
         yield
     except OperationalError as exc:
-        if getattr(exc.orig, "sqlstate", None) not in _RETRYABLE_LOCK_FAILURES:
+        if getattr(exc.orig, "sqlstate", None) not in life.RETRYABLE_LOCK_FAILURES:
             raise
         raise LockBusyError from None
 

@@ -29,7 +29,9 @@ rows, since delete stamps the upload with its attempts.
 nominate it, so :func:`_candidates` also nominates uploads past the cutoff that have no attempt row
 at all. The same upload-then-attempts lock, the same decision before any object is touched and the
 same decision again before the row goes apply, with an empty attempt list. Its generations,
-publications and scheme versions go with the upload row through their foreign keys.
+publications and scheme versions go with the upload row through their foreign keys; its
+``marking_progress`` row has none, so the purge deletes it with the upload (locked first, in the
+§4.1 order of progress, then upload). The same holds for any upload the purge removes whole.
 
 **Lock order is upload, then attempts in id order** — the order
 :class:`~lemely.db.deletion_repo.PaperDeletionService` and
@@ -92,6 +94,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from lemely.core.deletion import purge_cutoff
 from lemely.core.object_keys import sibling_scheme_key
 from lemely.db.models.attempts import Attempt, Upload
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.session import INCLUDE_DELETED
 from lemely.runtime.errors import ExternalServiceError
@@ -240,6 +243,14 @@ def _purge_upload(
         return 0
 
     with session_factory.begin() as session:
+        if decision.object_paths:
+            # Progress, then upload (v17 §4.1): the order every writer on the pair takes. Taken only
+            # when the row will go, since only then is the progress row deleted below.
+            session.execute(
+                select(MarkingProgress.paper_id)
+                .where(MarkingProgress.paper_id == upload_id)
+                .with_for_update()
+            )
         locked = _lock(session, upload_id)
         # An upload with no attempt to name is done exactly when its row is gone.
         if locked is None or (
@@ -277,8 +288,21 @@ def _purge_upload(
                 )
                 .execution_options(**{INCLUDE_DELETED: True}, synchronize_session=False)
             )
+            gone = int(getattr(result, "rowcount", 0) or 0)
             if not decision.attempt_ids:
-                removed = int(getattr(result, "rowcount", 0) or 0)
+                removed = gone
+            if gone:
+                # ``marking_progress.paper_id`` names an upload or a teacher paper and has no
+                # foreign key, so the row would outlive its upload (its error text, counters and
+                # attempt) unless it goes here, in the same transaction.
+                session.execute(
+                    sa.delete(MarkingProgress)
+                    .where(
+                        MarkingProgress.paper_id == upload_id,
+                        MarkingProgress.owner_kind == "student",
+                    )
+                    .execution_options(synchronize_session=False)
+                )
         return removed
 
 
