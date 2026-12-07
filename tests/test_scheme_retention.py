@@ -47,7 +47,10 @@ import_all_models()
 
 #: The moment a version stopped being used, in every test that needs one.
 SINCE = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+#: When a test copy was stored unless the test says otherwise: long before any ``now`` it uses.
+CREATED = SINCE - timedelta(days=60)
 RETENTION = timedelta(days=30)
+NEW_COPY_GRACE = timedelta(days=1)
 SCHEME: dict[str, object] = {"questions": [{"id": "q1"}]}
 #: The identity a copy is stored with; a reuse must match all of it (I4), not only the hash.
 KIND = "corpus"
@@ -115,6 +118,7 @@ def _version(
     unused_since: datetime | None = SINCE,
     scheme: dict[str, object] | None = SCHEME,
     retired_at: datetime | None = None,
+    created_at: datetime = CREATED,
 ) -> uuid.UUID:
     with sm.begin() as session:
         row = UploadSchemeVersion(
@@ -128,6 +132,7 @@ def _version(
             scheme=sa.null() if scheme is None else scheme,
             retired_at=retired_at,
             unused_since=unused_since,
+            created_at=created_at,
         )
         session.add(row)
         session.flush()
@@ -935,6 +940,47 @@ def test_a_copy_nothing_uses_and_nobody_clocked_gets_a_clock(sm: sessionmaker[Se
     assert _is_erased(_row(sm, version))
 
 
+def test_the_grace_for_a_new_copy_is_one_day() -> None:
+    assert retention.NEW_COPY_GRACE == NEW_COPY_GRACE
+
+
+def test_a_fresh_unreferenced_copy_gets_no_clock_until_its_grace_has_passed(
+    sm: sessionmaker[Session],
+) -> None:
+    """A copy is unreferenced for a moment between its store and the first reference write; a
+    clock started then could erase a copy the next write is about to use.
+    """
+    now = SINCE
+    fresh = _version(sm, _upload(sm), unused_since=None, created_at=now - timedelta(hours=1))
+    just_inside = _version(
+        sm,
+        _upload(sm),
+        unused_since=None,
+        created_at=now - retention.NEW_COPY_GRACE + timedelta(seconds=1),
+    )
+    assert _reconcile(sm, now=now) == retention.ClockRepairs(0, 0)
+    assert _row(sm, fresh).unused_since is None
+    assert _row(sm, just_inside).unused_since is None
+    # At exactly the grace it is old enough; the thirty days then run from that pass.
+    at_grace = _version(
+        sm, _upload(sm), unused_since=None, created_at=now - retention.NEW_COPY_GRACE
+    )
+    assert _reconcile(sm, now=now) == retention.ClockRepairs(0, 1)
+    assert _row(sm, at_grace).unused_since == now
+    assert _row(sm, fresh).unused_since is None
+    later = now + retention.NEW_COPY_GRACE
+    assert _reconcile(sm, now=later) == retention.ClockRepairs(0, 2)
+    assert _row(sm, fresh).unused_since == later
+
+
+def test_a_fresh_copy_does_not_take_a_slot_from_an_older_one(sm: sessionmaker[Session]) -> None:
+    now = SINCE
+    _version(sm, _upload(sm), unused_since=None, created_at=now - timedelta(minutes=5))
+    old = _version(sm, _upload(sm), unused_since=None, created_at=now - timedelta(days=9))
+    assert _reconcile(sm, now=now, limit=1) == retention.ClockRepairs(0, 1)
+    assert _row(sm, old).unused_since == now
+
+
 @pytest.mark.parametrize("state", ["withdrawn", "superseded", "failed", "held"])
 def test_a_copy_only_ended_work_points_at_gets_a_clock_when_its_ender_forgot(
     sm: sessionmaker[Session], state: str
@@ -993,7 +1039,10 @@ def test_starting_checks_again_once_it_holds_the_rows(sm: sessionmaker[Session])
     upload = _upload(sm)
     version = _version(sm, upload, unused_since=None)
     with sm() as session:
-        held = session.execute(retention._LOCK_UNCLOCKED, {"now": SINCE, "limit": 10})
+        held = session.execute(
+            retention._LOCK_UNCLOCKED,
+            {"now": SINCE, "limit": 10, "grace": retention.NEW_COPY_GRACE},
+        )
         ids = held.scalars().all()
         assert ids == [version]
         _generation(sm, upload, version, state="current")  # commits while the row is held

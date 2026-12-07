@@ -30,11 +30,14 @@ stop it (the foreign key takes only ``KEY SHARE``, which ``NO KEY UPDATE`` does 
 with). :func:`reconcile_clocks` is the safety net the job runs next to the erase: it **clears** a
 running clock on a copy something still uses (otherwise the copy loses its thirty days of grace
 when it is freed, because ``mark_unused`` never moves a running clock: review m1), and it
-**starts** a clock on a copy nothing uses whose clock is not running (otherwise an ender that
-forgot ``mark_unused`` keeps the copy forever: review I2). Neither erases or reads a scheme, both
-skip a row a writer holds, and both are bounded by a limit, so a pass that finds either is a
-signal that some writer broke the contract, not a way for it to stay broken. What it cannot do is
-undo a generation that already points at an erased copy: that needs a database constraint.
+**starts** a clock on a copy nothing uses whose clock is not running, once the copy is a day
+old so that the moment between its store and its first reference never counts (otherwise an
+ender that forgot ``mark_unused`` keeps the copy forever: review I2). Neither erases or reads a
+scheme, both skip a row a writer holds, and both are bounded by a limit, so a pass that finds
+either is a signal that some writer broke the contract, not a way for it to stay broken. What it
+cannot do is undo a generation that already points at an erased copy: that needs a database
+constraint. The erase itself never trusts a clock: it checks the references again under the lock
+(a statement of its own), so a clock started wrongly cannot erase a copy something uses.
 
 **Locks.** A version row is locked ``FOR NO KEY UPDATE`` by all three writers. It is the last lock
 taken: the drain takes it after the record, generation and publication locks (v17 §4.1), and a
@@ -89,6 +92,11 @@ RETENTION: Final = timedelta(days=30)
 #: has not run in the last instant (the same one-day margin as ``purge_backlog``).
 BACKLOG_GRACE: Final = timedelta(days=1)
 
+#: How old a copy must be before :func:`reconcile_clocks` may start a clock on it. A copy is
+#: unreferenced for a moment between its store and the first reference write; a clock started in
+#: that moment could erase a copy the next write is about to use. It reuses the one-day margin of
+#: :data:`BACKLOG_GRACE`, which dwarfs any request or lease.
+NEW_COPY_GRACE: Final = BACKLOG_GRACE
 #: Versions erased by one run. The sweeper runs every minute; the rest wait for the next pass.
 DEFAULT_ERASE_LIMIT: Final = 100
 
@@ -174,11 +182,13 @@ _CLEAR_CLOCKS: Final = sa.text(
     RETURNING v.id
     """  # noqa: S608 - constants
 )
-#: Repair, step two: copies nothing uses and no clock is running on. Oldest copy first.
+#: Repair, step two: copies nothing uses, no clock is running on and that are older than the
+#: grace for a new copy. Oldest copy first.
 _LOCK_UNCLOCKED: Final = sa.text(
     f"""
     SELECT v.id FROM upload_scheme_versions v
     WHERE v.unused_since IS NULL AND v.scheme IS NOT NULL AND NOT {_IN_USE}
+      AND v.created_at <= {_NOW} - CAST(:grace AS interval)
     ORDER BY v.created_at, v.id
     LIMIT :limit
     FOR NO KEY UPDATE OF v SKIP LOCKED
@@ -248,18 +258,22 @@ def reconcile_clocks(
 
     Clears the running clock of a copy a live generation or publication still uses (review m1:
     a freed copy then gets the full thirty days, not what is left of an old clock), and starts a
-    clock at ``now`` on a copy nothing uses whose clock is not running (review I2: an ender that
-    forgot :func:`mark_unused` no longer keeps the copy forever). Up to ``limit`` rows per kind;
-    a row a writer holds is skipped and taken on the next pass; each row is checked again under
-    its lock, so a reference that committed meanwhile wins. Idempotent, works in the caller's
-    transaction and does not commit. Run it in the same pass as :func:`erase_unused_schemes`.
+    clock at ``now`` on a copy nothing uses whose clock is not running, once the copy is
+    :data:`NEW_COPY_GRACE` old so that the moment between its store and its first reference
+    never starts one (review I2: an ender that forgot :func:`mark_unused` no longer keeps the
+    copy forever). Up to ``limit`` rows per kind; a row a writer holds is skipped and taken on
+    the next pass; each row is checked again under its lock, so a reference that committed
+    meanwhile wins. Idempotent, works in the caller's transaction and does not commit. Run it in
+    the same pass as :func:`erase_unused_schemes`.
     """
     if limit < 1:
         raise ValueError("limit must be at least 1")
     params: dict[str, object] = {"now": now, "limit": limit}
-    stale = session.execute(_LOCK_STALE_CLOCKS, params).scalars().all()
+    stale = session.execute(_LOCK_STALE_CLOCKS, {"limit": limit}).scalars().all()
     cleared = len(session.execute(_CLEAR_CLOCKS, {"ids": sorted(stale)}).all()) if stale else 0
-    unclocked = session.execute(_LOCK_UNCLOCKED, params).scalars().all()
+    unclocked = (
+        session.execute(_LOCK_UNCLOCKED, {**params, "grace": NEW_COPY_GRACE}).scalars().all()
+    )
     started = (
         len(session.execute(_START_CLOCKS, {"now": now, "ids": sorted(unclocked)}).all())
         if unclocked
