@@ -13,9 +13,15 @@ passes through ``SpendGuard.reserve`` before anything is sent. Nothing else can 
 * ``messages.count_tokens``: refused. It is free, but its count is documented as an estimate
   that can differ from billing, so it is not a bound; refusing it keeps the wrapper simple.
 * ``tools`` (code execution bills container time) and ``document`` blocks: refused, unbounded.
-* Gemini: ``SmokeGuardClient`` refuses every non-Claude model before a request is built.
-* Files API upload/delete: passed through; file operations are not billed, only the tokens of
-  a message that uses the file, which that message's reservation covers.
+* Any model but ``claude-haiku-5-5`` (Gemini, Sonnet, ...): refused, both in
+  ``SmokeGuardClient._call_once`` and at the request itself (``SpendGuard.reserve``).
+* Any endpoint but the local magpie gateway: the live client is ``build_gateway_client()``
+  (explicit loopback base URL, dummy key, no retries, no proxy or key from the environment)
+  and its effective ``base_url`` is re-checked before every request (``gateway_refusal``).
+* Files API: refused (the run uploads nothing).
+* Durable cap: with a ``DurableLedger`` every attempt is reserved there first (see
+  ``spend_ledger.py``); a crash or failure keeps the hold. Three connection errors in a row
+  trip the guard (``note_outcome``), which then refuses every later request.
 
 The reservation for one attempt is an upper bound on what the provider can bill for it:
 
@@ -65,8 +71,14 @@ import httpx2
 
 from lemely.io.gemini import GeminiClient
 from lemely.io.llm.pricing import CLAUDE_PRICING, PriceRow
-from lemely.io.providers import is_anthropic_model
 from lemely.runtime.errors import CostCeilingError, ExternalServiceError
+from scripts.mall_smoke.spend_ledger import (
+    ALLOWED_MODEL,
+    CapExceeded,
+    DurableLedger,
+    LedgerError,
+    ModelRefused,
+)
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -74,12 +86,33 @@ if TYPE_CHECKING:
     from lemely.io.cost_ledger import CostLedger
     from lemely.runtime.config import Settings
 
+#: The only endpoint a model call may reach: the local magpie gateway (owner decision 54).
+GATEWAY_URL = "http://127.0.0.1:3425"
+GATEWAY_HOST = "127.0.0.1"
+GATEWAY_PORT = 3425
+#: The SDK needs some key; magpie holds the real credentials. This is never a real secret.
+GATEWAY_DUMMY_KEY = "magpie-local-gateway-dummy-key"
+#: One client request can become several upstream requests inside magpie (it drives a ``claude``
+#: CLI: normally two turns, a few more on its own retries). The durable ledger holds this many
+#: times the single-request worst case for every attempt, so those stay covered.
+UPSTREAM_ATTEMPT_FACTOR = 3
+#: Failed requests in a row with a connection-level error after which the guard stops everything.
+CONNECTION_BURST_LIMIT = 3
+#: The model name on the wire. Magpie routes ``<provider>/<model>``; the prefix pins the Claude
+#: provider (mark-acc2 used it against the same gateway). The guard sees, and checks, the bare
+#: ``ALLOWED_MODEL``; this constant is applied after the check and is not caller-controlled.
+GATEWAY_WIRE_MODEL = "claude/" + ALLOWED_MODEL
+
 #: Documented per-image visual-token limit, high-resolution tier (the highest of any model).
 IMAGE_TOKEN_CAP = 4_784
 #: Framing around each image block (its label text is already in the body bytes).
 PER_IMAGE_OVERHEAD_TOKENS = 100
-#: Role and message framing, the structured-output instruction the API adds, end tokens.
-REQUEST_OVERHEAD_TOKENS = 2_000
+#: Input the magpie gateway adds to every request (mark-acc2 measured a fixed 3.3-3.55K prefix
+#: and a second whole-script read billed 9K over its static estimate): reserved for explicitly.
+GATEWAY_OVERHEAD_TOKENS = 12_288
+#: Role and message framing, the structured-output instruction the API adds, end tokens, and the
+#: gateway's own additions.
+REQUEST_OVERHEAD_TOKENS = 2_000 + GATEWAY_OVERHEAD_TOKENS
 
 
 class Rates(NamedTuple):
@@ -349,11 +382,18 @@ class Attempt:
     usage_mismatch: bool = False  # the 5m/1h detail does not add up to the top-level creation
     usage_raw: dict[str, int | None] = field(default_factory=dict)  # as the reply reported them
     settled: bool = False
+    ledger_id: str | None = None  # the durable ledger's reservation id
+    held_usd: float | None = None  # what the durable ledger holds until the reply settles it
 
 
 @dataclass
 class SpendGuard:
-    """Reservations, spend and refusals for one run. Thread-safe."""
+    """Reservations, spend and refusals for one run. Thread-safe.
+
+    ``durable`` is the programme's hard cap (``spend_ledger.DurableLedger``): when set, every
+    attempt is reserved there, durably, before it is sent (``UPSTREAM_ATTEMPT_FACTOR`` times its
+    worst case) and settled there after. Only ``claude-haiku-5-5`` is ever allowed through.
+    """
 
     ledger: CostLedger
     ceiling_usd: float
@@ -361,6 +401,11 @@ class SpendGuard:
     spent_usd: float = 0.0
     reserved_usd: float = 0.0
     tripped: str | None = None
+    durable: DurableLedger | None = None
+    hold_factor: float = UPSTREAM_ATTEMPT_FACTOR
+    #: What the run is doing now (``paper/path``), written into every durable reservation.
+    context: str = ""
+    connection_failures: int = 0
     attempts: list[Attempt] = field(default_factory=list)
     refusals: list[Refusal] = field(default_factory=list)
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -397,6 +442,8 @@ class SpendGuard:
     def reserve(self, kwargs: dict[str, Any]) -> Attempt:
         """Book the attempt's worst case, or raise ``CostCeilingError`` before anything is sent."""
         model = str(kwargs.get("model", ""))
+        if model != ALLOWED_MODEL:
+            raise self.refuse(model, f"model not allowed: only {ALLOWED_MODEL} is sent")
         try:
             bound = request_bound(kwargs)
             estimate, tier = reservation_usd(model, bound)
@@ -407,6 +454,18 @@ class SpendGuard:
                 raise self._refuse(model, f"guard tripped ({self.tripped})", estimate)
             if self._base() + self.reserved_usd + estimate >= self.ceiling_usd:
                 raise self._refuse(model, "would reach the ceiling", estimate)
+            ledger_id: str | None = None
+            held: float | None = None
+            if self.durable is not None:
+                held = estimate * self.hold_factor
+                try:
+                    ledger_id = self.durable.reserve(
+                        model, held, tag=f"{self.context}|{self.task_tag}"
+                    )
+                except (CapExceeded, ModelRefused, LedgerError) as exc:
+                    raise self._refuse(
+                        model, f"durable ledger refused the reservation ({exc})", estimate
+                    ) from None
             self.reserved_usd += estimate
             attempt = Attempt(
                 model,
@@ -416,9 +475,32 @@ class SpendGuard:
                 bound.input_tokens,
                 bound.output_tokens,
                 bound.images,
+                ledger_id=ledger_id,
+                held_usd=held,
             )
             self.attempts.append(attempt)
             return attempt
+
+    def note_outcome(self, error: BaseException | None) -> None:
+        """Count connection-level failures in a row; a burst of them trips the guard."""
+        with self._lock:
+            if error is None:
+                self.connection_failures = 0
+                return
+            if isinstance(
+                error,
+                (
+                    anthropic.APIConnectionError,
+                    httpx2.TransportError,
+                    ConnectionError,
+                    TimeoutError,
+                ),
+            ):
+                self.connection_failures += 1
+                if self.connection_failures >= CONNECTION_BURST_LIMIT and self.tripped is None:
+                    self.tripped = f"{self.connection_failures} connection errors in a row"
+            else:
+                self.connection_failures = 0
 
     def settle(self, attempt: Attempt, usage: object) -> None:
         """Turn the reservation into spend: the reply's cost, or all of it with no usage."""
@@ -427,6 +509,13 @@ class SpendGuard:
         with self._lock:
             if attempt.settled:
                 return
+            if self.durable is not None and attempt.ledger_id is not None:
+                # First, so a failed write leaves the hold in place (and raises).
+                self.durable.settle(
+                    attempt.ledger_id,
+                    actual,
+                    note="reply usage at guard rates" if actual is not None else "no usable usage",
+                )
             attempt.settled = True
             self.reserved_usd -= attempt.reserved_usd
             attempt.actual_usd = actual
@@ -473,8 +562,9 @@ class _GuardedStream:
     def __enter__(self) -> _GuardedStream:
         try:
             self._stream = self._manager.__enter__()
-        except BaseException:
+        except BaseException as exc:
             self._guard.settle(self._attempt, None)
+            self._guard.note_outcome(exc)
             raise
         return self
 
@@ -488,33 +578,75 @@ class _GuardedStream:
             return self._manager.__exit__(*exc)
         finally:
             self._guard.settle(self._attempt, self._usage)
+            self._guard.note_outcome(exc[1] if len(exc) > 1 else None)
+
+
+def gateway_refusal(client: object) -> str | None:
+    """Why ``client`` may not send (its effective endpoint is not the local gateway), else None.
+
+    Read off the SDK client's ``base_url`` as it is NOW, so a client re-pointed after
+    construction is caught on the next request. Anything that does not parse is refused.
+    """
+    raw = getattr(client, "base_url", None)
+    if raw is None:
+        return "the client has no base_url"
+    try:
+        url = httpx2.URL(str(raw))
+    except Exception:
+        return f"base_url {raw!r} does not parse"
+    if url.scheme != "http" or url.host != GATEWAY_HOST or url.port != GATEWAY_PORT:
+        return f"base_url {str(raw)!r} is not {GATEWAY_URL}"
+    return None
 
 
 class _GuardedMessages:
-    def __init__(self, client: Any, guard: SpendGuard) -> None:  # noqa: ANN401
+    def __init__(
+        self,
+        client: Any,  # noqa: ANN401
+        guard: SpendGuard,
+        *,
+        check_endpoint: bool = True,
+    ) -> None:
         self._client = client  # ``client.messages`` is looked up per request
         self._guard = guard
+        self._check_endpoint = check_endpoint
 
     @property
     def _inner(self) -> Any:  # noqa: ANN401
         return self._client.messages
 
+    def _reserve(self, kwargs: dict[str, object]) -> Attempt:
+        if self._check_endpoint:
+            problem = gateway_refusal(self._client)
+            if problem is not None:
+                raise self._guard.refuse(
+                    str(kwargs.get("model", "")), f"endpoint not allowed ({problem})"
+                )
+        return self._guard.reserve(kwargs)
+
+    def _wire(self, kwargs: dict[str, object]) -> dict[str, object]:
+        """The request as sent: live, the model is the provider-pinned wire name."""
+        return kwargs if not self._check_endpoint else {**kwargs, "model": GATEWAY_WIRE_MODEL}
+
     def create(self, **kwargs: object) -> anthropic.types.Message:
-        attempt = self._guard.reserve(kwargs)
+        attempt = self._reserve(kwargs)
         try:
-            message = self._inner.create(**kwargs)
-        except BaseException:
+            message = self._inner.create(**self._wire(kwargs))
+        except BaseException as exc:
             self._guard.settle(attempt, None)
+            self._guard.note_outcome(exc)
             raise
         self._guard.settle(attempt, getattr(message, "usage", None))
+        self._guard.note_outcome(None)
         return message
 
     def stream(self, **kwargs: object) -> _GuardedStream:
-        attempt = self._guard.reserve(kwargs)
+        attempt = self._reserve(kwargs)
         try:
-            manager = self._inner.stream(**kwargs)
-        except BaseException:
+            manager = self._inner.stream(**self._wire(kwargs))
+        except BaseException as exc:
             self._guard.settle(attempt, None)
+            self._guard.note_outcome(exc)
             raise
         return _GuardedStream(manager, self._guard, attempt)
 
@@ -538,21 +670,63 @@ class _NoAnthropic:
     files = _Messages()
 
 
+class _NoFiles:
+    """``client.files``: the smoke run uploads nothing, so every use is refused."""
+
+    def __getattr__(self, name: str) -> NoReturn:
+        raise AttributeError(f"Smoke guard: files.{name} is not allowed")
+
+
+def build_gateway_client(transport: httpx2.BaseTransport | None = None) -> anthropic.Anthropic:
+    """The only SDK client the live run uses: magpie on loopback, no retries, no ambient config.
+
+    ``base_url`` and a dummy key are passed explicitly, so ``ANTHROPIC_BASE_URL`` and
+    ``ANTHROPIC_API_KEY`` in the environment are never read. The HTTP client ignores proxy
+    environment variables (``trust_env=False``). ``transport`` is for tests (a mock transport).
+    """
+    http = httpx2.Client(
+        transport=transport,
+        trust_env=False,
+        timeout=httpx2.Timeout(600.0, connect=10.0),
+    )
+    return anthropic.Anthropic(
+        base_url=GATEWAY_URL,
+        api_key=GATEWAY_DUMMY_KEY,
+        auth_token=None,
+        max_retries=0,
+        http_client=http,
+    )
+
+
 class GuardedAnthropic:
-    """An Anthropic SDK client whose billable requests all pass ``SpendGuard.reserve`` first."""
+    """An Anthropic SDK client whose billable requests all pass ``SpendGuard.reserve`` first.
+
+    Unless ``offline`` (tests and the fake dry run, which never touch a network), the wrapped
+    client must point at the local gateway, now and at every request.
+    """
 
     max_retries = 0
 
-    def __init__(self, inner: Any, guard: SpendGuard) -> None:  # noqa: ANN401
+    def __init__(
+        self,
+        inner: Any,  # noqa: ANN401
+        guard: SpendGuard,
+        *,
+        offline: bool = False,
+    ) -> None:
         retries = getattr(inner, "max_retries", 0)
         if retries != 0:
             raise ValueError(
                 f"Smoke guard: the SDK client has max_retries={retries}; its automatic retries "
                 "would send requests the guard never reserved. Use max_retries=0."
             )
+        if not offline:
+            problem = gateway_refusal(inner)
+            if problem is not None:
+                raise ValueError(f"Smoke guard: {problem}; only {GATEWAY_URL} is allowed")
         self._inner = inner
-        self.messages = _GuardedMessages(inner, guard)
-        self.files = inner.files
+        self.messages = _GuardedMessages(inner, guard, check_endpoint=not offline)
+        self.files = _NoFiles()
 
     def __getattr__(self, name: str) -> NoReturn:
         """Refuse every attribute the wrapper does not define (nothing bypasses the guard)."""
@@ -560,7 +734,12 @@ class GuardedAnthropic:
 
 
 class SmokeGuardClient(GeminiClient):
-    """A ``GeminiClient`` whose every provider request is reserved against the ceiling first."""
+    """A ``GeminiClient`` whose every provider request is reserved against the ceiling first.
+
+    Live (``offline=False``): the SDK client is always ``build_gateway_client()`` (an injected
+    one must pass the same endpoint check) and the settings' Anthropic key is never used.
+    ``offline`` is for tests and the fake dry run only.
+    """
 
     def __init__(
         self,
@@ -569,6 +748,8 @@ class SmokeGuardClient(GeminiClient):
         ledger: CostLedger,
         ceiling_usd: float,
         start_usd: float | None = None,
+        durable: DurableLedger | None = None,
+        offline: bool = False,
         _anthropic_client: Any = None,  # noqa: ANN401
         **kwargs: Any,  # noqa: ANN401
     ) -> None:
@@ -576,18 +757,16 @@ class SmokeGuardClient(GeminiClient):
             ledger=ledger,
             ceiling_usd=ceiling_usd,
             start_usd=ledger.total() if start_usd is None else start_usd,
+            durable=durable,
         )
         if _anthropic_client is None:
-            key = settings.anthropic_api_key
-            _anthropic_client = (
-                _NoAnthropic()
-                if key is None
-                else anthropic.Anthropic(api_key=key.get_secret_value(), max_retries=0)
-            )
+            # Offline with no client: any request fails before it is sent. The settings'
+            # Anthropic key is never used to build a client.
+            _anthropic_client = _NoAnthropic() if offline else build_gateway_client()
         super().__init__(
             settings,
             ledger=ledger,
-            _anthropic_client=GuardedAnthropic(_anthropic_client, self.guard),
+            _anthropic_client=GuardedAnthropic(_anthropic_client, self.guard, offline=offline),
             **kwargs,
         )
 
@@ -610,8 +789,10 @@ class SmokeGuardClient(GeminiClient):
     def _call_once(self, model: str, *args: Any, **kwargs: Any) -> str:  # type: ignore[override]  # noqa: ANN401
         task_tag = kwargs.get("task_tag", args[5] if len(args) > 5 else None)
         self.guard.task_tag = task_tag
-        if not is_anthropic_model(model):
-            raise self.guard.refuse(model, "not a Claude model; the smoke run sends Claude only")
+        if model != ALLOWED_MODEL:
+            raise self.guard.refuse(
+                model, f"model not allowed: the smoke run sends {ALLOWED_MODEL} only"
+            )
         return str(super()._call_once(model, *args, **kwargs))
 
     def _call_code_execution_once(self, model: str, *args: Any, **kwargs: Any) -> str:  # type: ignore[override]  # noqa: ANN401
