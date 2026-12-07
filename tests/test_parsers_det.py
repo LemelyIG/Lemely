@@ -325,6 +325,25 @@ class ParseMCQTablesTests(unittest.TestCase):
             ],
         )
 
+    def test_a_discounted_question_does_not_cost_the_rest_of_its_table(self) -> None:
+        # 0625_s24_ms_21, p. 2: "14 | Question Discounted | 1". The question was
+        # removed from the paper, so it has no key; the other rows still do.
+        from lemely.io.det.mcq import MCQParseDiagnostics
+
+        table: list[list[str | None]] = [
+            ["", "Question", "", "", "Answer", "", "", "Marks", ""],
+            ["13", None, None, "D", None, None, "1", None, None],
+            ["14", None, None, "Question Discounted", None, None, "1", None, None],
+            ["15", None, None, "A", None, None, "1", None, None],
+        ]
+        diag = MCQParseDiagnostics()
+        questions = parse_mcq_tables([table], diagnostics=diag)
+        self.assertEqual(
+            [(q.id, q.mcq_answer) for q in questions], [("13", MCQAnswer.D), ("15", MCQAnswer.A)]
+        )
+        self.assertEqual(diag.questions_discounted, ["14"])
+        self.assertEqual(diag.tables_without_answer_col, 0)
+
     def test_extracts_answer_key(self) -> None:
         table: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "C"]]
         questions = parse_mcq_tables([table])
@@ -403,7 +422,7 @@ class MCQSilentLossInstrumentationTests(unittest.TestCase):
         from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 
         good: list[list[str | None]] = [["1", "A"], ["2", "B"]]
-        lost: list[list[str | None]] = [["3", "C"], ["4", "D"], ["5", "QUESTION DISCOUNTED"]]
+        lost: list[list[str | None]] = [["3", "C"], ["4", "D"], ["5", "SEE NOTE"]]
         diag = MCQParseDiagnostics()
 
         questions = parse_mcq_tables([good, lost], source="synthetic", diagnostics=diag)
@@ -449,7 +468,7 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
 
     PDF = Path("/home/sico/PaperScraper/papers/CAIE/igcse/physics-0625/2024/s24/0625_s24_ms_21.pdf")
 
-    def test_0625_s24_ms_21_reports_the_reason_for_its_28_question_loss(self) -> None:
+    def test_0625_s24_ms_21_reads_every_key_except_the_discounted_question(self) -> None:
         if not self.PDF.exists():
             self.skipTest(f"corpus PDF not present: {self.PDF}")
         try:
@@ -467,20 +486,11 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
         diag = MCQParseDiagnostics()
         questions = parse_mcq_tables(tables, source=self.PDF.name, diagnostics=diag)
 
-        # The measured facts, asserted rather than described: 12 of 40 parse,
-        # and the 28 lost go with ONE discarded table.
-        self.assertEqual(len(questions), 12)
-        self.assertEqual(diag.tables_without_answer_col, 1)
-        self.assertEqual(diag.rows_discarded_data, 29, "28 questions plus the header row")
-
-        rejection = diag.rejections[0]
-        self.assertEqual(rejection["column"], 3)
-        self.assertEqual(rejection["disqualifying_values"], ["QUESTION DISCOUNTED"])
-        self.assertEqual(
-            rejection["disqualifying_count"],
-            1,
-            "a SINGLE anomalous cell costs the entire table — the whole point of #94",
-        )
+        # Question 14 was removed from the paper and has no key. The other 39
+        # are read; before, its cell cost the whole 28-question table.
+        self.assertEqual(len(questions), 39)
+        self.assertEqual(diag.questions_discounted, ["14"])
+        self.assertEqual(diag.tables_without_answer_col, 0)
 
 
 # ---------------------------------------------------------------------------

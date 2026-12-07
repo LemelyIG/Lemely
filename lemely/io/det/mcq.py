@@ -35,6 +35,11 @@ log = structlog.get_logger()
 
 _MCQ_LETTERS: frozenset[str] = frozenset("ABCD")
 
+# What Cambridge prints in the Answer column for a question withdrawn after the
+# exam (`0625_s24_ms_21` question 14). It is a statement about the row, not a
+# stray value: it must not disqualify the column the other answers sit in.
+_DISCOUNTED = "QUESTION DISCOUNTED"
+
 #: Cap on how many disqualifying values are recorded per rejected column. The
 #: point of the diagnostic is to name the offender, not to reproduce the
 #: column — an unbounded list would bury the log line it exists to make
@@ -72,6 +77,8 @@ class MCQParseDiagnostics:
     questions_parsed: int = 0
 
     rejections: list[dict[str, object]] = field(default_factory=list)
+    #: Ids printed as "Question Discounted": removed from the paper, no key.
+    questions_discounted: list[str] = field(default_factory=list)
     """One entry per table rejected for want of an answer column, carrying the
     column index and the values that disqualified it."""
 
@@ -186,6 +193,7 @@ def parse_mcq_tables(
             for row in data_rows
             if tuple(cell.strip().casefold() for cell in row if cell and cell.strip())
             != ("question", "answer", "marks")
+            and not any((cell or "").strip().upper() == _DISCOUNTED for cell in row)
         ]
         answer_col = find_mcq_answer_col(answer_rows)
         if answer_col is None:
@@ -213,6 +221,12 @@ def parse_mcq_tables(
             q_cell = (row[0] or "").strip()
             ans_cell = (row[answer_col] or "").strip().upper()
 
+            if q_cell.isdigit() and ans_cell == _DISCOUNTED:
+                # No key exists, so no question is made: the paper total falls
+                # one short of the cover maximum and reconcile rejects it.
+                diag.questions_discounted.append(q_cell)
+                log.warning("det_mcq_question_discounted", question=q_cell, **ctx)
+                continue
             if not q_cell.isdigit() or ans_cell not in _MCQ_LETTERS:
                 diag.rows_discarded_in_kept_tables += 1
                 continue
