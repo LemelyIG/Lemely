@@ -37,7 +37,9 @@ from lemely.io.det.ideas import (
     Ambiguous,
     split_ideas,
     split_ladders,
+    split_numbered_sections,
     split_plan,
+    split_routes,
     split_sections,
 )
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
@@ -252,7 +254,7 @@ def split_multi_idea_points(
 
 
 def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[AnswerPoint] | None:
-    """Points and rule for a cell of capped sections or graded ladders, else ``None``."""
+    """Points and rule for capped sections, whole routes or graded ladders, else ``None``."""
     if (
         point.marks < 2
         or point.math_mark_type is not None
@@ -270,7 +272,12 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
 
     children: list[dict[str, object]] = []
     root: dict[str, object]
-    sections = split_plan(point.point, point.marks) or split_sections(point.point, point.marks)
+    sections = (
+        split_plan(point.point, point.marks)
+        or split_sections(point.point, point.marks)
+        or split_numbered_sections(point.point, point.marks)
+    )
+    routes = None if sections else split_routes(point.point, point.marks)
     if sections is not None:
         for cap, ideas in sections:
             nodes = [node(idea.text, idea.marks) for idea in ideas]
@@ -279,6 +286,14 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
             else:
                 children.append({"kind": "sum", "cap": cap, "children": nodes})
         root = {"kind": "sum", "cap": point.marks, "children": children}
+    elif routes is not None:
+        root = {
+            "kind": "best",
+            "children": [
+                {"kind": "sum", "children": [node(i.text, i.marks) for i in route]}
+                for route in routes
+            ],
+        }
     else:
         ladders = split_ladders(point.point, point.marks)
         if ladders is None:

@@ -1738,3 +1738,62 @@ def test_a_stem_and_leaf_diagram_is_not_read_as_numbered_ideas() -> None:
     leaf = _parse_rules(_cell("11(a)", "1 3 5 8\n2 1 4 6 8\n3 6 8 8\n4 5 8", "2"))["11a"]
     assert leaf.scoring_rule is None
     assert len(leaf.answer_points) == 1
+
+
+def test_whole_numbered_routes_separated_by_or_score_the_better_route() -> None:
+    # 5070_s24_ms_41 3(f) [2].
+    text = (
+        "M1 add excess (aqueous) sodium hydroxide\nM2 white precipitate\nOR\n"
+        "M1 add (aqueous) ammonia\nM2 no (white) precipitate or very slight white precipitate"
+    )
+    leaf = _parse_rules(_cell("3(f)", text, "2"))["3f"]
+    assert leaf.marks == 2
+    assert _rule(leaf) == ("best", [("sum", None, ["p1", "p2"]), ("sum", None, ["p3", "p4"])])
+    assert _score(leaf, "p1", "p4") == 1
+
+
+def test_routes_worth_different_marks_reject() -> None:
+    text = "M1 add excess sodium hydroxide\nM2 white precipitate\nOR\nM1 add ammonia"
+    with pytest.raises(ParseError):
+        _parse_rules(_cell("3(f)", text, "2"))
+
+
+# 5070_w25_ms_41 question 4 [6].
+CHEM_PLAN = (
+    "Apparatus\nany two from\nM1 measuring cylinder / burette / volumetric pipette\n"
+    "M2 thermometer\nM3 balance\nM4 suitable container for water to be heated in\n"
+    "Method and measurements\nany three from\nM5 heat a sample of water using an alcohol burner\n"
+    "M6 use same volume/mass of water for both alcohols\n"
+    "M7 measure the mass of the spirit burner with alcohol before and after burning\n"
+    "M8 measure the temperature of water before and after burning\nDetermination\nOne from\n"
+    "M9 temperature change / mass change = temperature change per gram\n"
+    "M10 greater temperature change per gram indicates more thermal energy per gram"
+)
+
+
+def test_numbered_points_under_capped_headings_become_capped_sections() -> None:
+    leaf = _parse_rules(_cell("4", CHEM_PLAN, "6"))["4"]
+    assert leaf.answer_points[0].point.startswith("Apparatus")
+    assert _rule(leaf) == (
+        "sum",
+        6,
+        [
+            ("sum", 2, ["p1", "p2", "p3", "p4"]),
+            ("sum", 3, ["p5", "p6", "p7", "p8"]),
+            ("sum", 1, ["p9", "p10"]),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CHEM_PLAN.replace("M2 thermometer\n", "M2 thermometer\nwith a range to 100 C\n"),
+        CHEM_PLAN.replace("One from", "any two from"),
+        CHEM_PLAN.replace("M6 use", "M7 use"),
+    ],
+    ids=["unheaded line", "caps miss the tariff", "numbering gap"],
+)
+def test_numbered_sections_that_are_not_provable_reject(text: str) -> None:
+    with pytest.raises(ParseError):
+        _parse_rules(_cell("4", text, "6"))

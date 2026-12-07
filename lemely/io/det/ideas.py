@@ -498,3 +498,78 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
     if reachable < marks:
         return None
     return [(cap, [Idea(i.text, i.marks) for i in ideas]) for cap, ideas in units]
+
+
+_ROUTE_SPLIT_RE = re.compile(r"^[^\S\n]*OR[^\S\n]*$", re.MULTILINE)
+
+
+def split_routes(text: str, marks: int) -> list[list[Idea]] | None:
+    """Whole routes separated by a line reading only ``OR``, or ``None``.
+
+    `5070_s24_ms_41` 3(f): ``M1 ... M2 ...`` / ``OR`` / ``M1 ... M2 ...``.
+    A candidate is credited by the better route. ``None`` unless every route
+    splits on its own into independent ideas worth exactly the tariff.
+    """
+    parts = _ROUTE_SPLIT_RE.split(text)
+    if len(parts) < 2:
+        return None
+    routes: list[list[Idea]] = []
+    for part in parts:
+        try:
+            ideas = split_ideas(part, marks)
+        except Ambiguous:
+            return None
+        if not ideas or any(i.pooled for i in ideas) or sum(i.marks for i in ideas) != marks:
+            return None
+        routes.append(ideas)
+    return routes
+
+
+_M_LEAD_RE = re.compile(r"^MP?\s?(\d+)\b")
+# "any two from", "One from", "any three from:"
+_SECTION_CAP_RE = re.compile(r"^(?:any\s+)?" + _NUMBER + r"\s+from\b\W*$", re.IGNORECASE)
+
+
+def split_numbered_sections(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | None:
+    """``M1``-numbered points under capped headings, or ``None``.
+
+    `5070_w25_ms_41` question 4: ``Apparatus`` / ``any two from`` / M1-M4,
+    ``Method and measurements`` / ``any three from`` / M5-M8,
+    ``Determination`` / ``One from`` / M9-M10, beside a 6. ``None`` unless
+    numbering runs M1, M2 ... with no gap, every other line is a cap line or a
+    heading directly above one (a line under a point could be its wrapped
+    end), every capped section lists more points than its cap, and the
+    uncapped points and caps add up to exactly the tariff.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    units: list[tuple[int | None, list[Idea]]] = []
+    expected, heading = 1, ""
+    for index, line in enumerate(lines):
+        lead = _M_LEAD_RE.match(line)
+        if lead:
+            if int(lead.group(1)) != expected:
+                return None
+            expected += 1
+            body = re.sub(r"\s*\(1\)$", "", line)
+            if _BRACKET_MARK_RE.search(body) or ";" in body:
+                return None
+            if not units:
+                units.append((None, []))
+            units[-1][1].append(Idea(f"{heading}\n{body}".strip(), 1))
+            heading = ""
+            continue
+        cap = _SECTION_CAP_RE.match(line)
+        if cap:
+            units.append((_number(cap.group(1)), []))
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        if not _SECTION_CAP_RE.match(following):
+            return None
+        heading = line
+    capped = [(cap, ideas) for cap, ideas in units if cap is not None]
+    if expected < 3 or not capped or any(not ideas for _, ideas in units):
+        return None
+    if any(len(ideas) <= cap for cap, ideas in capped):
+        return None
+    total = sum(len(ideas) if cap is None else cap for cap, ideas in units)
+    return units if total == marks else None
