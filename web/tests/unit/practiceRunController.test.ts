@@ -12,7 +12,7 @@ import { PracticeRun as PracticeRunScreen } from "@/portals/student/screens/prac
 import { PracticeStart } from "@/portals/student/screens/practice/run/PracticeStart"
 import { usePracticeRunController } from "@/portals/student/screens/practice/run/usePracticeRunController"
 
-const api = vi.hoisted(() => ({ save: vi.fn(), submit: vi.fn(), flag: vi.fn(), toast: vi.fn(), navigate: vi.fn() }))
+const api = vi.hoisted(() => ({ save: vi.fn(), submit: vi.fn(), flag: vi.fn(), toast: vi.fn(), navigate: vi.fn(), fetchRun: vi.fn() }))
 vi.mock("react-router-dom", () => ({ useNavigate: () => api.navigate }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: api.toast }) }))
 vi.mock("@/lib/online", () => ({ useOnlineStatus: () => true }))
@@ -20,7 +20,7 @@ vi.mock("@/lib/hooks/usePlacementApi", () => ({
   useSaveQuizAnswer: () => ({ mutateAsync: api.save }),
   useSubmitQuiz: () => ({ mutateAsync: api.submit }),
 }))
-vi.mock("@/lib/practiceRunApi", () => ({ putPracticeFlag: api.flag, fetchPracticeRun: vi.fn(), fetchPracticeSummary: vi.fn() }))
+vi.mock("@/lib/practiceRunApi", () => ({ putPracticeFlag: api.flag, fetchPracticeRun: api.fetchRun, fetchPracticeSummary: vi.fn() }))
 
 function deferred() {
   let release!: () => void
@@ -211,6 +211,81 @@ describe("practice run flow", () => {
     await act(async () => ctl.onGoTo(1))
     await act(async () => ctl.onPrimary())
     expect(ctl.state.submitError).toBe(studentSaveFailureMessage(refusal))
+  })
+
+  describe("a submit the server already recorded", () => {
+    const recorded = (status: PracticeRun["submissionStatus"]): PracticeRun => ({ ...run(question("q1", { answerText: "saved" })), submissionStatus: status })
+    const toLastQuestion = async () => {
+      await open(run(question("q1", { answerText: "saved" })))
+      await act(async () => ctl.onGoTo(1))
+    }
+
+    it("goes to the result when the submit timed out after the server recorded it", async () => {
+      api.submit.mockRejectedValue(new ApiError(0, "Failed to fetch"))
+      api.fetchRun.mockResolvedValue(recorded("submitted"))
+      await toLastQuestion()
+      await act(async () => ctl.onPrimary())
+      expect(api.submit).toHaveBeenCalledTimes(1)
+      expect(api.navigate).toHaveBeenCalledWith("/student/practice/result/a1", { state: { justSubmitted: true } })
+      expect(ctl.state.submitError).toBeNull()
+      expect(ctl.submitting).toBe(true)
+      expect(localStorage.getItem(answerCacheKey("a1"))).toBeNull()
+    })
+
+    it("goes to the result when marking already finished", async () => {
+      api.submit.mockRejectedValue(new ApiError(504, "Gateway Timeout"))
+      api.fetchRun.mockResolvedValue(recorded("marked"))
+      await toLastQuestion()
+      await act(async () => ctl.onPrimary())
+      expect(api.navigate).toHaveBeenCalledWith("/student/practice/result/a1", { state: { justSubmitted: true } })
+    })
+
+    it("a retry the server refuses as already submitted goes to the result instead of failing again", async () => {
+      api.submit
+        .mockRejectedValueOnce(new ApiError(0, "Failed to fetch"))
+        .mockRejectedValueOnce(new ApiError(422, "Submission is already submitted"))
+      api.fetchRun.mockResolvedValueOnce(recorded("in_progress")).mockResolvedValueOnce(recorded("submitted"))
+      await toLastQuestion()
+      await act(async () => ctl.onPrimary())
+      expect(ctl.state.submitError).toBe(studentSaveFailureMessage(new ApiError(0, "Failed to fetch")))
+      expect(api.navigate).not.toHaveBeenCalled()
+      await act(async () => ctl.onPrimary())
+      expect(api.submit).toHaveBeenCalledTimes(2)
+      expect(api.navigate).toHaveBeenCalledWith("/student/practice/result/a1", { state: { justSubmitted: true } })
+      expect(ctl.state.submitError).toBeNull()
+    })
+
+    it("preserves unsaved edits if a save is refused after an uncertain submit", async () => {
+      await open(run(question("q1", { answerText: "saved" })))
+      await act(async () => ctl.onAnswer("answerText", "late"))
+      await act(async () => ctl.onGoTo(1))
+      api.save.mockRejectedValue(new ApiError(422, "Submission is already submitted"))
+      api.fetchRun.mockResolvedValue(recorded("submitted"))
+      await act(async () => ctl.onPrimary())
+      expect(api.submit).not.toHaveBeenCalled()
+      expect(api.navigate).not.toHaveBeenCalled()
+      expect(readCachedAnswers(localStorage, answerCacheKey("a1"))?.q1).toMatchObject({ answerText: "late", dirty: true })
+    })
+
+    it("keeps the error and the retry when the server has not recorded a submit", async () => {
+      api.submit.mockRejectedValue(new ApiError(504, "Gateway Timeout"))
+      api.fetchRun.mockResolvedValue(recorded("in_progress"))
+      await toLastQuestion()
+      await act(async () => ctl.onPrimary())
+      expect(ctl.state.submitError).toBe(studentSaveFailureMessage(new ApiError(504, "Gateway Timeout")))
+      expect(ctl.submitting).toBe(false)
+      expect(api.navigate).not.toHaveBeenCalled()
+    })
+
+    it("keeps the error when the server cannot be asked either", async () => {
+      api.submit.mockRejectedValue(new ApiError(0, "Failed to fetch"))
+      api.fetchRun.mockRejectedValue(new ApiError(0, "Failed to fetch"))
+      await toLastQuestion()
+      await act(async () => ctl.onPrimary())
+      expect(ctl.state.submitError).toBe(studentSaveFailureMessage(new ApiError(0, "Failed to fetch")))
+      expect(ctl.submitting).toBe(false)
+      expect(api.navigate).not.toHaveBeenCalled()
+    })
   })
 
   it("R8: stays disabled after a successful submit, so a second tap sends nothing", async () => {
