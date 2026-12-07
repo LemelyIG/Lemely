@@ -31,12 +31,13 @@ rewrite). It owns :func:`check_scan_bytes`, the upload check.
 from __future__ import annotations
 
 import io
+import struct
 
 # Not used here: kept as attributes of this module, which callers (and the
 # tests' patches) have reached the readers through since before the split.
 import pymupdf  # noqa: F401
 import pypdfium2 as pdfium  # noqa: F401
-from PIL import Image
+from PIL import Image, ImageOps
 
 from lemely.io._scan_common import (
     _CROP_PAGES_MESSAGE,  # noqa: F401
@@ -129,6 +130,7 @@ from lemely.io.pdf_prescan import (
 __all__ = [
     "EXTRACTION_DPI",
     "GREY_CEILING_MODES",
+    "MAX_AVATAR_PX",
     "MAX_CROP_PAGES",
     "MAX_DECODE_PX",
     "MAX_DECODE_PX_GREY",
@@ -152,6 +154,7 @@ __all__ = [
     "ScanUnsupportedEncodingError",
     "ScanUnsupportedFormatError",
     "canonical_pdf_bytes",
+    "check_avatar_bytes",
     "check_object_stream_bytes",
     "check_pdf_content",
     "check_pdf_content_bytes",
@@ -166,6 +169,7 @@ __all__ = [
     "plan_page_dpi",
     "plan_pdf_pages",
     "prescan_pdf",
+    "sanitise_avatar_bytes",
 ]
 
 
@@ -219,3 +223,122 @@ def check_scan_bytes(data: bytes) -> None:
         raise
     except Exception:
         return
+
+
+#: #303: the most pixels an avatar may have, whatever its mode or format: the
+#: page target (:data:`MAX_PAGE_PX`, 16 Mpx), far under the scan ceiling
+#: (:data:`MAX_DECODE_PX`, 40 Mpx). A profile picture is shown a few hundred
+#: pixels wide, and a 16 Mpx photo is what a phone camera writes. It is the
+#: upper bound on the decode the avatar re-encode does, and is judged from the
+#: header, before any pixel is decoded.
+MAX_AVATAR_PX = MAX_PAGE_PX
+
+#: What :func:`sanitise_avatar_bytes` passes to Pillow's ``save`` for each format.
+#: Nothing metadata-shaped: ``exif``, ``xmp``, ``icc_profile`` and ``pnginfo``
+#: are never passed, so none is written.
+_AVATAR_SAVE_OPTIONS: dict[str, dict[str, object]] = {
+    "PNG": {},
+    "JPEG": {"quality": 90},
+    "WEBP": {"quality": 90},
+}
+
+_EXIF_ORIENTATION = 0x0112
+
+
+def check_avatar_bytes(data: bytes, image_format: str) -> None:
+    """The avatar upload's check (#303): is ``data`` really a ``image_format`` image of sane size?
+
+    ``image_format`` is the Pillow name the declared content type maps to
+    (``"PNG"``, ``"JPEG"`` or ``"WEBP"``), never a client value. Runs in a
+    sandbox worker (through :func:`sanitise_avatar_bytes`, the target
+    :data:`~lemely.web.upload_utils.AVATAR_SANITISE_TARGET`), so
+    a reader that blows up while opening the bytes takes down the child, not
+    the web process. Nothing is decoded, and Pillow opens only the one
+    plugin for ``image_format``: bytes another plugin would claim by their
+    prefix (an ICO that wraps a PNG, a GIF, a JPEG sent as a PNG) raise
+    :class:`ScanUnsupportedFormatError` without that plugin's opener, the
+    step that decodes, ever running (see :func:`open_scan_image`). The size
+    is judged from the header by :func:`plan_image`, the rule scans use, and
+    then against the avatar's own, lower :data:`MAX_AVATAR_PX`.
+
+    Raises :class:`ScanUnsupportedFormatError` for another format,
+    :class:`ScanTooLargeError` past either pixel cap (Pillow's own bomb error
+    included) and :class:`ScanRejectedError` for bytes that do not open or
+    verify as an image.
+    """
+    try:
+        with open_scan_image(io.BytesIO(data), formats=(image_format,)) as opened:
+            plan_image(opened.width, opened.height, opened.mode, opened.format)
+            if opened.width * opened.height > MAX_AVATAR_PX:
+                raise ScanTooLargeError(
+                    "This image is too large to use as a profile picture "
+                    f"(limit {MAX_AVATAR_PX // 1_000_000} megapixels).",
+                    reason="image_px",
+                )
+            opened.verify()
+    except Image.DecompressionBombError as exc:
+        raise ScanTooLargeError(
+            "This image is too large to process safely.", reason="image_px"
+        ) from exc
+    except ScanRejectedError:
+        raise
+    except (OSError, ValueError, SyntaxError, EOFError) as exc:
+        raise ScanRejectedError(
+            "This upload is not a readable image.", reason="uncheckable"
+        ) from exc
+
+
+def sanitise_avatar_bytes(data: bytes, image_format: str) -> bytes:
+    """The bytes of the avatar to store (#303): ``data`` re-encoded, carrying no metadata.
+
+    A phone photo carries EXIF with the place it was taken (GPS), the camera
+    and the time; PNG and WebP carry text, XMP and ICC chunks. Stored as
+    uploaded, every viewer of the avatar could read them. This runs
+    :func:`check_avatar_bytes` (format, both pixel caps, readable), then
+    decodes the image in the sandbox worker, turns it upright by its EXIF
+    orientation (the tag goes with the rest, so it must be applied first),
+    copies its pixels into a fresh image that has nothing but pixels, and
+    saves that in the same format. The decode is bounded by
+    :data:`MAX_AVATAR_PX`, judged from the header before any pixel exists.
+    Animated images keep their first frame. A palette image becomes RGB or
+    RGBA, as the palette is part of what is rebuilt.
+
+    Raises what :func:`check_avatar_bytes` raises, and
+    :class:`ScanRejectedError` (reason ``"uncheckable"``) for an image whose
+    pixels will not decode (a truncated file) or will not save.
+    """
+    check_avatar_bytes(data, image_format)
+    try:
+        with open_scan_image(io.BytesIO(data), formats=(image_format,)) as opened:
+            opened.load()
+            upright = _turned_upright(opened)
+            if upright.mode == "P":
+                upright = upright.convert("RGBA" if upright.has_transparency_data else "RGB")
+            clean = Image.new(upright.mode, upright.size)
+            clean.paste(upright)
+        out = io.BytesIO()
+        clean.save(out, format=image_format, **_AVATAR_SAVE_OPTIONS[image_format])
+    except Image.DecompressionBombError as exc:
+        raise ScanTooLargeError(
+            "This image is too large to process safely.", reason="image_px"
+        ) from exc
+    except (OSError, ValueError, SyntaxError, EOFError) as exc:
+        raise ScanRejectedError(
+            "This upload is not a readable image.", reason="uncheckable"
+        ) from exc
+    return out.getvalue()
+
+
+def _turned_upright(image: Image.Image) -> Image.Image:
+    """``image`` turned by its EXIF orientation, or itself when it has none to apply.
+
+    An EXIF block Pillow cannot parse is treated as having no orientation:
+    it is dropped with the rest, and the picture is not refused for it.
+    """
+    try:
+        orientation = image.getexif().get(_EXIF_ORIENTATION)
+        if orientation not in range(2, 9):
+            return image
+        return ImageOps.exif_transpose(image) or image
+    except (OSError, ValueError, SyntaxError, struct.error):
+        return image
