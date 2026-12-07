@@ -624,9 +624,16 @@ def test_the_sweeper_erases_a_scheme_unused_for_thirty_days_and_keeps_a_younger_
 
 
 def _scheme_copy(
-    sm: sessionmaker[Session], owner: uuid.UUID, *, unused_since: datetime | None
+    sm: sessionmaker[Session],
+    owner: uuid.UUID,
+    *,
+    unused_since: datetime | None,
+    stored: datetime | None = None,
 ) -> tuple[uuid.UUID, uuid.UUID]:
-    """A private scheme copy of a fresh upload, with the given retention clock; (upload, copy)."""
+    """A private scheme copy of a fresh upload, with the given retention clock; (upload, copy).
+
+    ``stored`` is when the copy was stored: ten days before the sweeper's clock unless given.
+    """
     from tests.marking_fixtures import seed_upload
 
     upload = seed_upload(sm, owner)
@@ -634,11 +641,16 @@ def _scheme_copy(
         version = session.execute(
             sa.text(
                 "INSERT INTO upload_scheme_versions (upload_id, version, source_kind, "
-                "source_revision, input_identity, scheme_sha256, scheme, unused_since) "
-                "VALUES (:u, 1, 'corpus', 'r', 'i', 'h', CAST('{}' AS jsonb), :since) "
+                "source_revision, input_identity, scheme_sha256, scheme, unused_since, "
+                "created_at) "
+                "VALUES (:u, 1, 'corpus', 'r', 'i', 'h', CAST('{}' AS jsonb), :since, :stored) "
                 "RETURNING id"
             ),
-            {"u": upload, "since": unused_since},
+            {
+                "u": upload,
+                "since": unused_since,
+                "stored": stored or CAIRO_EVENING - timedelta(days=10),
+            },
         ).scalar_one()
     return upload, version
 
@@ -704,12 +716,19 @@ def test_the_sweeper_keeps_each_scheme_clock_true_to_its_references(
             )
         )
     _, unclocked = _scheme_copy(pg_sessionmaker, owner, unused_since=None)
+    _, fresh = _scheme_copy(
+        pg_sessionmaker,
+        owner,
+        unused_since=None,
+        stored=CAIRO_EVENING - timedelta(minutes=5),
+    )
     sweeper = _sweeper(pg_sessionmaker, notifications, transport)
 
     with capture_logs() as logs:
         assert sweeper.sweep_once()["erase_unused_schemes"] == 0
     assert _clock(pg_sessionmaker, in_use) is None
     assert _clock(pg_sessionmaker, unclocked) == CAIRO_EVENING
+    assert _clock(pg_sessionmaker, fresh) is None  # inside its grace: no clock yet
     repaired = [entry for entry in logs if entry["event"] == "scheme_clocks_repaired"]
     assert [(e["cleared"], e["started"], e["log_level"]) for e in repaired] == [(1, 1, "warning")]
     with capture_logs() as quiet:
