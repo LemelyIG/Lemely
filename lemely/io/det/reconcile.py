@@ -80,6 +80,17 @@ def _leaf_ids(questions: list[Question]) -> list[str]:
     return out
 
 
+def _leaves_with_minted_marks(questions: list[Question]) -> list[str]:
+    """Ids of leaf questions holding a point whose mark was minted, not read."""
+    out: list[str] = []
+    for q in questions:
+        if q.parts:
+            out.extend(_leaves_with_minted_marks(q.parts))
+        elif any(p.marks_defaulted for p in q.answer_points or []):
+            out.append(q.id)
+    return out
+
+
 def _leaf_marks(questions: list[Question]) -> int:
     """Recursively sum marks for all leaf questions (those with no sub-parts)."""
     total = 0
@@ -114,43 +125,25 @@ def check(
             leaf question has marks derived from the 1-mark default (i.e. the
             marks cell was unparseable).
 
-            **STILL NOT ARMED, and #38 (M1.3) deliberately did not arm it.**
-            The hook was written on the assumption that defaulting is rare and
-            therefore a good escalation signal. Measurement falsifies that: over
-            a 60-PDF random sample (54 parsed), **44.4% of papers carry at least
-            one defaulted point and 21.6% of all answer points are defaulted**
-            (`marks_defaulted`, added by #38). Arming this as written would
-            route nearly half the det-parsed corpus to the paid Gemini path.
-
-            The cause is DA21 mechanism (B): where the marks column merges into
-            the answer cell, the code arrives as trailing text and every point
-            defaults. The default is right *by luck* for B1/M1/A1/C1, so most of
-            those 21.6% are correct — which is exactly why "defaulted" is not by
-            itself evidence of an error, and why a bare count is the wrong
-            trigger. Whether to arm it, and on what predicate, is a cost and
-            coverage decision escalated on #38 rather than chosen here.
+            Armed. A minted mark is a guess: it is right for B1/M1/A1 and
+            wrong for B2/B3, and where it is wrong the total can still
+            reconcile when another leaf errs the other way. #38 left this
+            unarmed when 44% of det-parsed papers carried a minted point;
+            with per-table layouts that is 14 of 748 reconciling schemes
+            (0580 3, 0610 2, 0625 8, 5070 1), so rejecting them is affordable.
         escalate_on_duplicate_leaf_ids: Whether to raise ``ParseError`` when two
             leaf questions in the same paper share an id.
 
-            **Defaults to False — reported, not blocking — and that is a
-            deliberate choice, not an oversight.** Leaf identity is
-            ``(paper_id, question_id)`` (DA6), so duplicates COLLAPSE two
-            different questions into one leaf and silently narrow every
-            downstream denominator. That is the D18 shape #105 fixed at the
-            analysis layer, except it originates here, so no amount of correct
-            keying downstream repairs it.
+            This function's default stays False for direct callers; the parser
+            passes ``DetParserSettings.escalate_on_duplicate_leaf_ids``, which
+            is True. Leaf identity is ``(paper_id, question_id)`` (DA6), so
+            duplicates COLLAPSE two different questions into one leaf: one
+            part is marked against the other's tariff.
 
             It is also **orthogonal to the mark total**: measured over 477
             parsed source schemes, **14 of the 333 that reconcile with their
             printed maximum exactly still carry duplicates**, so
             ``escalate_on_mark_mismatch`` cannot see it.
-
-            Arming it routes the paper to the Gemini fallback — which #166
-            measured **failing on roughly half** the schemes det cannot parse,
-            and on 100% of 0606. So arming trades a silently-wrong paper for a
-            probably-absent one: a cost AND coverage decision, on the same
-            footing as ``escalate_on_defaulted_marks`` above, and not one to
-            take as a tidy-up.
         escalate_on_primary_sum_breach: Whether to raise ``ParseError`` when a
             leaf question's FILTERED primary point sum exceeds its tariff
             (#39 bullet 1).
@@ -206,6 +199,17 @@ def check(
             log.warning("duplicate_leaf_ids_escalating", **dup_ctx)
             raise ParseError(dup_msg)
         log.warning("duplicate_leaf_ids", **dup_ctx)
+
+    minted = _leaves_with_minted_marks(questions)
+    if minted:
+        minted_ctx = {"source": source or metadata.source_document or "?", "questions": minted}
+        if escalate_on_defaulted_marks:
+            log.warning("minted_marks_escalating", **minted_ctx)
+            raise ParseError(
+                f"Marks minted, not read, in {minted_ctx['source']}: {', '.join(minted)} — "
+                "the marks cell was absent or unparseable and 1 was assumed"
+            )
+        log.warning("minted_marks", **minted_ctx)
 
     maximum_mark = metadata.maximum_mark
     computed = _leaf_marks(questions)

@@ -289,16 +289,44 @@ def _hoist_marks_printed_above_label(rows: list[list[str | None]]) -> list[list[
     Rows are ``[question, answer, guidance, marks]``. `0610_s21_ms_41` yields
     ``['', '', '', '6']`` and then ``['1(c)', 'total of six from:', '', '']``:
     left alone, the 6 is added to question 1(b) and 1(c) is minted from its
-    answer lines. Only a marks-only row directly above a labelled row with an
-    empty marks cell moves; blank rows between them are skipped.
+    answer lines.
+
+    Position alone does not say which question a marks-only row belongs to, and
+    a wrong move keeps the paper total, so reconcile cannot see it. The mark
+    moves only when both neighbours agree: the question above already has a
+    mark of its own (so this one is not its tariff printed low in a tall
+    cell), and the labelled row below has no mark anywhere in its block (so it
+    is still owed one). Blank rows are skipped.
     """
     out = [list(row) for row in rows]
-    pending: int | None = None
-    for index, row in enumerate(out):
+
+    def cells(row: list[str | None]) -> tuple[str, str, str, str]:
         question, answer, guidance, marks = ((cell or "").strip() for cell in row)
-        if not (question or answer or guidance or marks):
+        return question, answer, guidance, marks
+
+    labelled = [index for index, row in enumerate(out) if cells(row)[0]]
+
+    def block_has_marks(start: int, end: int) -> bool:
+        return any(cells(out[index])[3] for index in range(start, end))
+
+    for position, label_index in enumerate(labelled):
+        if position == 0:
             continue
-        if pending is not None and question and not marks:
-            row[3], out[pending][3] = out[pending][3], ""
-        pending = index if marks and not (question or answer or guidance) else None
+        candidates = [
+            index
+            for index in range(labelled[position - 1] + 1, label_index)
+            if any(cells(out[index]))
+        ]
+        if not candidates:
+            continue
+        above = candidates[-1]
+        _, answer, guidance, marks = cells(out[above])
+        if not marks or answer or guidance:
+            continue
+        block_end = labelled[position + 1] if position + 1 < len(labelled) else len(out)
+        if block_has_marks(label_index, block_end):
+            continue
+        if not block_has_marks(labelled[position - 1], above):
+            continue
+        out[label_index][3], out[above][3] = out[above][3], ""
     return out

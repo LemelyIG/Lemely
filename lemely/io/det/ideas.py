@@ -1,0 +1,219 @@
+"""Split one multi-mark scheme point into the ideas a candidate earns marks for.
+
+Marking awards each :class:`AnswerPoint` all or nothing, so a point's tariff
+must be what one creditable idea is worth. Science schemes print several ideas
+in one cell beside one tariff:
+
+* biology closes each idea with ``;`` (`0610_m19_ms_32` 2(a): five ideas, 5);
+* chemistry prints ``(1)`` after each idea (`5070_s19_ms_31` question 2);
+* chemistry and physics number them ``M1``/``MP1`` at line starts;
+* "any N from:" lists more ideas than marks.
+
+Left whole, such a cell is a 0-or-N point: four of five ideas scores 0.
+
+The split is only made when the printed markers account for the tariff.
+More ideas than marks become an ``is_optional`` pool, which
+:func:`lemely.core.point_groups.group_points` caps at what the question has
+left: the printed tariff is the cap, with or without "any three from:".
+Anything else that shows several ideas (fewer marked ideas than marks, two
+caps, a graded sub-tariff) raises :class:`Ambiguous`; the caller rejects the
+scheme, because a guessed split mis-marks silently while the paper total
+still reconciles.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from itertools import pairwise
+
+_NUMBER_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
+_NUMBER = r"(\d+|" + "|".join(_NUMBER_WORDS) + r")"
+# "any three from:", "total of four from:", "Any two mistakes ... from:"
+_POOL_RE = re.compile(
+    r"^[^\S\n]*(?:any|total\s+of)\s+" + _NUMBER + r"\b[^\n:;]*?(?:from\s*:?|:)[^\S\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*" + _NUMBER + r"\b", re.IGNORECASE)
+_SEMICOLONS_RE = re.compile(r";(?:\s*;)*")
+_BRACKET_MARK_RE = re.compile(r"\((\d)\)")
+_NUMBERED_RE = re.compile(r"^[^\S\n]*MP?\s?(\d+)\b", re.MULTILINE)
+_BULLET_RE = re.compile(r"[•]")
+# Text after the last marker that qualifies the idea before it, not a new idea.
+_TRAILING_NOTE_RE = re.compile(
+    r"^(?:ora\b|e\.g\.|AW\b|AVP\b|ecf\b|allow\b|accept\b|ignore\b|reject\b|note\b|[ARI]\s|[(\[])",
+    re.IGNORECASE,
+)
+# Sub/superscripts and fraction denominators the PDF drops onto their own
+# line ("2", "r 4", "n 2n 3 6", "0.748 to 0.748"): no word of three letters.
+_RESIDUE_RE = re.compile(r"(?:(?![A-Za-z]{3})\S)+(?:\s+(?:(?![A-Za-z]{3})\S)+)*")
+
+
+class Ambiguous(ValueError):
+    """The cell shows several ideas but its marks cannot be attributed to them."""
+
+
+@dataclass(frozen=True)
+class Idea:
+    text: str
+    marks: int
+    pooled: bool = False
+
+
+def _number(token: str) -> int:
+    return _NUMBER_WORDS.get(token.lower()) or int(token)
+
+
+def _by_terminator(text: str, pattern: re.Pattern[str], *, bracket: bool) -> list[Idea]:
+    """Ideas closed by a marker printed AFTER them (``;`` or ``(1)``)."""
+    ideas: list[Idea] = []
+    position = 0
+    for match in pattern.finditer(text):
+        body = text[position : match.start()].strip()
+        position = match.end()
+        if bracket:
+            marks = int(match.group(1))
+            if marks != 1:
+                # "Accuracy (6)" is a graded scale, not six ideas.
+                raise Ambiguous(f"a bracketed sub-tariff of {marks} cannot be one idea")
+        else:
+            marks = match.group(0).count(";")
+        if body:
+            ideas.append(Idea(body, marks))
+        elif ideas:
+            last = ideas[-1]
+            ideas[-1] = Idea(last.text, last.marks + marks)
+        else:
+            raise Ambiguous("a mark marker with no idea before it")
+    rest = text[position:].strip()
+    if rest:
+        if not ideas:
+            return []
+        last_is_open = ideas[-1].text.strip().upper() == "AVP"  # "AVP ; e.g. ..."
+        if not (last_is_open or _TRAILING_NOTE_RE.match(rest) or _RESIDUE_RE.fullmatch(rest)):
+            raise Ambiguous("text after the last marked idea has no marker of its own")
+        last = ideas[-1]
+        ideas[-1] = Idea(f"{last.text}\n{rest}", last.marks)
+    return ideas
+
+
+def _by_leader(text: str, pattern: re.Pattern[str], *, numbered: bool) -> tuple[str, list[Idea]]:
+    """Ideas opened by a marker printed BEFORE them (``M1``, a bullet)."""
+    matches = list(pattern.finditer(text))
+    if numbered:
+        numbers = [int(m.group(1)) for m in matches]
+        if any(b != a + 1 for a, b in pairwise(numbers)):
+            raise Ambiguous("numbered marking points are not consecutive")
+    ideas: list[Idea] = []
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        start = match.start() if numbered else match.end()
+        body = text[start:end].strip()
+        if not body:
+            raise Ambiguous("an empty listed idea")
+        ideas.append(Idea(body, 1))
+    return (text[: matches[0].start()].strip() if matches else text.strip()), ideas
+
+
+def _mode(text: str) -> str | None:
+    numbered = [int(m.group(1)) for m in _NUMBERED_RE.finditer(text)]
+    if len(numbered) >= 2:
+        return "numbered"
+    if len(_SEMICOLONS_RE.findall(text)) >= 2:
+        return "semicolon"
+    if len(_BRACKET_MARK_RE.findall(text)) >= 2:
+        return "bracket"
+    if len(_BULLET_RE.findall(text)) >= 2:
+        return "bullet"
+    return None
+
+
+def _ideas(text: str, mode: str) -> list[Idea]:
+    """The ideas in *text*; a leading category label stays on the first idea."""
+    if mode == "semicolon":
+        return _by_terminator(text, _SEMICOLONS_RE, bracket=False)
+    if mode == "bracket":
+        return _by_terminator(text, _BRACKET_MARK_RE, bracket=True)
+    heading, ideas = _by_leader(
+        text, _NUMBERED_RE if mode == "numbered" else _BULLET_RE, numbered=mode == "numbered"
+    )
+    if heading and ideas:
+        ideas[0] = Idea(f"{heading}\n{ideas[0].text}", ideas[0].marks)
+    return ideas
+
+
+def split_ideas(text: str, marks: int) -> list[Idea] | None:
+    """Ideas of a *marks*-mark point, or ``None`` when it shows a single idea.
+
+    Raises :class:`Ambiguous` when several ideas are visible but the printed
+    markers do not account for *marks*.
+    """
+    pools = list(_POOL_RE.finditer(text))
+    caps = list(_MAX_RE.finditer(text))
+    mode = _mode(_POOL_RE.sub("", text))
+    if mode is None:
+        if pools:
+            raise Ambiguous('"any N from" with no marker separating the ideas')
+        return None
+    if len(pools) + len(caps) > 1:
+        raise Ambiguous("more than one stated cap in one point")
+
+    if pools:
+        pool = pools[0]
+        stated = _number(pool.group(1))
+        before, after = text[: pool.start()], text[pool.end() :]
+        fixed: list[Idea] = []
+        label = ""
+        if before.strip():
+            fixed = (
+                _ideas(before, mode) if _mode(before) == mode or _has_marker(before, mode) else []
+            )
+            if not fixed:
+                label = before.strip()  # "(test 1)", "Key variables:"
+        listed = _ideas(after, mode)
+        if label and listed:
+            listed[0] = Idea(f"{label}\n{listed[0].text}", listed[0].marks)
+        fixed_marks = sum(i.marks for i in fixed)
+        listed_marks = sum(i.marks for i in listed)
+        if fixed_marks + stated != marks:
+            raise Ambiguous(f'"any {stated} from" does not account for the tariff of {marks}')
+        if listed_marks < stated:
+            raise Ambiguous(f"fewer marked ideas than the {stated} to choose")
+        pooled = listed_marks > stated
+        return fixed + [Idea(i.text, i.marks, pooled) for i in listed]
+
+    ideas = _ideas(text, mode)
+    if len(ideas) < 2:
+        return None
+    total = sum(i.marks for i in ideas)
+    if total == marks:
+        return ideas
+    if total > marks:
+        # More ideas than marks: the printed tariff is the cap ("state three"
+        # is in the question, the scheme lists every creditable answer). A cap
+        # stated in the cell must agree with it.
+        if caps and _number(caps[0].group(1)) != marks:
+            raise Ambiguous(f'"max" in the cell disagrees with the tariff of {marks}')
+        return [Idea(i.text, i.marks, True) for i in ideas]
+    raise Ambiguous(f"marked ideas are worth {total} against a tariff of {marks}")
+
+
+def _has_marker(text: str, mode: str) -> bool:
+    pattern = {
+        "semicolon": _SEMICOLONS_RE,
+        "bracket": _BRACKET_MARK_RE,
+        "numbered": _NUMBERED_RE,
+        "bullet": _BULLET_RE,
+    }[mode]
+    return pattern.search(text) is not None

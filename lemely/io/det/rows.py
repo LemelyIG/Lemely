@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from lemely.core.loose_schemas import AnswerPoint, MathMarkType, Question, QuestionType
+from lemely.io.det.ideas import Ambiguous, split_ideas
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
 from lemely.runtime.errors import ParseError
 
@@ -164,6 +165,71 @@ def _prune_phantom_leaves(questions: list[Question]) -> list[Question]:
     return [q for q in questions if q.parts or (q.marks or 0) or (q.answer_points or [])]
 
 
+def split_multi_idea_points(
+    question: Question, points: list[AnswerPoint], folded: set[int]
+) -> list[AnswerPoint]:
+    """Replace each multi-idea point with one point per creditable idea.
+
+    A point is awarded all or nothing, so "oxygen ; energy ; muscle ; lactic
+    acid ; carbon dioxide ;" beside a 5 must be five 1-mark points
+    (`0610_m19_ms_32` 2(a)), and "any three from:" over five ideas must be a
+    pool of five ``is_optional`` 1-mark points. The pool's cap is not stored
+    here: :func:`lemely.core.point_groups.group_points` derives it as what the
+    question's tariff has left after its independent points, which is exactly
+    the pool's stated N when the leaf holds one pool and no alternatives. Any
+    other shape cannot be capped correctly by that rule, so it is rejected.
+
+    Only bare integer tariffs are split. A mark code ("B2", "M1") already
+    names one creditable step. *folded* holds the indexes of points that
+    absorbed unmarked rows; one of those that cannot be split is a
+    whole-answer tariff with no way to attribute it, and is rejected too.
+    """
+    out: list[AnswerPoint] = []
+    pools = 0
+    for index, point in enumerate(points):
+        ideas = None
+        if (
+            point.marks > 1
+            and point.math_mark_type is None
+            and not point.marks_defaulted
+            and not point.is_alternative
+        ):
+            try:
+                ideas = split_ideas(point.point, point.marks)
+            except Ambiguous as exc:
+                raise ParseError(
+                    f"Question {question.id}: a {point.marks}-mark point lists several "
+                    f"creditable ideas that cannot be marked separately ({exc})"
+                ) from exc
+        if ideas is None:
+            if index in folded:
+                raise ParseError(
+                    f"Question {question.id}: a {point.marks}-mark tariff covers several "
+                    "rows with no mark printed beside any idea"
+                )
+            out.append(point)
+            continue
+        pools += any(idea.pooled for idea in ideas)
+        out.extend(
+            point.model_copy(
+                update={"point": idea.text, "marks": idea.marks, "is_optional": idea.pooled}
+            )
+            for idea in ideas
+        )
+    if pools:
+        printed = sum(p.marks for p in points if not p.is_alternative)
+        if (
+            pools > 1
+            or any(p.is_alternative for p in points)
+            or (question.marks or printed) != printed
+        ):
+            raise ParseError(
+                f'Question {question.id}: an "any N from" pool beside another pool, an '
+                "alternative or an unmatched tariff cannot be capped correctly"
+            )
+    return [p.model_copy(update={"id": f"p{n}"}) for n, p in enumerate(out, start=1)]
+
+
 def build_questions(
     rows: list[list[str | None]],
     layout: ColumnLayout,
@@ -190,6 +256,11 @@ def build_questions(
             question 2 prints 21 beside its first row and nothing beside the
             next four; minting 1 for each parsed the paper to 45 against 40.
 
+            The joined text is then split back into the ideas it prints a
+            mark for (:func:`split_multi_idea_points`), because a point is
+            awarded all or nothing; a joined point that cannot be split
+            rejects the scheme.
+
             Narrow on purpose. Where marks are printed row by row (a 1-mark
             first row, or a mark code), an unmarked row is a dropped cell and
             the 1-mark default stays: `0625_s20_ms_52` question 4 lists seven
@@ -207,6 +278,7 @@ def build_questions(
     q_row_had_answer = False  # True when the Q-number row itself carried answer text
     in_alt_branch = False  # True after a standalone OR until the next question
     whole_answer_tariff = False  # see ``marks_column_known``
+    folded: set[int] = set()  # indexes of points that absorbed unmarked rows
     has_a_mark = False  # True once an A-type (final answer) point has been seen for
     # the current leaf question. Per CAIE's own Generic Marking Principles ("C mark:
     # Compensatory mark which may be scored when the final answer (A) mark for a
@@ -227,7 +299,11 @@ def build_questions(
     def flush() -> None:
         nonlocal point_idx, in_alt_branch, q_row_had_answer, has_a_mark, whole_answer_tariff
         if stack and current_points:
+            printed_points = list(current_points)
+            if marks_column_known:
+                current_points[:] = split_multi_idea_points(stack[-1], printed_points, folded)
             stack[-1].answer_points = list(current_points)
+            current_points[:] = printed_points  # the tariff below is the printed one
             if q_row_had_answer:
                 # Sum only the PRIMARY branch (non-alternative points).
                 # This correctly handles EITHER/OR: the alternative branch is
@@ -238,6 +314,7 @@ def build_questions(
                 if primary_total > 0:
                     stack[-1].marks = primary_total
         current_points.clear()
+        folded.clear()
         point_idx = 0
         in_alt_branch = False
         q_row_had_answer = False
@@ -303,6 +380,7 @@ def build_questions(
         if current_points:
             last = current_points[-1]
             current_points[-1] = last.model_copy(update={"point": f"{last.point}\n{text}"})
+            folded.add(len(current_points) - 1)
             return True
         if not q_row_had_answer and (stack[-1].marks or 0) > 0:
             # The question row printed the tariff and no text: this row is the
@@ -312,6 +390,7 @@ def build_questions(
             current_points.append(
                 AnswerPoint(id=f"p{point_idx}", point=text, marks=stack[-1].marks)
             )
+            folded.add(len(current_points) - 1)
             return True
         return False
 

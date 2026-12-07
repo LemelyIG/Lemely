@@ -8,8 +8,22 @@ table to table.
 
 from __future__ import annotations
 
-from lemely.core.loose_schemas import Question
-from lemely.io.det import DeterministicMarkSchemeParser
+import pytest
+
+from lemely.core.loose_schemas import (
+    AnswerPoint,
+    MarkSchemeMetadata,
+    PaperType,
+    Question,
+    QuestionType,
+    SchemeFormat,
+    SessionMonth,
+)
+from lemely.io.correction_ai import _group_capped_total
+from lemely.io.det import DeterministicMarkSchemeParser, reconcile
+from lemely.io.det.parser import _hoist_marks_printed_above_label
+from lemely.runtime.config import DetParserSettings
+from lemely.runtime.errors import ParseError
 
 Table = list[list[str | None]]
 
@@ -51,7 +65,7 @@ BIO_DENSE_4: Table = [
     ["", "", "", ""],
     ["Question", "Answer", "Marks", "Guidance"],
     ["1(a)", "protein ;\ncarbohydrate ;\nminerals (ions) ;\nwater ;", "3", ""],
-    ["1(b)", "diet has little fibre\nconstipation ;", "4", "A roughage"],
+    ["1(b)", "diet has little fibre\nconstipation diet high in protein\n;;;;", "4", "A roughage"],
 ]
 # 0610_m19_ms_32 page 5: the same four columns spread over 12 sparse slots.
 BIO_SPARSE_12: Table = [
@@ -113,8 +127,10 @@ def test_chemistry_mixed_table_widths_read_each_tables_own_marks_column() -> Non
 def test_printed_tariff_does_not_leak_into_answer_text() -> None:
     leaves = _parse(CHEM_DENSE_3, CHEM_SPARSE_9)
 
-    text = leaves["2f_iii"].answer_points[0].point
-    assert text.endswith("mass = 18 (g) (1)")
+    assert [(p.point, p.marks) for p in leaves["2f_iii"].answer_points] == [
+        ("moles = 21 / 24 OR 0.875", 1),
+        ("mass = 18 (g)", 1),
+    ]
 
 
 def test_biology_marks_before_guidance_dense_and_sparse() -> None:
@@ -128,7 +144,7 @@ def test_biology_marks_before_guidance_dense_and_sparse() -> None:
         "3b_ii": 1,
     }
     assert _no_minted_marks(leaves)
-    assert leaves["1a"].answer_points[0].point.endswith("water ;")
+    assert [p.point for p in leaves["1a"].answer_points][-1] == "water"
 
 
 def test_guidance_right_of_marks_is_kept_as_notes_not_answer_text() -> None:
@@ -140,6 +156,8 @@ def test_guidance_right_of_marks_is_kept_as_notes_not_answer_text() -> None:
 
 
 def test_question_stack_continues_across_tables_of_different_width() -> None:
+    # Characterisation: passes before the per-table layouts too; it pins a
+    # behaviour a per-table rewrite can break (a draft of this one did).
     continuation: Table = [
         ["", "", ""],
         ["Question", "Answer", "Marks"],
@@ -152,36 +170,87 @@ def test_question_stack_continues_across_tables_of_different_width() -> None:
 
 
 def test_headerless_table_of_unshared_width_is_not_read_for_marks() -> None:
+    # Characterisation: passes before the per-table layouts too; it pins a
+    # behaviour a per-table rewrite can break (a draft of this one did).
     # 0580_m21_ms_12: a 2-column answer table embedded between scheme tables.
     # Its numbers are answer data; reading them as marks would mint marks.
     embedded: Table = [["3", "7"], ["4", "9"]]
 
-    leaves = _parse(CHEM_SPARSE_9, embedded)
+    scheme = CHEM_SPARSE_9[:5]  # ends on a one-mark answer
+    with_table = _parse(scheme, embedded)
+    without = _parse(scheme)
 
-    assert sum(q.marks for q in leaves.values()) == 4
+    assert {k: q.marks for k, q in with_table.items()} == {k: q.marks for k, q in without.items()}
+    assert _no_minted_marks(with_table)
 
 
-def test_unmarked_text_rows_continue_the_point_instead_of_minting_marks() -> None:
-    # 5070_s19_ms_31 pages 5-6: question 2 prints 21 beside its first row; the
-    # following rows have an EMPTY marks cell and are part of the same answer.
+def test_unmarked_rows_under_a_whole_answer_tariff_become_one_mark_points() -> None:
+    # 5070_s19_ms_31 pages 5-6: question 2 prints its tariff beside the first
+    # row; the rows below have an EMPTY marks cell and print "(1)" beside each
+    # creditable idea. Marking is all-or-nothing per point, so every idea must
+    # be its own 1-mark point, never one point worth the whole tariff.
     first: Table = [
         ["", "Question", "", "", "Answer", "", "", "Marks", ""],
-        ["2", "", "", "R (test 1)\n(a) white ppt (1)", "", "", "21", "", ""],
+        [
+            "2",
+            "",
+            "",
+            "R (test 1)\n(a) white ppt (1)\n(b) soluble in excess (1)",
+            "",
+            "",
+            "5",
+            "",
+            "",
+        ],
         ["", "", "", "R (test 2)\n(a) white ppt (1)", "", "", "", "", ""],
         ["", "", "", "R (test 3)\n(a) no reaction (1)", "", "", "", "", ""],
     ]
     second: Table = [
         ["Question", "Answer", "Marks"],
         ["2", "S (test 2)\n(a) effervescence (1)", ""],
-        ["", "Conclusions\nR is zinc sulfate (1)", "2"],
+        ["", "Conclusions\nR is zinc sulfate (1)\nThe anion in S is chloride (1)", "2"],
     ]
 
-    leaves = _parse(first, second)
+    leaf = _parse(first, second)["2"]
 
-    assert leaves["2"].marks == 23
-    assert _no_minted_marks(leaves)
-    assert "R (test 3)" in leaves["2"].answer_points[0].point
-    assert "S (test 2)" in leaves["2"].answer_points[0].point
+    assert leaf.marks == 7
+    assert [p.marks for p in leaf.answer_points] == [1] * 7
+    assert not any(p.marks_defaulted or p.is_optional for p in leaf.answer_points)
+    assert "no reaction" in leaf.answer_points[3].point
+    assert "effervescence" in leaf.answer_points[4].point
+    assert len({p.id for p in leaf.answer_points}) == 7
+
+
+def test_whole_answer_tariff_that_cannot_be_split_rejects_the_scheme() -> None:
+    # Same shape, but the folded rows carry no per-idea marker: the 4 marks
+    # cannot be attributed to ideas, and one 0-or-4 point would mis-mark.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(a)", "white precipitate", "4"],
+        ["", "dissolves in excess", ""],
+        ["", "colourless solution", ""],
+        ["1(b)", "blue", "1"],
+    ]
+
+    with pytest.raises(ParseError, match="1a"):
+        _parse(table)
+
+
+def test_graded_sub_tariffs_inside_one_cell_reject_the_scheme() -> None:
+    # 5070_s19_ms_31 1(a): "Measurements (1) ... Accuracy (6) ... Concordance (3)".
+    # The (6) is a graded scale, not six ideas; it cannot be a 0-or-6 point.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        [
+            "1(a)",
+            "Titration\nMeasurements (1)\nTitres (1)\nAccuracy (6)\n3 marks for a titre "
+            "within 0.2 cm3\nConcordance (3)\nAverage (1)",
+            "12",
+        ],
+    ]
+
+    with pytest.raises(ParseError, match="1a"):
+        _parse(table)
 
 
 def test_row_shifted_one_slot_right_inside_a_table_keeps_its_label_and_mark() -> None:
@@ -248,12 +317,22 @@ def test_mark_printed_on_the_row_above_its_label_belongs_to_that_question() -> N
         ["1(b)", "", "ribosome ;", "", "", "", "1", ""],
         ["", "", "", "", "", "", "6", ""],
         ["1(c)", "", "total of six from:", "", "", "", "", ""],
-        ["", "", "cell wall ;\ncytoplasm ;\nribosomes ;", "", "", "", "", ""],
+        [
+            "",
+            "",
+            "wall ;\ncytoplasm ;\nribosomes ;\nmembrane ;\nDNA ;\nplasmid ;\nno nucleus ;",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
     ]
 
     leaves = _parse(table)
 
     assert {key: leaf.marks for key, leaf in leaves.items()} == {"1b": 1, "1c": 6}
+    assert [p.is_optional for p in leaves["1c"].answer_points] == [True] * 7
     assert _no_minted_marks(leaves)
 
 
@@ -292,3 +371,210 @@ def test_marks_only_rows_under_a_drawn_answer_add_to_the_leaf_tariff() -> None:
     leaves = _parse(table)
 
     assert {key: leaf.marks for key, leaf in leaves.items()} == {"8a": 3, "8b": 1}
+
+
+# --- multi-idea points (review C2) -------------------------------------------
+
+
+def test_semicolon_ideas_matching_the_tariff_become_one_mark_points() -> None:
+    # 0610_m19_ms_32 2(a): five ideas, each closed by ";", tariff 5.
+    table: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["2(a)", "oxygen ;\nenergy ;\nmuscle ;\nlactic acid ;\ncarbon dioxide ;", "5", ""],
+    ]
+
+    leaf = _parse(table)["2a"]
+
+    assert leaf.marks == 5
+    assert [p.point for p in leaf.answer_points] == [
+        "oxygen",
+        "energy",
+        "muscle",
+        "lactic acid",
+        "carbon dioxide",
+    ]
+    assert [p.marks for p in leaf.answer_points] == [1] * 5
+    assert not any(p.is_optional for p in leaf.answer_points)
+
+
+def test_any_n_from_becomes_a_pool_capped_at_the_tariff_when_marking() -> None:
+    # 0610_s21_ms_41 3(a): "any three from:" over five ideas, tariff 3.
+    table: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["3(a)", "any three from:\nidea A ;\nidea B ;\nidea C ;\nidea D ;\nidea E ;", "3", ""],
+        ["3(b)", "auxin ;", "1", ""],
+    ]
+
+    leaves = _parse(table)
+    leaf = leaves["3a"]
+
+    assert leaf.marks == 3
+    assert [p.marks for p in leaf.answer_points] == [1] * 5
+    assert all(p.is_optional for p in leaf.answer_points)
+    assert leaf.answer_points[0].point == "idea A"
+    # The cap is applied by the existing group machinery the marker uses.
+    ids = [p.id for p in leaf.answer_points]
+    assert _group_capped_total(leaf, set(ids[:2]))[0] == 2
+    assert _group_capped_total(leaf, set(ids))[0] == 3
+    assert [p.marks for p in leaves["3b"].answer_points] == [1]
+
+
+def test_fixed_ideas_before_an_any_n_from_pool_stay_independent() -> None:
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["4", "enzyme named ;\nany two from:\nidea A ;\nidea B ;\nidea C ;", "3"],
+    ]
+
+    leaf = _parse(table)["4"]
+
+    assert [(p.marks, p.is_optional) for p in leaf.answer_points] == [
+        (1, False),
+        (1, True),
+        (1, True),
+        (1, True),
+    ]
+    ids = [p.id for p in leaf.answer_points]
+    assert _group_capped_total(leaf, set(ids))[0] == 3
+    assert _group_capped_total(leaf, set(ids[1:]))[0] == 2
+
+
+def test_more_ideas_than_marks_are_a_pool_capped_at_the_printed_tariff() -> None:
+    # 0610_m19_ms_32 1(a): four creditable answers listed beside a tariff of 3.
+    table: Table = [
+        ["Question", "Answer", "Marks", "Guidance"],
+        ["1(a)", "protein ;\ncarbohydrate ;\nminerals (ions) ;\nwater ;", "3", ""],
+    ]
+
+    leaf = _parse(table)["1a"]
+
+    assert leaf.marks == 3
+    assert [(p.marks, p.is_optional) for p in leaf.answer_points] == [(1, True)] * 4
+    ids = [p.id for p in leaf.answer_points]
+    assert _group_capped_total(leaf, set(ids[:1]))[0] == 1
+    assert _group_capped_total(leaf, set(ids))[0] == 3
+
+
+def test_a_max_in_the_cell_that_disagrees_with_the_tariff_rejects_the_scheme() -> None:
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["5(a)", "max 2\nidea A ;\nidea B ;\nidea C ;\nidea D ;", "3"],
+    ]
+
+    with pytest.raises(ParseError, match="5a"):
+        _parse(table)
+
+
+def test_fewer_marked_ideas_than_the_tariff_rejects_the_scheme() -> None:
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["5(b)", "idea A ;\nidea B ;\nan idea whose semicolon was lost", "3"],
+    ]
+
+    with pytest.raises(ParseError, match="5b"):
+        _parse(table)
+
+
+def test_two_stated_caps_in_one_point_reject_the_scheme() -> None:
+    # 0610_s21_ms_41 1(c): "total of six from: similarities, max 3 ...".
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(c)", "total of six from:\nmax 3 from:\nA ;\nB ;\nC ;\nD ;\nE ;\nF ;\nG ;", "6"],
+    ]
+
+    with pytest.raises(ParseError, match="1c"):
+        _parse(table)
+
+
+def test_numbered_marking_points_become_one_mark_points() -> None:
+    # 5070_w24_ms_41 3(b)(iii).
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        [
+            "3(b)(iii)",
+            "M1 add (dilute) nitric acid\nM2 add (aqueous) silver nitrate\nM3 observe if white "
+            "precipitate produced",
+            "3",
+        ],
+    ]
+
+    leaf = _parse(table)["3b_iii"]
+
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1]
+    assert leaf.answer_points[1].point == "M2 add (aqueous) silver nitrate"
+
+
+def test_a_single_idea_worth_several_marks_is_left_alone() -> None:
+    # 0610_w19_ms_33 6(b)(i): "24 (:1) ;;" is one answer worth 2.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["6(b)(i)", "24 (:1) ;;", "2"],
+    ]
+
+    leaf = _parse(table)["6b_i"]
+
+    assert [p.marks for p in leaf.answer_points] == [2]
+
+
+# --- reconcile gates and the hoist guard (review I1-I3) ----------------------
+
+
+def _meta(maximum_mark: int) -> MarkSchemeMetadata:
+    return MarkSchemeMetadata(
+        subject="Chemistry",
+        subject_code="5070",
+        paper_number=3,
+        paper_variant=1,
+        session_month=SessionMonth.MAY_JUNE,
+        session_year=2021,
+        paper_type=PaperType.THEORY_EXTENDED,
+        maximum_mark=maximum_mark,
+        scheme_format=SchemeFormat.POINT_BASED,
+        source_document="5070_s21_ms_31.pdf",
+    )
+
+
+def test_duplicate_leaf_ids_are_rejected_by_default_settings() -> None:
+    # 5070_s21_ms_31 prints "2(b)(iii)" twice; the two leaves collapse under
+    # (paper_id, question_id) identity.
+    assert DetParserSettings().escalate_on_duplicate_leaf_ids is True
+
+
+def test_a_minted_mark_rejects_the_scheme() -> None:
+    minted = Question(
+        id="1",
+        marks=1,
+        type=QuestionType.RECALL,
+        answer_points=[AnswerPoint(id="p1", point="x", marks=1, marks_defaulted=True)],
+    )
+
+    with pytest.raises(ParseError, match="minted"):
+        reconcile.check([minted], _meta(1), source="5070_s21_ms_31")
+    reconcile.check([minted], _meta(1), escalate_on_defaulted_marks=False)
+
+
+def test_a_mark_below_an_unmarked_answer_is_not_moved_to_the_next_question() -> None:
+    # The marks-only row sits under 1(b), which has NO mark of its own: it is
+    # 1(b)'s tariff printed low in a tall cell, not 1(c)'s printed early.
+    rows: Table = [
+        ["1(a)", "ribosome", "", "1"],
+        ["1(b)", "a long answer", "", ""],
+        ["", "", "", "2"],
+        ["1(c)", "nucleus", "", ""],
+        ["", "", "", "1"],
+    ]
+
+    assert _hoist_marks_printed_above_label(rows) == rows
+
+
+def test_a_mark_above_a_label_whose_block_has_its_own_mark_is_not_moved() -> None:
+    table: Table = [
+        ["Question", "Answer", "", "", "", "", "Marks", "Guidance"],
+        ["1(a)", "", "ribosome", "", "", "", "1", ""],
+        ["", "", "", "", "", "", "1", ""],
+        ["1(b)", "", "first idea", "", "", "", "", ""],
+        ["", "", "second idea", "", "", "", "1", ""],
+    ]
+
+    leaves = _parse(table)
+
+    assert leaves["1a"].marks == 2
