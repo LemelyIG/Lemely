@@ -42,12 +42,13 @@ describe("start controls are disabled while blocked", () => {
     expect(source).toContain("blocked={markGate.block !== null}")
     expect(source).toContain("estimate={<EstimateRange")
     expect(source).toContain("subjectUnknown")
+    expect(source).toContain("detectError={detectPaper.error}")
   })
 
   it("CheckPaper refuses its start button while blocked, and keeps Choose paper open", () => {
     const source = read("src/components/scan/CheckPaper.tsx")
     expect(source).toContain("blocked")
-    expect(source).toContain("{estimate}")
+    expect(source).toContain(": estimate}")
   })
 
   it("the marking screen shows a 402 from the start and offers the retry", () => {

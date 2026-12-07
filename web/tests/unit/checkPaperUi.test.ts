@@ -6,6 +6,7 @@ import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
 import type { DetectResult } from "@/lib/markingTypes"
+import { ApiError } from "@/lib/api"
 
 const noop = (): void => undefined
 
@@ -90,6 +91,16 @@ describe("CheckPaper", () => {
     expect(html.indexOf("Try again")).toBeGreaterThan(-1)
     expect(html.indexOf("Try again")).toBeLessThan(html.indexOf("Choose paper"))
     expect(html).toMatch(/bg-primary[^>]*>Try again<\/button><button[^>]*bg-primary-container[^>]*>Choose paper/)
+  })
+
+  it("shows the payment notice when detection returns 402", () => {
+    const error = new ApiError(402, "402", undefined, undefined, { error: "usage_blocked", reason: "insufficient_credits", estimate: [40, 120] })
+    const html = check({ detect: null, detectFailed: true, detectError: error })
+    expect(html).toContain('data-testid="usage-blocked-notice"')
+    expect(html).toContain('data-reason="insufficient_credits"')
+    expect(html).toContain("Try again")
+    expect(html).not.toContain("Choose paper")
+    expect(html).not.toContain("We couldn’t check your paper just now.")
   })
 
   it("keeps the unreadable copy and one Choose paper button when the pages cannot be identified", () => {

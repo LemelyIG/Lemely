@@ -322,7 +322,10 @@ export function CorrectPaper() {
           detect={detect}
           detecting={detectPaper.isPending}
           detectFailed={detectPaper.isError}
-          onRetryDetect={() => { if (flow.paperId) detectPaper.mutate(flow.paperId, { onSuccess: setDetect }) }}
+          detectError={detectPaper.error}
+          billingPaths={billingPaths({ role: "student" })}
+          managedByName={billing.data?.managedByName ?? null}
+          onRetryDetect={() => { if (flow.paperId) { markGate.retry(); detectPaper.mutate(flow.paperId, { onSuccess: setDetect }) } }}
           pageCount={flow.file ? pdf.total : capture.pages.length}
           thumbs={pageThumbs.filter((u): u is string => u !== null)}
           emailVerified={emailVerified}
