@@ -257,6 +257,11 @@ describe("the count-up reveal stays on the live marking path", () => {
       "the practice set's mark, gated on PracticeSet's `justSubmitted` state",
     ],
     [
+      "src/portals/student/screens/practice/result/ResultGains.tsx",
+      "the practice result's +marks gain, gated on the `justSubmitted` prop PracticeResult " +
+        "reads from the navigation state only the submit path sets",
+    ],
+    [
       "src/portals/marketing/ClassBatch.tsx",
       "the landing page's ClassBatch specimen count, gated on useReveal's " +
         "IntersectionObserver `isIn` flag rather than mount: a fixed, " +
@@ -306,8 +311,12 @@ describe("the count-up reveal stays on the live marking path", () => {
     const practice = read("src/portals/student/screens/practice/PracticeResult.tsx")
     expect(practice).toMatch(/justSubmitted \? <CountUp/)
     // And the state it reads must actually be set by the submit path.
-    expect(read("src/portals/student/screens/practice/PracticeSet.tsx")).toMatch(
+    expect(read("src/portals/student/screens/practice/run/usePracticeRunController.ts")).toMatch(
       /justSubmitted: true/,
+    )
+    // The gain count-up is gated on the same flag, passed down from PracticeResult.
+    expect(read("src/portals/student/screens/practice/result/ResultGains.tsx")).toMatch(
+      /justSubmitted \? <CountUp/,
     )
   })
 })

@@ -30,6 +30,7 @@ import_all_models()
 
 REVISION = "0071_reference_automation"
 DOWN_REVISION = "0070_merge_billing_kind_check"
+MERGE_REVISION = "0072_merge_practice_automation"
 NEW_TABLES = {
     "automation_jobs",
     "automation_runs",
@@ -126,7 +127,11 @@ def _refused(sm: sessionmaker[Session], sql: str, params: dict[str, object] | No
 
 def test_one_head() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
-    assert scripts.get_heads() == [REVISION]
+    # 0072_merge_practice_automation joins this revision with 0071_merge_practice_states.
+    assert scripts.get_heads() == [MERGE_REVISION]
+    merge = scripts.get_revision(MERGE_REVISION)
+    assert merge is not None
+    assert REVISION in (merge.down_revision or ())
     revision = scripts.get_revision(REVISION)
     assert revision is not None
     assert revision.down_revision == DOWN_REVISION

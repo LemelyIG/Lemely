@@ -51,7 +51,14 @@ def test_upgrade_downgrade_upgrade_round_trip(
     downgrade_to(DOWN_REVISION)
     with sm() as session:
         heads = MigrationContext.configure(session.connection()).get_current_heads()
-        assert set(heads) == {DOWN_REVISION, "0065_merge_reference_billing"}
+        # Un-merging below 0065 leaves each sibling branch applied as a head of its own:
+        # the billing branch (0065_merge_reference_billing) and 0062_practice_question_states,
+        # which 0071 joins to this chain.
+        assert set(heads) == {
+            DOWN_REVISION,
+            "0065_merge_reference_billing",
+            "0062_practice_question_states",
+        }
         assert session.execute(_EXISTS, {"t": TABLE}).scalar_one() is False
         assert session.execute(_EXISTS, {"t": "parent_weekly_email_prefs"}).scalar_one() is True
         assert session.execute(_EXISTS, {"t": "reference_changesets"}).scalar_one() is True

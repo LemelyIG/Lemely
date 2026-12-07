@@ -71,6 +71,7 @@ from lemely.db.models.ops import (
 )
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass, SchoolMembership, Seat
 from lemely.db.models.parent_prefs import ParentInstantEmailPref, ParentWeeklyEmailPref
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.profiles import (
     StudentConfidenceRating,
     StudentEnrolmentPaper,
@@ -140,6 +141,7 @@ def import_all_models() -> None:
         orgs,
         otp_challenges,
         parent_prefs,
+        practice_runs,
         profiles,
         quizzes,
         reference_admin,
@@ -227,6 +229,8 @@ __all__ = [
     "ParentWeeklyEmailPref",
     "PlanInterval",
     "PlanTier",
+    "PracticeCheckStatus",
+    "PracticeQuestionState",
     "PushSubscription",
     "QualificationLevel",
     "QuestionBank",

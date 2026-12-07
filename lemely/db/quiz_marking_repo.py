@@ -82,10 +82,18 @@ from lemely.core.loose_schemas import (
     SchemeFormat,
 )
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
-from lemely.core.schemas import ExtractedAnswer, ExtractedAnswers
+from lemely.core.schemas import (
+    ConfidenceBand,
+    CorrectedQuestion,
+    CorrectionResult,
+    ExamMetadata,
+    ExtractedAnswer,
+    ExtractedAnswers,
+)
 from lemely.db.attempt_repo import fill_correction_topics
 from lemely.db.models.admin_audit import AdminAuditLog
-from lemely.db.models.enums import QuizQuestionStatus, QuizSubmissionStatus
+from lemely.db.models.enums import QuizKind, QuizQuestionStatus, QuizSubmissionStatus
+from lemely.db.models.practice_runs import PracticeQuestionState
 from lemely.db.models.quizzes import Quiz, QuizAnswer, QuizAssignment, QuizQuestion, QuizSubmission
 from lemely.db.models.users import User
 from lemely.io.correction_ai import correct_paper
@@ -682,6 +690,20 @@ class QuizMarkingService:
                 ).all()
             }
 
+            # L3 practice run: flagged questions go to teacher review. Empty for teacher
+            # quizzes and placement tests. Every question is marked fresh, here, once.
+            flagged_refs: set[str] = set()
+            if quiz.kind == QuizKind.practice:
+                flagged_ids = set(
+                    session.scalars(
+                        select(PracticeQuestionState.quiz_question_id).where(
+                            PracticeQuestionState.submission_id == submission.id,
+                            PracticeQuestionState.flagged.is_(True),
+                        )
+                    ).all()
+                )
+                flagged_refs = {q.question_ref for q in questions if q.id in flagged_ids}
+
             # Everything needed to build the marking call, snapshotted before
             # leaving the session — the Gemini round trip below must not run
             # inside an open DB session/transaction (module docstring).
@@ -746,6 +768,14 @@ class QuizMarkingService:
                     options=self._marking_options,
                     expects_pages=False,  # typed answers: there is no scan to adjudicate from
                 )
+                if flagged_refs:
+                    correction = _send_flagged_to_review(
+                        correction,
+                        mark_scheme=mark_scheme,
+                        scheme_questions=scheme_questions,
+                        extracted=extracted,
+                        flagged_refs=flagged_refs,
+                    )
                 correction = apply_integrity_checks(
                     correction,
                     mark_scheme,
@@ -800,6 +830,67 @@ class QuizMarkingService:
             attempt_id=attempt_id,
             marking_error=None,
         )
+
+
+#: Review reason on a question the student flagged during a practice run (L3).
+STUDENT_FLAG_REVIEW_REASON = "Flagged by the student during practice"
+
+
+def _quiz_exam_metadata(mark_scheme: MarkScheme) -> ExamMetadata:
+    """The same synthetic ``ExamMetadata`` ``correct_paper`` derives from a quiz scheme."""
+    m = mark_scheme.metadata
+    return ExamMetadata(
+        subject_code=m.subject_code,
+        paper_number=m.paper_number,
+        paper_variant=m.paper_variant,
+        session_month=m.session_month.value,
+        session_year=m.session_year,
+        source_document=m.source_document,
+    )
+
+
+def _student_flagged(cq: CorrectedQuestion) -> CorrectedQuestion:
+    return cq.model_copy(
+        update={
+            "needs_teacher_review": True,
+            "review_reason": cq.review_reason or STUDENT_FLAG_REVIEW_REASON,
+        }
+    )
+
+
+def _send_flagged_to_review(
+    correction: CorrectionResult,
+    *,
+    mark_scheme: MarkScheme,
+    scheme_questions: list[Question],
+    extracted: ExtractedAnswers,
+    flagged_refs: set[str],
+) -> CorrectionResult:
+    """Send every flagged question to teacher review, whatever its marks.
+
+    The marker skips zero-mark questions, but a flag on one must still reach
+    review, so it gets a zero-mark placeholder row. Questions come back in scheme order.
+    """
+    by_id = {cq.question_id: cq for cq in correction.questions}
+    answers = {answer.question_id: answer.answer for answer in extracted.answers}
+    merged = []
+    for q in scheme_questions:
+        corrected = by_id.get(q.id)
+        if corrected is None:
+            if q.id not in flagged_refs:
+                continue
+            corrected = CorrectedQuestion(
+                question_id=q.id,
+                awarded_marks=0,
+                maximum_marks=q.marks,
+                confidence=ConfidenceBand.LOW,
+                confidence_score=0,
+                needs_teacher_review=True,
+                student_answer=answers.get(q.id),
+                marker_source="missing",
+            )
+        merged.append(_student_flagged(corrected) if q.id in flagged_refs else corrected)
+    return CorrectionResult(metadata=_quiz_exam_metadata(mark_scheme), questions=merged)
 
 
 def _claim_stmt(
@@ -1033,6 +1124,12 @@ def _build_mark_scheme(subject_code: str, questions: list[Question]) -> MarkSche
     return MarkScheme(metadata=metadata, questions=questions)
 
 
+#: Public name for the practice run's one-question check (L3,
+#: ``lemely.db.practice_run_repo``). Same function, so a check and the final
+#: submit build their in-memory schemes identically.
+build_quiz_mark_scheme = _build_mark_scheme
+
+
 def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
     """Coerce a str/UUID to :class:`uuid.UUID`, raising ``ValueError`` if invalid."""
     if isinstance(value, uuid.UUID):
@@ -1044,10 +1141,12 @@ def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
 
 
 __all__ = [
+    "STUDENT_FLAG_REVIEW_REASON",
     "MarkSubmissionResult",
     "QuizMarkingError",
     "QuizMarkingNotFoundError",
     "QuizMarkingService",
     "QuizMarkingValidationError",
+    "build_quiz_mark_scheme",
     "quiz_question_to_scheme_question",
 ]
