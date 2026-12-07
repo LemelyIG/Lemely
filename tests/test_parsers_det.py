@@ -174,6 +174,17 @@ class ParseMarksCellTests(unittest.TestCase):
     def test_b_mark(self) -> None:
         self.assertEqual(parse_marks_cell("B1"), ParsedMark(1, MathMarkType.B))
 
+    def test_follow_through_and_dependent_suffixes_keep_the_printed_value(self) -> None:
+        # 0580_s25_ms_41 8(b) "2FT", 0580_s23_ms_42 4(d)(i) "2dep" and 1(d)
+        # "B1dep", 0580_s24_ms_41 8(c) "B2FT", 7(b)(i) "M1dep".
+        self.assertEqual(parse_marks_cell("2FT"), ParsedMark(2, None))
+        self.assertEqual(parse_marks_cell("2dep"), ParsedMark(2, None))
+        self.assertEqual(parse_marks_cell("B1dep"), ParsedMark(1, MathMarkType.B))
+        self.assertEqual(parse_marks_cell("B2FT"), ParsedMark(2, MathMarkType.B))
+        self.assertEqual(parse_marks_cell("M1 dep"), ParsedMark(1, MathMarkType.M))
+        self.assertIsNone(parse_marks_cell("B1B1"))
+        self.assertIsNone(parse_marks_cell("2 from"))
+
     def test_c_mark(self) -> None:
         self.assertEqual(parse_marks_cell("C1"), ParsedMark(1, MathMarkType.C))
 

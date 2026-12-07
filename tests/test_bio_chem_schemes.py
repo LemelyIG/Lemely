@@ -620,3 +620,90 @@ def test_unmarked_graph_heading_does_not_add_a_point() -> None:
     assert leaf.marks == 4
     assert [p.marks for p in leaf.answer_points] == [1, 1, 1, 1]
     assert not any(p.marks_defaulted for p in leaf.answer_points)
+
+
+def test_unmarked_model_answer_above_its_criteria_is_guidance_not_a_point() -> None:
+    # 0625_m21_ms_42 10(b): the decay equation is printed with no mark, then
+    # three B1 criteria describe it. 0625_s19_ms_41 9(a)(i): a marking
+    # instruction sits on the labelled row above two B1 answers.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["10(b)", "90 90 0\nSr → Y + β\n38 39 -1", ""],
+        ["", "nucleon numbers 90 on both sides of equation", "B1"],
+        ["", "Sr and proton number 38 on left AND Y and proton number 39 on right", "B1"],
+        ["", "0\nβ (to right of arrow)\n-1", "B1"],
+        ["11(a)(i)", "mark both explanation and deduction together", ""],
+        ["", "nucleus is very small", "B1"],
+        ["", "very few alpha-particles hit or pass near to a nucleus", "B1"],
+    ]
+
+    leaves = _parse(table)
+    assert {k: q.marks for k, q in leaves.items()} == {"10b": 3, "11a_i": 2}
+    assert _no_minted_marks(leaves)
+    first = leaves["10b"].answer_points[0]
+    assert first.point == "nucleon numbers 90 on both sides of equation"
+    assert "Sr → Y + β" in (leaves["10b"].notes or "")
+    assert [p.point for p in leaves["11a_i"].answer_points] == [
+        "nucleus is very small",
+        "very few alpha-particles hit or pass near to a nucleus",
+    ]
+
+
+def test_alternative_route_heading_above_bracketed_marks_is_not_a_point() -> None:
+    # 0625_s21_ms_42 5(b): three B1 rows, then an unmarked heading row, then
+    # two bracketed (B1) rows that replace the last two marking points.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["5(b)", "(put a) lid / cover (on cup)", "B1"],
+        ["", "mention of convection", "B1"],
+        ["", "less / no convection (from surface)", "B1"],
+        ["", "alternative route for last 2 m.p.s", ""],
+        ["", "mention of evaporation", "(B1)"],
+        ["", "less / no evaporation (from surface / container)", "(B1)"],
+    ]
+
+    leaf = _parse(table)["5b"]
+    assert leaf.marks == 3
+    assert [(p.marks, p.is_alternative) for p in leaf.answer_points] == [
+        (1, False),
+        (1, False),
+        (1, False),
+        (1, True),
+        (1, True),
+    ]
+    assert not any(p.marks_defaulted for p in leaf.answer_points)
+    assert leaf.answer_points[3].point.startswith("alternative route for last 2 m.p.s")
+
+
+def test_alternative_route_heading_above_unbracketed_marks_still_rejects() -> None:
+    # 0625_w25_ms_43 4(a)(ii): the second route repeats A4 C1 C1 C1 unbracketed,
+    # so reading it would count the tariff twice. The heading stays a minted
+    # point and the minted-marks gate rejects the scheme.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["4(a)(ii)", "1400 N", "A4"],
+        ["", "(F=) p x A OR 10 000 x 0.14", "C1"],
+        ["", "Alternative method:", ""],
+        ["", "1400 N", "A4"],
+        ["", "(F =) mg OR 140 x 9.8", "C1"],
+    ]
+
+    leaf = _parse(table)["4a_ii"]
+    assert any(p.marks_defaulted for p in leaf.answer_points)
+
+
+def test_one_bare_mark_per_line_becomes_one_criterion_per_line() -> None:
+    # 0625_w24_ms_52 1(b)(ii) and 1(c)(i). The second cell has three text
+    # lines against two marks, so it is left for the minted-marks gate.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["1(b)(ii)", "density calculation correct\nunit correct", "1\n1"],
+        ["1(c)(i)", "N correctly calculated\n1\nanswer rounded to the nearest integer", "1\n1"],
+    ]
+
+    leaves = _parse(table)
+    assert [(p.point, p.marks) for p in leaves["1b_ii"].answer_points] == [
+        ("density calculation correct", 1),
+        ("unit correct", 1),
+    ]
+    assert any(p.marks_defaulted for p in leaves["1c_i"].answer_points)

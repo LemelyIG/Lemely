@@ -23,7 +23,9 @@ from lemely.core.loose_schemas import MathMarkType
 #
 # Examples matched: "1", "B1", "C1", "A1", "M2", "(C1)", "(A1)", "(B2)", "b1"
 # Examples NOT matched: "B", "", "abc", "100+" (value > max handled separately)
-_MARK_CELL_RE = re.compile(r"^\(?\s*([BbCcAaMm])?\s*(\d+)\s*\)?$")
+# A trailing "FT" (follow through) or "dep" (dependent on an earlier mark) is
+# a condition on the mark, not part of its value: "2FT", "B1dep".
+_MARK_CELL_RE = re.compile(r"^\(?\s*([BbCcAaMm])?\s*(\d+)\s*(?:FT|dep)?\s*\)?$")
 
 # Mapping from the (uppercase) letter in a mark-type cell to MathMarkType.
 # Letters not in this map produce math_mark_type=None.

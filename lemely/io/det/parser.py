@@ -289,18 +289,43 @@ def _append_embedded_table(rows: list[list[str | None]], table: list[list[str | 
 def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:
     """Recover criteria merged into one cell despite printing one tariff per line."""
     expanded: list[list[str | None]] = []
-    graph_question: str | None = None
+    # A labelled row with text and no mark, directly above unlabelled marked
+    # rows, is the model answer or a marking instruction those rows assess
+    # ("Graph:", a decay equation, "mark both ... together"). It is not a
+    # creditable point: its label and text pass to the first criterion.
+    # A label seen before continues that question on a new page instead.
+    carried: tuple[str, str] | None = None
+    seen: set[str] = set()
+    route_heading: str | None = None
     for index, row in enumerate(rows):
         question, answer, guidance, marks = (cell or "" for cell in row)
-        if graph_question:
-            question, graph_question = graph_question, None
+        if route_heading:
+            answer = f"{route_heading}\n{answer}"
+            route_heading = None
             row = [question, answer, guidance, marks]
-        heading_only = question and answer.casefold() == "graph:" and not marks and not guidance
-        if heading_only and index + 1 < len(rows):
+        if carried:
+            question = carried[0]
+            guidance = f"{carried[1]}\n{guidance}" if guidance else carried[1]
+            carried = None
+            row = [question, answer, guidance, marks]
+        first_sight = bool(question) and question not in seen
+        seen.add(question)
+        if first_sight and answer and not marks and index + 1 < len(rows):
             next_question, next_answer, _, next_marks = rows[index + 1]
             next_mark = parse_marks_cell(next_marks or "", max_mark)
             if not next_question and next_answer and next_mark:
-                graph_question = question
+                carried = (question, f"{answer}\n{guidance}" if guidance else answer)
+                continue
+
+        # An unmarked, unlabelled line above BRACKETED marks names the route
+        # those marks belong to ("alternative route for last 2 m.p.s"). It
+        # joins the first of them. Above unbracketed marks it is left alone:
+        # that route repeats the tariff and cannot be read as extra points.
+        if not question and answer and not marks and index + 1 < len(rows):
+            next_question, next_answer, _, next_marks = rows[index + 1]
+            next_mark = parse_marks_cell(next_marks or "", max_mark)
+            if not next_question and next_answer and next_mark and next_mark.is_alternative:
+                route_heading = answer
                 continue
 
         codes = marks.splitlines()
@@ -309,7 +334,9 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
             expanded.append(row)
             continue
         parsed = [parse_marks_cell(code, max_mark) for code in codes]
-        if any(mark is None or mark.math_mark_type is None for mark in parsed):
+        typed = all(mark is not None and mark.math_mark_type is not None for mark in parsed)
+        ones = all(code.strip() == "1" for code in codes)
+        if not (typed or ones):
             expanded.append(row)
             continue
         # Several compensatory levels for the same answer are mutually exclusive.
