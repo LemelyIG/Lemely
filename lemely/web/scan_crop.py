@@ -31,6 +31,9 @@ log = structlog.get_logger(__name__)
 #: The renders, run in the interactive worker and named by dotted path (#260).
 CROP_PDF_TARGET = "lemely.io.scan_render.crop_pdf_scan"
 CROP_IMAGE_TARGET = "lemely.io.scan_render.crop_image_scan"
+#: The whole page with the box outlined (the review route's "Whole page", L5).
+PAGE_PDF_TARGET = "lemely.io.scan_render.page_pdf_scan"
+PAGE_IMAGE_TARGET = "lemely.io.scan_render.page_image_scan"
 
 #: Who may see a crop changes (a link removed, a sign-out on a shared device);
 #: its URL does not. The browser cache is keyed by URL, so a crop is never stored.
@@ -57,9 +60,15 @@ def render_scan_crop(
     *,
     event_prefix: str,
     absent_detail: str,
+    pdf_target: str = CROP_PDF_TARGET,
+    image_target: str = CROP_IMAGE_TARGET,
     **fields: object,
 ) -> bytes:
     """The PNG bytes of ``box`` on the scan at ``object_path``.
+
+    ``pdf_target`` and ``image_target`` pick the render: the crop by default, or the
+    ``PAGE_*`` pair for the whole page with ``box`` outlined. Both take the same
+    arguments and refuse the same way, so every check here applies to either.
 
     ``fields`` are extra log fields (ids for correlation), never sent to the client.
     They must not use the names this helper and the helpers it calls log or pass
@@ -79,10 +88,10 @@ def render_scan_crop(
     try:
         timeout = sandbox.sandbox_settings().crop_timeout_seconds
         if looks_like_pdf(data):
-            target, args = CROP_PDF_TARGET, (data, box.page, list(box.box))
+            target, args = pdf_target, (data, box.page, list(box.box))
         else:
             require_page_in_range(box.page, 1)
-            target, args = CROP_IMAGE_TARGET, (data, list(box.box))
+            target, args = image_target, (data, list(box.box))
         crop: bytes = sandbox.INTERACTIVE_WORKER.call(
             target, *args, timeout=timeout, result_type=bytes
         )
