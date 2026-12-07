@@ -93,9 +93,7 @@ def begin_attempt_statement(
     """The one statement that starts a new attempt, returning its number.
 
     Creates the row at attempt 1, or wipes the previous run's progress and raises the
-    attempt by one. :meth:`MarkingProgressRepository.begin_attempt` runs it on its own;
-    :meth:`~lemely.db.upload_repo.StudentUploadRepository.claim_run` runs it inside the
-    transaction that admits a student's run, so admission and the raise commit together.
+    attempt by one. :meth:`MarkingProgressRepository.begin_attempt` runs it on its own.
     """
     if stage is not None and stage not in STAGES:
         raise ValueError(f"Unknown marking stage: {stage}")

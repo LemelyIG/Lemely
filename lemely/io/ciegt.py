@@ -16,10 +16,13 @@ from __future__ import annotations
 import json
 import urllib.request
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from lemely.db.models.enums import SessionMonth
 from lemely.runtime.errors import ExternalServiceError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _BASE = "https://ciegt.pooruli.com"
 _PAPACAMBRIDGE = "https://pastpapers.papacambridge.com/directories/CAIE/CAIE-pastpapers/upload"
@@ -159,15 +162,31 @@ def rows_from_payload(payload: dict[str, Any], subject_code: str) -> list[Compon
     return rows
 
 
-def fetch_rows(subject_code: str, *, qualification: str = "igcse") -> list[ComponentRow]:
-    """Fetch and decode one syllabus's rows. One request per syllabus."""
+def fetch_rows(
+    subject_code: str,
+    *,
+    qualification: str = "igcse",
+    fetch: Callable[[str], bytes] | None = None,
+) -> list[ComponentRow]:
+    """Fetch and decode one syllabus's rows. One request per syllabus.
+
+    ``fetch`` returns a URL's body; the automations pass
+    :class:`~lemely.io.safe_fetch.SafeFetch`, whose errors propagate as they
+    are. Without it the script's plain ``urllib`` request is made.
+    """
     url = f"{_BASE}/{qualification}/{subject_code}/__data.json"
-    request = urllib.request.Request(  # noqa: S310 - fixed https host
-        url, headers={"User-Agent": _USER_AGENT, "Accept": "application/json"}
-    )
     try:
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
-            payload = json.loads(response.read().decode())
+        body = fetch(url) if fetch is not None else _urllib_get(url)
+        payload = json.loads(body.decode())
     except (OSError, ValueError) as exc:
         raise ExternalServiceError(f"ciegt fetch failed for {subject_code}: {exc}") from exc
     return rows_from_payload(payload, subject_code)
+
+
+def _urllib_get(url: str) -> bytes:
+    request = urllib.request.Request(  # noqa: S310 - fixed https host
+        url, headers={"User-Agent": _USER_AGENT, "Accept": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:  # noqa: S310
+        body: bytes = response.read()
+    return body

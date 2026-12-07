@@ -489,7 +489,7 @@ export const studentRoute: RouteObject = {
     {
       path: "practice/set/:assignmentId",
       element: <PracticeSet />,
-      handle: { title: "Practice", skeleton: "page-header" },
+      handle: { title: "Practice", skeleton: "page-header", immersive: true, ownOfflineBanner: true },
     },
     {
       path: "practice/result/:assignmentId",

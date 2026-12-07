@@ -103,7 +103,7 @@ export function FirstRun({ line }: { line: string }) {
         steps={[
           { icon: PaperIcon, title: "Scan a marked paper", body: "Or take the placement test." },
           { icon: TestIcon, title: "See where marks went", body: "Your weakest topics show up here." },
-          { icon: SetIcon, title: "Win them back", body: "Short sets, checked as you go." },
+          { icon: SetIcon, title: "Win them back", body: "Short sets, marked when you finish." },
         ]}
       />
       {/* `cn` merges after the variant recipe: `buttonVariants`' own `className` only appends, so `rounded-md` and `font-medium` would sit beside the mock's 18px and 700 and win the tie. */}

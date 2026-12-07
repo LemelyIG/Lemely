@@ -22,7 +22,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from lemely.db.models.enums import QuizSubmissionStatus
+from lemely.db.models.enums import QuizKind, QuizSubmissionStatus
 from lemely.db.models.quizzes import (
     Quiz,
     QuizAnswer,
@@ -31,6 +31,7 @@ from lemely.db.models.quizzes import (
     QuizSubmission,
 )
 from lemely.db.quiz_marking_repo import MarkingClaimLostError, QuizMarkingService
+from lemely.io import run_cap
 from lemely.io.gemini import GeminiClient, paid_call_guard, run_paid_call_guard
 from lemely.runtime.config import PathsSettings, load_settings
 from lemely.runtime.errors import CostCeilingError, PaidCallGuardError, RunStopError
@@ -87,7 +88,7 @@ class _Session:
                 marking_error=None,
             ),
             QuizAssignment: SimpleNamespace(id=assignment_id, quiz_id=quiz_id),
-            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625"),
+            Quiz: SimpleNamespace(id=quiz_id, subject_code="0625", kind=QuizKind.teacher),
         }
         self._claim_reads = list(claim_reads)
         self.claim_checks = 0
@@ -269,6 +270,64 @@ def test_a_superseded_run_stops_at_once(tmp_path: Path, held_calls: int) -> None
     assert events == []
     assert run.persist.committed == []
     assert run.session.writes == []
+
+
+class _BusySlots:
+    """A marking slot that stays taken for ``busy_ticks`` tries (the free try and timed waits)."""
+
+    def __init__(self, busy_ticks: int) -> None:
+        self.busy_ticks = busy_ticks
+        self.tries = 0
+
+    def acquire(self, *_args: object, **_kwargs: object) -> bool:
+        self.tries += 1
+        return self.tries > self.busy_ticks
+
+    def release(self) -> None:
+        pass
+
+
+def _waits_for_the_marking_slot(**_kwargs: object) -> None:
+    """Stands in for a marking step that queues for the one slot (``marking_run_slot``)."""
+    with run_cap.marking_run_slot():
+        raise PaidCallGuardError("reached the slot")
+
+
+def test_a_superseded_quiz_run_stops_waiting_at_its_next_queue_tick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The quiz claim is the paid-call guard, and a queued run confirms it on every tick."""
+    slots = _BusySlots(busy_ticks=10)
+    monkeypatch.setattr(run_cap, "_slots", slots)
+    monkeypatch.setattr("lemely.db.quiz_marking_repo.correct_paper", _waits_for_the_marking_slot)
+    # The start check and the first tick hold the claim; the second tick finds it taken over.
+    run = _Run(tmp_path, [HELD, HELD, None])
+
+    result = run.service.mark_submission(run.submission_id, claim=TOKEN)
+
+    assert result.claim_lost is True
+    assert slots.tries == 2  # the free try and one timed wait: never the slot
+    assert run.session.claim_checks == 3
+    assert run.persist.committed == []
+    assert run.session.writes == []
+
+
+def test_a_live_quiz_run_confirms_its_claim_on_every_tick_and_again_holding_the_slot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slots = _BusySlots(
+        busy_ticks=3
+    )  # the free try and two timed waits fail, the third wait gets it
+    monkeypatch.setattr(run_cap, "_slots", slots)
+    monkeypatch.setattr("lemely.db.quiz_marking_repo.correct_paper", _waits_for_the_marking_slot)
+    run = _Run(tmp_path, [HELD])
+
+    with pytest.raises(PaidCallGuardError, match="reached the slot"):
+        run.service.mark_submission(run.submission_id, claim=TOKEN)
+
+    # The start check, a check before each of the three timed waits, and one holding the slot.
+    assert run.session.claim_checks == 5
+    assert slots.tries == 4
 
 
 # --- The guard itself: one failure ends the block, whoever swallows it ------------------------

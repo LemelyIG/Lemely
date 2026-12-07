@@ -101,12 +101,17 @@ jobs:
       # breaks gcloud's header syntax). The script uses the standard library only, so it runs
       # before Python is set up. Only the checks' verdicts are printed, never a value. The
       # optional SWEEP_JOBS_SECRET_PREVIOUS is held to the same character set; see
-      # docs/deployment.md section 5.2 for the staged rotation.
+      # docs/deployment.md section 5.2 for the staged rotation. A set AUTOMATION_SECRET is held
+      # to it too where the automations tick runs (staging only): the new revision gets that
+      # value, and the reconcile after the traffic switch could only report it, not stop it.
       - name: Preflight the sweep secret
         env:
           SWEEP_JOBS_SECRET: ${{ secrets.SWEEP_JOBS_SECRET }}
           SWEEP_JOBS_SECRET_PREVIOUS: ${{ secrets.SWEEP_JOBS_SECRET_PREVIOUS }}
-        run: python3 scripts/scheduler_reconcile.py --preflight
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: >-
+          python3 scripts/scheduler_reconcile.py --preflight
+          --environment "${{ needs.resolve-env.outputs.environment }}"
 
       - uses: actions/setup-python@v5
         with:
@@ -334,9 +339,19 @@ jobs:
         id: sweep-driver
         run: |
           set -euo pipefail
+          # The reconcile points the sweep job at the canonical backend URL (status.url, the
+          # same for every revision), so that is the URL the job must already call. Before the
+          # service exists there is none, and the loop stays on.
+          SERVICE="lemely-backend-${{ needs.resolve-env.outputs.environment }}"
+          URL="$(gcloud run services describe "$SERVICE" --region=us-central1 --format='value(status.url)' 2>/dev/null || true)"
+          if [ -z "$URL" ]; then
+            echo "::warning::No status.url for $SERVICE yet; keeping the in-process sweep loop on." >&2
+            echo "sweeper_enabled=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           python3 scripts/scheduler_reconcile.py --sweep-driver \
             --environment "${{ needs.resolve-env.outputs.environment }}" \
-            --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
+            --host "$URL" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --location us-central1 >> "$GITHUB_OUTPUT"
 
@@ -768,6 +783,7 @@ jobs:
             LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS=${{ secrets.SWEEP_JOBS_SECRET_PREVIOUS }}
             LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=${{ steps.sweep-driver.outputs.sweeper_enabled }}
             LEMELY_FLASHCARD_WORKER_SECRET=${{ secrets.FLASHCARD_WORKER_SECRET }}
+            LEMELY_AUTOMATION__SECRET=${{ needs.resolve-env.outputs.environment == 'staging' && secrets.AUTOMATION_SECRET || '' }}
             LEMELY_ACCESS__ALLOWED_EMAIL_DOMAINS=lemelyig.com
             LEMELY_TASKS__BACKEND=${{ vars.TASKS_BACKEND == 'cloud' && 'cloud' || 'inline' }}
             LEMELY_TASKS__SECRET=${{ vars.TASKS_BACKEND == 'cloud' && secrets.TASKS_SECRET || '' }}
@@ -915,11 +931,14 @@ jobs:
       # be touched. A job whose secret is empty is skipped with a warning and left alone, except a
       # `required` job (the sweep), where it is an error; the preflight step in the migrate job
       # already stopped the deploy before any migration or traffic switch in that case.
-      # Runs after the serving-revision and health checks, but before the independent
-      # bucket checks so they cannot prevent billing scheduler reconciliation.
-      # The URI is the public host (the Worker path, like every
-      # other API call), except for `oidc` jobs, which call the backend's own URL with a Google
-      # identity token. Each job's secret must also be mapped below: add the
+      # Runs after the serving-revision and health checks, so a bad rollout never
+      # rewrites a schedule or a secret, and before the independent bucket checks, which it
+      # does not depend on, so they cannot prevent billing scheduler reconciliation.
+      # The URI is the canonical backend URL resolved above (never a tag URL; the script
+      # refuses one), and `oidc` jobs also carry a Google identity token for the backend's own
+      # URL. The sweep-driver step checks the sweep job against that same URL. A job listing
+      # only some `environments` is deleted elsewhere (the automations tick runs in staging
+      # only). Each job's secret must also be mapped below: add the
       # `NAME: ${{ secrets.NAME }}` line when adding a job that names a new one.
       - name: Reconcile Cloud Scheduler jobs
         id: reconcile
@@ -928,6 +947,7 @@ jobs:
           SWEEP_JOBS_SECRET: ${{ secrets.SWEEP_JOBS_SECRET }}
           FLASHCARD_WORKER_SECRET: ${{ secrets.FLASHCARD_WORKER_SECRET }}
           TASKS_SECRET: ${{ secrets.TASKS_SECRET }}
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
         run: |
           # The sweep-heal job needs the Cloud Tasks backend: elsewhere its route is not
           # mounted, so an empty secret makes the reconcile skip it (and never delete it).
@@ -936,7 +956,7 @@ jobs:
           fi
           python3 scripts/scheduler_reconcile.py \
             --environment "${{ needs.resolve-env.outputs.environment }}" \
-            --host "https://${{ needs.resolve-env.outputs.environment == 'production' && 'lemelyig.com' || 'staging.lemelyig.com' }}" \
+            --host "${{ steps.backend-url.outputs.url }}" \
             --project "${{ vars.GCP_PROJECT_ID }}" \
             --location us-central1 \
             --oidc-origin "${{ format('https://lemely-backend-{0}-{1}.us-central1.run.app', needs.resolve-env.outputs.environment, steps.project-number.outputs.number) }}" \

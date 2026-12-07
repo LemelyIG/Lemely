@@ -571,13 +571,7 @@ def test_a_teacher_scan_named_like_the_scheme_is_stored_under_its_own_key(
     assert bulk.storage.download(bucket, row.scheme_storage_path) == SCHEME_BYTES
 
 
-# -- the result and the terminal status commit together, fenced on the run (student.py:1253) -------
-
-
-def _claimed(sm: sessionmaker[Session], pid: uuid.UUID) -> int:
-    attempt = StudentUploadRepository(sm).claim_run(pid, stale_after=MARKING_RUN_STALE_AFTER)
-    assert attempt is not None
-    return attempt
+# -- a result saved outside a run leaves the upload's status alone (student.py:1253) --------------
 
 
 def _status(sm: sessionmaker[Session], pid: uuid.UUID) -> UploadStatus:
@@ -596,51 +590,7 @@ def _persist(
     )
 
 
-def _attempts(sm: sessionmaker[Session], pid: uuid.UUID) -> int:
-    from lemely.db.models.attempts import Attempt
-
-    with sm() as session:
-        count = session.scalar(
-            sa.select(sa.func.count()).select_from(Attempt).where(Attempt.upload_id == pid)
-        )
-        assert count is not None
-        return count
-
-
-def test_the_result_and_the_complete_status_commit_together(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    student = seed_user(sm)
-    pid = seed_upload(sm, student)
-    attempt = _claimed(sm, pid)
-
-    _persist(sm, student, pid, run_attempt=attempt, complete_upload=True)
-
-    assert _attempts(sm, pid) == 1
-    assert _status(sm, pid) is UploadStatus.complete
-
-
-def test_a_superseded_run_saves_neither_a_result_nor_a_status(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    from lemely.db.attempt_repo import RunSupersededError
-
-    sm = pg_sessionmaker
-    student = seed_user(sm)
-    pid = seed_upload(sm, student)
-    stale = _claimed(sm, pid)
-    _age(sm, pid, MARKING_RUN_STALE_AFTER + timedelta(minutes=1))
-    assert _claimed(sm, pid) == stale + 1  # the retry claims the paper
-
-    with pytest.raises(RunSupersededError):
-        _persist(sm, student, pid, run_attempt=stale, complete_upload=True)
-
-    assert _attempts(sm, pid) == 0
-    assert _status(sm, pid) is UploadStatus.processing  # the retry's, untouched
-
-
-def test_a_result_saved_without_the_flag_leaves_the_status_alone(
+def test_a_result_saved_without_a_before_commit_step_leaves_the_status_alone(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     sm = pg_sessionmaker
@@ -650,16 +600,6 @@ def test_a_result_saved_without_the_flag_leaves_the_status_alone(
     _persist(sm, student, pid)
 
     assert _status(sm, pid) is UploadStatus.processing
-
-
-def test_the_complete_flag_needs_an_upload() -> None:
-    from lemely.db.attempt_repo import AttemptRepository
-    from tests.test_attempt_repo import _report
-
-    with pytest.raises(ValueError, match="upload_id"):
-        AttemptRepository(None).persist_correction(  # type: ignore[arg-type]
-            user_id=str(uuid.uuid4()), report=_report(), complete_upload=True
-        )
 
 
 # -- the PDF download goes by the scan's bytes, not its stored type (marking_progress.py:327) ----

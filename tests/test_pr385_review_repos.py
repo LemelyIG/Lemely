@@ -6,7 +6,6 @@ Real Postgres (throwaway database). Each test names the review thread it pins.
 from __future__ import annotations
 
 import threading
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,15 +17,12 @@ from sqlalchemy import event
 
 from lemely.core.cover_match import MatchOutcome, RosterCandidate, claimed_student, decide
 from lemely.db import teacher_paper_repo, upload_batch_repo
-from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
-from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.orgs import SchoolClass
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
 from lemely.db.released_attempt import ReleasedAttemptRetryError
 from lemely.db.teacher_paper_repo import ResultsLinkError
-from lemely.db.upload_repo import StudentUploadRepository
 from lemely.web.services.cover_link import read_and_match
 from tests.cover_link_fixtures import repo_for, seed_world
 from tests.marking_fixtures import (  # noqa: F401
@@ -278,81 +274,6 @@ def test_release_checks_readiness_while_it_holds_the_batch_lock(
     worker.join(15)
     assert seen["blocked"] is True
     assert declined.is_set()
-
-
-# -- upload_repo.py: the run lease is measured after the admission lock wait (review body 409) ----
-
-_LEASE = timedelta(seconds=1)
-
-
-def _claim_after_waiting_for_the_progress_lock(
-    sm: sessionmaker[Session], upload: uuid.UUID
-) -> tuple[int | None, datetime]:
-    """Run ``claim_run`` while another transaction holds the progress row for longer than the lease.
-
-    Returns the claim's answer and the wall-clock moment the lock was released.
-    """
-    repo = StudentUploadRepository(sm)
-    answer: dict[str, int | None] = {}
-    worker = threading.Thread(
-        target=lambda: answer.update(attempt=repo.claim_run(upload, stale_after=_LEASE)),
-        daemon=True,
-    )
-    with sm.begin() as holder:
-        holder.execute(
-            sa.select(MarkingProgress.paper_id)
-            .where(MarkingProgress.paper_id == upload)
-            .with_for_update()
-        )
-        worker.start()
-        assert wait_for_lock_waiters(sm, 1)
-        time.sleep(_LEASE.total_seconds() + 0.6)
-        released = datetime.now(UTC)
-    worker.join(15)
-    assert not worker.is_alive()
-    return answer["attempt"], released
-
-
-def _upload_clock(sm: sessionmaker[Session], upload: uuid.UUID) -> datetime:
-    with sm() as session:
-        return session.execute(sa.select(Upload.updated_at).where(Upload.id == upload)).scalar_one()
-
-
-def _upload_with_a_progress_row(sm: sessionmaker[Session]) -> uuid.UUID:
-    """An idle upload whose progress row exists, so admission has a row to wait on."""
-    upload = seed_upload(sm, seed_user(sm))
-    repo = StudentUploadRepository(sm)
-    assert repo.claim_run(upload, stale_after=timedelta(minutes=20)) == 1
-    repo.set_status(upload, UploadStatus.failed)
-    return upload
-
-
-def test_a_claim_that_waited_for_the_progress_lock_stamps_the_time_it_was_admitted(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    """``now()`` is the transaction start, so a long wait left a lease already past its window."""
-    sm = pg_sessionmaker
-    upload = _upload_with_a_progress_row(sm)
-    attempt, released = _claim_after_waiting_for_the_progress_lock(sm, upload)
-    assert attempt == 2
-    assert _upload_clock(sm, upload) >= released - timedelta(milliseconds=50)
-
-
-def test_a_run_that_went_stale_during_the_progress_lock_wait_can_be_taken_over(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    upload = _upload_with_a_progress_row(sm)
-    with sm.begin() as session:  # a live run, 0.4 s into a 1 s lease when the claim begins
-        session.execute(
-            sa.update(Upload)
-            .where(Upload.id == upload)
-            .values(
-                status=UploadStatus.processing, updated_at=sa.func.now() - timedelta(seconds=0.4)
-            )
-        )
-    attempt, _released = _claim_after_waiting_for_the_progress_lock(sm, upload)
-    assert attempt == 2
 
 
 # -- teacher_paper_repo.py: the finish fallback leaves a non-batch results link alone (746) ----

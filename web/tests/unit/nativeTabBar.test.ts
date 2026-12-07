@@ -43,10 +43,11 @@ describe("BottomNav native markup", () => {
 })
 
 describe("immersive routes (user decision 2026-11-09)", () => {
-  it("only student correct, student marking and teacher review-a-mark are immersive", () => {
-    expect(studentRoutes.match(/immersive: true/g)).toHaveLength(2)
+  it("only student correct, student marking, the practice run and teacher review-a-mark are immersive", () => {
+    expect(studentRoutes.match(/immersive: true/g)).toHaveLength(3)
     expect(studentRoutes).toMatch(/title: "Marking", skeleton: "page-header", immersive: true/)
     expect(studentRoutes).toMatch(/title: "Mark a paper", skeleton: "page-header", immersive: true/)
+    expect(studentRoutes).toMatch(/title: "Practice", skeleton: "page-header", immersive: true/)
     expect(teacherRoutes.match(/immersive: true/g)).toHaveLength(1)
     expect(teacherRoutes).toMatch(/title: "Review a mark", skeleton: "list", immersive: true/)
   })

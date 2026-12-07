@@ -299,7 +299,8 @@ def test_downgrade_then_upgrade(
     with sm() as session:
         assert set(MigrationContext.configure(session.connection()).get_current_heads()) == {
             DOWN_REVISION,
-            "0070_merge_billing_kind_check",
+            "0071_upload_run_claim",
+            "0072_merge_practice_automation",
         }
         assert not (NEW_COLUMNS & _columns(session))
         assert not _table_exists(session)

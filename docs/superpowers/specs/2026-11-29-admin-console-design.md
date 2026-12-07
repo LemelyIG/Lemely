@@ -27,7 +27,7 @@ to production, and can roll releases back.
 | Sessions | One login per environment, kept in separate storage keys. Each backend still accepts only its own tokens. |
 | Production writes | Only through a release (or a rollback). Drafts and direct edits exist in staging only. |
 | Release transport | Browser-mediated. The console exports a bundle from staging with the staging login, then uploads it to production with the production login, in chunks. Production validates the bundle, snapshots the rows it will change, and applies everything in one transaction. |
-| Automations | Jobs start disabled. The admin Worker's 5-minute cron calls a protected staging endpoint for due jobs. Data-changing jobs prepare drafts for human review. Alerts go to the inbox and `alerts@lemelyig.com`. |
+| Automations | Jobs start disabled. Cloud Scheduler calls the staging backend every minute to pick up due jobs and manual runs. Data-changing jobs prepare drafts for human review. Alerts appear in the Automations screen and go to `alerts@lemelyig.com`. |
 | Confirmation tiers | Undo toast → click-again arm → re-auth (10 min) + read-then-confirm (3 s unlock) + 10 s cancel window. The final tier applies to production releases and rollbacks. |
 | Rollback | All-or-nothing by default. After previewing blocked rows, an admin may explicitly keep those rows and roll back the rest. |
 | Audit | Reuses develop's `admin_audit_log` table (migration 0057). The ORM model is identical to PR #383's `AdminAuditLog`; whichever PR lands second drops its copy. |
@@ -42,7 +42,7 @@ to production, and can roll releases back.
 browser (admin.lemelyig.com)
   ├─ /api/staging/*     ─► Worker admin ─► Cloud Run staging    ─► Supabase staging
   └─ /api/production/*  ─► Worker admin ─► Cloud Run production ─► Supabase production
-Worker admin cron (*/5) ─► POST staging /api/internal/automations/tick (AUTOMATION_SECRET)
+Cloud Scheduler (every minute) ─► canonical staging Cloud Run URL /api/internal/automations/tick
 ```
 
 Both backends run the same code. **[corrected]** No `settings.environment` exists
@@ -65,7 +65,8 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
   `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. **[corrected]** No edge secrets: the
   edge guard (`lemely/web/edge.py`) covers only the public waitlist routes, which
   the console does not use. The Worker still deletes any `X-Lemely-Edge-Secret`
-  a client sends. PR 4 adds the one secret, `AUTOMATION_SECRET`.
+  a client sends. **[corrected]** (A1–A3) `AUTOMATION_SECRET` belongs to staging
+  Cloud Run and Cloud Scheduler. The admin Worker does not hold it.
 - A pure function `resolveAdminTarget(pathname, env)` maps
   `^/api/(staging|production)(/.*)?$` to `{backend, env, path:/api$2}`. Any
   other `/api/*` or `/tutors*` path returns 404. Public caching is off.
@@ -76,14 +77,11 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
   so no public Worker can ever run the two-backend proxy. `workers_dev` and
   `preview_urls` are off, so Access cannot be bypassed by another hostname.
 - **[corrected]** The admin Worker returns 404 for `/api/{env}/internal/*`,
-  including encoded and doubled-slash spellings. The public Workers do not block
-  it yet: Cloud Scheduler calls `/api/internal/waitlist/digest` and
-  `/api/internal/flashcards/generate` through the public hostname
-  (`.github/scheduler-jobs.json`, `deploy.yml` "Reconcile Cloud Scheduler jobs"),
-  and both check their own `X-Cron-Secret`. PR 4 moves Scheduler to the Cloud Run
-  URL first, then adds the public block.
-- (PR 4) The cron handler on `admin` posts to the staging tick with
-  `X-Lemely-Automation-Secret`.
+  including encoded and doubled-slash spellings. The public Workers still forward
+  internal routes. Cloud Scheduler targets the canonical Cloud Run URL for the
+  waitlist digest, flashcard generation and the staging automation tick. Each
+  checks its own `X-Cron-Secret`. The public Worker block follows verification of
+  the deployed scheduler targets.
 - Cloudflare Access protects the hostname. This is a one-time setup, documented
   in `docs/deployment.md`.
 - **[corrected]** The Worker also verifies Access itself before proxying
@@ -183,16 +181,20 @@ by `deploy.yml`. Behaviour that differs by environment keys off it:
     `kept jsonb` (rows a `keepBlocked` rollback left alone). A release's
     `request_id`/`request_sha256` are the transfer id and `previewSha256`.
     Released corpus rows get `origin = 'release'`.
-- `reference_anomaly_acks`: `rule`, `dataset`, `natural_key jsonb`, `acked_by`,
-  `reason`, `created_at`. Unique on (rule, dataset, natural_key).
-- `automation_jobs`:
-  - Columns: `id text` (thresholds, mark_schemes, timetable, anomaly_scan,
-    link_check), `interval_minutes`, `next_due_at`, `enabled`, `cursor jsonb`.
-  - Seeded disabled by the migration.
-- `automation_runs`: `id`, `job_id`, `trigger` (cron | manual), `triggered_by`,
-  `status` (running | ok | needs_review | failed), `steps jsonb[]` (each step has
-  at, level, message), `changeset_id null`, `summary jsonb`, `started_at`,
-  `finished_at`, `lease_until`.
+- **[corrected]** `reference_anomaly_acks` stores the row key, finding fingerprint,
+  admin, reason and timestamp. A changed finding can surface again.
+- **[corrected]** `automation_jobs` stores scheduling, revision, failure count
+  and cursor for all six jobs. The migration seeds every job disabled.
+- **[corrected]** `automation_runs` stores the trigger, status, step, attempts,
+  cursor, lease, summary and timestamps. `automation_run_steps` stores individual
+  step results. Drafts link to the run that created them. Closed runs are kept
+  two years (they feed the audit log as System entries); their step results are
+  dropped after 90 days.
+- `source_link_checks` and `corpus_object_checks` store the latest observations.
+  `anomaly_scan_fingerprints` stores the current unmarked high findings for
+  comparison on the next scan.
+- `admin_alerts` stores open and resolved alerts. `admin_alert_emails` records
+  claimed batches and their send status.
 - `corpus_files`:
   - Columns: `sha256 text pk`, `kind` (question_paper | mark_scheme | insert |
     source_pdf | other), `paper_id uuid null` (FK papers),
@@ -245,8 +247,10 @@ All paths are under `/api/admin/reference`.
   not expected yet, not offered). Expected sessions come from `papers` and
   `syllabus_papers`.
 - `GET /{dataset}/export?format=csv|json`.
-- `GET /anomalies`, plus `POST /anomalies/ack` and `DELETE /anomalies/ack/{id}`
-  (for undo).
+- `GET /anomalies` lists findings for the current environment. In staging,
+  `includeAcked=true` includes findings marked expected. `POST /anomalies/ack`
+  marks a finding expected, and `DELETE /anomalies/ack/{id}` removes the mark.
+  Both actions are staging-only.
 - Staging only:
   - `POST /{dataset}/drafts` (add, edit or delete)
   - `POST /{dataset}/import` (CSV/JSON upload, validated into drafts, row-level
@@ -384,10 +388,9 @@ All paths are under `/api/admin/reference`.
     is a credential: only the links route returns it and nothing logs it.
 - **Rollback:** objects are immutable and never deleted by a release or
   rollback, so restoring old rows always finds its files.
-- **Orphan cleanup:** a weekly staging automation, `corpus_gc`, lists objects
-  that no `corpus_files` row or changeset snapshot references and that are
-  older than 30 days. It reports them as needs_review. Deletion is a separate,
-  confirmed admin action.
+- **Orphan inventory** **[corrected]** (A21): the weekly staging `corpus_gc`
+  job reports objects older than 30 days that no live row, draft or changeset
+  snapshot references. The console has no deletion action for these objects.
 - **Read:** admins open a file through a 5-minute signed link (the same pattern
   as tutor evidence). Student-facing serving is out of scope for release 1.
 
@@ -413,52 +416,70 @@ All paths are under `/api/admin/reference`.
 - The client keeps the elevated token in memory per environment and drives the
   "Elevated · 9:58" chip from it.
 
-### Automations (`lemely/reference_admin/automations.py`)
+### Automations (`lemely/reference_admin/automations/`)
 
-- `POST /api/internal/automations/tick` (secret header, staging only):
-  - Leases due jobs with `FOR UPDATE SKIP LOCKED` and runs them with a 240 s
-    budget per tick.
-  - Jobs are resumable through `cursor`. A run whose lease expired is marked
-    failed and resumed on the next tick.
-- `GET /api/admin/automations` (jobs plus their last runs),
-  `GET /api/admin/automations/runs/{id}`, `PATCH /api/admin/automations/{id}`
-  (enabled and schedule).
-- `POST /api/admin/automations/{id}/run` queues a run and returns the run id.
-  The UI polls it. The cron tick picks up queued runs and resumes interrupted
-  ones from their cursor.
-- Jobs in release 1:
-  - **thresholds:** checks threshold sources and creates staging drafts for
-    eligible changes.
-  - **mark_schemes:** compares the corpus manifest with the database and
-    creates staging drafts for eligible changes.
-  - **timetable:** watches Cambridge's timetable index for new or changed PDFs
-    and reports them as `needs_review` with links. Dates still arrive through
-    Import file and human review. Exam dates are never auto-published.
-  - **anomaly_scan:** evaluates the rules and stores new high-severity counts.
-  - **link_check:** rate-limited HEAD requests to distinct `source_url`s; the
-    404s feed the anomaly finder.
-- "Production is behind staging" isn't an automation, because staging can't
-  reach production. The console compares the two summaries it already has.
+- **[corrected]** (A1–A5) Cloud Scheduler calls `POST /api/internal/automations/tick`
+  every minute at the canonical staging Cloud Run URL with `X-Cron-Secret`.
+  The staging gate also applies. A tick claims at most one run and starts no
+  new step after 45 seconds. Each step has a 30-second budget. Job failures
+  are recorded on the run and the tick returns 200. A database connection
+  failure returns 503.
+- **[corrected]** (A6–A11) All jobs start disabled. `POST
+  /api/admin/automations/{id}/run` queues a run for the next tick, including for
+  a disabled job, and returns 202 with its id. Interrupted steps resume from
+  the same cursor, with a limited number of attempts. Each write checks the
+  lease inside its transaction. Runs produce staging drafts that carry their
+  run id and respect teacher rows, pending human drafts and human edits.
+  Only an admin can publish or release. Human actions on jobs, drafts and
+  alerts are audited.
+- `GET /api/admin/automations` lists jobs and their latest runs. `GET
+  /api/admin/automations/runs/{id}` shows the steps and draft count. `PATCH
+  /api/admin/automations/{id}` sets `enabled` using the current `revision`.
+- Jobs in release 1 **[corrected]** (A12–A17, A21):
+  - **thresholds:** checks the session index and selectively reads threshold
+    PDFs. A verified draft agrees with the published document's mirror copy.
+  - **mark_schemes:** compares the packaged corpus manifest with the database
+    and stages eligible changes.
+  - **timetable:** drafts dates from official Cambridge PDFs when two
+    independent sections agree. A refusal logs the source for review without
+    creating drafts from that document.
+  - **anomaly_scan:** compares corpus object sizes and tracks the current high
+    findings to alert on new ones.
+  - **link_check:** checks allowlisted sources with rate-limited HEAD requests.
+    A URL is marked broken after two 404 or 410 responses at least 20 hours
+    apart. Other failures are unknown.
+  - **corpus_gc:** reports old unreferenced objects for review.
+- **[corrected]** (A22) The staging Alerts tab lists alerts and lets an admin
+  resolve them. Open alerts are emailed in batches to `alerts@lemelyig.com`,
+  up to six batches per UTC day, of which normal-only batches can use four.
+  The waitlist digest keeps its existing recipient.
+- **[corrected]** (A23) The console derives "Production is behind staging"
+  from the two summaries, without a scheduler job.
 
 ### Anomaly rules (release 1)
 
 | Rule | Severity |
 |---|---|
 | Boundary is ≥ 8 marks from the mean of the same component's previous 3 sessions | high |
-| Grade blank, grades out of order, or above max | high |
-| Production dataset empty, or production schema version behind the bundle | high |
+| Expected grade blank, grades out of order, or above max | high |
+| Dataset empty, or production schema revision behind staging | high |
 | Mark scheme total ≠ paper maximum | medium |
-| Source URL returns 404 (latest link check) | medium |
+| Source URL failed two link checks at least 20 hours apart with 404 or 410 | medium |
 | Paper has boundaries but no mark scheme | medium |
-| Corpus file row whose object is missing, or whose hash doesn't match | high |
+| Corpus file row whose object is missing or differs in size | high |
 | Paper has a mark scheme or boundaries but no question-paper file | medium |
 | Corpus file with no linked paper | low |
 | Row unverified | low |
 | Exam date differs between zones | low |
 | Expected session has no data yet | low |
 
-"Fix" opens an editor prefilled with the row and creates a draft (origin
-`anomaly_fix`). "Mark expected" creates an ack, with undo.
+**[corrected]** (A17–A20) Staging computes findings from current data and
+caches the evaluation by `reference_version`. It stores acknowledgements and
+check results. "Fix" opens the row editor and saves an `anomaly_fix` draft.
+"Mark expected" records a reason and the finding hash, so a changed value can
+surface again. "Show marked" exposes past acknowledgements and lets an admin
+undo them. Component grades never expect A*. Production evaluates empty
+datasets, and the console compares schema revisions across environments.
 
 ## Frontend screens
 
@@ -552,8 +573,8 @@ Hallmark stamp.
    version, and the Reference data screen.
 3. **Releases:** bundle/chunk/preview/commit, changesets, rollback/restore, the
    confirmation kit, and the Releases screen.
-4. **Automations and anomalies:** tick endpoint plus cron, the five jobs, rules
-   and acks, and the Automations screen plus the Anomalies view.
+4. **Automations and anomalies:** staging Scheduler tick, six jobs, anomaly
+   rules and acknowledgments, Automations and Alerts, and the Anomalies view.
 
 ## Before launch
 

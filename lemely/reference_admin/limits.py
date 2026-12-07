@@ -46,3 +46,30 @@ RELEASE_MIN_COMMIT_SECONDS = 10
 #: After a rollback preview ends, that admin waits this long before the next one
 #: (each preview holds the exclusive reference lock for a full simulated rollback).
 ROLLBACK_PREVIEW_COOLDOWN_SECONDS = 5
+
+# Automations (phase 4, "Limits"). A tick starts no step after 45 s and a step
+# takes at most 30 s, so a tick ends inside Cloud Scheduler's 180 s deadline (A4).
+TICK_START_SECONDS = 45
+STEP_SECONDS = 30
+LEASE_SECONDS = 120
+#: Claims of one cursor; the claim after the last one fails the run (A7).
+STEP_ATTEMPTS = 3
+#: A step the busy PDF sandbox turned away is retried after this wait, attempt given back.
+SANDBOX_BUSY_RETRY_SECONDS = 60
+#: Busy tries in a row of one step after which the run is marked for review (about 1 h).
+SANDBOX_BUSY_TICKS = 60
+RUN_MAX_DRAFTS = 2_000
+FETCH_PDF_MAX_BYTES = 10 * MIB
+FETCH_HTML_MAX_BYTES = 2 * MIB
+FETCH_JSON_MAX_BYTES = 10 * MIB
+FINDINGS_PER_RULE = 500
+RUN_LOG_MAX_LINES = 500
+#: A closed run (its status, counts and cursor) is kept two years for the audit log.
+RUN_KEEP_DAYS = 730
+#: A closed run's log lines (``automation_run_steps``) are dropped after this.
+RUN_STEPS_KEEP_DAYS = 90
+#: Old runs one tick deletes, and old runs whose log lines one tick drops.
+RUN_PRUNE_BATCH = 100
+ALERT_EMAILS_PER_DAY = 6
+#: A failed run's job waits this * 2^failures in a row, never longer than its interval.
+BACKOFF_BASE_MINUTES = 15

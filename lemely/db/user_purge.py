@@ -35,6 +35,7 @@ rolls the change back). The reference-data history (``reference_changesets``,
 ``reference_change_rows``) is listed too; a changeset survives with ``created_by`` cleared, the
 one change its trigger allows anyway. A release transfer (``release_transfers``) is kept the same
 way, its ``created_by`` cleared (``SET NULL``), so nobody can read that admin's bundle again.
+Automation runs, anomaly acks and admin alerts are kept too, their admin pointer cleared.
 Rows the foreign keys cannot reach are found by
 :meth:`_Walker.collect_unlinked`: audit rows by ``target_id`` and Paymob events by transaction.
 
@@ -77,12 +78,11 @@ _MAX_DEPTH = 12
 #: ``users``); if a future migration linked one, the walk stops instead of deleting it.
 PROTECTED_TABLES: frozenset[str] = frozenset({"waitlist_applicants"})
 
-#: Every ``(table, trigger)`` that makes a table append-only: a BEFORE UPDATE/DELETE row trigger
-#: that raises. ``execute_purge`` disables exactly these (``ALTER TABLE ... DISABLE TRIGGER``, which
-#: is transactional and leaves foreign keys enforced) for the length of its transaction, because the
-#: purge must remove a doomed user's billing history. ``tests/test_user_purge.py`` compares this
-#: with ``pg_trigger``, so a migration that adds another append-only table fails there until it is
-#: listed. ALTER TABLE requires table ownership (or an appropriately privileged role).
+#: Append-only guards on tables the purge can reach. ``execute_purge`` disables exactly these
+#: triggers with transactional ``ALTER TABLE ... DISABLE TRIGGER`` while keeping foreign keys
+#: enforced. The alert email log tracks delivery batches without foreign keys and keeps its
+#: guard enabled during purge. ``tests/test_user_purge.py`` checks both against ``pg_trigger``.
+#: ALTER TABLE requires table ownership (or an appropriately privileged role).
 APPEND_ONLY_TRIGGERS: tuple[tuple[str, str], ...] = (
     ("admin_audit_log", "trg_admin_audit_log_append_only"),
     ("plan_tier_terms", "trg_plan_tier_terms_append_only"),
@@ -313,6 +313,8 @@ NON_FK_UUID_COLUMNS: dict[tuple[str, str], str] = {
     ("reference_changesets", "request_id"): "client-chosen idempotency key of one publish or "
     "rollback; it names no account and the changeset is kept (created_by is SET NULL)",
     ("reference_drafts", "import_id"): "groups the drafts of one import; it names no account",
+    ("automation_runs", "lease_token"): "random token of the tick that holds the run's lease; it "
+    "names no account and the run is kept (triggered_by is SET NULL)",
 }
 
 

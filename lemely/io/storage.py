@@ -24,6 +24,8 @@ from typing import TYPE_CHECKING, BinaryIO, Final, Literal, Protocol
 from lemely.runtime.errors import LemelyError
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from lemely.runtime.config import Settings, StorageSettings
 
 
@@ -133,14 +135,36 @@ class ObjectStat:
     crc32c: str
 
 
+#: Most objects one :meth:`CorpusStore.list_objects` page holds.
+CORPUS_LIST_PAGE: Final = 500
+
+
+@dataclass(frozen=True)
+class ListedObject:
+    """One corpus object as a listing names it."""
+
+    path: str
+    size: int
+    created: datetime
+
+
+@dataclass(frozen=True)
+class ObjectPage:
+    """One listing page; ``next_token`` is ``None`` on the last."""
+
+    objects: tuple[ListedObject, ...]
+    next_token: str | None
+
+
 class CorpusStore(Protocol):
     """Exam files: a browser uploads, the server verifies, and a verified file is immutable.
 
     Separate from :class:`StorageBackend` because the rules differ. There are two
     buckets. ``start_upload`` and ``discard`` touch only the uploads bucket,
     ``signed_read`` only the corpus bucket, and ``promote`` copies from the first
-    to the second. Nothing deletes from or overwrites in the corpus bucket, and
-    this protocol has no operation that could.
+    to the second; ``list_objects`` only reads the corpus bucket. Nothing deletes
+    from or overwrites in the corpus bucket, and this protocol has no operation
+    that could.
 
     Every method raises ``ValueError`` for an unsafe object key,
     :class:`~lemely.runtime.errors.ExternalServiceError` when storage is
@@ -211,6 +235,13 @@ class CorpusStore(Protocol):
         An existing ``path`` raises ``ExternalServiceError`` and is left as it was; so
         does a retry whose first attempt landed, so the caller compares by
         :meth:`stat`. More than ``size`` bytes raises :class:`CorpusObjectTooLargeError`.
+        """
+        ...
+
+    def list_objects(self, page_token: str | None = None) -> ObjectPage:
+        """Read one page of at most :data:`CORPUS_LIST_PAGE` *corpus* objects, in name order.
+
+        Pass the previous page's ``next_token`` for the next page.
         """
         ...
 

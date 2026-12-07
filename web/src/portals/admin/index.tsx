@@ -19,6 +19,7 @@ import {
   Books,
   ClockCounterClockwise,
   RocketLaunch,
+  Robot,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -86,6 +87,10 @@ const ReferenceData = lazy(() =>
 const Releases = lazy(() =>
   import("./screens/releases/Releases").then((m) => ({ default: m.Releases })),
 )
+// Automations and their run reports load only on their own screen.
+const Automations = lazy(() =>
+  import("./screens/automations/Automations").then((m) => ({ default: m.Automations })),
+)
 const PipelineHealth = lazy(() =>
   import("./screens/PipelineHealth").then((m) => ({ default: m.PipelineHealth })),
 )
@@ -151,6 +156,7 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   // A run being wound back and tried again: the retry is the whole screen.
   marking: ClockCounterClockwise,
   releases: RocketLaunch,
+  automations: Robot,
 }
 
 /*
@@ -572,6 +578,11 @@ export const platformAdminRoute: RouteObject = {
       path: "releases",
       element: <Releases />,
       handle: { title: "Releases", skeleton: "list" },
+    },
+    {
+      path: "automations",
+      element: <Automations />,
+      handle: { title: "Automations", skeleton: "list" },
     },
     {
       path: "pipeline",

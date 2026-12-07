@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 from lemely.core.object_keys import SCHEME_OBJECT_NAME
 from lemely.io.rasterise import RENDER_FAILED_MESSAGE
-from lemely.io.scan_limits import ScanRejectedError
+from lemely.io.scan_limits import ScanRejectedError, ScanTooLargeError, ScanUnsupportedFormatError
 from lemely.runtime import sandbox
 from lemely.runtime.sandbox import SandboxFailure, SandboxUnavailable
 
@@ -35,6 +35,9 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 #: The upload check :func:`check_scan_geometry` runs in the extraction worker.
 SCAN_CHECK_TARGET = "lemely.io.scan_limits.check_scan_bytes"
+
+#: The avatar check and re-encode :func:`sanitise_avatar_image` runs in the extraction worker.
+AVATAR_SANITISE_TARGET = "lemely.io.scan_limits.sanitise_avatar_bytes"
 
 
 def safe_upload_name(filename: str | None, fallback: str) -> str:
@@ -145,6 +148,56 @@ def check_scan_geometry(data: bytes, content_type: str | None = None) -> None:
         ) from exc
 
 
+#: The avatar route's answers; fixed texts, never the worker's own messages.
+AVATAR_FORMAT_MISMATCH_DETAIL = "Image content does not match its declared content type."
+AVATAR_TOO_LARGE_DETAIL = "Image dimensions are too large."
+AVATAR_UNREADABLE_DETAIL = "Upload is not a valid image."
+
+
+def sanitise_avatar_image(data: bytes, image_format: str, content_type: str | None = None) -> bytes:
+    """The metadata-free bytes to store for an avatar upload (#303), or a 415/422 refusal.
+
+    ``image_format`` is the Pillow format name the *declared* content type maps
+    to; the check judges the bytes by their content, never by that
+    declaration, so a client that lies about the type gets a refusal.
+    :func:`~lemely.io.scan_limits.sanitise_avatar_bytes` checks the bytes
+    (that one plugin only, the header measured against the avatar pixel cap)
+    and then re-encodes them without EXIF, GPS or any other metadata, in
+    :data:`~lemely.runtime.sandbox.EXTRACTION_WORKER` under its memory limit,
+    within ``sandbox_settings().upload_check_timeout_seconds`` (counting any
+    wait for an extraction already running there, as
+    :func:`check_scan_geometry` does): the web process never decodes the
+    upload, and what it stores is the worker's output, never the upload.
+
+    415 for another format (the detail names the mismatch), 422 for an image
+    past the pixel cap or bytes that are not an image, each logged with
+    :func:`_log_refusal`. A worker failure is mapped by
+    :func:`sandbox_failure_to_http` and logged as ``avatar_check_failed``:
+    503 when the worker is busy past the timeout or cannot start, otherwise
+    422 with a fixed message. Positional arguments, so
+    ``anyio.to_thread.run_sync`` can pass them.
+    """
+    try:
+        return sandbox.EXTRACTION_WORKER.call(
+            AVATAR_SANITISE_TARGET,
+            data,
+            image_format,
+            timeout=sandbox.sandbox_settings().upload_check_timeout_seconds,
+            result_type=bytes,
+        )
+    except ScanRejectedError as exc:
+        _log_refusal(type(exc).__name__, data, content_type, reason=exc.reason)
+        if isinstance(exc, ScanUnsupportedFormatError):
+            raise HTTPException(status_code=415, detail=AVATAR_FORMAT_MISMATCH_DETAIL) from exc
+        if isinstance(exc, ScanTooLargeError):
+            raise HTTPException(status_code=422, detail=AVATAR_TOO_LARGE_DETAIL) from exc
+        raise HTTPException(status_code=422, detail=AVATAR_UNREADABLE_DETAIL) from exc
+    except SandboxFailure as exc:
+        raise sandbox_failure_to_http(
+            exc, event="avatar_check_failed", content_type=content_type, byte_size=len(data)
+        ) from exc
+
+
 #: The client's answer when no render worker could take the request.
 SANDBOX_UNAVAILABLE_DETAIL = "Scan rendering is temporarily unavailable. Try again in a moment."
 
@@ -188,6 +241,7 @@ def sandbox_failure_to_http(
 
 
 __all__ = [
+    "AVATAR_SANITISE_TARGET",
     "MAX_UPLOAD_BYTES",
     "SANDBOX_FAILED_DETAIL",
     "SANDBOX_UNAVAILABLE_DETAIL",
@@ -197,5 +251,6 @@ __all__ = [
     "check_upload_cap",
     "safe_upload_name",
     "sandbox_failure_to_http",
+    "sanitise_avatar_image",
     "scan_object_name",
 ]

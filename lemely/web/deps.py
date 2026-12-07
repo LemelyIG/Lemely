@@ -60,6 +60,7 @@ from lemely.db.parent_repo import ParentLinkService
 from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
+from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.question_bank_repo import QuestionBankService
 from lemely.db.quiz_marking_repo import QuizMarkingService
 from lemely.db.quiz_repo import QuizService
@@ -757,6 +758,17 @@ def get_practice_service() -> PracticeService:
     this dependency with a service built on a throwaway Postgres database.
     """
     return PracticeService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_practice_run_service() -> PracticeRunService:
+    """Return the process-wide :class:`PracticeRunService` singleton (redesign L3).
+
+    Wired with the DB session factory alone: the service reads and stores the run,
+    its flags and its summary, and calls no model. The set is marked once, at submit,
+    by the quiz marking service. Tests override this with a throwaway-DB service.
+    """
+    return PracticeRunService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -1783,6 +1795,7 @@ def reset_singletons() -> None:
     get_quiz_service.cache_clear()
     get_quiz_taking_service.cache_clear()
     get_quiz_marking_service.cache_clear()
+    get_practice_run_service.cache_clear()
     get_announcement_service.cache_clear()
     get_student_profile_service.cache_clear()
     get_xp_service.cache_clear()

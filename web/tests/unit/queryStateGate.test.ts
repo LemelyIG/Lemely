@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { relativeTo, sourceFiles } from "./support/jsxSource"
 
@@ -114,13 +114,27 @@ function loadsData(source: string): boolean {
  * checking only `<QueryState` would pass a screen that happens to define or
  * import a same-named local component from somewhere else.
  */
-function usesQueryState(source: string): boolean {
+/** Reads a repo-relative source file, or undefined when there is none. */
+function readSource(path: string): string | undefined {
+  const absolute = join(ROOT, path)
+  return statSync(absolute, { throwIfNoEntry: false })?.isFile() ? readFileSync(absolute, "utf8") : undefined
+}
+
+function usesQueryState(source: string, path?: string, read: (path: string) => string | undefined = readSource): boolean {
   const importsQueryState =
     /import\s*\{[^}]*\bQueryState\b[^}]*\}\s*from\s*["']@\/components\/ui\/query-state["']/s.test(
       source,
     )
   const rendersQueryState = /<QueryState\b/.test(source)
-  return importsQueryState && rendersQueryState
+  if (importsQueryState && rendersQueryState) return true
+  // A `Kept` beside the screen (reference/Kept.tsx is `<QueryState>` plus
+  // keeping data on screen when a refresh fails) counts only if the file the
+  // import resolves to renders QueryState itself, not any same-named stand-in.
+  if (path === undefined || !/import\s*\{[^}]*\bKept\b[^}]*\}\s*from\s*["']\.\/Kept["']/s.test(source) || !/<Kept\b/.test(source)) return false
+  const keptPath = join(dirname(path), "Kept.tsx")
+  if (keptPath === path) return false
+  const kept = read(keptPath)
+  return kept !== undefined && usesQueryState(kept, keptPath, read)
 }
 
 /*
@@ -359,7 +373,7 @@ const SCREENS = [...sourceFiles(SCREENS_ROOT), ...sourceFiles(QUIZ_ROOT)]
 describe("every data-loading screen uses QueryState or is allowlisted", () => {
   it("has no unlisted screen still hand-rolling its own pending/error branches", () => {
     const offenders = SCREENS.filter(
-      (f) => loadsData(f.source) && !usesQueryState(f.source) && !ALLOWLISTED_PATHS.has(f.path),
+      (f) => loadsData(f.source) && !usesQueryState(f.source, f.path) && !ALLOWLISTED_PATHS.has(f.path),
     ).map((f) => f.path)
     expect(
       offenders,
@@ -394,7 +408,7 @@ describe("every data-loading screen uses QueryState or is allowlisted", () => {
     const stale = ALLOWLIST.filter((entry) => {
       const absolute = join(ROOT, entry.path)
       if (!statSync(absolute, { throwIfNoEntry: false })?.isFile()) return false
-      return usesQueryState(readFileSync(absolute, "utf8"))
+      return usesQueryState(readFileSync(absolute, "utf8"), entry.path)
     }).map((entry) => entry.path)
     expect(stale, "now uses QueryState; delete the entry so the list keeps shrinking").toEqual([])
   })
@@ -435,6 +449,29 @@ describe("the detector itself — canary and false-positive checks", () => {
     expect(overview, "Overview.tsx should be walked as a screen").toBeDefined()
     expect(loadsData(overview!.source)).toBe(true)
     expect(usesQueryState(overview!.source)).toBe(true)
+  })
+
+  it("counts a reference screen rendering `Kept` only because `Kept` renders QueryState", () => {
+    const kept = readFileSync(new URL("../../src/portals/admin/screens/reference/Kept.tsx", import.meta.url), "utf8")
+    expect(usesQueryState(kept)).toBe(true)
+    const anomalies = SCREENS.find((f) => f.path === "src/portals/admin/screens/reference/AnomalyList.tsx")
+    expect(anomalies, "AnomalyList.tsx should be walked as a screen").toBeDefined()
+    expect(usesQueryState(anomalies!.source, anomalies!.path)).toBe(true)
+    // A `Kept` from anywhere else does not count.
+    expect(usesQueryState(`import { Kept } from "@/elsewhere/Kept"\nconst x = <Kept />`, anomalies!.path)).toBe(false)
+  })
+
+  it("counts `./Kept` only when the file it resolves to renders QueryState itself", () => {
+    const screen = `import { Kept } from "./Kept"\nexport const Screen = () => <Kept query={q}>{() => null}</Kept>`
+    const at = "src/portals/admin/screens/automations/Screen.tsx"
+    const files = (kept: string) => (path: string) => (path === "src/portals/admin/screens/automations/Kept.tsx" ? kept : undefined)
+    // A stand-in that only renders its children is not QueryState.
+    const fake = `export function Kept({ children }: { children: () => unknown }) { return children() }`
+    expect(usesQueryState(screen, at, files(fake))).toBe(false)
+    const real = `import { QueryState } from "@/components/ui/query-state"\nexport function Kept(p: P) { return <QueryState {...p} /> }`
+    expect(usesQueryState(screen, at, files(real))).toBe(true)
+    // No file next to the screen: nothing to vouch for it.
+    expect(usesQueryState(screen, at, () => undefined)).toBe(false)
   })
 
   /*

@@ -72,6 +72,7 @@ from lemely.db.models.ops import (
 )
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass, SchoolMembership, Seat
 from lemely.db.models.parent_prefs import ParentInstantEmailPref, ParentWeeklyEmailPref
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.profiles import (
     StudentConfidenceRating,
     StudentEnrolmentPaper,
@@ -93,6 +94,17 @@ from lemely.db.models.reference_admin import (
     ReferenceChangeset,
     ReferenceDraft,
     ReferenceVersion,
+)
+from lemely.db.models.reference_automation import (
+    AdminAlert,
+    AdminAlertEmail,
+    AnomalyScanFingerprint,
+    AutomationJob,
+    AutomationRun,
+    AutomationRunStep,
+    CorpusObjectCheck,
+    ReferenceAnomalyAck,
+    SourceLinkCheck,
 )
 from lemely.db.models.reference_release import ReleaseChunk, ReleaseFile, ReleaseTransfer
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
@@ -132,9 +144,11 @@ def import_all_models() -> None:
         orgs,
         otp_challenges,
         parent_prefs,
+        practice_runs,
         profiles,
         quizzes,
         reference_admin,
+        reference_automation,
         reference_release,
         study_plan,
         teacher_papers,
@@ -166,9 +180,12 @@ from lemely.db.models.otp_challenges import OtpChallenge  # noqa: E402
 __all__ = [
     "SESSION_MONTH_LABELS",
     # Models
+    "AdminAlert",
+    "AdminAlertEmail",
     "AdminAuditLog",
     "Announcement",
     "AnnouncementRead",
+    "AnomalyScanFingerprint",
     "AtRiskAcknowledgement",
     "Attempt",
     # Enums and mixins
@@ -176,6 +193,9 @@ __all__ = [
     "AuthCooldown",
     "AuthToken",
     "AuthTokenPurpose",
+    "AutomationJob",
+    "AutomationRun",
+    "AutomationRunStep",
     "BoundarySource",
     "CardSource",
     "ClassEnrollment",
@@ -183,6 +203,7 @@ __all__ = [
     "ComponentThreshold",
     "ConfidenceBand",
     "CorpusFile",
+    "CorpusObjectCheck",
     "CorpusUpload",
     "DeckOrigin",
     "Device",
@@ -213,6 +234,8 @@ __all__ = [
     "ParentWeeklyEmailPref",
     "PlanInterval",
     "PlanTier",
+    "PracticeCheckStatus",
+    "PracticeQuestionState",
     "PushSubscription",
     "QualificationLevel",
     "QuestionBank",
@@ -227,6 +250,7 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ReferenceAnomalyAck",
     "ReferenceChangeRow",
     "ReferenceChangeset",
     "ReferenceDraft",
@@ -244,6 +268,7 @@ __all__ = [
     "Seat",
     "SeatStatus",
     "SessionMonth",
+    "SourceLinkCheck",
     "Streak",
     "StudentConfidenceRating",
     "StudentEnrolmentPaper",

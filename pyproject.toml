@@ -392,6 +392,7 @@ module = [
   "lemely.web.schemas_quiz",
   "lemely.web.schemas_placement",
   "lemely.web.schemas_practice",
+  "lemely.web.schemas_practice_run",
   "lemely.web.schemas_practice_hub",
   "lemely.web.schemas_flashcards",
   "lemely.web.schemas_parent",

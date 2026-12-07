@@ -153,6 +153,8 @@ def stat_objects(
     wanted = sorted(set(sha256s))
     if not wanted:
         return {}
+    if deadline is not None:
+        deadline.check()  # no lookup starts after the deadline
     found = {sha: _STAT_POOL.submit(store.stat, object_path(sha), area="corpus") for sha in wanted}
     try:
         if deadline is not None:

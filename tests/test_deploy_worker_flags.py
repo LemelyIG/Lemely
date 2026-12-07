@@ -66,6 +66,7 @@ def test_worker_serves_task_routes_and_does_not_sweep() -> None:
     assert env["LEMELY_TASKS__SERVE_WORKER_ROUTES"] == "true"
     assert env["LEMELY_NOTIFICATIONS__SWEEPER_ENABLED"] == "false"
     assert env["LEMELY_TASKS__SECRET"] == "${{ secrets.TASKS_SECRET }}"
+    assert "LEMELY_AUTOMATION__SECRET" not in env
     assert _worker_step()["with"]["revision_traffic"] == "LATEST=100"
     # Shared runtime settings match; payment and scheduler credentials stay on the backend.
     worker_only = {
@@ -74,6 +75,7 @@ def test_worker_serves_task_routes_and_does_not_sweep() -> None:
         "LEMELY_NOTIFICATIONS__SWEEPER_ENABLED",
     }
     backend_only = {
+        "LEMELY_AUTOMATION__SECRET",
         "LEMELY_FLASHCARD_WORKER_SECRET",
         "LEMELY_NOTIFICATIONS__JOBS_SECRET",
         "LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS",

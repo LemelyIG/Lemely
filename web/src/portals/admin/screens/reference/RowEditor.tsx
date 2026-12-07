@@ -116,12 +116,13 @@ interface EditorProps {
   onClose: () => void
   /** Reads the row again; the editor then opens afresh from it. */
   onReload: () => void
+  origin: SaveDraftBody["origin"]
 }
 
-function Editor({ dataset, start, latest, env, onClose, onReload }: EditorProps) {
+function Editor({ dataset, start, latest, env, onClose, onReload, origin }: EditorProps) {
   const client = useQueryClient()
   const { toast } = useToast()
-  const [opened, setOpened] = useState(() => openSession(dataset, start, env))
+  const [opened, setOpened] = useState(() => openSession(dataset, start, env, origin))
   // A refetch of the list never touches the typed values or the base; it only says the row moved.
   const session = refreshed(opened, latest)
   const dirty = isDirty(session)
@@ -238,13 +239,15 @@ function Editor({ dataset, start, latest, env, onClose, onReload }: EditorProps)
 
 interface RowEditorProps {
   dataset: DatasetId
-  row: ReferenceRow
-  /** The list the row was picked from, read again to see whether the row moves. */
-  rows: RowQuery
+  row: Pick<ReferenceRow, "key" | "keyId">
+  /** The list the row was picked from, if one is available to track changes. */
+  rows?: RowQuery
   onClose: () => void
+  /** `anomaly_fix` when opened from an anomaly's Fix; the draft says so. */
+  origin?: SaveDraftBody["origin"]
 }
 
-function OpenEditor({ dataset, row, rows, env, onClose }: RowEditorProps & { env: AdminEnv }) {
+function OpenEditor({ dataset, row, rows, env, onClose, origin = "admin" }: RowEditorProps & { env: AdminEnv }) {
   const fresh = useQuery({
     queryKey: ["admin", "reference", "row", dataset, row.keyId],
     queryFn: ({ signal }) => getReferenceRow(dataset, row.key, { signal }),
@@ -253,8 +256,8 @@ function OpenEditor({ dataset, row, rows, env, onClose }: RowEditorProps & { env
     refetchOnWindowFocus: false,
   })
   // Watches the list without fetching it: the screen's own list query does that.
-  const list = useQuery({ queryKey: referenceKeys.rows(dataset, rows), queryFn: ({ signal }) => listReferenceRows(dataset, rows, { signal }), enabled: false })
-  const listed = list.data?.rows.find(({ keyId }) => keyId === row.keyId)
+  const list = useQuery({ queryKey: referenceKeys.rows(dataset, rows ?? {}), queryFn: ({ signal }) => listReferenceRows(dataset, rows ?? {}, { signal }), enabled: false })
+  const listed = rows && list.data?.rows.find(({ keyId }) => keyId === row.keyId)
   const data = fresh.data
   if (data !== undefined && data.row !== null && data.rowSha256 !== null) {
     return (
@@ -266,6 +269,7 @@ function OpenEditor({ dataset, row, rows, env, onClose }: RowEditorProps & { env
         // Only a list refetch after opening says anything new about the row.
         latest={listed === row ? undefined : listed}
         env={env}
+        origin={origin}
         onClose={onClose}
         onReload={() => void fresh.refetch()}
       />

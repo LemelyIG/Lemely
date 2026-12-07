@@ -16,7 +16,6 @@ from structlog.testing import capture_logs
 
 from lemely.core.object_keys import sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
-from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.db.upload_repo import StudentUploadRepository
@@ -825,13 +824,9 @@ def test_an_invalid_stored_exam_is_logged_once_by_detect_and_by_choose(
 
 
 def _restart_run(sm: sessionmaker[Session], pid: uuid.UUID) -> None:
-    """A run superseding a dead one: raise the attempt, then write ``processing`` again.
-
-    ``student_correct`` does both in one step (``claim_run``); this drives the
-    ``set_status`` path, which must restamp the clock just the same.
-    """
-    attempt = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
-    assert StudentUploadRepository(sm).set_status(pid, UploadStatus.processing, run_attempt=attempt)
+    """A run superseding a dead one: its claim writes ``processing`` and restamps the clock."""
+    claim = StudentUploadRepository(sm).claim_run(pid, stale_after=MARKING_RUN_STALE_AFTER)
+    assert claim is not None
 
 
 def test_a_retried_run_reads_as_live_from_its_own_start(
@@ -839,7 +834,7 @@ def test_a_retried_run_reads_as_live_from_its_own_start(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The dead run left the row ``processing``; the retry writes the same status again.
+    """The dead run left the row ``processing``; the retry's claim writes the same status again.
 
     That write must still restamp the run clock, or the new run is judged lost from its
     first second and the paper check's 409 stops protecting it.

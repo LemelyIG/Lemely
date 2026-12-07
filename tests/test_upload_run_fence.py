@@ -1,262 +1,379 @@
-"""Only the run that owns a paper's progress attempt may write its lifecycle or result.
+"""A student's marking run is fenced by its claim token (issue #296).
 
-An upload has one live run: ``StudentUploadRepository.claim_run`` admits a run only when
-no live run holds the paper, and raises the progress attempt in the same transaction.
-Two runs still overlap when the first is judged lost while its worker is in fact still
-marking and a retry takes over. The upload's status, its detected exam and the persisted
-attempt are written under a ``FOR UPDATE`` lock on the progress row, so a superseded
-run's write is refused rather than overwriting the current run's.
+``claim_run`` hands the run ``uploads.run_started_at``; every later write of that run is
+conditional on it. A run whose claim was taken over (it went quiet for the stale window and
+a retry claimed the paper) must not write a status, persist an attempt, settle its hold or
+take the one marking slot. Real Postgres on a throwaway database: the fence is the
+conditional ``UPDATE``, and a stand-in would prove the stand-in.
 """
 
 from __future__ import annotations
 
 import threading
-import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy import select
 
-from lemely.core.schemas import (
-    AccuracyReport,
-    ConfidenceBand,
-    CorrectedQuestion,
-    CorrectionResult,
-    ExamMetadata,
-    GradePrediction,
-    WeaknessReport,
-)
-from lemely.db.attempt_repo import AttemptRepository, RunSupersededError, UploadDeletedError
-from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.core.metered_actions import MeteredAction
+from lemely.core.schemas import ExamMetadata
+from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
-from lemely.db.models.marking import MarkingProgress
-from lemely.db.upload_repo import StudentUploadRepository
-from tests.marking_fixtures import (  # noqa: F401
-    holding_upload_row,
-    pg_sessionmaker,
-    refuse_progress_writes,
-    seed_upload,
-    seed_user,
-    wait_for_lock_waiters,
-)
+from lemely.db.models.usage import UsageJobStatus
+from lemely.db.upload_repo import RunClaimLostError, StudentUploadRepository
+from lemely.io import run_cap
+from lemely.io.gemini import paid_call_guard, run_paid_call_guard
+from lemely.runtime.errors import RunStopError
+from lemely.web.deps import AuthContext
+from lemely.web.usage import request_from_auth
+from tests.marking_fixtures import wait_for_lock_waiters
+from tests.test_attempt_repo import _report
+from tests.test_upload_repo_claim import STALE_AFTER, _age, _row, _upload, pg_sessionmaker
+from tests.usage_helpers import enforcing_meter, give, jobs_for, seed_catalogue, seed_user
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from sqlalchemy.orm import Session, sessionmaker
 
-
-def _report() -> AccuracyReport:
-    return AccuracyReport(
-        correction=CorrectionResult(
-            metadata=ExamMetadata(
-                subject_code="0580",
-                session_month="May/June",
-                session_year=2024,
-                paper_number=2,
-                paper_variant=1,
-            ),
-            questions=[
-                CorrectedQuestion(
-                    question_id="1",
-                    awarded_marks=1,
-                    maximum_marks=1,
-                    confidence=ConfidenceBand.HIGH,
-                    confidence_score=0.99,
-                    needs_teacher_review=False,
-                    marker_source="deterministic",
-                )
-            ],
-        ),
-        weaknesses=WeaknessReport(weak_areas=[]),
-        grade_prediction=GradePrediction(
-            awarded_marks=1,
-            maximum_marks=1,
-            percentage=100.0,
-            grade="A",
-            confidence=ConfidenceBand.HIGH,
-        ),
-    )
+__all__ = ["pg_sessionmaker"]
 
 
-def _status(sm: sessionmaker[Session], upload_id: uuid.UUID) -> UploadStatus:
+def _claimed(
+    sm: sessionmaker[Session],
+) -> tuple[StudentUploadRepository, uuid.UUID, datetime]:
+    repo = StudentUploadRepository(sm)
+    upload_id = _upload(sm)
+    token = repo.claim_run(upload_id, stale_after=STALE_AFTER)
+    assert token is not None
+    return repo, upload_id, token
+
+
+def _taken_over(
+    sm: sessionmaker[Session],
+) -> tuple[StudentUploadRepository, uuid.UUID, datetime, datetime]:
+    """An upload whose first run went quiet and was claimed again: ``(repo, id, old, new)``."""
+    repo, upload_id, old = _claimed(sm)
+    _age(sm, upload_id, STALE_AFTER + timedelta(minutes=1))
+    new = repo.claim_run(upload_id, stale_after=STALE_AFTER)
+    assert new is not None and new != old
+    return repo, upload_id, old, new
+
+
+def _attempts(sm: sessionmaker[Session], upload_id: uuid.UUID) -> int:
     with sm() as session:
-        row = session.get(Upload, upload_id)
-        assert row is not None
-        return row.status
-
-
-def _attempt_count(sm: sessionmaker[Session]) -> int:
-    with sm() as session:
-        return len(session.scalars(select(Attempt)).all())
-
-
-def _wait_for_row_lock_wait(sm: sessionmaker[Session], timeout: float = 10.0) -> bool:
-    """Poll ``pg_stat_activity`` until a ``SELECT ... FOR UPDATE`` waits on a row lock."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        with sm() as probe:
-            waiting = probe.execute(
-                sa.text(
-                    "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
-                    "AND pid <> pg_backend_pid() AND wait_event_type = 'Lock' "
-                    "AND query ILIKE '%for update%'"
-                )
-            ).first()
-        if waiting is not None:
-            return True
-        time.sleep(0.02)
-    return False
-
-
-def _write_while_another_run_supersedes(
-    sm: sessionmaker[Session], paper_id: uuid.UUID, write: Callable[[], Any]
-) -> dict[str, Any]:
-    """Run ``write`` on its own connection while a second transaction is mid-supersede.
-
-    The second transaction raises the attempt (what ``reset`` does) and has not committed.
-    A write that only *checked* the attempt first would sail through on the old value; a
-    write that locks the row must wait here and then see the new attempt.
-    """
-    outcome: dict[str, Any] = {}
-
-    def target() -> None:
-        try:
-            outcome["value"] = write()
-        except BaseException as exc:  # handed back to the test thread
-            outcome["error"] = exc
-
-    writer = threading.Thread(target=target, daemon=True)
-    with sm.begin() as superseding:
-        superseding.execute(
-            sa.update(MarkingProgress)
-            .where(MarkingProgress.paper_id == paper_id)
-            .values(attempt=MarkingProgress.attempt + 1)
+        return (
+            session.scalar(
+                sa.select(sa.func.count())
+                .select_from(Attempt)
+                .where(Attempt.upload_id == upload_id)
+            )
+            or 0
         )
-        writer.start()
-        assert _wait_for_row_lock_wait(sm), "the write never waited on the progress row"
-    writer.join(15)
-    assert not writer.is_alive(), "the write never finished after the supersede committed"
-    return outcome
 
 
-def test_a_status_write_from_a_superseded_run_changes_nothing(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def _owner(sm: sessionmaker[Session], upload_id: uuid.UUID) -> str:
+    return str(_row(sm, upload_id).user_id)
+
+
+def test_a_run_that_confirms_its_claim_is_never_reclaimed(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner)
-    progress = MarkingProgressRepository(pg_sessionmaker)
-    uploads = StudentUploadRepository(pg_sessionmaker)
-    first = progress.reset(pid, owner_kind="student")
-    assert uploads.set_status(pid, UploadStatus.processing, run_attempt=first) is True
-    second = progress.reset(pid, owner_kind="student")
-    assert second == first + 1
+    """A run waiting a long time for the marking slot confirms every minute, so it stays live."""
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    _age(pg_sessionmaker, upload_id, STALE_AFTER + timedelta(minutes=1))
 
-    assert uploads.set_status(pid, UploadStatus.complete, run_attempt=first) is False
-    assert uploads.set_status(pid, UploadStatus.failed, run_attempt=first) is False
-    assert _status(pg_sessionmaker, pid) == UploadStatus.processing
+    assert repo.confirm_run(upload_id, token) is True
 
-    assert uploads.set_status(pid, UploadStatus.complete, run_attempt=second) is True
-    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
-    # A caller outside a marking run (no attempt of its own) is not fenced.
-    assert uploads.set_status(pid, UploadStatus.failed) is True
-    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert repo.claim_run(upload_id, stale_after=STALE_AFTER) is None
 
 
-def test_a_status_write_with_no_progress_row_is_refused(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_a_run_claimed_long_ago_stays_live_while_it_confirms_and_is_lost_when_it_stops(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner, status=UploadStatus.processing)
-    uploads = StudentUploadRepository(pg_sessionmaker)
-    assert uploads.set_status(pid, UploadStatus.complete, run_attempt=1) is False
-    assert _status(pg_sessionmaker, pid) == UploadStatus.processing
+    """The window measures silence, not the run's age (issue #296, a run past the window)."""
+    repo, upload_id, _first = _claimed(pg_sessionmaker)
+    token = datetime.now(UTC) - 3 * STALE_AFTER
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == upload_id).values(run_started_at=token)
+        )
+
+    # The run has been going for three windows and confirmed a minute ago.
+    _age(pg_sessionmaker, upload_id, timedelta(minutes=1))
+    assert repo.confirm_run(upload_id, token) is True
+    assert repo.claim_run(upload_id, stale_after=STALE_AFTER) is None
+    assert _row(pg_sessionmaker, upload_id).run_started_at == token
+
+    # It stops confirming for the whole window: now a retry may take the paper.
+    _age(pg_sessionmaker, upload_id, STALE_AFTER + timedelta(minutes=1))
+    assert repo.claim_run(upload_id, stale_after=STALE_AFTER) not in (None, token)
 
 
-def test_a_status_write_waits_for_a_concurrent_supersede_and_then_loses(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_a_taken_over_claim_rejects_the_old_token_everywhere(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner, status=UploadStatus.processing)
-    progress = MarkingProgressRepository(pg_sessionmaker)
-    uploads = StudentUploadRepository(pg_sessionmaker)
-    first = progress.reset(pid, owner_kind="student")
+    repo, upload_id, old, new = _taken_over(pg_sessionmaker)
 
-    outcome = _write_while_another_run_supersedes(
-        pg_sessionmaker,
-        pid,
-        lambda: uploads.set_status(pid, UploadStatus.complete, run_attempt=first),
+    assert repo.confirm_run(upload_id, old) is False
+    with pytest.raises(RunClaimLostError):
+        repo.require_run(upload_id, old)
+    assert repo.confirm_run(upload_id, new) is True
+    repo.require_run(upload_id, new)
+
+
+def test_the_old_token_cannot_write_a_status_or_close_a_hold(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    repo, upload_id, old, new = _taken_over(pg_sessionmaker)
+    closed: list[str] = []
+
+    stale_write = repo.set_status(
+        upload_id, UploadStatus.failed, old, before_commit=lambda _s: closed.append("old")
     )
 
-    assert outcome == {"value": False}
-    assert _status(pg_sessionmaker, pid) == UploadStatus.processing
+    assert stale_write is False
+    assert closed == []
+    row = _row(pg_sessionmaker, upload_id)
+    assert (row.status, row.run_started_at) == (UploadStatus.processing, new)
+
+    assert repo.set_status(
+        upload_id, UploadStatus.failed, new, before_commit=lambda _s: closed.append("new")
+    )
+    assert closed == ["new"]
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.failed
 
 
-def test_persist_correction_refuses_a_superseded_run_and_writes_nothing(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_the_old_token_cannot_persist_an_attempt_or_settle(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner, status=UploadStatus.processing)
-    progress = MarkingProgressRepository(pg_sessionmaker)
+    repo, upload_id, old, _new = _taken_over(pg_sessionmaker)
     attempts = AttemptRepository(pg_sessionmaker)
-    first = progress.reset(pid, owner_kind="student")
-    second = progress.reset(pid, owner_kind="student")
+    settled: list[uuid.UUID] = []
 
-    with pytest.raises(RunSupersededError):
+    def commit(session: Session, attempt_id: uuid.UUID) -> None:
+        repo.complete_run_in(session, upload_id, old)
+        settled.append(attempt_id)
+
+    with pytest.raises(RunClaimLostError):
         attempts.persist_correction(
-            user_id=str(owner), report=_report(), upload_id=pid, run_attempt=first
+            user_id=_owner(pg_sessionmaker, upload_id),
+            report=_report(),
+            upload_id=upload_id,
+            before_commit=commit,
         )
-    assert _attempt_count(pg_sessionmaker) == 0
 
-    attempts.persist_correction(
-        user_id=str(owner), report=_report(), upload_id=pid, run_attempt=second
-    )
-    assert _attempt_count(pg_sessionmaker) == 1
+    assert settled == []
+    assert _attempts(pg_sessionmaker, upload_id) == 0
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.processing
 
 
-def test_persist_correction_waits_for_a_concurrent_supersede_and_then_refuses(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_the_owner_stores_the_attempt_completes_the_paper_and_settles_together(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner, status=UploadStatus.processing)
-    progress = MarkingProgressRepository(pg_sessionmaker)
+    repo, upload_id, token = _claimed(pg_sessionmaker)
     attempts = AttemptRepository(pg_sessionmaker)
-    first = progress.reset(pid, owner_kind="student")
+    settled: list[uuid.UUID] = []
 
-    outcome = _write_while_another_run_supersedes(
-        pg_sessionmaker,
-        pid,
-        lambda: attempts.persist_correction(
-            user_id=str(owner), report=_report(), upload_id=pid, run_attempt=first
-        ),
+    def commit(session: Session, attempt_id: uuid.UUID) -> None:
+        repo.complete_run_in(session, upload_id, token)
+        settled.append(attempt_id)
+
+    attempt_id = attempts.persist_correction(
+        user_id=_owner(pg_sessionmaker, upload_id),
+        report=_report(),
+        upload_id=upload_id,
+        before_commit=commit,
     )
 
-    assert isinstance(outcome.get("error"), RunSupersededError)
-    assert _attempt_count(pg_sessionmaker) == 0
+    assert settled == [attempt_id]
+    assert _attempts(pg_sessionmaker, upload_id) == 1
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.complete
 
 
-def test_persist_correction_without_a_run_attempt_is_unfenced(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_a_failure_while_settling_takes_the_attempt_and_the_status_back(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    owner = seed_user(pg_sessionmaker)
-    pid = seed_upload(pg_sessionmaker, owner, status=UploadStatus.processing)
-    AttemptRepository(pg_sessionmaker).persist_correction(
-        user_id=str(owner), report=_report(), upload_id=pid
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    attempts = AttemptRepository(pg_sessionmaker)
+
+    def commit(session: Session, _attempt_id: uuid.UUID) -> None:
+        repo.complete_run_in(session, upload_id, token)
+        raise RuntimeError("the ledger is down")
+
+    with pytest.raises(RuntimeError):
+        attempts.persist_correction(
+            user_id=_owner(pg_sessionmaker, upload_id),
+            report=_report(),
+            upload_id=upload_id,
+            before_commit=commit,
+        )
+
+    assert _attempts(pg_sessionmaker, upload_id) == 0
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.processing
+
+
+def test_a_paper_deleted_mid_run_is_still_the_runs_to_end(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Deleting a paper in flight ends ``processing`` itself (``PaperDeletionService.delete``).
+
+    The run keeps its claim all the same: nothing can claim a deleted paper, and it ends
+    at persist with the deleted-paper error and gives its hold back, as it did before the
+    claim existed. Its status write leaves the deleted row exactly as the delete left it.
+    """
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(Upload)
+            .where(Upload.id == upload_id)
+            .values(status=UploadStatus.complete, deleted_at=datetime.now(UTC))
+        )
+    closed: list[str] = []
+
+    assert repo.confirm_run(upload_id, token) is True
+    assert repo.set_status(
+        upload_id, UploadStatus.failed, token, before_commit=lambda _s: closed.append("hold")
     )
-    assert _attempt_count(pg_sessionmaker) == 1
+
+    assert closed == ["hold"]
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.complete
 
 
-# ---------------------------------------------------------------------------
-# One live run per upload: the claim (fix round 4)
-# ---------------------------------------------------------------------------
+def test_the_run_card_starts_from_the_claim_not_from_the_last_heartbeat(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    _age(pg_sessionmaker, upload_id, timedelta(minutes=3))
+    assert repo.confirm_run(upload_id, token)
 
-STALE = timedelta(minutes=20)
+    run = repo.get_run(user_id=_owner(pg_sessionmaker, upload_id), upload_id=str(upload_id))
 
-DETECTED = ExamMetadata(
+    assert run is not None
+    assert run.started_at == token
+    assert _row(pg_sessionmaker, upload_id).updated_at > token
+
+
+class _Slots:
+    """A marking slot that is taken after ``busy_ticks`` timed waits."""
+
+    def __init__(self, busy_ticks: int) -> None:
+        self.busy_ticks = busy_ticks
+        self.acquires: list[Any] = []
+
+    def acquire(self, *args: object, **kwargs: object) -> bool:
+        self.acquires.append((args, kwargs))
+        return len(self.acquires) > self.busy_ticks
+
+    def release(self) -> None:
+        pass
+
+
+def test_a_superseded_waiter_exits_without_taking_the_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    slots = _Slots(busy_ticks=10)
+    monkeypatch.setattr(run_cap, "_slots", slots)
+
+    def lost() -> None:
+        raise RunClaimLostError("claim lost")
+
+    with pytest.raises(RunStopError), paid_call_guard(lost), run_cap.marking_run_slot():
+        pytest.fail("a superseded run must not enter the slot")
+
+    # The free-slot try failed; the first queue tick's check ended the wait.
+    assert len(slots.acquires) == 1
+
+
+def test_a_live_waiter_confirms_its_claim_on_every_queue_tick(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slots = _Slots(busy_ticks=3)  # the free try and two timed waits fail, the third wait gets it
+    monkeypatch.setattr(run_cap, "_slots", slots)
+    confirmed: list[int] = []
+
+    with paid_call_guard(lambda: confirmed.append(len(slots.acquires))), run_cap.marking_run_slot():
+        pass
+
+    # Before each timed wait (after 1, 2 and 3 tries), and once more holding the slot.
+    assert confirmed == [1, 2, 3, 4]
+
+
+def test_a_run_cannot_fail_or_unhold_a_paper_it_already_completed(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A paper completed and charged stays so, whatever its own run raises afterwards.
+
+    The attempt, ``complete`` and the settlement committed together; a raise after that point
+    (presentation, a notification) reaches the run's failure handler. That write must find the
+    paper already ended: otherwise ``complete`` becomes ``failed``, the retry card offers a new
+    run (``claim_run`` takes a ``failed`` paper) and the student is charged a second time.
+    """
+    repo, upload_id, token = _claimed(pg_sessionmaker)
+    attempts = AttemptRepository(pg_sessionmaker)
+    attempts.persist_correction(
+        user_id=_owner(pg_sessionmaker, upload_id),
+        report=_report(),
+        upload_id=upload_id,
+        before_commit=lambda session, _attempt_id: repo.complete_run_in(session, upload_id, token),
+    )
+    closed: list[str] = []
+
+    assert (
+        repo.set_status(
+            upload_id, UploadStatus.failed, token, before_commit=lambda _s: closed.append("hold")
+        )
+        is False
+    )
+    assert (
+        repo.set_status(upload_id, None, token, before_commit=lambda _s: closed.append("x"))
+        is False
+    )
+
+    assert closed == []
+    assert _row(pg_sessionmaker, upload_id).status is UploadStatus.complete
+    assert _attempts(pg_sessionmaker, upload_id) == 1
+
+
+class _Abort(BaseException):
+    """What is neither an ``Exception`` nor a ``RunStopError``: ``SystemExit``, a cancellation."""
+
+
+def test_a_base_exception_leaves_the_guard_as_itself_and_resets_it() -> None:
+    def lost() -> None:
+        raise RunClaimLostError("claim lost")
+
+    with pytest.raises(_Abort), paid_call_guard(lost):
+        with pytest.raises(RunStopError):
+            run_paid_call_guard()  # the guard has recorded its stop
+        raise _Abort
+
+    run_paid_call_guard()  # the guard is gone: outside one this is a no-op
+
+
+def test_a_base_exception_in_a_fenced_run_settles_nothing_and_leaves_the_hold_for_the_sweeper(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    sm = pg_sessionmaker
+    seed_catalogue(sm)
+    student = seed_user(sm)
+    give(sm, student, units=1000)
+    meter = enforcing_meter(sm)
+    job = meter.reserve(
+        meter.authorize(
+            request_from_auth(
+                AuthContext(user_id=str(student), role="student"), MeteredAction.MARK_PAPER
+            )
+        )
+    )
+
+    with pytest.raises(_Abort), job.run(fenced=True):
+        raise _Abort
+
+    (row,) = jobs_for(sm, student)
+    assert (row.status, row.charged) == (UsageJobStatus.open, 0)
+
+
+_DETECTED = ExamMetadata(
     subject_code="0580",
     session_month="May/June",
     session_year=2024,
@@ -265,197 +382,63 @@ DETECTED = ExamMetadata(
 )
 
 
-def _clock(sm: sessionmaker[Session], upload_id: uuid.UUID) -> datetime:
-    with sm() as session:
-        return session.execute(select(Upload.updated_at).where(Upload.id == upload_id)).scalar_one()
-
-
-def _progress_attempt(sm: sessionmaker[Session], upload_id: uuid.UUID) -> int | None:
-    with sm() as session:
-        return session.execute(
-            select(MarkingProgress.attempt).where(MarkingProgress.paper_id == upload_id)
-        ).scalar_one_or_none()
-
-
-def _lost_run(sm: sessionmaker[Session]) -> tuple[uuid.UUID, int]:
-    """An upload whose run went quiet past the window: ``processing``, an old clock, attempt 1."""
-    pid = seed_upload(sm, seed_user(sm), status=UploadStatus.processing)
-    attempt = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
-    with sm.begin() as session:
-        session.execute(
-            sa.update(Upload)
-            .where(Upload.id == pid)
-            .values(updated_at=datetime.now(UTC) - STALE - timedelta(minutes=1))
-        )
-    return pid, attempt
-
-
-@pytest.mark.parametrize("held_by", ["nobody", "a lost run"])
-def test_two_concurrent_claims_admit_exactly_one_run(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-    held_by: str,
-) -> None:
-    """Both claims are queued on the paper, then let go at once: one wins, one is refused."""
-    sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm)) if held_by == "nobody" else _lost_run(sm)[0]
-    uploads = StudentUploadRepository(sm)
-    results: list[int | None] = []
-    errors: list[BaseException] = []
-    lock = threading.Lock()
-
-    def claim() -> None:
-        try:
-            got = uploads.claim_run(pid, stale_after=STALE)
-        except BaseException as exc:  # handed back to the test thread
-            errors.append(exc)
-            return
-        with lock:
-            results.append(got)
-
-    claims = [threading.Thread(target=claim, daemon=True) for _ in range(2)]
-    with holding_upload_row(sm, pid):
-        for thread in claims:
-            thread.start()
-        assert wait_for_lock_waiters(sm, 2), "the two claims never queued on the paper"
-    for thread in claims:
-        thread.join(15)
-    assert not any(thread.is_alive() for thread in claims)
-
-    assert errors == []
-    winners = [r for r in results if r is not None]
-    assert len(winners) == 1
-    assert results.count(None) == 1
-    assert _progress_attempt(sm, pid) == winners[0]
-    assert _status(sm, pid) == UploadStatus.processing
-
-
-def test_a_claim_is_refused_while_a_live_run_holds_the_paper(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm))
-    uploads = StudentUploadRepository(sm)
-    first = uploads.claim_run(pid, stale_after=STALE)
-    assert first == 1
-    clock = _clock(sm, pid)
-
-    assert uploads.claim_run(pid, stale_after=STALE) is None
-    # A refused claim moves nothing: not the attempt, not the run clock.
-    assert _progress_attempt(sm, pid) == first
-    assert _clock(sm, pid) == clock
-    assert _status(sm, pid) == UploadStatus.processing
-
-
-def test_a_failed_run_can_be_claimed_again_at_once(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm))
-    uploads = StudentUploadRepository(sm)
-    first = uploads.claim_run(pid, stale_after=STALE)
-    assert first is not None
-    assert uploads.set_status(pid, UploadStatus.failed, run_attempt=first) is True
-
-    assert uploads.claim_run(pid, stale_after=STALE) == first + 1
-    assert _status(sm, pid) == UploadStatus.processing
-
-
-def test_a_claim_takes_over_a_lost_run_and_fences_it_off(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    pid, lost = _lost_run(sm)
-    before = _clock(sm, pid)
-    uploads = StudentUploadRepository(sm)
-
-    taken = uploads.claim_run(pid, stale_after=STALE)
-
-    assert taken == lost + 1
-    assert _clock(sm, pid) > before  # the new run is live from its own start
-    assert uploads.claim_run(pid, stale_after=STALE) is None
-    # The lost run, if its worker is in fact still going, can no longer write anything.
-    assert uploads.set_status(pid, UploadStatus.failed, run_attempt=lost) is False
-    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=lost) is False
-    assert _status(sm, pid) == UploadStatus.processing
-    assert uploads.get_metadata(pid) is None
-
-
-def test_a_claim_on_a_deleted_upload_raises_and_writes_nothing(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm))
-    with sm.begin() as session:
-        session.execute(
-            sa.update(Upload).where(Upload.id == pid).values(deleted_at=datetime.now(UTC))
-        )
-
-    with pytest.raises(UploadDeletedError):
-        StudentUploadRepository(sm).claim_run(pid, stale_after=STALE)
-    with pytest.raises(UploadDeletedError):
-        StudentUploadRepository(sm).claim_run(uuid.uuid4(), stale_after=STALE)
-
-    assert _progress_attempt(sm, pid) is None
-    with sm() as session:
-        status = session.execute(
-            select(Upload.status).where(Upload.id == pid),
-            execution_options={"include_deleted": True},
-        ).scalar_one()
-    assert status == UploadStatus.pending
-
-
-def test_a_claim_that_fails_leaves_the_upload_and_its_progress_as_they_were(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    """Admission and the attempt raise commit together: a fault in the raise undoes both."""
-    sm = pg_sessionmaker
-    pid, lost = _lost_run(sm)
-    before = _clock(sm, pid)
-    refuse_progress_writes(sm)
-
-    with pytest.raises(sa.exc.DBAPIError):
-        StudentUploadRepository(sm).claim_run(pid, stale_after=STALE)
-
-    assert _progress_attempt(sm, pid) == lost
-    assert _clock(sm, pid) == before
-    assert _status(sm, pid) == UploadStatus.processing
-
-
 def test_a_detected_exam_is_stored_only_for_the_current_run_and_only_once(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
-    sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm))
-    uploads = StudentUploadRepository(sm)
-    first = uploads.claim_run(pid, stale_after=STALE)
-    assert first is not None
-    second = MarkingProgressRepository(sm).reset(pid, owner_kind="student")
+    """The paper check's detection is fenced on the claim token and never overwrites an exam."""
+    repo, upload_id, old, new = _taken_over(pg_sessionmaker)
 
-    # Superseded: the late detection of the older run is dropped.
-    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=first) is False
-    assert uploads.get_metadata(pid) is None
+    # Taken over: the late detection of the older run is dropped.
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED, old) is False
+    assert repo.get_metadata(upload_id) is None
 
-    assert uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=second) is True
-    assert uploads.get_metadata(pid) == DETECTED
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED, new) is True
+    assert repo.get_metadata(upload_id) == _DETECTED
 
     # Already set (a student's choice or an earlier detection): never overwritten.
-    other = DETECTED.model_copy(update={"paper_variant": 3})
-    assert uploads.set_metadata_if_unset(pid, other, run_attempt=second) is False
-    assert uploads.get_metadata(pid) == DETECTED
+    other = _DETECTED.model_copy(update={"paper_variant": 3})
+    assert repo.set_metadata_if_unset(upload_id, other, new) is False
+    assert repo.get_metadata(upload_id) == _DETECTED
 
 
-def test_a_detected_exam_waits_for_a_concurrent_supersede_and_then_is_dropped(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+def test_a_detected_exam_waits_for_a_concurrent_takeover_and_then_is_dropped(
+    pg_sessionmaker: sessionmaker[Session],
 ) -> None:
+    """A write that only *checked* the token first would sail through on the old value."""
     sm = pg_sessionmaker
-    pid = seed_upload(sm, seed_user(sm))
-    uploads = StudentUploadRepository(sm)
-    first = uploads.claim_run(pid, stale_after=STALE)
-    assert first is not None
+    repo, upload_id, old = _claimed(sm)
+    outcome: dict[str, Any] = {}
 
-    outcome = _write_while_another_run_supersedes(
-        sm, pid, lambda: uploads.set_metadata_if_unset(pid, DETECTED, run_attempt=first)
-    )
+    def write() -> None:
+        try:
+            outcome["value"] = repo.set_metadata_if_unset(upload_id, _DETECTED, old)
+        except BaseException as exc:  # handed back to the test thread
+            outcome["error"] = exc
+
+    writer = threading.Thread(target=write, daemon=True)
+    with sm.begin() as taking_over:
+        # A second run's claim, not yet committed: the token changes under the writer's feet.
+        taking_over.execute(
+            sa.update(Upload).where(Upload.id == upload_id).values(run_started_at=sa.func.now())
+        )
+        writer.start()
+        assert wait_for_lock_waiters(sm, 1), "the write never waited on the upload row"
+    writer.join(15)
+    assert not writer.is_alive(), "the write never finished after the takeover committed"
 
     assert outcome == {"value": False}
-    assert uploads.get_metadata(pid) is None
+    assert repo.get_metadata(upload_id) is None
+
+
+def test_a_detection_outside_a_run_is_unfenced_but_still_never_overwrites(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """The paper check passes no token: it stores a detection while no exam is set."""
+    repo, upload_id, _token = _claimed(pg_sessionmaker)
+
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED) is True
+    assert (
+        repo.set_metadata_if_unset(upload_id, _DETECTED.model_copy(update={"paper_number": 4}))
+        is False
+    )
+    assert repo.get_metadata(upload_id) == _DETECTED

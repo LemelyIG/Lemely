@@ -87,10 +87,8 @@ from lemely.db.models.enums import (
     ReviewReason,
     ReviewStatus,
     RevisionSource,
-    UploadStatus,
 )
 from lemely.db.models.enums import ConfidenceBand as DBConfidenceBand
-from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.question_points import derive_point_rows
@@ -150,20 +148,6 @@ class UploadDeletedError(Exception):
     """
 
 
-#: The student-facing sentence for :class:`RunSupersededError`.
-RUN_SUPERSEDED_MESSAGE = "This paper was marked again, so this run was stopped."
-
-
-class RunSupersededError(Exception):
-    """A newer marking run took over this upload before this run could persist.
-
-    Raised by :meth:`AttemptRepository.persist_correction` in place of writing an
-    attempt when the caller's ``run_attempt`` is no longer the paper's current progress
-    attempt: the current run owns the paper's result, and a run it superseded must not
-    save a second one over it.
-    """
-
-
 class AttemptRepository:
     """Persist marking output as relational attempt rows (past paper or quiz)."""
 
@@ -179,8 +163,7 @@ class AttemptRepository:
         upload_id: uuid.UUID | None = None,
         recorded_at: str | None = None,
         mark_scheme: MarkScheme | None = None,
-        run_attempt: int | None = None,
-        complete_upload: bool = False,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Persist a self-marked past paper's :class:`AccuracyReport`.
 
@@ -199,28 +182,19 @@ class AttemptRepository:
                 to derive the per-point ledger (spec 2026-09-17). ``None`` when
                 the caller has none — every existing caller, until Task 6 wires
                 one through — in which case no point rows are written.
-            run_attempt: The marking-progress attempt the calling run owns (what
-                :meth:`MarkingProgressRepository.reset` returned). When given, the
-                attempt is written only if it is still the upload's current one, checked
-                under a ``FOR UPDATE`` lock on the progress row in the same transaction
-                as the insert, so a run a retry has superseded cannot save a second
-                result over the current run's. ``None`` skips the check.
-            complete_upload: Also write ``UploadStatus.complete`` on ``upload_id`` in the same
-                transaction, so the result and the terminal status commit together or not at
-                all (a run superseded between two separate writes could otherwise leave a
-                committed result under a status another run now owns). Needs ``upload_id``.
+            before_commit: Called with the session and the new attempt id inside the same
+                transaction, after every row is added (as for
+                :meth:`persist_quiz_correction`). A self-marked paper advances its upload
+                to ``complete`` and settles its usage hold here, under its claim token;
+                raising rolls the attempt back with them.
 
         Returns:
             The id of the newly-created :class:`Attempt`.
 
         Raises:
-            ValueError: ``user_id`` is not a valid UUID, ``session_month`` is
-                not a recognised CAIE label, or ``complete_upload`` has no ``upload_id``.
-            RunSupersededError: ``run_attempt`` is no longer the upload's current
-                progress attempt (or the row is gone); nothing is written.
+            ValueError: ``user_id`` is not a valid UUID or ``session_month`` is
+                not a recognised CAIE label.
         """
-        if complete_upload and upload_id is None:
-            raise ValueError("complete_upload needs an upload_id")
         return self._persist(
             owner=parse_user_id(user_id),
             correction=report.correction,
@@ -230,8 +204,7 @@ class AttemptRepository:
             upload_id=upload_id,
             recorded_at=recorded_at,
             mark_scheme=mark_scheme,
-            run_attempt=run_attempt,
-            before_commit=_complete_upload_hook(upload_id) if complete_upload else None,
+            before_commit=before_commit,
         )
 
     def persist_quiz_correction(
@@ -326,7 +299,6 @@ class AttemptRepository:
         upload_id: uuid.UUID | None,
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
-        run_attempt: int | None = None,
         before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
         """Write one attempt in its own transaction; see :meth:`_persist_in`."""
@@ -341,7 +313,6 @@ class AttemptRepository:
                 upload_id=upload_id,
                 recorded_at=recorded_at,
                 mark_scheme=mark_scheme,
-                run_attempt=run_attempt,
                 before_commit=before_commit,
             )
 
@@ -357,7 +328,6 @@ class AttemptRepository:
         upload_id: uuid.UUID | None,
         recorded_at: str | None,
         mark_scheme: MarkScheme | None = None,
-        run_attempt: int | None = None,
         review_items: bool = True,
         before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> uuid.UUID:
@@ -456,10 +426,6 @@ class AttemptRepository:
         ]
 
         if upload_id is not None:
-            # Progress row first, then the upload row: the order every fenced
-            # writer takes, and nothing takes them the other way round.
-            if run_attempt is not None:
-                _lock_current_run(session, upload_id, run_attempt)
             _lock_live_upload(session, upload_id)
         session.add(attempt)
         # Flush so ``attempt.id`` and every ``question_result.id`` are
@@ -529,43 +495,6 @@ class AttemptRepository:
         if before_commit is not None:
             before_commit(session, attempt_id)
         return attempt_id
-
-
-def _complete_upload_hook(
-    upload_id: uuid.UUID | None,
-) -> Callable[[Session, uuid.UUID], None]:
-    """A ``before_commit`` step that marks ``upload_id`` ``complete`` in the attempt's transaction.
-
-    ``_persist_in`` has already locked the upload row (and the progress row, for a fenced run),
-    so this write lands only for the run that holds both.
-    """
-
-    def complete(session: Session, _attempt_id: uuid.UUID) -> None:
-        upload = session.get(Upload, upload_id)
-        if upload is not None:
-            upload.status = UploadStatus.complete
-
-    return complete
-
-
-def _lock_current_run(session: Session, upload_id: uuid.UUID, run_attempt: int) -> None:
-    """Lock the upload's progress row ``FOR UPDATE`` and refuse a superseded run.
-
-    ``MarkingProgressRepository.reset`` raises the row's attempt in one statement, so
-    holding this lock to the end of the transaction means the run cannot be superseded
-    between this check and the insert: a ``reset`` waits for the commit (the superseding
-    run then saves its own result after this one), or committed first and this raises.
-
-    Raises:
-        RunSupersededError: the row's attempt is not ``run_attempt``, or the row is gone.
-    """
-    current = session.scalars(
-        select(MarkingProgress.attempt)
-        .where(MarkingProgress.paper_id == upload_id)
-        .with_for_update()
-    ).one_or_none()
-    if current != run_attempt:
-        raise RunSupersededError(RUN_SUPERSEDED_MESSAGE)
 
 
 def _lock_live_upload(session: Session, upload_id: uuid.UUID) -> None:
@@ -1369,9 +1298,7 @@ def _classification_text(question: Question) -> str:
 
 __all__ = [
     "REVIEW_CONFIDENCE_THRESHOLD",
-    "RUN_SUPERSEDED_MESSAGE",
     "AttemptRepository",
-    "RunSupersededError",
     "UploadDeletedError",
     "fill_correction_topics",
     "grants_self_mark_authority",

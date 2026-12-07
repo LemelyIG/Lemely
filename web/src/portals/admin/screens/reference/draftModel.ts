@@ -1,14 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { activeEnv, type AdminEnv } from "@/lib/adminEnv"
 import {
+  ackFinding,
   commitImport,
   discardDraft,
   previewImport,
   publishDrafts,
+  referenceErrorCode,
   referenceErrorDetail,
   rollbackChangeset,
+  unackFinding,
+  type AnomalyAck,
   type DatasetId,
   type DraftListing,
+  type Finding,
   type ImportFile,
   type JsonObject,
   type JsonValue,
@@ -21,6 +26,7 @@ import { ApiError } from "@/lib/api"
 import { parseCorpusFilename, type CorpusKind } from "@/lib/corpusFilename"
 import { corpusContentType, CorpusUploadError } from "@/lib/corpusUpload"
 import { isArchive, readZipEntries, ZIP_LIMITS, ZipMember, ZipRefusedError } from "@/lib/zipEntries"
+import { ackBody, reasonProblem } from "./anomalyModel"
 import { canEdit, canWrite, linkTarget, rowGone } from "./referenceModel"
 
 /*
@@ -164,6 +170,8 @@ export interface EditSession {
   keyId: string
   /** The environment the editor opened in; nothing is sent anywhere else. */
   env: AdminEnv
+  /** Where the edit began: `anomaly_fix` when opened from an anomaly's Fix. */
+  origin: SaveDraftBody["origin"]
   /** The hash the save is made against: the pending draft's own base, else the live row's when the editor opened. Never moved by a refetch. */
   base: string
   draftRevision: number | null
@@ -210,21 +218,21 @@ function valuesOf(fields: readonly EditorField[], row: JsonObject): Record<strin
   return Object.fromEntries(fields.map(({ name }) => [name, shown(read(row, name))]))
 }
 
-function sessionFrom(dataset: DatasetId, key: JsonObject, keyId: string, env: AdminEnv, base: string, start: JsonObject, draftRevision: number | null): EditSession {
+function sessionFrom(dataset: DatasetId, key: JsonObject, keyId: string, env: AdminEnv, base: string, start: JsonObject, draftRevision: number | null, origin: SaveDraftBody["origin"]): EditSession {
   const fields = fieldsOf(dataset, key, start)
   const values = valuesOf(fields, start)
-  return { dataset, key, keyId, env, base, draftRevision, staleDraft: null, start, fields, initial: values, values, liveMoved: false, conflict: null, earlier: null }
+  return { dataset, key, keyId, env, origin, base, draftRevision, staleDraft: null, start, fields, initial: values, values, liveMoved: false, conflict: null, earlier: null }
 }
 
 /** Opens from a fresh read of the row, starting from its pending draft if it has one. */
-export function openSession(dataset: DatasetId, row: ReferenceRow, env: AdminEnv): EditSession {
+export function openSession(dataset: DatasetId, row: ReferenceRow, env: AdminEnv, origin: SaveDraftBody["origin"] = "admin"): EditSession {
   if (env !== "staging") throw new EnvironmentMovedError()
   if (row.row === null || row.rowSha256 === null) throw new RowGoneError()
   const { draft } = row
   const start = draft?.op === "upsert" && draft.payload !== null ? draft.payload : row.row
   // A draft is saved again against the base it was made on; the server refuses any other.
   const base = draft?.baseSha256 ?? row.rowSha256
-  const session = sessionFrom(dataset, row.key, row.keyId, env, base, start, draft?.revision ?? null)
+  const session = sessionFrom(dataset, row.key, row.keyId, env, base, start, draft?.revision ?? null, origin)
   return draft?.stale ? { ...session, staleDraft: { id: draft.id, revision: draft.revision } } : session
 }
 
@@ -277,7 +285,7 @@ export function saveBody(session: EditSession, op: "upsert" | "delete"): SaveDra
     key: session.key,
     ...(op === "upsert" ? { payload: payloadOf(session) } : {}),
     baseSha256: session.base,
-    origin: "admin",
+    origin: session.origin,
     ...(session.draftRevision === null ? {} : { draftRevision: session.draftRevision }),
   }
 }
@@ -358,7 +366,7 @@ export function conflictLines(session: EditSession, current: RowNow): ConflictLi
 /** Starts again from the row as it is now, keeping what was typed beside it. */
 export function restart(session: EditSession, current: RowNow): EditSession {
   if (current.row === null || current.rowSha256 === null) throw new RowGoneError()
-  const next = sessionFrom(session.dataset, current.key, current.keyId || session.keyId, session.env, current.rowSha256, current.row, session.draftRevision)
+  const next = sessionFrom(session.dataset, current.key, current.keyId || session.keyId, session.env, current.rowSha256, current.row, session.draftRevision, session.origin)
   return { ...next, earlier: session.values }
 }
 
@@ -831,4 +839,29 @@ export function settlePublish(client: QueryClient, body: PublishBody, err: unkno
 /** The publish controls: always while an attempt is unanswered, so it can be sent again; otherwise once drafts are there. */
 export function showsPublishControls({ loaded, drafts, uncertain }: { loaded: boolean; drafts: number; uncertain: boolean }): boolean {
   return uncertain || (loaded && drafts > 0)
+}
+
+/* Marking an anomaly expected: staging only, in the environment the click began in, with a reason the server accepts. */
+
+function anomalyEnv(env: AdminEnv | null): AdminEnv {
+  if (env !== "staging") throw new EnvironmentMovedError()
+  return boundEnv(env)
+}
+
+export async function markExpected(env: AdminEnv | null, finding: Finding, reason: string): Promise<AnomalyAck> {
+  const where = anomalyEnv(env)
+  const problem = reasonProblem(reason)
+  if (problem !== null) throw new Error(problem)
+  return ackFinding(ackBody(finding, reason), { env: where })
+}
+
+export async function undoExpected(env: AdminEnv | null, ackId: string): Promise<void> {
+  return unackFinding(ackId, { env: anomalyEnv(env) })
+}
+
+/** After a refused mark: whether the list must be read again, and what to say. */
+export function ackFailure(err: unknown): { refetch: boolean; message: string } {
+  if (referenceErrorCode(err) === "finding_changed") return { refetch: true, message: "This finding changed since the scan. Check it again; your reason is kept." }
+  if (err instanceof EnvironmentMovedError || referenceErrorCode(err) === "edit_in_staging") return { refetch: false, message: "Switch to staging to mark findings expected." }
+  return { refetch: false, message: adminMutationFailureMessage(err) }
 }

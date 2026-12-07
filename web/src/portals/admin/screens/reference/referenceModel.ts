@@ -26,7 +26,7 @@ import {
 export const PAGE_SIZE = 50
 export const PANEL_ID = "reference-panel"
 export const tabId = (id: SummaryId) => `reference-tab-${id}`
-export const VIEWS = ["rows", "coverage", "history"] as const
+export const VIEWS = ["rows", "coverage", "history", "anomalies"] as const
 export type ReferenceView = (typeof VIEWS)[number]
 
 export interface ReferenceFilters {
@@ -152,6 +152,14 @@ function cleanFilters(read: (name: keyof ReferenceFilters) => unknown): Referenc
 }
 
 /** Anything the URL holds that the screen does not know falls back to its default. */
+/** A link that asks for the review (`?review=1`): the address without the flag, or null when nothing should open. */
+export function reviewOnArrival(params: URLSearchParams, writable: boolean): URLSearchParams | null {
+  if (!writable || params.get("review") !== "1") return null
+  const next = new URLSearchParams(params)
+  next.delete("review")
+  return next
+}
+
 export function parseReferenceState(params: URLSearchParams): ReferenceState {
   const asked = params.get("dataset")
   const dataset: SummaryId = isDataset(asked) || asked === "question_papers" ? asked : "grade_boundaries"
