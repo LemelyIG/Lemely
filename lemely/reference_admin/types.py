@@ -175,6 +175,10 @@ class Dataset(Protocol):
         """Whether a delete of the row at ``key`` may be refused for what uses it."""
         ...
 
+    def order(self, session: Session, changes: Sequence[Change]) -> builtins.list[Change]:
+        """The given ``changes`` (the same objects) in the order ``apply`` writes them."""
+        ...
+
     def apply(
         self, session: Session, changes: Sequence[Change], *, owner: str | None
     ) -> builtins.list[ChangeRow]: ...

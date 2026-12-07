@@ -224,7 +224,7 @@ export function ReviewSheet({ onClose }: { onClose: () => void }) {
             ) : null}
             {data.total > data.rows.length ? (
               <p className="m-0 text-body-sm text-on-surface-variant">
-                Showing the oldest {data.rows.length} of {data.total} drafts. Publish these, then the rest.
+                Showing {data.rows.length} of {data.total} drafts in publish order. Review this batch first.
               </p>
             ) : null}
             <DraftList

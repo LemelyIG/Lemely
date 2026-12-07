@@ -251,34 +251,56 @@ class CatalogueDataset(TableDataset):
             return [c for c in changes if c.key.get("kind") == kind and c.op == op]
 
         topics = of("topic", "upsert")
-        by_code = {(*_group(c.key), str(c.key.get("code"))): c for c in topics}
-        ordered: list[Change] = []
-        done: set[tuple[str, str, str]] = set()
-
-        def visit(code_key: tuple[str, str, str], trail: frozenset[tuple[str, str, str]]) -> None:
-            if code_key in done or code_key in trail:
-                return
-            parent = _payload(by_code[code_key]).get("parentCode")
-            parent_key = (code_key[0], code_key[1], str(parent))
-            if parent is not None and parent_key in by_code:
-                visit(parent_key, trail | {code_key})
-            done.add(code_key)
-            ordered.append(by_code[code_key])
-
-        for code_key in by_code:
-            visit(code_key, frozenset())
-
         deletes = of("topic", "delete")
-        live = self._live_topic_parents(session, {_group(c.key) for c in deletes})
+        live = self._live_topic_parents(session, {_group(c.key) for c in (*topics, *deletes)})
+        by_code = {(*_group(c.key), str(c.key["code"])): c for c in topics}
+        ordered: list[Change] = []
+        seen: set[tuple[str, str, str]] = set()
+
+        # Follow the final parent chain through unchanged topics too. An ancestor
+        # may need to move before this draft can be published on its own.
+        for board, subject, code in by_code:
+            chain: list[Change] = []
+            parents = live[board, subject]
+            cursor: str | None = code
+            while cursor is not None:
+                node = (board, subject, cursor)
+                if node in seen:
+                    break  # Validation reports cycles. The review must still list their drafts.
+                seen.add(node)
+                change = by_code.get(node)
+                if change is None:
+                    cursor = parents.get(cursor)
+                else:
+                    chain.append(change)
+                    parent = _payload(change).get("parentCode")
+                    cursor = None if parent is None else str(parent)
+            ordered.extend(reversed(chain))
+
+        depths: dict[_TopicGroup, dict[str, int]] = {}
 
         def depth(change: Change) -> int:
-            parents = live.get(_group(change.key), {})
-            code: str | None = str(change.key.get("code"))
-            seen: set[str] = set()
-            while code is not None and code not in seen:
-                seen.add(code)
-                code = parents.get(code)
-            return len(seen)
+            group = _group(change.key)
+            parents = live[group]
+            cached = depths.setdefault(group, {})
+            start = str(change.key["code"])
+            cursor: str | None = start
+            path: dict[str, int] = {}
+            while cursor is not None and cursor not in cached:
+                if cursor in path:
+                    # Count each ancestor once even if legacy data has a cycle.
+                    cycle_start = path[cursor]
+                    cached.update(
+                        (code, len(path) - min(index, cycle_start)) for code, index in path.items()
+                    )
+                    return cached[start]
+                path[cursor] = len(path)
+                cursor = parents.get(cursor)
+            distance = 0 if cursor is None else cached[cursor]
+            for node in reversed(path):
+                distance += 1
+                cached[node] = distance
+            return cached[start]
 
         return (
             of("subject", "upsert")

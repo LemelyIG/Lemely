@@ -523,8 +523,7 @@ def _publish(session: Session, request: _Request, refs: Sequence[DraftRef]) -> C
     reason = _reason(request, planned)
     changeset_id = _insert_changeset(session, request, planned, reason)
     done: list[ChangeRow] = []
-    # Other datasets reference subjects, so the catalogue's rows are written first.
-    for dataset in sorted(changes, key=lambda name: (name != "catalogue", name)):
+    for dataset in sorted(changes, key=_dataset_rank):
         done += REGISTRY[dataset].apply(session, changes[dataset], owner=str(changeset_id))
     _checkpoint("apply")
     _record(session, changeset_id, done)
@@ -558,6 +557,27 @@ def _lock_drafts(session: Session, refs: Sequence[DraftRef]) -> list[DraftView]:
     if changed:
         raise AdminError("draft_changed", drafts=changed)
     return [found[ref.id] for ref in refs]
+
+
+def _dataset_rank(dataset: DatasetId) -> tuple[bool, str]:
+    """Other datasets reference subjects, so publish writes the catalogue first."""
+    return (dataset != "catalogue", dataset)
+
+
+def draft_ids_in_publish_order(
+    session: Session, drafts: Sequence[tuple[uuid.UUID, Change]]
+) -> list[uuid.UUID]:
+    """Use publish's dependency ordering before the review list is paged."""
+    by_dataset: dict[DatasetId, list[Change]] = {}
+    draft_ids: dict[int, uuid.UUID] = {}
+    for draft_id, change in drafts:
+        by_dataset.setdefault(change.dataset, []).append(change)
+        draft_ids[id(change)] = draft_id
+    return [
+        draft_ids[id(change)]
+        for dataset in sorted(by_dataset, key=_dataset_rank)
+        for change in REGISTRY[dataset].order(session, by_dataset[dataset])
+    ]
 
 
 def _changes(drafts: Sequence[DraftView]) -> dict[DatasetId, list[Change]]:

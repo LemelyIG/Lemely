@@ -72,6 +72,7 @@ from lemely.reference_admin.changesets import (
     DraftRef,
     change_rows,
     changeset_status,
+    draft_ids_in_publish_order,
     get_changeset,
     preview_rollback,
     publish,
@@ -92,6 +93,7 @@ from lemely.reference_admin.limits import (
 )
 from lemely.reference_admin.registry import REGISTRY
 from lemely.reference_admin.types import (
+    Change,
     DatasetId,
     Issue,
     Row,
@@ -133,6 +135,7 @@ if TYPE_CHECKING:
 
     from lemely.db.models.reference_automation import ReferenceAnomalyAck
     from lemely.reference_admin.anomalies.rules import Finding
+    from lemely.reference_admin.drafts import Op
     from lemely.reference_admin.types import JsonDict
 
     #: What a write route checks first: one of the ``require_*_writes`` dependencies.
@@ -147,10 +150,13 @@ router = APIRouter(
     prefix="/api/admin/reference", tags=["admin-reference"], route_class=ReferenceRoute
 )
 
-#: Drafts and changesets are listed 50 to a page; the client sends only ``page``.
+#: Changesets are listed 50 to a page; the client sends only ``page``.
 LIST_PAGE_SIZE: Final = 50
 #: An ack is a finding's identity and a short reason.
 ACK_BODY_MAX_BYTES: Final = 64 * 1024
+#: Drafts are listed 500 to a page, so one import publishes in a few confirmations
+#: (at most PUBLISH_MAX_DRAFTS go in one publish).
+DRAFTS_PAGE_SIZE: Final = 500
 #: A JSON body quotes the file it carries; the importer then holds the file to its own limit.
 IMPORT_BODY_FACTOR: Final = 2
 _PAGE_MAX: Final = 1_000_000
@@ -583,17 +589,37 @@ def unack_finding(
 
 @router.get("/drafts")
 def list_drafts(writer: Annotated[Writer, Depends(_writer(None))], page: Page = 1) -> JSONResponse:
-    pending = ReferenceDraft.status == "pending"
+    draft = ReferenceDraft
     with writer.sm() as s:
-        total = s.execute(sa.select(sa.func.count()).where(pending)).scalar_one()
-        records = s.scalars(
-            sa.select(ReferenceDraft)
-            .where(pending)
-            .order_by(ReferenceDraft.created_at, ReferenceDraft.id)
-            .offset((page - 1) * LIST_PAGE_SIZE)
-            .limit(LIST_PAGE_SIZE)
-        ).all()
-        views = [DraftView.from_record(r) for r in records]
+        s.execute(sa.text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+        # Ordering needs keys and topic parents. Fetch full payloads only for the displayed page.
+        pending = s.execute(
+            sa.select(
+                draft.id, draft.dataset, draft.natural_key, draft.op, draft.payload["parentCode"]
+            )
+            .where(draft.status == "pending")
+            .order_by(draft.id)
+        )
+        ordered = draft_ids_in_publish_order(
+            s,
+            [
+                (
+                    draft_id,
+                    Change(
+                        cast("DatasetId", dataset),
+                        cast("JsonDict", key),
+                        cast("Op", op),
+                        {"parentCode": cast("JsonValue", parent)},
+                    ),
+                )
+                for draft_id, dataset, key, op, parent in pending
+            ],
+        )
+        total = len(ordered)
+        start = (page - 1) * DRAFTS_PAGE_SIZE
+        page_ids = ordered[start : start + DRAFTS_PAGE_SIZE]
+        records = {r.id: r for r in s.scalars(sa.select(draft).where(draft.id.in_(page_ids)))}
+        views = [DraftView.from_record(records[draft_id]) for draft_id in page_ids]
         by_dataset: defaultdict[DatasetId, list[DraftView]] = defaultdict(list)
         for view in views:
             by_dataset[view.dataset].append(view)
