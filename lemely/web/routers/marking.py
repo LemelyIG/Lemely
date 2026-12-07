@@ -22,6 +22,7 @@ import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
+from lemely.core.metered_actions import MeteredAction
 from lemely.core.object_keys import holds_own_scheme_key, sibling_scheme_key
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import CatalogueService
@@ -87,6 +88,7 @@ from lemely.web.upload_utils import (
     check_upload_cap,
     sandbox_failure_to_http,
 )
+from lemely.web.usage import UsageMeter, get_usage_meter, request_from_auth
 
 log = structlog.get_logger(__name__)
 
@@ -385,6 +387,7 @@ def detect_paper(
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> DetectResultDTO:
     """Read which exam this is, once. ``def`` (threadpool): the model call blocks.
 
@@ -397,9 +400,19 @@ def detect_paper(
     The detected exam is written only while none is set, so a detection that finishes
     after the student chose the paper never overwrites the choice (theirs is returned).
 
+    **Metered as ``mark_paper`` (owner decision 33).** A read that would call the model is
+    the ``subject_pending`` pattern of ``POST /student/correct``: before the call the request
+    checks every chain the subject could need against the top of the estimate, so a short
+    balance is a 402 and no model call. The read runs inside the job, ``bind_subject`` reserves
+    on the chain of the subject it found, and the job settles the read's actual cost on exit.
+    A block at the bind is a 402 too: nothing is charged or stored. A failure after the
+    hold releases it, charged nothing. Marking later finds the stored exam and reads no
+    second time, so it costs that much less. A stored exam, a refused paper (404 or 409), or
+    detection switched off makes no call and charges nothing.
+
     Known gaps, recorded for the final review: a failed detection is not remembered, so
-    a repeat POST pays again; and detection and marking each open their own
-    ``script_cost_scope``, so the per-paper cost warning never sees both. The shared
+    a repeat POST pays again (each at its actual cost); and detection and marking each open
+    their own ``script_cost_scope``, so the per-paper cost warning never sees both. The shared
     ``script_key`` on the ``gemini_call`` lines lets logs be summed offline.
     """
     detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id, log_invalid=True)
@@ -408,11 +421,23 @@ def detect_paper(
     _refuse_while_marking(detail)
     metadata = detail.metadata
     if metadata is None and llm_key_configured(settings, "scan_metadata"):
-        detected = _detect_exam(detail.id, detail.storage_path, storage, settings, gemini_client)
-        if detected is not None and not upload_repo.set_metadata_if_unset(detail.id, detected):
-            # The student chose the paper while the model was reading: that choice stands.
-            current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
-            detected = (current.metadata if current is not None else None) or detected
+        # Raises UsageBlocked (the 402) before any model call: nothing is held yet (the
+        # subject is pending), so a refusal leaves nothing to release.
+        job = meter.reserve(
+            meter.authorize(request_from_auth(auth, MeteredAction.MARK_PAPER, subject_pending=True))
+        )
+        with job.run():
+            detected = _detect_exam(
+                detail.id, detail.storage_path, storage, settings, gemini_client
+            )
+            # Spec §2.2: reserve on the chain for the subject just read (``None`` when the
+            # read failed: the student's own balance). Raises UsageBlocked when no payer
+            # covers it; ``run`` then releases, and the exam is not stored.
+            job.bind_subject(detected.subject_code if detected is not None else None)
+            if detected is not None and not upload_repo.set_metadata_if_unset(detail.id, detected):
+                # The student chose the paper while the model was reading: that choice stands.
+                current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+                detected = (current.metadata if current is not None else None) or detected
         metadata = detected
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue) if metadata else None,

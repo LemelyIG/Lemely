@@ -1529,21 +1529,33 @@ def set_paper_student(
 @router.post("/papers/{paper_id}/cover/retry", status_code=202, response_model=LinkDTO)
 def retry_cover_read(
     paper_id: str,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
     settings: Annotated[Settings, Depends(get_settings)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> LinkDTO:
     """Read the cover again after a failed read. Uploader only; once per failure.
 
     One conditional update clears ``read_failed``; only the caller that cleared it reads the
     cover (a paid model call), so a double click is 202 then 409.
+
+    Metered as ``mark_paper`` (owner decision 33): the hold is taken before the failed read
+    is cleared, so a 402 leaves the paper untouched and still retryable. A 409, or any failure
+    before the pool thread takes the job, releases the hold. The pool thread settles the
+    retry's actual cost. Under the acting-teacher header the lead pays, within the
+    assistant's cap (R4).
     """
-    row = _require_own_paper(repo, auth, paper_id)
-    if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by):
-        raise HTTPException(status_code=409, detail=_COVER_NOT_FAILED)
-    _grading_pool.submit(_run_cover_retry, row.id, settings, repo, storage, gemini_client)
+    row = _require_own_paper(repo, actor.auth, paper_id)
+    job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.MARK_PAPER)))
+    try:
+        if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by):
+            raise HTTPException(status_code=409, detail=_COVER_NOT_FAILED)
+        _grading_pool.submit(_run_cover_retry, row.id, settings, repo, storage, gemini_client, job)
+    except BaseException:
+        job.release()
+        raise
     return LinkDTO(state="reading")
 
 
@@ -1578,35 +1590,46 @@ def _run_cover_retry(
     repo: TeacherPaperRepository,
     storage: StorageBackend,
     gemini_client: GeminiClient,
+    job: MeteredJob,
 ) -> None:
     """Read one batch paper's cover again and store the match. Never raises.
 
     Runs on :data:`_grading_pool`. A failure is recorded on the paper as ``read_failed``
     again, and logged by exception type only (``cover_link.fail_cover_read``).
+
+    ``job`` is the ``mark_paper`` hold the request reserved (owner decision 33). Its cost
+    scope opens here, on the pool thread, which does not inherit the request's context:
+    ``with job.run():`` encloses the paid read, so it settles at the retry's actual cost, and
+    a failure inside it (or a paper deleted meanwhile) releases the hold, charged nothing.
+    ``job.run()`` raises :class:`UsageBlocked` or :class:`UsageUnavailable` on entry when the
+    hold expired while the job queued and cannot be restarted; no model call has been made
+    then, and the read is recorded as failed so the teacher can retry.
     """
     token = current_run_id.set(f"teacher:{paper_id}")
     try:
-        row = repo.get(paper_id)
-        if row is None:
-            return
-        with tempfile.TemporaryDirectory() as tmp:
-            scan_path = _download_to(
-                storage,
-                settings.storage.bucket,
-                row.storage_path,
-                Path(tmp) / Path(row.storage_path).name,
-            )
-            with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
-                if not _detection_available(settings):
-                    record_unread(paper_id, repo)
-                else:
-                    read_and_match(
-                        paper_id,
-                        scan_path,
-                        repo=repo,
-                        extractor=ScanMetadataExtractor(gemini_client),
-                        known=row.metadata,
-                    )
+        with job.run():
+            row = repo.get(paper_id)
+            if row is None:
+                job.abandon()
+                return
+            with tempfile.TemporaryDirectory() as tmp:
+                scan_path = _download_to(
+                    storage,
+                    settings.storage.bucket,
+                    row.storage_path,
+                    Path(tmp) / Path(row.storage_path).name,
+                )
+                with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
+                    if not _detection_available(settings):
+                        record_unread(paper_id, repo)
+                    else:
+                        read_and_match(
+                            paper_id,
+                            scan_path,
+                            repo=repo,
+                            extractor=ScanMetadataExtractor(gemini_client),
+                            known=row.metadata,
+                        )
     except Exception as exc:
         fail_cover_read(paper_id, repo, exc)
     finally:

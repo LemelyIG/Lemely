@@ -24,6 +24,7 @@ from sqlalchemy import select
 from structlog.testing import capture_logs
 
 from lemely.core.metered_actions import MeteredAction
+from lemely.core.schemas import ExamMetadata
 from lemely.core.usage_types import GrantScope, Payer
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import Role, UploadStatus
@@ -32,7 +33,8 @@ from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.io.llm.cost_meter import record_llm_cost
 from lemely.runtime.events import EventType, bus
 from lemely.web import sse
-from lemely.web.routers import student
+from lemely.web.deps import get_catalogue_service
+from lemely.web.routers import marking, student
 from lemely.web.usage import USAGE_BLOCKED_MESSAGE, MeteredJob, UsageBlocked, get_usage_meter
 from tests import test_student_correct as _student_correct
 from tests.usage_helpers import (
@@ -556,6 +558,52 @@ def test_a_failed_detection_is_paid_from_the_students_own_balance(
     assert job.charged == 40  # the extraction only: the failed read cost nothing
     assert calls.extracted == 1
     assert _available(pg_sessionmaker, _own(student_id, GrantScope.CREDITS)) == 960
+
+
+def test_a_paper_check_then_marking_pays_the_detection_once(
+    api: TestClient,
+    student_id: uuid.UUID,
+    calls: _Calls,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Owner decision 33: the check pays its read, and the later run, finding the stored
+    exam, costs that much less: one detection, one charge, no double count."""
+    reads: list[object] = []
+
+    class _Check:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> ExamMetadata:
+            reads.append(object())
+            record_llm_cost(DETECT_USD)
+            return ExamMetadata(
+                subject_code="0580",
+                paper_number=4,
+                paper_variant=2,
+                session_month="May/June",
+                session_year=2025,
+            )
+
+    monkeypatch.setattr(marking, "ScanMetadataExtractor", _Check)
+    monkeypatch.setattr(marking, "llm_key_configured", lambda *_a, **_k: True)
+    cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: SimpleNamespace(
+        subjects=lambda: []
+    )
+    give(pg_sessionmaker, student_id, units=1000)
+    paper_id = _upload(api)
+
+    check = api.post(f"/api/student/uploads/{paper_id}/detect")
+    marked = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert check.status_code == 200, check.text
+    assert '"phase": "complete"' in marked.text
+    assert len(reads) == 1
+    assert calls.detected == 0  # marking read the stored exam instead of detecting again
+    detect_job, mark_job = jobs_for(pg_sessionmaker, student_id)
+    assert (detect_job.status, detect_job.charged) == (UsageJobStatus.settled, 10)
+    assert (mark_job.status, mark_job.charged) == (UsageJobStatus.settled, 40)  # extraction only
+    assert _available(pg_sessionmaker, _own(student_id, GrantScope.CREDITS)) == 950
 
 
 def test_detection_switched_off_is_paid_from_the_students_own_balance(
