@@ -2202,3 +2202,113 @@ class LegacyCoverPageMaximumMarkTests(unittest.TestCase):
         )
         with self.assertRaises(ParseError):
             extract_metadata(self._pdf_with_cover(prose), Path("0580_s13_ms_21.pdf"))
+
+
+class SplitRowAtMarkLinesTests(unittest.TestCase):
+    """One table row holding several stacked marks, split by where each is printed.
+
+    Cells are ``(top, text)`` lines measured from the real PDFs. Each mark is
+    printed level with the first line of the criterion it credits, so position,
+    not line count, says which answer lines belong to which mark.
+    """
+
+    def test_a_subscript_line_stays_with_its_criterion(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_32 8(c): the "2" is a subscript, so two marks face three lines.
+        cells = [
+            [(376.0, "8(c)")],
+            [
+                (376.0, "(image) closer (to lens / F ) owtte"),
+                (381.0, "2"),
+                (389.0, "(image) smaller"),
+            ],
+            [(377.0, "B1"), (389.0, "B1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["8(c)", "(image) closer (to lens / F ) owtte\n2", "B1"],
+                ["", "(image) smaller", "B1"],
+            ],
+        )
+
+    def test_wrapped_method_lines_stay_with_the_method_mark(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_41 1(a)(i): C1 covers two lines, A1 the answer line.
+        cells = [
+            [(96.0, "1(a)(i)")],
+            [
+                (97.0, "a = v/t or a = (v - u)/t in any form"),
+                (112.0, "gradient"),
+                (126.0, "3.0 m / s2"),
+            ],
+            [(96.0, "C1"), (126.0, "A1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["1(a)(i)", "a = v/t or a = (v - u)/t in any form\ngradient", "C1"],
+                ["", "3.0 m / s2", "A1"],
+            ],
+        )
+
+    def test_text_printed_above_the_first_mark_joins_the_first_criterion(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_41 3(c)
+        cells = [
+            [(222.0, "3(c)")],
+            [(222.0, "accept reverse comments"), (236.0, "irregular"), (251.0, "further apart")],
+            [(236.0, "B1"), (251.0, "B1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["3(c)", "accept reverse comments\nirregular", "B1"],
+                ["", "further apart", "B1"],
+            ],
+        )
+
+    def test_a_mark_with_no_answer_text_beside_it_leaves_the_row_alone(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w24_ms_32 2(a): the other two criteria sit in the rows below.
+        cells = [
+            [(296.0, "2(a)")],
+            [(296.0, "measure the width of n loops with rule")],
+            [(296.0, "B1"), (321.0, "B1"), (345.0, "B1")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_bracketed_alternative_marks_leave_the_row_alone(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        cells = [
+            [(96.0, "4(a)")],
+            [(96.0, "final answer"), (110.0, "method")],
+            [(96.0, "A2"), (110.0, "(C1)")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_a_column_of_digits_with_no_text_beside_it_is_not_a_marks_cell(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_m21_ms_42 9(c)(i): a truth-table answer, not marks.
+        cells = [[(100.0, "9(c)(i)")], [(100.0, "1"), (112.0, "0"), (124.0, "1"), (136.0, "0")]]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_stacked_digits_in_the_answer_are_not_marks_when_a_mark_is_printed_beside_them(
+        self,
+    ) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0580_s20_ms_12 question 18: a two-row vector answer, then one B1.
+        cells = [
+            [(300.0, "18")],
+            [(295.0, "7"), (308.0, "4")],
+            [(295.0, "9"), (308.0, "12")],
+            [(300.0, "B1")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
