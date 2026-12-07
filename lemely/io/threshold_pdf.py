@@ -81,9 +81,10 @@ def _grade_value(value: str, line: str) -> int | None:
         return int(stripped)
     except ValueError:
         logger.warning(
-            "threshold PDF: unrecognised grade cell %r, treating as not applicable: %r",
-            value,
-            line,
+            "threshold PDF: unrecognised grade cell (%d chars) in a line of %d chars,"
+            " treating as not applicable",
+            len(value),
+            len(line),
         )
         return None
 
@@ -176,9 +177,9 @@ def _parse_option_row(
 
     if len(tokens) < grade_count + (1 if has_max_mark_column else 0):
         logger.warning(
-            "threshold PDF: option row too short for %d-grade header, skipping: %r",
+            "threshold PDF: option row too short for %d-grade header, skipping a line of %d chars",
             grade_count,
-            line,
+            len(line),
         )
         return None
 
@@ -197,10 +198,16 @@ def _parse_option_row(
     component_tokens = [t for t in re.split(r"[,\s]+", " ".join(component_prefix)) if t]
 
     if not component_tokens or not all(t.isdigit() for t in component_tokens):
-        logger.warning("threshold PDF: option row has no valid component list, skipping: %r", line)
+        logger.warning(
+            "threshold PDF: option row has no valid component list, skipping a line of %d chars",
+            len(line),
+        )
         return None
     if max_mark_token is not None and not max_mark_token.isdigit():
-        logger.warning("threshold PDF: option row has a non-numeric max mark, skipping: %r", line)
+        logger.warning(
+            "threshold PDF: option row has a non-numeric max mark, skipping a line of %d chars",
+            len(line),
+        )
         return None
 
     option_thresholds, had_unrecognised_cell = _grade_thresholds(option_grades, value_tokens, line)
@@ -261,10 +268,10 @@ def parse_threshold_pdf(pdf_bytes: bytes) -> tuple[list[ParsedComponent], list[P
             if len(rest) != len(component_grades):
                 logger.warning(
                     "threshold PDF: component row has %d values for a %d-grade header,"
-                    " skipping: %r",
+                    " skipping a line of %d chars",
                     len(rest),
                     len(component_grades),
-                    line,
+                    len(line),
                 )
                 continue
             component_thresholds, had_unrecognised_cell = _grade_thresholds(

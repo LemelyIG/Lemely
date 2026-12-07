@@ -31,7 +31,8 @@ class SaveDraftBody(_Body):
     #: Required, and null when the row does not exist yet.
     baseSha256: Sha256 | None
     draftRevision: int | None = None
-    origin: Literal["admin"]
+    #: ``anomaly_fix``: opened from an anomaly's Fix. ``automation:<job>`` is set only in-process.
+    origin: Literal["admin", "anomaly_fix"]
 
 
 class ImportPreviewBody(_Body):

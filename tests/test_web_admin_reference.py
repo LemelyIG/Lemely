@@ -220,6 +220,12 @@ WRITES: list[tuple[str, str, Any]] = [
     ("POST", "/exam_dates/import?dryRun=true", {"format": "csv", "content": "x"}),
     ("POST", "/exam_dates/import", {"format": "csv", "content": "x", "previewSha256": "0"}),
     ("POST", "/publish", {"requestId": str(uuid.uuid4()), "drafts": []}),
+    (
+        "POST",
+        "/anomalies/ack",
+        {"rule": "dataset_empty", "dataset": "catalogue", "key": {}, "reason": "x"},
+    ),
+    ("DELETE", f"/anomalies/ack/{_DRAFT_ID}", None),
 ]
 #: Routes each environment answers with its own row (staging or production, R1).
 SHARED: list[tuple[str, str, Any]] = [
@@ -228,6 +234,7 @@ SHARED: list[tuple[str, str, Any]] = [
 ]
 READS: list[tuple[str, str, Any]] = [
     ("GET", "/summary", None),
+    ("GET", "/anomalies", None),
     ("GET", "/grade_boundaries/rows", None),
     ("GET", '/grade_boundaries/row?key={"kind":"component"}', None),
     ("GET", "/grade_boundaries/coverage", None),
@@ -253,7 +260,13 @@ def test_every_route_is_listed_here() -> None:
         for m, p in listed
     }
     normal = {
-        (m, p.replace("{draft_id}", "{id}").replace("{changeset_id}", "{id}")) for m, p in paths
+        (
+            m,
+            p.replace("{draft_id}", "{id}")
+            .replace("{changeset_id}", "{id}")
+            .replace("{ack_id}", "{id}"),
+        )
+        for m, p in paths
     }
     assert normal == listed
 
@@ -377,7 +390,9 @@ def test_summary(web: _Web, sm: sessionmaker[Session]) -> None:
         "datasets",
         "schemaVersions",
         "liveRelease",
+        "openAnomalies",
     }
+    assert set(body["openAnomalies"]) == {"high", "medium", "low"}
     assert (body["environment"], body["writable"], body["schemaRevision"]) == (
         "staging",
         True,

@@ -1,5 +1,5 @@
 {
-  "_comment": "Desired Cloud Scheduler jobs, reconciled on every deploy by scripts/scheduler_reconcile.py. Each job is created as lemely-<environment>-<id>. Adding an entry creates it, editing one updates it, and removing or renaming one deletes the old job, but only jobs carrying the lemely-deploy ownership marker are ever deleted. `oidc: true` jobs call the backend's own origin with a Google ID token (the backend task routes refuse the secret alone); the deploy passes --oidc-origin and --oidc-service-account. `secret` names a GitHub secret (per environment); the deploy step must also map it into its env. An empty secret skips that job with a warning and never deletes it, unless the job is `required`, which makes it a deploy error (checked by `--preflight` before any migration runs too). Delivery policy is per job: maxRetryAttempts, minBackoff, maxBackoff, attemptDeadline (defaults: 3, 6m, 30m, none; the digest relies on the defaults). See docs/ci-cd.md.",
+  "_comment": "Desired Cloud Scheduler jobs, reconciled on every deploy by scripts/scheduler_reconcile.py. Each job is created as lemely-<environment>-<id>. Adding an entry creates it, editing one updates it, and removing or renaming one deletes the old job, but only jobs carrying the lemely-deploy ownership marker are ever deleted. `oidc: true` jobs call the backend's own origin with a Google ID token (the backend task routes refuse the secret alone); the deploy passes --oidc-origin and --oidc-service-account. `secret` names a GitHub secret (per environment); the deploy step must also map it into its env. An empty secret skips that job with a warning and never deletes it, unless the job is `required`, which makes it a deploy error (checked by `--preflight` before any migration runs too). Delivery policy is per job: maxRetryAttempts, minBackoff, maxBackoff, attemptDeadline (defaults: 3, 6m, 30m, none; the digest relies on the defaults). `environments` (default both) limits a job to some environments; elsewhere a managed copy is deleted. See docs/ci-cd.md.",
   "jobs": [
     {
       "id": "waitlist-digest",
@@ -41,6 +41,16 @@
       "path": "/api/internal/tasks/sweep",
       "secret": "TASKS_SECRET",
       "oidc": true
+    },
+    {
+      "id": "automations-tick",
+      "description": "Admin automations tick: runs due reference-data jobs (staging only; drafts, never publishes)",
+      "schedule": "* * * * *",
+      "timeZone": "UTC",
+      "method": "POST",
+      "path": "/api/internal/automations/tick",
+      "secret": "AUTOMATION_SECRET",
+      "environments": ["staging"]
     }
   ]
 }

@@ -27,7 +27,7 @@ import re
 import threading
 import types
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import (
@@ -49,8 +49,24 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db.models.reference_admin import ReferenceChangeset, ReferenceDraft
+from lemely.db.models.users import User
 from lemely.db.session import get_sessionmaker
 from lemely.reference_admin import deadline, export, limits
+from lemely.reference_admin.anomalies.acks import (
+    Overlay,
+    ack,
+    ack_json,
+    acked_counts,
+    overlay,
+    unack,
+)
+from lemely.reference_admin.anomalies.rules import (
+    RULES,
+    RuleId,
+    Severity,
+    evaluate,
+    finding_json,
+)
 from lemely.reference_admin.canonical import key_id, state_sha256
 from lemely.reference_admin.changesets import (
     DraftRef,
@@ -69,12 +85,19 @@ from lemely.reference_admin.gate import reference_writable, release_writable
 from lemely.reference_admin.imports import commit_import, preview_import
 from lemely.reference_admin.limits import (
     DRAFT_BODY_MAX_BYTES,
+    FINDINGS_PER_RULE,
     IMPORT_MAX_BYTES,
     PAGE_SIZE_MAX,
     PUBLISH_BODY_MAX_BYTES,
 )
 from lemely.reference_admin.registry import REGISTRY
-from lemely.reference_admin.types import Issue, Row, RowQuery, RowState
+from lemely.reference_admin.types import (
+    DatasetId,
+    Issue,
+    Row,
+    RowQuery,
+    RowState,
+)
 from lemely.runtime.config import Settings  # noqa: TC001 -- FastAPI resolves it
 from lemely.web.deps import (
     AuthContext,
@@ -84,6 +107,7 @@ from lemely.web.deps import (
     require_stored_platform_admin,
 )
 from lemely.web.reference_route import ReferenceRoute, validation_issues
+from lemely.web.schemas_admin_automations import AckBody
 from lemely.web.schemas_admin_reference import (
     ImportCommitBody,
     ImportPreviewBody,
@@ -103,11 +127,13 @@ from lemely.web.schemas_admin_reference import (
 
 if TYPE_CHECKING:
     import os
-    from collections.abc import Callable, Coroutine, Iterator
+    from collections.abc import Callable, Coroutine, Iterable, Iterator, Mapping
 
     from pydantic import JsonValue
 
-    from lemely.reference_admin.types import DatasetId, JsonDict
+    from lemely.db.models.reference_automation import ReferenceAnomalyAck
+    from lemely.reference_admin.anomalies.rules import Finding
+    from lemely.reference_admin.types import JsonDict
 
     #: What a write route checks first: one of the ``require_*_writes`` dependencies.
     Gate = (
@@ -123,6 +149,8 @@ router = APIRouter(
 
 #: Drafts and changesets are listed 50 to a page; the client sends only ``page``.
 LIST_PAGE_SIZE: Final = 50
+#: An ack is a finding's identity and a short reason.
+ACK_BODY_MAX_BYTES: Final = 64 * 1024
 #: A JSON body quotes the file it carries; the importer then holds the file to its own limit.
 IMPORT_BODY_FACTOR: Final = 2
 _PAGE_MAX: Final = 1_000_000
@@ -324,6 +352,7 @@ def summary(
             )
         }
         live_release = _live_release(s)
+        open_anomalies = _open_by_severity(s, settings)
         today = today_utc()
         datasets: list[JsonDict] = []
         for dataset_id, entry in REGISTRY.items():
@@ -360,6 +389,7 @@ def summary(
             "datasets": datasets,
             "schemaVersions": {name: entry.schema_version for name, entry in REGISTRY.items()},
             "liveRelease": live_release,
+            "openAnomalies": open_anomalies,
         }
     )
 
@@ -368,6 +398,184 @@ def _environ() -> os._Environ[str]:
     import os
 
     return os.environ
+
+
+# ── anomalies: read on both sides, marked expected in staging ─────────────────
+
+_SEVERITY_RANK: Final[dict[str, int]] = {"high": 0, "medium": 1, "low": 2}
+ANOMALY_PAGE_SIZE: Final = 50
+
+
+def _anomalies(session: Session, settings: Settings) -> Overlay:
+    """The findings the console shows here, acks applied.
+
+    Where reference rows cannot be edited (production), only the rules that run there are
+    evaluated and acks are not read: nothing there can be marked expected (A18, A19).
+    """
+    if reference_writable(settings, _environ().get("K_SERVICE")):
+        return overlay(session, evaluate(session, environment="staging"))
+    plain = evaluate(session, environment="production")
+    return Overlay(
+        plain.findings,
+        (),
+        plain.counts,
+        dict.fromkeys(plain.counts, 0),
+        plain.truncated,
+        plain.checked_at,
+    )
+
+
+def admin_names(session: Session, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
+    """Each admin's display name, else email, in one query; a deleted user is left out."""
+    wanted = {i for i in ids if i is not None}
+    if not wanted:
+        return {}
+    rows = session.execute(
+        sa.select(User.id, User.display_name, User.email).where(User.id.in_(wanted))
+    ).tuples()
+    return {uid: (name or "").strip() or email for uid, name, email in rows}
+
+
+def ack_dto(entry: ReferenceAnomalyAck, names: Mapping[uuid.UUID, str]) -> JsonDict:
+    """:func:`ack_json` with ``ackedByName`` (null when the admin no longer exists)."""
+    by = entry.acked_by
+    return {**ack_json(entry), "ackedByName": None if by is None else names.get(by)}
+
+
+def _open_by_severity(session: Session, settings: Settings) -> JsonDict:
+    """Findings not marked expected, by severity, counted without listing any (the summary).
+
+    Production reads no acks; staging reuses the ack matches of the cached evaluation.
+    """
+    if reference_writable(settings, _environ().get("K_SERVICE")):
+        evaluation = evaluate(session, environment="staging")
+        marked = acked_counts(session, evaluation)
+    else:
+        evaluation = evaluate(session, environment="production")
+        marked = {}
+    found = {"high": 0, "medium": 0, "low": 0}
+    for rule_id, total in evaluation.counts.items():
+        found[RULES[rule_id].severity] += total - marked.get(rule_id, 0)
+    return dict(found)
+
+
+def _listed(
+    view: Overlay, *, include_acked: bool
+) -> tuple[list[tuple[Finding, ReferenceAnomalyAck | None]], bool]:
+    """Open findings, then marked ones, at most ``FINDINGS_PER_RULE`` per rule in all.
+
+    ``truncated`` says a rule had more to list than the cut.
+    """
+    rows: list[tuple[Finding, ReferenceAnomalyAck | None]] = [(f, None) for f in view.findings]
+    if not include_acked:
+        return rows, view.truncated
+    shown = Counter(f.rule for f in view.findings)
+    cut = view.truncated
+    for finding, entry in view.acked:
+        if shown[finding.rule] >= FINDINGS_PER_RULE:
+            cut = True
+            continue
+        shown[finding.rule] += 1
+        rows.append((finding, entry))
+    return rows, cut
+
+
+@router.get("/anomalies")
+def anomalies(
+    auth: Reader,
+    sessions: Sessions,
+    settings: Annotated[Settings, Depends(get_settings)],
+    rule: RuleId | None = None,
+    severity: Severity | None = None,
+    dataset: DatasetId | None = None,
+    include_acked: Annotated[bool, Query(alias="includeAcked")] = False,
+    page: Page = 1,
+    page_size: Annotated[int, Query(alias="pageSize", ge=1, le=PAGE_SIZE_MAX)] = ANOMALY_PAGE_SIZE,
+) -> JSONResponse:
+    """Current findings, worst first. ``counts`` cover every finding, before filters and cuts."""
+    del auth
+    with sessions() as s:
+        view = _anomalies(s, settings)
+        names = admin_names(s, (entry.acked_by for _, entry in view.acked))
+    rows, truncated = _listed(view, include_acked=include_acked)
+    rows = [
+        (f, a)
+        for f, a in rows
+        if (rule is None or f.rule == rule)
+        and (severity is None or f.severity == severity)
+        and (dataset is None or f.dataset == dataset)
+    ]
+    rows.sort(key=lambda pair: _SEVERITY_RANK[pair[0].severity])  # stable within a severity
+    start = (page - 1) * page_size
+    by_rule: JsonDict = {
+        rule_id: {
+            "total": total,
+            "open": total - view.acked_counts.get(rule_id, 0),
+            "acked": view.acked_counts.get(rule_id, 0),
+        }
+        for rule_id, total in view.counts.items()
+    }
+    total_all = sum(view.counts.values())
+    acked_all = sum(view.acked_counts.values())
+    return _json(
+        {
+            "findings": [
+                {**finding_json(f), "ack": None if a is None else ack_dto(a, names)}
+                for f, a in rows[start : start + page_size]
+            ],
+            "counts": {
+                "total": total_all,
+                "open": total_all - acked_all,
+                "acked": acked_all,
+                "byRule": by_rule,
+            },
+            "checkedAt": view.checked_at.isoformat(),
+            "truncated": truncated,
+            "page": page,
+            "pageSize": page_size,
+            "total": len(rows),
+        }
+    )
+
+
+@router.post("/anomalies/ack", status_code=201)
+def ack_finding(
+    writer: Annotated[Writer, Depends(_writer(lambda: ACK_BODY_MAX_BYTES))],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> JSONResponse:
+    """Mark a current finding expected. 409 ``finding_changed{current}`` when it is not current."""
+    body = _parse(AckBody, writer.body)
+    with writer.sm.begin() as s:
+        entry = ack(
+            s,
+            settings=settings,
+            k_service=_environ().get("K_SERVICE"),
+            admin_id=writer.admin_id,
+            rule=body.rule,
+            dataset=body.dataset,
+            key=body.key,
+            finding_sha256=body.findingSha256,
+            reason=body.reason,
+        )
+        answer = ack_dto(entry, admin_names(s, [entry.acked_by]))
+    return _json(answer, 201)
+
+
+@router.delete("/anomalies/ack/{ack_id}")
+def unack_finding(
+    writer: Annotated[Writer, Depends(_writer(None))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    ack_id: uuid.UUID,
+) -> Response:
+    with writer.sm.begin() as s:
+        unack(
+            s,
+            settings=settings,
+            k_service=_environ().get("K_SERVICE"),
+            admin_id=writer.admin_id,
+            ack_id=ack_id,
+        )
+    return Response(status_code=204)
 
 
 # ── staging only: the review list, and every write ───────────────────────────

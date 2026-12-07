@@ -9,12 +9,20 @@ const LEVEL: Record<ReleaseCheck["level"], { word: string; icon: typeof CheckCir
 }
 
 /** The server's checks, each with its word as well as its colour, and who the release reaches. */
-export function ReleaseChecks({ preview }: { preview: Pick<ReleasePreview, "checks" | "impact"> }) {
+export function ReleaseChecks({ preview, highAnomalies }: { preview: Pick<ReleasePreview, "checks" | "impact">; highAnomalies?: number }) {
   const { students, subjects } = preview.impact
+  // The anomaly finder's high findings warn; they never block a release.
+  const anomalies: ReleaseCheck | null =
+    highAnomalies === undefined
+      ? null
+      : highAnomalies > 0
+        ? { code: "anomalies_high", level: "warning", count: 0, message: `${highAnomalies.toLocaleString("en-GB")} high-severity ${highAnomalies === 1 ? "anomaly" : "anomalies"} open in staging` }
+        : { code: "anomalies_high", level: "ok", count: 0, message: "No high-severity anomalies in staging" }
+  const checks = anomalies === null ? preview.checks : [...preview.checks, anomalies]
   return (
     <div className="flex flex-col gap-3">
       <ul aria-label="Checks" className="m-0 grid list-none gap-2 p-0 shell-md:grid-cols-2">
-        {preview.checks.map((check) => {
+        {checks.map((check) => {
           const { word, icon: Glyph, className } = LEVEL[check.level]
           return (
             <li key={check.code} className="flex items-start gap-2 text-body-sm text-on-surface">

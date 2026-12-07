@@ -262,6 +262,30 @@ describe("Admin releases · /platform/releases sits in the platform lane (plan T
   })
 })
 
+describe("Admin automations · /platform/automations sits in the platform lane (phase 4 Task 12)", () => {
+  it("is a child of platformAdminRoute only, with its own title", () => {
+    const route = platformAdminRoute.children?.find((child) => child.path === "automations")
+    expect(route, "/platform/automations is not a child of platformAdminRoute").toBeTruthy()
+    expect((route?.handle as { title?: string } | undefined)?.title).toBe("Automations")
+    expect(schoolAdminRoute.children?.some((child) => child.path === "automations")).toBe(false)
+  })
+
+  it("adds exactly one nav entry, after Releases, and leaves Releases right after Reference data", () => {
+    const entries = platformNavItems.filter((item) => item.to.startsWith("/platform/automations"))
+    expect(entries).toEqual([{ to: "/platform/automations", label: "Automations", icon: "automations" }])
+    const order = platformNavItems.map((item) => item.to)
+    expect(order.indexOf("/platform/automations")).toBe(order.indexOf("/platform/releases") + 1)
+    expect(order.indexOf("/platform/releases")).toBe(order.indexOf("/platform/reference") + 1)
+    expect(schoolNavItems.some((item) => item.to.includes("automations"))).toBe(false)
+  })
+
+  it("is lazy, so the index bundle does not carry it", () => {
+    const source = fs.readFileSync(path.resolve(__dirname, "../../src/portals/admin/index.tsx"), "utf8")
+    expect(source).toMatch(/lazy\(\(\) =>\s*import\("\.\/screens\/automations\/Automations"\)/)
+    expect(source).not.toMatch(/^import[^\n]*screens\/automations/m)
+  })
+})
+
 describe("the teacher portal's role list — P4.7", () => {
   /*
    * Read off the mounted route rather than the source text, so a change to the

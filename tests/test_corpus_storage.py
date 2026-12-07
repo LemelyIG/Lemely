@@ -17,6 +17,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -28,6 +29,7 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import storage
 
 from lemely.io.storage import (
+    CORPUS_LIST_PAGE,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusObjectTooLargeError,
     CorpusStore,
@@ -62,6 +64,7 @@ class _Object:
             "size": str(len(self.data)),
             "crc32c": base64.b64encode(digest).decode("ascii"),
             "contentType": self.content_type,
+            "timeCreated": "2026-10-01T08:30:00.000Z",
         }
 
 
@@ -182,6 +185,8 @@ class _FakeGcs(requests.Session):
             if bucket not in self.buckets:
                 return 404, _error(404), {}
             return 200, {"name": bucket, **self.buckets[bucket]}, {}
+        if len(parts) == at + 3:  # objects.list, paged by name
+            return 200, self._list(bucket, r.query), {}
         name = parts[at + 3]
         if "rewriteTo" in parts:
             to = parts.index("rewriteTo")
@@ -199,6 +204,17 @@ class _FakeGcs(requests.Session):
         if r.query.get("alt") == "media":
             return 200, found.data, {"Content-Length": str(len(found.data))}
         return 200, found.resource(bucket, name), {}
+
+    def _list(self, bucket: str, query: dict[str, str]) -> dict[str, Any]:
+        size = int(query.get("maxResults", "1000"))
+        names = sorted(n for b, n in self.objects if b == bucket and n > query.get("pageToken", ""))
+        page = names[:size]
+        listed: dict[str, Any] = {
+            "items": [self.objects[(bucket, n)].resource(bucket, n) for n in page]
+        }
+        if len(names) > size:
+            listed["nextPageToken"] = page[-1]
+        return listed
 
     def _rewrite(self, r: _Request, src: tuple[str, str], dest: tuple[str, str]) -> tuple[int, Any]:
         if self.before_rewrite is not None:
@@ -276,6 +292,7 @@ _OPS: dict[str, Callable[[CorpusStore], object]] = {
     "discard": lambda s: s.discard(_SRC, generation=11),
     "signed_read": lambda s: s.signed_read(_DEST, filename="a.pdf", content_type="application/pdf"),
     "signed_copy": lambda s: s.signed_copy(_DEST),
+    "list_objects": lambda s: s.list_objects(),
     "put_new": lambda s: s.put_new(
         _SRC + ".new", io.BytesIO(b"abc"), size=3, content_type="application/pdf"
     ),
@@ -539,6 +556,7 @@ def test_no_operation_deletes_from_the_corpus_bucket(gcs: _FakeGcs) -> None:
         "signed_read",
         "signed_copy",
         "put_new",
+        "list_objects",
     }
 
 
@@ -1169,3 +1187,58 @@ def test_doctor_records_corpus_storage_as_advisory(tmp_path: Path) -> None:
     assert check["ok"] is False
     assert "LEMELY_STORAGE__CORPUS_BUCKET" in check["detail"]
     assert payload["all_passed"] is True
+
+
+# ---------------------------------------------------------------------------
+# list_objects: read-only, one corpus page at a time
+# ---------------------------------------------------------------------------
+
+
+def test_gcs_listing_pages_the_corpus_bucket_with_reads_only(gcs: _FakeGcs) -> None:
+    names = [f"sha256/aa/{i:04d}" for i in range(CORPUS_LIST_PAGE + 2)]
+    for name in names:
+        gcs.put(_CORPUS, name, b"abc")
+    gcs.put(_UPLOADS, _SRC, _PDF)
+    store = _gcs_store(gcs)
+
+    first = store.list_objects()
+    second = store.list_objects(first.next_token)
+
+    assert [o.path for o in first.objects + second.objects] == names
+    assert first.next_token == names[CORPUS_LIST_PAGE - 1] and second.next_token is None
+    assert first.objects[0].size == 3
+    assert first.objects[0].created == datetime(2026, 10, 1, 8, 30, tzinfo=UTC)
+    lists = [r for r in gcs.log if r.path.endswith(f"/b/{_CORPUS}/o")]
+    assert [r.query["maxResults"] for r in lists] == [str(CORPUS_LIST_PAGE)] * 2
+    assert all(r.method == "GET" for r in gcs.log)
+    assert not [r for r in gcs.log if r.path.endswith(f"/b/{_UPLOADS}/o")]
+
+
+def test_local_listing_pages_by_name_and_skips_partial_writes(tmp_path: Path) -> None:
+    store = LocalCorpusStore(tmp_path, corpus_bucket=_CORPUS, uploads_bucket=_UPLOADS)
+    root = tmp_path / _CORPUS
+    names = [f"sha256/ab/{i:04d}" for i in range(CORPUS_LIST_PAGE + 1)]
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"xy")
+    (root / "sha256/ab/.partial-1").write_bytes(b"half")
+    (tmp_path / _UPLOADS).mkdir()
+    (tmp_path / _UPLOADS / _SRC).write_bytes(_PDF)
+
+    first = store.list_objects()
+    second = store.list_objects(first.next_token)
+
+    assert [o.path for o in first.objects + second.objects] == names
+    assert len(first.objects) == CORPUS_LIST_PAGE and second.next_token is None
+    assert first.objects[0].size == 2 and first.objects[0].created.tzinfo is not None
+
+
+def test_fake_listing_matches_the_page_size() -> None:
+    fake = FakeCorpusStore()
+    for i in range(CORPUS_LIST_PAGE + 1):
+        fake.objects[("corpus", f"sha256/ab/{i:04d}")] = (1, b"z")
+    fake.objects[("uploads", _SRC)] = (1, _PDF)
+    first = fake.list_objects()
+    assert len(first.objects) == CORPUS_LIST_PAGE
+    (rest,) = fake.list_objects(first.next_token).objects
+    assert rest.path == f"sha256/ab/{CORPUS_LIST_PAGE:04d}"

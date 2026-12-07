@@ -143,10 +143,20 @@ def insert_draft(
     *,
     base_sha256: str | None,
     origin: str,
-    admin_id: uuid.UUID,
+    admin_id: uuid.UUID | None,
     import_id: uuid.UUID | None = None,
     upload_id: uuid.UUID | None = None,
+    automation_run_id: uuid.UUID | None = None,
 ) -> ReferenceDraft | None:
+    """Insert a pending draft, or ``None`` when the key already has one.
+
+    Only an automation (``origin`` ``automation:<job>``) drafts without an admin, and only it
+    names a run; a person's draft always names its admin.
+    """
+    automated = origin.startswith("automation:")
+    if (admin_id is None) != automated or (automation_run_id is None) == automated:
+        msg = "an automation draft names its run and no admin; any other names its admin"
+        raise ValueError(msg)
     return session.scalar(
         insert(ReferenceDraft)
         .values(
@@ -160,6 +170,8 @@ def insert_draft(
             created_by=admin_id,
             import_id=import_id,
             upload_id=upload_id,
+            automation_run_id=automation_run_id,
+            staged_payload=change.payload if automated else None,
         )
         .on_conflict_do_nothing(
             index_elements=[ReferenceDraft.dataset, ReferenceDraft.key_id],
@@ -188,7 +200,7 @@ def _audit_draft(session: Session, draft: DraftView, admin_id: uuid.UUID, *, dis
     )
 
 
-def _key_issues(ds: Dataset, key: JsonDict) -> list[Issue]:
+def key_issues(ds: Dataset, key: JsonDict) -> list[Issue]:
     """Why the key cannot even be looked up."""
     assert isinstance(ds, TableDataset)  # noqa: S101 -- every registry dataset is one
     kind = ds.kind_of(key)
@@ -220,8 +232,8 @@ def save_draft(
         raise AdminError("too_large", 413)
     ds = REGISTRY[dataset]
     change = Change(dataset, key, op, payload)
-    if key_issues := _key_issues(ds, key):
-        raise invalid(key_issues)
+    if issues_of_key := key_issues(ds, key):
+        raise invalid(issues_of_key)
     kid = key_id(key)
     pending_stmt = pending_draft_stmt(dataset, [kid]).with_for_update()
     existing = session.scalar(pending_stmt)

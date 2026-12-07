@@ -567,9 +567,15 @@ def test_concurrent_finalize_creates_one_draft(
         t.start()
     for t in threads:
         t.join(30)
-    assert sorted(map(str, (type(r).__name__ for r in results))) == ["dict", "str"]
-    assert "busy_retry" in results
-    assert len(drafts(sm)) == 1
+    # One caller verifies. The other, by timing alone, either finds the attempt held
+    # (busy_retry) or, if it arrives after the whole run, replays that same draft.
+    (made,) = drafts(sm)
+    assert len(results) == 2
+    for result in results:
+        assert result == "busy_retry" or (
+            isinstance(result, dict) and result["id"] == str(made["id"])
+        )
+    assert any(isinstance(r, dict) for r in results)
     with sm() as s:
         actions = [a["action"] for a in audit_rows(s)]
     assert actions.count("reference.corpus_upload") == 1

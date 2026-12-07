@@ -45,6 +45,7 @@ export interface AdminNavItem {
     | "reference"
     | "marking"
     | "releases"
+    | "automations"
   /** Index route match (the lane's dashboard lives at its root). */
   end?: boolean
 }
@@ -68,6 +69,7 @@ export const platformNavItems: AdminNavItem[] = [
   { to: "/platform/reports", label: "Reports", icon: "reports" },
   { to: "/platform/reference", label: "Reference data", icon: "reference" },
   { to: "/platform/releases", label: "Releases", icon: "releases" },
+  { to: "/platform/automations", label: "Automations", icon: "automations" },
   { to: "/platform/marking", label: "Marking", icon: "marking" },
   { to: "/platform/pipeline", label: "Pipeline and corpus", icon: "pipeline" },
 ]
