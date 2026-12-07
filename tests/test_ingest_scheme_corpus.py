@@ -10,10 +10,10 @@ from scripts.ingest_scheme_corpus import ingest
 SOURCE = Path(__file__).resolve().parents[1] / "corpus/mark-schemes/0580_m19_ms_12.json"
 
 
-def corpus(tmp_path, files):
+def corpus(tmp_path: Path, files: dict[str, bytes]) -> Path:
     schemes = tmp_path / "mark-schemes"
     schemes.mkdir()
-    hashes = {}
+    hashes: dict[str, str] = {}
     for name, content in files.items():
         (schemes / name).write_bytes(content)
         hashes[name] = hashlib.sha256(content).hexdigest()

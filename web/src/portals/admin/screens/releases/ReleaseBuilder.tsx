@@ -327,6 +327,7 @@ export function ReleaseBuilder({ env, adminName, locked = false, onBusy }: Relea
           preview={shown}
           action={action}
           busy={busy || locked}
+          highAnomalies={staging.data?.openAnomalies?.high}
           onRelease={controller.open}
           onSwitch={(pressed) => void switchEnv("production", pressed)}
         />

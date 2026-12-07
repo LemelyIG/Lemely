@@ -96,8 +96,48 @@ export function windowOf(range: DayRange): { start: string; end: string } {
   return { start: `${range.from}T00:00:00Z`, end: `${new Date(to + DAY_MS).toISOString().slice(0, 10)}T00:00:00Z` }
 }
 
+/** The default rate the server fell back on, and where it came from. */
+export type RateDefault = { rate: string; source: "settings" | "market"; feed: string | null; asOf: string | null }
+
+/** The default a report was converted at, or null when it used a typed rate or had none. */
+export function rateDefaultOf(r: MarginReport): RateDefault | null {
+  if (r.egpPerUsd === null) return null
+  if (r.egpPerUsdSource === "settings") return { rate: r.egpPerUsd, source: "settings", feed: null, asOf: null }
+  if (r.egpPerUsdSource === "market") {
+    return { rate: r.egpPerUsd, source: "market", feed: r.marketReference?.source ?? null, asOf: r.marketReference?.asOf ?? null }
+  }
+  return null
+}
+
+export function sameRateDefault(a: RateDefault | null, b: RateDefault | null): boolean {
+  return a === b || (a !== null && b !== null && a.rate === b.rate && a.source === b.source && a.feed === b.feed && a.asOf === b.asOf)
+}
+
+/** "Default: 50.12 EGP per USD, market rate from open.er-api.com as of 2026-12-05, updated daily." */
+export function defaultRateNote(d: RateDefault): string {
+  if (d.source === "settings") return `Default: ${d.rate} EGP per USD, set in billing rules.`
+  const feed = d.feed === null ? "" : ` from ${d.feed}`
+  const day = d.asOf === null ? "" : ` as of ${d.asOf}`
+  return `Default: ${d.rate} EGP per USD, market rate${feed}${day}, updated daily.`
+}
+
+/** The hint under the rate box: the override, the default in use, or that there is no rate at all. */
+export function rateHint(args: { overriding: boolean; rateText: string | null; rateDefault: RateDefault | null }): string {
+  if (args.overriding) return "Your override, for this visit."
+  if (args.rateDefault === null) return "No exchange rate is available right now. Type a rate, or set one in billing rules."
+  if (args.rateText === "") return `Empty uses the default, ${args.rateDefault.rate}.`
+  return defaultRateNote(args.rateDefault)
+}
+
+/** Which rate converted the cost, for the line under the figures. */
+export function convertedNote(r: MarginReport): string {
+  if (r.egpPerUsdSource === "request") return " (your override)"
+  if (r.egpPerUsdSource === "market") return r.marketReference ? ` (market rate, as of ${r.marketReference.asOf})` : " (market rate)"
+  return " (default)"
+}
+
 /** Why a typed USD to EGP rate can't be sent, or null when it can. An empty box is fine: the
- * server then uses the default from the billing rules, if one is set. */
+ * server then uses the admin's override from the billing rules, else the daily market rate. */
 export function rateProblem(text: string): string | null {
   const t = text.trim()
   if (t === "") return null

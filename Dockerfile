@@ -55,6 +55,10 @@ COPY --from=builder /opt/venv /opt/venv
 COPY lemely ./lemely
 COPY alembic.ini ./
 COPY README.md ./
+# The parsed mark-scheme corpus the mark-schemes automation stages as drafts (A12):
+# only the manifest and the schemes, never the question papers or the parse log.
+COPY corpus/manifest.json ./corpus/
+COPY corpus/mark-schemes ./corpus/mark-schemes
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # `.lemely-cache` is where the Gemini disk cache and the persistent spend

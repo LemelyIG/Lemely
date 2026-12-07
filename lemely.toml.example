@@ -435,6 +435,8 @@ from_name = "Lemely"
 # Inbox that receives questions sent from the landing page FAQ composer
 # (POST /api/contact). The visitor's address is the Reply-To on that mail.
 contact_address = "contact@lemelyig.com"
+# Inbox that receives automation alerts, kept apart from visitor questions.
+alert_address = "alerts@lemelyig.com"
 # Short on purpose: verification mail is a best-effort side effect of an
 # already-created account and must never make a signup hang.
 timeout_seconds = 10.0
@@ -502,6 +504,13 @@ allowed_email_domains = []
 # The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it
 # in this file.
 # backend = "inline"
+
+[automation]
+# Shared secret for POST /api/internal/automations/tick, the reference-data
+# automations Cloud Scheduler triggers every minute in staging only (sent in an
+# X-Cron-Secret header). Unset, the endpoint answers 404. NEVER put it in this
+# file: deployed it is the LEMELY_AUTOMATION__SECRET environment variable.
+# secret = "..."
 
 [edge]
 # Shared secret the Cloudflare Worker sends as X-Lemely-Edge-Secret. Where a route

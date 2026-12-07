@@ -108,13 +108,14 @@ def test_downgrade_restores_the_name_0062_created(
     downgrade_to(DOWN_REVISION)
     with sm() as session:
         assert _check_names(session) == [OLD_NAME]
-        # Un-merging below 0066 leaves each sibling branch applied as a head of its own:
-        # the billing branch (0065_merge_reference_billing) and 0062_practice_question_states,
-        # which 0071 joins to this chain.
-        versions = set(
+        # Downgrading below a merge revision leaves every sibling branch applied, so the table
+        # holds one row per head: DOWN_REVISION, 0065_merge_reference_billing (the other
+        # parent of 0066_merge_billing_parent_email; 0064_reference_admin and
+        # 0064_usage_job_close_once are its ancestors, not heads) and
+        # 0062_practice_question_states, which 0071_merge_practice_states joins to this chain.
+        assert set(
             session.execute(sa.text("SELECT version_num FROM alembic_version")).scalars()
-        )
-        assert versions == {
+        ) == {
             DOWN_REVISION,
             "0065_merge_reference_billing",
             "0062_practice_question_states",

@@ -276,6 +276,17 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/admin/reference/release/transfers/{transfer_id}/preview"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/release/transfers/{transfer_id}/rows"): PLATFORM_ADMIN,
     ("POST", "/api/admin/reference/release/transfers/{transfer_id}/commit"): PLATFORM_ADMIN,
+    # Anomalies (phase 4): read on both sides; marking expected also needs staging.
+    ("GET", "/api/admin/reference/anomalies"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/anomalies/ack"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/anomalies/ack/{ack_id}"): PLATFORM_ADMIN,
+    # Automations and alerts (phase 4): every route also needs staging (require_reference_writes).
+    ("GET", "/api/admin/automations"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/automations/runs/{run_id}"): PLATFORM_ADMIN,
+    ("PATCH", "/api/admin/automations/{job_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/automations/{job_id}/run"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/alerts"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/alerts/{alert_id}/resolve"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/rows"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/row"): PLATFORM_ADMIN,
     ("GET", "/api/admin/reference/{dataset}/coverage"): PLATFORM_ADMIN,
@@ -319,7 +330,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # tests/test_web_tutoring_authz_parent_sharing.py).
     ("GET", "/api/parent/children/{child_id}/tutor-grants"): PARENT,
     ("GET", "/api/parent/children/{child_id}/tutor-access-log"): PARENT,
-    # ── PUBLIC (28) ────────────────────
+    # ── PUBLIC (29) ────────────────────
     ("POST", "/api/auth/login"): PUBLIC,
     # Whether sign-in is restricted (a boolean, never the domains): read before any account exists.
     ("GET", "/api/access/config"): PUBLIC,
@@ -372,6 +383,10 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # an email may be signed out); the signed token is the credential. POST only, throttled
     # per caller, one 400 for every invalid token (lemely/web/routers/email_unsubscribe.py).
     ("POST", "/api/email/unsubscribe"): PUBLIC,
+    # Reference-data automations (phase 4): not a user route. The X-Cron-Secret header (404
+    # when unset, the production default), then the staging gate (409 edit_in_staging), both
+    # before any read; see lemely/web/routers/internal_automations.py.
+    ("POST", "/api/internal/automations/tick"): PUBLIC,
     # D7.3/spec §1.2: G-08's pre-account preview. Public and unauthenticated
     # by design - a visitor sees what a code joins *before* creating an
     # account, and `InviteService.preview` is written to be paranoid about
@@ -946,8 +961,9 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # + the two Paymob webhooks (transaction, subscription) + the five waitlist routes
     # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
     # + the access config read + the secret-guarded sweeper trigger
-    # + the secret-guarded flashcard generation scheduler trigger + the L11 unsubscribe route.
-    assert len(_NON_PUBLIC) == len(ROUTES) - 28
+    # + the secret-guarded flashcard generation scheduler trigger + the L11 unsubscribe route
+    # + the secret-guarded automations tick (phase 4).
+    assert len(_NON_PUBLIC) == len(ROUTES) - 29
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9
     assert len(_REAL_TOKEN_CASES) >= 20

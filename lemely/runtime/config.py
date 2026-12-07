@@ -1467,6 +1467,19 @@ class WaitlistSettings(BaseModel):
     turnstile_site_key: OptionalCredential = None
 
 
+class AutomationSettings(BaseModel):
+    """The admin console's reference-data automations (staging only).
+
+    ``secret`` guards ``POST /api/internal/automations/tick``, which Cloud Scheduler calls every
+    minute in staging with the value in an ``X-Cron-Secret`` header. Unset (the default, and
+    production, where the deploy renders it blank) the endpoint answers 404. Never put it in
+    ``lemely.toml``: deployed it is the ``LEMELY_AUTOMATION__SECRET`` environment variable.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    secret: OptionalSecret = None
+
+
 class TasksSettings(BaseModel):
     """Background work run as Cloud Tasks requests on the ``lemely-worker`` service.
 
@@ -1615,6 +1628,9 @@ class EmailSettings(BaseModel):
     # Inbox that receives landing-page questions (``POST /api/contact``). The
     # visitor's own address is set as Reply-To on that mail, not here.
     contact_address: str = "contact@lemelyig.com"
+    # Inbox that receives automation alerts. Separate from ``contact_address`` so
+    # operational mail never lands among visitor questions.
+    alert_address: str = "alerts@lemelyig.com"
     # Per-request timeout. Short on purpose: verification mail is a best-effort
     # side effect of an already-created account (``AuthService`` rule 4 — see
     # ``_try_send_verification``), and must never make a signup hang.
@@ -1843,6 +1859,7 @@ class Settings(BaseSettings):
     waitlist: WaitlistSettings = WaitlistSettings()
     flashcard_worker_secret: OptionalSecret = None
     tasks: TasksSettings = TasksSettings()
+    automation: AutomationSettings = AutomationSettings()
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
     database: DatabaseSettings = DatabaseSettings()

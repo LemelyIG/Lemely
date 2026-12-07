@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { ListSkeleton } from "@/components/ui/loading-shapes"
 import { QueryState } from "@/components/ui/query-state"
-import { SETTINGS_FIELDS, settingsBody, settingsNothingChanged, settingsValues, staleBlock, trimDecimal } from "@/lib/adminRatesModel"
+import { MARKET_ATTRIBUTION, SETTINGS_FIELDS, marginRateLine, settingsBody, settingsNothingChanged, settingsValues, staleBlock, trimDecimal } from "@/lib/adminRatesModel"
 import { useBillingSettings, useUpdateBillingSettings } from "@/lib/hooks/useAdminBillingApi"
 import type { BillingSettings } from "@/lib/billingTypes"
 import { ChangedBy, MarketNote, Section } from "./CataloguePanels"
@@ -25,6 +25,19 @@ function Rule({ label, note, children }: { label: string; note?: ReactNode; chil
   )
 }
 
+/** With an override, the market rate sits beside it. Without one the line above is the market rate, so only its credit is left. */
+function RateNote({ s }: { s: BillingSettings }) {
+  if (s.marginEgpPerUsd !== null) return <MarketNote reference={s.marketReference} yours={s.marginEgpPerUsd} />
+  if (!s.marketReference || s.effectiveEgpPerUsdSource !== "market") return null
+  return (
+    <div className="mt-1 text-body-sm text-on-surface-variant">
+      <a href={MARKET_ATTRIBUTION.href} target="_blank" rel="noopener noreferrer" className="w-fit text-body-sm underline underline-offset-2">
+        {MARKET_ATTRIBUTION.text}
+      </a>
+    </div>
+  )
+}
+
 function Values({ s }: { s: BillingSettings }) {
   return (
     <div className="flex flex-col gap-3">
@@ -33,8 +46,8 @@ function Values({ s }: { s: BillingSettings }) {
         <Rule label="Grace period">{plural(s.graceDays, "day")}</Rule>
         <Rule label="Price-change notice">{plural(s.priceChangeNoticeDays, "day")}</Rule>
         <Rule label="Extra-seat ceiling">{plural(s.maxExtraSeats, "seat")}</Rule>
-        <Rule label="Margin rate" note={<MarketNote reference={s.marketReference} yours={s.marginEgpPerUsd} />}>
-          {s.marginEgpPerUsd === null ? "Not set" : `${trimDecimal(s.marginEgpPerUsd)} EGP per USD`}
+        <Rule label="EGP per USD" note={<RateNote s={s} />}>
+          {marginRateLine(s)}
         </Rule>
         <Rule label="Code execution">
           {s.codeExecutionUsdPerHour === null ? "Built-in rate" : `$${trimDecimal(s.codeExecutionUsdPerHour)} per container hour`}

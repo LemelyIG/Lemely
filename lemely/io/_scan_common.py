@@ -584,10 +584,9 @@ class ScanUnsupportedFormatError(ScanRejectedError):
 #: is decoded, which makes the warning redundant, so it is ignored
 #: process-wide, by design. The app's other ``Image.open`` calls read its own
 #: rendered pages and crops (at most :data:`MAX_PAGE_PX`, under the
-#: threshold) or, in the avatar route, open and ``verify()`` without
-#: decoding. Pillow's bomb ERROR, at twice ``MAX_IMAGE_PIXELS`` and above
-#: every cap, is left alone, as is ``MAX_IMAGE_PIXELS`` itself; it is what
-#: guards the avatar route.
+#: threshold). The avatar upload opens through this module too (#303). Pillow's
+#: bomb ERROR, at twice ``MAX_IMAGE_PIXELS`` and above every cap, is left
+#: alone, as is ``MAX_IMAGE_PIXELS`` itself.
 _IGNORE_CAPPED_BOMB_WARNING = ("ignore", None, Image.DecompressionBombWarning, None, 0)
 
 
@@ -627,7 +626,9 @@ def _pillow_claims(image_format: str, prefix: bytes) -> bool:
         return False
 
 
-def open_scan_image(source: bytes | IO[bytes]) -> ImageFile.ImageFile:
+def open_scan_image(
+    source: bytes | IO[bytes], *, formats: tuple[str, ...] = SCAN_IMAGE_FORMATS
+) -> ImageFile.ImageFile:
     """``Image.open`` for a scan image: allowlisted formats only, and no bomb warning.
 
     The one opener for upload (:func:`check_scan_bytes`), extraction, the
@@ -645,6 +646,13 @@ def open_scan_image(source: bytes | IO[bytes]) -> ImageFile.ImageFile:
     other plugin ever runs; bytes none of them recognise raise
     ``PIL.UnidentifiedImageError`` exactly as ``Image.open`` does.
 
+    ``formats`` narrows the allowlist for a caller that accepts fewer kinds
+    than a scan does (the avatar upload takes PNG, JPEG and WebP and
+    nothing else, #303). It must be a subset of :data:`SCAN_IMAGE_FORMATS`:
+    the rule is the same, only the list differs, so bytes that are a scan
+    format outside ``formats`` (a JPEG sent as a PNG) raise
+    :class:`ScanUnsupportedFormatError` too, named from their first bytes.
+
     Pillow's ``DecompressionBombWarning`` is ignored process-wide (see
     :data:`_IGNORE_CAPPED_BOMB_WARNING`; re-asserted here before the open):
     every caller applies :func:`decode_pixel_cap` to the header's size
@@ -658,12 +666,14 @@ def open_scan_image(source: bytes | IO[bytes]) -> ImageFile.ImageFile:
     prefix = source.read(16)
     source.seek(position)
     claimed = [image_format for image_format in Image.ID if _pillow_claims(image_format, prefix)]
-    if claimed and not any(image_format in SCAN_IMAGE_FORMATS for image_format in claimed):
+    if claimed and not any(image_format in formats for image_format in claimed):
         raise ScanUnsupportedFormatError(
             _UNSUPPORTED_IMAGE_MESSAGE.format(format=claimed[0]), reason="format_not_allowed"
         )
     _ignore_capped_bomb_warning()
-    opened = Image.open(source, formats=SCAN_IMAGE_FORMATS)
+    if not set(formats) <= set(SCAN_IMAGE_FORMATS):
+        raise ValueError(f"formats {formats!r} must be a subset of {SCAN_IMAGE_FORMATS!r}")
+    opened = Image.open(source, formats=formats)
     # Task 11 review: Pillow names a 16-bit colour image by its 8-bit mode
     # ("RGB", "RGBA"), so a caller judging the mode alone would allow it the
     # 8-bit ceiling. Its depth is known here, from the header, before any

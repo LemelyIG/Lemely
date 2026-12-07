@@ -165,7 +165,7 @@ describe("there is nothing to write with", () => {
   })
 
   // The writing lives in these files alone, and each is loaded only once a write is allowed.
-  const WRITERS = ["ArmButton.tsx", "RowEditor.tsx", "ImportDialog.tsx", "ReviewSheet.tsx", "UploadPanel.tsx", "ConflictNotice.tsx", "RollbackPanel.tsx", "UnsavedConfirm.tsx", "useArm.ts", "useUnsaved.ts", "draftModel.ts"]
+  const WRITERS = ["ArmButton.tsx", "RowEditor.tsx", "ImportDialog.tsx", "ReviewSheet.tsx", "UploadPanel.tsx", "ConflictNotice.tsx", "RollbackPanel.tsx", "UnsavedConfirm.tsx", "useArm.ts", "useUnsaved.ts", "draftModel.ts", "ExpectForm.tsx"]
   const files = readdirSync(DIR).filter((file) => /\.tsx?$/.test(file) && !WRITERS.includes(file))
   it.each(files)("%s loads no writer except lazily", (file) => {
     const source = stripComments(readFileSync(join(DIR, file), "utf8"))

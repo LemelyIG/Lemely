@@ -94,6 +94,17 @@ from lemely.db.models.reference_admin import (
     ReferenceDraft,
     ReferenceVersion,
 )
+from lemely.db.models.reference_automation import (
+    AdminAlert,
+    AdminAlertEmail,
+    AnomalyScanFingerprint,
+    AutomationJob,
+    AutomationRun,
+    AutomationRunStep,
+    CorpusObjectCheck,
+    ReferenceAnomalyAck,
+    SourceLinkCheck,
+)
 from lemely.db.models.reference_release import ReleaseChunk, ReleaseFile, ReleaseTransfer
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
@@ -134,6 +145,7 @@ def import_all_models() -> None:
         profiles,
         quizzes,
         reference_admin,
+        reference_automation,
         reference_release,
         study_plan,
         teacher_papers,
@@ -164,9 +176,12 @@ from lemely.db.models.otp_challenges import OtpChallenge  # noqa: E402
 __all__ = [
     "SESSION_MONTH_LABELS",
     # Models
+    "AdminAlert",
+    "AdminAlertEmail",
     "AdminAuditLog",
     "Announcement",
     "AnnouncementRead",
+    "AnomalyScanFingerprint",
     "AtRiskAcknowledgement",
     "Attempt",
     # Enums and mixins
@@ -174,6 +189,9 @@ __all__ = [
     "AuthCooldown",
     "AuthToken",
     "AuthTokenPurpose",
+    "AutomationJob",
+    "AutomationRun",
+    "AutomationRunStep",
     "BoundarySource",
     "CardSource",
     "ClassEnrollment",
@@ -181,6 +199,7 @@ __all__ = [
     "ComponentThreshold",
     "ConfidenceBand",
     "CorpusFile",
+    "CorpusObjectCheck",
     "CorpusUpload",
     "DeckOrigin",
     "Device",
@@ -226,6 +245,7 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ReferenceAnomalyAck",
     "ReferenceChangeRow",
     "ReferenceChangeset",
     "ReferenceDraft",
@@ -243,6 +263,7 @@ __all__ = [
     "Seat",
     "SeatStatus",
     "SessionMonth",
+    "SourceLinkCheck",
     "Streak",
     "StudentConfidenceRating",
     "StudentEnrolmentPaper",

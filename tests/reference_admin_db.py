@@ -72,8 +72,10 @@ def sm(engine: sa.Engine) -> sessionmaker[Session]:
         conn.execute(sa.text("INSERT INTO subjects (code, name) VALUES ('0606', 'Add Maths')"))
         conn.execute(
             sa.text(
+                # Raise it, never rewind it: TRUNCATE fires no bump, and a rewound version would
+                # let the next test's different rows match a cached evaluation's fingerprint.
                 "INSERT INTO reference_version (id, version) VALUES (1, 1) "
-                "ON CONFLICT (id) DO UPDATE SET version = 1"
+                "ON CONFLICT (id) DO UPDATE SET version = reference_version.version + 1"
             )
         )
     return sessionmaker(bind=engine, expire_on_commit=False)

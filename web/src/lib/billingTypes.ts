@@ -1187,8 +1187,10 @@ export interface MarginReport {
   }
   /** The rate the report used, as the server normalises it ("50", "48.5"); `null` when none. */
   egpPerUsd: string | null
-  /** Where that rate came from: this request, or the admin's billing rules. */
-  egpPerUsdSource: "request" | "settings" | null
+  /** Where that rate came from: this request, the admin's override, or the daily market rate. */
+  egpPerUsdSource: EgpPerUsdSource | null
+  /** The feed's reading, credited to its source; set only when the market rate was used. */
+  marketReference: MarketReference | null
   costMinor: number | null
   marginMinor: number | null
   accuracy: {
@@ -1291,6 +1293,9 @@ export interface PublicCatalogue {
 
 // ── Billing rules, credit conversion and AI token prices (07 T14, T19; UD-13) ──────────────
 
+/** Where a USD to EGP rate came from: typed on the request, the admin's override, or the daily market rate. */
+export type EgpPerUsdSource = "request" | "settings" | "market"
+
 /** Read-only market reading from the feed (EGP per 1 USD); `null` when there is no usable one. Never sent back. */
 export interface MarketReference {
   rate: string
@@ -1305,13 +1310,17 @@ export interface BillingSettings {
   graceDays: number
   maxExtraSeats: number
   priceChangeNoticeDays: number
+  /** The admin's override of the USD to EGP rate; `null` while the daily market rate is in force. */
   marginEgpPerUsd: string | null
   codeExecutionUsdPerHour: string | null
   version: number
   updatedAt: string
   updatedBy: string | null
-  /** A hint beside the margin rate. Not a setting: no form value or write carries it. */
+  /** The daily market rate. Not a setting: no form value or write carries it. */
   marketReference?: MarketReference | null
+  /** The rate in force (the override, else the market rate) and which one it is; both `null` with neither. Never written. */
+  effectiveEgpPerUsd: string | null
+  effectiveEgpPerUsdSource: Exclude<EgpPerUsdSource, "request"> | null
 }
 
 /** 07 `BillingSettingsUpdate`: only the fields that changed, plus the version read. */

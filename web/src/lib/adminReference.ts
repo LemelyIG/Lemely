@@ -36,6 +36,81 @@ export interface ReferenceSummary {
   schemaRevision: string | null
   referenceVersion: number
   datasets: DatasetSummary[]
+  /** Findings not marked expected, by severity. Absent from servers before anomalies. */
+  openAnomalies?: Record<AnomalySeverity, number>
+}
+
+export const ANOMALY_RULES = [
+  "boundary_outlier",
+  "boundary_grades",
+  "dataset_empty",
+  "corpus_object",
+  "scheme_total",
+  "source_broken",
+  "scheme_missing",
+  "paper_file_missing",
+  "corpus_unlinked",
+  "row_unverified",
+  "zone_dates",
+  "session_missing",
+] as const
+export type AnomalyRule = (typeof ANOMALY_RULES)[number]
+export type AnomalySeverity = "high" | "medium" | "low"
+/** The server's limit on an ack reason or an alert note, after trimming. */
+export const REASON_MAX_CHARS = 2000
+
+export interface Finding {
+  rule: AnomalyRule
+  severity: AnomalySeverity
+  dataset: DatasetId
+  key: JsonObject
+  /** Null when the finding is about a whole dataset rather than a row. */
+  keyId: string | null
+  detail: JsonObject
+  findingSha256: string
+  sourceUrl: string | null
+}
+
+export interface AnomalyAck {
+  id: string
+  rule: AnomalyRule
+  dataset: DatasetId
+  key: JsonObject
+  keyId: string | null
+  findingSha256: string
+  reason: string
+  ackedBy: string | null
+  /** Display name, else email; null when the account is gone. Show this, never the id. */
+  ackedByName: string | null
+  createdAt: string
+}
+
+export interface AnomalyQuery {
+  rule?: AnomalyRule
+  severity?: AnomalySeverity
+  dataset?: DatasetId
+  includeAcked?: boolean
+  page?: number
+  pageSize?: number
+}
+
+export interface AnomalyPage {
+  findings: (Finding & { ack: AnomalyAck | null })[]
+  counts: { total: number; open: number; acked: number; byRule: Partial<Record<AnomalyRule, { total: number; open: number; acked: number }>> }
+  checkedAt: string
+  /** Some rule has more findings than the list carries. */
+  truncated: boolean
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface AckBody {
+  rule: AnomalyRule
+  dataset: DatasetId
+  key: JsonObject
+  findingSha256: string
+  reason: string
 }
 
 export interface Page<T> {
@@ -172,7 +247,8 @@ export interface SaveDraftBody {
   payload?: JsonObject
   baseSha256: string | null
   draftRevision?: number
-  origin: "admin"
+  /** `anomaly_fix` when the editor was opened from an anomaly's Fix. */
+  origin: "admin" | "anomaly_fix"
 }
 
 export interface ImportFile {
@@ -310,6 +386,19 @@ export async function exportReference(
 
 export function saveDraft(dataset: DatasetId, body: SaveDraftBody, options: CallOptions = {}): Promise<Draft> {
   return post(`/${dataset}/drafts`, body, options)
+}
+
+export function listAnomalies(query: AnomalyQuery, options: CallOptions = {}): Promise<AnomalyPage> {
+  return get(`/anomalies${queryString(query)}`, options)
+}
+
+/** Staging only. 409 `finding_changed{current}` when the finding is no longer the one shown. */
+export function ackFinding(body: AckBody, options: CallOptions = {}): Promise<AnomalyAck> {
+  return post("/anomalies/ack", body, options)
+}
+
+export function unackFinding(id: string, options: CallOptions = {}): Promise<void> {
+  return request(`${ROOT}/anomalies/ack/${encodeURIComponent(id)}`, { ...options, method: "DELETE" })
 }
 
 export function listDrafts(page: number, options: CallOptions = {}): Promise<Page<DraftListing>> {

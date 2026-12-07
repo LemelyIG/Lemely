@@ -413,10 +413,15 @@ def _staged(session: Session, transfer_id: uuid.UUID) -> frozenset[str]:
     )
 
 
+def source_fields(dataset: str, row: Mapping[str, object]) -> tuple[str, ...] | None:
+    """The fields naming ``row``'s source, or ``None`` when its kind carries none."""
+    kind = row.get("kind") if dataset == "catalogue" else None
+    return _SOURCES.get((dataset, kind if isinstance(kind, str) else None))
+
+
 def _sources(row: DiffRow) -> tuple[str, ...] | None:
     assert row.target is not None  # noqa: S101 -- only written rows with a target are read
-    kind = row.target.get("kind") if row.dataset == "catalogue" else None
-    return _SOURCES.get((row.dataset, kind if isinstance(kind, str) else None))
+    return source_fields(row.dataset, row.target)
 
 
 def _cites(row: DiffRow, fields: tuple[str, ...]) -> tuple[bool, bool]:

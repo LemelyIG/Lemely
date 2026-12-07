@@ -39,6 +39,7 @@ from lemely.web.llm_price_refresh import (
 from lemely.web.routers import (
     access,
     admin,
+    admin_automations,
     admin_billing,
     admin_billing_customers,
     admin_billing_health,
@@ -65,6 +66,7 @@ from lemely.web.routers import (
     exam_calendar,
     flashcards,
     friends,
+    internal_automations,
     internal_jobs,
     internal_tasks,
     invites,
@@ -379,10 +381,12 @@ def create_app() -> FastAPI:
         app.include_router(internal_tasks.worker_router)
     if tasks_settings.serve_task_routes:
         app.include_router(internal_tasks.backend_router)
+    app.include_router(internal_automations.router)
     app.include_router(paper_result.router)
     app.include_router(admin_corpus.router)
     app.include_router(admin_release.router)
     app.include_router(admin_reference.router)
+    app.include_router(admin_automations.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

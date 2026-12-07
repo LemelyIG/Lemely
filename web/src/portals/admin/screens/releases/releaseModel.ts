@@ -545,3 +545,27 @@ export function progressText(progress: TransferProgress): string {
       return "Everything is in production. Preparing the preview…"
   }
 }
+
+type Versions = { schemaVersions: Partial<Record<DatasetId, number>> }
+
+export type Drift = { kind: "match"; text: string } | { kind: "behind"; datasets: DatasetId[]; text: string } | { kind: "unknown"; text: string }
+
+/**
+ * Production's dataset versions against staging's, from the two summaries.
+ * The schema revision is an opaque id, so it says only "different", never who
+ * is behind; the versions are numbers and say both.
+ */
+export function driftOf(staging: Versions | undefined, production: Versions | undefined): Drift {
+  if (production === undefined) return { kind: "unknown", text: "Sign in to production to compare" }
+  if (staging === undefined) return { kind: "unknown", text: "Can't compare: couldn't read staging" }
+  // A dataset production has and staging doesn't name can't be placed either way.
+  const unlisted = DATASETS.filter((id) => production.schemaVersions[id] !== undefined && typeof staging.schemaVersions[id] !== "number")
+  if (unlisted.length > 0) return { kind: "unknown", text: `Can't compare: staging doesn't list ${unlisted.length === 1 ? DATASET_LABEL[unlisted[0]] : `${unlisted.length} datasets`}` }
+  const datasets = DATASETS.filter((id) => {
+    const want = staging.schemaVersions[id]
+    return want !== undefined && (production.schemaVersions[id] ?? 0) < want
+  })
+  if (datasets.length === 0) return { kind: "match", text: "Production matches staging" }
+  const text = datasets.length === 1 ? `Production is behind on ${DATASET_LABEL[datasets[0]]}` : `Production is behind on ${datasets.length} datasets`
+  return { kind: "behind", datasets, text }
+}

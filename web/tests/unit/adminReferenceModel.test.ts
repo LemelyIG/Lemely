@@ -81,6 +81,12 @@ describe("the URL holds the screen's state", () => {
     expect(parseReferenceState(referenceParams(FULL))).toEqual(FULL)
   })
 
+  it("round-trips the anomalies view", () => {
+    const state = { ...DEFAULT, view: "anomalies" as const }
+    expect(referenceParams(state).get("view")).toBe("anomalies")
+    expect(parseReferenceState(referenceParams(state))).toEqual(state)
+  })
+
   it.each(DATASETS)("round-trips each sort field of %s", (dataset) => {
     expect(SORT_FIELDS[dataset].length).toBeGreaterThan(0)
     for (const { field } of SORT_FIELDS[dataset]) {
@@ -91,7 +97,7 @@ describe("the URL holds the screen's state", () => {
 
   it.each([
     ["dataset=users", { dataset: "grade_boundaries" }],
-    ["view=anomalies", { view: "rows" }],
+    ["view=audit", { view: "rows" }],
     ["view=edit", { view: "rows" }],
     ["status=published", { status: null }],
     ["source=teacher", { source: null }],

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from datetime import UTC, datetime
 from typing import BinaryIO
 from urllib.parse import quote
 
@@ -16,15 +17,20 @@ import google_crc32c
 
 from lemely.io.storage import (
     CORPUS_COPY_SECONDS,
+    CORPUS_LIST_PAGE,
     CORPUS_SIGNED_READ_SECONDS,
     CorpusArea,
     CorpusObjectTooLargeError,
+    ListedObject,
+    ObjectPage,
     ObjectStat,
     StorageObjectNotFoundError,
     corpus_disposition,
     require_object_key,
 )
 from lemely.runtime.errors import ExternalServiceError
+
+_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 class FakeStorageBackend:
@@ -114,6 +120,9 @@ class FakeCorpusStore:
         self.sessions: list[dict[str, object]] = []
         self.corpus_bucket = corpus_bucket
         self.copy_links: list[str] = []
+        #: Creation time per corpus path for :meth:`list_objects` (default: long ago).
+        self.created: dict[str, datetime] = {}
+        self.list_calls = 0
         self._generation = 1000
 
     def _put(self, area: CorpusArea, path: str, data: bytes) -> None:
@@ -218,6 +227,24 @@ class FakeCorpusStore:
         stat = self.stat(key)
         assert stat is not None
         return stat
+
+    def list_objects(self, page_token: str | None = None) -> ObjectPage:
+        """Name-ordered pages of :data:`CORPUS_LIST_PAGE`; ``created`` from :attr:`created`."""
+        names = sorted(
+            path for area, path in self.objects if area == "corpus" and path > (page_token or "")
+        )
+        page = names[:CORPUS_LIST_PAGE]
+        listed = tuple(
+            ListedObject(
+                path=n,
+                size=len(self.objects[("corpus", n)][1]),
+                created=self.created.get(n, _EPOCH),
+            )
+            for n in page
+        )
+        more = len(names) > CORPUS_LIST_PAGE
+        self.list_calls += 1
+        return ObjectPage(objects=listed, next_token=page[-1] if more else None)
 
 
 __all__ = ["FakeCorpusStore", "FakeStorageBackend", "StorageObjectNotFoundError"]

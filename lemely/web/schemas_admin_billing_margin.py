@@ -8,11 +8,12 @@ The keys equal ``MarginReport`` in ``web/src/lib/billingTypes.ts``, field for fi
 from __future__ import annotations
 
 from datetime import datetime  # noqa: TC003 - pydantic resolves annotations at runtime
-from typing import Literal
 
 from pydantic import Field
 
+from lemely.db.billing_settings_repo import EgpPerUsdSource  # noqa: TC001 - pydantic needs it
 from lemely.web.schemas_admin import ApiModel
+from lemely.web.schemas_admin_billing_settings import MarketReferenceDTO  # noqa: TC001
 
 
 class MoneyByKeyDTO(ApiModel):
@@ -90,7 +91,10 @@ class MarginReportDTO(ApiModel):
     revenue: RevenueDTO
     cost: CostDTO
     egpPerUsd: str | None
-    egpPerUsdSource: Literal["request", "settings"] | None
+    egpPerUsdSource: EgpPerUsdSource | None
+    marketReference: MarketReferenceDTO | None = Field(
+        description="The feed's reading, credited to its source, when the market rate was used."
+    )
     costMinor: int | None
     marginMinor: int | None
     accuracy: list[AccuracyRowDTO]

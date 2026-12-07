@@ -159,6 +159,16 @@ EXPECTED_TABLES = {
     "release_transfers",
     "release_chunks",
     "release_files",
+    # Automations (lemely/db/models/reference_automation.py, migration 0071).
+    "automation_jobs",
+    "automation_runs",
+    "automation_run_steps",
+    "reference_anomaly_acks",
+    "source_link_checks",
+    "corpus_object_checks",
+    "anomaly_scan_fingerprints",
+    "admin_alerts",
+    "admin_alert_emails",
 }
 
 # Tables deliberately excluded from `test_every_model_has_timestamps` below.
@@ -218,6 +228,19 @@ TABLES_WITHOUT_TIMESTAMPS = {
     "release_transfers",
     "release_chunks",
     "release_files",
+    # Migration 0071: a job is a schedule (``next_due_at``), a run carries its own start and
+    # finish times, a log line ``at``, checks ``checked_at``, acks and alerts ``created_at``, and
+    # the append-only alert email log ``claimed_at`` and ``sent_at``. Scan fingerprints are
+    # replaced as a set after each scan and have no per-row timestamps.
+    "automation_jobs",
+    "automation_runs",
+    "automation_run_steps",
+    "reference_anomaly_acks",
+    "source_link_checks",
+    "corpus_object_checks",
+    "anomaly_scan_fingerprints",
+    "admin_alerts",
+    "admin_alert_emails",
 }
 
 

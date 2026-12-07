@@ -36,17 +36,18 @@ from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.db.session import get_sessionmaker
 from lemely.io.ciegt import ComponentRow, ciegt_page_url, fetch_rows, gt_pdf_url
 from lemely.io.grade_boundaries import invalidate_reference_cache
-from lemely.io.threshold_pdf import ParsedComponent, parse_threshold_pdf
+from lemely.io.threshold_pdf import parse_threshold_pdf
 from lemely.reference_admin.canonical import key_id
 from lemely.reference_admin.guards import lock_reference, removed_by_admin
+from lemely.reference_admin.sources.thresholds import boundary_key, component_key
+from lemely.reference_admin.sources.thresholds import (  # re-exported for existing callers
+    verify_row as verify_row,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pydantic import JsonValue
-
     from lemely.db.models.enums import SessionMonth
-    from lemely.reference_admin.types import JsonDict
 
 logger = structlog.get_logger(__name__)
 
@@ -72,80 +73,6 @@ class IngestReport:
     documents_unreadable: int = 0
 
 
-def verify_row(
-    row: ComponentRow, parsed: list[ParsedComponent] | None
-) -> tuple[dict[str, int], bool, int]:
-    """Return ``(thresholds, verified, max_mark)`` for one ciegt row.
-
-    With a document that both names this component and parsed it reliably:
-    keep only grades it publishes, taking the document's value wherever the
-    two differ, and take the document's ``max_mark`` too. Every percentage
-    divides by ``max_mark`` (:func:`lemely.io.grade_boundaries._percentages`),
-    so it is exactly as much a claim about "what Cambridge published" as any
-    grade threshold is -- a verified row that kept ciegt's ``max_mark`` would
-    cite Cambridge for a number Cambridge was never checked against.
-
-    Without a document (missing PDF, or a pre-2014 watermark that defeats text
-    extraction), or with one that says nothing about this specific component:
-    drop only thresholds at or below zero raw marks, which is not a boundary
-    any document publishes, keep ciegt's own ``max_mark``, and mark the row
-    unverified.
-
-    A document that *does* name this component but could not be reliably
-    parsed -- its thresholds came out empty, or at least one grade cell was an
-    unrecognised glyph rather than a real value or a recognised
-    not-applicable marker -- is treated the same way: unverified, not
-    verified. An empty or partially-garbled parse stored as verified is worse
-    than no parse at all, because it is invisible: a dropped "A" cell would
-    silently cap every Extended candidate at B while still claiming Cambridge
-    as its source.
-
-    The rule for which grades survive a verified row is deliberately "does the
-    official document publish this grade", never "does this number look
-    derived". Cambridge's own 2012 document states that G is set as many marks
-    below the F threshold as the E threshold is above it -- Cambridge derives
-    G by formula itself, so a formulaic-looking value is not evidence of
-    fabrication. Only the document's own silence on a grade is.
-    """
-    if parsed is None:
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    official = next(
-        (
-            c
-            for c in parsed
-            if (c.paper_number, c.paper_variant) == (row.paper_number, row.paper_variant)
-        ),
-        None,
-    )
-    if official is None:
-        # The document was readable but says nothing about this component.
-        # Keeping the row unverified is honest; deleting it would lose coverage
-        # over a parsing gap.
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    if not official.thresholds or official.has_unrecognised_cell:
-        logger.warning(
-            "threshold.verify.unreliable_parse",
-            paper_number=row.paper_number,
-            paper_variant=row.paper_variant,
-            empty=not official.thresholds,
-            has_unrecognised_cell=official.has_unrecognised_cell,
-        )
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    if official.max_mark != row.max_mark:
-        logger.warning(
-            "threshold.verify.max_mark_mismatch",
-            paper_number=row.paper_number,
-            paper_variant=row.paper_variant,
-            document_max_mark=official.max_mark,
-            ciegt_max_mark=row.max_mark,
-        )
-
-    return dict(official.thresholds), True, official.max_mark
-
-
 def _fetch_pdf(url: str) -> bytes | None:
     request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})  # noqa: S310
     try:
@@ -154,31 +81,6 @@ def _fetch_pdf(url: str) -> bytes | None:
     except OSError as exc:
         logger.info("threshold.pdf.unavailable", url=url, error=str(exc))
         return None
-
-
-def _boundary_key(
-    kind: str, subject_code: str, month: SessionMonth, year: int, **rest: JsonValue
-) -> JsonDict:
-    """The console's key of one boundary row (D7)."""
-    return {
-        "kind": kind,
-        "board": "caie",
-        "subjectCode": subject_code,
-        "sessionMonth": month.value,
-        "sessionYear": year,
-        **rest,
-    }
-
-
-def _component_key(row: ComponentRow) -> JsonDict:
-    return _boundary_key(
-        "component",
-        row.subject_code,
-        row.session_month,
-        row.session_year,
-        paperNumber=row.paper_number,
-        paperVariant=row.paper_variant,
-    )
 
 
 def ingest(
@@ -213,18 +115,16 @@ def ingest(
                 # admin removed.
                 lock_reference(session, shared=True)
                 option_keys = [
-                    _boundary_key(
-                        "option", subject_code, month, year, optionCode=option.option_code
-                    )
+                    boundary_key("option", subject_code, month, year, optionCode=option.option_code)
                     for option in options
                 ]
                 removed = removed_by_admin(
                     session,
                     "grade_boundaries",
-                    [*map(_component_key, session_rows), *option_keys],
+                    [*map(component_key, session_rows), *option_keys],
                 )
                 for row in session_rows:
-                    if key_id(_component_key(row)) in removed:
+                    if key_id(component_key(row)) in removed:
                         report.components_removed += 1
                         continue
                     thresholds, verified, max_mark = verify_row(row, parsed)

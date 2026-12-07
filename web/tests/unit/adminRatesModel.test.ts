@@ -4,6 +4,7 @@ import { PartialSaveError, adminBillingFailureMessage, fieldErrors, visibleField
 import {
   CREDIT_RATE_FIELDS,
   advanceFree,
+  marginRateLine,
   marketComparison,
   marketLine,
   SETTINGS_FIELDS,
@@ -272,6 +273,43 @@ describe("market reference hint", () => {
     expect(settingsNothingChanged(withRef, fx.billingSettings)).toHaveLength(1)
     const noRef = { ...fx.billingSettings, marketReference: null }
     expect(settingsValues(noRef)).toEqual(withRef)
+  })
+})
+
+describe("billing rules exchange rate line", () => {
+  const base = fx.billingSettings
+  const market = { rate: "53.741239", source: "open.er-api.com", asOf: "2026-12-05" }
+
+  it("reads the override first, then the daily market rate with its feed and date", () => {
+    expect(marginRateLine({ ...base, marginEgpPerUsd: "49.5000" })).toBe("Override: 49.5 EGP per USD")
+    expect(
+      marginRateLine({ ...base, marginEgpPerUsd: null, marketReference: market, effectiveEgpPerUsd: "53.7412", effectiveEgpPerUsdSource: "market" }),
+    ).toBe("Market rate: 53.7412 EGP per USD (open.er-api.com, as of 2026-12-05, updated daily)")
+  })
+
+  it("says so when there is no override and no market reading", () => {
+    expect(marginRateLine({ ...base, marginEgpPerUsd: null, marketReference: null, effectiveEgpPerUsd: null, effectiveEgpPerUsdSource: null })).toBe(
+      "Not available right now",
+    )
+  })
+
+  it("labels the field as the override and says empty uses the market rate", () => {
+    const f = SETTINGS_FIELDS.find((x) => x.name === "marginEgpPerUsd")!
+    expect(f.label).toBe("EGP per USD override")
+    expect(f.hint).toBe("Leave empty to use the daily market rate.")
+  })
+
+  it("starts the form empty with no override, and saving it empty clears a set override", () => {
+    const none = { ...base, marginEgpPerUsd: null, effectiveEgpPerUsd: "53.7412", effectiveEgpPerUsdSource: "market" as const }
+    expect(settingsValues(none).marginEgpPerUsd).toBe("")
+    expect(settingsBody({ ...settingsValues(none), graceDays: "5" }, "r", none)).toEqual({ graceDays: 5, expectedVersion: 4, reason: "r" })
+    expect(settingsBody({ ...settingsValues(base), marginEgpPerUsd: "" }, "r", base)).toMatchObject({ marginEgpPerUsd: null })
+  })
+
+  it("never writes the effective rate back", () => {
+    const withEffective = settingsValues(base)
+    expect(Object.keys(withEffective)).not.toContain("effectiveEgpPerUsd")
+    expect(SETTINGS_FIELDS.map((f) => f.name)).not.toContain("effectiveEgpPerUsd")
   })
 })
 
