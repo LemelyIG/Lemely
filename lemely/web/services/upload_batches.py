@@ -53,6 +53,11 @@ def effective_link(
         return None
     state = row.link_state
     if state is None:
+        if row.cover_read_started_at is not None:
+            # A failed read was re-opened: persisted apart from grading status, so a paper that
+            # is already graded still reads ``reading``. A worker that never finished is lost
+            # once the window passes, and the teacher may retry again.
+            return LinkDTO(state="read_failed" if row.cover_retry_stale else "reading")
         return LinkDTO(state="reading" if _still_being_read(row) else "no_name")
     if state in _LINKED:
         student = None if row.student_id is None else roster.get(row.student_id)

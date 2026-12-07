@@ -105,6 +105,32 @@ class TeacherPaper(TimestampMixin, Base):
     linked, never released. ``link_state`` NULL means not read yet. ``link_candidates`` holds
     student ids and scores only; the scanned name is never stored."""
 
+    retired_attempt_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    """The student copy a delete retired and a restore could not reinstate yet (PR #385).
+
+    Set only when a restore falls back to bringing the paper back without its copy, and only for
+    an attempt the paper's own delete retired for the paper's own student. The next sync
+    reinstates exactly that attempt while the student and the stored report are unchanged; a
+    changed student, a finished run or an unlink leaves it retired and clears this. **No foreign
+    key**, as ``quiz_submissions.marking_retry_audit_id``: attempts are hot and unindexed on
+    this column, and a dangling id is read as "no copy to reinstate".
+    """
+
+    retired_report_digest: Mapped[str | None] = mapped_column(sa.String(64), nullable=True)
+    """Digest of the stored report when the retired reference was kept."""
+
+    cover_read_started_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
+    """When a failed cover read was re-opened for a retry (PR #385); NULL when none is pending.
+
+    Meaningful only while ``link_state`` is NULL: the read that concludes (a match, an unread
+    cover, a failure) clears it. While set and inside the stale window the paper reads
+    ``reading`` whatever its grading status; past the window the worker is presumed lost, the
+    paper reads ``read_failed`` and the teacher may retry again. It is its own column because
+    ``updated_at`` must not move for a cover write (it is the grading run's liveness clock).
+    """
+
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
     """When a teacher deleted this row; NULL means live (design 2026-09-22 §3, R I4).
 

@@ -35,6 +35,14 @@ never released, and may point at a student's own attempt through ``link_student_
 attempt this module did not write (one with an upload, or not a past paper) is foreign: it is
 never retired or reinstated, whatever a pointer says.
 
+**A restore that cannot write the copy keeps the original.** When reinstating the retired attempt
+fails every time, the restore brings the paper back without its copy and clears the pointer (the
+student must not see stale marks). The attempt the paper's own delete retired is kept in
+``retired_attempt_id``. The next sync reinstates exactly that attempt, with its overrides, reviews
+and open items, while the student is the same and no run has finished: a finished run, a changed
+or removed student, or any other withdrawal leaves it retired and clears the reference, and a
+reference to a purged attempt is dropped and the copy written again.
+
 A student who deletes the attempt themselves keeps it deleted: a current attempt that is
 already soft-deleted is left alone rather than recreated, except by a finished run. A delete
 of the paper retires its attempt at the paper's own ``deleted_at`` and a restore brings back
@@ -44,9 +52,11 @@ exactly that one, the same equality
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import sqlalchemy as sa
 from sqlalchemy import select
@@ -187,12 +197,29 @@ def _run_stamp(paper: TeacherPaper) -> datetime:
     return paper.run_started_at or paper.created_at
 
 
-def _set_pointer(session: Session, paper_id: uuid.UUID, attempt_id: uuid.UUID | None) -> None:
-    """Point the paper at its attempt without moving ``updated_at`` (the run's liveness signal)."""
+def _set_pointer(
+    session: Session,
+    paper_id: uuid.UUID,
+    attempt_id: uuid.UUID | None,
+    *,
+    retired: uuid.UUID | None = None,
+    retired_digest: str | None = None,
+) -> None:
+    """Point the paper at its attempt without moving ``updated_at`` (the run's liveness signal).
+
+    ``retired`` is the reference a restore keeps for its retry (``retired_attempt_id``). Every
+    pointer write sets it, so any change of the pointer drops a reference that no longer applies:
+    only :func:`_withdraw_in` ever passes one.
+    """
     session.execute(
         sa.update(TeacherPaper)
         .where(TeacherPaper.id == paper_id)
-        .values(result_attempt_id=attempt_id, updated_at=TeacherPaper.updated_at)
+        .values(
+            result_attempt_id=attempt_id,
+            retired_attempt_id=retired,
+            retired_report_digest=retired_digest,
+            updated_at=TeacherPaper.updated_at,
+        )
         .execution_options(synchronize_session="fetch")
     )
 
@@ -305,17 +332,92 @@ def _linked_attempt(
     ).one_or_none()
 
 
-def withdraw_released_attempt_in(session: Session, paper: TeacherPaper) -> None:
-    """Retire the paper's live attempt now and clear the pointer (never leave stale marks)."""
-    _translating(lambda: _withdraw_in(session, paper))
+def _report_digest(paper: TeacherPaper) -> str | None:
+    """Identify the stored report even across writes by an older revision."""
+    if paper.report_json is None:
+        return None
+    content = json.dumps(paper.report_json, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def _withdraw_in(session: Session, paper: TeacherPaper) -> None:
+def _kept_copy(
+    session: Session, paper: TeacherPaper, student_id: uuid.UUID
+) -> Row[tuple[uuid.UUID, uuid.UUID, datetime | None]] | None:
+    """The retired attempt a restore kept for this paper's retry, locked, if it still applies.
+
+    It applies while this module wrote it, it is still retired, and it is ``student_id``'s. A row
+    that is gone (purged), a live one or another student's is not the copy to reinstate.
+    """
+    if (
+        paper.retired_attempt_id is None
+        or paper.retired_report_digest is None
+        or paper.retired_report_digest != _report_digest(paper)
+    ):
+        return None
+    kept = session.execute(
+        select(Attempt.id, Attempt.user_id, Attempt.deleted_at)
+        .where(Attempt.id == paper.retired_attempt_id, *_OURS)
+        .with_for_update()
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).one_or_none()
+    if kept is None or kept.user_id != student_id or kept.deleted_at is None:
+        return None
+    return kept
+
+
+def _reinstate_kept(
+    session: Session, paper: TeacherPaper, student_id: uuid.UUID
+) -> uuid.UUID | None:
+    """Bring back the copy a restore kept: the same attempt, with its overrides and reviews.
+
+    The retirement time is read from the locked attempt row, which is what
+    :func:`reinstate_attempt` selects the withdrawn items on. The pointer is set and the
+    reference spent in one write.
+    """
+    kept = _kept_copy(session, paper, student_id)
+    if kept is None:
+        return None
+    attempt_id, _, retired_at = kept
+    if retired_at is None:
+        return None
+    reinstate_attempt(session, attempt_id, retired_at)
+    _set_pointer(session, paper.id, attempt_id)
+    return cast("uuid.UUID", attempt_id)
+
+
+def withdraw_released_attempt_in(
+    session: Session, paper: TeacherPaper, *, keep_retired_at: datetime | None = None
+) -> None:
+    """Retire the paper's live attempt now and clear the pointer (never leave stale marks).
+
+    ``keep_retired_at`` is for a restore that could not reinstate the copy: an attempt that the
+    paper's own delete retired at exactly that instant, for the paper's own student, is kept in
+    ``retired_attempt_id`` so the next sync reinstates it rather than writing a new one. Every
+    other call drops any reference (the report or the match changed): the old copy stays retired.
+    """
+    _translating(lambda: _withdraw_in(session, paper, keep_retired_at))
+
+
+def _withdraw_in(session: Session, paper: TeacherPaper, keep_retired_at: datetime | None) -> None:
     linked = _linked_attempt(session, paper)
-    if linked is not None and linked.deleted_at is None:
-        retire_attempt(session, linked.id, datetime.now(UTC))
-    if paper.result_attempt_id is not None:
-        _set_pointer(session, paper.id, None)
+    kept: uuid.UUID | None = None
+    if linked is not None:
+        if linked.deleted_at is None:
+            retire_attempt(session, linked.id, datetime.now(UTC))
+        elif (
+            keep_retired_at is not None
+            and linked.deleted_at == keep_retired_at
+            and paper.student_id == linked.user_id
+        ):
+            kept = linked.id
+    if paper.result_attempt_id is not None or paper.retired_attempt_id != kept:
+        _set_pointer(
+            session,
+            paper.id,
+            None,
+            retired=kept,
+            retired_digest=_report_digest(paper) if kept is not None else None,
+        )
 
 
 def _sync_in(
@@ -334,18 +436,28 @@ def _sync_in(
         if paper.status is not UploadStatus.complete:
             if linked is not None and linked.user_id == student_id:
                 return linked.id if linked.deleted_at is None else None
+            if linked is None and not replace and paper.report_json is not None:
+                # The last result stays visible while a rerun is in flight or failed.
+                reinstated = _reinstate_kept(session, paper, student_id)
+                if reinstated is not None:
+                    return reinstated
         elif paper.report_json is not None:
             if linked is not None and linked.user_id == student_id and not replace:
                 return linked.id if linked.deleted_at is None else None
             if linked is not None and linked.deleted_at is None:
                 retire_attempt(session, linked.id, datetime.now(UTC))
+            if not replace:
+                # The student and the stored report are what the kept copy was written for.
+                reinstated = _reinstate_kept(session, paper, student_id)
+                if reinstated is not None:
+                    return reinstated
             attempt_id = _write_attempt(session, paper, student_id, attempts)
-            _set_pointer(session, paper.id, attempt_id)
+            _set_pointer(session, paper.id, attempt_id)  # spends the reference too
             return attempt_id
     if linked is not None and linked.deleted_at is None:
         retire_attempt(session, linked.id, datetime.now(UTC))
-    if paper.result_attempt_id is not None:
-        _set_pointer(session, paper.id, None)
+    if paper.result_attempt_id is not None or paper.retired_attempt_id is not None:
+        _set_pointer(session, paper.id, None)  # the match changed: the old copy stays retired
     return None
 
 
@@ -441,7 +553,8 @@ def sync_keeping_the_marking(
         raise
     except ReleasedAttemptSyncError:
         session.refresh(paper)
-        withdraw_released_attempt_in(session, paper)
+        # A restore keeps the copy it retired for the retry; any other failure drops it.
+        withdraw_released_attempt_in(session, paper, keep_retired_at=reinstate_at)
         return True
     return False
 

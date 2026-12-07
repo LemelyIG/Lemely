@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 import sqlalchemy as sa
 import structlog
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.cover_match import MatchOutcome, RosterCandidate, demoted_to_weak
@@ -210,6 +210,7 @@ def _write_match(
             link_state=state,
             student_id=student_id,
             link_candidates=candidates,
+            cover_read_started_at=None,  # the read concluded
             **_KEEP_RUN_CLOCK,
         )
     )
@@ -333,6 +334,10 @@ class TeacherPaperRow:
     batch_id: uuid.UUID | None = None
     link_state: str | None = None
     link_candidates: list[object] | None = None
+    cover_read_started_at: datetime | None = None
+    cover_retry_stale: bool = False
+    """``cover_read_started_at`` is when a failed cover read was re-opened (NULL: no retry
+    pending); ``cover_retry_stale`` is that retry having outlived the repo's window."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -714,9 +719,25 @@ class TeacherPaperRepository:
         """Record the per-stage counter."""
         self._update(paper_id, progress_index=index, progress_total=total)
 
-    def set_metadata(self, paper_id: uuid.UUID, metadata: ExamMetadata) -> None:
-        """Cache the detected exam metadata (not a run event: see :data:`_KEEP_RUN_CLOCK`)."""
-        self._update(paper_id, metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+    def set_metadata(
+        self, paper_id: uuid.UUID, metadata: ExamMetadata, *, retry_token: datetime | None = None
+    ) -> None:
+        """Cache detected metadata without advancing the run clock or accepting a stale retry."""
+        if retry_token is None:
+            self._update(
+                paper_id, metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK
+            )
+            return
+        with self._sm.begin() as session:
+            session.execute(
+                sa.update(TeacherPaper)
+                .where(
+                    TeacherPaper.id == paper_id,
+                    TeacherPaper.deleted_at.is_(None),
+                    TeacherPaper.cover_read_started_at == retry_token,
+                )
+                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+            )
 
     def set_mark_scheme(self, paper_id: uuid.UUID, scheme: MarkScheme) -> None:
         """Cache the resolved scheme so a regrade need not re-parse."""
@@ -955,7 +976,9 @@ class TeacherPaperRepository:
         with self._sm() as session:
             return [(row.id, _stored_outcome(row)) for row in session.scalars(stmt)]
 
-    def record_match(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+    def record_match(
+        self, paper_id: uuid.UUID, outcome: MatchOutcome, *, retry_token: datetime | None = None
+    ) -> str | None:
         """Store a background match; returns the stored state, or ``None`` if nothing was written.
 
         Nothing is written for a paper that is gone, has no batch, or is already read: one
@@ -971,12 +994,16 @@ class TeacherPaperRepository:
         is), so any number of papers that read as one student are never left with one of them
         linked: the first two end ``weak``, and each later one finds the claim they left.
         """
-        return retry_on_abort(lambda: self._record_match_once(paper_id, outcome))
+        return retry_on_abort(lambda: self._record_match_once(paper_id, outcome, retry_token))
 
-    def _record_match_once(self, paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+    def _record_match_once(
+        self, paper_id: uuid.UUID, outcome: MatchOutcome, retry_token: datetime | None = None
+    ) -> str | None:
         with self._sm.begin() as session:
             row = self._lock_live_paper(session, paper_id)
             if row is None or row.batch_id is None:
+                return None
+            if retry_token is not None and row.cover_read_started_at != retry_token:
                 return None
             if not _can_write_match(row.link_state, outcome.state):
                 return None
@@ -1012,8 +1039,22 @@ class TeacherPaperRepository:
             sync_released_attempt_in(session, row, self._attempts())
             return state
 
-    def mark_read_failed(self, paper_id: uuid.UUID) -> None:
-        """Note that the cover could not be read; only a paper not yet read."""
+    def mark_read_failed(self, paper_id: uuid.UUID, *, retry_token: datetime | None = None) -> None:
+        """Note that the cover could not be read; only a paper not yet read.
+
+        A retry passes its ``retry_token`` and writes only while it still owns the read. A read
+        without one (the grading run's) holds no marker, so it does not end a retry that is still
+        inside its window: that retry decides the outcome, and a read that was lost is ended by
+        the next failure or by the window itself.
+        """
+        owns_the_read = (
+            TeacherPaper.cover_read_started_at == retry_token
+            if retry_token is not None
+            else or_(
+                TeacherPaper.cover_read_started_at.is_(None),
+                TeacherPaper.cover_read_started_at < sa.func.clock_timestamp() - self._stale_after,
+            )
+        )
         with self._sm.begin() as session:
             session.execute(
                 sa.update(TeacherPaper)
@@ -1021,16 +1062,27 @@ class TeacherPaperRepository:
                     TeacherPaper.id == paper_id,
                     TeacherPaper.deleted_at.is_(None),
                     TeacherPaper.link_state.is_(None),
+                    owns_the_read,
                 )
-                .values(link_state="read_failed", **_KEEP_RUN_CLOCK)
+                .values(link_state="read_failed", cover_read_started_at=None, **_KEEP_RUN_CLOCK)
             )
 
-    def reset_cover_read(self, paper_id: uuid.UUID, *, actor_id: uuid.UUID) -> bool:
+    def reset_cover_read(
+        self, paper_id: uuid.UUID, *, actor_id: uuid.UUID, retry_token: datetime | None = None
+    ) -> bool:
         """Re-open a failed cover read; ``True`` iff this call did (one conditional ``UPDATE``).
 
-        Only the uploader's live batch paper whose read failed. A second caller finds the
-        state already cleared and gets ``False``, so one failure is retried once.
+        Only the uploader's live batch paper whose read failed. The read is stamped
+        (``cover_read_started_at``), so readers show ``reading`` for a paper that is already
+        graded and a retry that outlives the stale window can be started again: a read whose
+        worker was lost reads ``read_failed`` once the window has passed. A second caller finds
+        the state already cleared and gets ``False``, so one failure is retried once.
         """
+        now = sa.func.clock_timestamp()
+        lost = and_(
+            TeacherPaper.link_state.is_(None),
+            TeacherPaper.cover_read_started_at < now - self._stale_after,
+        )
         with self._sm.begin() as session:
             result = session.execute(
                 sa.update(TeacherPaper)
@@ -1039,9 +1091,11 @@ class TeacherPaperRepository:
                     TeacherPaper.uploaded_by == actor_id,
                     TeacherPaper.batch_id.is_not(None),
                     TeacherPaper.deleted_at.is_(None),
-                    TeacherPaper.link_state == "read_failed",
+                    or_(TeacherPaper.link_state == "read_failed", lost),
                 )
-                .values(link_state=None, **_KEEP_RUN_CLOCK)
+                .values(
+                    link_state=None, cover_read_started_at=retry_token or now, **_KEEP_RUN_CLOCK
+                )
             )
             return _rowcount(result) == 1
 
@@ -1069,6 +1123,7 @@ class TeacherPaperRepository:
                 raise TeacherPaperDeletedError(str(paper_id))
             if row.batch_id is None:
                 raise ResultsLinkError(f"paper {paper_id} is not in an upload batch")
+            row.cover_read_started_at = None  # the teacher's choice ends any pending read
             if student_id is None:
                 row.student_id = None
                 row.link_state = "declined"
@@ -1209,6 +1264,11 @@ class TeacherPaperRepository:
             row.status is UploadStatus.processing
             and row.updated_at < datetime.now(UTC) - self._stale_after
         )
+        retry_lost = (
+            row.link_state is None
+            and row.cover_read_started_at is not None
+            and row.cover_read_started_at < datetime.now(UTC) - self._stale_after
+        )
         return TeacherPaperRow(
             id=row.id,
             uploaded_by=row.uploaded_by,
@@ -1236,6 +1296,8 @@ class TeacherPaperRepository:
             batch_id=row.batch_id,
             link_state=row.link_state,
             link_candidates=row.link_candidates,
+            cover_read_started_at=row.cover_read_started_at,
+            cover_retry_stale=retry_lost,
         )
 
 

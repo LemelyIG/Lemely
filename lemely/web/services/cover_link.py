@@ -26,6 +26,7 @@ from lemely.web.schemas_marking import ClassResultDTO
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Mapping, Sequence
+    from datetime import datetime
     from pathlib import Path
 
     from lemely.core.schemas import ExamMetadata
@@ -53,6 +54,7 @@ def read_and_match(
     repo: TeacherPaperRepository,
     extractor: ScanMetadataExtractor,
     known: ExamMetadata | None,
+    retry_token: datetime | None = None,
 ) -> ExamMetadata | None:
     """Read the cover in one model call, store the match and return the exam to mark against.
 
@@ -74,7 +76,7 @@ def read_and_match(
         pages = _PAGES_KNOWN_EXAM if known is not None else _PAGES_UNKNOWN_EXAM
         cover = extractor.read_cover(scan_path, pages=pages)
     except Exception as exc:
-        fail_cover_read(paper_id, repo, exc)
+        fail_cover_read(paper_id, repo, exc, retry_token=retry_token)
         return known
     log.info(
         "cover_read",
@@ -85,22 +87,30 @@ def read_and_match(
     metadata = known if known is not None else cover.metadata
     try:
         if known is None and cover.metadata is not None:
-            repo.set_metadata(paper_id, cover.metadata)
-        _match(paper_id, row, cover.candidate_name, repo)
+            repo.set_metadata(paper_id, cover.metadata, retry_token=retry_token)
+        _match(paper_id, row, cover.candidate_name, repo, retry_token=retry_token)
     except Exception as exc:
-        fail_cover_read(paper_id, repo, exc)
+        fail_cover_read(paper_id, repo, exc, retry_token=retry_token)
     return metadata
 
 
-def record_unread(paper_id: uuid.UUID, repo: TeacherPaperRepository) -> None:
+def record_unread(
+    paper_id: uuid.UUID, repo: TeacherPaperRepository, *, retry_token: datetime | None = None
+) -> None:
     """Note that no name was read because detection is not configured. Never raises."""
     try:
-        repo.record_match(paper_id, _NO_NAME)
+        repo.record_match(paper_id, _NO_NAME, retry_token=retry_token)
     except Exception as exc:
-        fail_cover_read(paper_id, repo, exc)
+        fail_cover_read(paper_id, repo, exc, retry_token=retry_token)
 
 
-def fail_cover_read(paper_id: uuid.UUID, repo: TeacherPaperRepository, exc: BaseException) -> None:
+def fail_cover_read(
+    paper_id: uuid.UUID,
+    repo: TeacherPaperRepository,
+    exc: BaseException,
+    *,
+    retry_token: datetime | None = None,
+) -> None:
     """Record a failed read: the paper is ``read_failed`` and the log has the type only.
 
     ``mark_read_failed`` writes only a paper that has not been read, so a match already stored
@@ -110,7 +120,7 @@ def fail_cover_read(paper_id: uuid.UUID, repo: TeacherPaperRepository, exc: Base
     log.warning("cover_read_failed", paper_id=str(paper_id), error_type=type(exc).__name__)
     bus.publish(EventType.WARNING, paper_id=str(paper_id), message=COVER_READ_FAILED_MESSAGE)
     try:
-        repo.mark_read_failed(paper_id)
+        repo.mark_read_failed(paper_id, retry_token=retry_token)
     except Exception as inner:
         log.warning(
             "cover_read_failed_unrecorded", paper_id=str(paper_id), error_type=type(inner).__name__
@@ -118,7 +128,12 @@ def fail_cover_read(paper_id: uuid.UUID, repo: TeacherPaperRepository, exc: Base
 
 
 def _match(
-    paper_id: uuid.UUID, row: TeacherPaperRow, name: str | None, repo: TeacherPaperRepository
+    paper_id: uuid.UUID,
+    row: TeacherPaperRow,
+    name: str | None,
+    repo: TeacherPaperRepository,
+    *,
+    retry_token: datetime | None = None,
 ) -> None:
     """Score ``name`` against the uploader's roster and store the outcome."""
     if row.batch_id is None:
@@ -129,7 +144,7 @@ def _match(
     assigned = assign_batch([o for _, o in siblings] + [outcome])
     # The original outcome, not its demoted form: when another paper holds the student,
     # ``record_match`` stores this one ``weak`` and demotes the holder in the same transaction.
-    stored = repo.record_match(paper_id, outcome)
+    stored = repo.record_match(paper_id, outcome, retry_token=retry_token)
     log.info(
         "cover_match",
         paper_id=str(paper_id),

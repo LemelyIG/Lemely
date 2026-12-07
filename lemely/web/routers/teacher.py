@@ -1550,9 +1550,12 @@ def retry_cover_read(
     row = _require_own_paper(repo, actor.auth, paper_id)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.MARK_PAPER)))
     try:
-        if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by):
+        retry_token = datetime.now(UTC)
+        if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by, retry_token=retry_token):
             raise HTTPException(status_code=409, detail=_COVER_NOT_FAILED)
-        _grading_pool.submit(_run_cover_retry, row.id, settings, repo, storage, gemini_client, job)
+        _grading_pool.submit(
+            _run_cover_retry, row.id, settings, repo, storage, gemini_client, job, retry_token
+        )
     except BaseException:
         job.release()
         raise
@@ -1591,6 +1594,7 @@ def _run_cover_retry(
     storage: StorageBackend,
     gemini_client: GeminiClient,
     job: MeteredJob,
+    retry_token: datetime,
 ) -> None:
     """Read one batch paper's cover again and store the match. Never raises.
 
@@ -1612,6 +1616,12 @@ def _run_cover_retry(
             if row is None:
                 job.abandon()
                 return
+            if row.cover_read_started_at != retry_token:
+                # Superseded while it queued (the grading run stored the read, the teacher chose
+                # a student, or a newer retry took over): its writes would be refused, so it must
+                # not pay for the call either.
+                job.abandon()
+                return
             with tempfile.TemporaryDirectory() as tmp:
                 scan_path = _download_to(
                     storage,
@@ -1621,7 +1631,7 @@ def _run_cover_retry(
                 )
                 with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
                     if not _detection_available(settings):
-                        record_unread(paper_id, repo)
+                        record_unread(paper_id, repo, retry_token=retry_token)
                     else:
                         read_and_match(
                             paper_id,
@@ -1629,9 +1639,10 @@ def _run_cover_retry(
                             repo=repo,
                             extractor=ScanMetadataExtractor(gemini_client),
                             known=row.metadata,
+                            retry_token=retry_token,
                         )
     except Exception as exc:
-        fail_cover_read(paper_id, repo, exc)
+        fail_cover_read(paper_id, repo, exc, retry_token=retry_token)
     finally:
         current_run_id.reset(token)
 

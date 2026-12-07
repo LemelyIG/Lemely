@@ -68,10 +68,10 @@ def test_a_failed_sibling_write_cannot_leave_two_papers_linked_to_one_student(
 
     real = repo.record_match
 
-    def record_match(paper_id: uuid.UUID, outcome: MatchOutcome) -> str | None:
+    def record_match(paper_id: uuid.UUID, outcome: MatchOutcome, **kwargs: Any) -> str | None:
         if paper_id == first:  # a separate write to the earlier paper fails
             raise RuntimeError("the earlier paper's write failed")
-        return real(paper_id, outcome)
+        return real(paper_id, outcome, **kwargs)
 
     repo.record_match = record_match  # type: ignore[method-assign]
     read_and_match(

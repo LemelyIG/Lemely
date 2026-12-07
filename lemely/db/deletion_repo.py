@@ -775,7 +775,9 @@ class TeacherPaperDeletionService:
             )
             if not sync:
                 if paper.batch_id is not None:
-                    withdraw_released_attempt_in(session, paper)
+                    # The copy this delete retired stays retired, and stays referenced, so the
+                    # retry reinstates it instead of writing a new one.
+                    withdraw_released_attempt_in(session, paper, keep_retired_at=instant)
                 return paper.batch_id is not None
             # The batch may have been released while the paper was deleted. A copy that cannot
             # be written must not make the restore impossible (purge would then remove the
