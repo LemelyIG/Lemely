@@ -467,6 +467,13 @@ email_daily_cap = 60
 # to lemelyig.com for staging and production. Empty it to open access.
 allowed_email_domains = []
 
+[missing_pages]
+# The on-machine page readers behind 'Mark without the missing pages'. Off, they
+# read nothing and every flagged record is asked for clearer photos. On, claim
+# admission is reachable: leave it off until storage is approved and the b8
+# stack is merged. Deployed it is LEMELY_MISSING_PAGES__READERS_ENABLED.
+readers_enabled = false
+
 [waitlist]
 # Shared secret for POST /api/internal/waitlist/digest, the daily applicant
 # digest Cloud Scheduler triggers (sent in an X-Cron-Secret header). Unset, the

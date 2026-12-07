@@ -25,7 +25,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from lemely.runtime.config import AccessSettings, NotificationsSettings, Settings
+from lemely.runtime.config import (
+    AccessSettings,
+    MissingPagesSettings,
+    NotificationsSettings,
+    Settings,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -619,6 +624,14 @@ def render_example_toml() -> str:
     # The shipped default (open), not the live value: deployed environments set it, and an
     # example file documents what ships (same reason as `sweeper_enabled` above).
     lines.append(f"allowed_email_domains = {json.dumps(AccessSettings().allowed_email_domains)}")
+    lines.append("")
+
+    lines.append("[missing_pages]")
+    lines.append("# The on-machine page readers behind 'Mark without the missing pages'. Off, they")
+    lines.append("# read nothing and every flagged record is asked for clearer photos. On, claim")
+    lines.append("# admission is reachable: leave it off until storage is approved and the b8")
+    lines.append("# stack is merged. Deployed it is LEMELY_MISSING_PAGES__READERS_ENABLED.")
+    lines.append(f"readers_enabled = {_toml_bool(MissingPagesSettings().readers_enabled)}")
     lines.append("")
 
     lines.append("[waitlist]")

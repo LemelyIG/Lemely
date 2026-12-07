@@ -1281,6 +1281,21 @@ class EdgeSettings(BaseModel):
     origin_secret_previous: OptionalSecret = None
 
 
+class MissingPagesSettings(BaseModel):
+    """The local page readers behind "Mark without the missing pages" (B9).
+
+    ``readers_enabled`` lets the on-machine readers (page position, printed page number,
+    printed paper code, layout match against sibling variants, answer-sheet recogniser)
+    run on a student's or teacher's photos. Off (the default) they read nothing and every
+    flagged record gets the clearer-photos request. Turning it on makes claim admission
+    reachable, so it waits for the storage approval and the merged b8 stack. The readers
+    make no model call and send no image or name anywhere.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    readers_enabled: bool = False
+
+
 class WaitlistSettings(BaseModel):
     """The landing-page waitlist's scheduled digest.
 
@@ -1462,6 +1477,7 @@ class Settings(BaseSettings):
     email: EmailSettings = EmailSettings()
     tutoring: TutoringSettings = TutoringSettings()
     waitlist: WaitlistSettings = WaitlistSettings()
+    missing_pages: MissingPagesSettings = MissingPagesSettings()
     flashcard_worker_secret: OptionalSecret = None
     access: AccessSettings = AccessSettings()
     edge: EdgeSettings = EdgeSettings()
