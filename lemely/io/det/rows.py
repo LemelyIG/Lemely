@@ -695,7 +695,11 @@ def build_questions(
                         )
                     )
                     q_row_had_answer = True
-                in_alt_branch = marker != "EITHER"
+                # "criterion:\nEITHER: … OR: …" in one cell lists wordings of
+                # that cell's one mark (`0625_m20_ms_52` 2(e)(i), paper [2]),
+                # so the EITHER half is an alternative of the criterion.
+                either_after_text = marker == "EITHER" and bool(before)
+                in_alt_branch = marker != "EITHER" or either_after_text
                 if not after:
                     continue
                 answer_cell = after
@@ -707,7 +711,7 @@ def build_questions(
                 # reconciliation; non-sticky removed 58 and cost 8. Over-removal
                 # turns this overcount into an undercount, which is the harder
                 # error to notice, so the conservative reading is preferred.
-                sticky_reset = marker != "EITHER"
+                sticky_reset = marker != "EITHER" or either_after_text
 
             is_alt = in_alt_branch
             text = answer_cell

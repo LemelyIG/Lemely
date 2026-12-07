@@ -622,6 +622,28 @@ def test_unmarked_graph_heading_does_not_add_a_point() -> None:
     assert not any(p.marks_defaulted for p in leaf.answer_points)
 
 
+def test_either_or_examples_under_a_criterion_share_its_one_mark() -> None:
+    # 0625_m20_ms_52 2(e)(i), question paper [2]: the second criterion's cell
+    # names it, then lists EITHER one wording OR another. One mark, not two.
+    table: Table = [
+        ["Question", "Answer", "Marks"],
+        ["2(e)(i)", "suggestion matching results", "1"],
+        [
+            "",
+            "explanation matching suggestion:\nEITHER:\nSUGGESTION: smaller cooling rates\n"
+            "EXPLANATION: cooling rate smaller at lower temperatures\nOR\n"
+            "SUGGESTION: smaller differences in cooling rates\n"
+            "EXPLANATION: (x2 - x3) smaller than (x1 - x2)",
+            "1",
+        ],
+        ["2(e)(ii)", "suitable control: (same) volume of water", "1"],
+    ]
+
+    leaves = _parse(table)
+    assert leaves["2e_i"].marks == 2
+    assert leaves["2e_ii"].marks == 1
+
+
 def test_unmarked_model_answer_above_its_criteria_is_guidance_not_a_point() -> None:
     # 0625_m21_ms_42 10(b): the decay equation is printed with no mark, then
     # three B1 criteria describe it. 0625_s19_ms_41 9(a)(i): a marking
