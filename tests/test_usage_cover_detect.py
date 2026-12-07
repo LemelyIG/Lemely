@@ -23,9 +23,11 @@ import pytest
 
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
+from lemely.db.models.team import AssistantRole
 from lemely.db.models.usage import UsageDebt, UsageGrantBalance, UsageJobStatus
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.teacher_team_repo import TeacherTeamStore
+from lemely.db.upload_batch_repo import UploadBatchRepository
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.io.llm.cost_meter import record_llm_cost
 from lemely.web.deps import ACTING_TEACHER_HEADER, get_teacher_team_store
@@ -309,6 +311,57 @@ def _lead_and_assistant(
     lead, helper = seed_plain_user(bulk.sm, Role.teacher), seed_plain_user(bulk.sm, Role.teacher)
     member = assistant(bulk.sm, teacher=lead, member=helper, cap_units=cap_units)
     return lead, helper, member
+
+
+def test_an_assistant_can_open_the_leads_batch_and_upload_to_it(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    lead, helper, _member = _lead_and_assistant(bulk, cap_units=500)
+    give(bulk.sm, lead, units=1000)
+    client = _metered(bulk, helper)
+    headers = {ACTING_TEACHER_HEADER: str(lead)}
+
+    opened = client.post("/api/papers/batches", headers=headers)
+    assert opened.status_code == 201, opened.text
+    batch_id = uuid.UUID(opened.json()["batchId"])
+    batch = UploadBatchRepository(bulk.sm).get_for_upload(batch_id, actor_id=lead)
+    assert batch.uploaded_by == lead
+    uploaded = client.post(
+        "/api/papers/upload",
+        headers=headers,
+        files={"scan": ("scan.pdf", PDF, "application/pdf")},
+        data={"batch_id": str(batch_id)},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    paper = bulk.row(uuid.UUID(uploaded.json()["paperId"]))
+    assert (paper.uploaded_by, paper.batch_id) == (lead, batch_id)
+
+
+def test_batch_creation_refuses_an_assistant_without_mark_and_an_outsider(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    lead, viewer, outsider = (seed_plain_user(bulk.sm, Role.teacher) for _ in range(3))
+    assistant(bulk.sm, teacher=lead, member=viewer, role=AssistantRole.viewer)
+    headers = {ACTING_TEACHER_HEADER: str(lead)}
+    for caller in (viewer, outsider):
+        response = _metered(bulk, caller).post("/api/papers/batches", headers=headers)
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "team_permission_denied"
+
+
+def test_cover_retry_requires_mark_and_the_acting_leads_paper(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    lead, helper, viewer, outsider = (seed_plain_user(bulk.sm, Role.teacher) for _ in range(4))
+    assistant(bulk.sm, teacher=lead, member=helper, role=AssistantRole.marker)
+    assistant(bulk.sm, teacher=lead, member=viewer, role=AssistantRole.viewer)
+    lead_paper = _failed_cover(bulk, lead)
+    other_paper = _failed_cover(bulk, outsider)
+    assert _retry(_metered(bulk, viewer), lead_paper, acting_for=lead).status_code == 403
+    assert _retry(_metered(bulk, outsider), lead_paper, acting_for=lead).status_code == 403
+    assert _retry(_metered(bulk, helper), other_paper, acting_for=lead).status_code == 404
+    assert _link_state(bulk, lead_paper) == "read_failed"
+    assert _link_state(bulk, other_paper) == "read_failed"
 
 
 def test_an_assistants_cover_retry_bills_the_lead_within_the_assistants_cap(

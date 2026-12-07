@@ -1364,7 +1364,7 @@ def _options_for(repo: TeacherPaperRepository, row: TeacherPaperRow) -> StudentO
 
 @router.post("/papers/batches", status_code=201, response_model=BatchCreatedDTO)
 async def create_batch(
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
     settings: Annotated[Settings, Depends(get_settings)],
     batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
@@ -1375,7 +1375,7 @@ async def create_batch(
     The scheme goes to ``teacher/{uploader}/batches/{batch_id}/mark_scheme.pdf`` before the row
     that names it, so a row never points at a missing object; a failed insert removes it again.
     """
-    uploaded_by, _ = _viewer(auth)
+    uploaded_by, _ = _viewer(actor.auth)
     batch_id = uuid.uuid4()
     scheme_key: str | None = None
     if mark_scheme is not None:
