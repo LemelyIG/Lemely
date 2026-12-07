@@ -5,6 +5,7 @@ Wires together all pipeline stages into ``DeterministicMarkSchemeParser``.
 
 from __future__ import annotations
 
+from itertools import takewhile
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -217,7 +218,7 @@ class DeterministicMarkSchemeParser:
                     _append_embedded_table(rows, normalised)
                 else:
                     rows.extend(normalised)
-            _correct_misprinted_labels(rows, source)
+            _apply_errata(rows, source)
             return build_questions(
                 _expand_printed_criteria(
                     _hoist_marks_printed_above_label(rows), cfg.max_mark_per_point
@@ -301,9 +302,28 @@ _LABEL_ERRATA: dict[str, tuple[str, str, str]] = {
 }
 
 
-def _correct_misprinted_labels(rows: list[list[str | None]], source: str) -> None:
-    """Rename, in place, the one row a verified erratum names for ``source``."""
-    erratum = _LABEL_ERRATA.get(source.removesuffix(".pdf"))
+# Marks Cambridge left out of the Marks column, each read from the question
+# paper. Scheme stem -> (how the unmarked row's answer starts, its mark). Applied
+# only while exactly one row starts that way and its marks cell is still empty.
+_TARIFF_ERRATA: dict[str, tuple[tuple[str, str], ...]] = {
+    # 0625_m21_qp_42 9(c)(i) "Complete the column for point R" [1].
+    "0625_m21_ms_42": (("1\n0\n1\n0", "B1"),),
+    # 0625_s24_qp_43 10(c)(i) [1] and 10(c)(ii) [1].
+    "0625_s24_ms_43": (("(very short half-life)", "B1"), ("(very long half-life)", "B1")),
+    # 0625_s20_qp_52 question 4 [7]: MP1 to MP7, the first six printed as 1 each.
+    "0625_s20_ms_52": (("MP7 ", "1"),),
+}
+
+
+def _apply_errata(rows: list[list[str | None]], source: str) -> None:
+    """Apply, in place, the verified errata recorded for ``source``."""
+    stem = source.removesuffix(".pdf")
+    for answer_start, mark in _TARIFF_ERRATA.get(stem, ()):
+        unmarked = [row for row in rows if (row[1] or "").strip().startswith(answer_start)]
+        if len(unmarked) == 1 and not (unmarked[0][3] or "").strip():
+            unmarked[0][3] = mark
+            log.warning("det_parser_tariff_erratum", source=source, answer=answer_start, mark=mark)
+    erratum = _LABEL_ERRATA.get(stem)
     if erratum is None:
         return
     printed, answer_start, corrected = erratum
@@ -312,6 +332,11 @@ def _correct_misprinted_labels(rows: list[list[str | None]], source: str) -> Non
     if len(labelled) == 2 and len(wrong) == 1:
         wrong[0][0] = corrected
         log.warning("det_parser_label_erratum", source=source, printed=printed, read_as=corrected)
+
+
+def _is_plain_mark(code: str, max_mark: int) -> bool:
+    mark = parse_marks_cell(code, max_mark)
+    return mark is not None and not mark.is_alternative
 
 
 def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> list[list[str | None]]:
@@ -331,6 +356,8 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
             answer = f"{route_heading}\n{answer}"
             route_heading = None
             row = [question, answer, guidance, marks]
+        if carried and not any((question, answer, guidance, marks)):
+            continue  # blank rows between an instruction and its first criterion
         if carried:
             question = carried[0]
             guidance = f"{carried[1]}\n{guidance}" if guidance else carried[1]
@@ -339,7 +366,8 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
         first_sight = bool(question) and question not in seen
         seen.add(question)
         if first_sight and answer and not marks and index + 1 < len(rows):
-            next_question, next_answer, _, next_marks = rows[index + 1]
+            following = next((r for r in rows[index + 1 :] if any(r)), rows[index + 1])
+            next_question, next_answer, _, next_marks = following
             next_mark = parse_marks_cell(next_marks or "", max_mark)
             if not next_question and next_answer and next_mark:
                 carried = (question, f"{answer}\n{guidance}" if guidance else answer)
@@ -358,6 +386,19 @@ def _expand_printed_criteria(rows: list[list[str | None]], max_mark: int) -> lis
 
         codes = marks.splitlines()
         criteria = answer.splitlines()
+        # Marks stacked down a cell that spans this row and the unmarked rows
+        # below it: one mark per row, when the rows are exactly as many.
+        below = list(takewhile(lambda r: not r[0] and r[1] and not r[3], rows[index + 1 :]))
+        if (
+            len(codes) > 1
+            and len(below) == len(codes) - 1
+            and all(_is_plain_mark(code, max_mark) for code in codes)
+        ):
+            row = [question, answer, guidance, codes[0]]
+            for other, code in zip(below, codes[1:], strict=True):
+                other[3] = code
+            expanded.append(row)
+            continue
         if len(codes) < 2 or len(criteria) != len(codes) or not all(criteria):
             expanded.append(row)
             continue

@@ -908,3 +908,122 @@ def test_a_label_erratum_is_not_applied_when_the_page_no_longer_matches_it() -> 
     table = [row for row in PHYSICS_MISPRINTED_LABEL if "Correct b" not in row[1]]
     ids = [q.id for q in _walk(_parse_as("0625_s20_ms_61.pdf", table)) if not q.parts]
     assert ids == ["3b_i", "3b_iii", "3c_i"]
+
+
+# 0625_m21_ms_42 prints no mark beside the 9(c)(i) truth-table column;
+# 0625_m21_qp_42 gives 9(c)(i) [1].
+PHYSICS_MISSING_TARIFF: Table = [
+    ["Question", "Answer", "Marks"],
+    ["9(c)(i)", "1\n0\n1\n0", ""],
+    ["9(c)(ii)", "AND", "B1"],
+]
+
+
+def test_a_tariff_missing_from_0625_m21_ms_42_is_read_from_the_question_paper() -> None:
+    leaves = _leaves(_parse_as("0625_m21_ms_42.pdf", PHYSICS_MISSING_TARIFF))
+    assert (leaves["9c_i"].marks, leaves["9c_ii"].marks) == (1, 1)
+    assert _no_minted_marks(leaves)
+
+
+def test_a_missing_tariff_in_any_other_scheme_is_still_minted() -> None:
+    leaves = _leaves(_parse_as("0625_m21_ms_43.pdf", PHYSICS_MISSING_TARIFF))
+    assert not _no_minted_marks(leaves)
+
+
+def test_a_tariff_erratum_does_not_overwrite_a_printed_mark() -> None:
+    table = [
+        row if row[0] != "9(c)(i)" else [row[0], row[1], "B2"] for row in PHYSICS_MISSING_TARIFF
+    ]
+    leaves = _leaves(_parse_as("0625_m21_ms_42.pdf", table))
+    assert leaves["9c_i"].marks == 2
+
+
+def test_tariffs_missing_from_0625_s24_ms_43_and_0625_s20_ms_52_are_read_from_their_papers() -> (
+    None
+):
+    # 0625_s24_qp_43 10(c)(i) [1] and 10(c)(ii) [1].
+    leaves = _leaves(
+        _parse_as(
+            "0625_s24_ms_43.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["10(b)", "gamma", "B1"],
+                ["10(c)(i)", "(very short half-life) doesn't allow time for detection", ""],
+                ["10(c)(ii)", "(very long half-life) contaminates water supply", ""],
+            ],
+        )
+    )
+    assert (leaves["10c_i"].marks, leaves["10c_ii"].marks) == (1, 1)
+    assert _no_minted_marks(leaves)
+    # 0625_s20_qp_52 question 4 is [7]; the scheme lists MP1 to MP7, one mark each.
+    leaves = _leaves(
+        _parse_as(
+            "0625_s20_ms_52.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["4", "MP1 apparatus: weights and rule", "1"],
+                ["", "MP6 table with columns for material, load and depression", "1"],
+                ["", "MP7 strip that bends most with same load is most bendy", ""],
+            ],
+        )
+    )
+    assert leaves["4"].marks == 3
+    assert _no_minted_marks(leaves)
+
+
+def test_marks_stacked_beside_the_first_of_several_rows_go_one_to_each_row() -> None:
+    # 0625_w24_ms_32 2(a): three B1 printed down a cell that spans three rows.
+    leaves = _leaves(
+        _parse_as(
+            "0625_w24_ms_32.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["2(a)", "measure the width of n loops with rule", "B1\nB1\nB1"],
+                ["", "n =10 or more loops", ""],
+                ["", "(diameter of one loop) = total width / n if n > 1", ""],
+                ["2(b)(i)", "45 (g)", "B1"],
+            ],
+        )
+    )
+    assert [(p.point, p.marks) for p in leaves["2a"].answer_points] == [
+        ("measure the width of n loops with rule", 1),
+        ("n =10 or more loops", 1),
+        ("(diameter of one loop) = total width / n if n > 1", 1),
+    ]
+    assert _no_minted_marks(leaves)
+
+
+def test_stacked_marks_that_outnumber_the_rows_below_still_reject() -> None:
+    leaves = _leaves(
+        _parse_as(
+            "0625_w24_ms_32.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["2(a)", "measure the width of n loops with rule", "B1\nB1\nB1"],
+                ["", "n =10 or more loops", ""],
+                ["2(b)(i)", "45 (g)", "B1"],
+            ],
+        )
+    )
+    assert not _no_minted_marks(leaves) or leaves["2a"].marks != 3
+
+
+def test_an_unmarked_instruction_separated_by_blank_rows_from_its_criterion_is_guidance() -> None:
+    # 0625_w20_ms_31 1(d): "(student Q)" carries M0; the A1 is two blank rows down.
+    # 0625_w20_qp_31 question 1 totals 6 with (a) 1, (b) 1, (c) 3, so (d) is 1.
+    leaves = _leaves(
+        _parse_as(
+            "0625_w20_ms_31.pdf",
+            [
+                ["Question", "Answer", "Marks"],
+                ["1(c)", "(av. speed =) 8.3 (m / s)", "A1"],
+                ["1(d)", "(student Q)", ""],
+                ["", "", ""],
+                ["", "", ""],
+                ["", "the steeper the line the faster(the runner) ORA", "A1"],
+            ],
+        )
+    )
+    assert leaves["1d"].marks == 1
+    assert [p.marks for p in leaves["1d"].answer_points] == [1]
+    assert _no_minted_marks(leaves)
