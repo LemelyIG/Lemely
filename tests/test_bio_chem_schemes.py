@@ -947,6 +947,29 @@ def test_a_tariff_missing_from_0625_m21_ms_42_is_read_from_the_question_paper() 
     assert _no_minted_marks(leaves)
 
 
+# 0625_s20_ms_42 5(b): the substitution row is printed "OR (f =) 1.2 / 0.36"
+# beside its own C1. 0625_s20_qp_42 5(b) "Calculate the frequency" is [3]:
+# formula C1, substitution C1, answer A1, so the "OR" is a misprint.
+PHYSICS_MISPRINTED_OR: Table = [
+    ["Question", "Answer", "Marks"],
+    ["5(b)", "v = f\u03bb in any form OR (f =) v/\u03bb", "C1"],
+    ["", "OR (f =) 1.2 / 0.36", "C1"],
+    ["", "(f =) 3.3 Hz", "A1"],
+    ["5(c)", "sound OR ultrasound", "B1"],
+]
+
+
+def test_a_misprinted_or_in_0625_s20_ms_42_is_read_as_the_question_paper_totals_it() -> None:
+    leaves = _leaves(_parse_as("0625_s20_ms_42.pdf", PHYSICS_MISPRINTED_OR))
+    assert leaves["5b"].marks == 3
+    assert not any(p.is_alternative for p in leaves["5b"].answer_points)
+
+
+def test_the_same_or_row_in_any_other_scheme_stays_an_alternative() -> None:
+    leaves = _leaves(_parse_as("0625_s20_ms_43.pdf", PHYSICS_MISPRINTED_OR))
+    assert leaves["5b"].marks == 2
+
+
 def test_a_missing_tariff_in_any_other_scheme_is_still_minted() -> None:
     leaves = _leaves(_parse_as("0625_m21_ms_43.pdf", PHYSICS_MISSING_TARIFF))
     assert not _no_minted_marks(leaves)

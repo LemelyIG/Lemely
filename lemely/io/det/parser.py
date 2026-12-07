@@ -324,9 +324,24 @@ _TARIFF_ERRATA: dict[str, tuple[tuple[str, str, str], ...]] = {
 }
 
 
+# Answer text Cambridge misprinted, each checked against the question paper.
+# Scheme stem -> (the answer cell as printed, the answer cell as read). Applied
+# only while exactly one row prints that answer.
+_ANSWER_ERRATA: dict[str, tuple[tuple[str, str], ...]] = {
+    # 0625_s20_qp_42 5(b) [3]: formula C1, substitution C1, answer A1. The
+    # substitution row is printed "OR ..." beside its own C1.
+    "0625_s20_ms_42": (("OR (f =) 1.2 / 0.36", "(f =) 1.2 / 0.36"),),
+}
+
+
 def _apply_errata(rows: list[list[str | None]], source: str) -> None:
     """Apply, in place, the verified errata recorded for ``source``."""
     stem = source.removesuffix(".pdf")
+    for printed_answer, answer in _ANSWER_ERRATA.get(stem, ()):
+        named = [row for row in rows if (row[1] or "").strip() == printed_answer]
+        if len(named) == 1:
+            named[0][1] = answer
+            log.warning("det_parser_answer_erratum", source=source, answer=answer)
     for answer_start, printed_mark, mark in _TARIFF_ERRATA.get(stem, ()):
         named = [row for row in rows if (row[1] or "").strip().startswith(answer_start)]
         if len(named) == 1 and (named[0][3] or "").strip() == printed_mark:
