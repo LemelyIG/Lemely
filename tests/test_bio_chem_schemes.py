@@ -1797,3 +1797,65 @@ def test_numbered_points_under_capped_headings_become_capped_sections() -> None:
 def test_numbered_sections_that_are_not_provable_reject(text: str) -> None:
     with pytest.raises(ParseError):
         _parse_rules(_cell("4", text, "6"))
+
+
+def test_or_between_wordings_of_one_open_numbered_idea_stays_in_that_idea() -> None:
+    # 0610_w24_ms_51 question 2 [6].
+    text = (
+        "independent variable:\n1 at least two different temperatures ;\n"
+        "dependent variable:\n2 time for dye to reach the leaves or a set distance\nor\n"
+        "distance moved by dye in a set time\nor\nnumber of cut sections containing dye ;\n"
+        "3 and 4 detail of method - max two from ;;\n"
+        "• method of maintaining (at least one) air temperature\n"
+        "• idea of slicing the end off the celery before immersion\n"
+        "• cutting sections (with a, knife / scalpel)\n"
+        "5 two or more replicates at each temperature\n"
+        "/ repeat the investigation at least two more times ;\n6 suitable safety precaution ;"
+    )
+    leaf = _parse_rules(_cell("2", text, "6"))["2"]
+    assert leaf.answer_points[1].point.endswith("or\nnumber of cut sections containing dye")
+    assert _rule(leaf) == ("sum", 6, ["p1", "p2", ("sum", 2, ["p3", "p4", "p5"]), "p6", "p7"])
+
+
+def test_bullets_with_no_marker_of_their_own_are_not_glued_onto_the_next_idea() -> None:
+    # Same scheme without rules: the bullets under "3 and 4" have no ";" each.
+    text = (
+        "1 at least two different temperatures ;\n2 time for dye to reach the leaves ;\n"
+        "3 and 4 detail of method - max two from ;;\n• slicing the end off the celery\n"
+        "• cutting sections\n• maintaining air temperature\n5 two or more replicates ;\n"
+        "6 suitable safety precaution ;"
+    )
+    with pytest.raises(ParseError, match="bullet"):
+        _parse_without_rules(_cell("2", text, "6"))
+
+
+def test_bullets_inside_a_one_mark_idea_are_wordings_of_that_idea() -> None:
+    # 0610_s24_ms_52 2(a)(iii): "one similarity from:" then bullets, one ";".
+    text = (
+        "one similarity from:\n• root / radicle / AW, present\n• seed coat / testa, present\n;\n"
+        "difference in seed coat colour ;\ndifference in size ;"
+    )
+    leaf = _parse_without_rules(_cell("2(a)(iii)", text, "3"))["2a_iii"]
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1]
+    assert leaf.answer_points[0].point.startswith("one similarity from:")
+
+
+def test_an_e_g_line_between_a_span_and_its_bullets_labels_the_pool() -> None:
+    # 0610_m20_ms_62 2(c) [6].
+    text = (
+        "1 at least 2 different volumes of beetroot juice ;\n"
+        "2 details of when juice is consumed ;\n"
+        "3 details of method to measure running time ;\n4 rest breaks between measurements ;\n"
+        "5, 6 and 7 named constant variables ;;;\ne.g.\n• concentration of beetroot juice\n"
+        "• correct detail of consistency in running\n• age / stature / sex, of athletes\n"
+        "• same (named) environment conditions of exercise\n8 many participants in each group\n"
+        "OR\nrepeat (whole experiment) with same individual(s) for many\ntrials ;\n"
+        "9 safety precaution ;"
+    )
+    leaf = _parse_rules(_cell("2(c)", text, "6"))["2c"]
+    assert _rule(leaf) == (
+        "sum",
+        6,
+        ["p1", "p2", "p3", "p4", ("sum", 3, ["p5", "p6", "p7", "p8"]), "p9", "p10"],
+    )
+    assert leaf.answer_points[8].point.endswith("for many\ntrials")

@@ -211,6 +211,15 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         return fixed + [Idea(i.text, i.marks, pooled) for i in listed]
 
     ideas = _ideas(text, mode)
+    if mode == "semicolon" and any(
+        before.marks > 1
+        and any(_BULLET_LINE_RE.match(line.strip()) for line in i.text.splitlines())
+        for before, i in pairwise(ideas)
+    ):
+        # "3 and 4 ... max two from ;;" over bullets: the bullets are a pool of
+        # the marks above them, not the start of the next ";" idea. (Bullets
+        # inside a one-mark idea are wordings of it: "one similarity from:".)
+        raise Ambiguous("bulleted answers with no marker of their own")
     if len(ideas) < 2:
         return None
     total = sum(i.marks for i in ideas)
@@ -366,10 +375,11 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
     ``;`` it is a heading, shown on the next idea. ``None`` unless numbering
     runs 1, 2, 3 ... with no gap, every span of N numbers owns a bullet pool
     of at least N whose stated cap is N, every bullet sits in such a pool,
-    a capped heading's ``mp 4-8`` range (or, unprinted, every point up to the
-    next heading) is filled, an opening "total of N from:" states the tariff,
-    no bare OR, "any N from" or unnumbered ``;`` idea is printed, and the
-    units can reach the tariff. The tariff caps the whole.
+    a capped heading's ``mp 4-8`` range (or, unprinted, every point up to
+    the next heading) is filled, an opening "total of N from:" states the
+    tariff, no bare OR outside an open numbered idea, later "any N from" or
+    unnumbered ``;`` idea is printed, and the units can reach the tariff. The
+    tariff caps the whole.
     """
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     leads = [_LEAD_RE.match(line) for line in lines]
@@ -392,7 +402,12 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
     section: tuple[int, list[int] | None] | None = None
     for line in lines:
         if _BARE_ALTERNATIVE_RE.match(line):
-            return None
+            ideas = units[-1][1] if units else []
+            if not (open_idea and ideas and not ideas[-1].pooled):
+                return None  # an alternative route, not another wording of one idea
+            last = ideas[-1]
+            ideas[-1] = Idea(f"{last.text}\n{line}", last.marks)
+            continue
         lead = _LEAD_RE.match(line)
         if lead:
             numbers = [int(n) for n in re.findall(r"\d+", lead.group(1))]
@@ -444,6 +459,8 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
             open_idea = True
             continue
         stated = _MAX_RE.search(line)
+        if span and not units[-1][1] and line.lower().rstrip(":") in ("e.g.", "e.g"):
+            continue  # "5, 6 and 7 named constant variables ;;;" / "e.g." / bullets
         if stated and span and not units[-1][1]:
             if _number(stated.group(1)) != span:
                 return None  # "max two from:" under the span it caps
