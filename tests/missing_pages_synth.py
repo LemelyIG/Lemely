@@ -100,8 +100,9 @@ def _question_page(page: pymupdf.Page, kind: Kind, variant: int, ordinal: int) -
         q += 1
 
 
-def _cover_page(page: pymupdf.Page, variant: int) -> None:
-    rng = _rng(variant, 99)
+def _cover_page(page: pymupdf.Page) -> None:
+    """Sibling covers look alike: the layout does not depend on the variant."""
+    rng = _rng(0, 99)
     page.insert_text((60, 90), "Cambridge IGCSE", fontsize=22, fontname="helv")
     page.insert_text((60, 125), "PHYSICS", fontsize=16, fontname="helv")
     page.draw_rect(pymupdf.Rect(60, 170, 535, 230), width=1.0)
@@ -130,7 +131,7 @@ def make_pdf(code: str, *, variant: int, pages: int = 6, kind: Kind = "mcq") -> 
     for ordinal in range(1, pages + 1):
         page = doc.new_page(width=A4_W, height=A4_H)
         if ordinal == 1:
-            _cover_page(page, variant)
+            _cover_page(page)
         else:
             _question_page(page, kind, variant, ordinal)
         _footer(page, code, ordinal)
