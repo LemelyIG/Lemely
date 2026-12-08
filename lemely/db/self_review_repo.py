@@ -83,7 +83,7 @@ import structlog
 from sqlalchemy import func, select
 
 from lemely.core.binding_review import has_binding_doubt, is_unbound_question
-from lemely.core.point_groups import group_capped_points_total
+from lemely.core.point_groups import RULE_GROUP_KEY, group_capped_points_total
 from lemely.core.self_review import (
     JudgeRequest,
     JudgeVerdict,
@@ -964,6 +964,16 @@ class _PointFlags:
     group_max_marks: int | None
 
 
+def unsettleable_reason(points: Iterable[_HasGroupFlags]) -> str:
+    """Why :func:`points_are_settleable` refused these points, for the error text."""
+    if any(point.group_key == RULE_GROUP_KEY for point in points):
+        return (
+            "is scored by a scoring rule, which self-review cannot settle; "
+            "a teacher reviews its mark"
+        )
+    return "has mark points written before the group columns existed"
+
+
 def points_are_settleable(points: Iterable[_HasGroupFlags]) -> bool:
     """Can this question's points be capped by the scheme groups they belong to?
 
@@ -990,7 +1000,9 @@ def points_are_settleable(points: Iterable[_HasGroupFlags]) -> bool:
     """
     return not any(
         ((point.is_alternative or point.is_optional) and point.group_key is None)
-        # A named group with no cap is the same hole from the other side:
+        # A named group with no cap is the same hole from the other side (and
+        # how a rule-scored question is written, ``RULE_GROUP_KEY``: its nested
+        # caps are not in these columns, so it is refused rather than settled flat):
         # _settle_groups falls back to the sum of the members' tariffs, which
         # is exactly the uncapped arithmetic the group data exists to prevent.
         or (point.group_key is not None and point.group_max_marks is None)
@@ -1035,9 +1047,7 @@ def _owned_question(
         # the surface is absent — derived from the rows, not a flag.
         raise SelfReviewNotFoundError(f"Question {qr_uuid} has no mark points to self-review")
     if not points_are_settleable(qr.points):
-        raise SelfReviewNotFoundError(
-            f"Question {qr_uuid} has mark points written before the group columns existed"
-        )
+        raise SelfReviewNotFoundError(f"Question {qr_uuid} {unsettleable_reason(qr.points)}")
     if self_review_withheld(qr):
         # Not offered (see :func:`self_review_withheld`): a binding doubt a teacher has yet to
         # settle, a question never read, or an integrity-flagged question of a released paper.

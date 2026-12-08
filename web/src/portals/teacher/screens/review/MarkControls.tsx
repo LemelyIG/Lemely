@@ -1,6 +1,6 @@
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4 */
 import type { MarkPoint, MarkState } from "./markModel"
-import { canStep, deltaLine, isBlocked, orBefore, poolHeader, stepDown, stepUp, toggleTick, totalOf } from "./markModel"
+import { canStep, deltaLine, isBlocked, orBefore, poolHeader, RULE_SCORED_NOTE, scoredByRule, stepDown, stepUp, toggleTick, totalOf } from "./markModel"
 import { Tick } from "./Tick"
 
 const STEP_BTN =
@@ -22,6 +22,8 @@ export interface MarkControlsProps {
 export function MarkControls({ points, state, max, lemely, disabled, disabledReason, clampNote, matchedPointIds, onChange }: MarkControlsProps) {
   const total = totalOf(points, state, max)
   const step = canStep(points, state, max)
+  // Rule-scored: the ticks are Lemely's own verdicts, shown for reference and never editable.
+  const byRule = scoredByRule(points)
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3.5 shell-sm:justify-start">
@@ -34,10 +36,15 @@ export function MarkControls({ points, state, max, lemely, disabled, disabledRea
       </div>
       {clampNote ? <p className="text-dense text-on-surface-variant">{clampNote}</p> : null}
       {disabled && disabledReason ? <p className="text-dense text-on-surface-variant">{disabledReason}</p> : null}
+      {byRule ? (
+        <p data-testid="rule-scored-note" className="text-dense text-on-surface-variant">
+          {RULE_SCORED_NOTE}
+        </p>
+      ) : null}
       {points.length > 0 ? (
         <div role="group" aria-label="Marking points" className="grid gap-1.5">
           {points.map((p, i) => {
-            const on = state.ticked.includes(p.markPointId)
+            const on = byRule ? p.awarded : state.ticked.includes(p.markPointId)
             const blocked = disabled || isBlocked(points, state, p.markPointId, max)
             const pool = poolHeader(points, i)
             return (
@@ -48,7 +55,7 @@ export function MarkControls({ points, state, max, lemely, disabled, disabledRea
                   type="button"
                   data-testid="marker-verdict-row"
                   aria-pressed={on}
-                  disabled={!on && blocked}
+                  disabled={byRule || (!on && blocked)}
                   onClick={() => onChange(toggleTick(points, state, p.markPointId, max))}
                   className={`flex w-full items-start gap-2.5 rounded-chip px-3 py-2.5 text-start text-sm leading-[1.4] transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? "bg-success-container" : "bg-surface-container-low hover:bg-surface-container"}`}
                 >
