@@ -137,19 +137,31 @@ def test_upload_claim_run_in_keeps_the_refusals(
         upload_repo.claim_run_in(session, gone, stale_after=STALE)
 
 
-def test_upload_claim_run_sends_the_statements_claim_run_in_does(
+def test_upload_claim_run_in_and_the_ordinary_claim_exclude_each_other(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
-    """An ordinary caller is unchanged: ``claim_run`` is the body in a transaction of its own."""
+    """The ordinary token claim and the feature claim take the same upload row, one at a time.
+
+    ``claim_run`` is develop's single token ``UPDATE`` and ``claim_run_in`` adds the progress
+    attempt, so each is a live run to the other, and the feature claim stamps ``run_started_at``,
+    the token every ordinary write of a run (``confirm_run``) is fenced by.
+    """
     sm = pg_sessionmaker
     owner = seed_user(sm)
     first, second = seed_upload(sm, owner), seed_upload(sm, owner)
-    with recorded_sql(sm) as ordinary:
-        assert StudentUploadRepository(sm).claim_run(first, stale_after=STALE) == 1
-    with recorded_sql(sm) as split, sm.begin() as session:
-        assert upload_repo.claim_run_in(session, second, stale_after=STALE) == 1
-    assert ordinary
-    assert ordinary == split
+    repo = StudentUploadRepository(sm)
+    with sm.begin() as session:
+        assert upload_repo.claim_run_in(session, first, stale_after=STALE) == 1
+    assert repo.claim_run(first, stale_after=STALE) is None  # the feature's run is live
+    assert repo.claim_run(second, stale_after=STALE) is not None
+    with sm.begin() as session:
+        assert upload_repo.claim_run_in(session, second, stale_after=STALE) is None
+    with sm() as session:
+        stamp = session.execute(
+            sa.select(Upload.run_started_at).where(Upload.id == first)
+        ).scalar_one()
+    assert stamp is not None
+    assert repo.confirm_run(first, stamp) is True
 
 
 # --- teacher paper ---------------------------------------------------------------

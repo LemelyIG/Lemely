@@ -35,6 +35,7 @@ from lemely.db.deletion_repo import (
     TeacherPaperDeletionService,
     UseAttemptDeleteError,
 )
+from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import ReviewReason, ReviewStatus, Role, UploadStatus
 from lemely.db.models.missing_pages import MarkingGeneration
 from lemely.db.models.ops import ReviewQueueItem
@@ -210,9 +211,16 @@ def test_an_old_complete_worker_cannot_set_status_after_delete_and_restore(
     sm: sessionmaker[Session],
 ) -> None:
     w = upload_world(sm, progress_attempt=3, status=UploadStatus.processing)
+    with sm.begin() as session:  # the run in flight holds the claim token
+        token = session.execute(
+            sa.update(Upload)
+            .where(Upload.id == w.upload)
+            .values(run_started_at=sa.func.now())
+            .returning(Upload.run_started_at)
+        ).scalar_one()
     _delete(w)
     _restore(w)
-    wrote = StudentUploadRepository(sm).set_status(w.upload, UploadStatus.complete, run_attempt=3)
+    wrote = StudentUploadRepository(sm).set_status(w.upload, UploadStatus.complete, token)
     assert wrote is False
     assert upload_row(sm, w.upload).status is not UploadStatus.complete
 
