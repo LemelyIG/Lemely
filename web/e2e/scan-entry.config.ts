@@ -4,6 +4,10 @@ import { defineConfig } from "@playwright/test"
 export default defineConfig({
   testDir: ".",
   testMatch: ["scan-entry-device.spec.ts"],
+  // A navigation away from a live camera can stall about six seconds in a headless browser (the view
+  // transition's DOM update times out, on develop as well), so the waits must outlast it.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL: "http://127.0.0.1:5199",
     browserName: "chromium",

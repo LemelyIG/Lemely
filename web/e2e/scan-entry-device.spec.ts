@@ -45,6 +45,10 @@ async function open(browser: Browser, device: Device, role: "student" | "teacher
     return route.fulfill({ status: 200, json: {} })
   })
   await page.goto(path)
+  // The scan screen is a lazy chunk: acting before it mounts lands on a screen that has not read its URL yet.
+  if (path.startsWith("/student/correct") && !gum) {
+    await page.getByText(/add your paper|drop your paper here/i).or(page.getByRole("button", { name: /turn on camera/i })).first().waitFor({ timeout: 30000 })
+  }
   return page
 }
 
