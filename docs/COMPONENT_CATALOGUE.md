@@ -447,6 +447,33 @@ stores that the client refuses.
 - Small lists only: no typeahead, scrolling engine or virtualisation. First user: the parent `ChildSwitcher`. `Select`
   (native) stays for long lists and forms where the OS picker is the better control.
 
+## Keep your place — the order step and the check screen (scan flow)
+Owner decisions 109, 110, 117. Adding a page appends to the same scan and lands on the order step; the check screen shows
+every page; Change paper and Upload mark scheme keep the pages. Same rules for students and teachers. Gallery of every
+state: `web/dev-previews/keep-your-place.html` (`npm run preview:kit`, `?theme=dark`).
+- `web/src/components/scan/PagesReview.tsx` — "Check the order" (A2): a summary strip (`OrderSummary`), a list of `OrderRow`s
+  and, from 1180px, a preview panel of the selected page with Move earlier, Move later and Looks right. Props `onMove`,
+  `onSort`, `onUnsort`, `onPlace`, `expectedPages`, `tip`. A page moves by dragging its grip (a mouse or pen) or by
+  holding the row (a finger, 350ms), and always by its Move earlier / Move later buttons; a live region says where it went.
+- `OrderRow.tsx` — `OrderRow` (grip, thumbnail that opens Fix crop, "Page 5 / Moved up from 7", two 44px arrows; a moved
+  page is tinted with an arrow and words, an unclear one with a question mark and words, never colour alone) and `GhostRow`
+  ("Add page", then "Not added yet" rows while the paper still lacks pages).
+- `OrderNotes.tsx` — `OrderSummary` ("Sorted by page number", Undo / Sort again, a strip of the numbers), `WhichPage` (D2:
+  "We couldn't read the number on one page", numbered buttons, one tap places it), `AddPagesTip` (D1: Binny, three steps from
+  `redesign/Walkthrough`, Got it; shown once per device, student Binny or the teacher head crop, never over content).
+- `CheckPages.tsx` — every page on the check screen, five across (`PageTiles dense`). Pages added since the paper was first
+  checked get a ring, a halo that pulses (opacity only) and a New tag, plus a "3 new" chip and a screen-reader line, until the
+  student confirms (B1). "Review order" goes back to the order step. While the paper is being changed the panel reads
+  "9 pages · kept" with a tick.
+- `PaperPicker.tsx` — C1: the paper card opens into the picker where it stands (four `ThemedSelect`s and a year), with the
+  pages kept on screen, "Use this paper" and "Cancel". It replaces the old bottom sheet (`ChangePaperSheet`, removed).
+- `MarkingBoard.tsx` `PageTiles` gained `fresh` (places to mark New) and `dense` (five across).
+- Logic, all pure and unit-tested: `lib/scan/captureModel.ts` (`move`, `sort`, `unsort`, `place`, `numbers`, `sent`,
+  `pagesChanged`), `lib/scan/pageOrder.ts` (what each page says about itself, the moved-page rule, new pages),
+  `lib/scan/usePageDrag.ts` (the drag), `lib/scan/pageNumbers.ts` (the reader seam, below), `lib/scan/paperChoice.ts`.
+- The sort needs a reader for the number printed on a page. None exists yet: `installPageNumberReader(reader)` takes one.
+  With none installed the order step is a plain list the student reorders by hand and says nothing about sorting.
+
 ## Known follow-ups for the P2.5.3 retrofit
 - Two pre-token-system components duplicate new library components and
   should be deleted in favor of the new ones once screens are retrofitted:

@@ -25,4 +25,11 @@ export const Icon = {
   Phone: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><rect x={6} y={2.5} width={8} height={15} rx={2} /><path d="M2.5 7.5a6 6 0 0 1 2-3.5M2.5 4v3.5H6" /></svg>),
   WifiOff: (p: P) => (<svg width={30} height={30} viewBox="0 0 22 22" strokeWidth={1.7} strokeLinecap="round" {...base} {...p}><path d="M3 8.5a12 12 0 0 1 16 0M6 11.5a8 8 0 0 1 10 0M9 14.5a3.5 3.5 0 0 1 4 0M4 4l14 14" /><circle cx={11} cy={17.5} r={1} fill="currentColor" /></svg>),
   Tick: (p: P) => (<svg width={18} height={18} viewBox="0 0 16 16" strokeWidth={2.25} strokeLinecap="square" {...base} {...p}><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>),
+  /* The order list. A row's grip is six dots; Up and Down are the Move earlier and Move later arrows (the page order runs top to bottom, so they do not mirror under rtl). */
+  Grip: (p: P) => (<svg width={18} height={18} viewBox="0 0 20 20" {...base} {...p} fill="currentColor" stroke="none"><circle cx={7} cy={5} r={1.6} /><circle cx={13} cy={5} r={1.6} /><circle cx={7} cy={10} r={1.6} /><circle cx={13} cy={10} r={1.6} /><circle cx={7} cy={15} r={1.6} /><circle cx={13} cy={15} r={1.6} /></svg>),
+  Up: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M5 12.5l5-5 5 5" /></svg>),
+  Down: (p: P) => (<svg width={20} height={20} viewBox="0 0 20 20" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M5 7.5l5 5 5-5" /></svg>),
+  Question: (p: P) => (<svg width={14} height={14} viewBox="0 0 20 20" strokeWidth={2.4} strokeLinecap="round" {...base} {...p}><path d="M7.6 7.4a2.6 2.6 0 1 1 3.7 2.4c-.8.4-1.3 1-1.3 1.9M10 15.2v.1" /></svg>),
+  ArrowUp: (p: P) => (<svg width={12} height={12} viewBox="0 0 20 20" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M10 16V4M5 9l5-5 5 5" /></svg>),
+  ArrowDown: (p: P) => (<svg width={12} height={12} viewBox="0 0 20 20" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" {...base} {...p}><path d="M10 4v12M5 11l5 5 5-5" /></svg>),
 }

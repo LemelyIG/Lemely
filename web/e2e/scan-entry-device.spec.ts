@@ -140,7 +140,7 @@ test("a photo finishing after the pointer flips to fine uploads exactly once", a
   const cdp = await page.context().newCDPSession(page)
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false })
   await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
-  const next = page.getByRole("button", { name: /next: check paper/i })
+  const next = page.getByRole("button", { name: /looks right/i })
   await expect(next).toBeVisible()
   await next.dblclick()
   await expect(next).toHaveCount(0)
@@ -341,7 +341,7 @@ const PNG = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("iVBO
 test("Scan tab after picking photos on the file route keeps the pages", async ({ browser }) => {
   const page = await open(browser, "touch", "student", "/student/correct?source=file")
   await page.locator('input[type="file"]').first().setInputFiles(PNG)
-  const next = page.getByRole("button", { name: /next: check paper/i })
+  const next = page.getByRole("button", { name: /looks right/i })
   await expect(next).toBeVisible({ timeout: 5000 })
   await page.getByRole("link", { name: /^scan a paper$/i }).click()
   await page.waitForTimeout(500)
@@ -426,4 +426,68 @@ test("student: a photo in flight at Close is dropped, the next camera's photo is
   await page.waitForTimeout(1500)
   await take.click()
   await expect(page.getByRole("button", { name: /^your pages, [1-9]/i })).toBeVisible({ timeout: 5000 })
+})
+
+// Keep your place: adding a page sends the whole scan again, but the paper checked a moment ago is named again on
+// the new upload (no second read), and the pages added since are marked New on the check.
+test("adding a page keeps the paper: the new upload is named, not read again, and the new page is marked", async ({ browser }) => {
+  const page = await open(browser, "desktop", "student", "/student/correct")
+  const calls = { upload: 0, detect: 0, choose: [] as string[] }
+  const paper = { subjectCode: "0625", subjectName: "Physics", paperNumber: 4, variant: 2, sessionMonth: "May/June", sessionYear: 2023, code: "0625/42", expectedPages: 2 }
+  await page.route("**/api/student/uploads**", (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (req.method() === "POST" && /\/uploads$/.test(url.pathname)) {
+      calls.upload += 1
+      return route.fulfill({ json: { paperId: `p${calls.upload}`, status: "queued" } })
+    }
+    if (req.method() === "POST" && /\/detect$/.test(url.pathname)) {
+      calls.detect += 1
+      return route.fulfill({ json: { schemeSource: "official", paper } })
+    }
+    if (req.method() === "PUT" && /\/paper$/.test(url.pathname)) {
+      calls.choose.push(url.pathname.split("/").slice(-2)[0])
+      return route.fulfill({ json: { schemeSource: "official", paper } })
+    }
+    return route.fallback()
+  })
+  await page.locator('input[type="file"]').first().setInputFiles(PNG)
+  await expect(page.getByRole("heading", { name: "Check the order" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("button", { name: "Looks right" }).click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText("0625/42")).toBeVisible()
+  expect(calls).toMatchObject({ upload: 1, detect: 1, choose: [] })
+  // Nothing marked New yet: this is the first check.
+  await expect(page.getByText("New", { exact: true })).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Review order" }).click()
+  await expect(page.getByRole("heading", { name: "Check the order" })).toBeVisible()
+  // Nothing changed: Looks right goes straight back to the same check, with nothing sent.
+  await page.getByRole("button", { name: "Looks right" }).click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible()
+  expect(calls.upload).toBe(1)
+
+  await page.getByRole("button", { name: "Review order" }).click()
+  await page.getByRole("button", { name: /^Add page/ }).click()
+  await page.getByRole("dialog").locator('input[type="file"]').first().setInputFiles(PNG)
+  await expect(page.getByRole("heading", { name: "Check the order" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Pages in order" }).getByRole("listitem").filter({ hasText: /^Page \d/ })).toHaveCount(2)
+  await page.getByRole("button", { name: "Looks right" }).click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText("0625/42")).toBeVisible()
+  // One more upload, the same paper named again on it, and no second read.
+  await expect.poll(() => calls.choose).toEqual(["p2"])
+  expect(calls).toMatchObject({ upload: 2, detect: 1 })
+  await expect(page.getByText("1 new")).toBeVisible()
+  await expect(page.getByText("New", { exact: true })).toHaveCount(1)
+
+  // Change paper opens in place, with the pages kept on screen; Cancel changes nothing.
+  await page.getByRole("button", { name: "No, change it" }).click()
+  await expect(page.getByRole("heading", { name: "Choose your paper" })).toBeVisible()
+  await expect(page.getByText("2 pages · kept")).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("heading", { name: "Choose your paper" })).toHaveCount(0)
+  await expect(page.getByText("0625/42")).toBeVisible()
+  await expect(page.getByRole("button", { name: "No, change it" })).toBeFocused()
 })

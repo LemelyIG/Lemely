@@ -25,6 +25,8 @@ import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { addPagesTipDone, markAddPagesTipDone } from "@/lib/scan/addPagesTip"
+import { useAutoOrder } from "@/lib/scan/pageNumbers"
 import { skipReason, splitPicked } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
@@ -54,6 +56,9 @@ export function MarkPapers() {
   const [scheme, setScheme] = useState<File | null>(null)
   const [phoneStep, setPhoneStep] = useState<"start" | "camera" | "pages" | "crop">("start")
   const [cropId, setCropId] = useState<string | null>(null)
+  // The teacher has added pages to a scan: the order step explains itself once.
+  const [added, setAdded] = useState(false)
+  const [tipDone, setTipDone] = useState(addPagesTipDone)
   // Read when an upload ends, long after the tap that started it: the crop screen may have been opened since.
   const cropIdRef = useRef(cropId)
   cropIdRef.current = cropId
@@ -302,6 +307,8 @@ export function MarkPapers() {
     </>
   )
   const step = teacherStep(phoneStep, camera, capture.pages.length)
+  // Pages added to a scan are put in order by the number printed on them, once a reader for those numbers is installed.
+  useAutoOrder(capture, dispatch, step === "pages")
   // The camera screen's picker button unmounts as the step changes, which drops focus to BODY. Put it on the new
   // screen (its heading, or the page for the pages grid) once the old button is gone; the picker itself is untouched.
   const heading = useRef<HTMLHeadingElement>(null)
@@ -328,7 +335,16 @@ export function MarkPapers() {
         onBack={() => setPhoneStep(camera ? "camera" : "start")}
         onEdit={(id) => { setCropId(id); setPhoneStep("crop") }}
         onRemove={(id) => dispatch({ type: "remove", id })}
-        onAddPage={() => (addPageTarget(camera) === "camera" ? setPhoneStep("camera") : photosInput.current?.click())}
+        onAddPage={() => {
+          setAdded(true)
+          if (addPageTarget(camera) === "camera") setPhoneStep("camera")
+          else photosInput.current?.click()
+        }}
+        onMove={(id, to) => dispatch({ type: "move", id, to })}
+        onSort={() => dispatch({ type: "sort" })}
+        onUnsort={() => dispatch({ type: "unsort" })}
+        onPlace={(id, page) => dispatch({ type: "place", id, page })}
+        tip={added && !tipDone ? { role: "teacher", onDone: () => { markAddPagesTipDone(); setTipDone(true) } } : null}
         onNext={() => void sendCapture()}
         nextLabel="Send for marking"
       />

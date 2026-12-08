@@ -15,8 +15,10 @@ export type FlowStepName =
 export interface FlowState {
   step: FlowStepName
   entry: "camera" | "upload"
-  /** Set when the pages grid holds the paper (camera or picked photos). */
+  /** Set when the pages list holds the paper (camera or picked photos). */
   hasPages: boolean
+  /** The student has asked to add pages to this scan: the order step is then worth explaining once. */
+  added?: boolean
   pageId?: string
   file?: File
   paperId?: string
@@ -35,6 +37,10 @@ export type FlowEvent =
   | { type: "edit_crop"; pageId: string }
   | { type: "crop_closed" }
   | { type: "add_page" }
+  /** The student asked to add pages (before the camera or the picker opens). */
+  | { type: "append" }
+  /** Back to the check screen with the same pages: nothing changed, so nothing is sent again. */
+  | { type: "recheck" }
   | { type: "send" }
   | { type: "sent"; paperId: string }
   | { type: "queued_offline"; savedAt: number }
@@ -71,6 +77,10 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return state.step === "crop" ? { ...state, step: "pages", pageId: undefined } : state
     case "add_page":
       return { ...state, step: "camera" }
+    case "append":
+      return { ...state, added: true }
+    case "recheck":
+      return state.step === "pages" && state.paperId ? { ...state, step: "check" } : state
     // Pick again on the file route. The paper already sent is kept until
     // another file is chosen, so cancelling the picker can return to the check.
     case "choose_file":
@@ -85,7 +95,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
         : { ...state, entry: "upload" }
     case "send":
       return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
-        ? { ...state, step: "sending", error: undefined }
+        ? { ...state, step: "sending", paperId: undefined, error: undefined }
         : state
     case "sent":
       return state.step === "sending" ? { ...state, step: "check", paperId: event.paperId } : state
@@ -93,7 +103,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return state.step === "sending" ? { ...state, step: "saved_offline", savedAt: event.savedAt } : state
     case "send_failed":
       return state.step === "sending"
-        ? { ...state, step: "send_failed", error: event.message, returnTo: state.paperId ? "check" : source(state) }
+        ? { ...state, step: "send_failed", error: event.message, returnTo: source(state) }
         : state
     case "back":
       switch (state.step) {
@@ -104,8 +114,9 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
           return { ...state, step: "pages", pageId: undefined }
         case "send_failed":
           return { ...state, step: state.returnTo ?? source(state) }
+        // Pages go back to the order step with the paper kept, so a change to them can keep the paper too.
         case "check":
-          return { ...state, step: source(state), paperId: undefined }
+          return state.hasPages ? { ...state, step: "pages" } : { ...state, step: source(state), paperId: undefined }
         case "upload":
           return state.paperId ? { ...state, step: "check" } : state
         default:

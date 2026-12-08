@@ -4,7 +4,6 @@ import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { EstimateRange } from "@/components/billing/estimate-range"
 import { MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
-import { ChangePaperSheet } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper } from "@/components/scan/CheckPaper"
 import { DropVeil, useFileDragOver } from "@/components/scan/DropVeil"
 import { DropZone } from "@/components/scan/DropZone"
@@ -12,6 +11,7 @@ import { FixCrop } from "@/components/scan/FixCrop"
 import { InlineAlert } from "@/components/scan/InlineAlert"
 import { MarkingStates } from "@/components/scan/MarkingStates"
 import { PagesReady } from "@/components/scan/PagesReady"
+import type { PaperPickerProps } from "@/components/scan/PaperPicker"
 import { PAGES_GRID_ID, PagesReview } from "@/components/scan/PagesReview"
 import { ScannerCamera } from "@/components/scan/ScannerCamera"
 import { SharedFile } from "@/components/scan/SharedFile"
@@ -34,11 +34,15 @@ import { useReference } from "@/lib/hooks/useReferenceApi"
 import { getSession } from "@/lib/auth/storage"
 import { fetchMarkingPdf, uploadStudentScan } from "@/lib/markingApi"
 import { pagesLabel, selectMarkingView, shouldFollowActiveRun, type LocalSend } from "@/lib/marking/viewModel"
-import type { DetectResult, PaperChoice } from "@/lib/markingTypes"
+import type { DetectResult } from "@/lib/markingTypes"
 import { enqueueUpload } from "@/lib/offline/uploadQueue"
 import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
-import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { captureReducer, initialCapture, pageCrops, pagesChanged } from "@/lib/scan/captureModel"
+import { newPlaces } from "@/lib/scan/pageOrder"
+import { useAutoOrder } from "@/lib/scan/pageNumbers"
+import { addPagesTipDone, markAddPagesTipDone } from "@/lib/scan/addPagesTip"
+import { choiceOf } from "@/lib/scan/paperChoice"
 import { splitPicked } from "@/lib/scan/acceptFiles"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
@@ -80,9 +84,14 @@ export function CorrectPaper() {
   const [local, setLocal] = useState<LocalSend | null>(null)
   const [detect, setDetect] = useState<DetectResult | null>(null)
   const [changeOpen, setChangeOpen] = useState(false)
+  // Bumps when the paper was changed in place: the paper card flashes once.
+  const [changedAt, setChangedAt] = useState(0)
+  const [tipDone, setTipDone] = useState(addPagesTipDone)
   const schemeInput = useRef<HTMLInputElement>(null)
   const detectPaper = useDetectPaper()
   const choosePaper = useChoosePaper()
+  // Naming a kept paper on a new upload is its own request: the picker's pending and error state are not its.
+  const keepPaper = useChoosePaper()
   const attachScheme = useAttachMarkScheme()
   const active = useActiveUpload()
   const queue = useUploadQueue()
@@ -194,7 +203,8 @@ export function CorrectPaper() {
 
   // K21: reload guard while something is captured or chosen and not yet sent.
   // Saved on the phone counts as safe: the queue owns it now.
-  const unsent = ((capture.pages.length > 0 || Boolean(flow.file)) && !flow.paperId && flow.step !== "saved_offline") || flow.step === "sending"
+  // Pages changed since they went up (a page added, moved or re-cropped) are unsent too, even with a paper kept.
+  const unsent = ((capture.pages.length > 0 || Boolean(flow.file)) && (!flow.paperId || pagesChanged(capture)) && flow.step !== "saved_offline") || flow.step === "sending"
   useEffect(() => {
     setHasUnsubmittedScan(unsent)
     return () => setHasUnsubmittedScan(false)
@@ -210,6 +220,8 @@ export function CorrectPaper() {
   useEffect(() => () => { shotGen.current += 1 }, [])
   // A page that leaves the stack (Remove, Delete, a retake, a re-crop) frees its previews.
   useReleaseDroppedPages(capture.pages, revokeUnlessStashed)
+  // Pages added to a scan are put in order by the number printed on them, once a reader for those numbers is installed.
+  useAutoOrder(capture, dispatch, flow.step === "pages")
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
@@ -233,6 +245,8 @@ export function CorrectPaper() {
 
   async function sendPaperOnce(): Promise<void> {
     const markScheme = scheme
+    // The paper the student already has on the check screen (found, or chosen by them) goes with the new scan.
+    const keptPaper = detect?.paper ?? null
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
     setLocal({ phase: "sending", loaded: 0, total: undefined, pages })
@@ -257,9 +271,15 @@ export function CorrectPaper() {
       })
       setLocal(null)
       send({ type: "sent", paperId })
+      dispatch({ type: "sent" })
       setDetect(null)
       // Detection needs a verified email (403 otherwise), so an unverified student is not sent to a failure.
-      if (emailVerified) detectPaper.mutate(paperId, { onSuccess: setDetect })
+      if (emailVerified) {
+        const detectAgain = () => detectPaper.mutate(paperId, { onSuccess: setDetect })
+        // A kept paper is named again, not read again: it costs nothing, and a choice the student made stays theirs.
+        if (keptPaper) keepPaper.mutate({ paperId, choice: choiceOf(keptPaper) }, { onSuccess: setDetect, onError: detectAgain })
+        else detectAgain()
+      }
     } catch (err) {
       if (ownerId && shouldQueueUpload(err)) {
         const savedAt = Date.now()
@@ -347,6 +367,26 @@ export function CorrectPaper() {
     />
   )
 
+  const reference = useReference()
+  const pickPaper = detect?.paper
+  const kept = flow.file ? pdf.total : capture.pages.length
+  const picker: PaperPickerProps | null = flow.paperId
+    ? {
+        subjects: (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) })),
+        loading: reference.isPending,
+        onRetry: () => void reference.refetch(),
+        initial: pickPaper ? choiceOf(pickPaper) : null,
+        pending: choosePaper.isPending,
+        error: choosePaper.error ? correctionFailureMessage(choosePaper.error) : null,
+        onChosen: (choice) => {
+          const paperId = flow.paperId
+          if (!paperId) return
+          choosePaper.mutate({ paperId, choice }, { onSuccess: (r) => { setDetect(r); setChangeOpen(false); setChangedAt((n) => n + 1); toast({ title: "Paper changed", description: `Your ${kept} ${kept === 1 ? "page is" : "pages are"} kept.` }) } })
+        },
+        onCancel: () => { setChangeOpen(false); toast({ title: "Nothing changed", description: `Your ${kept} ${kept === 1 ? "page is" : "pages are"} kept.` }) },
+      }
+    : null
+
   let screen: ReactNode
   // A device with no camera never reaches the camera step, whatever the flow asked for; pages
   // already captured stay in view when the pointer changes mid-scan.
@@ -386,9 +426,20 @@ export function CorrectPaper() {
           capture={capture}
           onBack={() => send({ type: "back" })}
           onEdit={(pageId) => send({ type: "edit_crop", pageId })}
-          onAddPage={() => (addPageTarget(camera) === "camera" ? send({ type: "add_page" }) : setSheetOpen(true))}
+          onAddPage={() => {
+            send({ type: "append" })
+            if (addPageTarget(camera) === "camera") send({ type: "add_page" })
+            else setSheetOpen(true)
+          }}
           onRemove={(id) => dispatch({ type: "remove", id })}
-          onNext={() => void sendPaper()}
+          onMove={(id, to) => dispatch({ type: "move", id, to })}
+          onSort={() => dispatch({ type: "sort" })}
+          onUnsort={() => dispatch({ type: "unsort" })}
+          onPlace={(id, page) => dispatch({ type: "place", id, page })}
+          expectedPages={detect?.paper?.expectedPages ?? null}
+          tip={flow.added && !tipDone ? { role: "student", onDone: () => { markAddPagesTipDone(); setTipDone(true) } } : null}
+          // Nothing changed since the pages went up: the paper checked a moment ago is still the one.
+          onNext={() => (flow.paperId && !pagesChanged(capture) ? send({ type: "recheck" }) : void sendPaper())}
         />
       )
       break
@@ -428,7 +479,7 @@ export function CorrectPaper() {
       screen = (
         <CheckPaper
           detect={detect}
-          detecting={detectPaper.isPending}
+          detecting={detectPaper.isPending || keepPaper.isPending}
           detectFailed={detectPaper.isError}
           detectError={detectPaper.error}
           billingPaths={billingPaths({ role: "student" })}
@@ -436,6 +487,10 @@ export function CorrectPaper() {
           onRetryDetect={() => { if (flow.paperId) { markGate.retry(); detectPaper.mutate(flow.paperId, { onSuccess: setDetect }) } }}
           pageCount={flow.file ? pdf.total : capture.pages.length}
           thumbs={pageThumbs.filter((u): u is string => u !== null)}
+          fresh={flow.file ? [] : newPlaces(capture)}
+          paperFlash={changedAt}
+          picker={changeOpen ? picker : null}
+          onReviewOrder={flow.file ? undefined : () => { focusAfterPick.current = true; send({ type: "back" }) }}
           emailVerified={emailVerified}
           starting={false}
           schemePending={attachScheme.isPending}
@@ -445,7 +500,7 @@ export function CorrectPaper() {
             if (flow.paperId) stashThumbs(flow.paperId, pageThumbs)
             navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: (flow.file ? pdf.total : capture.pages.length) || null } })
           }}
-          onChange={() => setChangeOpen(true)}
+          onChange={() => { choosePaper.reset(); setChangeOpen(true) }}
           onUploadScheme={() => schemeInput.current?.click()}
           onBack={() => send({ type: "back" })}
           onDownload={() => void downloadServerPdf()}
@@ -459,8 +514,7 @@ export function CorrectPaper() {
       {screen}
       {step === "upload" || step === "pages" ? <DropVeil show={dragging} onDropFiles={onFiles} /> : null}
       {sheet}
-      <ChangePaperSheetHost open={changeOpen} onOpenChange={setChangeOpen} paperId={flow.paperId} detect={detect} onResult={setDetect} choose={choosePaper} />
-            <input
+      <input
         ref={schemeInput}
         id="scheme-file"
         type="file"
@@ -475,43 +529,12 @@ export function CorrectPaper() {
           // no second detection, and a paper the student changed stays changed.
           if (flow.step === "check" && flow.paperId) {
             attachScheme.mutate({ paperId: flow.paperId, file: f }, {
-              onSuccess: (r) => setDetect(r),
+              onSuccess: (r) => { setDetect(r); toast({ title: "Mark scheme added", description: "Your pages are kept." }) },
               onError: () => toast({ title: "Couldn’t add the mark scheme", description: "Check your connection and try again.", variant: "error" }),
             })
           }
         }}
       />
     </div>
-  )
-}
-
-function ChangePaperSheetHost({ open, onOpenChange, paperId, detect, onResult, choose }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  paperId: string | undefined
-  detect: DetectResult | null
-  onResult: (r: DetectResult) => void
-  choose: ReturnType<typeof useChoosePaper>
-}) {
-  const reference = useReference()
-  const subjects = (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) }))
-  const p = detect?.paper
-  const initial: PaperChoice | null = p
-    ? { subjectCode: p.subjectCode, paperNumber: p.paperNumber, variant: p.variant, sessionMonth: p.sessionMonth as PaperChoice["sessionMonth"], sessionYear: p.sessionYear }
-    : null
-  if (!paperId) return null
-  return (
-    <ChangePaperSheet
-      key={paperId + String(open)}
-      open={open}
-      onOpenChange={onOpenChange}
-      subjects={subjects}
-      initial={initial}
-      loading={reference.isPending}
-      onRetry={() => void reference.refetch()}
-      pending={choose.isPending}
-      error={choose.error ? correctionFailureMessage(choose.error) : null}
-      onChosen={(choice) => choose.mutate({ paperId, choice }, { onSuccess: (r) => { onResult(r); onOpenChange(false) } })}
-    />
   )
 }

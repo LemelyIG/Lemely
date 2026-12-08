@@ -35,7 +35,13 @@ describe("CorrectPaper reload guard and offline save", () => {
     expect(correct.slice(correct.indexOf("await enqueueUpload") - 40, correct.indexOf("await enqueueUpload") + 400)).toContain("catch")
   })
   it("does not detect for an unverified email, which the server refuses", () => {
-    expect(correct).toContain("if (emailVerified) detectPaper.mutate(paperId")
+    // Both ways of naming the paper (read it, or name the kept one) sit inside the verified-email check.
+    const gate = correct.indexOf("if (emailVerified) {")
+    expect(gate).toBeGreaterThan(-1)
+    const after = correct.slice(gate, gate + 700)
+    expect(after).toContain("detectPaper.mutate(paperId")
+    expect(after).toContain("keepPaper.mutate(")
+    expect(correct.slice(0, gate)).not.toContain("detectPaper.mutate(paperId")
   })
   it("holds Yes, mark it while the mark scheme upload is in flight (see confirmControl.test.ts)", () => {
     expect(correct).toContain("schemePending={attachScheme.isPending}")

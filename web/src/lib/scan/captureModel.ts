@@ -19,6 +19,8 @@ export interface CapturedPage {
   issue: PageIssue | null
   edge: Edge | null
   crop: PageCrop | null
+  /** The number printed on the page: a number once read (or given by the student), null when it could not be read, undefined before any read. */
+  printed?: number | null
 }
 
 export interface CaptureState {
@@ -27,6 +29,16 @@ export interface CaptureState {
   retakeId: string | null
   /** Bumps on every capture; drives the Captured flash and badge bump. */
   flash: number
+  /** Page ids in the order they were scanned. A sort or a drag changes `pages`, never this. */
+  scanned?: readonly string[]
+  /** Pages the student moved by hand since the last sort. */
+  hand?: readonly string[]
+  /** True while `pages` sits in printed-number order: a sort ran and was not undone. */
+  sorted?: boolean
+  /** Which pages, as `id|image`, went up with the last send: a changed crop or order is a changed scan. */
+  sentKey?: string
+  /** The pages the paper check first showed. Pages that are not in it were added since and stay marked as new. */
+  baseline?: readonly string[]
 }
 
 export type CaptureAction =
@@ -34,9 +46,41 @@ export type CaptureAction =
   | { type: "remove"; id: string }
   | { type: "retake"; id: string }
   | { type: "crop_saved"; id: string; crop: PageCrop; url: string }
+  /** The numbers read off the pages; a page that already has one keeps it. */
+  | { type: "numbers"; read: Record<string, number | null> }
+  /** Put the pages in printed-number order; a page with no readable number goes last. */
+  | { type: "sort" }
+  /** Back to the order the pages were scanned in. */
+  | { type: "unsort" }
+  | { type: "move"; id: string; to: number }
+  /** The student says which page an unreadable one is (1-based): it takes that number and that place. */
+  | { type: "place"; id: string; page: number }
+  /** The pages went up: remember them, and which ones the paper check saw first. */
+  | { type: "sent" }
   | { type: "reset" }
 
 export const initialCapture: CaptureState = { pages: [], retakeId: null, flash: 0 }
+
+/** The key a send is judged by: the pages in their order, each with the image that goes up. */
+export function pagesKey(pages: readonly CapturedPage[]): string {
+  return pages.map((p) => `${p.id}|${p.url}`).join(",")
+}
+
+/** Pages changed since they last went up (added, removed, re-cropped, reordered). */
+export function pagesChanged(state: CaptureState): boolean {
+  return state.sentKey !== undefined && state.sentKey !== pagesKey(state.pages)
+}
+
+function relocate(pages: CapturedPage[], id: string, to: number): CapturedPage[] {
+  const from = pages.findIndex((p) => p.id === id)
+  if (from === -1) return pages
+  const target = Math.max(0, Math.min(pages.length - 1, to))
+  if (target === from) return pages
+  const next = [...pages]
+  const [page] = next.splice(from, 1)
+  next.splice(target, 0, page)
+  return next
+}
 
 export function captureReducer(state: CaptureState, action: CaptureAction): CaptureState {
   switch (action.type) {
@@ -44,14 +88,54 @@ export function captureReducer(state: CaptureState, action: CaptureAction): Capt
       const { page } = action
       const index = state.retakeId ? state.pages.findIndex((p) => p.id === state.retakeId) : -1
       const pages = index === -1 ? [...state.pages, page] : state.pages.map((p, i) => (i === index ? page : p))
-      return { pages, retakeId: page.issue === "blurry" ? page.id : null, flash: state.flash + 1 }
+      const scanned = state.scanned ?? state.pages.map((p) => p.id)
+      const replaced = index === -1 ? null : state.pages[index].id
+      return {
+        ...state,
+        pages,
+        retakeId: page.issue === "blurry" ? page.id : null,
+        flash: state.flash + 1,
+        scanned: replaced ? scanned.map((id) => (id === replaced ? page.id : id)) : [...scanned, page.id],
+        hand: state.hand?.filter((id) => id !== replaced),
+        // A page added after a sort is not in place yet.
+        sorted: replaced ? state.sorted : false,
+      }
     }
     case "remove":
       return {
         ...state,
         pages: state.pages.filter((p) => p.id !== action.id),
         retakeId: state.retakeId === action.id ? null : state.retakeId,
+        scanned: state.scanned?.filter((id) => id !== action.id),
+        hand: state.hand?.filter((id) => id !== action.id),
       }
+    case "numbers":
+      return { ...state, pages: state.pages.map((p) => (p.printed === undefined && p.id in action.read ? { ...p, printed: action.read[p.id] } : p)) }
+    case "sort": {
+      const scanned = state.scanned ?? state.pages.map((p) => p.id)
+      const at = (p: CapturedPage): number => scanned.indexOf(p.id)
+      const pages = [...state.pages].sort((a, b) => {
+        const an = a.printed ?? Number.POSITIVE_INFINITY
+        const bn = b.printed ?? Number.POSITIVE_INFINITY
+        return an === bn ? at(a) - at(b) : an - bn
+      })
+      return { ...state, pages, scanned, hand: [], sorted: true }
+    }
+    case "unsort": {
+      const scanned = state.scanned ?? state.pages.map((p) => p.id)
+      const pages = [...state.pages].sort((a, b) => scanned.indexOf(a.id) - scanned.indexOf(b.id))
+      return { ...state, pages, scanned, hand: [], sorted: false }
+    }
+    case "move": {
+      const pages = relocate(state.pages, action.id, action.to)
+      return pages === state.pages ? state : { ...state, pages, hand: [...new Set([...(state.hand ?? []), action.id])] }
+    }
+    case "place": {
+      const pages = relocate(state.pages, action.id, action.page - 1).map((p) => (p.id === action.id ? { ...p, printed: action.page } : p))
+      return { ...state, pages, hand: [...new Set([...(state.hand ?? []), action.id])] }
+    }
+    case "sent":
+      return { ...state, sentKey: pagesKey(state.pages), baseline: state.baseline ?? state.pages.map((p) => p.id) }
     case "retake":
       return { ...state, retakeId: action.id }
     case "crop_saved":

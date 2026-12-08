@@ -4,6 +4,8 @@ export const btnPrimary = `${btn} bg-primary text-on-primary hover:bg-primary-ho
 export const btnTonal = `${btn} bg-primary-container text-primary`
 /** The third choice on a screen that already has a filled and a tonal button: text only. */
 export const btnQuiet = `${btn} bg-transparent text-primary`
+/** A text link set as a button: a 44px target that reads as a link (Undo, Review order). */
+export const btnLink = "min-h-11 flex-none cursor-pointer rounded-button px-1.5 text-sm font-bold text-primary disabled:pointer-events-none disabled:opacity-50"
 export const btnOutline = `${btn} bg-surface-container-lowest text-on-surface ring-[1.5px] ring-inset ring-outline`
 export const btnTide = `${btn} min-h-[52px] bg-inverse-primary text-(--md-stage-on-tide) text-md`
 export const linkTide = "min-h-11 cursor-pointer border-0 bg-transparent text-md font-bold text-inverse-primary"
@@ -38,3 +40,5 @@ export const PHONE_PAGE_HEIGHT =
 export const PAGE_HEIGHT = `${PHONE_PAGE_HEIGHT} tablet:min-h-0`
 /** The single column of a check, pre-marking or share screen on a tablet or desktop: 560px, on the page itself rather than a pale panel. */
 export const PAGE_COLUMN = "bg-surface tablet:mx-auto tablet:w-140 tablet:bg-transparent tablet:py-9"
+/** The check screen on a desktop: the paper and its buttons beside the pages, so it needs more than the single 560px column. */
+export const PAGE_COLUMN_WIDE = "bg-surface tablet:mx-auto tablet:w-full tablet:max-w-264 tablet:bg-transparent tablet:py-9"
