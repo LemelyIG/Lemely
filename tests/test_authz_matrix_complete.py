@@ -302,6 +302,9 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/admin/missing-pages/switches/{name}"): PLATFORM_ADMIN,
     ("GET", "/api/admin/missing-pages/switches/{name}/drain-preview"): PLATFORM_ADMIN,
     ("POST", "/api/admin/missing-pages/switches/{name}/drain"): PLATFORM_ADMIN,
+    # Claiming a missing-pages run: only the owner, so the guard is the roles an owner may hold.
+    ("POST", "/api/student/uploads/{upload_id}/missing-pages/claim"): STUDENT,
+    ("POST", "/api/papers/{paper_id}/missing-pages/claim"): STAFF,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,

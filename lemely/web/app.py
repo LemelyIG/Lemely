@@ -75,6 +75,7 @@ from lemely.web.routers import (
     marking,
     me,
     meta,
+    missing_pages,
     notifications,
     paper_result,
     parent,
@@ -299,6 +300,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_waitlist.router)
     app.include_router(internal_jobs.router)
     app.include_router(admin_missing_pages.router)
+    app.include_router(missing_pages.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)
