@@ -15,6 +15,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from lemely.core.paper_selection import PaperSelection
 from lemely.core.scoring_rules import ScoringRule, validate_scoring_rule
 
 # F1 (Gemini 3.x migration): 3.x models reject the JSON-Schema `pattern`
@@ -1057,6 +1058,13 @@ class MarkScheme(BaseModel):
         min_length=1,
         description="All questions in source order. Top-level questions only — "
         "sub-parts are nested inside each question's `parts` list.",
+    )
+    # The questions a candidate may leave out (5070 Paper 2 until 2022: best three of
+    # four in Section B). The rubric is read off the question paper, so no mark-scheme
+    # parser writes it: it is kept out of the JSON Schema, left out of the dump when
+    # absent, and removed from any AI parse by lemely/io/scheme_parse_post.py.
+    paper_selection: SkipJsonSchema[PaperSelection | None] = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
     @model_validator(mode="after")
