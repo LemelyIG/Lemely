@@ -27,17 +27,23 @@ FIRST_YEAR_BY_SUBJECT: Final[dict[str, int]] = {}
 #: ``(years after the session's year, month)``: the first day a series' mark scheme is public,
 #: always the first of the month. The one source for the coverage grid's "expected" dates.
 PUBLISHED_AFTER: Final[Mapping[str, tuple[int, int]]] = {
+    "january": (0, 4),
     "feb_mar": (0, 6),
     "may_june": (0, 9),
     "oct_nov": (1, 2),
 }
 
 #: Where a series sits in its year, for comparing two series of one year.
-_ORDER: Final = {"feb_mar": 0, "may_june": 1, "oct_nov": 2}
+_ORDER: Final = {"january": 0, "feb_mar": 1, "may_june": 2, "oct_nov": 3}
+
+#: Cambridge sits Feb/Mar, May/June and Oct/Nov; Pearson also sat a January series (4MA1 up to
+#: January 2023, inside the window). Only a board listed here has January cells.
+_BASE_MONTHS: Final = ("feb_mar", "may_june", "oct_nov")
+JANUARY_BOARDS: Final = frozenset({"edexcel"})
 
 #: Per board, the first series whose papers and schemes only that board's centres can read, so
 #: the public cannot have them yet. From that series on, a paper counts as too new. A board
-#: leaves this table when it opens those series (owner decision pending for Pearson, 2026-12-08).
+#: leaves this table when it opens those series. Pearson's June 2026 onward: owner decision 123.
 NOT_PUBLIC_FROM: Final[dict[str, tuple[int, str]]] = {"edexcel": (2026, "may_june")}
 
 #: ``(subject code, session code such as "s20")`` the board never published at all. The coverage
@@ -48,7 +54,7 @@ NOT_PUBLISHED: Final[frozenset[tuple[str, str]]] = frozenset()
 #: Specimen papers are no series, so they have no entry and are never judged.
 MONTH_OF_LABEL: Final = {"May/June": "may_june", "Oct/Nov": "oct_nov", "Feb/Mar": "feb_mar"}
 
-# -- Copy (pending owner approval, 2026-12-08): these two sentences are the proposed wording. ---
+# -- Copy (owner-approved wording, 2026-12-08). ------------------------------------------------
 #: What a paper before the subject's first session is told.
 PAPER_TOO_OLD_TEMPLATE: Final = "We mark papers from {year} onwards. Try a more recent paper."
 #: What a paper from a series whose mark scheme is not public yet is told.
@@ -59,6 +65,11 @@ PAPER_TOO_NEW_MESSAGE: Final = (
 
 def today_utc() -> date:
     return datetime.now(UTC).date()
+
+
+def months_for(board: str | None) -> tuple[str, ...]:
+    """The series a board's subjects sit, in the order they fall in a year."""
+    return ("january", *_BASE_MONTHS) if board in JANUARY_BOARDS else _BASE_MONTHS
 
 
 def first_year(subject_code: str) -> int:

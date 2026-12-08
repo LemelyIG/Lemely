@@ -472,3 +472,74 @@ def test_today_is_the_utc_date_in_any_local_timezone(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(coverage_module, "datetime", _Clock)
     assert coverage_module.today_utc() == date(2025, 8, 31)
+
+
+def _allow_january(sm: sessionmaker[Session]) -> None:
+    """Stands in for migration 0081 (#458), which adds the value; idempotent once it lands."""
+    with sm.kw["bind"].connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(sa.text("ALTER TYPE sessionmonth ADD VALUE IF NOT EXISTS 'january'"))
+
+
+def _pearson(sm: sessionmaker[Session]) -> None:
+    _allow_january(sm)
+    _exec(
+        sm,
+        "INSERT INTO subjects (code, name, board, active) "
+        "VALUES ('4MA1', 'Mathematics A', 'edexcel', true)",
+    )
+    _exec(
+        sm,
+        "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, duration_minutes, "
+        "total_marks, practical, source_document, source_url, syllabus_version) VALUES "
+        "('edexcel', '4MA1', 1, 'P', 60, 80, false, 'd', 'https://x.example/d', '2025')",
+    )
+
+
+def _pearson_january(sm: sessionmaker[Session], year: int, *, threshold: bool = False) -> None:
+    _exec(
+        sm,
+        "INSERT INTO papers (board, subject_code, session_month, session_year, paper_number, "
+        "paper_variant) VALUES ('edexcel', '4MA1', 'january', :y, 1, 1)",
+        y=year,
+    )
+    if threshold:
+        _threshold(sm, 1, 1, month="january", year=year, board="edexcel")
+        _exec(
+            sm,
+            "UPDATE component_thresholds SET subject_code = '4MA1' WHERE session_month = 'january'",
+        )
+
+
+def test_january_is_a_column_only_when_a_pearson_subject_is_listed(
+    sm: sessionmaker[Session],
+) -> None:
+    assert not [s for s in _coverage(sm).sessions if s.startswith("j")]
+    _pearson(sm)
+    sessions = _coverage(sm).sessions
+    assert len(sessions) == 32
+    assert sessions[:4] == ["j19", "m19", "s19", "w19"]
+    assert sessions[-4:] == ["j26", "m26", "s26", "w26"]
+    assert session_code("january", 2021) == "j21"
+
+
+def test_a_january_series_a_pearson_subject_sat_is_judged(sm: sessionmaker[Session]) -> None:
+    _pearson(sm)
+    _pearson_january(sm, 2021)
+    coverage = _coverage(sm)
+    assert _cell(coverage, "j21", "4MA1") == Cell("j21", "missing", 0, 1)
+    # A January nothing was sat in is not a gap, and Cambridge has none at all.
+    assert _cell(coverage, "j24", "4MA1") == Cell("j24", "not_offered", 0, 0)
+    assert _cell(coverage, "j21", "0606") == Cell("j21", "not_offered", 0, 0)
+    _pearson_january(sm, 2022, threshold=True)
+    assert _cell(_coverage(sm), "j22", "4MA1") == Cell("j22", "loaded", 1, 1)
+
+
+def test_exam_dates_and_the_switch_on_check_see_january_too(sm: sessionmaker[Session]) -> None:
+    from lemely.reference_admin.coverage import window_gaps
+
+    _pearson(sm)
+    _pearson_january(sm, 2021)
+    assert "j21" in _coverage(sm, "exam_dates").sessions
+    with sm() as s:
+        gaps = window_gaps(s, "4MA1", today=LATE)
+    assert "j21" in gaps["grade_boundaries"]

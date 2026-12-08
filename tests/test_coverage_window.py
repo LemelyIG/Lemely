@@ -67,7 +67,8 @@ def test_the_end_of_the_window_rolls_with_the_calendar() -> None:
 
 
 def test_the_default_entry_holds_pearsons_newest_series_back() -> None:
-    # Owner confirmation pending (2026-12-08): flipping it is this one entry, and this one pin.
+    # Owner decision 123: Pearson's June 2026 onward are held back.
+    # Flipping it is this one entry and this one pin.
     assert cw.NOT_PUBLIC_FROM == {"edexcel": (2026, "may_june")}
 
 
@@ -134,3 +135,32 @@ def test_what_cannot_be_placed_in_a_series_is_never_refused(month: str, year: in
 def test_a_paper_inside_the_window_is_never_refused() -> None:
     assert cw.refusal("0580", "caie", "May/June", 2023, today=TODAY) is None
     assert cw.refusal("0580", None, "May/June", 2023, today=TODAY) is None
+
+
+def test_january_is_a_series_for_pearson_only() -> None:
+    assert cw.months_for("edexcel") == ("january", "feb_mar", "may_june", "oct_nov")
+    assert cw.months_for("caie") == ("feb_mar", "may_june", "oct_nov")
+    assert cw.months_for(None) == ("feb_mar", "may_june", "oct_nov")
+
+
+@pytest.mark.parametrize(
+    ("year", "today", "verdict"),
+    [
+        (2018, TODAY, "too_old"),
+        (2019, TODAY, "in_window"),
+        (2023, date(2023, 3, 31), "too_new"),
+        (2023, date(2023, 4, 1), "in_window"),
+    ],
+)
+def test_a_january_series_is_judged_like_any_other(year: int, today: date, verdict: str) -> None:
+    assert cw.published_on("january", 2023) == date(2023, 4, 1)
+    assert cw.classify("4MA1", "edexcel", "january", year, today=today) == verdict
+
+
+def test_january_sorts_before_the_other_series_of_its_year(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The restricted run starts in May/June 2026: that year's January is before it.
+    monkeypatch.setattr(cw, "NOT_PUBLIC_FROM", {"edexcel": (2026, "may_june")})
+    assert cw.classify("4MA1", "edexcel", "january", 2026, today=TODAY) == "in_window"
+    assert cw.classify("4MA1", "edexcel", "may_june", 2026, today=TODAY) == "too_new"

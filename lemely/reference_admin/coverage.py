@@ -24,6 +24,7 @@ from lemely.core.coverage_window import (
     PUBLISHED_AFTER,
     first_year,
     is_unpublished,
+    months_for,
     series_published,
 )
 from lemely.reference_admin.errors import AdminError
@@ -38,12 +39,18 @@ if TYPE_CHECKING:
 
 CellState = Literal["loaded", "ready", "missing", "not_expected", "not_offered"]
 #: One exam session: Cambridge's filename letter plus the two-digit year ("s24").
-LETTERS: Final = {"feb_mar": "m", "may_june": "s", "oct_nov": "w", "specimen": "y"}
-_MONTHS: Final = ("feb_mar", "may_june", "oct_nov")
+LETTERS: Final = {"january": "j", "feb_mar": "m", "may_june": "s", "oct_nov": "w", "specimen": "y"}
+#: Every series a column can be; which of them a subject sits is :func:`months_for` its board.
+_MONTHS: Final = ("january", "feb_mar", "may_june", "oct_nov")
 _YEARS_BACK: Final = 5
 #: (years after the session's year, month); always the first of the month.
 _PUBLISHED: Final = PUBLISHED_AFTER
-_TIMETABLED: Final = {"feb_mar": (-1, 9), "may_june": (-1, 12), "oct_nov": (0, 5)}
+_TIMETABLED: Final = {
+    "january": (-1, 9),
+    "feb_mar": (-1, 9),
+    "may_june": (-1, 12),
+    "oct_nov": (0, 5),
+}
 _DATASETS: Final = ("grade_boundaries", "mark_schemes", "exam_dates", "corpus_files")
 #: The datasets a student's marking needs, judged over each subject's whole window.
 WINDOWED: Final[tuple[DatasetId, ...]] = ("grade_boundaries", "mark_schemes", "corpus_files")
@@ -217,10 +224,12 @@ def compute_coverage(
         if windowed
         else today.year - _YEARS_BACK
     )
+    # A January column exists only while a subject that sits one is listed.
+    months = [m for m in _MONTHS if any(m in months_for(board) for _, _, board, _ in catalogue)]
     columns = [
         (month, year)
         for year in range(start, today.year + 2)
-        for month in _MONTHS
+        for month in months
         # Next year's sessions show once expected (in practice exam dates, D15).
         if year <= today.year or expected_from(dataset, month, year) <= today
     ]
@@ -233,14 +242,18 @@ def compute_coverage(
             skip = practical[(board, code)] if windowed else set()
             exact = {c for c in papers.get(group, set()) if c[0] not in skip}
             numbers = syllabus[(board, code)] - skip
-            offered = (active or assume_active) and (
-                exact
-                or (
-                    numbers
-                    and (
-                        month != "feb_mar"
-                        or group in any_row
-                        or (None, code, month, year) in any_row
+            offered = (
+                (active or assume_active)
+                and month in months_for(board)
+                and (
+                    exact
+                    or (
+                        numbers
+                        and (
+                            month not in ("january", "feb_mar")
+                            or group in any_row
+                            or (None, code, month, year) in any_row
+                        )
                     )
                 )
             )
