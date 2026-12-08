@@ -1,4 +1,4 @@
-"""Storage for the missing-pages feature (design v17 §6.1, migration 0065).
+"""Storage for the missing-pages feature (design v17 §6.1, migration 0077).
 
 Five tables, none of which any other code reads or writes yet: ``feature_switches``,
 ``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
@@ -6,7 +6,7 @@ Five tables, none of which any other code reads or writes yet: ``feature_switche
 carries the invariants (one record per row, scoped composite keys that carry ``lane``, one live
 claim, no output without a lease, no content on a row that ended without a result); the
 repository will carry the write-once and owner-match rules. The constraint text here is the
-text migration ``0065_missing_pages_storage`` creates; a test pins the names.
+text migration ``0077_missing_pages_storage`` creates; a test pins the names.
 
 ``Base.metadata`` has a naming convention, so every check is named by its short name below
 (``ck_<table>_<name>``) and the two composite uniqueness keys and two composite foreign keys,

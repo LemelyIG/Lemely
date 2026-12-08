@@ -450,7 +450,7 @@ def _insert_generation(
 ) -> MarkingGeneration:
     """Insert the ``claimed`` row: the consented snapshot, the epochs and the pins, one flush.
 
-    Scheme reuse seam. A ``claimed`` row carries no ``scheme_version_id`` (migration 0065 asks for
+    Scheme reuse seam. A ``claimed`` row carries no ``scheme_version_id`` (migration 0077 asks for
     one only from the readable states), and the claim does not know the full scheme identity: it
     has the photos' name and the confirmed paper, not ``source_revision`` (the immutable object
     version and byte hash) or the crops that make up ``input_identity`` (scan, crops, confirmed

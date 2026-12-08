@@ -38,7 +38,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy.exc import SQLAlchemyError
 
-FEATURE_REVISION = "0065_missing_pages_storage"
+FEATURE_REVISION = "0077_missing_pages_storage"
 CLIENT_ROLES = ("anon", "authenticated")
 URL_ENV = "LEMELY_DATABASE__URL"
 MIGRATIONS_DIR = "lemely/db/migrations"

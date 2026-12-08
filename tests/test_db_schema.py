@@ -205,7 +205,7 @@ EXPECTED_TABLES = {
 # is one upserted row per job whose ``last_*`` columns are its own timestamps.
 # ``plan_tier_terms`` is the append-only history of a tier's terms (``created_at`` only; the same
 # trigger as the audit log).
-# The five missing-pages tables (migration 0065, design v17 §6.1) carry the timestamps their
+# The five missing-pages tables (migration 0077, design v17 §6.1) carry the timestamps their
 # design names instead of a generic pair: ``changed_at`` (feature_switches); ``created_at`` and
 # ``retired_at`` (upload_scheme_versions, immutable once written); ``created_at`` and
 # ``finished_at`` (marking_generations); ``published_at`` and ``retired_at``

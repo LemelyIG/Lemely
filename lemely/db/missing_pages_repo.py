@@ -1,6 +1,6 @@
 """Storage rules of the missing-pages feature (design v17 §§4.1, 5.1, 6.1, 6.2; build slice B8).
 
-The five tables of migration 0065 keep the invariants a constraint can state. This module keeps
+The five tables of migration 0077 keep the invariants a constraint can state. This module keeps
 the rest, which v17 §6.1 names "repository only (tested, not constrained)": the owner match, the
 scoped switches and their epochs, and :func:`publish_in`, the only writer of a publication.
 
