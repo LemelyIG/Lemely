@@ -648,7 +648,10 @@ def build_marker_user_prompt(
             f"{prior_lines}\n"
             "Use these when applying ECF / follow-through rules.\n"
         )
-    if equivalence_gate:
+    # An explicit scoring rule is scored from per-point verdicts alone, so it asks for
+    # them whatever the flags are (the reason-first block already does).
+    explicit_rule = question.scoring_rule is not None
+    if equivalence_gate or (explicit_rule and not reason_first):
         if question.answer_points:
             parts.append(
                 "PER-POINT VERDICTS (I6): in addition to the fields above, populate "
@@ -664,10 +667,18 @@ def build_marker_user_prompt(
                 '"unverifiable" (the transcription is too unclear or incomplete to judge '
                 "either way).\n"
                 "  3. note: a short reason for the verdict (optional).\n"
-                "Only once every point has a verdict, compute the total: sum the marks of "
-                'every "awarded" point into awarded_marks and list their ids in '
-                "matched_point_ids, exactly as you would without this section — "
-                "point_verdicts must agree with those totals, not contradict them.\n"
+                + (
+                    "Judge every point on its own evidence, whichever group or route it "
+                    "sits in. Only once every point has a verdict, list the ids of every "
+                    '"awarded" point in matched_point_ids and compute awarded_marks from '
+                    "the SCORING RULE below — point_verdicts must agree with those "
+                    "totals, not contradict them.\n"
+                    if explicit_rule
+                    else "Only once every point has a verdict, compute the total: sum the "
+                    'marks of every "awarded" point into awarded_marks and list their ids in '
+                    "matched_point_ids, exactly as you would without this section — "
+                    "point_verdicts must agree with those totals, not contradict them.\n"
+                )
             )
         else:
             parts.append(
@@ -690,15 +701,31 @@ def build_marker_user_prompt(
                 'the point and why; then verdict: "awarded", "withheld" or "unverifiable".\n'
                 "  - feedback: one or two sentences for a teacher, as the system prompt asks.\n"
                 '  - matched_point_ids: the ids whose verdict is "awarded".\n'
-                "  - awarded_marks: the marks of the awarded points added up, within the "
-                "scheme's caps (alternatives, \"any N from\", the question's maximum). Do not "
-                "revisit a verdict here.\n"
+                + (
+                    "  - awarded_marks: the awarded points scored by the SCORING RULE below. "
+                    "Do not revisit a verdict here.\n"
+                    if explicit_rule
+                    else "  - awarded_marks: the marks of the awarded points added up, within "
+                    "the scheme's caps (alternatives, \"any N from\", the question's maximum). "
+                    "Do not revisit a verdict here.\n"
+                )
             )
         else:
             parts.append(
                 "REASON BEFORE MARK: leave point_verdicts empty; write feedback, giving your "
                 "reasons, before awarded_marks, and decide the marks from those reasons.\n"
             )
+    if explicit_rule:
+        parts.append(
+            "SCORING RULE: this question's `scoring_rule` in the subtree above is its "
+            "arithmetic, and it replaces the is_alternative / is_optional flags. Evaluate it "
+            'from the root: a "point" node scores its point\'s marks when that point is '
+            'awarded and 0 otherwise; a "sum" node adds its children\'s scores and, when it '
+            'has a `cap`, scores at most the cap; a "best" node scores the highest child '
+            "score only — its children are alternative routes, and points earned on "
+            "different routes are never added together. The root's score, at most the "
+            "question's marks, is awarded_marks.\n"
+        )
     if prior_values:
         # Post-review fix: `{value!r}` on a value containing a newline (the
         # answer/working composite -- see `_prior_value_text`) emitted a

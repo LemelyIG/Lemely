@@ -43,6 +43,7 @@ from lemely.core.schemas import (
     dedupe_point_verdicts,
     marker_response_schema,
 )
+from lemely.core.scoring_rules import evaluate_scoring_rule
 from lemely.io.gemini import (
     CallRecord,
     GeminiClient,
@@ -532,8 +533,14 @@ class AICorrector:
         return True
 
     def _checked(self, question: Question, reply: AIMarkResponse) -> AIMarkResponse:
-        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it."""
-        return _verdict_checked(question, reply) if self._reason_first() else reply
+        """``reply`` made to agree with its verdicts under lever H2b; unchanged without it.
+
+        A question with an explicit ``scoring_rule`` is checked whatever the lever is: its
+        mark is the rule's score of the verdicts, so samples must be compared on that score.
+        """
+        if question.scoring_rule is not None or self._reason_first():
+            return _verdict_checked(question, reply)
+        return reply
 
     def __init__(
         self, gemini_client: GeminiClient, *, mark_scheme: MarkScheme | None = None
@@ -1588,6 +1595,15 @@ def _check_coherence(
             dangling
         )
 
+    if question.scoring_rule is not None:
+        expected, _ = _group_capped_total(question, set(matched_point_ids))
+        if awarded_marks != expected:
+            return (
+                f"awarded {awarded_marks} mark(s) but {COHERENCE_TRIGGER_MARKER} "
+                f"implies {expected} under the scoring rule"
+            )
+        return None
+
     if not matched_point_ids:
         if awarded_marks > 0:
             return f"{awarded_marks} mark(s) awarded but {COHERENCE_TRIGGER_MARKER} is empty"
@@ -1783,6 +1799,14 @@ def _group_capped_total(question: Question, awarded_ids: set[str]) -> tuple[int,
     legacy path's :func:`_awarded_after_backstop` (both triage F4) cannot
     disagree.
     """
+    if question.scoring_rule is not None:
+        # Explicit rule: the tree is the arithmetic; the flag-derived groups are not consulted.
+        point_marks = {p.id: p.marks for p in question.answer_points if p.marks > 0}
+        additive = sum(marks for pid, marks in point_marks.items() if pid in awarded_ids)
+        capped = evaluate_scoring_rule(
+            question.scoring_rule, point_marks, awarded_ids, maximum_marks=question.marks
+        )
+        return capped, min(additive, question.marks)
     points, groups = _scheme_groups(question)
     awarded = [
         (point.marks, key, cap)
@@ -1925,9 +1949,15 @@ def _build_ai_corrected_from_verdicts(
     student_working: str | None,
     extraction_confidence: float | None,
     *,
+    equivalence_gate: bool = True,
     review_threshold: float = REVIEW_CONFIDENCE_THRESHOLD,
 ) -> CorrectedQuestion:
     """I6 (US-013): the point-verdict marking path.
+
+    Also the only path for a question with an explicit ``scoring_rule``, whatever
+    ``equivalence_gate`` is (then forwarded to the backstop as given): the rule's
+    arithmetic needs per-point verdicts, and a verdict list that does not cover
+    exactly the question's points is a review reason of its own.
 
     Reached only from :func:`_build_ai_corrected` when ``equivalence_gate``
     is on AND the marker returned at least one ``PointVerdict`` -- see that
@@ -2004,6 +2034,16 @@ def _build_ai_corrected_from_verdicts(
             f"maximum but the marker's own claim ({mark.awarded_marks}) was higher -- "
             "this question's answer_points may not fully describe its marking scheme"
         )
+    if question.scoring_rule is not None:
+        judged = {pv.point_id for pv in mark.point_verdicts}
+        scheme_ids = {p.id for p in question.answer_points}
+        gaps = [
+            f"{label} point id(s) {', '.join(sorted(ids))}"
+            for label, ids in (("missing", scheme_ids - judged), ("unknown", judged - scheme_ids))
+            if ids
+        ]
+        if gaps:
+            coverage_reason = "point verdicts do not cover the scoring rule: " + "; ".join(gaps)
     coverage_mismatch = coverage_reason is not None
 
     pre_verify_point_ids = set(matched_point_ids)
@@ -2013,7 +2053,7 @@ def _build_ai_corrected_from_verdicts(
         student_working,
         matched_point_ids,
         capped,
-        equivalence_gate=True,
+        equivalence_gate=equivalence_gate,
     )
     value_mismatch = bool(rejections)
     # Triage F4: the backstop's own arithmetic subtracts a rejected point's
@@ -2199,18 +2239,31 @@ def _build_ai_corrected(
        confidence: a marker can be fully confident about an internally
        inconsistent result.
     """
-    if equivalence_gate and mark.point_verdicts and question.answer_points:
+    explicit = question.scoring_rule is not None
+    if (equivalence_gate or explicit) and mark.point_verdicts and question.answer_points:
         return _build_ai_corrected_from_verdicts(
             question,
             student_answer,
             mark,
             student_working,
             extraction_confidence,
+            equivalence_gate=equivalence_gate or not explicit,
             review_threshold=review_threshold,
         )
 
     clamped = max(0, min(mark.awarded_marks, question.marks))
     out_of_range = mark.awarded_marks != clamped
+    missing_verdicts_reason: str | None = None
+    if explicit:
+        # No verdicts came back for a rule that needs them. The marker's own integer
+        # cannot be trusted against a nested rule, so the mark is the rule's score of
+        # the ids it listed, and a teacher always sees it.
+        clamped, _ = _group_capped_total(question, set(mark.matched_point_ids))
+        out_of_range = False
+        missing_verdicts_reason = (
+            "marker returned no point verdicts for an explicit scoring rule; mark derived "
+            f"from matched_point_ids (marker claimed {mark.awarded_marks})"
+        )
 
     _, groups = _scheme_groups(question)
     coherence_reason = _check_coherence(
@@ -2238,6 +2291,8 @@ def _build_ai_corrected(
     low_confidence = mark.confidence < review_threshold
 
     reasons: list[str] = []
+    if missing_verdicts_reason:
+        reasons.append(missing_verdicts_reason)
     if out_of_range:
         reasons.append(
             f"marker returned {mark.awarded_marks} marks for a "
@@ -2272,7 +2327,9 @@ def _build_ai_corrected(
         maximum_marks=question.marks,
         confidence=confidence_band_for_score(mark.confidence),
         confidence_score=mark.confidence,
-        needs_teacher_review=low_confidence or out_of_range or value_mismatch or coherence_mismatch,
+        needs_teacher_review=(
+            low_confidence or out_of_range or value_mismatch or coherence_mismatch or explicit
+        ),
         review_reason=review_reason,
         student_answer=student_answer or None,
         expected_answer=None,
