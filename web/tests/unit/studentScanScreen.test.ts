@@ -21,6 +21,9 @@ vi.mock("@/lib/markingApi", () => ({ uploadStudentScan: h.upload, fetchMarkingPd
 vi.mock("@/lib/hooks/useStudentApi", () => ({ useActiveUpload: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/hooks/useMeApi", () => ({ useProfile: () => ({ data: { emailVerified: true } }) }))
 vi.mock("@/lib/hooks/useMarkingApi", () => ({ useDetectPaper: () => quiet, useChoosePaper: () => quiet, useAttachMarkScheme: () => quiet }))
+vi.mock("@/lib/hooks/useBillingApi", () => ({ useBillingSummary: () => ({ ...quiet, data: null }) }))
+vi.mock("@/lib/meteredGate", () => ({ useMeteredGate: () => ({ block: null, retry: () => undefined }) }))
+vi.mock("@/components/billing/estimate-range", () => ({ EstimateRange: () => null }))
 vi.mock("@/lib/hooks/useReferenceApi", () => ({ useReference: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/scan/usePdfThumbs", () => ({ usePdfThumbs: () => ({ thumbs: [], total: 0 }) }))
 vi.mock("@/lib/offline/useUploadQueue", () => ({ useUploadQueue: () => ({ entries: [], retry: () => undefined }) }))
@@ -71,8 +74,8 @@ vi.mock("@/components/scan/DropZone", async () => {
 vi.mock("@/components/scan/CheckPaper", async () => {
   const { createElement: e } = await import("react")
   return {
-    CheckPaper: (p: { canAddPages: boolean; onAddPages: () => void; onConfirm: () => void; onBack: () => void }) =>
-      e("div", null, e("p", null, `check screen, add pages: ${p.canAddPages}`), e("button", { onClick: p.onAddPages }, "Add missing pages"), e("button", { onClick: p.onConfirm }, "Mark without them"), e("button", { onClick: p.onBack }, "Check back")),
+    CheckPaper: (p: { onConfirm: () => void; onBack: () => void }) =>
+      e("div", null, e("p", null, "check screen"), e("button", { onClick: p.onConfirm }, "Yes, mark it"), e("button", { onClick: p.onBack }, "Check back")),
   }
 })
 
@@ -179,51 +182,13 @@ describe("Add page", () => {
 })
 
 describe("the check after sending", () => {
-  it("Add missing pages for a PDF goes back to choosing a file, and Back returns to the same paper", async () => {
+  it("Yes, mark it goes to marking, not back", async () => {
     const s = await open(false)
     await s.press("Pick a PDF")
     await s.settle()
-    expect(s.text("check screen, add pages: false")).toBe(true)
-    await s.press("Add missing pages")
-    expect(s.text("file route")).toBe(true)
-    expect(s.text("check screen")).toBe(false)
-    await s.press("Back to my paper")
-    expect(s.text("check screen, add pages: false")).toBe(true)
-    expect(h.upload).toHaveBeenCalledTimes(1)
-    await s.view.unmount()
-  })
-
-  it("choosing another file after Add missing pages replaces the kept paper", async () => {
-    const s = await open(false)
-    await s.press("Pick a PDF")
-    await s.settle()
-    await s.press("Add missing pages")
-    await s.press("Pick a PDF")
-    await s.settle()
-    expect(h.upload).toHaveBeenCalledTimes(2)
-    expect(s.text("Back to my paper")).toBe(false)
-    await s.view.unmount()
-  })
-
-  it("Mark without them goes to marking, not back", async () => {
-    const s = await open(false)
-    await s.press("Pick a PDF")
-    await s.settle()
-    await s.press("Mark without them")
+    expect(s.text("check screen")).toBe(true)
+    await s.press("Yes, mark it")
     expect(s.text("at /student/correct/paper-1")).toBe(true)
-    await s.view.unmount()
-  })
-
-  it("Add missing pages for photos goes back to the pages", async () => {
-    const s = await open(false)
-    await s.press("Pick a photo")
-    await s.settle()
-    expect(s.text("pages screen: 1")).toBe(true)
-    await s.press("Send")
-    await s.settle()
-    expect(s.text("check screen, add pages: true")).toBe(true)
-    await s.press("Add missing pages")
-    expect(s.text("pages screen: 1")).toBe(true)
     await s.view.unmount()
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { blockFileNavigation } from "@/lib/scan/fileDrop"
 import { flowReducer, initialFlow, type FlowState } from "@/lib/scan/flowMachine"
-import { addPageTarget, cameraLostEvent, missingPagesTarget, problemAction, teacherStep, visibleStep } from "@/lib/scan/stepRules"
+import { addPageTarget, cameraLostEvent, problemAction, teacherStep, visibleStep } from "@/lib/scan/stepRules"
 
 describe("addPageTarget", () => {
   it("opens the camera where there is one and a file picker where there is not", () => {
@@ -46,13 +46,6 @@ describe("cameraLostEvent", () => {
     expect(cameraLostEvent(false, 0)).toBeNull()
     expect(cameraLostEvent(true, 4)).toBeNull()
     expect(cameraLostEvent(true, 0)).toBeNull()
-  })
-})
-
-describe("missingPagesTarget", () => {
-  it("a PDF goes back to choosing a file, photos go back to the pages", () => {
-    expect(missingPagesTarget(true)).toBe("choose_file")
-    expect(missingPagesTarget(false)).toBe("pages")
   })
 })
 

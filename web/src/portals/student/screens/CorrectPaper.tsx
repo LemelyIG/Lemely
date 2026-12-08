@@ -44,7 +44,7 @@ import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { photoToPage } from "@/lib/scan/photoPage"
 import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
-import { addPageTarget, cameraLostEvent, missingPagesTarget, visibleStep } from "@/lib/scan/stepRules"
+import { addPageTarget, cameraLostEvent, visibleStep } from "@/lib/scan/stepRules"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
 import { readSharedScan } from "@/lib/sharedScan"
 import { randomUuid } from "@/lib/uuid"
@@ -440,7 +440,6 @@ export function CorrectPaper() {
           schemePending={attachScheme.isPending}
           estimate={<EstimateRange gate={markGate} audience="student" paths={billingPaths({ role: "student" })} managedByName={billing.data?.managedByName ?? null} subjectUnknown />}
           blocked={markGate.block !== null}
-          canAddPages={!flow.file}
           onConfirm={() => {
             if (flow.paperId) stashThumbs(flow.paperId, pageThumbs)
             navigate(`/student/correct/${flow.paperId}`, { state: { start: true, pages: (flow.file ? pdf.total : capture.pages.length) || null } })
@@ -448,7 +447,6 @@ export function CorrectPaper() {
           onChange={() => setChangeOpen(true)}
           onUploadScheme={() => schemeInput.current?.click()}
           onBack={() => send({ type: "back" })}
-          onAddPages={() => { send({ type: missingPagesTarget(Boolean(flow.file)) === "choose_file" ? "choose_file" : "back" }) }}
           onDownload={() => void downloadServerPdf()}
         />
       )

@@ -17,13 +17,6 @@ export function visibleStep(step: FlowStepName, camera: boolean, pageCount: numb
   return pageCount > 0 ? "pages" : "upload"
 }
 
-/** "Choose a complete file" (a PDF has no pages to add to) starts the file route again; with
- * photos, "Add missing pages" goes back to the pages grid. */
-export type MissingPagesTarget = "choose_file" | "pages"
-export function missingPagesTarget(hasFile: boolean): MissingPagesTarget {
-  return hasFile ? "choose_file" : "pages"
-}
-
 /** What the alert on a page problem offers. A cut-off page is fixed with its crop. A blurry
  * page is retaken where there is a camera; without one it is removed and replaced by a file. */
 export type ProblemAction = { label: string; kind: "edit" | "remove" }

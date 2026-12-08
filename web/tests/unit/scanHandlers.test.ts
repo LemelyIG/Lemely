@@ -1,8 +1,6 @@
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { CameraStateScreen } from "@/components/scan/CameraStateScreen"
-import { CheckPaper } from "@/components/scan/CheckPaper"
-import type { DetectResult } from "@/lib/markingTypes"
 
 /* Calls a component that has no hooks and reads the tree it returns, so a test can press a button
  * and see which handler runs. (There is no jsdom here; the repo covers clicks end to end in Playwright.) */
@@ -64,41 +62,6 @@ describe("camera state screen buttons", () => {
     expect(alerts).toBe(1)
     expect((button(tree, "Choose a file or photos").props as { autoFocus?: boolean }).autoFocus).toBe(true)
     expect((button(screen("tap").tree, "Turn on camera").props as { autoFocus?: boolean }).autoFocus).toBe(false)
-  })
-})
-
-describe("check your paper buttons with pages missing", () => {
-  const detect = { schemeSource: "official", paper: { subjectCode: "0580", subjectName: "Mathematics", paperNumber: 2, variant: 1, sessionMonth: "May/June", sessionYear: 2023, code: "0580/21", expectedPages: 8 } } as unknown as DetectResult
-  const check = (canAddPages: boolean) => {
-    const h = { onConfirm: vi.fn(), onChange: vi.fn(), onBack: vi.fn(), onAddPages: vi.fn(), onDownload: vi.fn(), onRetryDetect: vi.fn(), onUploadScheme: vi.fn() }
-    const tree = CheckPaper({ detect, detecting: false, detectFailed: false, pageCount: 5, thumbs: [], emailVerified: true, starting: false, schemePending: false, canAddPages, ...h })
-    return { ...h, tree }
-  }
-
-  it("Add missing pages runs the add-pages handler, not confirm", () => {
-    const c = check(true)
-    press(c.tree, "Add missing pages")
-    expect(c.onAddPages).toHaveBeenCalledTimes(1)
-    expect(c.onConfirm).not.toHaveBeenCalled()
-  })
-
-  it("Choose a complete file (a PDF) runs the add-pages handler too", () => {
-    const c = check(false)
-    press(c.tree, "Choose a complete file")
-    expect(c.onAddPages).toHaveBeenCalledTimes(1)
-  })
-
-  it("Mark without them confirms, and No, change it changes the paper", () => {
-    const c = check(true)
-    press(c.tree, "Mark without them")
-    expect(c.onConfirm).toHaveBeenCalledTimes(1)
-    expect(c.onAddPages).not.toHaveBeenCalled()
-    press(c.tree, "No, change it")
-    expect(c.onChange).toHaveBeenCalledTimes(1)
-  })
-
-  it("asks a question that the choices answer", () => {
-    expect(text(check(true).tree)).toContain("If it is, add the missing pages or mark without them.")
   })
 })
 
