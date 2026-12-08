@@ -20,7 +20,8 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 _TREES = ("lemely", "scripts", "tests")
 _METHODS = frozenset({"finish", "fail"})
-_NOT_A_PAPER_REPO = frozenset({"pytest", "self"})
+# ``shape`` is a PyMuPDF drawing (``shape.finish(...)`` closes a path), not a paper repository.
+_NOT_A_PAPER_REPO = frozenset({"pytest", "self", "shape"})
 _SKIPPED_DIRS = frozenset({"__pycache__", "node_modules", ".venv"})
 
 

@@ -1121,13 +1121,14 @@ def test_a_student_main_lease_never_extends_past_the_run_clock(
 ) -> None:
     run = StudentRun(sm)
     generation, token = _acquired_claim(run)
-    run.set_updated_at(timedelta(minutes=-18))  # claimed 18 min ago; the run clock is 20 min
+    clock = life.DEFAULT_POLICY.student_main_stale_after  # 30 min of silence
+    run.set_updated_at(-(clock - timedelta(minutes=2)))  # the upload was last written 28 min ago
     with sm.begin() as session:
         expiry = life.renew(session, **_worker(generation, token))
     window = expiry - datetime.now(UTC)
     assert (
         timedelta(minutes=1) < window < timedelta(minutes=2, seconds=5)
-    )  # claim + 20 min, not +15
+    )  # last write + 30 min, not +15
 
 
 def test_a_student_main_run_past_its_clock_cannot_renew(
@@ -1136,7 +1137,7 @@ def test_a_student_main_run_past_its_clock_cannot_renew(
     """Work that cannot fit before the ordinary clock is not started."""
     run = StudentRun(sm)
     generation, token = _acquired_claim(run)
-    run.set_updated_at(timedelta(minutes=-25))
+    run.set_updated_at(-(life.DEFAULT_POLICY.student_main_stale_after + timedelta(minutes=5)))
     before = _row(sm, generation).lease_expires_at
     with pytest.raises(life.StaleGenerationError) as caught, sm.begin() as session:
         life.renew(session, **_worker(generation, token))

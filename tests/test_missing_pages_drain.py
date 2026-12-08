@@ -28,7 +28,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.db import missing_pages_drain as drain
 from lemely.db import missing_pages_repo as repo
+from lemely.db import upload_repo
 from lemely.db.base import Base
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models import import_all_models
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
@@ -958,8 +960,9 @@ PAPER_STALE = timedelta(minutes=15)
 
 
 def _student_run(sm: sessionmaker[Session], up: OwnUpload) -> int:
-    """The pinned student claim, as an ordinary run makes it: the upload goes ``processing``."""
-    attempt = StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE)
+    """The pinned student claim of the main lane: ``processing`` plus a progress attempt."""
+    with sm.begin() as session:
+        attempt = upload_repo.claim_run_in(session, up.upload, stale_after=STUDENT_STALE)
     assert attempt is not None
     return attempt
 
@@ -1051,7 +1054,7 @@ def test_a_superseded_main_claim_frees_its_upload_for_an_immediate_ordinary_retr
     assert (result.claims_superseded, result.runs_released) == (1, 1)
     assert _gen(sm, generation).state == "superseded"
     assert _upload_status(sm, up.upload) is UploadStatus.failed
-    assert repository.claim_run(up.upload, stale_after=STUDENT_STALE) == attempt + 1
+    assert repository.claim_run(up.upload, stale_after=STUDENT_STALE) is not None
 
 
 def test_a_superseded_main_claim_frees_its_teacher_paper_for_an_immediate_ordinary_retry(
@@ -1094,9 +1097,9 @@ def test_a_released_upload_carries_a_plain_reason_on_its_progress_row_until_mark
     _set_switches(sm)
     assert _run(sm).runs_released == 1
     assert _progress_error(sm, up.upload) == RELEASED_SENTENCE
-    assert (
-        StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE) == attempt + 1
-    )
+    assert StudentUploadRepository(sm).claim_run(up.upload, stale_after=STUDENT_STALE) is not None
+    # The worker of the new run starts its progress over: that is "marked again".
+    assert MarkingProgressRepository(sm).reset(up.upload, owner_kind="student") == attempt + 1
     assert _progress_error(sm, up.upload) is None
 
 

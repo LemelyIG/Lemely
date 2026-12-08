@@ -109,8 +109,10 @@ class LeasePolicy:
     """The lease length and the two ordinary clocks a main-lane lease must never outlive.
 
     Teacher: the paper's ``updated_at`` clock (``GradingSettings.stale_run_after_seconds``, 900 s
-    unless configured); each renewal moves it. Student: ``MARKING_RUN_STALE_AFTER`` from the run's
-    start, which ``uploads.updated_at`` holds and nothing restamps. A test pins both defaults to the
+    unless configured); each renewal moves it. Student: ``MARKING_RUN_STALE_AFTER`` (30 minutes) of
+    silence on ``uploads.updated_at``, which an ordinary run restamps each time it confirms its
+    claim (``StudentUploadRepository.confirm_run``), so a feature run that never confirms ends
+    where the clock would let an ordinary claim take the upload. A test pins both defaults to the
     pin's own values.
 
     The worker entry points and the claim take the policy keyword-only with no default, and
@@ -121,7 +123,7 @@ class LeasePolicy:
 
     lease: timedelta = LEASE
     teacher_main_stale_after: timedelta = timedelta(seconds=900)
-    student_main_stale_after: timedelta = timedelta(minutes=20)
+    student_main_stale_after: timedelta = timedelta(minutes=30)
 
 
 DEFAULT_POLICY = LeasePolicy()
@@ -474,8 +476,8 @@ def _extend(
     be ``claimed`` and its lease must end after
     ``clock_timestamp()``, read now that the locks are held. The new end is a full lease, capped on
     the main lane by the ordinary clock it must not outlive (a teacher lease is also shortened to
-    it and moves ``teacher_papers.updated_at``; a student lease ends at the run's start plus its
-    clock, and work past that cannot start). Side runs have no ordinary clock.
+    it and moves ``teacher_papers.updated_at``; a student lease ends at the upload's last write
+    plus its clock, and work past that cannot start). Side runs have no ordinary clock.
     """
     if token is None:  # no token is not "any row without one": the null that IS NULL would match
         return None

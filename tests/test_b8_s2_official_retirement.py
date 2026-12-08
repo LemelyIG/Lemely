@@ -29,15 +29,15 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import DBAPIError
 
-from lemely.db import attempt_repo, teacher_paper_repo
-from lemely.db.attempt_repo import AttemptRepository, RunSupersededError, UploadDeletedError
+from lemely.db import attempt_repo, teacher_paper_repo, upload_repo
+from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.missing_pages import FeatureSwitch, MarkingGeneration, ResultPublication
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.teacher_paper_repo import TeacherPaperDeletedError, TeacherPaperRepository
-from lemely.db.upload_repo import StudentUploadRepository
+from lemely.db.upload_repo import RUN_CLAIM_LOST_MESSAGE, RunClaimLostError
 from tests.b8_s2_fixtures import (
     assert_cleared,
     generation,
@@ -179,7 +179,7 @@ class TeacherWorld:
         )
 
     def finish(self) -> None:
-        self.repo.finish(self.paper, teacher_report())
+        self.repo.finish(self.paper, teacher_report(), run_token=self.repo.run_token(self.paper))
 
     def status(self) -> UploadStatus:
         with self.sm() as session:
@@ -360,7 +360,8 @@ class StudentWorld:
         self.sm = sm
         self.owner = seed_user(sm, Role.student)
         self.upload = seed_upload(sm, self.owner)
-        claimed = StudentUploadRepository(sm).claim_run(self.upload, stale_after=STALE)
+        with sm.begin() as session:
+            claimed = upload_repo.claim_run_in(session, self.upload, stale_after=STALE)
         assert claimed == 1
         self.attempt_number: int = claimed
         self.attempts = AttemptRepository(sm)
@@ -381,7 +382,6 @@ class StudentWorld:
             "user_id": str(self.owner),
             "report": student_report(),
             "upload_id": self.upload,
-            "run_attempt": self.attempt_number,
         }
         args.update(over)
         return self.attempts.persist_correction(**args)
@@ -444,23 +444,18 @@ def test_student_persist_retires_whatever_the_partial_and_claim_looked_like(
     _assert_retired(pg_sessionmaker, rows)
 
 
-def test_student_persist_without_a_run_attempt_retires_too(
-    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
-) -> None:
-    world = StudentWorld(pg_sessionmaker)
-    rows = world.rows()
-    world.persist(run_attempt=None)
-    _assert_retired(pg_sessionmaker, rows)
-
-
 def test_a_refused_student_persist_retires_nothing(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     sm = pg_sessionmaker
     world = StudentWorld(sm)
     rows = world.rows()
-    with pytest.raises(RunSupersededError):
-        world.persist(run_attempt=world.attempt_number + 1)
+
+    def lost(_session: Session, _attempt_id: uuid.UUID) -> None:
+        raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)  # the run's claim was taken over
+
+    with pytest.raises(RunClaimLostError):
+        world.persist(before_commit=lost)
     assert generation(sm, rows.current).state == "current"
     assert generation(sm, rows.claimed).state == "claimed"
     assert publication(sm, rows.live_publication).retired_at is None
@@ -477,18 +472,23 @@ def test_a_refused_student_persist_retires_nothing(
 def test_student_persist_takes_the_locks_in_the_v17_order(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
-    """Progress row, upload, generations by id, then the attempt, publications last."""
+    """Upload, generations by id, then the attempt, publications last.
+
+    The progress row is not taken: ``persist_correction`` fences its run by the claim token
+    (``complete_run_in``) and never by a progress attempt. A claim, which does take the progress row
+    first, still orders before every one of these locks.
+    """
     world = StudentWorld(pg_sessionmaker)
     world.rows()
     with recorded_sql(pg_sessionmaker) as statements:
         world.persist()
-    progress_lock = index_of(statements, "from marking_progress", "for update")
+    assert not [s for s in statements if "from marking_progress" in s and "for update" in s]
     upload_lock = index_of(statements, "from uploads", "for update")
     generations_lock = index_of(statements, "from marking_generations", "for update")
     attempt_insert = index_of(statements, "insert into attempts")
     publications = index_of(statements, "update result_publications")
     assert "order by marking_generations.id" in statements[generations_lock]
-    assert progress_lock < upload_lock < generations_lock < attempt_insert < publications
+    assert upload_lock < generations_lock < attempt_insert < publications
 
 
 # --- off path (m8), student ------------------------------------------------------

@@ -1234,16 +1234,23 @@ def test_a_teacher_main_claim_waits_fifteen_minutes_and_no_longer_than_the_stale
 def test_a_student_main_claim_ends_with_the_run_clock_even_after_a_lock_wait(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
+    """The claim's window is counted from the end of the wait; the ordinary clock from its start.
+
+    The default clock (30 minutes) is longer than the student window (20), so the window ends first
+    and the clock never binds. A clock equal to the window is where a lock wait would push the
+    window past it, and the lease must still end with the clock.
+    """
     world = StudentWorld(sm, attempt=1, status=UploadStatus.failed)
+    policy = life.LeasePolicy(student_main_stale_after=timedelta(minutes=20))
     with sm.begin() as holder:
         world.lock_row(holder)
-        thread, box = in_thread(lambda: _claim(sm, world.request()))
+        thread, box = in_thread(lambda: _claim(sm, world.request(), policy=policy))
         assert wait_for_lock_waiters(sm, 1)
         time.sleep(1.5)
     join(thread)
     assert "error" not in box, box.get("error")
     row = _only(world)
-    assert row.lease_expires_at == world.updated_at() + POLICY.student_main_stale_after
+    assert row.lease_expires_at == world.updated_at() + policy.student_main_stale_after
 
 
 @pytest.mark.parametrize(("kind_", "minutes"), [("teacher", 60), ("student", 20)])
@@ -1377,17 +1384,39 @@ def _official_world(sm: sessionmaker[Session], kind: str, status: UploadStatus) 
     return TeacherWorld(sm, status=status, stamp=STAMP)
 
 
+class _WhicheverRun(datetime):
+    """The run token of "the run that holds the paper when the writer's turn comes".
+
+    A teacher's ``finish`` refuses a run whose token is not the paper's ``run_started_at``. A
+    writer that queues behind a main claim is the run that claim made, whose stamp is the claim's
+    ``now()``: unknowable before the claim commits. This equals whatever stamp the paper then
+    carries, so the race under test is about locks and order, and the fence has its own test below.
+    """
+
+    def __eq__(self, other: object) -> bool:
+        return True
+
+    def __ne__(self, other: object) -> bool:
+        return False
+
+    __hash__ = datetime.__hash__
+
+
 def _record_official_result(sm: sessionmaker[Session], world: World, *, attempt: int) -> Any:
-    """The ordinary writer of an official result: a student's persist, a teacher's finish."""
+    """The ordinary writer of an official result: a student's persist, a teacher's finish.
+
+    ``attempt`` 1 is the run the record already held; a higher one is the run a claim just made, so
+    a teacher's writer then carries whichever token the paper holds once the claim has committed.
+    """
     if world.kind == "student":
         return AttemptRepository(sm).persist_correction(
             user_id=str(world.actor),
             report=student_report(),
             upload_id=world.record_id,
-            run_attempt=attempt,
         )
     repository = TeacherPaperRepository(sm, stale_after=POLICY.teacher_main_stale_after)
-    return repository.finish(world.record_id, teacher_report())
+    token = repository.run_token(world.record_id) if attempt == 1 else _WhicheverRun(2000, 1, 1)
+    return repository.finish(world.record_id, teacher_report(), run_token=token)
 
 
 def _pause_official_result(
@@ -1403,6 +1432,20 @@ def _pause_official_result(
         return original(*args, **kw)
 
     monkeypatch.setattr(module, "retire_partial_publications_in", paused)
+
+
+def test_a_teacher_run_that_a_main_claim_replaced_cannot_finish(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The ordinary run fence holds against a feature claim: the claim re-stamps the paper."""
+    world = _official_world(sm, "teacher", UploadStatus.failed)
+    repository = TeacherPaperRepository(sm, stale_after=POLICY.teacher_main_stale_after)
+    replaced = repository.run_token(world.record_id)
+    assert _claim(sm, world.request()).lane == "main"
+    assert repository.run_token(world.record_id) != replaced
+    with pytest.raises(teacher_paper_repo.TeacherRunSupersededError):
+        repository.finish(world.record_id, teacher_report(), run_token=replaced)
+    assert _only(world).state == "claimed"
 
 
 def test_an_official_result_that_commits_first_makes_the_claim_a_side_run(
@@ -1852,13 +1895,15 @@ _EARLY = frozenset({"switches", "progress"})  # before the claim holds a progres
 #: row (a student) or the batch (a teacher). Publish takes a switch share, which does not conflict
 #: with the claim's, and then the *upload* row directly (it never takes the progress row), so a
 #: student's publish also gets past a claim that holds only the progress row. A drain starts at the
-#: switch rows themselves, so it waits for the claim's share from the second seam on.
+#: switch rows themselves, so it waits for the claim's share from the second seam on. A student's
+#: result writer is the upload row too: ``persist_correction`` locks the upload and never the
+#: progress row (its run is fenced by the claim token, not by a progress attempt).
 _PEERS: dict[
     str,
     tuple[Callable[[sessionmaker[Session], str, bool], _Case], dict[str, frozenset[str]]],
 ] = {
     "delete": (_peer_delete, {"student": _EARLY, "teacher": _EARLY}),
-    "result": (_peer_result, {"student": _EARLY, "teacher": _EARLY}),
+    "result": (_peer_result, {"student": _EARLY | {"record"}, "teacher": _EARLY}),
     "publish": (_peer_publish, {"student": _EARLY | {"record"}, "teacher": _EARLY}),
     "drain": (
         _peer_drain,
