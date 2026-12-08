@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 import uuid
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -19,7 +20,7 @@ from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.io import _scan_common, scan_render
-from lemely.io.scan_limits import ScanRejectedError
+from lemely.io.scan_limits import MAX_PAGE_PX, ScanRejectedError
 from lemely.io.scan_render import image_scan_as_pdf
 from lemely.runtime import sandbox
 from lemely.runtime.config import load_settings
@@ -208,9 +209,19 @@ def test_frames_pixels_are_charged_before_decoding(monkeypatch: pytest.MonkeyPat
     assert _refusal(_two_frame_tiff()) == "scan_px"
 
 
-def test_frame_is_reduced_to_the_page_target(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_scan_common, "MAX_PAGE_PX", 40 * 60 // 4)
-    assert _page_sizes(image_scan_as_pdf(_png(), _BIG)) == [(9.6, 14.4)]
+def test_frame_is_reduced_to_the_page_target() -> None:
+    """The real cap, not a lowered one: a patch of ``_scan_common.MAX_PAGE_PX``
+    would miss ``scan_limits``'s own read of it (``MAX_AVATAR_PX``), which the
+    sweep in ``test_scan_limits`` refuses. A frame of exactly the target is
+    kept as is; one pixel wider is halved (``ceil(width / 2)`` x ``height / 2``)."""
+    side = math.isqrt(MAX_PAGE_PX)
+    assert side * side == MAX_PAGE_PX
+    assert _page_sizes(image_scan_as_pdf(_png((side, side)), _BIG)) == [
+        (round(side * _PT, 2), round(side * _PT, 2))
+    ]
+    assert _page_sizes(image_scan_as_pdf(_png((side + 1, side)), _BIG)) == [
+        (round(((side + 2) // 2) * _PT, 2), round((side // 2) * _PT, 2))
+    ]
 
 
 def test_output_bound() -> None:
