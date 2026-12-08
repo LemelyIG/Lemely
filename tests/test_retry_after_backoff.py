@@ -12,7 +12,8 @@ import json
 import tempfile
 import threading
 import time
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from email.utils import format_datetime
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -36,7 +37,7 @@ from lemely.io.llm.errors import TransientCallError
 from lemely.io.providers import ProviderTransientError
 from lemely.io.providers.anthropic_adapter import AnthropicAdapter
 from lemely.runtime.config import Settings
-from tests.gemini_fakes import make_settings
+from tests.gemini_fakes import FakeClock, make_settings
 
 _HAIKU = "claude-haiku-5-5"
 _TODAY = date(2026, 10, 19)
@@ -119,11 +120,17 @@ def _settings(tmp: str, **gemini_updates: object) -> Settings:
 
 @pytest.fixture
 def sleeps() -> Any:
-    """Every ``time.sleep`` the retry policy asks for; nothing actually sleeps."""
+    """Every ``time.sleep`` the retry policy asks for, on a fake clock: nothing actually sleeps.
+
+    A sleep moves the fake ``time.monotonic``, so a pause the policy sets is over once it has
+    been slept through, as it would be in real time.
+    """
+    clock = FakeClock()
     with (
         record_calls(),
         patch("lemely.io.gemini._today", lambda: _TODAY),
-        patch("lemely.io.gemini.time.sleep") as slept,
+        patch("lemely.io.gemini.time.monotonic", clock.monotonic),
+        patch("lemely.io.gemini.time.sleep", side_effect=clock.sleep) as slept,
     ):
         _reset_process_counters()
         set_call_context(case_key=None)
@@ -192,6 +199,65 @@ class TestRetryAfterIsCarried:
         assert caught.value.retry_after is None
 
 
+def _http_date(seconds_from_now: float) -> str:
+    """An HTTP-date (RFC 9110 IMF-fixdate) ``seconds_from_now`` ahead, to the whole second."""
+    return format_datetime(datetime.now(UTC) + timedelta(seconds=seconds_from_now), usegmt=True)
+
+
+class TestHttpDateRetryAfter:
+    """``Retry-After`` may be seconds or an HTTP-date; a date is a wait from now until then."""
+
+    def _hint(self, headers: dict[str, str]) -> float | None:
+        fake = SimpleNamespace(
+            messages=_Messages({1: _status_error(429, headers)}), files=MagicMock()
+        )
+        with pytest.raises(ProviderTransientError) as caught:
+            AnthropicAdapter(cast("Any", fake)).generate(
+                model=_HAIKU,
+                system_prompt="sys",
+                user_prompt="user",
+                response_schema=AIMarkResponse,
+                thinking="low",
+                cache_prefix=None,
+            )
+        return caught.value.retry_after
+
+    def test_a_date_ahead_is_the_seconds_until_it(self) -> None:
+        hint = self._hint({"retry-after": _http_date(90)})
+        assert hint is not None
+        assert 88.0 <= hint <= 90.0
+
+    def test_a_date_in_the_past_is_no_hint(self) -> None:
+        assert self._hint({"retry-after": _http_date(-30)}) is None
+
+    def test_a_date_that_is_not_one_is_no_hint(self) -> None:
+        assert self._hint({"retry-after": "Someday, 99 Zzz 2026 25:61:61 GMT"}) is None
+
+    def test_the_milliseconds_header_still_wins_over_a_date(self) -> None:
+        assert self._hint({"retry-after-ms": "1500", "retry-after": _http_date(90)}) == 1.5
+
+    def test_a_call_refused_with_a_date_waits_until_it(self, sleeps: MagicMock) -> None:
+        messages = _Messages({1: _status_error(429, {"retry-after": _http_date(90)})})
+        fake = SimpleNamespace(messages=messages, files=MagicMock())
+        with tempfile.TemporaryDirectory() as tmp:
+            client = GeminiClient(
+                _settings(tmp),
+                _genai_client=MagicMock(),
+                _anthropic_client=fake,
+                ledger=None,
+            )
+            client.generate_structured(
+                system_prompt="s",
+                user_prompt="u",
+                response_schema=AIMarkResponse,
+                prompt_version="v1",
+                model=_HAIKU,
+                task_tag="correction",
+            )
+        assert messages.calls == 2
+        assert 88.0 <= sum(_asked_for(sleeps)) <= 90.5
+
+
 class TestRetryPolicyWaits:
     def _policy(self, tmp: str, **updates: object) -> Any:
         client = GeminiClient(
@@ -217,8 +283,8 @@ class TestRetryPolicyWaits:
         with tempfile.TemporaryDirectory() as tmp:
             policy = self._policy(tmp)
             assert policy(self._fails_then_succeeds(1, 20.0)) == "ok"
-        (slept,) = _asked_for(sleeps)
-        assert 20.0 <= slept <= 20.0 + 0.01
+        # The backoff, then what is left of the hint: 20 s from the refusal, not 20 s after it.
+        assert 20.0 <= sum(_asked_for(sleeps)) <= 20.0 + 0.02
 
     def test_a_hint_below_the_exponential_wait_does_not_shorten_it(self, sleeps: MagicMock) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -227,21 +293,17 @@ class TestRetryPolicyWaits:
         (slept,) = _asked_for(sleeps)
         assert 1.0 <= slept <= 1.0 + 0.01
 
-    def test_a_hint_beyond_the_policy_maximum_ends_the_call_with_no_retry(
-        self, sleeps: MagicMock
-    ) -> None:
-        """120 s asked, 60 s the most a retry waits: retrying sooner would be too early."""
-        call = self._fails_then_succeeds(3, 120.0)
+    def test_a_hint_beyond_the_old_sixty_second_cap_is_waited_out(self, sleeps: MagicMock) -> None:
+        """120 s asked: the call waits all of it (every thread does) and is sent again once."""
         with tempfile.TemporaryDirectory() as tmp:
             policy = self._policy(tmp)
-            with pytest.raises(TransientCallError) as caught:
-                policy(call)
-        assert caught.value.retry_after == 120.0
-        assert _asked_for(sleeps) == []  # never slept, never retried
+            assert policy(self._fails_then_succeeds(1, 120.0)) == "ok"
+        assert 120.0 <= sum(_asked_for(sleeps)) <= 120.0 + 0.02
 
-    def test_a_hint_beyond_the_policy_maximum_is_attempted_exactly_once(
+    def test_a_hint_beyond_what_the_run_has_left_is_attempted_exactly_once(
         self, sleeps: MagicMock
     ) -> None:
+        """An hour asked, the run has half an hour: no wait can end in time, so no retry."""
         attempts = {"n": 0}
 
         def call() -> str:
@@ -255,12 +317,11 @@ class TestRetryPolicyWaits:
         assert attempts["n"] == 1
         assert _asked_for(sleeps) == []
 
-    def test_a_hint_at_the_policy_maximum_is_waited_out_in_full(self, sleeps: MagicMock) -> None:
+    def test_a_hint_of_sixty_seconds_is_waited_out_in_full(self, sleeps: MagicMock) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             policy = self._policy(tmp)
             assert policy(self._fails_then_succeeds(1, 60.0)) == "ok"
-        (slept,) = _asked_for(sleeps)
-        assert 60.0 <= slept <= 60.0 + 0.01
+        assert 60.0 <= sum(_asked_for(sleeps)) <= 60.0 + 0.02
 
     def test_a_hint_longer_than_the_time_left_ends_the_call(self, sleeps: MagicMock) -> None:
         """30 s asked with 5 s of the call's deadline left: the existing deadline stop, no sleep."""
@@ -381,16 +442,19 @@ class TestParallelMarkingSurvivesARateLimit:
         assert all(q.review_reason is None for q in result.questions)
         assert all(q.awarded_marks == 1 for q in result.questions)
         assert messages.calls == leaves + 2  # two refused calls were sent again
-        waits = sorted(_asked_for(sleeps))
-        assert len(waits) == 2
-        assert waits[0] >= 1.0  # the 529's exponential floor
-        assert waits[1] >= 5.0  # the 429 waited for its Retry-After
+        waits = _asked_for(sleeps)
+        assert max(waits) >= 1.0  # the 529's exponential floor
+        # The 429's Retry-After was waited out by its own call and by every call that started
+        # inside it, so the sleeps add up to at least the hint and the 529's backoff.
+        assert sum(waits) >= 5.0 + 1.0
 
 
-class TestALongRetryAfterFlagsOnlyThatLeaf:
+class TestAHintBeyondTheRunFlagsOnlyThatLeaf:
+    """A hint no wait can fit in (here a day) ends that call; the others are not held for it."""
+
     def test_the_refused_leaf_is_flagged_and_not_sent_again(self, sleeps: MagicMock) -> None:
         leaves = 5
-        messages = _Messages({2: _status_error(429, {"retry-after": "120"})})
+        messages = _Messages({2: _status_error(429, {"retry-after": "86400"})})
         fake = SimpleNamespace(messages=messages, files=MagicMock())
         helper = TestParallelMarkingSurvivesARateLimit()
         with tempfile.TemporaryDirectory() as tmp:

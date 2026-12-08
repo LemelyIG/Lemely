@@ -13,9 +13,10 @@ from datetime import timedelta
 
 import anthropic
 
-from lemely.io.gemini import RETRY_WAIT_CAP_SECONDS
+from lemely.io.gemini import PAUSE_TAIL_RESERVE_SECONDS, RETRY_WAIT_CAP_SECONDS, RUN_BUDGET_SECONDS
 from lemely.io.providers.anthropic_adapter import AnthropicAdapter
-from lemely.runtime.config import GeminiSettings, SandboxSettings
+from lemely.io.retry_pause import PAUSE_CHECK_SECONDS
+from lemely.runtime.config import GeminiSettings, SandboxSettings, TasksSettings
 from lemely.web.routers import student
 
 #: The window must be at least this many times the longest healthy silence.
@@ -36,15 +37,18 @@ def _one_provider_request() -> float:
 
 
 def _longest_backoff() -> float:
-    """The longest sleep between two attempts of one call (the guard runs again after it)."""
+    """The longest stretch of one call's waiting before the guard runs again.
+
+    The retry policy sleeps wait_exponential(multiplier=backoff_seconds, min=1, max=60), never more
+    than RETRY_WAIT_CAP_SECONDS, plus up to backoff_seconds of jitter. A provider's Retry-After is
+    not in it: it is waited out together by every thread (``SharedPause``), however long, in
+    slices of PAUSE_CHECK_SECONDS with the claim check before each, so it adds no silence.
+    """
     gemini = GeminiSettings()
-    # The retry policy in GeminiClient waits the larger of tenacity's
-    # wait_exponential(multiplier=backoff_seconds, min=1, max=60) and the provider's
-    # Retry-After, never more than RETRY_WAIT_CAP_SECONDS, plus up to backoff_seconds of jitter.
     exponential = min(
         RETRY_WAIT_CAP_SECONDS, max(1.0, gemini.backoff_seconds * 2 ** (gemini.max_retries - 1))
     )
-    return max(exponential, RETRY_WAIT_CAP_SECONDS) + gemini.backoff_seconds
+    return max(exponential, PAUSE_CHECK_SECONDS) + gemini.backoff_seconds
 
 
 def _longest_unguarded_work() -> float:
@@ -67,3 +71,24 @@ def test_the_window_is_well_beyond_the_longest_stretch_a_live_run_stays_silent()
 def test_the_window_is_not_so_long_that_a_lost_run_waits_an_hour() -> None:
     """A run that died (a deploy, an OOM) is offered again after the window: keep it short."""
     assert timedelta(minutes=45) >= student.MARKING_RUN_STALE_AFTER
+
+
+def test_a_pause_is_waited_in_slices_no_longer_than_the_longest_backoff() -> None:
+    """The claim check is the heartbeat: a slice may not be longer than a backoff already allowed.
+
+    ``tests/test_retry_pause.py`` proves a 300 s pause confirms the claim between slices; this
+    pins the slice so a longer one cannot make a pause the longest silence of a run.
+    """
+    assert PAUSE_CHECK_SECONDS <= RETRY_WAIT_CAP_SECONDS
+
+
+def test_a_pause_never_holds_a_call_past_the_worker_timeout() -> None:
+    """A pause ends at the latest ``PAUSE_TAIL_RESERVE_SECONDS`` before the run's budget does.
+
+    The budget is the Cloud Tasks dispatch deadline (the worker's ``--timeout``, 1800 s): past
+    it the task is killed and the whole paper is lost, not one leaf. What is reserved has to hold
+    a request that uses its whole client timeout, which is what the call does after a pause.
+    """
+    assert TasksSettings().dispatch_deadline_seconds >= RUN_BUDGET_SECONDS
+    assert _one_provider_request() <= PAUSE_TAIL_RESERVE_SECONDS
+    assert PAUSE_TAIL_RESERVE_SECONDS < RUN_BUDGET_SECONDS  # a fresh run can still wait some

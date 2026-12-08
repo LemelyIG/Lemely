@@ -61,6 +61,15 @@ class PaidCallGuardError(RunStopError):
     """
 
 
+class PauseInterruptedError(RunStopError):
+    """A wait for the provider's rate limit ended because another group of the run had failed.
+
+    It echoes that failure, it is never its cause: a handler that picks which failure to report
+    ranks it last (:func:`lemely.io.marking_fanout.run_groups`). It is a ``RunStopError`` so that
+    no handler around a model call absorbs it and sends one more paid request.
+    """
+
+
 class CostCeilingError(RunStopError, ExternalServiceError):
     """A per-run token or USD spend ceiling was exceeded.
 

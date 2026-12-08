@@ -189,3 +189,31 @@ def mock_response(
         cached_content_token_count=cached,
     )
     return resp
+
+
+class FakeClock:
+    """``time.monotonic`` and ``time.sleep`` on one fake clock: a sleep moves it and takes no time.
+
+    Patch both onto ``time`` (``lemely.io.gemini.time.monotonic`` / ``.sleep``) to run the retry
+    policy and its shared pause without waiting. ``slept`` records every sleep asked for;
+    ``on_sleep``, when set, runs once inside the next sleep (before the clock moves), which is how a
+    test starts another call "mid-pause" without depending on thread timing.
+    """
+
+    def __init__(self, now: float = 1_000.0) -> None:
+        self.now = now
+        self.slept: list[float] = []
+        self.on_sleep: Callable[[float], None] | None = None
+        self._lock = threading.Lock()
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        with self._lock:
+            self.slept.append(seconds)
+        hook, self.on_sleep = self.on_sleep, None
+        if hook is not None:
+            hook(seconds)
+        with self._lock:
+            self.now += seconds

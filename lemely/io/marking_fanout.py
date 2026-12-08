@@ -26,7 +26,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Final
 
-from lemely.runtime.errors import RunStopError
+from lemely.runtime.errors import PauseInterruptedError, RunStopError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable, Iterator, Sequence
@@ -79,6 +79,9 @@ def run_groups[T](
     of paid work and returns early. Every group still in flight finishes, then the failure is
     raised: a :class:`~lemely.runtime.errors.RunStopError` in preference to any other (it is the
     whole run's stop signal), otherwise the failure of the group that comes first in ``groups``.
+    A wait for the provider's rate limit that ``stop`` cut short
+    (:class:`~lemely.runtime.errors.PauseInterruptedError`) only echoes the failure that set it,
+    so it is reported only when no group failed for any other reason.
 
     With ``concurrency`` of 1, or one group, the groups run here and now, in order, on the
     calling thread: no thread is started and ``work`` sees what it saw before there was a pool.
@@ -112,5 +115,10 @@ def run_groups[T](
             raise
 
     if failures:
-        stops = sorted(p for p, exc in failures.items() if isinstance(exc, RunStopError))
-        raise failures[stops[0] if stops else min(failures)]
+        # A wait cut short by `stop` only echoes the failure that set it: that one is reported.
+        causes = {
+            p: exc for p, exc in failures.items() if not isinstance(exc, PauseInterruptedError)
+        }
+        reported = causes or failures
+        stops = sorted(p for p, exc in reported.items() if isinstance(exc, RunStopError))
+        raise reported[stops[0] if stops else min(reported)]

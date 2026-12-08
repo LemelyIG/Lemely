@@ -55,6 +55,7 @@ from lemely.io.llm.request import (
     provider_fingerprint,
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
+from lemely.io.retry_pause import SharedPause, sleep_in_slices
 from lemely.runtime.config import Settings
 from lemely.runtime.errors import (
     ConfigError,
@@ -359,6 +360,55 @@ _paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvar
     "lemely_paid_call_guard", default=None
 )
 
+#: What a run may last, whole: the Cloud Tasks dispatch deadline, which the worker's ``--timeout``
+#: matches (``TasksSettings.dispatch_deadline_seconds`` allows no more). A pause may never hold a
+#: call past it. ``tests/test_marking_run_window.py`` pins it to the setting.
+RUN_BUDGET_SECONDS: Final = 1800.0
+
+#: What a call needs after a pause ends: one request at its whole client timeout (605 s) and the
+#: seconds to store its result. A pause that would leave less than this fails the call instead.
+PAUSE_TAIL_RESERVE_SECONDS: Final = 650.0
+
+#: The monotonic time the run inside :func:`paid_call_guard` must end by; None outside one. A
+#: ContextVar, so it follows the run into threads started under ``copy_context().run``.
+_run_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "lemely_run_deadline", default=None
+)
+
+#: The stop flag of the group of marking calls this thread belongs to (``run_groups`` sets it when
+#: another group fails); None outside one. A paused thread looks at it, see :func:`stop_waits_on`.
+_pause_stop: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar(
+    "lemely_pause_stop", default=None
+)
+
+
+@contextlib.contextmanager
+def stop_waits_on(stop: threading.Event | None) -> Iterator[None]:
+    """End any wait for a provider's rate limit made inside the block once ``stop`` is set.
+
+    The wait raises :class:`~lemely.runtime.errors.PauseInterruptedError`, a ``RunStopError``, so
+    nothing absorbs it and sends one more paid request. A call that is not waiting is not touched:
+    marking checks the flag before each leaf, as it always did.
+    """
+    token = _pause_stop.set(stop)
+    try:
+        yield
+    finally:
+        _pause_stop.reset(token)
+
+
+def _pause_room_seconds() -> float:
+    """How long a pause may still hold a call: the time left in its run, less one request's worth.
+
+    A run inside :func:`paid_call_guard` ends :data:`RUN_BUDGET_SECONDS` after it began. A call
+    outside one (a teacher's run, the CLI) has no start to count from and gets the whole budget.
+    """
+    now = time.monotonic()
+    deadline = _run_deadline.get()
+    if deadline is None:
+        deadline = now + RUN_BUDGET_SECONDS
+    return deadline - PAUSE_TAIL_RESERVE_SECONDS - now
+
 
 @contextlib.contextmanager
 def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
@@ -374,6 +424,11 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
     error, whose text must not reach a review reason or an event). The first failure is kept:
     later requests re-raise it without running the check again, and the block raises it on exit
     even if code inside absorbed or replaced it, so no result computed around it can be used.
+
+    The block is a run, so it also starts the run's clock (:data:`RUN_BUDGET_SECONDS`), which
+    bounds how long a provider's rate limit may hold a call (:func:`_pause_room_seconds`); the
+    outermost block's clock wins. Every wait for that limit runs this check between slices, so
+    the run's claim stays confirmed while it waits and a run taken over stops waiting.
     """
     stop: RunStopError | None = None
 
@@ -391,6 +446,11 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
             raise stop
 
     token = _paid_call_guard.set(guarded)
+    deadline_token = (
+        _run_deadline.set(time.monotonic() + RUN_BUDGET_SECONDS)
+        if _run_deadline.get() is None
+        else None
+    )
     try:
         yield
     except Exception:
@@ -398,6 +458,8 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
             raise stop from stop.__cause__
         raise
     finally:
+        if deadline_token is not None:
+            _run_deadline.reset(deadline_token)
         _paid_call_guard.reset(token)
     if stop is not None:
         raise stop
@@ -481,8 +543,10 @@ _thread_state = threading.local()
 #: guards is module-level.
 _SPEND_LOCK = threading.Lock()
 
-#: The longest one retry waits, the exponential backoff and a provider's ``Retry-After`` alike
-#: (jitter, at most ``backoff_seconds``, comes on top). ``tests/test_marking_run_window.py`` reads it.
+#: The longest one exponential backoff sleeps (jitter, at most ``backoff_seconds``, comes on top).
+#: A provider's ``Retry-After`` is not capped by it: it is waited out together by every thread
+#: (:class:`~lemely.io.retry_pause.SharedPause`), as long as the run has room for it
+#: (:func:`_pause_room_seconds`). ``tests/test_marking_run_window.py`` reads it.
 RETRY_WAIT_CAP_SECONDS: Final = 60.0
 
 _TRANSIENT_MARKERS = ("500", "503", "rate limit", "resource exhausted", "connection")
@@ -1306,6 +1370,9 @@ class GeminiClient:
         #: (:meth:`_reserved_spend`); read and written under ``_SPEND_LOCK``.
         self._inflight_usd = 0.0
         self._inflight_tokens = 0
+        #: The provider's ``Retry-After``, held until its end for every thread of this client and
+        #: the model that was refused (:meth:`_retry_policy`).
+        self._pause = SharedPause()
         self._ledger: CostLedger | None = (
             CostLedger(settings.paths.output_dir / "gemini_spend.json")
             if isinstance(ledger, _DefaultLedger)
@@ -2646,8 +2713,13 @@ class GeminiClient:
         def _before_sleep(state: RetryCallState) -> None:
             exc = state.outcome.exception() if state.outcome else None
             err = str(exc) if exc else ""
+            hint = _hint(exc)
+            if hint is not None:
+                # Every thread of this client waits for it, this one's next attempt included;
+                # `_retryable` only lets a hint through that the run has room for.
+                self._pause.hold(model, hint)
             remaining = _remaining_call_seconds()
-            if remaining is not None and state.upcoming_sleep >= remaining:
+            if remaining is not None and max(state.upcoming_sleep, hint or 0.0) >= remaining:
                 raise TimeoutError("Structured generation deadline leaves no time to retry")
             log.warning("gemini_retry", attempt=state.attempt_number, error=err)
             bus.publish(
@@ -2671,37 +2743,75 @@ class GeminiClient:
             return None
 
         def _retryable(exc: BaseException) -> bool:
-            """A transient failure, unless the provider asked for a wait this policy never makes.
+            """A transient failure, unless the provider asked for a wait the run has no room for.
 
-            A call is never sent again before the delay the provider named. A delay above
-            ``RETRY_WAIT_CAP_SECONDS`` (the Anthropic SDK ignores one above 60 s, and a longer
-            silence would outlast the run window) is not waited out: the failure is raised and
-            leaves by the same path as any call whose retries ran out.
+            A call is never sent again before the delay the provider named, so a delay longer than
+            the time the run has left (:func:`_pause_room_seconds`) cannot be waited out: the
+            failure is raised and leaves by the same path as any call whose retries ran out.
             """
             if not isinstance(exc, _TransientError):
                 return False
             hint = _hint(exc)
-            return hint is None or hint <= RETRY_WAIT_CAP_SECONDS
+            return hint is None or hint <= _pause_room_seconds()
 
         def _wait(state: RetryCallState) -> float:
-            """The exponential wait, raised to the provider's ``Retry-After``, plus jitter.
+            """The exponential backoff plus jitter; a ``Retry-After`` is waited out by the pause.
 
             Marking runs several calls at once, so one rate limit reaches all of them together:
             the jitter (up to ``backoff_seconds``) keeps them from returning in lockstep.
             """
             delay = float(exponential(state))
-            hint = _hint(state.outcome.exception() if state.outcome else None)
-            if hint is not None:
-                delay = max(delay, hint)
             return delay + random.uniform(0.0, g.backoff_seconds)  # noqa: S311 -- jitter
+
+        def _before_attempt(_state: RetryCallState) -> None:
+            self._wait_out_pause(model, log)
 
         return Retrying(
             stop=stop_after_attempt(g.max_retries + 1),
             wait=_wait,
             retry=retry_if_exception(_retryable),
+            before=_before_attempt,
             before_sleep=_before_sleep,
+            sleep=self._sleep_between_attempts,
             reraise=True,
         )
+
+    @staticmethod
+    def _sleep_between_attempts(seconds: float) -> None:
+        """A backoff, cut into slices when a run's claim or stop flag is there to look at."""
+        sleep_in_slices(seconds, stop=_pause_stop.get(), check=_paid_call_guard.get())
+
+    def _wait_out_pause(self, model: str, log: Any) -> None:
+        """Hold an attempt back until the provider's ``Retry-After`` for ``model`` has passed.
+
+        Runs before every attempt, the first included, so a call that was never refused waits
+        for a limit another thread met. Nothing is sent before the time the provider named; the
+        wait is sliced (the run's claim is confirmed and its stop flag read between slices) and
+        looks again when it ends, because another call may have been refused for longer meanwhile.
+        A wait that does not fit in what is left of the call's own deadline ends the call with the
+        deadline error; one that does not fit in the run fails it as a transient failure with
+        the wait as its hint, which :meth:`_retry_policy` does not retry.
+        """
+        jitter = random.uniform(0.0, self._settings.gemini.backoff_seconds)  # noqa: S311 -- jitter
+        while True:
+            end = self._pause.not_before(model)
+            left = end - time.monotonic()
+            if left <= 0:
+                return
+            remaining = _remaining_call_seconds()
+            if remaining is not None and left >= remaining:
+                raise TimeoutError("Structured generation deadline leaves no time to retry")
+            if left > _pause_room_seconds():
+                raise _TransientError(
+                    f"Rate limited for another {left:.0f} s; the run has no room to wait",
+                    retry_after=left,
+                )
+            log.info("gemini_pause_wait", model=model, seconds=round(left, 1))
+            # The jitter keeps the threads released by one pause from all returning at once.
+            sleep_in_slices(left + jitter, stop=_pause_stop.get(), check=_paid_call_guard.get())
+            jitter = 0.0
+            if self._pause.not_before(model) <= end:
+                return
 
     def _claude_output_cap(self, task_tag: str | None) -> int:
         """A claude- call's max_tokens.

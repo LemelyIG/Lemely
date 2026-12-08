@@ -50,6 +50,7 @@ from lemely.io.gemini import (
     SharedPrefix,
     process_call_records,
     record_calls,
+    stop_waits_on,
     thinking_rank,
 )
 from lemely.io.marking_fanout import CacheWarmGate, run_groups
@@ -3755,8 +3756,11 @@ def correct_paper(
 
         def _mark_group(group: list[tuple[int, Question]], stop: threading.Event) -> None:
             group_prior: dict[str, int] = {}
-            for index, q in group:
-                _mark_leaf(index, q, group_prior, stop, warm_gate)
+            # A call of this group that waits for the provider's rate limit stops waiting once
+            # another group has failed (``stop``), so it never sends after the run has failed.
+            with stop_waits_on(stop):
+                for index, q in group:
+                    _mark_leaf(index, q, group_prior, stop, warm_gate)
 
         run_groups(list(groups.values()), _mark_group, concurrency=workers)
     unmarked = [q.id for q, cq in zip(leaves, results, strict=True) if cq is None]
