@@ -142,3 +142,21 @@ def test_an_unread_scan_has_no_refusal(
     )
     body = api.post(f"/api/student/uploads/{pid}/detect").json()
     assert body == {"paper": None, "schemeSource": "unknown", "refusal": None}
+
+
+def test_attaching_a_scheme_to_a_paper_outside_the_window_still_says_so(
+    pg_sessionmaker: sessionmaker[Session], tmp_path: Path
+) -> None:
+    from lemely.db.upload_repo import StudentUploadRepository
+
+    _seed_subject(pg_sessionmaker, "0580")
+    api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
+    assert StudentUploadRepository(pg_sessionmaker).set_metadata_if_unset(
+        pid, _meta("May/June", 2018)
+    )
+    body = api.put(
+        f"/api/student/uploads/{pid}/mark-scheme",
+        files={"mark_scheme": ("ms.pdf", b"%PDF-1.4 scheme", "application/pdf")},
+    ).json()
+    assert body["schemeSource"] == "own"
+    assert body["refusal"] == cw.PAPER_TOO_OLD_MESSAGE
