@@ -152,12 +152,6 @@ def test_fake_mode_makes_no_network_call_and_leaves_every_ledger_alone(
     assert len(results) == 2 * len(rows)  # both paths scored every question
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="eval/synthcap's label binder predates l06 46ce9f98 (validated final choice, prompt "
-    "v4): it returns 'Ringed option C.', which scores invalid_option. Land 46ce9f98, then delete "
-    "this marker.",
-)
 def test_the_label_path_scores_a_noise_free_reader_all_correct(tmp_path: Path) -> None:
     data, rows = _paper(tmp_path)
     out = tmp_path / "out"
