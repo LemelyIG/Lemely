@@ -69,6 +69,19 @@ def get_marking_progress_repo() -> MarkingProgressRepository:
     return MarkingProgressRepository(get_sessionmaker(get_settings()))
 
 
+def _blank_flag(event: Event) -> bool | None:
+    """Whether the question this frame reports was a written answer left blank.
+
+    The frame's ``marker_source`` is the one signal for it: ``correct_paper`` gives a written
+    leaf nothing was written for ``"blank"`` (no model call, an unflagged zero), and nothing
+    else. An unanswered MCQ is ``"deterministic"`` and stays in review, because an unread
+    bubble can look empty (owner decision 53), so it is not blank here. A frame that names no
+    source says nothing, so the flag stays unknown (``None``).
+    """
+    source = event.payload.get("marker_source")
+    return source == "blank" if isinstance(source, str) else None
+
+
 class ProgressRecorder:
     """Mirror one run's bus events onto its ``marking_progress`` row.
 
@@ -180,7 +193,7 @@ class ProgressRecorder:
             question_id = event.payload.get("question_id")
             if isinstance(question_id, str) and question_id:
                 self._repo.mark_question(
-                    self._paper_id, question_id, blank=None, attempt=self._attempt
+                    self._paper_id, question_id, blank=_blank_flag(event), attempt=self._attempt
                 )
                 self._stage = "mark"
 

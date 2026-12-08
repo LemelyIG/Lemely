@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import threading
 import uuid
 from unittest.mock import patch
@@ -10,7 +11,9 @@ import pytest
 import structlog.testing
 from sqlalchemy.orm import Session, sessionmaker
 
+from lemely.core.schemas import ExtractedAnswers
 from lemely.db.marking_progress_repo import MarkingProgressRepository
+from lemely.io.correction_ai import correct_paper
 from lemely.runtime.events import Event, EventType, bus, current_run_id
 from lemely.web.services.marking_progress import ProgressRecorder
 from tests.marking_fixtures import pg_sessionmaker  # noqa: F401
@@ -43,14 +46,82 @@ def test_apply_maps_each_event(repo: MarkingProgressRepository) -> None:
         snap = repo.get(pid)
         assert snap is not None
         assert snap.stage == "mark"
-        # L6 never fabricates blank: the flag stays None until L12 supplies it.
+        # A written answer left empty (skipped as blank, no model call) lights the Blank tile.
         assert snap.questions[0].state == "done"
-        assert snap.questions[0].blank is None
+        assert snap.questions[0].blank is True
         rec.apply(_event(EventType.MARKING_PROGRESS, phase="complete", awarded=1, max_marks=2))
         assert repo.get(pid).stage == "done"  # type: ignore[union-attr]
         rec.apply(_event(EventType.GEMINI_CALL_START))  # ignored
     finally:
         rec.stop()
+
+
+@pytest.mark.parametrize(
+    ("marker_source", "blank"),
+    [
+        ("blank", True),
+        # An unanswered MCQ is "deterministic": an unread bubble can look empty, so it stays in
+        # review rather than becoming a blank tile (owner decision 53). So do the rest.
+        ("deterministic", False),
+        ("ai", False),
+        ("dropped", False),
+        ("missing", False),
+        (None, None),  # a frame that says nothing about its source says nothing about blank
+    ],
+)
+def test_blank_comes_from_the_frames_marker_source(
+    repo: MarkingProgressRepository, marker_source: str | None, blank: bool | None
+) -> None:
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.seed_questions(pid, ["1"], attempt=attempt)
+    rec = ProgressRecorder(repo, pid, scope="student:x", attempt=attempt)
+    try:
+        payload: dict[str, object] = {"question_id": "1", "index": 1, "total": 1}
+        if marker_source is not None:
+            payload["marker_source"] = marker_source
+        rec.apply(_event(EventType.MARKING_PROGRESS, **payload))
+    finally:
+        rec.stop()
+    snap = repo.get(pid)
+    assert snap is not None
+    assert (snap.questions[0].state, snap.questions[0].blank) == ("done", blank)
+
+
+def test_a_real_marking_run_lights_blank_for_the_written_leaf_only(
+    repo: MarkingProgressRepository,
+) -> None:
+    """``correct_paper``'s own frames, through a live recorder: no model call, no stand-in frames.
+
+    The paper has an unanswered MCQ (``1``) and a written leaf with no answer at all (``2``).
+    """
+    from tests.test_correction_ai import _client_with_seq, _hybrid_paper_mark_scheme
+
+    pid = uuid.uuid4()
+    attempt = repo.reset(pid, owner_kind="student")
+    repo.seed_questions(pid, ["1", "2"], attempt=attempt)
+    scope = "student:real-run"
+    token = current_run_id.set(scope)
+    rec = ProgressRecorder(repo, pid, scope=scope, attempt=attempt, poll_seconds=0.01).start()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            correct_paper(
+                mark_scheme=_hybrid_paper_mark_scheme(),
+                extracted_answers=ExtractedAnswers(
+                    paper_id="test", source_scan="scan.png", answers=[]
+                ),
+                gemini_client=_client_with_seq(tmp, []),
+                mcq_only=False,
+            )
+    finally:
+        rec.stop()
+        current_run_id.reset(token)
+    snap = repo.get(pid)
+    assert snap is not None
+    assert [(q.id, q.state, q.blank) for q in snap.questions] == [
+        ("1", "done", False),
+        ("2", "done", True),
+    ]
 
 
 def test_thread_drains_scoped_events_before_stopping(repo: MarkingProgressRepository) -> None:
