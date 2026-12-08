@@ -91,6 +91,7 @@ describe("assemblePagesToPdf page size", () => {
     ["9:16 4K", 2160, 3840],
     ["16:9 1080p", 1920, 1080],
     ["a 640x480 frame", 640, 480],
+    ["4:3 16 Mpx", 4608, 3456],
   ])("writes %s so the server renders it at full DPI, never refused or scaled down", async (_name, w, h) => {
     const file = await assemblePagesToPdf([jpegOfSize(w, h)])
     const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
@@ -117,5 +118,45 @@ describe("assemblePagesToPdf page size", () => {
 
   it("checks itself: a page of 1 point per pixel at 12 Mpx, as these used to be written, is one the server refuses", () => {
     expect(serverPlan(4032, 3024)).toBe("refused")
+  })
+})
+
+/*
+ * The sizes a phone camera or a gallery photo actually has. Before the page sizing change each of
+ * these became a PDF page the server refused ("too large to process"): they are pinned here at the
+ * point where a page is judged, as the pages of one assembled PDF, rendered the way the server
+ * renders them. The camera path scales to its own target first; a gallery photo reaches this
+ * function untouched, so it is the one place both paths share.
+ */
+describe("assemblePagesToPdf with phone and gallery photo sizes", () => {
+  const photos: Array<[number, number]> = [
+    [4032, 3024],
+    [3024, 4032],
+    [4608, 3456],
+    [3456, 4608],
+  ]
+
+  it("assembles 4032x3024 and 4608x3456 photos into pages the server plans under MAX_PAGE_PX, none refused", async () => {
+    const file = await assemblePagesToPdf(photos.map(([w, h]) => jpegOfSize(w, h)))
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
+    expect(doc.getPageCount()).toBe(photos.length)
+    const dpi = pyNumber("EXTRACTION_DPI")
+    for (const [index, page] of doc.getPages().entries()) {
+      const { width, height } = page.getSize()
+      const rendered = width * height * (dpi / 72) ** 2
+      expect(rendered, `page ${index + 1} renders at ${rendered} px`).toBeLessThanOrEqual(pyNumber("MAX_PAGE_PX"))
+      expect(serverPlan(width, height), `page ${index + 1} is not refused or scaled`).toEqual({ dpi })
+    }
+  })
+
+  it("keeps a whole 10-page paper of 16 Mpx photos inside the server's whole-scan pixel budget", async () => {
+    const file = await assemblePagesToPdf(Array.from({ length: 10 }, () => jpegOfSize(4608, 3456)))
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
+    const dpi = pyNumber("EXTRACTION_DPI")
+    const total = doc.getPages().reduce((sum, page) => {
+      const { width, height } = page.getSize()
+      return sum + width * height * (dpi / 72) ** 2
+    }, 0)
+    expect(total).toBeLessThanOrEqual(pyNumber("MAX_SCAN_TOTAL_PX"))
   })
 })
