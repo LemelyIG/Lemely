@@ -2875,6 +2875,26 @@ class GeminiClient:
             cache_write_1h_tokens=input_tokens,
         )
 
+    def mark_scheme_reply_usd(self, reply: ProviderReply) -> float:
+        """The USD the call that made ``reply`` cost, priced as ``_record_spend`` books it.
+
+        The scheme parser sums these against its aggregate budget. A reply with no usage costs
+        0 here: the call that made it was already recorded at its real cost.
+        """
+        usage = reply.usage
+        if usage is None:
+            return 0.0
+        return price_call(
+            self._scheme_model(),
+            self._settings,
+            input_tokens=usage.input_tokens,
+            cached_tokens=usage.cached_tokens,
+            output_tokens=usage.output_tokens,
+            on=_today(),
+            cache_write_5m_tokens=usage.cache_write_5m_tokens,
+            cache_write_1h_tokens=usage.cache_write_1h_tokens,
+        )
+
     def complete_mark_scheme(self, request: MarkSchemeRequest, *, deadline: float) -> ProviderReply:
         """Send one mark-scheme generation once, and account for it.
 

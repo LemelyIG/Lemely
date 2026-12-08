@@ -221,6 +221,17 @@ class GeminiSettings(BaseModel):
     # a conservative bound on the next call must stay under it. A starting value, to be
     # calibrated from the staging measurement; the first call alone bounds near $0.16 deployed.
     mark_scheme_budget_usd: float = Field(default=1.5, gt=0, allow_inf_nan=False)
+    # The wall-clock envelope of one scheme parse. ``mark_scheme_wall_seconds`` is the most a
+    # parse may take from its start, page render included, over all its calls (provisional,
+    # from the measured holdout maximum of 228 s). A student request also ends the parse early:
+    # ``mark_scheme_request_seconds`` is the public service's request limit, counted from route
+    # entry, and the parse stops ``mark_scheme_marking_reserve_seconds`` (what marking needs
+    # afterwards; provisional until measured on staging) plus
+    # ``mark_scheme_service_margin_seconds`` before it.
+    mark_scheme_wall_seconds: float = Field(default=245.0, gt=0, allow_inf_nan=False)
+    mark_scheme_request_seconds: float = Field(default=300.0, gt=0, allow_inf_nan=False)
+    mark_scheme_marking_reserve_seconds: float = Field(default=45.0, ge=0, allow_inf_nan=False)
+    mark_scheme_service_margin_seconds: float = Field(default=15.0, ge=0, allow_inf_nan=False)
     extraction_model: str | None = "claude-haiku-5-5"
     correction_model: str | None = "claude-haiku-5-5"
     generation_model: str | None = "claude-haiku-5-5"

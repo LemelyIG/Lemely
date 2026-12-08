@@ -245,9 +245,26 @@ def push_keygen_cmd(ctx: click.Context, subject: str) -> None:
 @click.argument("source_root", type=click.Path(exists=True, file_okay=False))
 @click.option("--output-root", type=click.Path(file_okay=False), default=None)
 @click.option("--force", is_flag=True)
-@click.option("--use-gemini", is_flag=True)
 @click.option(
-    "--gemini-model", default=None, help="Override gemini model (default: settings.gemini.model)"
+    "--use-llm",
+    "--use-gemini",
+    "use_llm",
+    is_flag=True,
+    help=(
+        "Fall back to the fin4 Claude parse for a scheme the deterministic parser cannot read. "
+        "--use-gemini is the old spelling. A deployed environment needs "
+        "[gemini] mark_scheme_fallback_enabled on."
+    ),
+)
+@click.option(
+    "--mark-scheme-model",
+    "--gemini-model",
+    "mark_scheme_model",
+    default=None,
+    help=(
+        "Override the mark-scheme model (default: [gemini] mark_scheme_model). Claude models "
+        "only. --gemini-model is the old spelling."
+    ),
 )
 @click.option(
     "--on-error",
@@ -261,24 +278,42 @@ def parse_mark_schemes_cmd(
     source_root: str,
     output_root: str | None,
     force: bool,
-    use_gemini: bool,
-    gemini_model: str | None,
+    use_llm: bool,
+    mark_scheme_model: str | None,
     on_error: str,
 ) -> None:
+    from pydantic import ValidationError
+
     from lemely.io.det import DeterministicMarkSchemeParser
+    from lemely.io.fin4_scheme_parser import Fin4MarkSchemeParser
     from lemely.io.gemini import GeminiClient
-    from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
+    from lemely.io.parsers import ChainedMarkSchemeParser
+    from lemely.runtime.config import GeminiSettings
     from lemely.runtime.errors import PartialFailureError
 
     settings = _get_settings(ctx)
     det_parser = DeterministicMarkSchemeParser(cfg=settings.det_parser)
-    if use_gemini:
-        if gemini_model:
-            settings = settings.model_copy(
-                update={"gemini": settings.gemini.model_copy(update={"model": gemini_model})}
+    if use_llm:
+        # The flag is the explicit opt-in for a local run. A deployed environment keeps its own
+        # kill switch: the flag cannot turn the fallback on where the setting is off.
+        if settings.environment is not None and not settings.gemini.mark_scheme_fallback_enabled:
+            raise click.UsageError(
+                f"The mark-scheme LLM fallback is off in {settings.environment} "
+                "([gemini] mark_scheme_fallback_enabled); turn it on there first."
             )
-        gemini = GeminiMarkSchemeParser(GeminiClient(settings))
-        parser = ChainedMarkSchemeParser(primary=det_parser, fallback=gemini)
+        if mark_scheme_model:
+            try:
+                gemini_settings = GeminiSettings.model_validate(
+                    {**settings.gemini.model_dump(), "mark_scheme_model": mark_scheme_model}
+                )
+            except ValidationError as exc:
+                raise click.UsageError(
+                    f"--mark-scheme-model {mark_scheme_model!r} cannot be used: the mark-scheme "
+                    f"parse runs on Claude only ({exc.errors()[0]['msg']})."
+                ) from None
+            settings = settings.model_copy(update={"gemini": gemini_settings})
+        fallback = Fin4MarkSchemeParser(GeminiClient(settings), settings)
+        parser = ChainedMarkSchemeParser(primary=det_parser, fallback=fallback)
     else:
         parser = det_parser  # type: ignore[assignment]
 

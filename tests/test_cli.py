@@ -196,3 +196,125 @@ class AccuracyEvalSettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- parse-mark-schemes: the LLM fallback is the fin4 parser, behind its own switch ---------------
+
+
+class _DetRefuses:
+    """The deterministic parser, refusing every scheme so the chain reaches its fallback."""
+
+    def __init__(self, *_: object, **__: object) -> None:
+        pass
+
+    def __call__(self, path: Path) -> object:
+        from lemely.runtime.errors import ParseError
+
+        raise ParseError("not parseable deterministically")
+
+
+def _stub_fallback(monkeypatch, built: list) -> None:
+    """Replace the client and the fin4 parser with recorders; nothing is sent anywhere."""
+    from lemely.core.loose_schemas import MarkScheme
+    from lemely.io import det, fin4_scheme_parser, gemini
+
+    class FakeClient:
+        def __init__(self, settings) -> None:
+            self.settings = settings
+
+    class FakeFin4:
+        def __init__(self, client, settings, **kwargs) -> None:
+            built.append({"client": client, "settings": settings, "kwargs": kwargs})
+
+        def __call__(self, path: Path) -> MarkScheme:
+            return MarkScheme.model_validate_json(real_mcq_mark_scheme_text())
+
+    monkeypatch.setattr(det, "DeterministicMarkSchemeParser", _DetRefuses)
+    monkeypatch.setattr(gemini, "GeminiClient", FakeClient)
+    monkeypatch.setattr(fin4_scheme_parser, "Fin4MarkSchemeParser", FakeFin4)
+
+
+def _parse_dir(tmp_path: Path) -> Path:
+    (tmp_path / "0625_m20_ms_12.pdf").write_bytes(b"%PDF-1.4")
+    return tmp_path
+
+
+def _run_parse(tmp_path: Path, *extra: str) -> tuple[int, str]:
+    stream = StringIO()
+    with redirect_stdout(stream):
+        code = main(["--json", "parse-mark-schemes", str(_parse_dir(tmp_path)), *extra])
+    return code, stream.getvalue()
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("flag", ["--use-llm", "--use-gemini"])
+def test_the_llm_flag_and_its_old_alias_select_the_fin4_fallback(
+    monkeypatch, tmp_path: Path, flag: str
+) -> None:
+    monkeypatch.delenv("LEMELY_ENVIRONMENT", raising=False)
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, out = _run_parse(tmp_path, flag)
+    assert code == 0
+    assert json.loads(out)["parsed"] == 1
+    assert len(built) == 1
+
+
+@pytest.mark.parametrize("flag", ["--mark-scheme-model", "--gemini-model"])
+def test_the_model_flag_overrides_the_scheme_model_not_the_global_one(
+    monkeypatch, tmp_path: Path, flag: str
+) -> None:
+    monkeypatch.delenv("LEMELY_ENVIRONMENT", raising=False)
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, _ = _run_parse(tmp_path, "--use-llm", flag, "claude-sonnet-5-5")
+    assert code == 0
+    gemini = built[0]["settings"].gemini
+    assert gemini.mark_scheme_model == "claude-sonnet-5-5"
+    assert gemini.model == "claude-haiku-5-5"
+
+
+def test_a_gemini_model_flag_is_refused_before_anything_is_built(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("LEMELY_ENVIRONMENT", raising=False)
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, _ = _run_parse(tmp_path, "--use-llm", "--mark-scheme-model", "gemini-2.5-flash")
+    assert code == 2
+    assert built == []
+
+
+def test_without_the_flag_the_cli_never_builds_a_fallback(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("LEMELY_ENVIRONMENT", raising=False)
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, out = _run_parse(tmp_path)
+    assert built == []
+    assert json.loads(out)["parsed"] == 0
+
+
+def test_a_deployed_environment_with_the_fallback_off_refuses_the_flag(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("LEMELY_ENVIRONMENT", "production")
+    monkeypatch.delenv("LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED", raising=False)
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, _ = _run_parse(tmp_path, "--use-llm")
+    assert code == 2
+    assert built == []
+
+
+def test_a_deployed_environment_with_the_fallback_on_honours_the_flag(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("LEMELY_ENVIRONMENT", "staging")
+    monkeypatch.setenv("LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED", "true")
+    built: list = []
+    _stub_fallback(monkeypatch, built)
+    code, _ = _run_parse(tmp_path, "--use-llm")
+    assert code == 0
+    assert len(built) == 1
