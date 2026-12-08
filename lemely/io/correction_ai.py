@@ -2720,6 +2720,23 @@ def _top_level_ancestor_id(question_id: str, all_by_id: dict[str, Question]) -> 
     return q.id
 
 
+def _fanout_group_key(
+    q: Question, all_by_id: dict[str, Question], *, ecf_substitution: bool
+) -> Hashable:
+    """The group a leaf is marked in: leaves with the same key are marked one after another.
+
+    A leaf's marking prompt carries the marks of its earlier siblings (same ``parent_id``);
+    with ECF substitution the leaves of its whole top-level question. A leaf with no parent
+    depends on nothing and is a group of its own.
+    """
+    if ecf_substitution:
+        top = all_by_id[_top_level_ancestor_id(q.id, all_by_id)]
+        # A chain that ends at a parent the scheme does not hold still names its leaves'
+        # question: they share that missing id, rather than each standing alone.
+        return top.parent_id if top.parent_id is not None else top.id
+    return q.parent_id if q.parent_id is not None else ("leaf", q.id)
+
+
 def _group_leaves_by_top_level(
     leaves: list[Question], all_by_id: dict[str, Question]
 ) -> dict[str, list[Question]]:
@@ -3655,7 +3672,14 @@ def correct_paper(
         except Exception as exc:
             # The detail (it can quote SQL, a connection string or a provider's request
             # body) goes to the log only; the browser gets fixed copy below.
-            log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            try:
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
+            except Exception:
+                # Rendering the traceback walks the frames' locals while the other leaves'
+                # threads still change them, and structlog's default renderer can raise there
+                # ("dictionary changed size during iteration"). A log line must never turn one
+                # failed leaf into a failed paper.
+                log.warning("ai_marking_failed", question_id=q.id, error=str(exc))
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
             cq = cq.model_copy(update={"review_reason": "AI marking failed"})
             results[index - 1] = cq
@@ -3725,11 +3749,7 @@ def correct_paper(
         # substitution reads the earlier leaves of its whole top-level question.
         groups: dict[Hashable, list[tuple[int, Question]]] = {}
         for index, q in enumerate(leaves, start=1):
-            key: Hashable
-            if ecf_substitution is True:
-                key = _top_level_ancestor_id(q.id, all_by_id)
-            else:
-                key = q.parent_id if q.parent_id is not None else ("leaf", q.id)
+            key = _fanout_group_key(q, all_by_id, ecf_substitution=ecf_substitution is True)
             groups.setdefault(key, []).append((index, q))
         warm_gate = CacheWarmGate() if ai is not None and ai.caches_prefix() else None
 

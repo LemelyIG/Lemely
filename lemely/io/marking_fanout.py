@@ -101,8 +101,15 @@ def run_groups[T](
     with ThreadPoolExecutor(
         max_workers=min(concurrency, len(groups)), thread_name_prefix="marking"
     ) as pool:
-        for position, group in enumerate(groups):
-            pool.submit(contextvars.copy_context().run, guarded, position, group)
+        try:
+            for position, group in enumerate(groups):
+                pool.submit(contextvars.copy_context().run, guarded, position, group)
+        except BaseException:
+            # No thread could be started, or the caller was interrupted: the groups already
+            # running must not mark on, spend and be thrown away. Set before the pool's exit
+            # waits for them.
+            stop.set()
+            raise
 
     if failures:
         stops = sorted(p for p, exc in failures.items() if isinstance(exc, RunStopError))

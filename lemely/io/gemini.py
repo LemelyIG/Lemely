@@ -479,11 +479,11 @@ _thread_state = threading.local()
 #: are read-modify-write; the re-read stage and the Files API uploads run
 #: them from worker threads. One module-level lock, because the state it
 #: guards is module-level.
+_SPEND_LOCK = threading.Lock()
+
 #: The longest one retry waits, the exponential backoff and a provider's ``Retry-After`` alike
 #: (jitter, at most ``backoff_seconds``, comes on top). ``tests/test_marking_run_window.py`` reads it.
 RETRY_WAIT_CAP_SECONDS: Final = 60.0
-
-_SPEND_LOCK = threading.Lock()
 
 _TRANSIENT_MARKERS = ("500", "503", "rate limit", "resource exhausted", "connection")
 _UPLOAD_ACTIVE_POLL_SECONDS = 0.5
@@ -1708,7 +1708,12 @@ class GeminiClient:
         promises of the requests in flight and this one would pass a ceiling, no new request
         starts and :class:`CostCeilingError` (a stop for the whole run) is raised; requests
         already in flight finish. The promise is dropped when the block ends, after the spend
-        was recorded, so a request is counted once, never twice and never not at all.
+        was recorded, so a request is never not counted; for the moment between the two it is
+        counted twice, which can only refuse a request early, never let one through.
+
+        The ceilings it guards exist only where there is a cost ledger or a per-run token
+        ceiling (the CLI and the eval harness). A client without either, as the web app builds
+        it, passes straight through; there the usage hold bounds a run's spend.
         """
         g = self._settings.gemini
         token_ceiling = g.per_run_token_ceiling

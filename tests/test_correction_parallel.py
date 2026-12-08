@@ -20,11 +20,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from lemely.core.loose_schemas import MarkScheme
+from lemely.core.loose_schemas import MarkScheme, Question
 from lemely.core.schemas import AIMarkResponse, CorrectionResult, ExtractedAnswer, ExtractedAnswers
-from lemely.io import correction_ai
+from lemely.io import correction_ai, marking_fanout
 from lemely.io.correction_ai import correct_paper
-from lemely.io.marking_fanout import CacheWarmGate
+from lemely.io.marking_fanout import CacheWarmGate, run_groups
 from lemely.runtime.config import GeminiSettings, MarkingOptions
 from lemely.runtime.errors import ExternalServiceError, RunStopError
 from lemely.runtime.events import EventType, bus, current_run_id
@@ -306,6 +306,33 @@ class TestOneFailureLosesNothing:
         # 2c ran after the failed 2b and was told only about 2a.
         assert set(marker.priors["2c"] or {}) == {"2a"}
 
+    def test_a_failure_log_that_itself_raises_does_not_fail_the_paper(self) -> None:
+        """Rendering a traceback walks the frames' locals while other leaves mutate them.
+
+        structlog's default renderer can raise ``RuntimeError: dictionary changed size during
+        iteration`` there. That error must never turn one failed leaf into a failed paper.
+        """
+
+        class _TracebackBomb:
+            def bind(self, **_: object) -> _TracebackBomb:
+                return self
+
+            def warning(self, _event: str, **fields: object) -> None:
+                if fields.get("exc_info"):
+                    raise RuntimeError("dictionary changed size during iteration")
+
+            def __getattr__(self, _name: str) -> Callable[..., None]:
+                return lambda *_a, **_k: None
+
+        marker = _Marker(delay=0.005, fail={"2b": ExternalServiceError("overloaded")})
+        with patch.object(correction_ai.structlog, "get_logger", return_value=_TracebackBomb()):
+            result = _run([3, 3, 3], marker, concurrency=6)
+
+        by_id = {q.question_id: q for q in result.questions}
+        assert len(result.questions) == 9
+        assert by_id["2b"].review_reason == "AI marking failed"
+        assert all(q.review_reason is None for qid, q in by_id.items() if qid != "2b")
+
 
 class TestRunStop:
     def test_run_stop_in_the_first_call_ends_the_run_with_no_further_calls(self) -> None:
@@ -319,6 +346,17 @@ class TestRunStop:
         with pytest.raises(RunStopError, match="claim lost"):
             _run([1] * 12, marker, concurrency=3)
         # Not every leaf was started once the stop was seen.
+        assert len(marker.order) < 12
+
+    def test_run_stop_is_seen_by_a_leaf_that_has_no_cache_gate_to_wait_at(self) -> None:
+        """Without a shared prefix there is no gate, so the check at the start of a leaf is the
+        only thing that keeps queued leaves from sending."""
+        marker = _Marker(delay=0.01, fail_call={3: RunStopError("claim lost")})
+        with (
+            patch.object(correction_ai.AICorrector, "caches_prefix", return_value=False),
+            pytest.raises(RunStopError, match="claim lost"),
+        ):
+            _run([1] * 12, marker, concurrency=3)
         assert len(marker.order) < 12
 
     def test_a_programming_error_outside_the_model_call_propagates_and_ends_the_run(self) -> None:
@@ -532,6 +570,76 @@ class TestCacheWarmGate:
         let_go.set()
         t.join(10)
         assert waited < 2.0
+
+
+class TestRunGroupsStopsWhenTheCallerFails:
+    def test_a_submit_that_raises_stops_the_groups_already_running(self) -> None:
+        """If the calling thread fails (no thread can be started, Ctrl-C while it waits for the
+        pool) the groups already in flight must stop at their next unit, not mark on."""
+        units_done: list[int] = []
+        lock = threading.Lock()
+
+        def work(_group: int, stop: threading.Event) -> None:
+            for _ in range(10):
+                if stop.is_set():
+                    return
+                time.sleep(0.01)
+                with lock:
+                    units_done.append(1)
+
+        class _FailsOnTheThirdSubmit(marking_fanout.ThreadPoolExecutor):
+            submitted = 0
+
+            def submit(self, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+                type(self).submitted += 1
+                if type(self).submitted == 3:
+                    raise RuntimeError("can't start new thread")
+                return super().submit(fn, *args, **kwargs)
+
+        with (
+            patch.object(marking_fanout, "ThreadPoolExecutor", _FailsOnTheThirdSubmit),
+            pytest.raises(RuntimeError, match="can't start new thread"),
+        ):
+            run_groups([1, 2, 3, 4], work, concurrency=4)
+
+        assert len(units_done) < 20  # two groups of ten units each, had nothing stopped them
+
+
+class TestGroupKey:
+    """``correct_paper`` hands leaves that depend on each other to one worker, in order."""
+
+    def _leaf(self, qid: str, parent: str | None) -> Question:
+        raw = _leaf(qid, parent or "")
+        if parent is None:
+            del raw["parent_id"]
+        return Question.model_validate(raw)
+
+    def test_with_ecf_siblings_under_a_missing_parent_share_a_group(self) -> None:
+        a, b = self._leaf("1a", "gone"), self._leaf("1b", "gone")
+        by_id = {q.id: q for q in (a, b)}
+        key = correction_ai._fanout_group_key
+        assert key(a, by_id, ecf_substitution=True) == key(b, by_id, ecf_substitution=True)
+
+    def test_with_ecf_leaves_of_one_question_share_a_group_and_other_questions_do_not(self) -> None:
+        root1, root2 = self._leaf("1", None), self._leaf("2", None)
+        a, b, c = self._leaf("1a", "1"), self._leaf("1b", "1"), self._leaf("2a", "2")
+        by_id = {q.id: q for q in (root1, root2, a, b, c)}
+        key = correction_ai._fanout_group_key
+        assert key(a, by_id, ecf_substitution=True) == key(b, by_id, ecf_substitution=True)
+        assert key(a, by_id, ecf_substitution=True) != key(c, by_id, ecf_substitution=True)
+
+    def test_without_ecf_only_siblings_share_a_group(self) -> None:
+        root = self._leaf("1", None)
+        a, b = self._leaf("1a", "1"), self._leaf("1b", "1")
+        sub = self._leaf("1a1", "1a")
+        by_id = {q.id: q for q in (root, a, b, sub)}
+        key = correction_ai._fanout_group_key
+        assert key(a, by_id, ecf_substitution=False) == key(b, by_id, ecf_substitution=False)
+        assert key(sub, by_id, ecf_substitution=False) != key(a, by_id, ecf_substitution=False)
+        # A leaf with no parent is its own group.
+        other = self._leaf("2", None)
+        by_id["2"] = other
+        assert key(root, by_id, ecf_substitution=False) != key(other, by_id, ecf_substitution=False)
 
 
 class TestCascadeLeafLogStaysSequential:
