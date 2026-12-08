@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-#: The deepest tree a rule may be: a point counts 1, each ``sum`` / ``best``
-#: around it one more. Printed schemes nest three or four levels; the bound keeps
+#: The deepest tree a rule may be: a point counts 1, each ``sum`` / ``best`` /
+#: ``cover`` around it one more. Printed schemes nest three or four levels; the bound keeps
 #: a malformed tree a validation error instead of a ``RecursionError``.
 MAX_RULE_DEPTH = 8
 
@@ -36,7 +36,22 @@ class ScoringBest(_RuleModel):
     children: list[ScoringNode] = Field(min_length=2)
 
 
-ScoringNode = ScoringPoint | ScoringSum | ScoringBest
+class ScoringCover(_RuleModel):
+    """``each`` marks required from every child (a section), then any ``extra`` more.
+
+    "One mark from each section and any other two marks": the sections score
+    ``s_i``, and the node scores ``sum(min(s_i, each)) + min(extra, sum(s_i - each))``
+    over the marks past the first ``each`` of each section. Nested capped sums cannot
+    say this: a section with nothing earned must not lend its share to the extras.
+    """
+
+    kind: Literal["cover"]
+    children: list[ScoringNode] = Field(min_length=2)
+    each: int = Field(default=1, gt=0, strict=True)
+    extra: int = Field(ge=0, strict=True)
+
+
+ScoringNode = ScoringPoint | ScoringSum | ScoringBest | ScoringCover
 
 
 class ScoringRule(_RuleModel):
@@ -76,6 +91,11 @@ def _evaluate_node(
     ]
     if isinstance(node, ScoringBest):
         return max(scores)
+    if isinstance(node, ScoringCover):
+        if validate_caps and min(scores) < node.each:
+            raise ValueError("cover section cannot reach its required marks")
+        spare = sum(max(0, score - node.each) for score in scores)
+        return sum(min(score, node.each) for score in scores) + min(node.extra, spare)
     total = sum(scores)
     if node.cap is None:
         return total

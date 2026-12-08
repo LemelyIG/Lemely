@@ -17,6 +17,10 @@ def best(*children):
     return {"kind": "best", "children": children}
 
 
+def cover(*children, each=1, extra):
+    return {"kind": "cover", "children": children, "each": each, "extra": extra}
+
+
 def question_data(ids, marks, root):
     return {
         "id": "1e",

@@ -723,7 +723,10 @@ def build_marker_user_prompt(
             'awarded and 0 otherwise; a "sum" node adds its children\'s scores and, when it '
             'has a `cap`, scores at most the cap; a "best" node scores the highest child '
             "score only — its children are alternative routes, and points earned on "
-            "different routes are never added together. The root's score, at most the "
+            'different routes are never added together; a "cover" node takes `each` marks '
+            "from every child (a child scores at most `each` first), then adds at most "
+            "`extra` more from what its children scored beyond that, and a child with nothing "
+            "earned adds nothing. The root's score, at most the "
             "question's marks, is awarded_marks.\n"
         )
     if prior_values:

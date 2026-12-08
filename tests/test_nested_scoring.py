@@ -8,7 +8,7 @@ from lemely.core.loose_schemas import Question
 from lemely.core.schemas import AIMarkResponse, PointVerdict
 from lemely.io.correction_ai import AICorrector, _build_ai_corrected
 from lemely.io.prompts.correction_ai import build_marker_user_prompt
-from tests.scoring_rule_data import best, point, question_data, subtotal
+from tests.scoring_rule_data import best, cover, point, question_data, subtotal
 
 
 @pytest.fixture
@@ -169,3 +169,38 @@ def test_flat_question_keeps_the_markers_number_without_verdict_dispatch():
     assert corrected.point_verdicts == []
     assert not corrected.needs_teacher_review
     assert '"scoring_rule"' not in build_marker_user_prompt(question, "evidence")
+
+
+@pytest.fixture
+def each_section():
+    """5070_s24_ms_41 Q4: one mark from each section and any other two marks (6 marks)."""
+    ids = [f"m{n}" for n in range(1, 9)]
+    sections = (
+        point("m1"),
+        subtotal(*(point(f"m{n}") for n in range(2, 6))),
+        subtotal(point("m6"), point("m7")),
+        point("m8"),
+    )
+    return Question.model_validate(question_data(ids, 6, cover(*sections, extra=2)))
+
+
+def test_marker_scores_one_mark_from_each_section_and_any_other_two(each_section):
+    earned = {"m1", "m2", "m3", "m4", "m6", "m7"}  # nothing from the calculation section
+    reply = AIMarkResponse(
+        awarded_marks=6,
+        matched_point_ids=sorted(earned),
+        confidence=0.99,
+        feedback="Six points claimed.",
+        point_verdicts=verdicts(each_section, earned),
+    )
+    corrected = _build_ai_corrected(each_section, "evidence", reply, None, None)
+    # 1 + 1 + 1 + 0 from the sections, then min(2, 0 + 2 + 1 + 0) = 2 more; a plain
+    # nest of capped sums would give min(6, 1 + 3 + 2 + 0) = 6.
+    assert corrected.awarded_marks == 5
+    assert set(corrected.matched_point_ids) == earned
+
+
+def test_marker_prompt_explains_the_cover_node(each_section):
+    prompt = build_marker_user_prompt(each_section, "evidence")
+    assert '"cover"' in prompt
+    assert "from every child" in prompt

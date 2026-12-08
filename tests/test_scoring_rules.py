@@ -33,6 +33,10 @@ def best(*children):
     return {"kind": "best", "children": list(children)}
 
 
+def cover(*children, each=1, extra):
+    return {"kind": "cover", "children": list(children), "each": each, "extra": extra}
+
+
 def rule(root):
     return ScoringRule.model_validate({"version": 1, "root": root})
 
@@ -53,12 +57,15 @@ def test_the_json_shape_is_frozen():
     assert schema["properties"]["version"] == {"const": 1, "title": "Version", "type": "integer"}
     assert schema["additionalProperties"] is False
     defs = schema["$defs"]
-    assert set(defs) == {"ScoringPoint", "ScoringSum", "ScoringBest"}
+    assert set(defs) == {"ScoringPoint", "ScoringSum", "ScoringBest", "ScoringCover"}
     assert defs["ScoringPoint"]["properties"]["kind"]["const"] == "point"
     assert defs["ScoringSum"]["properties"]["kind"]["const"] == "sum"
     assert defs["ScoringBest"]["properties"]["kind"]["const"] == "best"
     assert set(defs["ScoringSum"]["properties"]) == {"kind", "children", "cap"}
     assert set(defs["ScoringBest"]["properties"]) == {"kind", "children"}
+    assert defs["ScoringCover"]["properties"]["kind"]["const"] == "cover"
+    assert set(defs["ScoringCover"]["properties"]) == {"kind", "children", "each", "extra"}
+    assert defs["ScoringCover"]["required"] == ["kind", "children", "extra"]
     assert set(defs["ScoringPoint"]["properties"]) == {"kind", "point_id"}
 
 
@@ -83,6 +90,12 @@ def test_a_rule_round_trips_through_json():
         {"version": 1, "root": subtotal(point("a"), cap=-1)},
         {"version": 1, "root": subtotal()},
         {"version": 1, "root": best(point("a"))},
+        {"version": 1, "root": cover(point("a"), extra=1)},
+        {"version": 1, "root": cover(point("a"), point("b"), each=0, extra=1)},
+        {"version": 1, "root": cover(point("a"), point("b"), each="1", extra=1)},
+        {"version": 1, "root": cover(point("a"), point("b"), extra=-1)},
+        {"version": 1, "root": cover(point("a"), point("b"), extra=1.5)},
+        {"version": 1, "root": {"kind": "cover", "children": [point("a"), point("b")]}},
     ],
 )
 def test_malformed_rules_are_refused(bad):
@@ -180,3 +193,71 @@ def test_rule_depth_is_bounded_with_a_validation_error():
         rule(_nested(MAX_RULE_DEPTH + 1))
     with pytest.raises(ValidationError, match="deeper than"):
         rule(_nested(5000))
+
+
+SECTIONS = (
+    point("m1"),
+    subtotal(point("m2"), point("m3"), point("m4"), point("m5")),
+    subtotal(point("m6"), point("m7")),
+    point("m8"),
+)
+EACH_SECTION = cover(*SECTIONS, extra=2)
+
+
+def _each_section_score(earned):
+    return score(EACH_SECTION, marks(*(f"m{n}" for n in range(1, 9))), earned, 6)
+
+
+def test_cover_counts_one_mark_per_section_then_any_other_marks():
+    # 5070_s24_ms_41 Q4. Sections score 1, 3, 2, 0: 1 + 1 + 1 + 0, then min(2, 0 + 2 + 1 + 0).
+    assert _each_section_score({"m1", "m2", "m3", "m4", "m6", "m7"}) == 5
+
+
+def test_cover_scores_full_marks_for_one_from_each_section_plus_two():
+    assert _each_section_score({"m1", "m2", "m3", "m6", "m8"}) == 5
+    assert _each_section_score({"m1", "m2", "m3", "m4", "m6", "m8"}) == 6
+    assert _each_section_score({f"m{n}" for n in range(1, 9)}) == 6
+
+
+def test_cover_does_not_let_extra_marks_replace_a_missing_section():
+    # Nothing from apparatus and calculation: 0 + 1 + 1 + 0, then 2 extra from the 4 spare.
+    assert _each_section_score({"m2", "m3", "m4", "m5", "m6", "m7"}) == 4
+    assert _each_section_score({"m2", "m3", "m4", "m5"}) == 3
+    assert _each_section_score(set()) == 0
+
+
+def test_cover_requires_each_mark_from_every_section_by_its_own_tariff():
+    root = cover(point("a"), subtotal(point("b"), point("c")), each=2, extra=0)
+    point_marks = {"a": 2, "b": 1, "c": 1}
+    assert score(root, point_marks, {"a", "b", "c"}, 4) == 4
+    assert score(root, point_marks, {"b", "c"}, 4) == 2
+    assert score(root, point_marks, {"a", "b"}, 4) == 3
+
+
+def test_a_cover_section_that_cannot_reach_its_required_marks_is_refused():
+    with pytest.raises(ValueError, match="cover section cannot reach its required marks"):
+        validate_scoring_rule(
+            rule(cover(point("a"), point("b"), each=2, extra=0)), marks("a", "b"), maximum_marks=2
+        )
+
+
+def test_a_cover_still_needs_its_attainable_maximum():
+    with pytest.raises(ValueError, match="below question marks"):
+        validate_scoring_rule(
+            rule(cover(point("a"), point("b"), extra=0)), marks("a", "b"), maximum_marks=3
+        )
+
+
+def test_a_cover_round_trips_through_json():
+    original = rule(EACH_SECTION)
+    restored = ScoringRule.model_validate_json(original.model_dump_json())
+    assert restored == original
+    assert json.loads(restored.model_dump_json())["root"]["kind"] == "cover"
+
+
+def test_the_depth_bound_walks_a_cover_level():
+    deep = point("a")
+    for _ in range(MAX_RULE_DEPTH):
+        deep = cover(deep, point("b"), extra=0)
+    with pytest.raises(ValidationError, match="nested deeper"):
+        ScoringRule.model_validate({"version": 1, "root": deep})
