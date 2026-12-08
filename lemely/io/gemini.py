@@ -25,7 +25,7 @@ from pydantic import BaseModel, ValidationError
 from tenacity import (
     RetryCallState,
     Retrying,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -57,6 +57,7 @@ from lemely.io.llm.request import (
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
 from lemely.runtime.errors import (
+    ConfigError,
     CostCeilingError,
     ExternalServiceError,
     PaidCallGuardError,
@@ -1301,6 +1302,10 @@ class GeminiClient:
         #: ``settings.anthropic_api_key`` unless a test injects one.
         self._raw_anthropic_client: Any = _anthropic_client
         self._anthropic_adapter: AnthropicAdapter | None = None
+        #: USD and tokens promised to requests that are in flight and not yet recorded
+        #: (:meth:`_reserved_spend`); read and written under ``_SPEND_LOCK``.
+        self._inflight_usd = 0.0
+        self._inflight_tokens = 0
         self._ledger: CostLedger | None = (
             CostLedger(settings.paths.output_dir / "gemini_spend.json")
             if isinstance(ledger, _DefaultLedger)
@@ -1667,6 +1672,76 @@ class GeminiClient:
         """Fail closed: a claude- model with no price row is never called (spec §6)."""
         if is_anthropic_model(model):
             price_row(model, self._settings, on=_today())
+
+    def _project_spend(self, model: str, req: LLMRequest) -> tuple[float, int]:
+        """The most one request can cost, in USD and tokens, worked out from what it sends.
+
+        Input is estimated at 3 characters a token (2,000 tokens a page or document) and priced
+        as a 1-hour cache write, the dearest way input is billed; output is the request's own
+        output cap, which the provider enforces. A model with no price projects 0 USD (the call
+        is refused earlier by :meth:`_require_price`).
+        """
+        pages = len(req.images) + len(req.documents)
+        chars = len(req.system) + len(req.prompt) + len(req.cache_prefix or "")
+        in_tokens = chars // 3 + 1 + 2_000 * pages
+        try:
+            usd = price_call(
+                model,
+                self._settings,
+                input_tokens=in_tokens,
+                cached_tokens=0,
+                output_tokens=req.max_output_tokens,
+                on=_today(),
+                cache_write_1h_tokens=in_tokens,
+            )
+        except (ConfigError, ExternalServiceError):
+            usd = 0.0
+        return usd, in_tokens + req.max_output_tokens
+
+    @contextlib.contextmanager
+    def _reserved_spend(self, model: str, req: LLMRequest) -> Iterator[None]:
+        """Hold one request's projected cost against the run's ceilings while it is in flight.
+
+        :meth:`_check_cost_ceiling` only sees spend already recorded, so with several requests
+        in flight (parallel marking) each would pass it and all would be paid. Here a request
+        first promises its projected cost (:meth:`_project_spend`). When recorded spend, the
+        promises of the requests in flight and this one would pass a ceiling, no new request
+        starts and :class:`CostCeilingError` (a stop for the whole run) is raised; requests
+        already in flight finish. The promise is dropped when the block ends, after the spend
+        was recorded, so a request is counted once, never twice and never not at all.
+        """
+        g = self._settings.gemini
+        token_ceiling = g.per_run_token_ceiling
+        usd_ceiling = g.total_usd_ceiling if self._ledger is not None else None
+        if token_ceiling is None and usd_ceiling is None:
+            yield
+            return
+        usd, tokens = self._project_spend(model, req)
+        with _SPEND_LOCK:
+            if token_ceiling is not None:
+                promised_tokens = (
+                    _process_input_tokens + _process_output_tokens + self._inflight_tokens + tokens
+                )
+                if promised_tokens > token_ceiling:
+                    raise CostCeilingError(
+                        f"Token ceiling ({token_ceiling}) would be exceeded: {promised_tokens} "
+                        "tokens recorded or promised to requests in flight and this one."
+                    )
+            if usd_ceiling is not None and self._ledger is not None:
+                promised_usd = self._ledger.total() + self._inflight_usd + usd
+                if promised_usd > usd_ceiling:
+                    raise CostCeilingError(
+                        f"USD ceiling (${usd_ceiling:.4f}) would be exceeded: ${promised_usd:.4f} "
+                        "recorded or promised to requests in flight and this one."
+                    )
+            self._inflight_usd += usd
+            self._inflight_tokens += tokens
+        try:
+            yield
+        finally:
+            with _SPEND_LOCK:
+                self._inflight_usd = max(0.0, self._inflight_usd - usd)
+                self._inflight_tokens = max(0, self._inflight_tokens - tokens)
 
     def _check_cost_ceiling(self) -> None:
         g = self._settings.gemini
@@ -2583,25 +2658,42 @@ class GeminiClient:
             multiplier=g.backoff_seconds, min=1, max=RETRY_WAIT_CAP_SECONDS
         )
 
+        def _hint(exc: BaseException | None) -> float | None:
+            """The seconds the provider asked callers to wait (a 429's ``Retry-After``), if any."""
+            hint = getattr(exc, "retry_after", None)
+            if isinstance(hint, int | float) and not isinstance(hint, bool) and hint > 0:
+                return float(hint)
+            return None
+
+        def _retryable(exc: BaseException) -> bool:
+            """A transient failure, unless the provider asked for a wait this policy never makes.
+
+            A call is never sent again before the delay the provider named. A delay above
+            ``RETRY_WAIT_CAP_SECONDS`` (the Anthropic SDK ignores one above 60 s, and a longer
+            silence would outlast the run window) is not waited out: the failure is raised and
+            leaves by the same path as any call whose retries ran out.
+            """
+            if not isinstance(exc, _TransientError):
+                return False
+            hint = _hint(exc)
+            return hint is None or hint <= RETRY_WAIT_CAP_SECONDS
+
         def _wait(state: RetryCallState) -> float:
             """The exponential wait, raised to the provider's ``Retry-After``, plus jitter.
 
-            A hint above ``RETRY_WAIT_CAP_SECONDS`` is clipped to it (the Anthropic SDK ignores
-            one above 60 s; a longer silence would also outlast ``MARKING_RUN_STALE_AFTER``'s
-            margin). Marking runs several calls at once, so one rate limit reaches all of them
-            together: the jitter (up to ``backoff_seconds``) keeps them from returning in lockstep.
+            Marking runs several calls at once, so one rate limit reaches all of them together:
+            the jitter (up to ``backoff_seconds``) keeps them from returning in lockstep.
             """
             delay = float(exponential(state))
-            exc = state.outcome.exception() if state.outcome else None
-            hint = getattr(exc, "retry_after", None)
-            if isinstance(hint, int | float) and not isinstance(hint, bool) and hint > 0:
-                delay = max(delay, min(float(hint), RETRY_WAIT_CAP_SECONDS))
+            hint = _hint(state.outcome.exception() if state.outcome else None)
+            if hint is not None:
+                delay = max(delay, hint)
             return delay + random.uniform(0.0, g.backoff_seconds)  # noqa: S311 -- jitter
 
         return Retrying(
             stop=stop_after_attempt(g.max_retries + 1),
             wait=_wait,
-            retry=retry_if_exception_type(_TransientError),
+            retry=retry_if_exception(_retryable),
             before_sleep=_before_sleep,
             reraise=True,
         )
@@ -2791,21 +2883,22 @@ class GeminiClient:
             shared_prefix=shared_prefix,
         )
         run_paid_call_guard()
-        reply = self._provider_for_model(model).complete(req, log=log)
-        self._record_spend(
-            response=reply.usage_response,
-            model=model,
-            task_tag=task_tag,
-            latency_ms=reply.latency_ms,
-            log=log,
-            params_fingerprint=self._params_fingerprint(
-                model,
-                task_tag,
-                response_schema,
-                media_resolution=media_resolution,
-                n_images=len(req.images),
-            ),
-        )
+        with self._reserved_spend(model, req):
+            reply = self._provider_for_model(model).complete(req, log=log)
+            self._record_spend(
+                response=reply.usage_response,
+                model=model,
+                task_tag=task_tag,
+                latency_ms=reply.latency_ms,
+                log=log,
+                params_fingerprint=self._params_fingerprint(
+                    model,
+                    task_tag,
+                    response_schema,
+                    media_resolution=media_resolution,
+                    n_images=len(req.images),
+                ),
+            )
         self._check_stop(reply, req)
         return reply.text
 

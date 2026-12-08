@@ -27,7 +27,7 @@ from lemely.io.correction_ai import correct_paper
 from lemely.io.marking_fanout import CacheWarmGate
 from lemely.runtime.config import GeminiSettings, MarkingOptions
 from lemely.runtime.errors import ExternalServiceError, RunStopError
-from lemely.runtime.events import EventType, bus
+from lemely.runtime.events import EventType, bus, current_run_id
 
 _LETTERS = "abcdefgh"
 
@@ -575,3 +575,71 @@ class TestLastMarkModelIsPerThread:
             t.join(10)
         assert seen == {"a": "claude-haiku-5-5", "b": "claude-sonnet-5-5"}
         assert ai.last_mark_model is None  # this thread never marked anything
+
+
+class TestASupersededRunStopsSpending:
+    """The paid-call guard (a run whose claim was taken over) ends the fan-out at once."""
+
+    def test_queued_leaves_are_cancelled_and_no_call_follows_the_stop(self) -> None:
+        from lemely.io.gemini import paid_call_guard, run_paid_call_guard
+
+        checks = {"n": 0}
+
+        def owns_run() -> None:
+            checks["n"] += 1
+            if checks["n"] > 2:
+                raise RunStopError("claim lost")
+
+        marker_calls = _Marker(delay=0.01)
+
+        attempts: list[str] = []
+
+        class GuardedMarker:
+            def __call__(self, question: Any, *args: Any, **kwargs: Any) -> AIMarkResponse:
+                attempts.append(question.id)
+                run_paid_call_guard()  # what GeminiClient does before every billed request
+                return marker_calls(question, *args, **kwargs)
+
+        with (
+            patch.object(correction_ai.AICorrector, "mark_question", new=GuardedMarker()),
+            pytest.raises(RunStopError, match="claim lost"),
+            paid_call_guard(owns_run),
+        ):
+            correct_paper(
+                mark_scheme=_scheme([1] * 12),
+                extracted_answers=_answers([1] * 12),
+                gemini_client=_client(3),
+                expects_pages=False,
+            )
+
+        assert len(marker_calls.order) == 2  # only the two the guard allowed
+        # Leaves still queued when the run was superseded were never started.
+        assert len(attempts) < 12
+        assert checks["n"] == 3  # the third check failed; later requests re-raise without checking
+
+
+class TestProgressFramesKeepTheRunId:
+    """The web progress forwarder reads a queue scoped to one run, so a frame from a worker thread
+    must carry that run's id. Without ``copy_context`` it would be unscoped and reach every run."""
+
+    def test_frames_from_worker_threads_reach_only_their_own_runs_queue(self) -> None:
+        mine = bus.subscribe_queue("run-A")
+        other = bus.subscribe_queue("run-B")
+        token = current_run_id.set("run-A")
+        try:
+            _run([1] * 6, _Marker(delay=0.003), concurrency=4)
+        finally:
+            current_run_id.reset(token)
+            bus.unsubscribe_queue(mine)
+            bus.unsubscribe_queue(other)
+
+        def progress(q: Any) -> list[Any]:
+            events = []
+            while not q.empty():
+                event = q.get_nowait()
+                if event is not None and event.type is EventType.MARKING_PROGRESS:
+                    events.append(event)
+            return events
+
+        assert len(progress(mine)) == 6
+        assert progress(other) == []

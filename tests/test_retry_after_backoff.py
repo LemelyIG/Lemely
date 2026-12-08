@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import tempfile
 import threading
+import time
 from datetime import date
 from types import SimpleNamespace
 from typing import Any, cast
@@ -24,7 +25,13 @@ from pydantic import SecretStr
 from lemely.core.loose_schemas import MarkScheme
 from lemely.core.schemas import AIMarkResponse, ExtractedAnswer, ExtractedAnswers
 from lemely.io.correction_ai import correct_paper
-from lemely.io.gemini import GeminiClient, _reset_process_counters, record_calls, set_call_context
+from lemely.io.gemini import (
+    GeminiClient,
+    _call_deadline,
+    _reset_process_counters,
+    record_calls,
+    set_call_context,
+)
 from lemely.io.llm.errors import TransientCallError
 from lemely.io.providers import ProviderTransientError
 from lemely.io.providers.anthropic_adapter import AnthropicAdapter
@@ -220,12 +227,73 @@ class TestRetryPolicyWaits:
         (slept,) = _asked_for(sleeps)
         assert 1.0 <= slept <= 1.0 + 0.01
 
-    def test_an_absurd_hint_is_capped_at_the_policy_maximum(self, sleeps: MagicMock) -> None:
+    def test_a_hint_beyond_the_policy_maximum_ends_the_call_with_no_retry(
+        self, sleeps: MagicMock
+    ) -> None:
+        """120 s asked, 60 s the most a retry waits: retrying sooner would be too early."""
+        call = self._fails_then_succeeds(3, 120.0)
         with tempfile.TemporaryDirectory() as tmp:
             policy = self._policy(tmp)
-            policy(self._fails_then_succeeds(1, 3_600.0))
+            with pytest.raises(TransientCallError) as caught:
+                policy(call)
+        assert caught.value.retry_after == 120.0
+        assert _asked_for(sleeps) == []  # never slept, never retried
+
+    def test_a_hint_beyond_the_policy_maximum_is_attempted_exactly_once(
+        self, sleeps: MagicMock
+    ) -> None:
+        attempts = {"n": 0}
+
+        def call() -> str:
+            attempts["n"] += 1
+            raise TransientCallError("429", retry_after=3_600.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            with pytest.raises(TransientCallError):
+                policy(call)
+        assert attempts["n"] == 1
+        assert _asked_for(sleeps) == []
+
+    def test_a_hint_at_the_policy_maximum_is_waited_out_in_full(self, sleeps: MagicMock) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            assert policy(self._fails_then_succeeds(1, 60.0)) == "ok"
         (slept,) = _asked_for(sleeps)
         assert 60.0 <= slept <= 60.0 + 0.01
+
+    def test_a_hint_longer_than_the_time_left_ends_the_call(self, sleeps: MagicMock) -> None:
+        """30 s asked with 5 s of the call's deadline left: the existing deadline stop, no sleep."""
+        token = _call_deadline.set(time.monotonic() + 5.0)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                policy = self._policy(tmp)
+                with pytest.raises(TimeoutError):
+                    policy(self._fails_then_succeeds(1, 30.0))
+        finally:
+            _call_deadline.reset(token)
+        assert _asked_for(sleeps) == []
+
+    def test_a_transient_failure_without_a_hint_keeps_the_shared_behaviour(
+        self, sleeps: MagicMock
+    ) -> None:
+        """Every other caller of the policy (Gemini, uploads) sends no hint: unchanged retries."""
+        attempts = {"n": 0}
+
+        def call() -> str:
+            attempts["n"] += 1
+            raise TransientCallError("503")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp, max_retries=3)
+            with pytest.raises(TransientCallError):
+                policy(call)
+        assert attempts["n"] == 4  # the first try and max_retries retries
+        waits = _asked_for(sleeps)
+        assert len(waits) == 3
+        for attempt, wait in enumerate(waits, start=1):
+            base = _tenacity_base(attempt, 0.01)
+            assert base <= wait <= base + 0.01
 
     def test_retries_are_spread_so_workers_do_not_return_in_lockstep(
         self, sleeps: MagicMock
@@ -317,3 +385,40 @@ class TestParallelMarkingSurvivesARateLimit:
         assert len(waits) == 2
         assert waits[0] >= 1.0  # the 529's exponential floor
         assert waits[1] >= 5.0  # the 429 waited for its Retry-After
+
+
+class TestALongRetryAfterFlagsOnlyThatLeaf:
+    def test_the_refused_leaf_is_flagged_and_not_sent_again(self, sleeps: MagicMock) -> None:
+        leaves = 5
+        messages = _Messages({2: _status_error(429, {"retry-after": "120"})})
+        fake = SimpleNamespace(messages=messages, files=MagicMock())
+        helper = TestParallelMarkingSurvivesARateLimit()
+        with tempfile.TemporaryDirectory() as tmp:
+            client = GeminiClient(
+                _settings(tmp, marking_concurrency=3),
+                _genai_client=MagicMock(),
+                _anthropic_client=fake,
+                ledger=None,
+            )
+            result = correct_paper(
+                mark_scheme=helper._scheme(leaves),
+                extracted_answers=ExtractedAnswers(
+                    paper_id="t",
+                    source_scan="s.png",
+                    answers=[
+                        ExtractedAnswer(question_id=str(n), answer=f"a{n}", confidence=0.9)
+                        for n in range(1, leaves + 1)
+                    ],
+                ),
+                gemini_client=client,
+                expects_pages=False,
+            )
+
+        flagged = [q for q in result.questions if q.review_reason]
+        assert len(flagged) == 1
+        assert flagged[0].review_reason is not None
+        assert flagged[0].review_reason.startswith("AI marking failed")
+        assert flagged[0].awarded_marks == 0
+        assert sum(q.awarded_marks for q in result.questions) == leaves - 1
+        assert messages.calls == leaves  # the refused call was not sent a second time
+        assert _asked_for(sleeps) == []

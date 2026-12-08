@@ -503,11 +503,11 @@ class GeminiSettings(BaseModel):
     # prefix into the provider's cache before the rest read it. 6 matches the plan's measured
     # fan-out (marking p50 563 s -> ~90-150 s); 1 restores strictly one-at-a-time marking. It is
     # bounded by the provider's rate limit, not the CPU: a 429 backs off per call
-    # (``max_retries``, ``backoff_seconds``, and the provider's ``Retry-After`` up to 60 s, the
-    # Anthropic SDK's own rule). The USD and token ceilings are checked before each call and count
-    # only settled spend, so when one binds the calls already in flight still finish: at most
-    # ``marking_concurrency - 1`` calls, a few cents, past it. A leaf whose retries run out is
-    # flagged for review, never marked 0 silently.
+    # (``max_retries``, ``backoff_seconds``, and the provider's ``Retry-After``, never retried
+    # sooner; a longer ask than 60 s, the Anthropic SDK's own limit, ends that call). Each call
+    # promises its projected cost against the USD and token ceilings before it is sent, so with
+    # calls in flight no new one starts once the promises would cross a ceiling; the ones in
+    # flight finish. A leaf whose call fails is flagged for review, never marked 0 silently.
     marking_concurrency: int = Field(default=6, ge=1, le=16)
 
     def model_for(self, task_tag: str) -> str:

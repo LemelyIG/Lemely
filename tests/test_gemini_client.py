@@ -284,19 +284,24 @@ class GeminiClientTests(unittest.TestCase):
         settings = _make_settings(self.tmp, per_run_token_ceiling=100)
         client = GeminiClient(settings, _genai_client=mock_genai)
 
-        client.generate_structured(
-            system_prompt="s",
-            user_prompt="u1",
-            response_schema=_SimpleSchema,
-            prompt_version="1",
-        )
-        with self.assertRaises(ExternalServiceError):
+        # This pins the check on tokens already RECORDED. A request also promises its projected
+        # cost before it is sent (``_reserved_spend``, covered in tests/test_spend_reservation.py),
+        # and a ceiling of 100 is below any request's projection, so the promise is made
+        # negligible here to let the first call go out.
+        with patch.object(GeminiClient, "_project_spend", return_value=(0.0, 10)):
             client.generate_structured(
                 system_prompt="s",
-                user_prompt="u2",
+                user_prompt="u1",
                 response_schema=_SimpleSchema,
                 prompt_version="1",
             )
+            with self.assertRaises(ExternalServiceError):
+                client.generate_structured(
+                    system_prompt="s",
+                    user_prompt="u2",
+                    response_schema=_SimpleSchema,
+                    prompt_version="1",
+                )
 
     def test_usd_ceiling_raises_from_persistent_ledger(self) -> None:
         """The USD ceiling is enforced against the persistent ledger, so a
