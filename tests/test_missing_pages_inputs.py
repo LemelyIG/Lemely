@@ -27,7 +27,14 @@ from lemely.db import missing_pages_repo as repo
 from lemely.db.models.attempts import Upload
 from lemely.db.models.missing_pages import UploadSchemeVersion
 from lemely.db.models.teacher_papers import TeacherPaper
-from tests.mp_claim_support import PAPER, POLICY, STAMP, StudentWorld, TeacherWorld
+from tests.mp_claim_support import (
+    PAPER,
+    POLICY,
+    STAMP,
+    StudentWorld,
+    TeacherWorld,
+    no_reservation,
+)
 from tests.mp_s5_support import generation, paper_row, set_switches, throwaway_database, upload_row
 
 if TYPE_CHECKING:
@@ -456,7 +463,11 @@ def _claim(
     sm: sessionmaker[Session], world: StudentWorld | TeacherWorld, photos: str
 ) -> mpc.Admitted:
     return mpc.claim(
-        sm, world.request(photos=photos), inputs_of=inputs.current_inputs, policy=POLICY
+        sm,
+        world.request(photos=photos),
+        inputs_of=inputs.current_inputs,
+        policy=POLICY,
+        on_admitted=no_reservation,
     )
 
 
