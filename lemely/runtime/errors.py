@@ -48,8 +48,14 @@ class SchemeStructureRefused(ParseError):
     ``ParseError`` this one is *never* handed to an AI parser at upload: the best a live parse
     can do is the flat pool this refusal exists to prevent. Such a scheme is read offline, with
     its scoring rule validated and checked by a person, and published before it is needed.
-    The text is for logs, not for a user.
+    The text is for logs, not for a user. ``reason`` is a code from
+    :data:`lemely.io.det.refusals.REFUSAL_REASONS` naming the structure; it survives a
+    pickle round trip through the parse worker.
     """
+
+    def __init__(self, message: str, *, reason: str = "other") -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class ExternalServiceError(LemelyError):

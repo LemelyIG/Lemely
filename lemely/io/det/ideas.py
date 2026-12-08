@@ -27,6 +27,15 @@ import re
 from dataclasses import dataclass
 from itertools import pairwise
 
+from lemely.io.det.refusals import (
+    BARE_OR,
+    LOCAL_MAX,
+    MULTI_MARK_POOL,
+    OTHER,
+    PLANNING_ROUTES,
+    SECTION_COVERAGE,
+)
+
 _NUMBER_WORDS = {
     "one": 1,
     "two": 2,
@@ -71,7 +80,15 @@ _RESIDUE_RE = re.compile(r"(?:(?![A-Za-z]{3})\S)+(?:\s+(?:(?![A-Za-z]{3})\S)+)*"
 
 
 class Ambiguous(ValueError):
-    """The cell shows several ideas but its marks cannot be attributed to them."""
+    """The cell shows several ideas but its marks cannot be attributed to them.
+
+    ``reason`` is the refusal code (:mod:`lemely.io.det.refusals`) for the structure the
+    cell needs.
+    """
+
+    def __init__(self, message: str, reason: str = OTHER) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -205,26 +222,30 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
     markers do not account for *marks*.
     """
     if _EACH_SECTION_RE.search(text):
-        raise Ambiguous("marks from each section require a section-coverage rule")
+        raise Ambiguous(
+            "marks from each section require a section-coverage rule", SECTION_COVERAGE
+        )
     if _PLANNING_ROUTE_RE.match(text):
-        raise Ambiguous("planning methods must be scored as exclusive routes")
+        raise Ambiguous("planning methods must be scored as exclusive routes", PLANNING_ROUTES)
     mode = _mode(_POOL_RE.sub("", text))
     if _ROUTE_SPLIT_RE.search(text):
         if _or_joins_wordings(text, mode):
             text = re.sub(r"\n[^\S\n]*OR[^\S\n]*\n", " or ", text)
         elif mode is not None or _PAIR_ROLE_RE.search(text) or _PAIR_HEADING_RE.match(text):
-            raise Ambiguous("bare OR needs a provable split into alternative routes or wordings")
+            raise Ambiguous(
+                "bare OR needs a provable split into alternative routes or wordings", BARE_OR
+            )
     pools = list(_POOL_RE.finditer(text))
     caps = list(_MAX_RE.finditer(text))
     if len(pools) + len(caps) > 1:
-        raise Ambiguous("more than one stated cap in one point")
+        raise Ambiguous("more than one stated cap in one point", LOCAL_MAX)
     if mode is None:
         if caps:
-            raise Ambiguous('"max" with no marker separating the ideas')
+            raise Ambiguous('"max" with no marker separating the ideas', LOCAL_MAX)
         if pools:
             listed = _slash_list(text, pools, marks)
             if listed is None:
-                raise Ambiguous('"any N from" with no marker separating the ideas')
+                raise Ambiguous('"any N from" with no marker separating the ideas', LOCAL_MAX)
             return listed
         return None
 
@@ -251,7 +272,7 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
             raise Ambiguous(f"fewer marked ideas than the {stated} to choose")
         pooled = listed_marks > stated
         if pooled and any(i.marks != 1 for i in listed):
-            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules")
+            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL)
         return fixed + [Idea(i.text, i.marks, pooled) for i in listed]
 
     ideas = _ideas(text, mode)
@@ -269,9 +290,13 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         and any(idea.marks > 1 for idea in ideas)
         and sum(bool(_LEAD_RE.match(line.strip())) for line in text.splitlines()) >= 2
     ):
-        raise Ambiguous("a multi-mark planning heading needs individually marked answers")
+        raise Ambiguous(
+            "a multi-mark planning heading needs individually marked answers", PLANNING_ROUTES
+        )
     if caps and _number(caps[0].group(1)) != marks:
-        raise Ambiguous(f'a local "max" needs a cap separate from the tariff of {marks}')
+        raise Ambiguous(
+            f'a local "max" needs a cap separate from the tariff of {marks}', LOCAL_MAX
+        )
     if len(ideas) < 2:
         return None
     total = sum(i.marks for i in ideas)
@@ -282,7 +307,7 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         # is in the question, the scheme lists every creditable answer). A cap
         # stated in the cell must agree with it.
         if any(i.marks != 1 for i in ideas):
-            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules")
+            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules", MULTI_MARK_POOL)
         return [Idea(i.text, i.marks, True) for i in ideas]
     raise Ambiguous(f"marked ideas are worth {total} against a tariff of {marks}")
 

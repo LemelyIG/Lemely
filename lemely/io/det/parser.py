@@ -5,13 +5,20 @@ Wires together all pipeline stages into ``DeterministicMarkSchemeParser``.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import takewhile
 from typing import TYPE_CHECKING, Any
 
 import structlog
 from pydantic import ValidationError
 
-from lemely.core.loose_schemas import MarkScheme, MathMarkType, PaperType, Question
+from lemely.core.loose_schemas import (
+    MarkScheme,
+    MarkSchemeMetadata,
+    MathMarkType,
+    PaperType,
+    Question,
+)
 from lemely.io.det import gmp as _gmp
 from lemely.io.det import metadata as _meta
 from lemely.io.det import reconcile as _reconcile
@@ -25,8 +32,9 @@ from lemely.io.det.columns import (
 )
 from lemely.io.det.marks import parse_marks_cell
 from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
+from lemely.io.det.refusals import StructureRefusal, locate_pages
 from lemely.io.det.rows import build_questions
-from lemely.io.det.tables import select_tables
+from lemely.io.det.tables import select_tables_with_pages
 from lemely.runtime.config import DetParserSettings
 from lemely.runtime.errors import ParseError
 
@@ -56,6 +64,43 @@ class DeterministicMarkSchemeParser:
         self._cfg = cfg or DetParserSettings()
 
     def __call__(self, pdf_path: Path) -> MarkScheme:
+        metadata, questions = self._read(pdf_path)
+        cfg = self._cfg
+
+        # --- Stage 4: reconcile (outside pdfplumber context) ---------------
+        _reconcile.check(
+            questions,
+            metadata,
+            escalate_on_mark_mismatch=cfg.escalate_on_mark_mismatch,
+            mark_reconcile_tolerance=cfg.mark_reconcile_tolerance,
+            escalate_on_defaulted_marks=cfg.escalate_on_defaulted_marks,
+            escalate_on_duplicate_leaf_ids=cfg.escalate_on_duplicate_leaf_ids,
+            escalate_on_primary_sum_breach=cfg.escalate_on_primary_sum_breach,
+            source=pdf_path.name,
+        )
+
+        # --- Stage 5: pydantic validation ----------------------------------
+        try:
+            scheme = MarkScheme(metadata=metadata, questions=questions)
+        except ValidationError as exc:
+            raise ParseError(f"MarkScheme validation failed for {pdf_path.name}: {exc}") from exc
+
+        # --- Stage 6: no point without its answer text ----------------------
+        # A parse-time check, not a model validator: schemes already stored keep loading.
+        if blanks := scheme.blank_answer_point_ids():
+            raise ParseError(
+                f"Answer point without answer text in {pdf_path.name}: {', '.join(blanks)}"
+            )
+        return scheme
+
+    def _read(
+        self, pdf_path: Path, refusals: list[StructureRefusal] | None = None
+    ) -> tuple[MarkSchemeMetadata, list[Question]]:
+        """Stages 1-3: the metadata and the question tree.
+
+        With *refusals*, a leaf refused for its structure is left out of the tree and
+        described there; without it, the first such leaf raises.
+        """
         try:
             import pdfplumber
         except ImportError as exc:
@@ -91,39 +136,16 @@ class DeterministicMarkSchemeParser:
             )
 
             # --- Stage 3: questions ----------------------------------------
-            questions = self._extract_questions(pdf, metadata)
-
-        # --- Stage 4: reconcile (outside pdfplumber context) ---------------
-        _reconcile.check(
-            questions,
-            metadata,
-            escalate_on_mark_mismatch=cfg.escalate_on_mark_mismatch,
-            mark_reconcile_tolerance=cfg.mark_reconcile_tolerance,
-            escalate_on_defaulted_marks=cfg.escalate_on_defaulted_marks,
-            escalate_on_duplicate_leaf_ids=cfg.escalate_on_duplicate_leaf_ids,
-            escalate_on_primary_sum_breach=cfg.escalate_on_primary_sum_breach,
-            source=pdf_path.name,
-        )
-
-        # --- Stage 5: pydantic validation ----------------------------------
-        try:
-            scheme = MarkScheme(metadata=metadata, questions=questions)
-        except ValidationError as exc:
-            raise ParseError(f"MarkScheme validation failed for {pdf_path.name}: {exc}") from exc
-
-        # --- Stage 6: no point without its answer text ----------------------
-        # A parse-time check, not a model validator: schemes already stored keep loading.
-        if blanks := scheme.blank_answer_point_ids():
-            raise ParseError(
-                f"Answer point without answer text in {pdf_path.name}: {', '.join(blanks)}"
-            )
-        return scheme
+            questions = self._extract_questions(pdf, metadata, refusals)
+        return metadata, questions
 
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _extract_questions(self, pdf: Any, metadata: Any) -> list[Question]:
+    def _extract_questions(
+        self, pdf: Any, metadata: Any, refusals: list[StructureRefusal] | None = None
+    ) -> list[Question]:
         cfg = self._cfg
 
         if metadata.paper_type == PaperType.MCQ:
@@ -163,11 +185,12 @@ class DeterministicMarkSchemeParser:
             return questions_mcq
 
         # Theory / practical papers
-        all_tables = select_tables(
+        paged = select_tables_with_pages(
             pdf,
             page_start=2,
             max_mark=cfg.max_mark_per_point,
         )
+        all_tables = [table for _, table in paged]
         if not all_tables:
             raise ParseError(
                 f"No tables found in {metadata.source_document or 'PDF'} — "
@@ -179,10 +202,18 @@ class DeterministicMarkSchemeParser:
             source=metadata.source_document,
             table_count=len(all_tables),
         )
-        return self._parse_theory_tables(all_tables, source=metadata.source_document or "")
+        questions = self._parse_theory_tables(
+            all_tables, source=metadata.source_document or "", refusals=refusals
+        )
+        if refusals is not None:
+            refusals[:] = [replace(r, pages=locate_pages(r.text, paged)) for r in refusals]
+        return questions
 
     def _parse_theory_tables(
-        self, tables: list[list[list[str | None]]], source: str = ""
+        self,
+        tables: list[list[list[str | None]]],
+        source: str = "",
+        refusals: list[StructureRefusal] | None = None,
     ) -> list[Question]:
         cfg = self._cfg
 
@@ -242,6 +273,7 @@ class DeterministicMarkSchemeParser:
                 header_keywords=cfg.header_keywords,
                 marks_column_known=True,
                 emit_scoring_rules=cfg.emit_scoring_rules,
+                refusals=refusals,
             )
 
         # No table prints a Question/Marks header: infer one layout from the data.
@@ -259,6 +291,7 @@ class DeterministicMarkSchemeParser:
             layout,
             max_mark=cfg.max_mark_per_point,
             header_keywords=cfg.header_keywords,
+            refusals=refusals,
         )
 
     def _table_layouts(
@@ -613,3 +646,19 @@ def _hoist_marks_printed_above_label(rows: list[list[str | None]]) -> list[list[
             continue
         out[label_index][3], out[above][3] = out[above][3], ""
     return out
+
+
+def parse_with_refusals(
+    pdf_path: Path, cfg: DetParserSettings | None = None
+) -> tuple[MarkSchemeMetadata, list[Question], list[StructureRefusal]]:
+    """Parse a mark scheme, leaving out each leaf refused for its structure.
+
+    Every other question is parsed as :class:`DeterministicMarkSchemeParser` parses it. Each
+    refused leaf is left out of the tree (its parent stays) and described once in the list.
+    The mark-total check does not run here, because the refused leaves' marks are missing:
+    whoever puts them back runs it on the whole scheme. Any failure that is not a
+    structure refusal still raises.
+    """
+    refusals: list[StructureRefusal] = []
+    metadata, questions = DeterministicMarkSchemeParser(cfg)._read(pdf_path, refusals)
+    return metadata, questions, refusals
