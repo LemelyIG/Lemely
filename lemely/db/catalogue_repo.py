@@ -13,9 +13,11 @@ from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 
+from lemely.core.coverage_window import window_refusal_messages
 from lemely.core.topics import topic_sort_key
 from lemely.db.models.academic import Subject
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
+from lemely.db.paper_window import window_refusal
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
@@ -68,8 +70,14 @@ PAPER_UNIDENTIFIED_MESSAGE = (
 )
 
 #: Every marking refusal: written for the person marking, so they may be shown as they are.
+#: The two window sentences (too old, too new) live in :mod:`lemely.core.coverage_window`.
 PAPER_REFUSAL_MESSAGES: frozenset[str] = frozenset(
-    {PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE, PAPER_UNIDENTIFIED_MESSAGE}
+    {
+        PRACTICAL_PAPER_MESSAGE,
+        INACTIVE_UPLOAD_MESSAGE,
+        PAPER_UNIDENTIFIED_MESSAGE,
+        *window_refusal_messages(),
+    }
 )
 
 
@@ -87,17 +95,26 @@ def is_practical_paper(session: Session, code: str, paper_number: int) -> bool:
     return practical is True
 
 
-def paper_refusal(session: Session, code: str, paper_number: int) -> str | None:
+def paper_refusal(
+    session: Session,
+    code: str,
+    paper_number: int,
+    session_month: str | None = None,
+    session_year: int | None = None,
+) -> str | None:
     """Why a scan of this paper is refused, or ``None`` when it may be marked.
 
-    A switched-off subject and a practical test are refused. The check reads two catalogue
-    rows and nothing else, so a caller runs it before any scheme lookup or model call and a
-    refused paper costs nothing.
+    A switched-off subject, a practical test and (when the session is named) a paper outside
+    the subject's window are refused. The check reads three catalogue rows and nothing else,
+    so a caller runs it before any scheme lookup or model call and a refused paper costs
+    nothing.
     """
     if not is_subject_active(session, code):
         return INACTIVE_UPLOAD_MESSAGE
     if is_practical_paper(session, code, paper_number):
         return PRACTICAL_PAPER_MESSAGE
+    if session_month is not None:
+        return window_refusal(session, code, session_month, session_year)
     return None
 
 
@@ -120,13 +137,25 @@ class CatalogueService:
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
 
-    def marking_refusal(self, code: str, paper_number: int) -> str | None:
+    def marking_refusal(
+        self,
+        code: str,
+        paper_number: int,
+        session_month: str | None = None,
+        session_year: int | None = None,
+    ) -> str | None:
         """Why a paper of this subject cannot be marked, or ``None`` when it can.
 
-        Unknown subjects and papers return ``None``: today's behaviour is kept for them.
+        Unknown subjects and papers return ``None``: today's behaviour is kept for them. Name
+        the session to have the subject's window judged too.
         """
         with self._sessionmaker() as session:
-            return paper_refusal(session, code, paper_number)
+            return paper_refusal(session, code, paper_number, session_month, session_year)
+
+    def window_refusal(self, code: str, session_month: str, session_year: int | None) -> str | None:
+        """The sentence a paper outside the subject's window is told, or ``None``."""
+        with self._sessionmaker() as session:
+            return window_refusal(session, code, session_month, session_year)
 
     def is_active(self, code: str) -> bool:
         """False only for a catalogued subject that is switched off."""

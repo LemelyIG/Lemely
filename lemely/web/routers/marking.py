@@ -235,6 +235,19 @@ def paper_found(metadata: ExamMetadata, catalogue: CatalogueService) -> PaperFou
     )
 
 
+def _window_refusal(metadata: ExamMetadata | None, catalogue: CatalogueService) -> str | None:
+    """The sentence for a paper outside its subject's window (too old, no public scheme yet).
+
+    Said where the paper is picked, on the paper check, so a student never reaches the "no mark
+    scheme" screen for a paper Lemely does not mark, and never starts a run that is refused.
+    """
+    if metadata is None:
+        return None
+    return catalogue.window_refusal(
+        metadata.subject_code, metadata.session_month, metadata.session_year
+    )
+
+
 def _refusal_error(paper: ResolvedPaper, snapshot: ProgressSnapshot | None) -> str | None:
     """The paper's error for a browser; a student's refused run shows its refusal sentence.
 
@@ -466,6 +479,7 @@ def detect_paper(
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue) if metadata else None,
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+        refusal=_window_refusal(metadata, catalogue),
     )
 
 
@@ -517,6 +531,7 @@ def choose_paper(
     return DetectResultDTO(
         paper=paper_found(metadata, catalogue),
         schemeSource=_scheme_source(detail.storage_path, metadata, storage, settings, corpus),
+        refusal=_window_refusal(metadata, catalogue),
     )
 
 
@@ -597,9 +612,10 @@ async def attach_mark_scheme(
         raise HTTPException(status_code=409, detail=BEING_MARKED_MESSAGE)
     metadata = current.metadata
     paper = await anyio.to_thread.run_sync(paper_found, metadata, catalogue) if metadata else None
+    refusal = await anyio.to_thread.run_sync(_window_refusal, metadata, catalogue)
     # The scheme just stored is the one marking will read ("own" wins over the corpus), so it is
     # reported as it is: reading it back would block on storage to learn what was just written.
-    return DetectResultDTO(paper=paper, schemeSource="own")
+    return DetectResultDTO(paper=paper, schemeSource="own", refusal=refusal)
 
 
 def _replace_scheme(storage: StorageBackend, bucket: str, key: str, data: bytes) -> None:

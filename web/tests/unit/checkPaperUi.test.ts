@@ -56,6 +56,35 @@ describe("CheckPaper while a mark scheme uploads", () => {
   })
 })
 
+describe("CheckPaper outside the subject's window", () => {
+  const TOO_OLD = "We mark papers from 2019 onwards. Try a more recent paper."
+  const TOO_NEW = "The mark scheme for this paper isn't out yet. Try again after it's published."
+  const refused = (refusal: string, schemeSource: DetectResult["schemeSource"] = "none"): string =>
+    check({ detect: { schemeSource, paper: PAPER.paper, refusal } })
+
+  it.each([TOO_OLD, TOO_NEW])("says %s instead of 'no mark scheme', and offers only a change of paper", (sentence) => {
+    const html = refused(sentence)
+    expect(html).toContain("0580/42")
+    expect(html).toContain(sentence.replaceAll("'", "&#x27;"))
+    expect(html).toContain("No, change paper")
+    expect(html).not.toContain("We don’t have the mark scheme")
+    expect(html).not.toContain("Upload mark scheme")
+    expect(html).not.toContain("Yes, mark it")
+  })
+
+  it("holds back the run even when a scheme is on file", () => {
+    const html = refused(TOO_OLD, "official")
+    expect(html).toContain("No, change paper")
+    expect(html).not.toContain("Yes, mark it")
+  })
+
+  it("shows no refusal for a paper inside the window", () => {
+    const html = check({ detect: { ...PAPER, refusal: null } })
+    expect(html).toContain("Yes, mark it")
+    expect(html).not.toContain("No, change paper")
+  })
+})
+
 describe("CheckPaper", () => {
   it("shows the paper found and both choices", () => {
     const html = check()

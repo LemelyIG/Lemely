@@ -79,6 +79,9 @@ class MarkingProgressDTO(BaseModel):
 class DetectResultDTO(BaseModel):
     paper: PaperFoundDTO | None
     schemeSource: Literal["own", "official", "none", "unknown"]
+    #: Set when the paper is outside the subject's window (too old, or no public scheme yet):
+    #: the sentence to show instead of "no mark scheme", and the run is refused if started.
+    refusal: str | None = None
 
 
 class PaperChoiceDTO(ApiModel):

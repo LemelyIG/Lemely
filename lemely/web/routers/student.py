@@ -1096,13 +1096,20 @@ def _email_parents_of_marked_paper(
         log.exception("parent_instant_email_failed", seam="parent_instant_email")
 
 
-def _require_markable(catalogue: CatalogueService, subject_code: str, paper_number: int) -> None:
+def _require_markable(
+    catalogue: CatalogueService,
+    subject_code: str,
+    paper_number: int,
+    session_month: str | None = None,
+    session_year: int | None = None,
+) -> None:
     """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
 
-    A switched-off subject or a practical test. Called before the scheme is looked up or
-    parsed, so a refused paper costs nothing.
+    A switched-off subject, a practical test, or (when the session is named) a paper outside
+    the subject's window. Called before the scheme is looked up or parsed, so a refused paper
+    costs nothing.
     """
-    refusal = catalogue.marking_refusal(subject_code, paper_number)
+    refusal = catalogue.marking_refusal(subject_code, paper_number, session_month, session_year)
     if refusal is not None:
         raise PaperRefusedError(refusal)
 
@@ -1459,7 +1466,9 @@ def student_correct(
                                 message=METADATA_DETECTION_FAILED_MESSAGE,
                             )
                     owns_run()
-                    # Retired subjects are read-only and practical tests are not marked. Decided
+                    # Retired subjects are read-only, practical tests are not marked, and a paper
+                    # outside the subject's window (too old, or no public scheme yet) is refused
+                    # with its own sentence. Decided
                     # from the scan's detected identity before anything is reserved or looked up,
                     # so a refused paper costs nothing: no hold on the subject's chain, no scheme
                     # read, no marking call.
@@ -1470,7 +1479,13 @@ def student_correct(
                     # paper is never parsed blind (owner decision 98). With no scheme either there
                     # is nothing to parse, and the run ends as "no mark scheme" below.
                     if metadata is not None:
-                        _require_markable(catalogue, metadata.subject_code, metadata.paper_number)
+                        _require_markable(
+                            catalogue,
+                            metadata.subject_code,
+                            metadata.paper_number,
+                            metadata.session_month,
+                            metadata.session_year,
+                        )
                     elif sibling_scheme is not None:
                         require_scheme_paper_markable(catalogue, sibling_scheme)
                         owns_run()
