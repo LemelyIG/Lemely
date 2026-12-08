@@ -7,6 +7,7 @@ import { QueryState } from "@/components/ui/query-state"
 import { SkeletonBlock } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useStudentPaper } from "@/lib/hooks/useClassExams"
+import { NOT_COUNTED_CHIP } from "@/lib/notCountedCopy"
 import { useIsPhone } from "./useIsPhone"
 import { teacherLoadFailureMessage } from "@/lib/teacherOutcome"
 import { cn } from "@/lib/utils"
@@ -38,8 +39,11 @@ export function StudentPaper() {
     >
       {(p) => {
         const lost = p.questions.filter((q) => q.marksLost > 0)
-        const full = p.questions.length - lost.length
-        const list = order === "lost" ? [...lost].sort((a, b) => b.marksLost - a.marksLost) : p.questions
+        const notCounted = p.questions.filter((q) => q.notCounted)
+        const full = p.questions.length - lost.length - notCounted.length
+        const list = order === "lost"
+          ? [...lost].sort((a, b) => b.marksLost - a.marksLost).concat(notCounted)
+          : p.questions
         const requestedId = params.get("q")
         const selectedId = list.some((q) => q.questionResultId === requestedId)
           ? requestedId
@@ -88,11 +92,11 @@ export function StudentPaper() {
                     <span className="min-w-0">
                       <b className="block truncate text-md font-semibold">{q.topic ?? "Question"}</b>
                       <span className="flex items-center gap-1.5 text-dense text-on-surface-variant">
-                        <i className={cn("size-2 rounded-full", q.awarded === null ? "bg-on-surface-variant" : q.marksLost > 0 ? "bg-error" : "bg-success")} aria-hidden />
-                        {q.awarded === null ? "Blank" : q.reviewItemId ? "To review" : q.marksLost > 0 ? `${q.marksLost} lost` : "Full marks"}
+                        <i className={cn("size-2 rounded-full", q.notCounted || q.awarded === null ? "bg-on-surface-variant" : q.marksLost > 0 ? "bg-error" : "bg-success")} aria-hidden />
+                        {q.notCounted ? NOT_COUNTED_CHIP : q.awarded === null ? "Blank" : q.reviewItemId ? "To review" : q.marksLost > 0 ? `${q.marksLost} lost` : "Full marks"}
                       </span>
                     </span>
-                    <span className={cn("font-display text-2xl leading-none font-extrabold", q.marksLost === 0 && "text-success-text")}>
+                    <span className={cn("font-display text-2xl leading-none font-extrabold", !q.notCounted && q.marksLost === 0 && "text-success-text")}>
                       <bdi dir="ltr">{q.awarded ?? "–"}<small className="text-sm text-on-surface-variant">/{q.maximum}</small></bdi>
                     </span>
                   </button>

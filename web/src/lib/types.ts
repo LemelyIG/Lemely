@@ -38,6 +38,8 @@ export interface QuestionResult {
   questionId: string
   awardedMarks: number
   maxMarks: number
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
   markerSource: MarkerSource
   confidence?: number
   feedback?: string

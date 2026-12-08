@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 */
 import { Chip } from "@/components/ui/chip"
 import type { ClassExam } from "@/lib/classExamTypes"
+import { NOT_COUNTED_CELL_LABEL } from "@/lib/notCountedCopy"
 import { cn } from "@/lib/utils"
 import { heatmapFill } from "../heatmapScale"
 import { questionBars } from "../papersViewModel"
@@ -127,9 +128,9 @@ export function Heatmap({
                 </th>
                 {exam.questions.map((q, col) => {
                   const c = cells?.get(q.questionId)
-                  const fill = heatmapFill(c ? c.awarded : null, c?.maximum ?? q.maximumMarks)
+                  const fill = heatmapFill(c && !c.notCounted ? c.awarded : null, c?.maximum ?? q.maximumMarks)
                   const isSel = selected?.attemptId === s.attemptId && selected.questionId === q.questionId
-                  const label = c ? (c.awarded === null ? "blank" : `${c.awarded}/${c.maximum}`) : "no answer"
+                  const label = c ? (c.notCounted ? NOT_COUNTED_CELL_LABEL : c.awarded === null ? "blank" : `${c.awarded}/${c.maximum}`) : "no answer"
                   return (
                     <td key={q.questionId} className={cn("p-0", gap)}>
                       <button

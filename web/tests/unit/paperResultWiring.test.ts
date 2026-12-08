@@ -59,6 +59,15 @@ describe("S1 result wiring (lane L7)", () => {
     expect(crop).toContain("onDecodeError={crop.onDecodeError}")
   })
 
+  it("lists the optional questions that do not count towards the paper total", () => {
+    expect(body).toContain("result.questions.filter((question) => question.notCounted)")
+    expect(body).toContain("{NOT_COUNTED_HEADING}")
+    expect(body).toContain("{question.awardedMarks}/{question.maxMarks}")
+    expect(read("src/lib/notCountedCopy.ts")).toContain("PENDING OWNER APPROVAL")
+    expect(read("src/portals/teacher/papers/StudentPaper.tsx")).toContain("q.notCounted ? NOT_COUNTED_CHIP")
+    expect(read("src/portals/teacher/papers/components/Heatmap.tsx")).toContain("c && !c.notCounted ? c.awarded : null")
+  })
+
   it("keeps the parent view read-only", () => {
     expect(body).toContain('const isStudent = result.viewer === "student"')
     const parent = read("src/portals/parent/screens/ChildPaperResult.tsx")

@@ -51,6 +51,8 @@ export interface HeatmapCellValue {
   awarded: number | null
   maximum: number
   questionResultId: string
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
 }
 
 export interface HeatmapRow {
@@ -108,6 +110,8 @@ export interface StudentPaperQuestion {
   awarded: number | null
   maximum: number
   marksLost: number
+  /** An optional question the student's better ones replace in the paper total. */
+  notCounted?: boolean
   reviewReason: string | null
   reviewItemId: string | null
   studentAnswer: string | null

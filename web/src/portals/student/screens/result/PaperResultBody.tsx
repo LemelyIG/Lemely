@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { useEffect, useRef } from "react"
 import { useNavigate } from "react-router-dom"
+import { NOT_COUNTED_HEADING } from "@/lib/notCountedCopy"
 import type { PaperResult } from "@/lib/paperResultTypes"
 import { FirstPaperNote } from "./FirstPaperNote"
 import { FullMarksNote } from "./FullMarksNote"
@@ -12,7 +13,7 @@ import { RevealOverlay } from "./RevealOverlay"
 import { WinRows } from "./WinRows"
 import { DeletePaperControl } from "./DeletePaperButton"
 import {
-  binnyMoodFor, firstPaperLabel, fullMarksChip, nextStep, paperMeta, resultLayout, subjectTitle, winRows,
+  binnyMoodFor, firstPaperLabel, fullMarksChip, nextStep, paperMeta, questionLabel, resultLayout, subjectTitle, winRows,
 } from "./resultModel"
 import "./result.css"
 
@@ -39,6 +40,7 @@ export function PaperResultBody({
   const navigate = useNavigate()
   const layout = resultLayout(result)
   const rows = winRows(result)
+  const notCounted = result.questions.filter((question) => question.notCounted)
   const step = nextStep(result, rows)
   const isStudent = result.viewer === "student"
   const shown = !revealing
@@ -110,6 +112,18 @@ export function PaperResultBody({
           </div>
           {left}
           {right}
+          {notCounted.length > 0 && (
+            <section aria-labelledby="s1-not-counted" className={right ? "shell-lg:col-span-2" : undefined}>
+              <h2 id="s1-not-counted" className="s1-sec text-on-surface">{NOT_COUNTED_HEADING}</h2>
+              <ul className="mt-1 grid gap-1 text-body-md text-on-surface-variant">
+                {notCounted.map((question) => (
+                  <li key={question.questionResultId}>
+                    {questionLabel(question.questionId)} · {question.awardedMarks}/{question.maxMarks}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {isStudent && deleteAttemptId && result.subjectCode ? (
             <div className={right ? "shell-lg:col-start-2" : undefined}>
               <DeletePaperControl attemptId={deleteAttemptId} subjectCode={result.subjectCode} />
