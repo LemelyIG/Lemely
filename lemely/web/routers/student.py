@@ -1333,14 +1333,18 @@ def student_correct(
             # spare) has still subscribed, and the ``finally`` below can only unsubscribe a
             # recorder it can see.
             try:
-                attempt = progress_repo.reset(owned.id, owner_kind="student")
-                recorder = ProgressRecorder(
-                    progress_repo,
-                    owned.id,
-                    scope=current_run_id.get() or run_scope,
-                    attempt=attempt,
-                )
-                recorder.start()
+                # Begun only while this run still holds the claim, in the transaction that
+                # checks it: a worker woken after a newer claim must not wipe the newer run's
+                # board. None means the claim is gone, so this run owns no board.
+                attempt = upload_repo.begin_progress_attempt(owned.id, token, owner_kind="student")
+                if attempt is not None:
+                    recorder = ProgressRecorder(
+                        progress_repo,
+                        owned.id,
+                        scope=current_run_id.get() or run_scope,
+                        attempt=attempt,
+                    )
+                    recorder.start()
             except Exception:
                 log.exception(
                     "marking_progress_write_failed", upload_id=str(owned.id), write="start"

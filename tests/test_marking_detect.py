@@ -677,10 +677,14 @@ def test_every_reader_judges_a_run_lost_by_the_same_rule(
 
     monkeypatch.setattr(student_router, "MARKING_RUN_STALE_AFTER", timedelta(minutes=5))
     assert marking.resolve_paper(str(pid), auth, repo, MagicMock()).lost is True
-    assert api.put(url, json=CHOICE_BODY).status_code == 200
     run = repo.get_run(user_id=str(owner), upload_id=str(pid))
     assert run is not None
     assert student_router._run_dto(run).stale is True
+    assert api.put(url, json=CHOICE_BODY).status_code == 200
+    # The choice ended the lost run: the paper now reads as stopped, not as a run to recover.
+    ended = repo.get_run(user_id=str(owner), upload_id=str(pid))
+    assert ended is not None
+    assert (ended.status, student_router._run_dto(ended).stale) == (UploadStatus.failed, False)
 
 
 def test_detect_on_a_stale_processing_row_runs_and_stores(
@@ -740,8 +744,10 @@ def test_a_paper_check_on_a_stale_row_does_not_make_the_run_read_as_live(
 ) -> None:
     """``updated_at`` is the run's start clock: a metadata write must not restart it.
 
-    Both writes (detect, choose) on a stale row leave the clock where it was, so the
-    run still reads as lost and the next paper check is not refused for 20 more minutes.
+    Both writes (detect, choose) on a stale row leave the clock where it was, so neither
+    makes the run read as live and the next paper check is not refused for 20 more minutes.
+    A choice also ends the lost run (``failed``, no token): see
+    ``tests/test_upload_run_fence_followups.py``.
     """
     sm, storage, settings = pg_sessionmaker, FakeStorageBackend(), _settings(tmp_path, key=True)
     student = seed_user(sm)
@@ -755,7 +761,7 @@ def test_a_paper_check_on_a_stale_row_does_not_make_the_run_read_as_live(
     assert _clock(sm, pid) == before
     assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
     assert _clock(sm, pid) == before
-    # Still lost, so the student can change the paper again.
+    # The run is over, so the student can change the paper again, and it never reads as live.
     assert api.put(f"/api/student/uploads/{pid}/paper", json=CHOICE_BODY).status_code == 200
     resolved = marking.resolve_paper(
         str(pid),
@@ -763,7 +769,8 @@ def test_a_paper_check_on_a_stale_row_does_not_make_the_run_read_as_live(
         StudentUploadRepository(sm),
         MagicMock(),
     )
-    assert resolved.lost is True
+    assert (resolved.status, resolved.lost) == (UploadStatus.failed, False)
+    assert _clock(sm, pid) == before
 
 
 def test_get_metadata_reads_an_invalid_row_as_none(

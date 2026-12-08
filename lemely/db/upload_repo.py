@@ -20,11 +20,12 @@ from typing import TYPE_CHECKING
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import case, func, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.history_repo import parse_user_id
+from lemely.db.marking_progress_repo import begin_attempt_statement
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.runtime.errors import RunStopError
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlalchemy.orm import Session, sessionmaker
+
+    from lemely.db.marking_progress_repo import OwnerKind
 
 log = structlog.get_logger(__name__)
 
@@ -416,6 +419,15 @@ class StudentUploadRepository:
         soft-deleted upload is never claimed. An ``UPDATE`` carries no loader criterion,
         so ``deleted_at`` is excluded here and not by the session listener.
         """
+        # The row is locked first and the clock read after, in the next statement. ``now()`` is
+        # the transaction's start, so a claim that waited ``W`` seconds on the row would have
+        # stamped a run ``W`` seconds old and judged a run that went stale during the wait as
+        # still live; ``clock_timestamp()`` is the moment the claim is admitted. Locked ahead of
+        # the write because a single ``UPDATE`` tests its condition before it waits for a
+        # row lock, and only re-tests it if the holder changed the row. ``FOR NO KEY UPDATE`` is
+        # the lock an ``UPDATE`` of this row takes anyway, so a foreign key check on an attempt
+        # insert (``FOR KEY SHARE``) never waits on it.
+        admitted = func.clock_timestamp()
         stmt = (
             update(Upload)
             .where(
@@ -423,18 +435,25 @@ class StudentUploadRepository:
                 Upload.deleted_at.is_(None),
                 or_(
                     Upload.status != UploadStatus.processing,
-                    Upload.updated_at < func.now() - stale_after,
+                    Upload.updated_at < admitted - stale_after,
                 ),
             )
             .values(
                 status=UploadStatus.processing,
-                run_started_at=func.now(),
-                updated_at=func.now(),
+                run_started_at=admitted,
+                updated_at=admitted,
             )
             .returning(Upload.run_started_at)
             .execution_options(synchronize_session=False)
         )
         with self._sm.begin() as session:
+            locked = session.execute(
+                select(Upload.id)
+                .where(Upload.id == upload_id, Upload.deleted_at.is_(None))
+                .with_for_update(key_share=True)
+            ).scalar_one_or_none()
+            if locked is None:
+                return None
             return session.execute(stmt).scalar_one_or_none()
 
     def confirm_run(self, upload_id: uuid.UUID, token: datetime) -> bool:
@@ -614,24 +633,60 @@ class StudentUploadRepository:
             )
             return True
 
+    def begin_progress_attempt(
+        self,
+        upload_id: uuid.UUID,
+        token: datetime,
+        *,
+        owner_kind: OwnerKind,
+        stage: str | None = None,
+    ) -> int | None:
+        """Start the marking board's next attempt for a run that still holds ``token``.
+
+        Returns the attempt's number, or ``None`` when ``token`` no longer owns the paper (a
+        newer run claimed it, or the paper is deleted) and nothing is written. The upload row
+        is locked ``FOR SHARE`` first and the board's upsert runs in the same transaction, so
+        a newer claim either committed first (and this sees its token and writes nothing) or
+        waits for this write and then raises the attempt itself. Without the check, a worker
+        woken after a newer claim wiped the newer run's board. Locks the upload row ahead of the
+        board's, the order every other writer keeps.
+        """
+        with self._sm.begin() as session:
+            owned = session.execute(
+                select(Upload.id)
+                .where(
+                    Upload.id == upload_id,
+                    Upload.run_started_at == token,
+                    Upload.deleted_at.is_(None),
+                )
+                .with_for_update(read=True)
+            ).scalar_one_or_none()
+            if owned is None:
+                return None
+            upsert = begin_attempt_statement(upload_id, owner_kind=owner_kind, stage=stage)
+            return int(session.execute(upsert).scalar_one())
+
     def run_while_idle(
         self, upload_id: uuid.UUID, *, stale_after: timedelta, action: Callable[[], None]
     ) -> bool:
         """Run ``action`` while no run can claim the paper; ``False`` if one already holds it.
 
-        The upload row is locked ``FOR SHARE`` for the whole of ``action``, and :meth:`claim_run`
-        takes a row lock to admit a run, so a claim made meanwhile waits for ``action`` to finish
-        and then reads what it wrote, while a claim that committed first is seen here and refuses
-        ``action`` (left unrun) before it touches anything. Refused for a marked (``complete``)
-        paper and for a ``processing`` one not yet past ``stale_after`` (the window
-        :meth:`claim_run` uses), or
-        one that is soft-deleted. For work a run reads back (storing the student's own mark
-        scheme): ``action`` is a blocking call that holds a connection and the lock for its
-        duration, so keep it short and its own failure the caller's to handle.
+        The upload row is locked (``FOR NO KEY UPDATE``) for the whole of ``action``, and
+        :meth:`claim_run` takes a row lock to admit a run, so a claim made meanwhile waits for
+        ``action`` to finish and then reads what it wrote, while a claim that committed first is
+        seen here and refuses ``action`` (left unrun) before it touches anything. Refused for a
+        marked (``complete``) paper and for a ``processing`` one not yet past ``stale_after`` (the
+        window :meth:`claim_run` uses), or one that is soft-deleted.
+
+        A lost run (``processing`` and past the window) is ended by this call, in the same
+        transaction: see :meth:`set_exam_choice`, whose reason it shares. For work a run reads
+        back (storing the student's own mark scheme): ``action`` is a blocking call that holds a
+        connection and the lock for its duration, so keep it short and its own failure the
+        caller's to handle (it also takes the lost run's end back).
         """
         with self._sm.begin() as session:
-            idle = session.execute(
-                select(Upload.id)
+            status = session.execute(
+                select(Upload.status)
                 .where(
                     Upload.id == upload_id,
                     Upload.deleted_at.is_(None),
@@ -641,10 +696,17 @@ class StudentUploadRepository:
                         Upload.updated_at < func.clock_timestamp() - stale_after,
                     ),
                 )
-                .with_for_update(read=True)
+                .with_for_update(key_share=True)
             ).scalar_one_or_none()
-            if idle is None:
+            if status is None:
                 return False
+            if status is UploadStatus.processing:
+                session.execute(
+                    update(Upload)
+                    .where(Upload.id == upload_id)
+                    .values(run_started_at=None, status=UploadStatus.failed, **_KEEP_RUN_CLOCK)
+                    .execution_options(synchronize_session=False)
+                )
             action()
             return True
 
@@ -660,6 +722,13 @@ class StudentUploadRepository:
         (``complete``) paper and for a ``processing`` one not yet past ``stale_after`` (the window
         :meth:`claim_run` uses); a ``pending``, ``failed`` or lost run takes the choice. A
         soft-deleted upload is skipped. Leaves ``updated_at`` alone (see :data:`_KEEP_RUN_CLOCK`).
+
+        A lost run that takes the choice is ended by it: its row becomes ``failed`` with no
+        ``run_started_at``. The run is lost only by the clock, and its worker may still be alive
+        (a worker suspended past the window wakes up); left holding its token it would pass
+        :meth:`confirm_run` and mark, and charge, against the exam the student has just changed.
+        With the token gone its next confirmation fails and it stops (:class:`RunClaimLostError`),
+        and the paper is free for the run that reads the chosen exam.
         """
         with self._sm.begin() as session:
             written = session.execute(
@@ -673,7 +742,11 @@ class StudentUploadRepository:
                         Upload.updated_at < func.clock_timestamp() - stale_after,
                     ),
                 )
-                .values(metadata_json=metadata.model_dump(mode="json"), **_KEEP_RUN_CLOCK)
+                .values(
+                    metadata_json=metadata.model_dump(mode="json"),
+                    **_END_LOST_RUN,
+                    **_KEEP_RUN_CLOCK,
+                )
                 .returning(Upload.id)
                 .execution_options(synchronize_session=False)
             ).scalar_one_or_none()
@@ -699,6 +772,23 @@ def _started_at(upload: Upload) -> datetime:
 #: Without this, a paper check on a dead run would make that run read as live again for the
 #: whole stale window.
 _KEEP_RUN_CLOCK = {"updated_at": Upload.updated_at}
+
+#: The values that end a lost run on a row that is ``processing`` past the stale window: no token
+#: for the run to keep confirming, and ``failed``, which :meth:`~StudentUploadRepository.claim_run`
+#: takes. A ``case`` on the row's own status, so a row that is not ``processing`` is written as it
+#: was. Used only under a ``WHERE`` that already refuses a live run.
+_END_LOST_RUN = {
+    "run_started_at": case(
+        (Upload.status == UploadStatus.processing, None), else_=Upload.run_started_at
+    ),
+    "status": case(
+        (
+            Upload.status == UploadStatus.processing,
+            literal(UploadStatus.failed, Upload.status.type),
+        ),
+        else_=Upload.status,
+    ),
+}
 
 
 def _valid_metadata(
