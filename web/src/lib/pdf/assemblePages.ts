@@ -1,5 +1,7 @@
 import { PDFDocument } from "pdf-lib"
 
+import { normalisePage, pageByteBudget, type PageRaster } from "@/lib/scan/normalisePage"
+
 /*
  * Task 8 (B5b) · assemble captured/picked page images into one PDF.
  *
@@ -16,6 +18,8 @@ import { PDFDocument } from "pdf-lib"
 
 export interface AssemblePagesOptions {
   filename?: string
+  /** The image decoder pages are normalised with; the browser's when left out, none when null. */
+  raster?: PageRaster | null
 }
 
 /** The server renders every PDF page at this many dots per inch (`EXTRACTION_DPI` in
@@ -28,18 +32,21 @@ const SERVER_RENDER_DPI = 200
  * renders the page 1:1, so the image's own pixels are what the limits count. */
 const POINTS_PER_PIXEL = 72 / SERVER_RENDER_DPI
 
-/** Assembles JPEG or PNG page blobs into a single multi-page PDF, one page per image, sized so the
- * server renders it at its own pixel size. */
+/** Assembles page images into a single multi-page PDF, one page per image, sized so the server renders
+ * it at its own pixel size. Each page first goes through `normalisePage`, the step camera and gallery
+ * pages share: upright, within the pixel target and its share of the upload limit, always a JPEG or a
+ * small PNG. A page that cannot be read as a picture makes this reject. */
 export async function assemblePagesToPdf(
   pages: readonly Blob[],
   options?: AssemblePagesOptions,
 ): Promise<File> {
   const filename = options?.filename ?? "scan.pdf"
   const pdfDoc = await PDFDocument.create()
+  const budget = pageByteBudget(pages.length)
 
   for (const page of pages) {
-    const bytes = new Uint8Array(await page.arrayBuffer())
-    const image = page.type === "image/png" ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes)
+    const { bytes, format } = await normalisePage(page, { raster: options?.raster, budget })
+    const image = format === "png" ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes)
     const size = image.size()
     const width = size.width * POINTS_PER_PIXEL
     const height = size.height * POINTS_PER_PIXEL

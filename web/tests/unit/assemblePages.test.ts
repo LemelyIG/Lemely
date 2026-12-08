@@ -125,8 +125,9 @@ describe("assemblePagesToPdf page size", () => {
  * The sizes a phone camera or a gallery photo actually has. Before the page sizing change each of
  * these became a PDF page the server refused ("too large to process"): they are pinned here at the
  * point where a page is judged, as the pages of one assembled PDF, rendered the way the server
- * renders them. The camera path scales to its own target first; a gallery photo reaches this
- * function untouched, so it is the one place both paths share.
+ * renders them. There is no image decoder under Node, so these pages are embedded as they are, which
+ * pins the page sizing alone; in the browser every page first goes through normalisePage, whose
+ * scaling, format conversion, EXIF turn and byte budget assemblePagesGallery.test.ts covers.
  */
 describe("assemblePagesToPdf with phone and gallery photo sizes", () => {
   const photos: Array<[number, number]> = [
