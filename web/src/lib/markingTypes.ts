@@ -52,7 +52,8 @@ export interface PaperChoice {
   subjectCode: string
   paperNumber: number
   variant: number
-  sessionMonth: "May/June" | "Oct/Nov" | "Feb/Mar" | "Specimen"
+  /** "January" is Pearson Edexcel's only; Cambridge papers never carry it. */
+  sessionMonth: "May/June" | "Oct/Nov" | "Feb/Mar" | "Specimen" | "January"
   sessionYear: number | null
 }
 

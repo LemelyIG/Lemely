@@ -23,8 +23,8 @@ Two things matter about how ``papers``/``subjects`` rows come to exist here:
    paper code; Pearson Edexcel papers (``4MA1``/``4XMA1``) carry paper 1 or 2 plus the tier
    and R flag in ``paper_variant``, a convention written down once in
    :mod:`lemely.db.pearson_paper`. :func:`identity_from_stem` and :func:`stem_from_identity`
-   read and write the file stem of either family; :func:`_identity_from` is Cambridge-only
-   and unchanged.
+   read and write the file stem of either family; :func:`_identity_from` picks the board from
+   the subject code (Cambridge's four digits stay ``caie``, exactly as before).
 2. **A subject with no bundled syllabus taxonomy cannot be stored.**
    ``subjects.name`` is ``NOT NULL`` and the only honest source for it is the
    transcribed name in the bundled taxonomy (see
@@ -62,7 +62,7 @@ from lemely.core.loose_schemas import MarkScheme, MarkSchemeMetadata
 from lemely.db.models.academic import MarkScheme as MarkSchemeRecord
 from lemely.db.models.academic import Paper
 from lemely.db.models.enums import SESSION_MONTH_LABELS, ExamBoard, SessionMonth
-from lemely.db.pearson_paper import format_pearson_stem, parse_pearson_stem
+from lemely.db.pearson_paper import format_pearson_stem, is_pearson_subject, parse_pearson_stem
 from lemely.db.question_bank_repo import PaperIdentity, resolve_paper
 from lemely.io.metadata import parse_caie_filename_metadata, parse_caie_qp_filename_metadata
 from lemely.reference_admin.guards import lock_reference, removed_by_admin
@@ -105,6 +105,8 @@ class SchemeCorpusRow:
 def _identity_from(meta: MarkSchemeMetadata) -> PaperIdentity | None:
     """Build the ``papers`` identity a parsed scheme's header metadata carries.
 
+    The board follows the subject code: ``edexcel`` for a Pearson code, ``caie`` otherwise.
+
     ``None`` only if ``meta.session_month`` fails to map through
     :data:`_SESSION_MONTH_BY_LABEL` — in practice this cannot happen, since
     every member of :class:`~lemely.core.loose_schemas.SessionMonth` has an
@@ -115,7 +117,7 @@ def _identity_from(meta: MarkSchemeMetadata) -> PaperIdentity | None:
     if month is None:
         return None
     return PaperIdentity(
-        board=ExamBoard.caie,
+        board=ExamBoard.edexcel if is_pearson_subject(meta.subject_code) else ExamBoard.caie,
         subject_code=meta.subject_code,
         session_month=month,
         session_year=meta.session_year,

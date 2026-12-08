@@ -22,7 +22,8 @@ paper label    paper_number  paper_variant
 Eight papers, eight distinct column pairs, so ``uq_papers_identity`` keeps them apart. R papers
 have their own question papers, mark schemes and grade boundaries, which is why they are
 separate rows rather than a flag on the plain paper. Pearson's modular units map the same
-way: unit 1 or 2 is ``paper_number``, Foundation or Higher is the tier.
+way, under subject code ``4WM``: unit 1 or 2 is ``paper_number``, Foundation or Higher is the
+tier (``4WM1H`` is paper 1, variant 2).
 
 Series. Pearson's January series is the one new ``SessionMonth`` (``january``, migration 0081).
 June is stored as ``may_june`` and November (and the one October/November 2020 series) as
@@ -40,12 +41,13 @@ import re
 from dataclasses import dataclass
 from typing import Final, Literal
 
+from lemely.core.exam_codes import PEARSON_SUBJECT_CODES as PEARSON_SUBJECT_CODES
 from lemely.db.models.enums import SessionMonth
 
 PearsonTier = Literal["F", "H"]
 
-#: Subject codes filed under the Edexcel board by this convention.
-PEARSON_SUBJECT_CODES: Final[frozenset[str]] = frozenset({"4MA1", "4XMA1"})
+#: The modular subject code. Its units are printed ``4WM1F``, ``4WM2F``, ``4WM1H``, ``4WM2H``.
+MODULAR_SUBJECT_CODE: Final = "4WM"
 
 #: ``paper_variant`` for each (tier, regional) pair. The reverse map is derived from it.
 _VARIANT_BY_FLAVOUR: Final[dict[tuple[PearsonTier, bool], int]] = {
@@ -73,9 +75,10 @@ LETTER_BY_SESSION: Final[dict[SessionMonth, str]] = {
 
 _LABEL_RE: Final = re.compile(r"(?P<paper>[12])(?P<tier>[FH])(?P<regional>R?)", re.IGNORECASE)
 _STEM_RE: Final = re.compile(
-    r"(?P<subject>4X?MA1)_(?P<session>[jsw])(?P<year>\d{2})_(?P<kind>ms|qp)_(?P<label>[12][FH]R?)",
+    r"(?P<subject>4X?MA1|4WM)_(?P<session>[jsw])(?P<year>\d{2})_(?P<kind>ms|qp)_(?P<label>[12][FH]R?)",
     re.IGNORECASE,
 )
+_UNIT_RE: Final = re.compile(r"4WM(?P<label>[12][FH])", re.IGNORECASE)
 _KINDS: Final[frozenset[str]] = frozenset({"ms", "qp"})
 
 
@@ -100,8 +103,28 @@ class PearsonPaperCode:
 
 
 def is_pearson_subject(subject_code: str) -> bool:
-    """True for the codes this convention covers (``4MA1`` and ``4XMA1``)."""
+    """True for the codes this convention covers (``4MA1``, ``4XMA1`` and ``4WM``)."""
     return subject_code.upper() in PEARSON_SUBJECT_CODES
+
+
+def parse_unit_label(label: str) -> PearsonPaperCode:
+    """``"4WM2H"`` to ``PearsonPaperCode(2, "H")``: a modular unit is a paper by another name.
+
+    ``ValueError`` outside the four printed unit codes. Modular units have no R papers.
+    """
+    match = _UNIT_RE.fullmatch(label)
+    if match is None:
+        msg = f"not a Pearson modular unit code: {label!r}"
+        raise ValueError(msg)
+    return parse_paper_label(match.group("label"))
+
+
+def format_unit_label(code: PearsonPaperCode) -> str:
+    """The printed modular unit code for ``code``: ``4WM1F``; ``ValueError`` for an R paper."""
+    if code.regional:
+        msg = f"a Pearson modular unit has no R paper: {code.label!r}"
+        raise ValueError(msg)
+    return f"{MODULAR_SUBJECT_CODE}{code.label}"
 
 
 def paper_code_to_columns(code: PearsonPaperCode) -> tuple[int, int]:

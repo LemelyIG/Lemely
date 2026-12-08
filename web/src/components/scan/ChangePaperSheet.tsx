@@ -10,6 +10,15 @@ import { btnPrimary } from "./styles"
 
 const MONTHS: PaperChoice["sessionMonth"][] = ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
 
+/**
+ * The sessions a student can choose. "January" is Pearson's, and its series ended in January 2023, so it is
+ * listed only while a detected January paper is the current choice: it shows as picked rather than silently
+ * becoming the first option, and nobody can pick it for a Cambridge paper.
+ */
+export function sessionMonthsFor(current: PaperChoice["sessionMonth"]): PaperChoice["sessionMonth"][] {
+  return current === "January" ? [...MONTHS, "January"] : MONTHS
+}
+
 /** A session year is four digits in a plausible range. */
 export function validYear(year: number | null | undefined): boolean {
   return typeof year === "number" && year >= 1900 && year <= 2100
@@ -64,7 +73,7 @@ export function ChangePaperForm({ subjects, initial, onChosen, pending, error, o
             <ThemedSelect label="Variant" value={String(choice.variant)} disabled={pending} options={[1, 2, 3].map((v) => ({ value: String(v), label: `Variant ${v}` }))} onChange={(v) => setChoice({ ...choice, variant: Number(v) })} />
           </div>
           <div className="grid grid-cols-2 items-start gap-3">
-            <ThemedSelect label="Session" value={choice.sessionMonth} disabled={pending} options={MONTHS.map((m) => ({ value: m, label: m }))} onChange={(v) => setChoice({ ...choice, sessionMonth: v as PaperChoice["sessionMonth"] })} />
+            <ThemedSelect label="Session" value={choice.sessionMonth} disabled={pending} options={sessionMonthsFor(choice.sessionMonth).map((m) => ({ value: m, label: m }))} onChange={(v) => setChoice({ ...choice, sessionMonth: v as PaperChoice["sessionMonth"] })} />
             <Input label="Year" inputMode="numeric" className="min-h-11 font-mono" value={choice.sessionYear ?? ""} disabled={pending} onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 4)
               setChoice({ ...choice, sessionYear: digits ? Number(digits) : null })

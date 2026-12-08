@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING
 
 from lemely.core.schemas import ExamMetadata
+
+if TYPE_CHECKING:
+    from lemely.core.exam_codes import SessionMonthLabel
 
 _CAIE_MARK_SCHEME_RE = re.compile(
     r"^(?P<subject_code>\d{4})_(?P<session>[msw])(?P<year>\d{2})_ms_(?P<paper>\d)(?P<variant>\d)\.pdf$",
@@ -21,7 +24,7 @@ _CAIE_QUESTION_PAPER_RE = re.compile(
 # reaching a pydantic constructor's `Literal` field is exactly the class of
 # defect pyright catches and mypy's pydantic plugin does not (it checks a
 # `BaseModel(...)` call's keyword arity, not each field's declared type).
-_SESSION_MONTHS: dict[str, Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]] = {
+_SESSION_MONTHS: dict[str, SessionMonthLabel] = {
     "m": "Feb/Mar",
     "s": "May/June",
     "w": "Oct/Nov",

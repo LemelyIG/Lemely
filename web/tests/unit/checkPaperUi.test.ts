@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ChangePaperForm, keepSheetOnListboxEscape, validYear } from "@/components/scan/ChangePaperSheet"
+import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, validYear } from "@/components/scan/ChangePaperSheet"
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
@@ -300,5 +300,28 @@ describe("fix round", () => {
     expect(html).toContain("text-display-lg")
     expect(html).not.toContain("text-4xl")
     expect(html).toContain("rtl:rotate-4")
+  })
+})
+
+describe("sessionMonthsFor", () => {
+  it("offers the four Cambridge sessions, in order, for any Cambridge choice", () => {
+    for (const month of ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"] as const) {
+      expect(sessionMonthsFor(month)).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen"])
+    }
+  })
+
+  it("lists January only while a detected January paper is the current choice", () => {
+    expect(sessionMonthsFor("January")).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen", "January"])
+  })
+
+  it("keeps a detected January paper selected in the form instead of showing the first option", () => {
+    const html = renderToStaticMarkup(
+      createElement(ChangePaperForm, {
+        subjects: [{ code: "4MA1", name: "Mathematics A", papers: [{ number: 1 }] }],
+        initial: { subjectCode: "4MA1", paperNumber: 1, variant: 2, sessionMonth: "January", sessionYear: 2019 },
+        onChosen: noop, pending: false, error: null,
+      }),
+    )
+    expect(html).toContain("January")
   })
 })

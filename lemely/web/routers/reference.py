@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends
 from lemely.core.difficulty import DIFFICULTY_BANDS
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.exam_zones import DEFAULT_EXAM_LOCATION, EXAM_LOCATIONS
-from lemely.db.models.enums import SESSION_MONTH_LABELS, QualificationLevel
+from lemely.db.models.enums import SESSION_MONTH_CHOICES, SESSION_MONTH_LABELS, QualificationLevel
 from lemely.db.threshold_repo import ThresholdService
 from lemely.web.deps import (
     AuthContext,
@@ -86,8 +86,8 @@ def get_reference(
             for level, label in QUALIFICATION_LEVEL_LABELS.items()
         ],
         sessionMonths=[
-            LabelledValueDTO(value=month.value, label=label)
-            for month, label in SESSION_MONTH_LABELS.items()
+            LabelledValueDTO(value=month.value, label=SESSION_MONTH_LABELS[month])
+            for month in SESSION_MONTH_CHOICES
         ],
         difficultyBands=list(DIFFICULTY_BANDS),
         examLocations=[
