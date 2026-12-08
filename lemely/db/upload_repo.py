@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 
 from lemely.core.schemas import ExamMetadata
 from lemely.db.history_repo import parse_user_id
-from lemely.db.models.attempts import Upload
+from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
 from lemely.runtime.errors import RunStopError
 
@@ -350,6 +350,28 @@ class StudentUploadRepository:
                 metadata=_valid_metadata(upload.id, upload.metadata_json, log_invalid=log_invalid),
                 updated_at=upload.updated_at,
             )
+
+    def get_result_attempt_id(self, *, user_id: str, upload_id: str) -> uuid.UUID | None:
+        """The caller's newest live attempt on this upload, or ``None``.
+
+        This is the address a finished run's result opens by. A paper marked again after a
+        mark scheme was attached has several attempts on one upload; the newest is the one the
+        student just watched finish. ``None`` when the upload is foreign, malformed, or has no
+        live attempt (the student deleted it): the same uniform answer the sibling reads give.
+        """
+        owner = parse_user_id(user_id)
+        try:
+            target = uuid.UUID(upload_id)
+        except (ValueError, AttributeError, TypeError):
+            return None
+        stmt = (
+            select(Attempt.id)
+            .where(Attempt.upload_id == target, Attempt.user_id == owner)
+            .order_by(Attempt.recorded_at.desc(), Attempt.created_at.desc(), Attempt.id.desc())
+            .limit(1)
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first()
 
     def get_run(self, *, user_id: str, upload_id: str) -> UploadRun | None:
         """Return the caller-owned upload's *run state*, or ``None`` if foreign.
