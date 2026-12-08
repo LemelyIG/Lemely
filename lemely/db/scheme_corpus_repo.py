@@ -19,7 +19,12 @@ Two things matter about how ``papers``/``subjects`` rows come to exist here:
    (get-or-create) is the very same helper
    :meth:`~lemely.db.question_bank_repo.QuestionBankService.
    link_past_paper_rows` uses — one get-or-create path for ``papers``, not two
-   that could drift.
+   that could drift. Cambridge papers fill the last two columns from the two digits of the
+   paper code; Pearson Edexcel papers (``4MA1``/``4XMA1``) carry paper 1 or 2 plus the tier
+   and R flag in ``paper_variant``, a convention written down once in
+   :mod:`lemely.db.pearson_paper`. :func:`identity_from_stem` and :func:`stem_from_identity`
+   read and write the file stem of either family; :func:`_identity_from` is Cambridge-only
+   and unchanged.
 2. **A subject with no bundled syllabus taxonomy cannot be stored.**
    ``subjects.name`` is ``NOT NULL`` and the only honest source for it is the
    transcribed name in the bundled taxonomy (see
@@ -45,8 +50,9 @@ visibility filter anywhere in this module.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import select
@@ -56,7 +62,9 @@ from lemely.core.loose_schemas import MarkScheme, MarkSchemeMetadata
 from lemely.db.models.academic import MarkScheme as MarkSchemeRecord
 from lemely.db.models.academic import Paper
 from lemely.db.models.enums import SESSION_MONTH_LABELS, ExamBoard, SessionMonth
+from lemely.db.pearson_paper import format_pearson_stem, parse_pearson_stem
 from lemely.db.question_bank_repo import PaperIdentity, resolve_paper
+from lemely.io.metadata import parse_caie_filename_metadata, parse_caie_qp_filename_metadata
 from lemely.reference_admin.guards import lock_reference, removed_by_admin
 
 if TYPE_CHECKING:
@@ -113,6 +121,99 @@ def _identity_from(meta: MarkSchemeMetadata) -> PaperIdentity | None:
         session_year=meta.session_year,
         paper_number=meta.paper_number,
         paper_variant=meta.paper_variant,
+    )
+
+
+_CAIE_LETTER_BY_MONTH: Final[dict[SessionMonth, str]] = {
+    SessionMonth.may_june: "s",
+    SessionMonth.oct_nov: "w",
+    SessionMonth.feb_mar: "m",
+}
+"""Cambridge's session letter in a file stem; the inverse of ``io.metadata._SESSION_MONTHS``.
+No January and no specimen: Cambridge stems carry neither."""
+
+_STEM_KINDS: Final[frozenset[str]] = frozenset({"ms", "qp"})
+
+
+def _caie_identity_from_stem(stem: str) -> PaperIdentity | None:
+    """A Cambridge stem (``0580_s23_ms_12``, ``..._qp_...``) read the way ingestion reads it."""
+    if stem != PurePath(stem).name:
+        return None
+    for parse in (parse_caie_filename_metadata, parse_caie_qp_filename_metadata):
+        try:
+            meta = parse(f"{stem}.pdf")
+        except ValueError:
+            continue
+        month = _SESSION_MONTH_BY_LABEL.get(meta.session_month)
+        if month is None:
+            return None
+        return PaperIdentity(
+            board=ExamBoard.caie,
+            subject_code=meta.subject_code,
+            session_month=month,
+            session_year=meta.session_year,
+            paper_number=meta.paper_number,
+            paper_variant=meta.paper_variant,
+        )
+    return None
+
+
+def identity_from_stem(stem: str) -> PaperIdentity | None:
+    """The ``papers`` identity a file stem names, Pearson or Cambridge; ``None`` if neither.
+
+    Cambridge stems (``0625_s23_ms_42``) resolve exactly as ingestion resolves them, to the
+    ``caie`` board. Pearson stems (``4MA1_j19_ms_1H``) resolve to the ``edexcel`` board with
+    the tier and R flag in ``paper_variant`` (see :mod:`lemely.db.pearson_paper`). A stem in
+    neither convention is ``None``, never a near guess. The two conventions cannot overlap:
+    Cambridge codes are four digits, Pearson's start ``4MA1`` or ``4XMA1``.
+    """
+    pearson = parse_pearson_stem(stem)
+    if pearson is None:
+        return _caie_identity_from_stem(stem)
+    return PaperIdentity(
+        board=ExamBoard.edexcel,
+        subject_code=pearson.subject_code,
+        session_month=pearson.session_month,
+        session_year=pearson.session_year,
+        paper_number=pearson.paper_number,
+        paper_variant=pearson.paper_variant,
+    )
+
+
+def stem_from_identity(identity: PaperIdentity, *, kind: str = "ms") -> str | None:
+    """The canonical stem for ``identity``: the inverse of :func:`identity_from_stem`.
+
+    ``kind`` is ``"ms"`` (mark scheme, the scheme identity) or ``"qp"`` (question paper). ``None``
+    when the identity has no stem in its board's convention: a Cambridge January or specimen, a
+    Pearson variant outside the F/H/R encoding, a missing year, or another board.
+    """
+    if kind not in _STEM_KINDS:
+        msg = f"unknown stem kind: {kind!r}"
+        raise ValueError(msg)
+    if identity.board is ExamBoard.edexcel:
+        return format_pearson_stem(
+            identity.subject_code,
+            identity.session_month,
+            identity.session_year,
+            identity.paper_number,
+            identity.paper_variant,
+            kind=kind,
+        )
+    letter = _CAIE_LETTER_BY_MONTH.get(identity.session_month)
+    year = identity.session_year
+    if (
+        identity.board is not ExamBoard.caie
+        or letter is None
+        or year is None
+        or not 2000 <= year <= 2099
+        or not re.fullmatch(r"\d{4}", identity.subject_code)
+        or not 1 <= identity.paper_number <= 9
+        or not 1 <= identity.paper_variant <= 9
+    ):
+        return None
+    return (
+        f"{identity.subject_code}_{letter}{year % 100:02d}_{kind}_"
+        f"{identity.paper_number}{identity.paper_variant}"
     )
 
 
@@ -305,4 +406,9 @@ class SchemeCorpusRepository:
             return None if row is None else MarkScheme.model_validate(row.parsed_payload)
 
 
-__all__ = ["SchemeCorpusRepository", "SchemeCorpusRow"]
+__all__ = [
+    "SchemeCorpusRepository",
+    "SchemeCorpusRow",
+    "identity_from_stem",
+    "stem_from_identity",
+]
