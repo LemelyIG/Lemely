@@ -1,0 +1,304 @@
+"""lemely.io.det.pearson: cover reading and the tier/R encoding.
+
+Cover strings are copied from real Pearson 4MA1 covers (shortened). The modular cover is the
+one exception: no modular paper is public yet, so it is built from the unit codes in
+Pearson's specification and timetable and is named as such.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from lemely.core.loose_schemas import PaperType, SessionMonth
+from lemely.io.det.pearson import (
+    LINEAR_CODE,
+    MODULAR_CODE,
+    PearsonPaper,
+    PearsonSeries,
+    PearsonTier,
+    canonical_subject_code,
+    pearson_paper_type,
+    read_cover,
+)
+
+F, H = PearsonTier.FOUNDATION, PearsonTier.HIGHER
+MAY, JAN, NOV = PearsonSeries.MAY_JUNE, PearsonSeries.JANUARY, PearsonSeries.OCT_NOV
+
+# --- real covers -------------------------------------------------------------------------
+
+QP_MAY_2025_1F = """Please check the examination details below before entering your candidate info
+Pearson Edexcel International GCSE
+Thursday 15 May 2025
+Paper 4MA1/1F
+Morning (Time: 2 hours)
+reference
+Mathematics A
+PAPER 1F
+Foundation Tier
+©2025 Pearson Education Ltd.
+"""
+
+QP_MAY_2018_1F = """Write your name here
+Pearson Edexcel Centre Number Candidate Number
+International GCSE
+Mathematics A
+Level 1/2
+Paper 1F
+Foundation Tier
+Thursday 24 May 2018 – Morning Paper Reference
+4MA1/1F
+Time: 2 hours
+"""  # noqa: RUF001 (the real cover prints an en dash)
+
+QP_JAN_2020_1FR = """Pearson Edexcel
+International GCSE
+Tuesday 7 January 2020
+Morning (Time: 2 hours) Paper Reference 4MA1/1FR
+Mathematics A
+Paper 1FR
+Foundation Tier
+"""
+
+QP_NOV_2024_2H = """Pearson Edexcel International GCSE
+Friday 8 November 2024
+Morning (Time: 2 hours) Paper 4MA1/2H
+reference
+Mathematics A
+PAPER 2H
+Higher Tier
+"""
+
+# The 2021 question papers print no date at all.
+QP_2021_NO_DATE_1H = """Pearson Edexcel
+International GCSE
+Paper 4MA1/1H
+Time 2 hours
+reference
+Mathematics A
+PAPER 1H
+Higher Tier
+"""
+
+MS_SUMMER_2019_1F = """Mark Scheme (Results)
+Summer 2019
+Pearson Edexcel International GCSE
+In Mathematics A (4MA1) Paper 1F
+"""
+
+MS_JAN_2019_1FR = """Mark Scheme (Results)
+January 2019
+Pearson Edexcel International GCSE
+In Mathematics A (4MA1) Foundation Tier
+Paper 1FR
+"""
+
+MS_UPDATED_2023_1H = """Mark Scheme (Results)
+Updated October 2023
+Summer 2023
+Pearson Edexcel International GCSE
+In Mathematics A (4MA1) Paper 1H
+"""
+
+MS_NOV_2025_2H = """Mark Scheme (Results)
+November 2025
+Pearson Edexcel Internation al GCSE In Mathematics A
+4MA1/2H
+"""
+
+MS_STANDARDISATION_JAN_2021_1FR = """Mark Scheme (Standardisation)
+January 2021
+Pearson Edexcel International GCSE
+Mathematics A (4MA1)
+Paper 1FR
+"""
+
+# Built, not copied: the unit codes and the "/01R" form are from Pearson's modular
+# specification and the June 2026 listing; the November date is the Pearson timetable's.
+QP_MODULAR_NOV_2026_1HR = """Pearson Edexcel International GCSE
+Wednesday 4 November 2026
+Paper reference 4WM1H/01R
+Mathematics A (Modular)
+Unit 1 Higher Tier
+"""
+
+
+@pytest.mark.parametrize(
+    ("cover", "paper", "session"),
+    [
+        (QP_MAY_2025_1F, (LINEAR_CODE, 1, F, False), (MAY, 2025)),
+        (QP_MAY_2018_1F, (LINEAR_CODE, 1, F, False), (MAY, 2018)),
+        (QP_JAN_2020_1FR, (LINEAR_CODE, 1, F, True), (JAN, 2020)),
+        (QP_NOV_2024_2H, (LINEAR_CODE, 2, H, False), (NOV, 2024)),
+        (QP_2021_NO_DATE_1H, (LINEAR_CODE, 1, H, False), None),
+        (MS_SUMMER_2019_1F, (LINEAR_CODE, 1, F, False), (MAY, 2019)),
+        (MS_JAN_2019_1FR, (LINEAR_CODE, 1, F, True), (JAN, 2019)),
+        (MS_UPDATED_2023_1H, (LINEAR_CODE, 1, H, False), (MAY, 2023)),
+        (MS_NOV_2025_2H, (LINEAR_CODE, 2, H, False), (NOV, 2025)),
+        (MS_STANDARDISATION_JAN_2021_1FR, (LINEAR_CODE, 1, F, True), (JAN, 2021)),
+        (QP_MODULAR_NOV_2026_1HR, (MODULAR_CODE, 1, H, True), (NOV, 2026)),
+    ],
+)
+def test_a_cover_names_its_paper_and_series(
+    cover: str,
+    paper: tuple[str, int, PearsonTier, bool],
+    session: tuple[PearsonSeries, int] | None,
+) -> None:
+    read = read_cover(cover)
+    assert read is not None and read.paper is not None
+    assert (
+        read.paper.subject_code,
+        read.paper.paper_number,
+        read.paper.tier,
+        read.paper.regional,
+    ) == paper
+    got = None if read.session is None else (read.session.series, read.session.year)
+    assert got == session
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "Cambridge IGCSE\n0625/42 Mark Scheme\nMaximum Mark: 80\n",
+        "Pearson Edexcel International GCSE Chemistry\nPaper reference 4CH1/1C\n",
+        # The legacy wave (4MA0) is outside the 2019 window and is not read as 4MA1.
+        "Pearson Edexcel International GCSE\nMathematics A\nPaper Reference 4MA0/1F\n",
+    ],
+)
+def test_other_covers_are_not_pearson_mathematics(text: str) -> None:
+    assert read_cover(text) is None
+
+
+def test_a_paper_that_two_printed_forms_disagree_on_is_not_guessed() -> None:
+    cover = QP_MAY_2025_1F.replace("PAPER 1F", "PAPER 1H")
+    read = read_cover(cover)
+    assert read is not None and read.paper is None
+    assert read.session is not None and read.session.year == 2025  # the session still reads
+
+
+def test_linear_and_modular_evidence_together_name_no_paper() -> None:
+    read = read_cover(QP_MAY_2025_1F + "Paper reference 4WM1F/01\n")
+    assert read is None
+
+
+def test_a_date_and_series_word_that_disagree_name_no_session() -> None:
+    read = read_cover(QP_MAY_2025_1F + "Mark Scheme November 2025\n")
+    assert read is not None and read.paper is not None and read.session is None
+
+
+# --- the encoding ------------------------------------------------------------------------
+
+
+def test_the_variant_table_is_the_documented_one() -> None:
+    assert [
+        PearsonPaper(LINEAR_CODE, 1, F).paper_variant,
+        PearsonPaper(LINEAR_CODE, 1, H).paper_variant,
+    ] == [
+        1,
+        2,
+    ]
+    assert PearsonPaper(LINEAR_CODE, 2, F, regional=True).paper_variant == 3
+    assert PearsonPaper(LINEAR_CODE, 2, H, regional=True).paper_variant == 4
+
+
+@pytest.mark.parametrize("code", [LINEAR_CODE, MODULAR_CODE])
+@pytest.mark.parametrize("number", [1, 2])
+def test_every_paper_round_trips_through_its_variant(code: str, number: int) -> None:
+    seen: set[int] = set()
+    for tier in (F, H):
+        for regional in (False, True):
+            paper = PearsonPaper(code, number, tier, regional)
+            assert PearsonPaper.from_variant(code, number, paper.paper_variant) == paper
+            seen.add(paper.paper_variant)
+    assert seen == {1, 2, 3, 4}
+
+
+@pytest.mark.parametrize("variant", [0, 5, 9])
+def test_a_variant_outside_the_encoding_is_refused(variant: int) -> None:
+    with pytest.raises(ValueError, match="paper_variant"):
+        PearsonPaper.from_variant(LINEAR_CODE, 1, variant)
+
+
+def test_labels_match_the_printed_names() -> None:
+    assert PearsonPaper(LINEAR_CODE, 1, F).label == "1F"
+    assert PearsonPaper(LINEAR_CODE, 2, H, regional=True).label == "2HR"
+
+
+@pytest.mark.parametrize(("code", "number"), [("4MA0", 1), ("0580", 1), (LINEAR_CODE, 3)])
+def test_a_paper_outside_the_qualification_is_refused(code: str, number: int) -> None:
+    with pytest.raises(ValueError, match=r"Pearson|papers 1 and 2"):
+        PearsonPaper(code, number, F)
+
+
+# --- January -----------------------------------------------------------------------------
+
+
+def test_january_is_reported_but_not_stored() -> None:
+    """January is read as January; the stores have no January until migration 0081 (L9a).
+
+    Goes red on purpose when ``PearsonSession.storable_month`` maps January; replace then.
+    """
+    read = read_cover(MS_JAN_2019_1FR)
+    assert read is not None and read.session is not None
+    assert read.session.series is PearsonSeries.JANUARY
+    assert read.session.storable_month is None
+    assert list(SessionMonth) == [
+        SessionMonth.MAY_JUNE,
+        SessionMonth.OCT_NOV,
+        SessionMonth.FEB_MAR,
+        SessionMonth.SPECIMEN,
+    ]
+
+
+def test_the_other_series_are_storable() -> None:
+    may = read_cover(QP_MAY_2025_1F)
+    nov = read_cover(QP_NOV_2024_2H)
+    assert may is not None and may.session is not None
+    assert nov is not None and nov.session is not None
+    assert may.session.storable_month is SessionMonth.MAY_JUNE
+    assert nov.session.storable_month is SessionMonth.OCT_NOV
+
+
+# --- paper type --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cover", "expected"),
+    [
+        (QP_MAY_2025_1F, PaperType.THEORY_CORE),
+        (MS_UPDATED_2023_1H, PaperType.THEORY_EXTENDED),
+        ("Pearson Edexcel\nFoundation Tier\n", PaperType.THEORY_CORE),
+        ("Pearson Edexcel\nHigher Tier\n", PaperType.THEORY_EXTENDED),
+        ("Pearson Edexcel\nFoundation Tier\nHigher Tier\n", None),
+        ("Pearson Edexcel\nMathematics A\n", None),
+        ("", None),
+    ],
+)
+def test_the_tier_sets_the_paper_type_and_it_is_never_mcq(
+    cover: str, expected: PaperType | None
+) -> None:
+    got = pearson_paper_type(cover)
+    assert got == expected
+    assert got is not PaperType.MCQ
+
+
+# --- code spellings ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("4MA1", LINEAR_CODE),
+        (" 4ma1 ", LINEAR_CODE),
+        ("4XMA1", MODULAR_CODE),
+        ("4xmaf", MODULAR_CODE),
+        ("4WM2H", MODULAR_CODE),
+        ("4WM1 F", MODULAR_CODE),
+        ("4MA0", None),
+        ("0580", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_canonical_subject_code(raw: str | None, expected: str | None) -> None:
+    assert canonical_subject_code(raw) == expected

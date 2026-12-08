@@ -12,6 +12,7 @@ from lemely.core.loose_schemas import (
     SessionMonth,
     Tier,
 )
+from lemely.io.det.pearson import read_cover as read_pearson_cover
 from lemely.io.det.profiles import get_profile
 from lemely.io.metadata import parse_caie_filename_metadata
 from lemely.runtime.errors import ParseError
@@ -77,7 +78,10 @@ def read_paper_identity(pdf: Any, pdf_path: Path) -> tuple[str, int] | None:
     cover_text = (pdf.pages[0].extract_text() or "") if pdf.pages else ""
     match = _PAPER_CODE_RE.search(cover_text)
     if match is None:
-        return None
+        pearson = read_pearson_cover(cover_text)
+        if pearson is None or pearson.paper is None:
+            return None
+        return pearson.paper.subject_code, pearson.paper.paper_number
     return match.group(1), int(match.group(2))
 
 
@@ -89,6 +93,8 @@ def extract_metadata(
     """Build :class:`MarkSchemeMetadata` from the filename (primary) and cover page (fallback)."""
     skip_tokens = skip_line_tokens if skip_line_tokens is not None else _SKIP_LINE_TOKENS
     cover_text = (pdf.pages[0].extract_text() or "") if pdf.pages else ""
+    if read_pearson_cover(cover_text) is not None:
+        raise ParseError(f"Pearson Edexcel mark scheme, no deterministic parser: {pdf_path.name}")
 
     # --- Filename (authoritative for coded fields) ---
     subject_code: str | None = None

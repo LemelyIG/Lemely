@@ -8,9 +8,13 @@ per-subject basis without code changes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from lemely.core.loose_schemas import PaperType
+from lemely.io.det.pearson import canonical_subject_code, pearson_paper_type
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def _paper_type_from_cover(cover_text: str) -> PaperType | None:
@@ -47,6 +51,8 @@ class SubjectProfile:
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
     level: Literal["igcse", "o_level", "pearson"] = "igcse"
+    #: Reads the paper type off the cover in place of the Cambridge keyword rules.
+    cover_paper_type: Callable[[str], PaperType | None] | None = None
 
     def paper_type(self, paper_number: int, cover_text: str = "") -> PaperType:
         """Resolve PaperType from the cover text, falling back to paper number.
@@ -68,7 +74,7 @@ class SubjectProfile:
         pass no ``cover_text`` at all, and a cover page carrying no paper-type
         keyword must not demote a known paper to the default.
         """
-        from_cover = _paper_type_from_cover(cover_text)
+        from_cover = (self.cover_paper_type or _paper_type_from_cover)(cover_text)
         if from_cover is not None:
             return from_cover
         if paper_number in self.paper_type_by_number:
@@ -182,14 +188,17 @@ _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
 )
 
 # Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4XMA1).
-# This is only a guard, not Pearson support: the default profile below says paper 1 is
-# multiple choice, which is true of no Pearson mathematics paper, so a 4MA1/4XMA1 scheme must
-# never fall through to it. Every component is written; the tier (Foundation or Higher) is
-# not a paper number, so the table stays empty and a paper resolves to the written fallback.
+# The default profile below says paper 1 is multiple choice, which is true of no Pearson
+# mathematics paper, so no spelling of a Pearson code may fall through to it (get_profile
+# below). Every component is written; the tier (Foundation or Higher) is not a paper
+# number, so the table stays empty and the cover decides (see lemely/io/det/pearson.py,
+# which also holds the tier and R encoding). Without a cover a paper resolves to the
+# written fallback.
 _PEARSON_MATHEMATICS_A_PROFILE = SubjectProfile(
     code="4MA1",
     name="Mathematics A",
     level="pearson",
+    cover_paper_type=pearson_paper_type,
 )
 
 _DEFAULT_PROFILE = SubjectProfile(
@@ -214,7 +223,7 @@ _REGISTRY: dict[str, SubjectProfile] = {
 
 def get_profile(subject_code: str) -> SubjectProfile:
     """Return the profile for *subject_code*, or the default profile if unknown."""
-    return _REGISTRY.get(subject_code, _DEFAULT_PROFILE)
+    return _REGISTRY.get(canonical_subject_code(subject_code) or subject_code, _DEFAULT_PROFILE)
 
 
 def exam_label(subject_code: str | None) -> str:
