@@ -56,6 +56,7 @@ import structlog
 from pydantic import ValidationError
 
 from lemely.core.loose_schemas import MarkScheme
+from lemely.core.paper_selection import available_marks, rubric_selection
 from lemely.io.gemini import run_paid_call_guard
 from lemely.io.llm.errors import SchemeDeadlineExceeded
 from lemely.io.llm.request import (
@@ -77,6 +78,7 @@ from lemely.io.scheme_parse_post import (
     NORMALIZATION_VERSION,
     VERIFIER_SYSTEM_PROMPT,
     SchemeNormalizationError,
+    VerificationOutcome,
     VerificationReport,
     diagnose_totals,
     leaf_marks,
@@ -219,6 +221,51 @@ def _kind(phase: str) -> str:
     if "fixq" in phase:
         return "fix"
     return "full"
+
+
+def _counted_total(scheme: MarkScheme, printed: int | None) -> int:
+    """The total to compare with the printed maximum: the leaf total, less the optional questions.
+
+    A paper whose candidate may leave questions out (5070 Paper 2 until 2022: Section B,
+    best three of four) prints a scheme that adds up to more than the paper is out of.
+    When the paper's rubric fits the parse exactly, only the questions that count are
+    totalled, so a correct parse is not failed as a mismatch. Any other shape, and any
+    other paper, keeps the plain leaf total.
+    """
+    plain = scheme_total(scheme)
+    meta = scheme.metadata
+    per_question = [
+        (q.id, scheme_total(scheme.model_copy(update={"questions": [q]}))) for q in scheme.questions
+    ]
+    selection = scheme.paper_selection or rubric_selection(
+        meta.subject_code,
+        meta.paper_number,
+        printed if printed is not None else meta.maximum_mark,
+        per_question,
+    )
+    if selection is None:
+        return plain
+    try:
+        return available_marks(selection, dict(per_question))
+    except ValueError:
+        return plain
+
+
+def _diagnose(
+    scheme: MarkScheme, printed: int | None, verifier_reply: str | None = None
+) -> VerificationReport:
+    """:func:`diagnose_totals`, comparing :func:`_counted_total` with the printed maximum."""
+    report = diagnose_totals(scheme, printed, verifier_reply)
+    counted = _counted_total(scheme, printed)
+    if counted == report.computed_total:
+        return report
+    if printed is None:
+        outcome = VerificationOutcome.TOTAL_UNAVAILABLE
+    elif counted == printed:
+        outcome = VerificationOutcome.MATCH
+    else:
+        outcome = VerificationOutcome.MISMATCH
+    return dataclasses.replace(report, outcome=outcome, computed_total=counted)
 
 
 # ------------------------------------------------------------------ the automaton
@@ -448,7 +495,7 @@ class _Run:
             candidate = self.acquire(user, base="redo", structural=False)
         if candidate is None:
             raise _Stop("normalization" if self.rejected is not None else "invalid_reply")
-        total = scheme_total(candidate.scheme)
+        total = _counted_total(candidate.scheme, printed)
         stopped: _Stop | None = None
         why = strict_redo_reason(candidate.check, printed_maximum=printed, total=total)
         if why is not None and not redone:
@@ -457,12 +504,12 @@ class _Run:
             except _Stop as stop:
                 redo, stopped = None, stop
             if redo is not None and printed is not None:
-                after = scheme_total(redo.scheme)
+                after = _counted_total(redo.scheme, printed)
                 if abs(after - printed) < abs(total - printed):
                     candidate, total = redo, after
         if not recovery_trusted(candidate.check, printed_maximum=printed, total=total):
             raise _Stop(stopped.reason if stopped is not None else "untrusted_repair")
-        report = diagnose_totals(candidate.scheme, printed)
+        report = _diagnose(candidate.scheme, printed)
         if report.fails_closed and printed is not None:
             raise _Stop("total_mismatch", self._verify(candidate.scheme, printed, report))
         return candidate.scheme
@@ -480,7 +527,7 @@ class _Run:
             )
         except _Stop:
             return report
-        return diagnose_totals(scheme, printed, reply.text)
+        return _diagnose(scheme, printed, reply.text)
 
     def info(
         self,
