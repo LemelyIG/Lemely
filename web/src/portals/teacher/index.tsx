@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { RouteObject } from "react-router-dom"
+import { LazyUpgradePlanButton } from "@/components/billing/lazy-upgrade-plan-button"
 import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
@@ -462,6 +463,7 @@ function useTeacherSidebar(): ShellSidebarContent {
 function TeacherTopBarActions(create: CreateControl, canMark: boolean) {
   return (
     <>
+      <LazyUpgradePlanButton role="teacher" />
       <span data-shell-action="create" className="contents">
         <CreateSheet
           open={create.open}
