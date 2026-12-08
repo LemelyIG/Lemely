@@ -964,7 +964,9 @@ class TeacherPaperRepository:
                     withdraw_released_attempt_in(session, paper)
                     copy_failed = True
             else:
-                copy_failed = sync_keeping_the_marking(session, paper, self._attempts(), replace=True)
+                copy_failed = sync_keeping_the_marking(
+                    session, paper, self._attempts(), replace=True
+                )
             # Publications come after the review and attempt rows (v17 §4.1).
             retire_partial_publications_in(session, teacher_paper_id=paper_id)
             return copy_failed
