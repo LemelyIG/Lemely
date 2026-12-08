@@ -138,7 +138,7 @@ def plan_channel(
         progressive = bool(params.value("channel.messaging.jpeg_q", "progressive"))
     else:  # flatbed
         quality = int(params.value("channel.flatbed", "jpeg_q"))
-        frame = (0, 0)
+        frame = (max(16, round(2481 * scale)), max(16, round(3508 * scale)))  # A4 at 300 dpi
         device = "flatbed"
     plan = ChannelPlan(
         name=name,
