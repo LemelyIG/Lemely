@@ -16,6 +16,7 @@ from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from lemely.core.grade_availability import no_grade_note
 from lemely.core.history import GRADE_ORDER
 from lemely.core.rounding import marks_for_percent, round_half_up
 from lemely.core.schemas import ExamMetadata
@@ -101,6 +102,13 @@ def _session_label(view: PaperResultView) -> str | None:
     return f"{month} {view.session_year}" if view.session_year else month
 
 
+def _grade_note(view: PaperResultView) -> str | None:
+    """Why there is no grade, for a session Cambridge published no thresholds for."""
+    if view.grade or view.session_month is None:
+        return None
+    return no_grade_note(SESSION_MONTH_LABELS[view.session_month], view.session_year)
+
+
 def _next_grade(view: PaperResultView) -> tuple[str | None, int | None]:
     """The grade above this one and the marks still needed, from the boundary table.
 
@@ -167,6 +175,7 @@ def _question_dto(question: ResultQuestion, view: PaperResultView) -> ResultQues
 
 def _dto(view: PaperResultView) -> PaperResultDTO:
     next_grade, marks_to_next = _next_grade(view)
+    grade_note = _grade_note(view)
     return PaperResultDTO(
         attemptId=str(view.attempt_id),
         viewer=view.viewer,
@@ -179,7 +188,8 @@ def _dto(view: PaperResultView) -> PaperResultDTO:
         maxMarks=view.maximum,
         percentage=_percent(view.percentage),
         grade=view.grade or None,
-        boundaryEstimated=view.boundary_source != BoundarySource.exact,
+        gradeNote=grade_note,
+        boundaryEstimated=grade_note is None and view.boundary_source != BoundarySource.exact,
         nextGrade=next_grade,
         marksToNextGrade=marks_to_next,
         deltaVsLast=None if view.previous_awarded is None else view.awarded - view.previous_awarded,

@@ -58,6 +58,7 @@ function r(over: Partial<PaperResult> = {}): PaperResult {
     maxMarks: 80,
     percentage: 76,
     grade: "B",
+    gradeNote: null,
     boundaryEstimated: false,
     nextGrade: "A",
     marksToNextGrade: 4,
@@ -180,6 +181,16 @@ describe("ResultHero", () => {
     expect(out).not.toContain("Predicted grade")
     expect(out).not.toContain("s1-gchip")
     expect(out).toContain("Here is where the marks are.")
+  })
+  it("says why there is no grade, in both variants, and shows no grade chip or estimate line", () => {
+    const note = "No grade thresholds were published for June 2020, so we show your mark without a grade."
+    for (const variant of ["dark", "light"] as const) {
+      const out = html(h(ResultHero, { result: r({ grade: null, gradeNote: note }), variant }))
+      expect(out).toContain(note)
+      expect(out).not.toContain("s1-gchip")
+      expect(out).not.toContain("estimated")
+      expect(html(h(ResultHero, { result: r(), variant }))).not.toContain("No grade thresholds")
+    }
   })
   it("omits the delta when there is no previous paper", () => {
     expect(html(h(ResultHero, { result: r({ deltaVsLast: null }), variant: "dark" }))).not.toContain("vs last paper")

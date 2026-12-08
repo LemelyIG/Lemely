@@ -116,6 +116,7 @@ from lemely.core.analytics import (
     grade_for_percentage,
     group_weak_areas,
 )
+from lemely.core.grade_availability import no_grade_note
 from lemely.core.schemas import (
     AccuracyReport,
     CorrectedQuestion,
@@ -1363,11 +1364,19 @@ def recompute_attempt_totals(
     attempt.awarded_marks = awarded
     attempt.percentage = percentage
     if attempt.origin != AttemptOrigin.quiz:
-        boundaries, boundary_source = boundaries_for(attempt, boundary_store)
-        grade = grade_for_percentage(percentage, boundaries)
-        attempt.grade = grade
-        attempt.predicted_grade = grade
-        attempt.boundary_source = boundary_source
+        if attempt.session_month is not None and no_grade_note(
+            SESSION_MONTH_LABELS[attempt.session_month], attempt.session_year
+        ):
+            # A session with no published thresholds has no grade, before or after an override.
+            attempt.grade = None
+            attempt.predicted_grade = None
+            attempt.boundary_source = None
+        else:
+            boundaries, boundary_source = boundaries_for(attempt, boundary_store)
+            grade = grade_for_percentage(percentage, boundaries)
+            attempt.grade = grade
+            attempt.predicted_grade = grade
+            attempt.boundary_source = boundary_source
     session.flush()
 
 

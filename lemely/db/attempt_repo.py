@@ -371,9 +371,13 @@ class AttemptRepository:
         meta = correction.metadata
         if prediction is not None:
             percentage = prediction.percentage
-            grade: str | None = prediction.grade
-            predicted_grade: str | None = prediction.grade
-            boundary_source: BoundarySource | None = BoundarySource(prediction.boundary_source)
+            # ``""`` is a session with no published thresholds: no grade, and so no
+            # boundary source to record (``grade_availability``).
+            grade: str | None = prediction.grade or None
+            predicted_grade: str | None = prediction.grade or None
+            boundary_source: BoundarySource | None = (
+                BoundarySource(prediction.boundary_source) if prediction.grade else None
+            )
             confidence_band = DBConfidenceBand(prediction.confidence.value)
             session_month = month_to_enum(meta.session_month)
             session_year = meta.session_year

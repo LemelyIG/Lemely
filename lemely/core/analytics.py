@@ -8,6 +8,7 @@ if TYPE_CHECKING:
 
     from lemely.core.history import PaperRecord, PerformanceComparison, StudentHistory
 
+from lemely.core.grade_availability import no_grade_note
 from lemely.core.schemas import (
     ConfidenceBand,
     CorrectionResult,
@@ -160,7 +161,13 @@ def predict_grade(
         if correction.maximum_marks
         else 0.0
     )
-    grade = grade_for_percentage(percentage, active_boundaries)
+    # A session with no published thresholds has no grade ("" is the stored absence of one,
+    # as for an unreadable grade): the boundary fallback must not invent one.
+    grade = (
+        ""
+        if no_grade_note(correction.metadata.session_month, correction.metadata.session_year)
+        else grade_for_percentage(percentage, active_boundaries)
+    )
 
     return GradePrediction(
         awarded_marks=correction.awarded_marks,

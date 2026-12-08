@@ -41,6 +41,9 @@ export function ResultHero({
         </div>
       </div>
       {dark ? <p className="s1-line text-inverse-on-surface">{heroLine(result)}</p> : null}
+      {result.gradeNote ? (
+        <p className={dark ? "text-body-sm text-inverse-on-surface/70" : "text-body-sm text-on-surface-variant"}>{result.gradeNote}</p>
+      ) : null}
       {result.boundaryEstimated ? (
         <p className={dark ? "text-body-sm text-inverse-on-surface/70" : "text-body-sm text-on-surface-variant"}>{BOUNDARY_ESTIMATED_LINE}</p>
       ) : null}

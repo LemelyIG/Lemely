@@ -279,7 +279,7 @@ def _report(questions: list[CorrectedQuestion]) -> AccuracyReport:
             paper_number=1,
             paper_variant=1,
             session_month="May/June",
-            session_year=2020,
+            session_year=2021,
         ),
         questions=questions,
     )

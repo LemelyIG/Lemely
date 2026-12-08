@@ -301,6 +301,7 @@ export function headerOnlyResult(res: Result): PaperResult {
     maxMarks: res.max,
     percentage: res.pct,
     grade: res.grade || null,
+    gradeNote: null,
     boundaryEstimated: false,
     nextGrade: null,
     marksToNextGrade: null,

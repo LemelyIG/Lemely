@@ -633,6 +633,8 @@ class GradePrediction(StrictModel):
     awarded_marks: int = Field(..., ge=0)
     maximum_marks: int = Field(..., ge=0)
     percentage: float = Field(..., ge=0.0, le=100.0)
+    #: ``""`` when the session has no published grade thresholds (June 2020): the mark
+    #: stands and no grade is given. See :mod:`lemely.core.grade_availability`.
     grade: str
     confidence: ConfidenceBand
     needs_teacher_review: bool = False

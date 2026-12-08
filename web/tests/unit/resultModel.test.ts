@@ -71,6 +71,7 @@ function r(over: Partial<PaperResult> = {}): PaperResult {
     maxMarks: 80,
     percentage: 76,
     grade: "B",
+    gradeNote: null,
     boundaryEstimated: false,
     nextGrade: "A",
     marksToNextGrade: 4,
