@@ -26,7 +26,7 @@ from tests.bulk_upload_fixtures import FakeExtractor
 from tests.fakes_scheme_pdfs import cover_only_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
 from tests.scheme_work_spies import SchemeWork, spy_on_scheme_work
-from tests.test_inactive_subject_upload import _meta, _seed_paper, _seed_subject
+from tests.test_inactive_subject_upload import _credits, _meta, _seed_paper, _seed_subject
 from tests.test_web_teacher import (  # noqa: F401
     _report,
     _scheme,
@@ -372,6 +372,8 @@ def test_a_paper_nothing_names_is_stopped_before_any_parse(
     assert ran == []
     assert (row.status, row.error) == (UploadStatus.failed, PAPER_UNIDENTIFIED_MESSAGE)
     _hold_was_released_uncharged(pg_sessionmaker, teacher_user)
+    # The teacher's balance is exactly what it was: nothing held, nothing spent.
+    assert _credits(pg_sessionmaker, teacher_user) == 10_000
     detail = client.get(f"/api/papers/{row.id}").json()
     assert PAPER_UNIDENTIFIED_MESSAGE in str(detail)
     assert "Grading failed" not in str(detail)

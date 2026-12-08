@@ -11,8 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from lemely.core.schemas import ExamMetadata
+from lemely.core.usage_types import GrantScope, Payer
 from lemely.db.catalogue_repo import (
     INACTIVE_UPLOAD_MESSAGE,
+    PAPER_REFUSAL_MESSAGES,
     PAPER_UNIDENTIFIED_MESSAGE,
     PRACTICAL_PAPER_MESSAGE,
     CatalogueService,
@@ -26,6 +28,7 @@ from lemely.db.models.profiles import StudentSubjectEnrolment
 from lemely.db.models.usage import UsageJob, UsageJobStatus
 from lemely.db.practice_repo import PracticeRequest, PracticeService, PracticeUnavailableError
 from lemely.db.student_profile_repo import StudentProfileService, StudentProfileValidationError
+from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.web.deps import get_catalogue_service
 from lemely.web.routers import student
 from lemely.web.usage import get_usage_meter
@@ -40,7 +43,7 @@ from tests.test_student_correct import (  # noqa: F401
     pg_sessionmaker,
     settings,
 )
-from tests.usage_helpers import enforcing_meter, give, jobs_for
+from tests.usage_helpers import NOW, enforcing_meter, give, jobs_for
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -321,6 +324,26 @@ def _forbid_marking_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return ran
 
 
+def _credits(sm: sessionmaker[Session], owner: uuid.UUID) -> int:
+    """What the owner can still spend: a refused paper must leave it exactly as it was."""
+    with sm() as session:
+        return UsageLedger(session).available(
+            [Payer(owner_user_id=owner, scope=GrantScope.CREDITS)], now=NOW
+        )
+
+
+def test_the_unidentified_paper_sentence_is_the_approved_one() -> None:
+    """Approved wording, pinned: plain, no code, no internal term, shown as a refusal."""
+    assert PAPER_UNIDENTIFIED_MESSAGE == (
+        "We couldn't tell which paper this is, so it wasn't marked. "
+        "Check that the cover page is in the scan, then try again."
+    )
+    assert PAPER_UNIDENTIFIED_MESSAGE in PAPER_REFUSAL_MESSAGES
+    assert not any(ch.isdigit() for ch in PAPER_UNIDENTIFIED_MESSAGE)
+    internal = ("metadata", "subject", "scheme", "model", "detect", "parse", "error", "stage")
+    assert not [word for word in internal if word in PAPER_UNIDENTIFIED_MESSAGE.lower()]
+
+
 def _enforce_billing(
     client_t: tuple[TestClient, str, StudentUploadRepository], sm: sessionmaker[Session]
 ) -> uuid.UUID:
@@ -414,6 +437,8 @@ def test_a_paper_nothing_names_is_stopped_before_any_parse(
     jobs = jobs_for(pg_sessionmaker, actor)
     assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
     assert_nothing_held_or_charged(pg_sessionmaker)
+    # The student's balance is exactly what it was: nothing held, nothing spent.
+    assert _credits(pg_sessionmaker, actor) == 10_000
 
 
 def test_a_supported_paper_with_an_unreadable_scan_is_still_marked(
