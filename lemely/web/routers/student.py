@@ -797,8 +797,10 @@ async def student_upload(
 #: jitter with the defaults), and the extraction worker's 180 s that can follow before the next
 #: paid call checks again: 847 s. A provider's ``Retry-After`` is not in that sum: every thread
 #: waits it out together in slices of 10 s, each starting with the claim check above, so a wait
-#: of any length never leaves the row silent for more than a slice (it is bounded by what is
-#: left of the run, never past the 1800 s worker timeout, ``gemini.RUN_BUDGET_SECONDS``).
+#: never leaves the row silent for more than a slice. This run is a web run: its clock is the
+#: request's 300 s (``gemini.WEB_RUN_BUDGET_SECONDS``, ``--timeout=300``), too short to hold a
+#: request after a long wait, so it waits no longer than the old 60 s cap; only a run on the
+#: worker, with its 1800 s, waits longer.
 #: Thirty minutes is 2.1 times that; the old twenty was 1.4.
 #: ``tests/test_marking_run_window.py`` recomputes the 847 s from those settings and fails
 #: if the window stops being at least twice it. A call that stays silent longer than

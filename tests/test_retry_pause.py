@@ -6,6 +6,12 @@ followed it. Now every thread of one client waits out the provider's hint togeth
 sets one "not before" time per model, and each thread waits for it before its next attempt,
 whether it was refused or not.
 
+How long a pause may hold a call is the time left in the run's own clock (``run_budget``): the
+Cloud Tasks worker gives its run the dispatch deadline, and a web run gets the request's 300 s,
+too short to hold a request after a long wait. Where there is no clock, or too little of one, a
+call waits a hint up to the old 60 s cap and no more. ``fake_time`` runs as a worker run does;
+``bare_time`` has no clock at all.
+
 Time is fake throughout. ``FakeClock`` replaces ``time.monotonic`` and ``time.sleep``: a sleep
 moves the clock and takes no real time. A thread that "arrives mid-pause" is a call started
 from inside the first call's sleep, so the order of events does not depend on thread timing.
@@ -41,6 +47,7 @@ from lemely.io.gemini import (
     _reset_process_counters,
     paid_call_guard,
     record_calls,
+    run_budget,
     set_call_context,
     stop_waits_on,
 )
@@ -53,6 +60,12 @@ from tests.gemini_fakes import FakeClock, make_settings
 
 _HAIKU = "claude-haiku-5-5"
 _SONNET = "claude-sonnet-5-5"
+#: What the Cloud Tasks worker gives a run (its ``--timeout``, the dispatch deadline). Only a run
+#: on that path may wait out a hint beyond the old 60 s cap; ``tests/test_marking_run_window.py``
+#: pins the number to the setting and the deploy flag.
+_WORKER_BUDGET = 1_800.0
+#: Seconds a call may wait for a hint with no run clock behind it: the old per-wait cap.
+_OLD_CAP = 60.0
 _TODAY = date(2026, 10, 19)
 _VALID_MARK = {
     "awarded_marks": 1,
@@ -68,7 +81,8 @@ _PROJECTED_TOKENS = 1_000
 
 
 @pytest.fixture
-def fake_time() -> Iterator[FakeClock]:
+def bare_time() -> Iterator[FakeClock]:
+    """A fake clock and no run clock: a call made here belongs to no run with a budget."""
     clock = FakeClock()
     with (
         record_calls(),
@@ -79,6 +93,13 @@ def fake_time() -> Iterator[FakeClock]:
         _reset_process_counters()
         set_call_context(case_key=None)
         yield clock
+
+
+@pytest.fixture
+def fake_time(bare_time: FakeClock) -> Iterator[FakeClock]:
+    """The same clock, inside the run clock a worker run has: the 1800 s dispatch deadline."""
+    with run_budget(_WORKER_BUDGET):
+        yield bare_time
 
 
 @pytest.fixture
@@ -437,7 +458,7 @@ class TestTheBoundIsTheTimeLeftInTheRun:
             assert sent[1][1] - sent[0][1] >= 100.0
 
     def test_a_call_that_meets_a_hold_longer_than_its_own_run_leaves_fails_at_once(
-        self, fake_time: FakeClock, tmp: str
+        self, bare_time: FakeClock, tmp: str
     ) -> None:
         """The hold was set by a run with time to spare; this run has less than the hold."""
         client = _client(tmp)
@@ -450,10 +471,10 @@ class TestTheBoundIsTheTimeLeftInTheRun:
             return "never sent"
 
         # An old run, begun 900 s ago: 1800 - 650 - 900 = 250 s of room, less than the 300 s hold.
-        old_run = paid_call_guard(lambda: None)
+        old_run = run_budget(_WORKER_BUDGET)
         old_ctx = contextvars.copy_context()
         old_ctx.run(old_run.__enter__)
-        fake_time.now += 900.0
+        bare_time.now += 900.0
 
         def old_run_arrives(_seconds: float) -> None:
             def attempt() -> None:
@@ -464,13 +485,137 @@ class TestTheBoundIsTheTimeLeftInTheRun:
 
             old_ctx.run(attempt)
 
-        fake_time.on_sleep = old_run_arrives
+        bare_time.on_sleep = old_run_arrives
         # The refused call is in a new run, with its whole budget: it waits the hold out.
-        assert _policy(client)(_refused_once(300.0, sent)) == "ok"
+        with run_budget(_WORKER_BUDGET):
+            assert _policy(client)(_refused_once(300.0, sent)) == "ok"
         old_ctx.run(old_run.__exit__, None, None, None)
 
         assert isinstance(verdict["late"], TransientCallError)
         assert attempts["late"] == 0  # failed before it was sent
+
+
+class TestTheBoundIsFixedOncePerRun:
+    """The clock starts when a run does and no call restarts it, guarded or not."""
+
+    def test_two_long_hints_that_together_pass_the_budget_fail_the_second_cleanly(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        """No guard, no claim: the clock is the run's alone, so the hints cannot stack."""
+        client = _client(tmp)
+        first: list[tuple[str, float]] = []
+        second_sent = {"n": 0}
+
+        def second() -> str:
+            second_sent["n"] += 1
+            raise TransientCallError("429", retry_after=800.0)
+
+        with run_budget(_WORKER_BUDGET):
+            # 400 s of the 1800 s go; the room that is left is 1800 - 650 - 400 = 750 s.
+            assert _policy(client)(_refused_once(400.0, first)) == "ok"
+            assert first[1][1] - first[0][1] >= 400.0
+            slept_before = list(bare_time.slept)
+
+            held_before = client._pause.not_before(_HAIKU)
+            with pytest.raises(TransientCallError) as caught:
+                _policy(client)(second)
+
+            assert caught.value.retry_after == 800.0
+            assert second_sent["n"] == 1  # refused once, and not sent again
+            assert bare_time.slept == slept_before  # failed at once, waited for nothing
+            # A hint nobody could wait out is not a hold: it stops other calls for nothing.
+            assert client._pause.not_before(_HAIKU) == held_before
+
+            # Only that call failed: one that fits in what is left is still waited out.
+            after: list[tuple[str, float]] = []
+            assert _policy(client)(_refused_once(300.0, after)) == "ok"
+            assert after[1][1] - after[0][1] >= 300.0
+
+    def test_a_clock_started_inside_a_run_does_not_move_its_end(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        """The outermost block fixes the end; a block inside it, big or small, changes nothing."""
+        client = _client(tmp)
+        with run_budget(_WORKER_BUDGET):
+            bare_time.now += 700.0  # 1800 - 650 - 700 = 450 s of room
+            with run_budget(10 * _WORKER_BUDGET), paid_call_guard(lambda: None):
+                with pytest.raises(TransientCallError):
+                    _policy(client)(_refused_once(500.0, []))
+                sent: list[tuple[str, float]] = []
+                assert _policy(client)(_refused_once(400.0, sent)) == "ok"
+                assert sent[1][1] - sent[0][1] >= 400.0
+        with run_budget(100.0), run_budget(_WORKER_BUDGET), pytest.raises(TransientCallError):
+            _policy(client)(_refused_once(400.0, []))  # the 100 s block is the run's end
+
+    def test_a_clock_ends_with_its_run(self, bare_time: FakeClock, tmp: str) -> None:
+        """A pooled thread runs one job after another; the next must not inherit the last clock."""
+        for guard in (run_budget(_WORKER_BUDGET), paid_call_guard(lambda: None)):
+            with guard:
+                assert gemini_module._run_deadline.get() is not None
+            assert gemini_module._run_deadline.get() is None
+        with pytest.raises(TransientCallError):
+            _policy(_client(tmp))(_refused_once(400.0, []))
+
+
+class TestWithoutALongRunBehindIt:
+    """Where the run cannot be shown to outlast a long wait, the old per-wait cap is the rule."""
+
+    def test_a_call_outside_any_run_waits_a_hint_up_to_the_old_cap(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        sent: list[tuple[str, float]] = []
+        assert _policy(_client(tmp))(_refused_once(_OLD_CAP, sent)) == "ok"
+        assert sent[1][1] - sent[0][1] >= _OLD_CAP
+
+    def test_a_call_outside_any_run_fails_on_a_longer_hint_and_waits_for_nothing(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        attempts = {"n": 0}
+
+        def call() -> str:
+            attempts["n"] += 1
+            raise TransientCallError("429", retry_after=_OLD_CAP + 1.0)
+
+        with pytest.raises(TransientCallError) as caught:
+            _policy(_client(tmp))(call)
+
+        assert caught.value.retry_after == _OLD_CAP + 1.0
+        assert attempts["n"] == 1
+        assert bare_time.slept == []
+
+    def test_two_such_hints_in_a_row_cannot_stack_into_a_long_wait(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        """Each call used to get a fresh 1150 s: three 400 s hints held one run for 1200 s."""
+        client = _client(tmp)
+        for _ in range(3):
+            with pytest.raises(TransientCallError):
+                _policy(client)(_refused_once(400.0, []))
+        assert sum(bare_time.slept) == 0.0
+
+    def test_a_run_on_the_web_keeps_to_the_old_cap_too(
+        self, bare_time: FakeClock, tmp: str
+    ) -> None:
+        """A guarded run with no budget of its own is a web run: its request ends at 300 s.
+
+        One request can use 605 s, so a wait longer than the cap cannot be shown to fit there.
+        The student's and the in-process quiz run are of this kind.
+        """
+        client = _client(tmp)
+        with paid_call_guard(lambda: None):
+            sent: list[tuple[str, float]] = []
+            assert _policy(client)(_refused_once(_OLD_CAP, sent)) == "ok"
+            assert sent[1][1] - sent[0][1] >= _OLD_CAP
+
+            attempts = {"n": 0}
+
+            def call() -> str:
+                attempts["n"] += 1
+                raise TransientCallError("429", retry_after=120.0)
+
+            with pytest.raises(TransientCallError):
+                _policy(client)(call)
+            assert attempts["n"] == 1
 
 
 class TestAPausedThreadStaysUnderTheRunsControl:
@@ -617,7 +762,8 @@ class TestParallelMarkingAfterALongHint:
             _reset_process_counters()
             set_call_context(case_key=None)
             client = _client(tmp, messages, marking_concurrency=4)
-            result = self._mark(client, leaves)
+            with run_budget(_WORKER_BUDGET):  # a paper marked on the worker
+                result = self._mark(client, leaves)
 
         assert [q.question_id for q in result.questions] == [str(n) for n in range(1, leaves + 1)]
         assert all(q.review_reason is None for q in result.questions)

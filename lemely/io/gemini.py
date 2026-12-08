@@ -360,17 +360,23 @@ _paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvar
     "lemely_paid_call_guard", default=None
 )
 
-#: What a run may last, whole: the Cloud Tasks dispatch deadline, which the worker's ``--timeout``
-#: matches (``TasksSettings.dispatch_deadline_seconds`` allows no more). A pause may never hold a
-#: call past it. ``tests/test_marking_run_window.py`` pins it to the setting.
-RUN_BUDGET_SECONDS: Final = 1800.0
+#: What a run in the web process may last, whole: the backend service's Cloud Run request timeout
+#: (``--timeout=300`` in ``deploy.yml``), the tightest limit on that path (the student's claim
+#: window is 30 minutes and the quiz's 45). It is what a run gets when nothing says otherwise: a
+#: student's run (:func:`paid_call_guard`) and inline quiz marking. The Cloud Tasks worker is the
+#: one place with more, its dispatch deadline (:func:`run_budget`, set by its route).
+#: ``tests/test_marking_run_window.py`` pins it to the deploy flag.
+WEB_RUN_BUDGET_SECONDS: Final = 300.0
 
 #: What a call needs after a pause ends: one request at its whole client timeout (605 s) and the
 #: seconds to store its result. A pause that would leave less than this fails the call instead.
+#: More than the whole web budget, so a web run waits no more than the floor of
+#: :func:`_pause_room_seconds`: no wait longer than that can be shown to fit in a 300 s request.
 PAUSE_TAIL_RESERVE_SECONDS: Final = 650.0
 
-#: The monotonic time the run inside :func:`paid_call_guard` must end by; None outside one. A
-#: ContextVar, so it follows the run into threads started under ``copy_context().run``.
+#: The monotonic time the run must end by, fixed once when it began (:func:`run_budget`); None
+#: outside a run that has a clock. A ContextVar, so it follows the run into threads started under
+#: ``copy_context().run``.
 _run_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
     "lemely_run_deadline", default=None
 )
@@ -397,17 +403,36 @@ def stop_waits_on(stop: threading.Event | None) -> Iterator[None]:
         _pause_stop.reset(token)
 
 
+@contextlib.contextmanager
+def run_budget(seconds: float) -> Iterator[None]:
+    """Start the clock of a run that may last ``seconds`` in all; the outermost block wins.
+
+    The clock follows the run into threads started under ``copy_context().run`` and is reset
+    when the block ends, so a pooled thread never carries one run's clock into the next. A block
+    inside another one starts nothing: a run has one end, fixed when it began.
+    """
+    token = _run_deadline.set(time.monotonic() + seconds) if _run_deadline.get() is None else None
+    try:
+        yield
+    finally:
+        if token is not None:
+            _run_deadline.reset(token)
+
+
 def _pause_room_seconds() -> float:
     """How long a pause may still hold a call: the time left in its run, less one request's worth.
 
-    A run inside :func:`paid_call_guard` ends :data:`RUN_BUDGET_SECONDS` after it began. A call
-    outside one (a teacher's run, the CLI) has no start to count from and gets the whole budget.
+    A run has one clock, fixed when it began (:func:`run_budget`; :func:`paid_call_guard` starts
+    the web's when nothing has), so waits cannot add up past its end. The answer is never less
+    than :data:`RETRY_WAIT_CAP_SECONDS`, what a call always waited. A call with no run clock behind
+    it (a teacher's run, whose row nothing keeps fresh through a wait; the CLI), or in a run too
+    short to hold a request after a longer one (every web run: 300 s against 650 s), waits no
+    longer than that; a longer hint fails the call, as any call whose retries ran out.
     """
-    now = time.monotonic()
     deadline = _run_deadline.get()
     if deadline is None:
-        deadline = now + RUN_BUDGET_SECONDS
-    return deadline - PAUSE_TAIL_RESERVE_SECONDS - now
+        return RETRY_WAIT_CAP_SECONDS
+    return max(deadline - PAUSE_TAIL_RESERVE_SECONDS - time.monotonic(), RETRY_WAIT_CAP_SECONDS)
 
 
 @contextlib.contextmanager
@@ -425,10 +450,12 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
     later requests re-raise it without running the check again, and the block raises it on exit
     even if code inside absorbed or replaced it, so no result computed around it can be used.
 
-    The block is a run, so it also starts the run's clock (:data:`RUN_BUDGET_SECONDS`), which
-    bounds how long a provider's rate limit may hold a call (:func:`_pause_room_seconds`); the
-    outermost block's clock wins. Every wait for that limit runs this check between slices, so
-    the run's claim stays confirmed while it waits and a run taken over stops waiting.
+    The block is a run, so it also starts the run's clock if none is running: the web's
+    (:data:`WEB_RUN_BUDGET_SECONDS`), the tightest limit a guarded run has. The worker starts a
+    longer one before it gets here (:func:`run_budget`). The clock bounds how long a provider's
+    rate limit may hold a call (:func:`_pause_room_seconds`). Every wait for that limit runs this
+    check between slices, so the run's claim stays confirmed while it waits and a run taken over
+    stops waiting.
     """
     stop: RunStopError | None = None
 
@@ -446,20 +473,14 @@ def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
             raise stop
 
     token = _paid_call_guard.set(guarded)
-    deadline_token = (
-        _run_deadline.set(time.monotonic() + RUN_BUDGET_SECONDS)
-        if _run_deadline.get() is None
-        else None
-    )
     try:
-        yield
+        with run_budget(WEB_RUN_BUDGET_SECONDS):
+            yield
     except Exception:
         if stop is not None:
             raise stop from stop.__cause__
         raise
     finally:
-        if deadline_token is not None:
-            _run_deadline.reset(deadline_token)
         _paid_call_guard.reset(token)
     if stop is not None:
         raise stop
@@ -543,10 +564,10 @@ _thread_state = threading.local()
 #: guards is module-level.
 _SPEND_LOCK = threading.Lock()
 
-#: The longest one exponential backoff sleeps (jitter, at most ``backoff_seconds``, comes on top).
-#: A provider's ``Retry-After`` is not capped by it: it is waited out together by every thread
-#: (:class:`~lemely.io.retry_pause.SharedPause`), as long as the run has room for it
-#: (:func:`_pause_room_seconds`). ``tests/test_marking_run_window.py`` reads it.
+#: The longest one exponential backoff sleeps (jitter, at most ``backoff_seconds``, comes on top),
+#: and the longest a provider's ``Retry-After`` is waited out by a run that cannot be shown to
+#: have room for more: the floor of :func:`_pause_room_seconds`, what every call did before the
+#: shared pause existed. ``tests/test_marking_run_window.py`` reads it.
 RETRY_WAIT_CAP_SECONDS: Final = 60.0
 
 _TRANSIENT_MARKERS = ("500", "503", "rate limit", "resource exhausted", "connection")

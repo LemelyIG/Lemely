@@ -35,6 +35,7 @@ from lemely.db.flashcard_repo import (
 from lemely.db.models.enums import Role
 from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.usage_context_repo import quiz_marking_target
+from lemely.io.gemini import run_budget
 from lemely.runtime.config import Settings  # noqa: TC001 - FastAPI resolves it at runtime
 from lemely.runtime.events import current_run_id
 from lemely.web.cron_auth import require_cron_secret, require_scheduler_oidc
@@ -260,12 +261,18 @@ def quiz_marking(
     body: dict[str, str],
     marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, str]:
     """Mark one submitted quiz; 200 whatever the outcome (a non-2xx would only re-deliver).
 
     The one exception is a retry's hand-off the database failed (:class:`RetryHandOffError`):
     no paid call has run and the queued claim is still held, so a 503 asks Cloud Tasks to
     deliver again rather than drop the retry a person confirmed.
+
+    The run's clock is the task's dispatch deadline, which the worker's ``--timeout`` matches: a
+    task may last that long, so a rate limit's long ``Retry-After`` is waited out together by
+    every call of the run, up to what is left of it. Nothing else has so much (a request on the
+    public service ends at 300 s), and a run is never started with a longer one.
     """
     try:
         submission_id = str(uuid.UUID(body["submissionId"]))
@@ -281,14 +288,15 @@ def quiz_marking(
             ),
         ) from exc
     try:
-        outcome = _run_quiz_marking_outcome(
-            submission_id,
-            marking_service,
-            meter=meter,
-            hold_id=hold_id,
-            usage_exempt=body.get("usageExempt") == "true",
-            handoff=handoff,
-        )
+        with run_budget(float(settings.tasks.dispatch_deadline_seconds)):
+            outcome = _run_quiz_marking_outcome(
+                submission_id,
+                marking_service,
+                meter=meter,
+                hold_id=hold_id,
+                usage_exempt=body.get("usageExempt") == "true",
+                handoff=handoff,
+            )
     except RetryHandOffError as exc:
         log.warning("quiz_marking_handoff_not_recorded", submission_id=submission_id)
         raise HTTPException(status_code=503, detail="Hand-off not recorded; redeliver") from exc

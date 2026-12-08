@@ -31,6 +31,7 @@ from lemely.io.gemini import (
     _call_deadline,
     _reset_process_counters,
     record_calls,
+    run_budget,
     set_call_context,
 )
 from lemely.io.llm.errors import TransientCallError
@@ -41,6 +42,9 @@ from tests.gemini_fakes import FakeClock, make_settings
 
 _HAIKU = "claude-haiku-5-5"
 _TODAY = date(2026, 10, 19)
+#: The clock a Cloud Tasks worker gives its run (the dispatch deadline), the one path that may
+#: wait out a hint beyond the old 60 s cap; see ``tests/test_marking_run_window.py``.
+_WORKER_BUDGET = 1_800.0
 _VALID_MARK = {
     "awarded_marks": 1,
     "confidence": 0.9,
@@ -239,7 +243,7 @@ class TestHttpDateRetryAfter:
     def test_a_call_refused_with_a_date_waits_until_it(self, sleeps: MagicMock) -> None:
         messages = _Messages({1: _status_error(429, {"retry-after": _http_date(90)})})
         fake = SimpleNamespace(messages=messages, files=MagicMock())
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, run_budget(_WORKER_BUDGET):
             client = GeminiClient(
                 _settings(tmp),
                 _genai_client=MagicMock(),
@@ -293,12 +297,31 @@ class TestRetryPolicyWaits:
         (slept,) = _asked_for(sleeps)
         assert 1.0 <= slept <= 1.0 + 0.01
 
-    def test_a_hint_beyond_the_old_sixty_second_cap_is_waited_out(self, sleeps: MagicMock) -> None:
-        """120 s asked: the call waits all of it (every thread does) and is sent again once."""
-        with tempfile.TemporaryDirectory() as tmp:
+    def test_a_hint_beyond_the_old_sixty_second_cap_is_waited_out_on_the_worker(
+        self, sleeps: MagicMock
+    ) -> None:
+        """120 s asked in a run with room for it: every thread waits it out, one retry follows."""
+        with tempfile.TemporaryDirectory() as tmp, run_budget(_WORKER_BUDGET):
             policy = self._policy(tmp)
             assert policy(self._fails_then_succeeds(1, 120.0)) == "ok"
         assert 120.0 <= sum(_asked_for(sleeps)) <= 120.0 + 0.02
+
+    def test_a_hint_beyond_the_old_cap_fails_the_call_where_no_run_has_room_for_it(
+        self, sleeps: MagicMock
+    ) -> None:
+        """The same 120 s with no run clock (or a web run's 300 s): the call fails, no wait."""
+        attempts = {"n": 0}
+
+        def call() -> str:
+            attempts["n"] += 1
+            raise TransientCallError("429", retry_after=120.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            with pytest.raises(TransientCallError):
+                policy(call)
+        assert attempts["n"] == 1
+        assert _asked_for(sleeps) == []
 
     def test_a_hint_beyond_what_the_run_has_left_is_attempted_exactly_once(
         self, sleeps: MagicMock
@@ -310,7 +333,7 @@ class TestRetryPolicyWaits:
             attempts["n"] += 1
             raise TransientCallError("429", retry_after=3_600.0)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, run_budget(_WORKER_BUDGET):
             policy = self._policy(tmp)
             with pytest.raises(TransientCallError):
                 policy(call)
