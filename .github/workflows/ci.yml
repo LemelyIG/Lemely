@@ -48,6 +48,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
+      # `pdftotext`: the fin4 mark-scheme input tests compare its layout text (the runtime
+      # image installs the same package).
+      - name: Install Poppler
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
       - name: Install package + dev extras
         run: |
           python -m pip install --upgrade pip

@@ -1,3 +1,18 @@
+import hashlib
+from dataclasses import dataclass
+
+__all__ = [
+    "FIN4_USER_EXTRA",
+    "FIN4_VERSION",
+    "MARK_SCHEME_PROMPTS",
+    "PARSER_SYSTEM_PROMPT",
+    "PARSER_USER_PROMPT",
+    "VERSION",
+    "SchemePrompt",
+    "SchemeRequestTexts",
+    "scheme_request_texts",
+]
+
 VERSION = "3"
 
 PARSER_SYSTEM_PROMPT = """
@@ -343,3 +358,78 @@ These abbreviations appear in CAIE PDFs in the answer column, the marks column, 
 Now extract the attached mark scheme PDF:
 
 """
+
+
+# --- Versioned request selections (fin3, fin4) -------------------------------------------------
+#
+# The measured Haiku mark-scheme requests (haiku-iter, 2026-12). ``fin3`` is the text above as
+# the captured request sent it; ``fin4`` appends the three clauses below to the user text, after
+# the closing line, and changes nothing else. fin5's thinking-limit paragraph is not part of
+# fin4. The page text and images that ride with it are prepared by
+# ``lemely.io.scheme_parse_input``.
+
+#: Appended to the user text of the fin4 request, verbatim from ``cfg_fin4.json`` (efficiency,
+#: M/A/B points, partial-credit routes and the Marks column).
+FIN4_USER_EXTRA = (
+    "\n"
+    "\n"
+    "### EFFICIENCY\n"
+    "This is a transcription task, not a reasoning task. Read each table row directly from the page and write the JSON as you go. Keep any internal reasoning short: do not re-verify rows you have already transcribed, do not deliberate over wording, and do not plan the whole output in advance.\n"
+    "\n"
+    "### MARK POINTS (Mathematics, Physics and other coded schemes)\n"
+    "The Partial Marks column lists mark codes: M1 for ..., M2 for ..., B1 for ..., A1 ... Each code is its own answer_point: marks = the digit, math_mark_type = the letter, point = the text after \"for\". The printed Answer in the Answer column is its own point and carries only the marks not allotted to a partial-mark code (normally the final A1 or B1). A leaf's answer_points always sum to its Marks value. Never put all of a leaf's marks on one point when the Partial Marks column lists codes, and never drop a listed code. Transcribe these codes quickly; they are rows, not reasoning.\n"
+    "\n"
+    "### PARTIAL-CREDIT ROUTES AND THE MARKS COLUMN\n"
+    "A row such as `M2 or M1 for <part of the method>` (also `B2 or B1 for ...`) is ONE point carrying the larger mark. The `M1 for ...` route is a partial-credit alternative: emit it with is_alternative true so it never adds to the leaf's marks, and treat an `A1 for <intermediate value>` written under that route the same way. A leaf's `marks` is always the number printed in the Marks column for that row: copy it, never add up the codes yourself, and keep the leaf's non-alternative points summing to it. Never leave a row of the table out: a leaf with marks 0 and no points is always wrong."
+)
+
+
+#: Version of the fin4 selection. It joins the fin4 cache key, so a wording change never
+#: serves a reply made under another.
+FIN4_VERSION = "fin4-1"
+
+
+@dataclass(frozen=True)
+class SchemePrompt:
+    """One named selection: its version and what it appends to the user text."""
+
+    name: str
+    version: str
+    user_extra: str
+
+    def digest(self) -> str:
+        """SHA-256 of the whole request text (system, user) this selection sends."""
+        texts = scheme_request_texts(self.name)
+        material = "\x1f".join((self.name, self.version, texts.system, texts.user))
+        return hashlib.sha256(material.encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class SchemeRequestTexts:
+    """The system text and the user text of a selection, as sent."""
+
+    system: str
+    user: str
+
+
+MARK_SCHEME_PROMPTS: dict[str, SchemePrompt] = {
+    "fin3": SchemePrompt(name="fin3", version=VERSION, user_extra=""),
+    "fin4": SchemePrompt(name="fin4", version=FIN4_VERSION, user_extra=FIN4_USER_EXTRA),
+}
+
+
+def scheme_request_texts(variant: str) -> SchemeRequestTexts:
+    """The system and user text of the ``variant`` request (``fin3`` or ``fin4``).
+
+    The system text is the parser prompt plus the instruction that carries the
+    ``MarkScheme`` schema, and the user text the parser prompt plus the closing line, exactly
+    as ``AnthropicAdapter.complete`` builds them on the prompt-JSON route; the variant's clauses
+    follow the closing line. Raises ``KeyError`` for an unknown variant.
+    """
+    from lemely.core.loose_schemas import MarkScheme
+    from lemely.io.providers.claude_schema import USER_CLOSING_LINE, json_instruction_for
+
+    selection = MARK_SCHEME_PROMPTS[variant]
+    system = f"{PARSER_SYSTEM_PROMPT}\n\n{json_instruction_for(MarkScheme)}".strip()
+    user = f"{PARSER_USER_PROMPT}\n\n{USER_CLOSING_LINE}".strip() + selection.user_extra
+    return SchemeRequestTexts(system=system, user=user)
