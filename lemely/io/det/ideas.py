@@ -57,6 +57,9 @@ _SEMICOLONS_RE = re.compile(r";(?:\s*;)*")
 _BRACKET_MARK_RE = re.compile(r"(?<![\d.])\((\d)\)|(?<=\d)\((\d)\)(?=[^\S\n]*$)", re.MULTILINE)
 _NUMBERED_RE = re.compile(r"^[^\S\n]*MP?\s?(\d+)\b", re.MULTILINE)
 _BULLET_RE = re.compile(r"[•]")
+# "ora" (or reverse argument) printed after an idea's marker, on the same line or the next, is
+# part of that idea. It is never the start of the next one.
+_LEADING_ORA_RE = re.compile(r"ora\b[^\S\n]*(?:\n|$)", re.IGNORECASE)
 # Text after the last marker that qualifies the idea before it, not a new idea.
 _TRAILING_NOTE_RE = re.compile(
     r"^(?:ora\b|e\.g\.|AW\b|AVP\b|ecf\b|allow\b|accept\b|ignore\b|reject\b|note\b|[ARI]\s|[(\[])",
@@ -95,6 +98,10 @@ def _by_terminator(
     for match in pattern.finditer(text):
         body = text[position : match.start()].strip()
         position = match.end()
+        if ideas and (note := _LEADING_ORA_RE.match(body)):
+            last = ideas[-1]
+            ideas[-1] = Idea(f"{last.text}\n{note.group().strip()}", last.marks)
+            body = body[note.end() :].strip()
         if bracket:
             marks = int(match.group(1) or match.group(2))
             if graded and marks == 0:

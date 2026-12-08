@@ -2113,3 +2113,28 @@ def test_a_parse_that_leaves_a_point_without_text_is_refused(tmp_path: Path) -> 
 def test_known_unresolved_planning_cells_still_reject(source: str, label: str, text: str) -> None:
     with pytest.raises(ParseError, match="bullet"):
         _parse_as(source, _cell(label, text, "6"))
+
+
+def test_ora_after_a_marker_belongs_to_the_idea_before_it() -> None:
+    # 0610_s24_ms_31 2(c)(i): "4 ... than B ; ora" and "5 ... than B ;" then "ora" on the next
+    # line. Each "ora" qualifies the idea it follows, never the idea that starts after it.
+    text = (
+        "any four from:\n"
+        "1 the (rate of) activity of (both) enzymes increases then\n"
+        "decreases (with increasing temperature) ;\n"
+        "2 both enzymes are active between 40 and 45 / 46 °C ;\n"
+        "3 enzyme A is active at lower temperatures / enzyme B is\n"
+        "active at higher temperatures ;\n"
+        "4 the optimum temperature of A is lower than B ; ora\n"
+        "5 (enzyme) A is denatured at a lower temperature than B ;\nora\n"
+        "6 correct data quote for either enzyme (to support any\nmarking point) ;\n"
+        "7 correct temperature ranges for where enzyme A and\nenzyme B are active ;"
+    )
+    leaf = _parse(_cell("2(c)(i)", text, "4"))["2c_i"]
+    points = [p.point for p in leaf.answer_points]
+    assert [p.marks for p in leaf.answer_points] == [1] * 7
+    assert points[3] == "4 the optimum temperature of A is lower than B\nora"
+    assert points[4] == "5 (enzyme) A is denatured at a lower temperature than B\nora"
+    assert points[5].startswith("6 correct data quote")
+    assert points[6].startswith("7 correct temperature ranges")
+    assert not any(p.startswith("ora") for p in points)
