@@ -44,6 +44,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from lemely.core.missing_pages import ImageEvidence, OrdinalVote, PaperVote
+from lemely.core.missing_pages.formats import ConfirmedPaper
 from lemely.db import missing_pages_claim as mpc
 from lemely.db import missing_pages_lifecycle as life
 from lemely.db.missing_pages_repo import FeatureOffError
@@ -52,13 +53,14 @@ from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.missing_pages import MarkingGeneration
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.web.app import create_app
-from lemely.web.deps import get_lease_policy, get_user_mirror
+from lemely.web.deps import get_lease_policy, get_missing_pages_inputs, get_user_mirror
 from lemely.web.routers import missing_pages as routes
 from lemely.web.services.missing_pages_claim import (
     ClaimContext,
     UnwiredClaimWiring,
     run_job_key,
 )
+from lemely.web.services.missing_pages_wiring import ServerClaimWiring
 from lemely.web.usage import get_usage_meter
 from tests.marking_fixtures import seed_user
 from tests.mp_claim_support import (
@@ -187,7 +189,13 @@ class Wiring:
     reserved: list[Reserved] = field(default_factory=list)
     gate: threading.Barrier | None = None
 
-    def context(self, *, upload_id: uuid.UUID | None, paper_id: uuid.UUID | None) -> ClaimContext:
+    def context(
+        self,
+        *,
+        upload_id: uuid.UUID | None,
+        paper_id: uuid.UUID | None,
+        confirmed_paper: ConfirmedPaper | None = None,
+    ) -> ClaimContext:
         self.contexts += 1
         if self.gate is not None:
             self.gate.wait(15)  # hold every racer here so they enter the claim together
@@ -528,8 +536,21 @@ def test_ownership_is_not_the_role_the_token_carries(
 # --- production wiring ------------------------------------------------------------------------
 
 
-def test_the_production_wiring_is_the_unwired_default() -> None:
-    assert isinstance(routes.get_claim_wiring(), UnwiredClaimWiring)
+def test_the_production_wiring_has_no_meter_and_no_queue(sm: sessionmaker[Session]) -> None:
+    """The real pieces are wired, the meter and the queue are not: so nothing can be admitted."""
+    wiring = routes.get_claim_wiring(sm, get_missing_pages_inputs())
+    assert isinstance(wiring, ServerClaimWiring)
+    with pytest.raises(FeatureOffError):
+        wiring.context(upload_id=uuid.uuid4(), paper_id=None, confirmed_paper=None)
+    with pytest.raises(FeatureOffError):
+        wiring.reserve_run(
+            None,  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            key=uuid.uuid4(),
+            actor_id=uuid.uuid4(),
+            upload_id=uuid.uuid4(),
+            paper_id=None,
+        )
 
 
 def test_in_production_nothing_is_admitted_even_with_the_switches_on(
@@ -917,11 +938,13 @@ def _dependency_calls(route: APIRoute) -> set[Any]:
     return seen
 
 
-def test_the_claim_routes_do_not_depend_on_the_usage_meter() -> None:
+def test_the_claim_and_consent_routes_do_not_depend_on_the_usage_meter() -> None:
     claim_routes = [r for r in routes.router.routes if isinstance(r, APIRoute)]
     assert sorted(r.path for r in claim_routes) == [
         "/api/papers/{paper_id}/missing-pages/claim",
+        "/api/papers/{paper_id}/missing-pages/consent",
         "/api/student/uploads/{upload_id}/missing-pages/claim",
+        "/api/student/uploads/{upload_id}/missing-pages/consent",
     ]
     for route in claim_routes:
         assert get_usage_meter not in _dependency_calls(route), route.path

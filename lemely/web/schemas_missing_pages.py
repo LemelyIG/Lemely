@@ -25,6 +25,27 @@ class ClaimBodyDTO(ApiModel):
 
     photos: str = Field(min_length=1, max_length=256)
     listDigest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    # The paper the person confirmed, in its one canonical spelling (``caie:0580:1:2:m:2019``), or
+    # absent for none. Checked after the owner gate (a malformed one is a 422 ``confirmed_paper``);
+    # the page check and the format are computed from it, never from a "flagged" the client sends.
+    confirmedPaper: str | None = Field(default=None, max_length=64)
+
+
+class ConsentReadDTO(ApiModel):
+    """What the person is shown before they agree, and what the claim must send back unchanged.
+
+    ``photos`` and ``listDigest`` go back in the claim body as they are (``listDigest`` may be
+    left out when ``missing`` is empty). ``flagged`` is the server's own page check. ``missing`` is
+    the questions the readers proved absent, sorted; empty means none was proven, so the screen
+    says pages *may* be missing. ``refusal`` is the code the claim would be refused with before it
+    writes anything, or ``null`` when it may go ahead.
+    """
+
+    photos: str
+    listDigest: str
+    flagged: bool
+    missing: list[str]
+    refusal: str | None
 
 
 class ClaimAdmittedDTO(ApiModel):
