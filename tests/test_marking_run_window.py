@@ -13,6 +13,7 @@ from datetime import timedelta
 
 import anthropic
 
+from lemely.io.gemini import RETRY_WAIT_CAP_SECONDS
 from lemely.io.providers.anthropic_adapter import AnthropicAdapter
 from lemely.runtime.config import GeminiSettings, SandboxSettings
 from lemely.web.routers import student
@@ -37,8 +38,13 @@ def _one_provider_request() -> float:
 def _longest_backoff() -> float:
     """The longest sleep between two attempts of one call (the guard runs again after it)."""
     gemini = GeminiSettings()
-    # tenacity's wait_exponential(multiplier=backoff_seconds, min=1, max=60) in GeminiClient.
-    return min(60.0, max(1.0, gemini.backoff_seconds * 2 ** (gemini.max_retries - 1)))
+    # The retry policy in GeminiClient waits the larger of tenacity's
+    # wait_exponential(multiplier=backoff_seconds, min=1, max=60) and the provider's
+    # Retry-After, never more than RETRY_WAIT_CAP_SECONDS, plus up to backoff_seconds of jitter.
+    exponential = min(
+        RETRY_WAIT_CAP_SECONDS, max(1.0, gemini.backoff_seconds * 2 ** (gemini.max_retries - 1))
+    )
+    return max(exponential, RETRY_WAIT_CAP_SECONDS) + gemini.backoff_seconds
 
 
 def _longest_unguarded_work() -> float:

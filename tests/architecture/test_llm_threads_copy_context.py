@@ -64,6 +64,7 @@ _STARTERS_ALLOWED: dict[tuple[str, str], str] = {
     ("gemini.py", "ThreadPoolExecutor"): "uploads and deletes; submits copy the context",
     ("llm/claude_uploads.py", "ThreadPoolExecutor"): "unpriced Files API uploads (map)",
     ("llm/image_fit.py", "ThreadPoolExecutor"): "CPU-only image fitting (map)",
+    ("marking_fanout.py", "ThreadPoolExecutor"): "leaf marking groups; submits copy the context",
 }
 
 

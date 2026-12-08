@@ -224,7 +224,7 @@ class ClaudeProvider:
                 max_tokens=req.max_output_tokens,
             )
         except ProviderTransientError as exc:
-            raise TransientCallError(str(exc)) from exc
+            raise TransientCallError(str(exc), retry_after=exc.retry_after) from exc
         except ExternalServiceError:
             raise
         except (anthropic.AnthropicError, OSError) as exc:
@@ -322,7 +322,7 @@ class ClaudeProvider:
                 timeout_seconds=req.timeout_seconds,
             )
         except ProviderTransientError as exc:
-            raise TransientCallError(str(exc)) from exc
+            raise TransientCallError(str(exc), retry_after=exc.retry_after) from exc
         except ExternalServiceError:
             # ProviderError and friends already say what failed.
             raise

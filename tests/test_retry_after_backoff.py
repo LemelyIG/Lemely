@@ -1,0 +1,319 @@
+"""429 and overload backoff under parallel marking (flow step S1).
+
+Six leaves in flight can all meet one rate limit at once. The Anthropic SDK's own retries are
+off (``max_retries=0``), so ``GeminiClient``'s retry policy is the only backoff: it must wait at
+least as long as the provider asks (``Retry-After``) and spread its retries so the workers do
+not come back in lockstep. No model call is made: the SDK client is a fake.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+from datetime import date
+from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import MagicMock, patch
+
+import anthropic
+import httpx2
+import pytest
+from pydantic import SecretStr
+
+from lemely.core.loose_schemas import MarkScheme
+from lemely.core.schemas import AIMarkResponse, ExtractedAnswer, ExtractedAnswers
+from lemely.io.correction_ai import correct_paper
+from lemely.io.gemini import GeminiClient, _reset_process_counters, record_calls, set_call_context
+from lemely.io.llm.errors import TransientCallError
+from lemely.io.providers import ProviderTransientError
+from lemely.io.providers.anthropic_adapter import AnthropicAdapter
+from lemely.runtime.config import Settings
+from tests.gemini_fakes import make_settings
+
+_HAIKU = "claude-haiku-5-5"
+_TODAY = date(2026, 10, 19)
+_VALID_MARK = {
+    "awarded_marks": 1,
+    "confidence": 0.9,
+    "matched_point_ids": ["p1"],
+    "feedback": "Correct.",
+    "point_verdicts": [],
+    "addresses_question": "yes",
+}
+
+
+def _status_error(status: int, headers: dict[str, str] | None = None) -> anthropic.APIStatusError:
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx2.Response(status, request=request, headers=headers or {})
+    classes: dict[int, type[anthropic.APIStatusError]] = {
+        429: anthropic.RateLimitError,
+        500: anthropic.InternalServerError,
+        529: anthropic.OverloadedError,
+    }
+    return classes[status](f"status {status}", response=response, body=None)
+
+
+def _message(payload: dict[str, object]) -> SimpleNamespace:
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=json.dumps(payload))],
+        stop_reason="end_turn",
+        usage=SimpleNamespace(
+            input_tokens=1_000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=0,
+            output_tokens=100,
+            output_tokens_details=SimpleNamespace(thinking_tokens=0),
+            cache_creation=None,
+        ),
+    )
+
+
+class _Messages:
+    """Thread-safe fake ``messages``: the Nth call (1-based) may raise, the rest answer."""
+
+    def __init__(self, raises: dict[int, BaseException] | None = None) -> None:
+        self.raises = raises or {}
+        self._lock = threading.Lock()
+        self.calls = 0
+
+    def create(self, **_kwargs: Any) -> object:
+        with self._lock:
+            self.calls += 1
+            number = self.calls
+        if number in self.raises:
+            raise self.raises[number]
+        return _message(_VALID_MARK)
+
+    def stream(self, **_kwargs: Any) -> object:  # pragma: no cover - never streams here
+        raise AssertionError("a marking call must not stream")
+
+    def count_tokens(self, **_kwargs: Any) -> object:  # pragma: no cover
+        return SimpleNamespace(input_tokens=1_000)
+
+
+def _settings(tmp: str, **gemini_updates: object) -> Settings:
+    s = make_settings(tmp)
+    return s.model_copy(
+        update={
+            "gemini": s.gemini.model_copy(
+                update={
+                    "backoff_seconds": 0.01,
+                    "correction_model": _HAIKU,
+                    "escalation_model": None,
+                    "correction_shared_prefix": False,
+                    **gemini_updates,
+                }
+            ),
+            "anthropic_api_key": SecretStr("test-key"),
+        }
+    )
+
+
+@pytest.fixture
+def sleeps() -> Any:
+    """Every ``time.sleep`` the retry policy asks for; nothing actually sleeps."""
+    with (
+        record_calls(),
+        patch("lemely.io.gemini._today", lambda: _TODAY),
+        patch("lemely.io.gemini.time.sleep") as slept,
+    ):
+        _reset_process_counters()
+        set_call_context(case_key=None)
+        yield slept
+
+
+def _asked_for(slept: MagicMock) -> list[float]:
+    return [call.args[0] for call in slept.call_args_list]
+
+
+def _tenacity_base(attempt: int, multiplier: float) -> float:
+    """tenacity's ``wait_exponential(multiplier, min=1, max=60)`` after ``attempt`` failures."""
+    return min(60.0, max(1.0, multiplier * 2 ** (attempt - 1)))
+
+
+class TestRetryAfterIsCarried:
+    def test_provider_error_carries_the_hint(self) -> None:
+        assert ProviderTransientError("x", retry_after=7.0).retry_after == 7.0
+        assert ProviderTransientError("x").retry_after is None
+
+    def test_client_error_carries_the_hint(self) -> None:
+        assert TransientCallError("x", retry_after=7.0).retry_after == 7.0
+        assert TransientCallError("x").retry_after is None
+
+    @pytest.mark.parametrize(
+        ("headers", "expected"),
+        [
+            ({"retry-after": "12"}, 12.0),
+            ({"retry-after": "2.5"}, 2.5),
+            ({"retry-after-ms": "1500"}, 1.5),
+            ({"retry-after-ms": "1500", "retry-after": "9"}, 1.5),
+            ({"retry-after": "soon"}, None),
+            ({"retry-after": "-3"}, None),
+            ({"retry-after": "0"}, None),
+            ({}, None),
+        ],
+    )
+    def test_adapter_reads_the_header_off_a_429(
+        self, headers: dict[str, str], expected: float | None
+    ) -> None:
+        fake = SimpleNamespace(
+            messages=_Messages({1: _status_error(429, headers)}), files=MagicMock()
+        )
+        with pytest.raises(ProviderTransientError) as caught:
+            AnthropicAdapter(cast("Any", fake)).generate(
+                model=_HAIKU,
+                system_prompt="sys",
+                user_prompt="user",
+                response_schema=AIMarkResponse,
+                thinking="low",
+                cache_prefix=None,
+            )
+        assert caught.value.retry_after == expected
+
+    def test_a_529_without_a_header_has_no_hint(self) -> None:
+        fake = SimpleNamespace(messages=_Messages({1: _status_error(529)}), files=MagicMock())
+        with pytest.raises(ProviderTransientError) as caught:
+            AnthropicAdapter(cast("Any", fake)).generate(
+                model=_HAIKU,
+                system_prompt="sys",
+                user_prompt="user",
+                response_schema=AIMarkResponse,
+                thinking="low",
+                cache_prefix=None,
+            )
+        assert caught.value.retry_after is None
+
+
+class TestRetryPolicyWaits:
+    def _policy(self, tmp: str, **updates: object) -> Any:
+        client = GeminiClient(
+            _settings(tmp, **updates),
+            _genai_client=MagicMock(),
+            _anthropic_client=MagicMock(),
+            ledger=None,
+        )
+        return client._retry_policy(MagicMock(), task_tag="correction", model=_HAIKU)
+
+    def _fails_then_succeeds(self, failures: int, hint: float | None) -> Any:
+        state = {"n": 0}
+
+        def call() -> str:
+            state["n"] += 1
+            if state["n"] <= failures:
+                raise TransientCallError("429", retry_after=hint)
+            return "ok"
+
+        return call
+
+    def test_waits_at_least_what_the_provider_asked(self, sleeps: MagicMock) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            assert policy(self._fails_then_succeeds(1, 20.0)) == "ok"
+        (slept,) = _asked_for(sleeps)
+        assert 20.0 <= slept <= 20.0 + 0.01
+
+    def test_a_hint_below_the_exponential_wait_does_not_shorten_it(self, sleeps: MagicMock) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            policy(self._fails_then_succeeds(1, 0.2))
+        (slept,) = _asked_for(sleeps)
+        assert 1.0 <= slept <= 1.0 + 0.01
+
+    def test_an_absurd_hint_is_capped_at_the_policy_maximum(self, sleeps: MagicMock) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            policy(self._fails_then_succeeds(1, 3_600.0))
+        (slept,) = _asked_for(sleeps)
+        assert 60.0 <= slept <= 60.0 + 0.01
+
+    def test_retries_are_spread_so_workers_do_not_return_in_lockstep(
+        self, sleeps: MagicMock
+    ) -> None:
+        backoff = 0.5
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp, backoff_seconds=backoff, max_retries=12)
+            policy(self._fails_then_succeeds(12, None))
+        waits = _asked_for(sleeps)
+        assert len(waits) == 12
+        extras = []
+        for attempt, wait in enumerate(waits, start=1):
+            base = _tenacity_base(attempt, backoff)
+            assert base <= wait <= base + backoff, (attempt, wait)
+            extras.append(round(wait - base, 6))
+        assert len(set(extras)) >= 6
+
+    def test_no_hint_and_no_failure_means_no_wait(self, sleeps: MagicMock) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            policy = self._policy(tmp)
+            assert policy(self._fails_then_succeeds(0, None)) == "ok"
+        assert _asked_for(sleeps) == []
+
+
+class TestParallelMarkingSurvivesARateLimit:
+    """Four leaves marked at once; two calls are refused with 429 and honoured their Retry-After."""
+
+    def _scheme(self, leaves: int) -> MarkScheme:
+        return MarkScheme.model_validate(
+            {
+                "metadata": {
+                    "subject": "Physics",
+                    "subject_code": "0625",
+                    "paper_number": 3,
+                    "paper_variant": 2,
+                    "session_month": "Oct/Nov",
+                    "session_year": 2021,
+                    "paper_type": "theory_extended",
+                    "maximum_mark": leaves,
+                    "scheme_format": "point_based",
+                },
+                "questions": [
+                    {
+                        "id": str(n),
+                        "marks": 1,
+                        "type": "calculation",
+                        "answer_points": [{"id": "p1", "point": f"value {n}", "marks": 1}],
+                    }
+                    for n in range(1, leaves + 1)
+                ],
+            }
+        )
+
+    def test_every_leaf_is_marked_after_the_backoff(self, sleeps: MagicMock) -> None:
+        leaves = 6
+        messages = _Messages(
+            {
+                2: _status_error(429, {"retry-after": "5"}),
+                3: _status_error(529),
+            }
+        )
+        fake = SimpleNamespace(messages=messages, files=MagicMock())
+        with tempfile.TemporaryDirectory() as tmp:
+            client = GeminiClient(
+                _settings(tmp, marking_concurrency=4),
+                _genai_client=MagicMock(),
+                _anthropic_client=fake,
+                ledger=None,
+            )
+            result = correct_paper(
+                mark_scheme=self._scheme(leaves),
+                extracted_answers=ExtractedAnswers(
+                    paper_id="t",
+                    source_scan="s.png",
+                    answers=[
+                        ExtractedAnswer(question_id=str(n), answer=f"a{n}", confidence=0.9)
+                        for n in range(1, leaves + 1)
+                    ],
+                ),
+                gemini_client=client,
+                expects_pages=False,
+            )
+
+        assert [q.question_id for q in result.questions] == [str(n) for n in range(1, leaves + 1)]
+        assert all(q.review_reason is None for q in result.questions)
+        assert all(q.awarded_marks == 1 for q in result.questions)
+        assert messages.calls == leaves + 2  # two refused calls were sent again
+        waits = sorted(_asked_for(sleeps))
+        assert len(waits) == 2
+        assert waits[0] >= 1.0  # the 529's exponential floor
+        assert waits[1] >= 5.0  # the 429 waited for its Retry-After

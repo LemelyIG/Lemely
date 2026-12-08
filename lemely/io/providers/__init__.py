@@ -26,8 +26,13 @@ class ProviderTransientError(Exception):
     """A provider failure worth retrying: rate limit, overload, 5xx, connection, truncation.
 
     ``GeminiClient`` maps it onto its own ``_TransientError`` so the one retry
-    policy applies to every provider.
+    policy applies to every provider. ``retry_after`` is the seconds the provider
+    asked callers to wait (a 429's ``Retry-After``), when it said.
     """
+
+    def __init__(self, message: str = "", *, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class ProviderError(ExternalServiceError):

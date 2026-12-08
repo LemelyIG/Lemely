@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import math
+import random
 import re
 import threading
 import time
@@ -17,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeVar, cast
 
 import structlog
 from pydantic import BaseModel, ValidationError
@@ -477,6 +478,10 @@ _thread_state = threading.local()
 #: are read-modify-write; the re-read stage and the Files API uploads run
 #: them from worker threads. One module-level lock, because the state it
 #: guards is module-level.
+#: The longest one retry waits, the exponential backoff and a provider's ``Retry-After`` alike
+#: (jitter, at most ``backoff_seconds``, comes on top). ``tests/test_marking_run_window.py`` reads it.
+RETRY_WAIT_CAP_SECONDS: Final = 60.0
+
 _SPEND_LOCK = threading.Lock()
 
 _TRANSIENT_MARKERS = ("500", "503", "rate limit", "resource exhausted", "connection")
@@ -2574,9 +2579,28 @@ class GeminiClient:
             )
 
         g = self._settings.gemini
+        exponential = wait_exponential(
+            multiplier=g.backoff_seconds, min=1, max=RETRY_WAIT_CAP_SECONDS
+        )
+
+        def _wait(state: RetryCallState) -> float:
+            """The exponential wait, raised to the provider's ``Retry-After``, plus jitter.
+
+            A hint above ``RETRY_WAIT_CAP_SECONDS`` is clipped to it (the Anthropic SDK ignores
+            one above 60 s; a longer silence would also outlast ``MARKING_RUN_STALE_AFTER``'s
+            margin). Marking runs several calls at once, so one rate limit reaches all of them
+            together: the jitter (up to ``backoff_seconds``) keeps them from returning in lockstep.
+            """
+            delay = float(exponential(state))
+            exc = state.outcome.exception() if state.outcome else None
+            hint = getattr(exc, "retry_after", None)
+            if isinstance(hint, int | float) and not isinstance(hint, bool) and hint > 0:
+                delay = max(delay, min(float(hint), RETRY_WAIT_CAP_SECONDS))
+            return delay + random.uniform(0.0, g.backoff_seconds)  # noqa: S311 -- jitter
+
         return Retrying(
             stop=stop_after_attempt(g.max_retries + 1),
-            wait=wait_exponential(multiplier=g.backoff_seconds, min=1, max=60),
+            wait=_wait,
             retry=retry_if_exception_type(_TransientError),
             before_sleep=_before_sleep,
             reraise=True,

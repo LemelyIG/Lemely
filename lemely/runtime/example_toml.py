@@ -263,6 +263,10 @@ def render_example_toml() -> str:
     lines.append("# Parallel Files API uploads of page images before the extraction call")
     lines.append("# (spec 2026-09-26 §7).")
     lines.append(f"upload_concurrency = {s.gemini.upload_concurrency}")
+    lines.append("# Leaves marked at once per paper (flow step S1). Sibling leaves stay in order;")
+    lines.append("# unrelated question groups overlap after the first call has warmed the cache.")
+    lines.append("# 1 marks strictly one leaf at a time.")
+    lines.append(f"marking_concurrency = {s.gemini.marking_concurrency}")
     lines.append("")
 
     lines.append("# gemini_api_key is a secret — prefer the GEMINI_API_KEY env var instead.")

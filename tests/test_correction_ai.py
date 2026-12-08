@@ -109,7 +109,11 @@ def _client_with_seq(tmp: str, responses: list[MagicMock]) -> GeminiClient:
             "paths": PathsSettings(
                 cache_dir=Path(tmp) / ".cache",
                 output_dir=Path(tmp) / "outputs",
-            )
+            ),
+            # The responses are a positional queue: each belongs to the leaf marked at that
+            # position, which only holds with one leaf in flight. Parallel marking has its own
+            # tests (tests/test_correction_parallel.py).
+            "gemini": s.gemini.model_copy(update={"marking_concurrency": 1}),
         }
     )
     return GeminiClient(s, _genai_client=mock_genai)

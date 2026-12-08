@@ -793,10 +793,11 @@ async def student_upload(
 #:
 #: Thirty minutes, from the longest stretch a healthy run can say nothing: one model
 #: request at its whole client timeout (the Anthropic SDK default the adapter uses, 5 s
-#: connect plus 600 s read, 605 s), the longest backoff before its retry (8 s with the
-#: defaults), and the extraction worker's 180 s that can follow before the next paid
-#: call checks again: 793 s. Thirty minutes is 2.3 times that; the old twenty was 1.5.
-#: ``tests/test_marking_run_window.py`` recomputes the 793 s from those settings and fails
+#: connect plus 600 s read, 605 s), the longest backoff before its retry (a provider's
+#: ``Retry-After`` is honoured up to 60 s, plus 2 s of jitter with the defaults), and the
+#: extraction worker's 180 s that can follow before the next paid call checks again: 847 s.
+#: Thirty minutes is 2.1 times that; the old twenty was 1.4.
+#: ``tests/test_marking_run_window.py`` recomputes the 847 s from those settings and fails
 #: if the window stops being at least twice it. A call that stays silent longer than
 #: this is a stalled run, and claiming it over is safe: its claim token fences it, so it
 #: can no longer store an attempt, settle or release a hold, or write a status.

@@ -41,6 +41,7 @@ from __future__ import annotations
 import base64
 import copy
 import io
+import math
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
@@ -430,6 +431,28 @@ def _request_parts(
     return system, {"role": "user", "content": content}
 
 
+def _retry_after_seconds(exc: anthropic.APIError) -> float | None:
+    """The wait the provider asked for, in seconds, off a failed response's headers.
+
+    ``retry-after-ms`` (the SDK's own preference) before ``retry-after``; a value that is not a
+    positive finite number is no hint.
+    """
+    headers = getattr(getattr(exc, "response", None), "headers", None)
+    if headers is None:
+        return None
+    for name, scale in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+        raw = headers.get(name)
+        if raw is None:
+            continue
+        try:
+            seconds = float(raw) * scale
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(seconds) and seconds > 0:
+            return seconds
+    return None
+
+
 def _is_transient(exc: anthropic.APIError) -> bool:
     if isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
         return True
@@ -476,7 +499,9 @@ class AnthropicAdapter:
                 exc, anthropic.APITimeoutError
             )
             if _is_transient(exc) and not timed_out:
-                raise ProviderTransientError(str(exc)) from exc
+                raise ProviderTransientError(
+                    str(exc), retry_after=_retry_after_seconds(exc)
+                ) from exc
             raise ProviderError(str(exc)) from exc
 
     def complete(
