@@ -719,6 +719,12 @@ def test_resume_retries_a_failed_path_only_when_asked_and_keeps_the_failure(
     assert len(failed) == 40 and {r["outcome"] for r in failed} == {"paper_failed"}
     assert len([r for r in results if r["path"] == "label" and r["attempt"] == 2]) == 40
 
+    # The resumed part records its own setup, which may differ from the first part's.
+    part = json.loads((out / "meta.json").read_text("utf-8"))["resumes"][-1]
+    assert part["models"]["binder_retry"] == ALLOWED_MODEL
+    assert part["retry_failed"] is True and part["claude_files_api"] is False
+    assert part["truth_sha256"] and "git_head" in part
+
     # The report counts each paper-path once (the denominator stays 40 per path) and names both.
     assert run_smoke.main(["report", "--out", str(out)]) == 0
     summary = json.loads((out / "summary.json").read_text("utf-8"))
@@ -726,6 +732,7 @@ def test_resume_retries_a_failed_path_only_when_asked_and_keeps_the_failure(
     assert summary["label"]["overall"]["outcomes"].get("paper_failed", 0) == 0
     report = (out / "report.md").read_text("utf-8")
     assert "run more than once" in report and "attempt 1: failed: ExternalServiceError" in report
+    assert "Resumed part 1" in report and "whole reservation" in report
     capsys.readouterr()
 
 
