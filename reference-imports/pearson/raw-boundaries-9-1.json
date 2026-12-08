@@ -1,0 +1,1883 @@
+{
+  "mapping": {
+    "9": "A*",
+    "8": "A*",
+    "7": "A",
+    "6": "B",
+    "5": "B",
+    "4": "C",
+    "3": "D",
+    "2": "E",
+    "1": "G"
+  },
+  "documents": [
+    {
+      "series": "january",
+      "year": 2019,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1901-ig-9-1-notional-component-grade-boundaries.pdf",
+      "sha256": "996544e55aecdd8dcd6f104e07d8fce6d5a04be619300f972b3ba770156cc457",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 72,
+            "4": 58,
+            "3": 42,
+            "2": 27,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 68,
+            "4": 55,
+            "3": 40,
+            "2": 26,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 68,
+            "4": 55,
+            "3": 40,
+            "2": 25,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 70,
+            "4": 56,
+            "3": 41,
+            "2": 26,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 78,
+            "8": 64,
+            "7": 50,
+            "6": 39,
+            "5": 29,
+            "4": 19,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 61,
+            "7": 48,
+            "6": 38,
+            "5": 28,
+            "4": 19,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 78,
+            "8": 64,
+            "7": 50,
+            "6": 39,
+            "5": 29,
+            "4": 19,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 77,
+            "8": 63,
+            "7": 49,
+            "6": 39,
+            "5": 29,
+            "4": 19,
+            "3": 14
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2019,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/1906-ig-9-1-notional-component-grade-boundaries.pdf",
+      "sha256": "5020b4782b799e2ede8bb2eefe5d70f9fbc47ef065a7a5f7751053bd504329ad",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 71,
+            "4": 59,
+            "3": 43,
+            "2": 27,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 70,
+            "4": 58,
+            "3": 42,
+            "2": 27,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 66,
+            "4": 55,
+            "3": 40,
+            "2": 26,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 67,
+            "4": 56,
+            "3": 41,
+            "2": 26,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 80,
+            "8": 66,
+            "7": 52,
+            "6": 41,
+            "5": 31,
+            "4": 21,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 62,
+            "7": 49,
+            "6": 38,
+            "5": 28,
+            "4": 18,
+            "3": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 62,
+            "7": 49,
+            "6": 39,
+            "5": 29,
+            "4": 20,
+            "3": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 78,
+            "8": 64,
+            "7": 51,
+            "6": 40,
+            "5": 29,
+            "4": 19,
+            "3": 14
+          }
+        }
+      ]
+    },
+    {
+      "series": "january",
+      "year": 2020,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2001-int-gcse-notional-component-grade-boundaries.pdf",
+      "sha256": "ae2e4cc333195b929b582a70c25b1a19c92bf35bea799aff29e2e86b208c1583",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 59,
+            "3": 43,
+            "2": 27,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 68,
+            "4": 55,
+            "3": 40,
+            "2": 26,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 75,
+            "4": 61,
+            "3": 44,
+            "2": 28,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 70,
+            "4": 57,
+            "3": 42,
+            "2": 27,
+            "1": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 67,
+            "7": 53,
+            "6": 42,
+            "5": 31,
+            "4": 21,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 78,
+            "8": 64,
+            "7": 51,
+            "6": 40,
+            "5": 30,
+            "4": 20,
+            "3": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 78,
+            "8": 64,
+            "7": 51,
+            "6": 40,
+            "5": 30,
+            "4": 20,
+            "3": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 80,
+            "8": 66,
+            "7": 52,
+            "6": 41,
+            "5": 31,
+            "4": 21,
+            "3": 16
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2020,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-november-2020-international-gcse-9-1.pdf",
+      "sha256": "a75ac6e399399c4ee5f7c697ef3f0a9d9a7f4513256cad86b9ad52b6bb950fbf",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 58,
+            "4": 47,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 60,
+            "4": 47,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 60,
+            "4": 46,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 58,
+            "4": 46,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 71,
+            "8": 58,
+            "7": 46,
+            "6": 34,
+            "5": 23,
+            "4": 12,
+            "3": 6
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 77,
+            "8": 61,
+            "7": 46,
+            "6": 34,
+            "5": 22,
+            "4": 10,
+            "3": 4
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 70,
+            "8": 57,
+            "7": 45,
+            "6": 34,
+            "5": 23,
+            "4": 12,
+            "3": 6
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 60,
+            "7": 45,
+            "6": 33,
+            "5": 21,
+            "4": 10,
+            "3": 4
+          }
+        }
+      ]
+    },
+    {
+      "series": "january",
+      "year": 2021,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/notional-component-grade-boundaries-january-2021-int-gcse-9-1.pdf",
+      "sha256": "61fd6777cc83a6fdd1021c82e793c39c14e74f2ea7e6313502218b3db14362f1",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 62,
+            "4": 50,
+            "3": 36,
+            "2": 23,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 59,
+            "4": 47,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 61,
+            "4": 47,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 59,
+            "4": 46,
+            "3": 34,
+            "2": 22,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 72,
+            "8": 59,
+            "7": 47,
+            "6": 35,
+            "5": 23,
+            "4": 12,
+            "3": 6
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 76,
+            "8": 61,
+            "7": 46,
+            "6": 34,
+            "5": 22,
+            "4": 10,
+            "3": 4
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 69,
+            "8": 56,
+            "7": 44,
+            "6": 33,
+            "5": 22,
+            "4": 12,
+            "3": 7
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 76,
+            "8": 60,
+            "7": 45,
+            "6": 33,
+            "5": 21,
+            "4": 10,
+            "3": 4
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2021,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2111_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V1.pdf",
+      "sha256": "828836943046e206166de5bb6fedce678364cd4bf76ef25cf78a5e6cf243a022",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 57,
+            "4": 43,
+            "3": 31,
+            "2": 20,
+            "1": 9
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 59,
+            "4": 44,
+            "3": 33,
+            "2": 22,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 67,
+            "8": 54,
+            "7": 42,
+            "6": 31,
+            "5": 20,
+            "4": 10,
+            "3": 5
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 69,
+            "8": 56,
+            "7": 44,
+            "6": 33,
+            "5": 22,
+            "4": 11,
+            "3": 5
+          }
+        }
+      ]
+    },
+    {
+      "series": "january",
+      "year": 2022,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2201_intGCSE_(9-1)_Notional_Component_Grade_Boundaries_V3.pdf",
+      "sha256": "f0eda20fad702fd87eb74a24e9404c90b6a9c295e0a3f8ffbeab860457139121",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 61,
+            "4": 47,
+            "3": 35,
+            "2": 23,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 57,
+            "4": 44,
+            "3": 32,
+            "2": 21,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 58,
+            "4": 43,
+            "3": 31,
+            "2": 20,
+            "1": 9
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 61,
+            "4": 45,
+            "3": 33,
+            "2": 21,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 70,
+            "8": 57,
+            "7": 45,
+            "6": 33,
+            "5": 22,
+            "4": 11,
+            "3": 5
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 66,
+            "8": 54,
+            "7": 42,
+            "6": 31,
+            "5": 20,
+            "4": 10,
+            "3": 5
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 66,
+            "8": 53,
+            "7": 41,
+            "6": 30,
+            "5": 20,
+            "4": 10,
+            "3": 5
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 70,
+            "8": 57,
+            "7": 44,
+            "6": 33,
+            "5": 22,
+            "4": 11,
+            "3": 5
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2022,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2206-intgcse-9-1-notional-component-grade-boundaries.pdf",
+      "sha256": "54718e071d461b746091e5cd300ebdcb9293f5a0bae83960c502de7ef62c9cb7",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 66,
+            "4": 49,
+            "3": 36,
+            "2": 23,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 58,
+            "4": 43,
+            "3": 32,
+            "2": 21,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 69,
+            "4": 51,
+            "3": 38,
+            "2": 25,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 59,
+            "4": 44,
+            "3": 33,
+            "2": 22,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 73,
+            "8": 59,
+            "7": 45,
+            "6": 34,
+            "5": 23,
+            "4": 12,
+            "3": 6
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 71,
+            "8": 57,
+            "7": 44,
+            "6": 33,
+            "5": 22,
+            "4": 11,
+            "3": 5
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 76,
+            "8": 61,
+            "7": 47,
+            "6": 35,
+            "5": 24,
+            "4": 13,
+            "3": 7
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 65,
+            "8": 52,
+            "7": 40,
+            "6": 30,
+            "5": 20,
+            "4": 10,
+            "3": 5
+          }
+        }
+      ]
+    },
+    {
+      "series": "january",
+      "year": 2023,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2301-intgcse-9-1-notional-component-grade-boundaries-v1.pdf",
+      "sha256": "8e122739e6eafab501a9d560388fdc4bce8f625a19f14c911cfc9253a3cea310",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 65,
+            "4": 49,
+            "3": 36,
+            "2": 24,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 66,
+            "4": 51,
+            "3": 38,
+            "2": 26,
+            "1": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 63,
+            "4": 49,
+            "3": 36,
+            "2": 23,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 69,
+            "4": 53,
+            "3": 39,
+            "2": 25,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 70,
+            "8": 58,
+            "7": 46,
+            "6": 34,
+            "5": 23,
+            "4": 12,
+            "3": 6
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 62,
+            "7": 50,
+            "6": 38,
+            "5": 26,
+            "4": 14,
+            "3": 8
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 72,
+            "8": 59,
+            "7": 46,
+            "6": 35,
+            "5": 24,
+            "4": 13,
+            "3": 7
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 74,
+            "8": 61,
+            "7": 49,
+            "6": 37,
+            "5": 26,
+            "4": 15,
+            "3": 9
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2023,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2306-intgcse-9-1-notional-component-grade-boundaries.pdf",
+      "sha256": "44fed029c37e57b3742894de1248204df312aa700688a9a329d730d8632f357e",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 71,
+            "4": 60,
+            "3": 44,
+            "2": 28,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 68,
+            "4": 53,
+            "3": 38,
+            "2": 24,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 69,
+            "4": 57,
+            "3": 42,
+            "2": 27,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 69,
+            "4": 55,
+            "3": 39,
+            "2": 23,
+            "1": 8
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 61,
+            "7": 47,
+            "6": 36,
+            "5": 26,
+            "4": 16,
+            "3": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 67,
+            "7": 54,
+            "6": 42,
+            "5": 30,
+            "4": 19,
+            "3": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 77,
+            "8": 62,
+            "7": 48,
+            "6": 38,
+            "5": 28,
+            "4": 19,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 79,
+            "8": 64,
+            "7": 49,
+            "6": 38,
+            "5": 27,
+            "4": 17,
+            "3": 12
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2023,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf",
+      "sha256": "fd358f952bd42c4999c204cf3de1f652e16525c7c747d3929008f962b159b445",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 68,
+            "4": 57,
+            "3": 41,
+            "2": 26,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 71,
+            "4": 59,
+            "3": 43,
+            "2": 28,
+            "1": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 75,
+            "8": 61,
+            "7": 47,
+            "6": 37,
+            "5": 28,
+            "4": 19,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 77,
+            "8": 62,
+            "7": 48,
+            "6": 38,
+            "5": 29,
+            "4": 20,
+            "3": 15
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2024,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2024-notional-component-int-gcse.pdf",
+      "sha256": "f769a3282e5850b2d18bf666ea88fffc4e6031bbd2a2ea5376620928424982ca",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 72,
+            "4": 60,
+            "3": 43,
+            "2": 27,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 70,
+            "4": 59,
+            "3": 43,
+            "2": 28,
+            "1": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 61,
+            "3": 44,
+            "2": 27,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 70,
+            "4": 58,
+            "3": 42,
+            "2": 26,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 80,
+            "8": 66,
+            "7": 52,
+            "6": 40,
+            "5": 28,
+            "4": 17,
+            "3": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 83,
+            "8": 69,
+            "7": 55,
+            "6": 43,
+            "5": 31,
+            "4": 20,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 83,
+            "8": 69,
+            "7": 55,
+            "6": 43,
+            "5": 32,
+            "4": 21,
+            "3": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 84,
+            "8": 69,
+            "7": 55,
+            "6": 43,
+            "5": 31,
+            "4": 19,
+            "3": 13
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2024,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-november-2024-notional-component-int-gcse.pdf",
+      "sha256": "8ff58bf7842b6d17ed1b2c1e780a50f677ad2aaa1c838caf6a24d06eadcb77e6",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 62,
+            "3": 45,
+            "2": 29,
+            "1": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 75,
+            "4": 63,
+            "3": 46,
+            "2": 29,
+            "1": 13
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 67,
+            "7": 54,
+            "6": 43,
+            "5": 32,
+            "4": 22,
+            "3": 17
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 82,
+            "8": 69,
+            "7": 56,
+            "6": 45,
+            "5": 34,
+            "4": 24,
+            "3": 19
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2025,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-int-gcse-modular.pdf",
+      "sha256": "6b8fa7a652e26611d25000e2ea2366045e9669dbd6a737c4896e592a9bc80224",
+      "papers": [
+        {
+          "subjectCode": "4WM",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 64,
+            "3": 46,
+            "2": 29,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 87,
+            "8": 73,
+            "7": 60,
+            "6": 47,
+            "5": 34,
+            "4": 22,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 71,
+            "4": 60,
+            "3": 44,
+            "2": 28,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 67,
+            "7": 54,
+            "6": 42,
+            "5": 31,
+            "4": 20,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 76,
+            "4": 64,
+            "3": 47,
+            "2": 30,
+            "1": 14
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 83,
+            "8": 69,
+            "7": 55,
+            "6": 44,
+            "5": 33,
+            "4": 22,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 62,
+            "3": 44,
+            "2": 26,
+            "1": 8
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 84,
+            "8": 70,
+            "7": 57,
+            "6": 44,
+            "5": 31,
+            "4": 18,
+            "3": 11
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2025,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2025-notional-component-int-gcse.pdf",
+      "sha256": "9c1a8c395135a176aefdeab0bf571eb7d49dfe11f8ff52455da6f63fc29166df",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 64,
+            "3": 46,
+            "2": 29,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 71,
+            "4": 60,
+            "3": 44,
+            "2": 28,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 87,
+            "8": 73,
+            "7": 60,
+            "6": 47,
+            "5": 34,
+            "4": 22,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 67,
+            "7": 54,
+            "6": 42,
+            "5": 31,
+            "4": 20,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 76,
+            "4": 64,
+            "3": 47,
+            "2": 30,
+            "1": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 62,
+            "3": 44,
+            "2": 26,
+            "1": 8
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 85,
+            "8": 71,
+            "7": 57,
+            "6": 45,
+            "5": 33,
+            "4": 22,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 86,
+            "8": 72,
+            "7": 59,
+            "6": 46,
+            "5": 33,
+            "4": 21,
+            "3": 15
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2025,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-modular-subject-grade-boundaries.pdf",
+      "sha256": "75614bb8d632beebe5122e5d7f3a70255b9e2e5fad8f9c7a31e45f1b3bb1e9c0",
+      "papers": [
+        {
+          "subjectCode": "4WM",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 75,
+            "4": 63,
+            "3": 47,
+            "2": 31,
+            "1": 15
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 82,
+            "8": 67,
+            "7": 53,
+            "6": 42,
+            "5": 32,
+            "4": 22,
+            "3": 17
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 76,
+            "4": 64,
+            "3": 47,
+            "2": 30,
+            "1": 14
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 84,
+            "8": 69,
+            "7": 54,
+            "6": 43,
+            "5": 33,
+            "4": 23,
+            "3": 18
+          }
+        }
+      ]
+    },
+    {
+      "series": "oct_nov",
+      "year": 2025,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2511-international-gcse-notional-component-grade-boundaries.pdf",
+      "sha256": "7c8b61a76607f56868bae0c8b7de1290ac91f4120239cb87b0c869c137471c12",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 75,
+            "4": 63,
+            "3": 47,
+            "2": 31,
+            "1": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 82,
+            "8": 67,
+            "7": 53,
+            "6": 42,
+            "5": 32,
+            "4": 22,
+            "3": 17
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 76,
+            "4": 64,
+            "3": 48,
+            "2": 32,
+            "1": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 84,
+            "8": 69,
+            "7": 54,
+            "6": 43,
+            "5": 33,
+            "4": 23,
+            "3": 18
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2026,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-international-gcse-modular.pdf",
+      "sha256": "80998a21d8146152170d46a3e61b617d6b583c76fd605c2f005d31c9a6c6bfe2",
+      "papers": [
+        {
+          "subjectCode": "4WM",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 72,
+            "4": 62,
+            "3": 45,
+            "2": 28,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 80,
+            "8": 67,
+            "7": 55,
+            "6": 45,
+            "5": 35,
+            "4": 25,
+            "3": 20
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 62,
+            "3": 45,
+            "2": 28,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 86,
+            "8": 71,
+            "7": 56,
+            "6": 44,
+            "5": 32,
+            "4": 20,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 62,
+            "3": 44,
+            "2": 27,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 77,
+            "8": 66,
+            "7": 55,
+            "6": 44,
+            "5": 34,
+            "4": 24,
+            "3": 19
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 63,
+            "3": 45,
+            "2": 27,
+            "1": 9
+          }
+        },
+        {
+          "subjectCode": "4WM",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 81,
+            "8": 68,
+            "7": 56,
+            "6": 43,
+            "5": 31,
+            "4": 19,
+            "3": 13
+          }
+        }
+      ]
+    },
+    {
+      "series": "may_june",
+      "year": 2026,
+      "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/grade-boundaries-june-2026-notional-component-international-gcse.pdf",
+      "sha256": "ad91043e1aeb89a4c589f3c72ecc0b35ecdfef7d59dc517055db226d64f49fc9",
+      "papers": [
+        {
+          "subjectCode": "4MA1",
+          "paper": "1F",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 62,
+            "3": 44,
+            "2": 27,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 73,
+            "4": 62,
+            "3": 44,
+            "2": 27,
+            "1": 10
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1H",
+          "maxMark": 100,
+          "grades": {
+            "9": 83,
+            "8": 69,
+            "7": 56,
+            "6": 44,
+            "5": 32,
+            "4": 21,
+            "3": 15
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "1HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 85,
+            "8": 72,
+            "7": 59,
+            "6": 46,
+            "5": 34,
+            "4": 22,
+            "3": 16
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2F",
+          "maxMark": 100,
+          "grades": {
+            "5": 75,
+            "4": 63,
+            "3": 46,
+            "2": 29,
+            "1": 12
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2FR",
+          "maxMark": 100,
+          "grades": {
+            "5": 74,
+            "4": 63,
+            "3": 45,
+            "2": 28,
+            "1": 11
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2H",
+          "maxMark": 100,
+          "grades": {
+            "9": 82,
+            "8": 68,
+            "7": 55,
+            "6": 43,
+            "5": 31,
+            "4": 20,
+            "3": 14
+          }
+        },
+        {
+          "subjectCode": "4MA1",
+          "paper": "2HR",
+          "maxMark": 100,
+          "grades": {
+            "9": 86,
+            "8": 73,
+            "7": 60,
+            "6": 47,
+            "5": 35,
+            "4": 23,
+            "3": 17
+          }
+        }
+      ]
+    }
+  ]
+}
