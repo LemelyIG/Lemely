@@ -1553,6 +1553,7 @@ def test_crop_route_returns_a_png_of_the_boxed_region(
     reddish, bluish, total = _colour_counts(got)
     assert bluish == 0, "the crop reaches outside the box -- this is the page, not the region"
     assert reddish / total > 0.6, "the mark inside the box is missing -- this is a failed crop"
+    assert _outline_pixels(got) == 0, "the crop is the answer, unframed: the outline is the page's"
 
     # Padding scales both axes by the same factor, so the crop's aspect ratio
     # is the box's proportion of the page (~1.06 here), not the page's (~0.71).

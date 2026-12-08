@@ -1,3 +1,4 @@
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import {
   useCallback,
   useEffect,
@@ -380,8 +381,10 @@ function PageViewerDialog({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd}
+          // The stage stops above the zoom pill: its offset (the same `max(16px, inset)` the pill sits at)
+          // plus the pill's 52px and 12px of air, so a home-indicator inset cannot squeeze the page onto it.
           className={cn(
-            "absolute inset-x-0 top-0 bottom-20 grid touch-none select-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden overscroll-contain p-3",
+            "absolute inset-x-0 top-0 bottom-[calc(max(16px,env(safe-area-inset-bottom))+64px)] grid touch-none select-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden overscroll-contain p-3",
             src ? (dragging ? "cursor-grabbing" : zoomed ? "cursor-grab" : "cursor-zoom-in") : "",
           )}
         >

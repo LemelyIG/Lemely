@@ -52,6 +52,7 @@ __all__ = [
     "decode_within_ceiling",
     "fitted_region",
     "outline_box_png",
+    "outline_stroke_px",
     "page_image_scan",
     "page_pdf_scan",
     "pdf_crop_plan",
@@ -559,9 +560,15 @@ def crop_image_scan(data: bytes, box: list[int], *, page: int = 0) -> bytes:
     return upscaled_png(buf.getvalue(), region.width, region.height, page=page)
 
 
-#: The answer's outline on a whole-page render: ``--md-error`` (oklch 0.53 0.20 25)
-#: in sRGB, so the page view uses the same red the review queue uses for "look here".
-PAGE_OUTLINE_RGB = (192, 38, 45)
+#: The answer's outline on a whole-page render: #B9CEDC, the owner's chosen pale blue
+#: (185, 206, 220). It is light on a white page (about 1.6:1), so the stroke is heavy
+#: (:func:`outline_stroke_px`) rather than the colour being darkened.
+PAGE_OUTLINE_RGB = (185, 206, 220)
+
+
+def outline_stroke_px(width: int, height: int) -> int:
+    """The outline stroke for a ``width`` x ``height`` page: 1/110 of its short side, 6 px min."""
+    return max(6, round(min(width, height) / 110))
 
 
 def outline_box_png(png: bytes, box: list[int]) -> bytes:
@@ -569,7 +576,8 @@ def outline_box_png(png: bytes, box: list[int]) -> bytes:
 
     Run only on this module's own whole-page output (already bounded by
     :data:`MAX_CROP_PX`), inside the same sandbox call that rendered it. The box
-    is padded by two strokes so the outline never covers the student's ink.
+    is padded by one and a half strokes so the outline never covers the student's
+    ink, and the stroke is drawn inward from that padded rectangle.
     """
     from PIL import Image, ImageDraw
 
@@ -577,8 +585,8 @@ def outline_box_png(png: bytes, box: list[int]) -> bytes:
         image = opened.convert("RGB")
     width, height = image.size
     ymin, xmin, ymax, xmax = box
-    stroke = max(3, round(min(width, height) / 220))
-    pad = stroke * 2
+    stroke = outline_stroke_px(width, height)
+    pad = stroke + stroke // 2
     rect = (
         max(0, round(xmin / 1000 * width) - pad),
         max(0, round(ymin / 1000 * height) - pad),
@@ -586,7 +594,7 @@ def outline_box_png(png: bytes, box: list[int]) -> bytes:
         min(height - 1, round(ymax / 1000 * height) + pad),
     )
     ImageDraw.Draw(image).rounded_rectangle(
-        rect, radius=stroke * 3, outline=PAGE_OUTLINE_RGB, width=stroke
+        rect, radius=stroke * 2, outline=PAGE_OUTLINE_RGB, width=stroke
     )
     buf = io.BytesIO()
     image.save(buf, format="PNG")

@@ -468,6 +468,19 @@ def test_page_serves_the_whole_page_with_the_answer_outlined(
 
 
 @pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["owner", "linked_parent"])
+def test_crop_carries_no_outline(client: TestClient, world: World, caller: str) -> None:
+    """The outline belongs to the whole-page view only: the crop is the answer, unframed."""
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/crop")
+    assert resp.status_code == 200
+    got = Image.open(io.BytesIO(resp.content)).convert("RGB")
+    reddish, _, _ = _review._colour_counts(got)
+    assert reddish > 0, "the answer region is in the crop"
+    assert _review._outline_pixels(got) == 0, "the crop is not outlined"
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
 def test_page_never_takes_a_page_index_from_the_client(client: TestClient, world: World) -> None:
     """The page is the stored box's own; a query string cannot pick another (or a negative)."""
     _as(client, world.users["owner"], Role.student)
