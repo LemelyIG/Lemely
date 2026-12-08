@@ -1859,3 +1859,201 @@ def test_an_e_g_line_between_a_span_and_its_bullets_labels_the_pool() -> None:
         ["p1", "p2", "p3", "p4", ("sum", 3, ["p5", "p6", "p7", "p8"]), "p9", "p10"],
     )
     assert leaf.answer_points[8].point.endswith("for many\ntrials")
+
+
+@pytest.mark.parametrize(
+    ("source", "instruction", "sections"),
+    [
+        (
+            "5070_s24_ms_41",
+            "One mark from each section and any other two marks:",
+            [
+                "apparatus\nM1 uses a suitable named container",
+                "method & measurements\nM2 weighs the container\nM3 adds a sample of B\n"
+                "M4 heats the sample\nM5 reweighs",
+                "accuracy\nM6 heats to constant mass\nM7 repeats and takes an average",
+                "calculation\nM8 calculates percentage mass loss",
+            ],
+        ),
+        (
+            "5070_s25_ms_41",
+            "1 from each section and any one other mark.",
+            [
+                "apparatus\nM1 filter funnel and paper and container\nM2 Bunsen burner",
+                "prepare magnesium chloride\nM3 add hydrochloric acid\nM4 use excess acid",
+                "obtain magnesium chloride crystals\nM5 evaporate the filtrate\nM6 leave to cool",
+                "obtain barium sulfate solid\nM7 filter\nM8 wash and dry residue",
+                "test barium sulfate purity\nM9 measures the melting point",
+            ],
+        ),
+    ],
+)
+def test_shared_extra_marks_cannot_be_flattened(
+    source: str, instruction: str, sections: list[str]
+) -> None:
+    # Q4: one credit for each occupied section plus a shared bonus. On s24,
+    # M2-M7 occupy two sections and earn four marks, even though six ticks match.
+    with pytest.raises(ParseError, match="each section"):
+        _parse_as(source, _cell("4", "\n".join([instruction, *sections]), "6"))
+
+
+def test_unmarked_planning_spans_cannot_turn_into_heading_points() -> None:
+    # 0610_m22_ms_52/62 1(e): the printed 7,8 list has no per-idea markers.
+    text = (
+        "1 two different temperatures ;\n2 method of maintaining temperature ;\n"
+        "3 measuring time for film to become clear ;\n4 use of a buffer ;\n"
+        "5 equilibration to correct temperature ;\n6 shaking ;\nconstant variables ;;\n"
+        "7,8 concentration of protease / volume of protease / type of\n"
+        "protease / type of film / pH / volume of buffer\n"
+        "9 two or more replicates or repeat investigation twice ;\n10 valid safety precaution ;"
+    )
+    with pytest.raises(ParseError, match="planning"):
+        _parse_rules(_cell("1(e)", text, "6"))
+
+
+def test_unmarked_planning_routes_cannot_mix() -> None:
+    # 0610_s23_ms_52/62 1(b): each method has unmarked lists under points 3-5 and 6-8.
+    def method(name: str, measurement: str, test: str) -> str:
+        return (
+            f"{name}\n1 three temperature values ;\n2 {measurement} ;\n"
+            "3, 4 and 5 variables kept constant ;;;\nconcentration of amylase\n"
+            "volume of amylase\npH\nconcentration of starch\n6, 7 and 8 method ;;;\n"
+            f"equilibration\ntake samples\n{test}\nuse of buffer\n"
+            "9 repeat investigation twice or at least two replicates ;\n"
+            "10 relevant safety precaution ;"
+        )
+
+    first = method(
+        "either \u2013 reducing sugar method", "time to colour change", "Benedict's solution"
+    )
+    second = method(
+        "OR disappearance of starch method", "time for iodine colour", "iodine solution"
+    )
+    table = _cell("1(b)", first, "6")
+    table.append(["1(b)", second, ""])
+    with pytest.raises(ParseError, match="planning"):
+        _parse_rules(table)
+
+
+def test_paired_or_answers_score_the_better_pair() -> None:
+    # 0610_w21_ms_52 1(b)(ii).
+    text = "limewater ;\nmilky / white / cloudy / AW ;\nOR\nhydrogencarbonate ;\nyellow ;"
+    leaf = _parse_rules(_cell("1(b)(ii)", text, "2"))["1b_ii"]
+    assert [p.point for p in leaf.answer_points] == [
+        "limewater",
+        "milky / white / cloudy / AW",
+        "hydrogencarbonate",
+        "yellow",
+    ]
+    assert _score(leaf, "p1", "p4") == 1
+    assert _score(leaf, "p1", "p2") == _score(leaf, "p3", "p4") == 2
+
+
+def test_an_or_with_unproven_pairing_rejects_the_scheme() -> None:
+    with pytest.raises(ParseError, match="OR"):
+        _parse_rules(_cell("1", "limewater ;\nmilky ;\nOR\nhydrogencarbonate ;", "2"))
+
+
+def test_an_or_inside_a_bracketed_chemistry_criterion_keeps_one_point() -> None:
+    # 5070_s21_ms_21 2(e): calculation or result earns the same middle mark.
+    text = (
+        "percentage of xenon = 60.4 (1)\n"
+        "mole ratio Xe : O : F is 60.4 / 130 : 22.1 / 16 : 17.5 / 19\n"
+        "OR\n0.46 : 1.38 : 0.92 (1)\nempirical formula XeO F (1)\n3 2"
+    )
+    leaf = _parse_rules(_cell("2(e)", text, "3"))["2e"]
+    assert leaf.scoring_rule is None
+    assert [p.marks for p in leaf.answer_points] == [1, 1, 1]
+    assert " or 0.46" in leaf.answer_points[1].point
+
+
+def test_physics_labelled_statements_and_explanations_cannot_mix() -> None:
+    # 0625_s23_ms_52/62 2(e): statement/explanation pairs worth two marks.
+    text = (
+        "statement: view thermometer at eye level\nexplanation: avoid parallax error\n"
+        "OR\nstatement: stir\nexplanation: distribute water evenly"
+    )
+    leaf = _parse_rules(_cell("2(e)", text, "2"))["2e"]
+    assert [p.point for p in leaf.answer_points] == [
+        "view thermometer at eye level",
+        "avoid parallax error",
+        "stir",
+        "distribute water evenly",
+    ]
+    assert _score(leaf, "p1", "p4") == 1
+    assert _score(leaf, "p1", "p2") == _score(leaf, "p3", "p4") == 2
+
+
+def test_maximum_of_two_reasons_is_separate_from_the_species() -> None:
+    # 0610_w21_ms_31 2(b)(ii).
+    text = (
+        "species:\nmayfly / nymph ;\nreasons \u2013 maximum of two from:\n"
+        "there are no mayfly nymphs after location 3 ;\n"
+        "sewage enters the river before location 3 ;\nsewage is a source of pollution ;"
+    )
+    leaf = _parse_rules(_cell("2(b)(ii)", text, "3"))["2b_ii"]
+    assert _score(leaf, "p2", "p3", "p4") == 2
+    assert _score(leaf, "p1", "p2", "p3") == 3
+    assert all("maximum" not in p.point for p in leaf.answer_points)
+
+
+def test_flat_pool_cannot_spend_multiple_marks_on_one_unproven_idea() -> None:
+    with pytest.raises(ParseError, match="multi-mark"):
+        _parse_rules(_cell("1", "any two from:\nfirst ;;\nsecond ;\nthird ;", "2"))
+
+
+@pytest.mark.parametrize(
+    ("source", "label", "text"),
+    [
+        (
+            "0610_m26_ms_62",
+            "3",
+            "1 independent variable ;\ntwo different wind speeds\n2 dependent variable ;;\n"
+            "• measure mass of leaves before and after\n• measure movement of a bubble\n"
+            "3 wait for a fixed period of time\ndetail of method ;;\n"
+            "4 method for maintaining two wind speeds\n"
+            "5 description of suspending leaves\n6,7 constant variables ;;\n"
+            "• temperature\n• humidity\n8 investigation carried out at least 3 times ;\n"
+            "9 name appropriate safety equipment ;",
+        ),
+        *[
+            (
+                f"0610_s19_ms_{variant}",
+                "1(d)",
+                "at least two different concentrations of ethanol ;\n"
+                "measuring time for methylene blue to decolourise ;\nconstant variables:\n"
+                "two from ;;\n• same temperature\n• same pH\n• same volume of ethanol\n"
+                "one from ;\n• same amount of yeast\n• same concentration of methylene blue\n"
+                "leave to equilibrate at set temperature ;\nuse of a water-bath ;\n"
+                "test with no ethanol ;\ntwo or more repeats ;\ngloves / goggles ;",
+            )
+            for variant in (52, 62)
+        ],
+        *[
+            (
+                f"0610_s19_ms_{variant}",
+                "2(d)",
+                "description of method of exercise ;\ndifferent speeds indicated ;\n"
+                "measure pulse during / immediately after ;\nmethod for measuring pulse rate ;\n"
+                "named constant variables ;;;\n• distance run / time taken\n"
+                "• age / gender / health of participants / same person\n"
+                "• same environment conditions\n• rest breaks between measurements\n"
+                "at least three participants sampled ;\nrelevant safety precaution ;",
+            )
+            for variant in (53, 63)
+        ],
+        (
+            "0610_s19_ms_61",
+            "1(c)",
+            "any two from given method ;;\n• agar plates used\n• indicator (in agar)\n"
+            "• holes made in agar\nany three from novel method ;;;\n"
+            "• using range of at least 2 temperatures\n• temperatures all less than 70\n"
+            "• idea of keeping temperature constant\n• measure time to reach specified diameter\n"
+            "any additional points:\nsame concentration of citric acid ;\nwear gloves ;\n"
+            "repeating the investigation at least twice ;\nAVP ;",
+        ),
+    ],
+)
+def test_known_unresolved_planning_cells_still_reject(source: str, label: str, text: str) -> None:
+    with pytest.raises(ParseError, match="bullet"):
+        _parse_as(source, _cell(label, text, "6"))

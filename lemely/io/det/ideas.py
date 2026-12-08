@@ -45,7 +45,12 @@ _POOL_RE = re.compile(
     r"^[^\S\n]*(?:any|total\s+of)\s+" + _NUMBER + r"\b[^\n:;]*?(?:from\s*:?|:)[^\S\n]*$",
     re.IGNORECASE | re.MULTILINE,
 )
-_MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*" + _NUMBER + r"\b", re.IGNORECASE)
+_MAX_RE = re.compile(r"\bmax(?:imum)?\.?\s*(?:of\s+)?" + _NUMBER + r"\b", re.IGNORECASE)
+_EACH_SECTION_RE = re.compile(r"\bfrom each section\b", re.IGNORECASE)
+_ROUTE_SPLIT_RE = re.compile(r"^[^\S\n]*OR[^\S\n]*$", re.MULTILINE)
+_PLANNING_ROUTE_RE = re.compile(r"^\s*either\s+[-\u2013\u2014]", re.IGNORECASE)
+_PAIR_HEADING_RE = re.compile(r"^\s*any pair from:\s*", re.IGNORECASE)
+_PAIR_ROLE_RE = re.compile(r"^\s*(statement|explanation):\s*", re.IGNORECASE | re.MULTILINE)
 _SEMICOLONS_RE = re.compile(r";(?:\s*;)*")
 # "(1)" after an idea. Glued to a number it is a significant figure ("0.04(0)",
 # "0.122(4) mol") unless it ends the line ("Average = 22.4(1)").
@@ -167,24 +172,54 @@ def _ideas(text: str, mode: str) -> list[Idea]:
     return ideas
 
 
+def _or_joins_wordings(text: str, mode: str | None) -> bool:
+    """A terminator applies to both wordings if the OR falls inside its criterion."""
+    if mode not in ("semicolon", "bracket"):
+        return False
+    pattern = _SEMICOLONS_RE if mode == "semicolon" else _BRACKET_MARK_RE
+    start = 0
+    for mark in pattern.finditer(text):
+        wordings = _ROUTE_SPLIT_RE.split(text[start : mark.start()])
+        start = mark.end()
+        if len(wordings) == 1:
+            continue
+        if any(not wording.strip() for wording in wordings):
+            return False
+        if re.fullmatch(r"(?:ora|AW|AVP|ecf)[\s.]*", wordings[0].strip(), re.IGNORECASE):
+            return False
+    # A terminator must follow the final OR. Otherwise the last branch has no tariff.
+    return not _ROUTE_SPLIT_RE.search(text[start:])
+
+
 def split_ideas(text: str, marks: int) -> list[Idea] | None:
     """Ideas of a *marks*-mark point, or ``None`` when it shows a single idea.
 
     Raises :class:`Ambiguous` when several ideas are visible but the printed
     markers do not account for *marks*.
     """
+    if _EACH_SECTION_RE.search(text):
+        raise Ambiguous("marks from each section require a section-coverage rule")
+    if _PLANNING_ROUTE_RE.match(text):
+        raise Ambiguous("planning methods must be scored as exclusive routes")
+    mode = _mode(_POOL_RE.sub("", text))
+    if _ROUTE_SPLIT_RE.search(text):
+        if _or_joins_wordings(text, mode):
+            text = re.sub(r"\n[^\S\n]*OR[^\S\n]*\n", " or ", text)
+        elif mode is not None or _PAIR_ROLE_RE.search(text) or _PAIR_HEADING_RE.match(text):
+            raise Ambiguous("bare OR needs a provable split into alternative routes or wordings")
     pools = list(_POOL_RE.finditer(text))
     caps = list(_MAX_RE.finditer(text))
-    mode = _mode(_POOL_RE.sub("", text))
+    if len(pools) + len(caps) > 1:
+        raise Ambiguous("more than one stated cap in one point")
     if mode is None:
+        if caps:
+            raise Ambiguous('"max" with no marker separating the ideas')
         if pools:
             listed = _slash_list(text, pools, marks)
             if listed is None:
                 raise Ambiguous('"any N from" with no marker separating the ideas')
             return listed
         return None
-    if len(pools) + len(caps) > 1:
-        raise Ambiguous("more than one stated cap in one point")
 
     if pools:
         pool = pools[0]
@@ -208,6 +243,8 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         if listed_marks < stated:
             raise Ambiguous(f"fewer marked ideas than the {stated} to choose")
         pooled = listed_marks > stated
+        if pooled and any(i.marks != 1 for i in listed):
+            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules")
         return fixed + [Idea(i.text, i.marks, pooled) for i in listed]
 
     ideas = _ideas(text, mode)
@@ -220,6 +257,14 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         # the marks above them, not the start of the next ";" idea. (Bullets
         # inside a one-mark idea are wordings of it: "one similarity from:".)
         raise Ambiguous("bulleted answers with no marker of their own")
+    if (
+        mode == "semicolon"
+        and any(idea.marks > 1 for idea in ideas)
+        and sum(bool(_LEAD_RE.match(line.strip())) for line in text.splitlines()) >= 2
+    ):
+        raise Ambiguous("a multi-mark planning heading needs individually marked answers")
+    if caps and _number(caps[0].group(1)) != marks:
+        raise Ambiguous(f'a local "max" needs a cap separate from the tariff of {marks}')
     if len(ideas) < 2:
         return None
     total = sum(i.marks for i in ideas)
@@ -229,8 +274,8 @@ def split_ideas(text: str, marks: int) -> list[Idea] | None:
         # More ideas than marks: the printed tariff is the cap ("state three"
         # is in the question, the scheme lists every creditable answer). A cap
         # stated in the cell must agree with it.
-        if caps and _number(caps[0].group(1)) != marks:
-            raise Ambiguous(f'"max" in the cell disagrees with the tariff of {marks}')
+        if any(i.marks != 1 for i in ideas):
+            raise Ambiguous("a multi-mark idea in a pool needs its own credit rules")
         return [Idea(i.text, i.marks, True) for i in ideas]
     raise Ambiguous(f"marked ideas are worth {total} against a tariff of {marks}")
 
@@ -284,6 +329,8 @@ def split_sections(text: str, marks: int) -> list[tuple[int | None, list[Idea]]]
     at least one section is capped, and the section maxima can reach the
     tariff. A line that is neither could be a wrapped idea, so it rejects.
     """
+    if _EACH_SECTION_RE.search(text) or _ROUTE_SPLIT_RE.search(text):
+        return None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if sum(1 for line in lines if _LEAD_RE.match(line)) >= 2:
         return None  # numbered points: their scope is read by split_plan
@@ -330,7 +377,13 @@ def split_ladders(text: str, marks: int) -> list[list[Idea]] | None:
     must start such a ladder, there must be at least one, no "any"/"max" cap
     may be printed, and the units' top steps must add up to the tariff.
     """
-    if _POOL_RE.search(text) or _MAX_RE.search(text) or _mode(text) != "bracket":
+    if (
+        _POOL_RE.search(text)
+        or _MAX_RE.search(text)
+        or _EACH_SECTION_RE.search(text)
+        or _ROUTE_SPLIT_RE.search(text)
+        or _mode(text) != "bracket"
+    ):
         return None
     try:
         ideas = _by_terminator(text, _BRACKET_MARK_RE, bracket=True, graded=True)
@@ -381,6 +434,8 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
     unnumbered ``;`` idea is printed, and the units can reach the tariff. The
     tariff caps the whole.
     """
+    if _EACH_SECTION_RE.search(text) or _PLANNING_ROUTE_RE.match(text):
+        return None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     leads = [_LEAD_RE.match(line) for line in lines]
     bodies = [line[lead.end() :] for line, lead in zip(lines, leads, strict=True) if lead]
@@ -406,7 +461,7 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
             if not (open_idea and ideas and not ideas[-1].pooled):
                 return None  # an alternative route, not another wording of one idea
             last = ideas[-1]
-            ideas[-1] = Idea(f"{last.text}\n{line}", last.marks)
+            ideas[-1] = Idea(f"{last.text} or", last.marks)
             continue
         lead = _LEAD_RE.match(line)
         if lead:
@@ -517,9 +572,6 @@ def split_plan(text: str, marks: int) -> list[tuple[int | None, list[Idea]]] | N
     return [(cap, [Idea(i.text, i.marks) for i in ideas]) for cap, ideas in units]
 
 
-_ROUTE_SPLIT_RE = re.compile(r"^[^\S\n]*OR[^\S\n]*$", re.MULTILINE)
-
-
 def split_routes(text: str, marks: int) -> list[list[Idea]] | None:
     """Whole routes separated by a line reading only ``OR``, or ``None``.
 
@@ -532,10 +584,23 @@ def split_routes(text: str, marks: int) -> list[list[Idea]] | None:
         return None
     routes: list[list[Idea]] = []
     for part in parts:
-        try:
-            ideas = split_ideas(part, marks)
-        except Ambiguous:
-            return None
+        ideas: list[Idea] | None
+        part = _PAIR_HEADING_RE.sub("", part, count=1)
+        labels = list(_PAIR_ROLE_RE.finditer(part))
+        if marks == 2 and [label[1].lower() for label in labels] == ["statement", "explanation"]:
+            start, explanation = labels
+            if part[: start.start()].strip():
+                return None
+            statement_text = part[start.end() : explanation.start()].strip()
+            explanation_text = part[explanation.end() :].strip()
+            ideas = [Idea(statement_text, 1), Idea(explanation_text, 1)]
+            if not all(idea.text for idea in ideas):
+                return None
+        else:
+            try:
+                ideas = split_ideas(part, marks)
+            except Ambiguous:
+                return None
         if not ideas or any(i.pooled for i in ideas) or sum(i.marks for i in ideas) != marks:
             return None
         routes.append(ideas)
@@ -558,6 +623,8 @@ def split_numbered_sections(text: str, marks: int) -> list[tuple[int | None, lis
     end), every capped section lists more points than its cap, and the
     uncapped points and caps add up to exactly the tariff.
     """
+    if _EACH_SECTION_RE.search(text) or _ROUTE_SPLIT_RE.search(text):
+        return None
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     units: list[tuple[int | None, list[Idea]]] = []
     expected, heading = 1, ""
