@@ -11,9 +11,28 @@ from lemely.io.prompts.mark_scheme_parsing import (
     PARSER_USER_PROMPT,
     VERSION,
 )
+from lemely.io.scheme_parse_post import SchemeNormalizationError, without_untrusted_fields
 from lemely.runtime.errors import ParseError
 
 ParserCallable = Callable[[Path], MarkScheme]
+
+
+def trusted_ai_scheme(scheme: MarkScheme) -> MarkScheme:
+    """What an AI parser returned, without the fields no model may write.
+
+    The shared post-step of every AI scheme parser (Gemini here, fin4 through
+    ``normalize_scheme``): a ``scoring_rule`` or ``paper_selection`` a model wrote is
+    removed, and a scheme that does not stand without them is a :class:`ParseError`.
+    See ``without_untrusted_fields``; tests/test_ai_scheme_parser_strip.py lists every
+    scheme parser, so a new AI one cannot skip it.
+    """
+    try:
+        return without_untrusted_fields(scheme)
+    except SchemeNormalizationError as exc:
+        raise ParseError(
+            "the AI scheme parser wrote a scoring rule or paper selection it is not taught "
+            "to write, and the scheme does not validate without it"
+        ) from exc
 
 
 class GeminiMarkSchemeParser:
@@ -23,7 +42,7 @@ class GeminiMarkSchemeParser:
     def __call__(self, pdf_path: Path) -> MarkScheme:
         # A typed PDF: a Claude document block, or (on Gemini) the same Files API
         # upload `file_paths` made, under the same cache key.
-        return self._client.generate_structured(
+        scheme = self._client.generate_structured(
             system_prompt=PARSER_SYSTEM_PROMPT,
             user_prompt=PARSER_USER_PROMPT,
             documents=[DocumentInput.from_path(pdf_path)],
@@ -31,6 +50,7 @@ class GeminiMarkSchemeParser:
             prompt_version=VERSION,
             task_tag="mark_scheme",
         )
+        return trusted_ai_scheme(scheme)
 
 
 class ChainedMarkSchemeParser:

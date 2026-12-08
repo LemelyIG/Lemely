@@ -5,6 +5,9 @@ candidate and on every candidate reassembled from a targeted retry, before it co
 total, picks a retry candidate, runs the verifier or writes the cache. Order, as measured in the
 haiku-iter experiment (``scripts/canon.py``) but hardened as the plan asks:
 
+0. :func:`without_untrusted_fields` removes the fields no model may write (a question's
+   ``scoring_rule`` and the scheme's ``paper_selection``). Every AI scheme parser applies it to what
+   it returns, and :func:`normalize_scheme` applies it first, so a fin4 candidate never carries one.
 1. :func:`normalize_scheme` renames grouped roman children of a bare question number (``1ii`` to
    ``1_ii``), follows the rename through descendant ids and ``parent_id`` references, and drops a
    flat copy of a nested row only when the two are the same row. A flat copy whose marking content
@@ -64,6 +67,7 @@ __all__ = [
     "question_key",
     "scheme_total",
     "verifier_user_prompt",
+    "without_untrusted_fields",
 ]
 
 #: Joins the fin4 cache key: bump it whenever the canonicalisation or the duplicate rule changes.
@@ -89,8 +93,10 @@ class SchemeNormalizationError(LemelyError):
     ``reason`` is a code: ``conflicting_duplicate`` (a flat copy of a nested row with different
     marking content), ``id_collision`` (an id that appears more than once in any other way),
     ``dangling_reference`` (the transform left a ``parent_id`` pointing nowhere that it did not
-    before) or ``invalid_after_transform``. ``ids`` are the question ids involved, as the model
-    wrote them. The text carries the reason only: no marking content, no ids.
+    before), ``invalid_after_transform`` or ``invalid_without_untrusted_fields`` (the candidate
+    does not validate once the fields a model may not write are removed). ``ids`` are the question
+    ids involved, as the model wrote them. The text carries the reason only: no marking content,
+    no ids.
     """
 
     def __init__(self, reason: str, ids: Sequence[str] = ()) -> None:
@@ -101,6 +107,40 @@ class SchemeNormalizationError(LemelyError):
     def __str__(self) -> str:
         """The reason code only."""
         return f"scheme candidate rejected by normalisation: {self.reason}"
+
+
+# ---------------------------------------------------------------- untrusted fields
+
+
+def _without_rules(question: JsonObject) -> None:
+    question.pop("scoring_rule", None)
+    for part in question.get("parts") or []:
+        _without_rules(part)
+
+
+def without_untrusted_fields(scheme: MarkScheme) -> MarkScheme:
+    """The scheme without any ``scoring_rule`` or ``paper_selection`` a model wrote.
+
+    A question's scoring rule is its arithmetic, and a paper selection says which questions
+    count. Neither is in the reply schema or taught by an AI scheme-parse prompt, and a rule that
+    validates is still a rule the parser did not read from the printed scheme, so a model that
+    writes one anyway is not trusted with it. Only the deterministic parser and a human-checked
+    read set them. The scheme is validated again without them: its ``is_alternative`` /
+    ``is_optional`` flags must carry the marks on their own, or the candidate is rejected with
+    :class:`SchemeNormalizationError`. A scheme carrying neither is returned as it came.
+    """
+    if scheme.paper_selection is None and all(
+        question.scoring_rule is None for question in scheme.all_questions_flat()
+    ):
+        return scheme
+    document = scheme.model_dump(mode="json")
+    document.pop("paper_selection", None)
+    for question in document["questions"]:
+        _without_rules(question)
+    try:
+        return MarkScheme.model_validate(document)
+    except ValidationError as exc:
+        raise SchemeNormalizationError("invalid_without_untrusted_fields") from exc
 
 
 # ---------------------------------------------------------------- identity
@@ -389,7 +429,7 @@ def normalize_scheme_detailed(scheme: MarkScheme) -> NormalizationResult:
     still point nowhere afterwards (the model wrote it, and this stage does not repair or reject
     it); the transform itself must not create a new one.
     """
-    document = scheme.model_dump(mode="json")
+    document = without_untrusted_fields(scheme).model_dump(mode="json")
     questions: list[JsonObject] = document["questions"]
     dangling_before = _dangling(_refs(questions))
     renamed, key_map = _canonicalise_ids(questions)

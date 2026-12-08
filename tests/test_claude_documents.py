@@ -20,6 +20,7 @@ from lemely.io.llm.request import DocumentInput
 from lemely.io.parsers import GeminiMarkSchemeParser
 from lemely.io.providers import ProviderError
 from lemely.io.scan_metadata import ScanMetadataExtractor
+from tests.conftest import _scheme
 from tests.gemini_fakes import fake_genai_client, make_settings, mock_response
 from tests.test_anthropic_adapter import _VALID_MARK, _FakeAnthropic, _message, _settings
 
@@ -159,7 +160,7 @@ class GeminiUnchangedTests(_Base):
             genai = fake_genai_client()
             genai.models.generate_content.return_value = mock_response("{}")
             client = GeminiClient(make_settings(str(tmp)), _genai_client=genai, ledger=None)
-            with patch.object(MarkScheme, "model_validate_json", return_value=MagicMock()):
+            with patch.object(MarkScheme, "model_validate_json", return_value=_scheme()):
                 if use_parser:
                     GeminiMarkSchemeParser(client)(self.pdf)
                 else:

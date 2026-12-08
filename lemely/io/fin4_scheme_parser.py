@@ -83,6 +83,7 @@ from lemely.io.scheme_parse_post import (
     normalize_scheme,
     scheme_total,
     verifier_user_prompt,
+    without_untrusted_fields,
 )
 from lemely.io.scheme_parse_repair import (
     REPAIR_VERSION,
@@ -524,7 +525,9 @@ def _read_cached(path: Path, key: str) -> MarkScheme | None:
         ):
             return None
         scheme = MarkScheme.model_validate(entry["scheme"])
-        normalize_scheme(scheme)  # the stored scheme must still pass the post-processing
+        # The stored scheme must still pass the post-processing, and a hit never carries a rule.
+        scheme = without_untrusted_fields(scheme)
+        normalize_scheme(scheme)
     except (OSError, ValueError, KeyError, ValidationError, SchemeNormalizationError):
         return None
     return scheme
