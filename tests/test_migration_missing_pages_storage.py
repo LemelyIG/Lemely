@@ -60,7 +60,7 @@ TABLES = (
 )
 COLUMN_COUNTS = {
     "feature_switches": 7,
-    "upload_scheme_versions": 11,  # 0065's ten plus unused_since (migration 0068)
+    "upload_scheme_versions": 11,  # 0077's ten plus unused_since (migration 0078)
     "marking_generations": 39,  # v5's 30 plus v17's 9
     "result_publications": 18,  # v5's 16 plus lane and retired_lease
     "publish_receipts": 7,

@@ -1,7 +1,7 @@
 """Prevent new generation references to erased private scheme copies.
 
-Revision ID: 0069_scheme_erased_guard
-Revises: 0068_scheme_unused_since
+Revision ID: 0079_scheme_erased_guard
+Revises: 0078_scheme_unused_since
 
 The foreign key's KEY SHARE lock does not conflict with the eraser's NO KEY UPDATE.
 The trigger takes SHARE on the copy, so an insert or pointer change waits for an
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0069_scheme_erased_guard"
-down_revision: str | Sequence[str] | None = "0068_scheme_unused_since"
+revision: str = "0079_scheme_erased_guard"
+down_revision: str | Sequence[str] | None = "0078_scheme_unused_since"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

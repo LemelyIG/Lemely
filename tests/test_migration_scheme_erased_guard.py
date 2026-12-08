@@ -1,4 +1,4 @@
-"""Migration 0069_scheme_erased_guard: no generation may point at an erased scheme copy.
+"""Migration 0079_scheme_erased_guard: no generation may point at an erased scheme copy.
 
 The foreign key from ``marking_generations`` to ``upload_scheme_versions`` takes only ``KEY SHARE``
 on the copy, which the erase's ``NO KEY UPDATE`` does not conflict with, so a generation could be
@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session, sessionmaker
 
-REVISION = "0069_scheme_erased_guard"
-DOWN_REVISION = "0068_scheme_unused_since"
+REVISION = "0079_scheme_erased_guard"
+DOWN_REVISION = "0078_scheme_unused_since"
 TRIGGER = "trg_marking_generations_refuse_erased_scheme"
 FUNCTION = "marking_generations_refuse_erased_scheme"
 TABLE = "marking_generations"

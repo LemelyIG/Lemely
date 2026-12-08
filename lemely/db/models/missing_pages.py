@@ -77,7 +77,7 @@ class UploadSchemeVersion(Base):
     There is no owner column: ownership is through ``uploads.user_id``, which the repository
     checks on every access. One live (unretired) version per upload.
 
-    ``unused_since`` is the retention clock (migration 0068): when the version stopped being
+    ``unused_since`` is the retention clock (migration 0078): when the version stopped being
     referenced by any live, draft, current or replaced generation or publication. ``NULL`` means
     the clock is not running (in use, or never marked). Thirty days after it, the erase job empties
     ``scheme`` and sets ``retired_at`` (:mod:`lemely.db.scheme_retention`).

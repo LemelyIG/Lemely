@@ -1,7 +1,7 @@
 """The retention clock of a private mark scheme (missing pages; owner decision of 2026-12-04).
 
-Revision ID: 0068_scheme_unused_since
-Revises: 0065_missing_pages_storage
+Revision ID: 0078_scheme_unused_since
+Revises: 0077_missing_pages_storage
 
 One nullable column on ``upload_scheme_versions``: ``unused_since``, the moment the version stopped
 being referenced by any live, draft, current or replaced generation or publication. Work the drain
@@ -35,8 +35,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0068_scheme_unused_since"
-down_revision: str | Sequence[str] | None = "0065_missing_pages_storage"
+revision: str = "0078_scheme_unused_since"
+down_revision: str | Sequence[str] | None = "0077_missing_pages_storage"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

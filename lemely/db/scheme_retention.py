@@ -11,7 +11,7 @@ Owner decisions of 2026-12-04:
 * a user delete still clears a generation's ``mark_scheme`` and report at once; this module does
   not touch that.
 
-**The clock is ``unused_since``** (migration 0068), not ``finished_at`` (which the drain
+**The clock is ``unused_since``** (migration 0078), not ``finished_at`` (which the drain
 ``COALESCE``s) and not ``retired_at``. A version *stops being used* when no generation that is
 live (``claimed``, ``draft``, ``current`` or ``replaced``) points at it and no publication of a
 generation that points at it is live or restorable (not retired, or retired only by a delete).
@@ -100,7 +100,7 @@ BACKLOG_GRACE: Final = timedelta(days=1)
 NEW_COPY_GRACE: Final = BACKLOG_GRACE
 
 #: The constraint name the database reports when a generation is written against an erased copy
-#: (the trigger of migration 0069); :func:`translate_erased_scheme` recognises it by this name.
+#: (the trigger of migration 0079); :func:`translate_erased_scheme` recognises it by this name.
 ERASED_SCHEME_CONSTRAINT: Final = "ck_marking_generations_scheme_not_erased"
 
 #: Versions erased by one run. The sweeper runs every minute; the rest wait for the next pass.

@@ -2,7 +2,7 @@
 
 When the drain withdraws work, a private scheme copy (``upload_scheme_versions.scheme``) that no
 live work uses any more is kept for thirty days and then erased by a scheduled job. The clock is
-``unused_since`` (migration 0068): set when a version loses its last live reference, cleared
+``unused_since`` (migration 0078): set when a version loses its last live reference, cleared
 again when a rerun reuses it. A rerun reuses a cached scheme only on an exact source-hash match,
 and never an erased one.
 

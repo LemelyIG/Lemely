@@ -1,4 +1,4 @@
-"""Migration 0068_scheme_unused_since: the retention clock of a private mark scheme.
+"""Migration 0078_scheme_unused_since: the retention clock of a private mark scheme.
 
 One nullable column on ``upload_scheme_versions`` and a partial index that is the erase job's work
 list. The migration backfills the clock for copies that hold a scheme and that nothing live uses,
@@ -30,8 +30,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0068_scheme_unused_since"
-DOWN_REVISION = "0065_missing_pages_storage"
+REVISION = "0078_scheme_unused_since"
+DOWN_REVISION = "0077_missing_pages_storage"
 TABLE = "upload_scheme_versions"
 COLUMN = "unused_since"
 INDEX = "ix_upload_scheme_versions_unused_since"
@@ -170,7 +170,7 @@ def test_the_clock_is_the_only_column_added(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     with migrated_sessionmaker() as session:
-        assert _column_count(session) == 11  # the ten of 0065 and the clock
+        assert _column_count(session) == 11  # the ten of 0077 and the clock
 
 
 def test_a_fresh_version_has_no_clock(migrated_sessionmaker: sessionmaker[Session]) -> None:
