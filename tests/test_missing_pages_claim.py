@@ -1267,7 +1267,9 @@ def test_a_student_main_claim_under_the_default_clock_waits_its_window_after_a_l
     assert "error" not in box, box.get("error")
     row = _only(world)
     assert row.lease_expires_at <= world.updated_at() + POLICY.student_main_stale_after
-    assert timedelta(minutes=19) < _window(row) <= timedelta(minutes=20)
+    # The 20 minute window binds, not the 30 minute clock. The window is read from the end of the
+    # wait, so it is a few microseconds past 20 minutes, never exactly 20.
+    assert timedelta(minutes=19) < _window(row) < timedelta(minutes=20, seconds=1)
 
 
 @pytest.mark.parametrize(("kind_", "minutes"), [("teacher", 60), ("student", 20)])
