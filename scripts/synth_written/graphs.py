@@ -363,22 +363,31 @@ def axis_label_texts(
 
 
 def draw_axis_labels(
-    ctx: Ctx, gm: GridMap, x: tuple[str, str], y: tuple[str, str], *, variant: AxisLabels
+    ctx: Ctx,
+    gm: GridMap,
+    x: tuple[str, str],
+    y: tuple[str, str],
+    *,
+    variant: AxisLabels,
+    cells: tuple[Box | None, Box | None] | None = None,
 ) -> Drawn:
-    """Write the x label centred under the grid and the y label above its left edge."""
+    """Write the x label centred under the grid and the y label above its left edge.
+
+    ``cells`` gives the ``(x label, y label)`` boxes in page points where the question paper has
+    room for them (the default bands beside the grid can run into printed text); ``None`` in
+    either place keeps that label's default band.
+    """
     x_text, y_text = axis_label_texts(x, y, variant)
     left, top, right, bottom = gm.bbox
     near, far = _LABEL_BAND_PT
-    cells = [
-        (
-            x_text,
-            (left + 0.2 * (right - left), bottom + near, left + 0.8 * (right - left), bottom + far),
-        ),
-        (y_text, (left, top - far, left + 0.6 * (right - left), top - near)),
-    ]
+    bands = (
+        (left + 0.2 * (right - left), bottom + near, left + 0.8 * (right - left), bottom + far),
+        (left, top - far, left + 0.6 * (right - left), top - near),
+    )
+    boxes = [(c or band) for c, band in zip(cells or (None, None), bands, strict=True)]
     written = [
         tables.write_cell(ctx, box, text, index=i)
-        for i, (text, box) in enumerate(cells)
+        for i, (text, box) in enumerate(zip((x_text, y_text), boxes, strict=True))
         if text is not None
     ]
     return Drawn((), {"labels_drawn": float(len(written))})

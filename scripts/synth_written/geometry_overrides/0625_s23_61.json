@@ -34,6 +34,25 @@
      ]
     }
    ]
+  },
+  {
+   "leaf": "1c",
+   "reason": "The axis labels are written outside the graph paper, in the margin above and below it, so the region grows to hold them. The grid keeps its own box.",
+   "regions": [
+    {
+     "lattice": [
+      3,
+      300,
+      250
+     ],
+     "grow": [
+      0,
+      40,
+      0,
+      40
+     ]
+    }
+   ]
   }
  ]
 }

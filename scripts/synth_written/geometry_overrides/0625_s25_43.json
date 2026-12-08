@@ -2,6 +2,22 @@
  "stem": "0625_s25_43",
  "overrides": [
   {
+   "leaf": "8a_ii",
+   "reason": "The detected box covers only the charge symbol and its label line. The four field lines are drawn all round the charge, in the white space of Fig. 8.1 between the stem sentence and the caption.",
+   "regions": [
+    {
+     "kind": "diagram",
+     "page": 11,
+     "bbox": [
+      236,
+      166,
+      360,
+      282
+     ]
+    }
+   ]
+  },
+  {
    "leaf": "11b_i",
    "reason": "Answer space of the nuclear equation is the blank to the right of the printed arrow; there is no rule or lattice to detect.",
    "regions": [

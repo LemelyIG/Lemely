@@ -124,6 +124,57 @@ def write_cell(ctx: Ctx, bbox: Box, text: str, *, index: int = 0) -> Drawn:
     )
 
 
+_AFTER_PRINT = 0.55  # a heading's unit goes right of this share of the cell, after the print
+
+
+def write_entries(
+    ctx: Ctx,
+    cells: Sequence[Sequence[Cell]],
+    entries: Sequence[tuple[int, int, str]],
+    *,
+    after_printed: bool = False,
+) -> Drawn:
+    """Ink each ``(row, col, text)`` of ``entries`` into its cell; every other cell stays blank.
+
+    A table may be filled in part: only the cells named are written. A heading that is printed
+    and waits for its unit (``t /``) is not fillable; with ``after_printed`` its text goes in the
+    right of the cell, after the print. Nothing is inked unless every entry can be written.
+    """
+    n_columns = len(cells[0]) if cells else 0
+    seen: set[tuple[int, int]] = set()
+    boxes: list[Box] = []
+    for r, c, _text in entries:
+        if not (0 <= r < len(cells) and 0 <= c < len(cells[r])):
+            raise ValueError(f"no cell ({r}, {c})")
+        if (r, c) in seen:
+            raise ValueError(f"cell ({r}, {c}) is written twice")
+        seen.add((r, c))
+        cell = cells[r][c]
+        x0, y0, x1, y1 = cell.bbox
+        if cell.fillable:
+            boxes.append(cell.bbox)
+        elif after_printed and cell.text:
+            boxes.append((x0 + _AFTER_PRINT * (x1 - x0), y0, x1, y1))
+        else:
+            raise ValueError(f"cell ({r}, {c}) is not fillable")
+    results = [
+        write_cell(ctx, box, text, index=r * n_columns + c)
+        for box, (r, c, text) in zip(boxes, entries, strict=True)
+    ]
+    return Drawn(
+        (),
+        {
+            "cells_written": float(len(results)),
+            "max_centre_offset_x": max(
+                (d.measures["centre_offset_x"] for d in results), default=0.0
+            ),
+            "max_centre_offset_y": max(
+                (d.measures["centre_offset_y"] for d in results), default=0.0
+            ),
+        },
+    )
+
+
 def write_table(
     ctx: Ctx,
     cells: Sequence[Sequence[Cell]],

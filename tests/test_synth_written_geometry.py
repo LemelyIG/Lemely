@@ -635,6 +635,39 @@ def test_override_copies_the_lattice_at_a_point(tmp_path):
         )
 
 
+def test_override_grows_a_lattice_region_to_hold_what_is_written_beside_it(tmp_path):
+    # Axis labels go outside the graph paper. The region grows to hold them, and the grid keeps
+    # its own box so a painter still plots on the paper, not on the margin.
+    path = tmp_path / "paper.pdf"
+    _grid_page(path, labels=False)
+    overrides = _write_overrides(
+        tmp_path / "x.json",
+        [
+            {
+                "leaf": "6",
+                "reason": "the axis labels are written outside the graph paper",
+                "regions": [{"lattice": [1, 200, 200], "grow": [4, 36, 0, 40]}],
+            }
+        ],
+    )
+    (leaf,) = locate_leaves(path, {"6": 2}, overrides=overrides)
+    (region,) = leaf.regions
+    assert region.kind == "grid"
+    assert region.bbox == pytest.approx((96, 84, 360, 355), abs=1.0)
+    data = _grid_data(region)
+    assert data["bbox"] == pytest.approx((100, 120, 360, 315), abs=1.0)
+    assert data["columns"] == 40 and data["pitch_x"] == pytest.approx(6.5, abs=0.1)
+
+
+def test_a_grow_that_is_not_four_margins_is_refused(tmp_path):
+    path = tmp_path / "paper.pdf"
+    _grid_page(path, labels=False)
+    for grow in ([1, 2, 3], [0, 0, 0, -1], "wide"):
+        overrides = [Override("6", "r", regions=({"lattice": [1, 200, 200], "grow": grow},))]
+        with pytest.raises(GeometryError, match="grow"):
+            locate_leaves(path, {"6": 2}, overrides=overrides)
+
+
 def test_connected_wires_that_close_no_cells_are_art_not_a_table(tmp_path):
     path = tmp_path / "paper.pdf"
     doc = fitz.open()

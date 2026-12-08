@@ -256,3 +256,20 @@ def test_missing_axis_labels_draw_nothing():
     drawn = graphs.draw_axis_labels(ctx, gm, X_QUANTITY, Y_QUANTITY, variant="missing")
     assert drawn.measures["labels_drawn"] == 0.0
     assert not _dark(ctx, (0.0, 0.0, 360.0, 360.0))
+
+
+def test_axis_labels_go_in_the_cells_the_paper_has_room_for():
+    gm = graphs.GridMap(BBOX, 6.5, 6.5, 6.5, 100.0, -6.5, 315.0)
+    x_cell, y_cell = (150.0, 335.0, 300.0, 365.0), (250.0, 80.0, 350.0, 110.0)
+    for seed in SEEDS[:4]:
+        ctx = _ctx(seed)
+        graphs.draw_axis_labels(
+            ctx, gm, X_QUANTITY, Y_QUANTITY, variant="correct", cells=(x_cell, y_cell)
+        )
+        assert _dark(ctx, x_cell) and _dark(ctx, y_cell), seed
+        assert not _dark(ctx, (BBOX[0], 80.0, 249.0, 110.0)), seed  # the y label's default band
+    ctx = _ctx(1)  # None keeps a label's own band
+    graphs.draw_axis_labels(
+        ctx, gm, X_QUANTITY, Y_QUANTITY, variant="correct", cells=(None, y_cell)
+    )
+    assert _dark(ctx, (BBOX[0], BBOX[3] + 1.0, BBOX[2], BBOX[3] + 40.0)) and _dark(ctx, y_cell)

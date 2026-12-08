@@ -216,6 +216,18 @@ def _fold_leaves(closed: list[_Closed], overrides: Sequence[Override]) -> list[_
     return folded
 
 
+def _grown(box: Box, grow: object, leaf_id: str) -> Box:
+    """``box`` widened by ``(left, top, right, bottom)`` margins in points."""
+    if (
+        not isinstance(grow, (list, tuple))
+        or len(grow) != 4
+        or not all(isinstance(m, (int, float)) and not isinstance(m, bool) and m >= 0 for m in grow)
+    ):
+        raise GeometryError(f"{leaf_id}: grow must be four margins (left, top, right, bottom) >= 0")
+    left, top, right, bottom = grow
+    return (box[0] - left, box[1] - top, box[2] + right, box[3] + bottom)
+
+
 def _override_regions(
     specs: Sequence[Mapping[str, Any]], models: dict[int, _PageModel], leaf_id: str
 ) -> list[Region]:
@@ -231,9 +243,12 @@ def _override_regions(
             if not found:
                 raise GeometryError(f"{leaf_id}: no lattice at page {page_no} ({x}, {y})")
             lat = found[0]
-            regions.append(
-                Region(lat.kind, page_no, lat.bbox, grid=lat.grid, cells=lat.cells or None)
-            )
+            box, grid = lat.bbox, lat.grid
+            if "grow" in spec:
+                box = _grown(lat.bbox, spec["grow"], leaf_id)
+                if grid is not None:
+                    grid = {**grid, "bbox": tuple(lat.bbox)}  # the paper itself, inside the box
+            regions.append(Region(lat.kind, page_no, box, grid=grid, cells=lat.cells or None))
             continue
         if spec.get("kind") not in _REGION_KINDS or spec.get("page") not in models:
             raise GeometryError(f"{leaf_id}: override region {spec} has no valid kind and page")
