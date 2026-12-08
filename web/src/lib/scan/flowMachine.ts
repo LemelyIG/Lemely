@@ -71,7 +71,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return state.step === "crop" ? { ...state, step: "pages", pageId: undefined } : state
     case "add_page":
       return { ...state, step: "camera" }
-    // "Choose a complete file": pick again on the file route. The paper already sent is kept until
+    // Pick again on the file route. The paper already sent is kept until
     // another file is chosen, so cancelling the picker can return to the check.
     case "choose_file":
       return { ...state, step: "upload", error: undefined }
