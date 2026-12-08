@@ -482,10 +482,12 @@ export const appRoutes: RouteObject[] = [
         "Sign in to Lemely to mark a past paper, review a class, or follow a child's progress.",
       skeleton: "standalone",
     } satisfies PageMeta,
-    element: <LoginRoute><AccessGate allowTeam><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></AccessGate></LoginRoute>,
+    // The backend enforces restricted access and the form displays refusals inline.
+    // element: <LoginRoute><AccessGate allowTeam><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></AccessGate></LoginRoute>,
+    element: <LoginRoute><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></LoginRoute>,
   },
   /*
-   * Pre-launch. Shown instead of the sign-in and signup forms while access is restricted
+   * Pre-launch. Shown on gated signup and invite routes while access is restricted
    * (`AccessGate`), and navigated to when any API call is refused with 403 `access_restricted`
    * (`main.tsx`). Public and static: it needs no session and no config call.
    */
