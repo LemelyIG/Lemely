@@ -18,7 +18,7 @@
 
 import { downscaleLuma, frameDelta } from "./luma"
 import { sobelMagnitude } from "./edges"
-import { findDocumentQuad, type Quad } from "./quad"
+import { alignedRegion, findDocumentQuad, type Quad } from "./quad"
 import { warpToRect } from "./homography"
 
 export { sceneChanged, stabilityDecision, type StabilityOptions } from "./stability"
@@ -75,6 +75,20 @@ export function correctPerspective(
   height: number,
   quad: Quad,
 ): ImageData {
+  const region = alignedRegion(quad)
+  if (region) {
+    // An upright rectangle: the warp is a crop stretched to the frame, which the canvas does in
+    // hardware. The per-pixel warp below takes seconds at camera resolution.
+    const stretched = document.createElement("canvas")
+    stretched.width = width
+    stretched.height = height
+    const sctx = stretched.getContext("2d")
+    if (sctx) {
+      sctx.imageSmoothingQuality = "high"
+      sctx.drawImage(ctx.canvas, region.x, region.y, region.width, region.height, 0, 0, width, height)
+      return sctx.getImageData(0, 0, width, height)
+    }
+  }
   const imageData = ctx.getImageData(0, 0, width, height)
   const warped = warpToRect(imageData.data, width, height, quad, { width, height })
   // `warpToRect` returns a `Uint8ClampedArray` typed over `ArrayBufferLike`

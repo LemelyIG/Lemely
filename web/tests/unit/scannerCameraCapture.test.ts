@@ -38,6 +38,40 @@ describe("ScannerCamera: a photo in the making", () => {
   })
 })
 
+describe("ScannerCamera: the camera is asked for its best resolution", () => {
+  it("opens the rear camera through the fallback ladder, not a bare facingMode request", () => {
+    expect(flat).toContain("openRearCamera(navigator.mediaDevices)")
+    expect(flat).not.toMatch(/getUserMedia\(\{ video: \{ facingMode: "environment" \} \}\)/)
+  })
+
+  it("still reports a failed start through the named camera errors", () => {
+    expect(flat).toMatch(/\.catch\(\(err: unknown\) => \{ if \(!cancelled\) setPhase\(\{ error: cameraErrorKind\(err\) \}\) \}\)/)
+  })
+})
+
+describe("ScannerCamera: a page is a full-resolution still, held to the pixel cap", () => {
+  it("asks the browser for a still first and falls back to the video frame", () => {
+    expect(flat).toContain("grabStill(")
+    expect(flat).toContain("decodeStill(")
+    expect(flat).toContain("chooseSource(")
+  })
+
+  it("scales a big capture down to the cap, never refuses it", () => {
+    expect(flat).toContain("fitToPixelCap(")
+    // Both the video-frame and the still path draw onto a canvas sized by the cap, not videoWidth.
+    expect(flat).not.toMatch(/canvas\.width = video\.videoWidth/)
+  })
+
+  it("encodes within a page's byte budget", () => {
+    expect(flat.match(/encodeWithinBudget\(/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(flat).not.toContain('"image/jpeg", 0.92')
+  })
+
+  it("stops when the screen was closed while the still was being taken", () => {
+    expect(flat).toContain("aliveRef.current")
+  })
+})
+
 describe("ScannerCamera: auto-capture re-arms on a change of scene", () => {
   it("waits for motion or a lost document after a capture, not for the next flash", () => {
     expect(flat).toContain("sceneChanged(result.delta, result.quad !== null)")

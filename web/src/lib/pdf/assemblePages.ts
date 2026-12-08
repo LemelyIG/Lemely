@@ -18,7 +18,18 @@ export interface AssemblePagesOptions {
   filename?: string
 }
 
-/** Assembles JPEG or PNG page blobs into a single multi-page PDF, one page per image at its own pixel size. */
+/** The server renders every PDF page at this many dots per inch (`EXTRACTION_DPI` in
+ * lemely/io/_scan_common.py; a vitest reads that file and fails if the two drift). */
+const SERVER_RENDER_DPI = 200
+
+/** Points on the page per image pixel. A page is judged by the pixels it has at SERVER_RENDER_DPI:
+ * at one point per pixel a 12 Mpx photo became a 94 Mpx page, past the server's "too large to
+ * process" line, and a 16:9 or 4:3 camera frame was refused for its size. At 72/200 the server
+ * renders the page 1:1, so the image's own pixels are what the limits count. */
+const POINTS_PER_PIXEL = 72 / SERVER_RENDER_DPI
+
+/** Assembles JPEG or PNG page blobs into a single multi-page PDF, one page per image, sized so the
+ * server renders it at its own pixel size. */
 export async function assemblePagesToPdf(
   pages: readonly Blob[],
   options?: AssemblePagesOptions,
@@ -29,7 +40,9 @@ export async function assemblePagesToPdf(
   for (const page of pages) {
     const bytes = new Uint8Array(await page.arrayBuffer())
     const image = page.type === "image/png" ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes)
-    const { width, height } = image.size()
+    const size = image.size()
+    const width = size.width * POINTS_PER_PIXEL
+    const height = size.height * POINTS_PER_PIXEL
     const pdfPage = pdfDoc.addPage([width, height])
     pdfPage.drawImage(image, { x: 0, y: 0, width, height })
   }

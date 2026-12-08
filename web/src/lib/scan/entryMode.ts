@@ -21,7 +21,7 @@ export type CameraErrorKind = "blocked" | "none" | "in_use" | "insecure" | "inte
 
 /** getUserMedia rejects with a DOMException, but one raised in another realm (an iframe,
  * a polyfill) fails `instanceof`, so the name is read off any error-like object. */
-function errorName(err: unknown): string | null {
+export function errorName(err: unknown): string | null {
   if (typeof err !== "object" || err === null) return null
   const name = (err as { name?: unknown }).name
   return typeof name === "string" ? name : null

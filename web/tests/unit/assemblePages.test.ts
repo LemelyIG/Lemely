@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { PDFDocument } from "pdf-lib"
 import { describe, expect, it } from "vitest"
 
@@ -47,5 +49,73 @@ describe("assemblePagesToPdf", () => {
     const bytes = new Uint8Array(await file.arrayBuffer())
     const doc = await PDFDocument.load(bytes)
     expect(doc.getPageCount()).toBe(1)
+  })
+})
+
+/*
+ * The size of a PDF page is what the server judges a scan by: `plan_page_dpi` renders every page at
+ * EXTRACTION_DPI, so a page that is W x H points becomes W*H*(dpi/72)^2 pixels, and a page past
+ * MAX_DECODE_PX is refused ("too large to process") while one past MAX_PAGE_PX is scaled down.
+ * Pages used to be written at 1 point per pixel, so a 12 Mpx camera frame meant 94 Mpx and a
+ * refusal. A page is now written at 72/EXTRACTION_DPI points per pixel, so the server renders it
+ * 1:1 and the only limit that applies is the pixel cap the capture is already held to.
+ */
+const py = readFileSync(join(import.meta.dirname, "..", "..", "..", "lemely", "io", "_scan_common.py"), "utf8")
+const pyNumber = (name: string): number => {
+  const found = new RegExp(`^${name}(?::[^=]+)? *= *([0-9_.]+)`, "m").exec(py)
+  if (!found) throw new Error(`${name} not found in _scan_common.py`)
+  return Number(found[1].replaceAll("_", ""))
+}
+
+/** The one marker block pdf-lib reads a JPEG's size from: a frame header, no pixels. */
+function jpegOfSize(width: number, height: number): Blob {
+  const u16 = (n: number): number[] => [n >> 8, n & 0xff]
+  const bytes = [0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, ...u16(height), ...u16(width), 0x03, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xff, 0xd9]
+  return new Blob([new Uint8Array(bytes)], { type: "image/jpeg" })
+}
+
+/** `plan_page_dpi` of lemely/io/_scan_common.py, written out. */
+function serverPlan(widthPt: number, heightPt: number): { dpi: number } | "refused" {
+  const dpi = pyNumber("EXTRACTION_DPI")
+  const px = widthPt * heightPt * (dpi / 72) ** 2
+  if (px <= pyNumber("MAX_PAGE_PX")) return { dpi }
+  if (px <= pyNumber("MAX_DECODE_PX")) return { dpi: Math.floor(dpi * Math.sqrt(pyNumber("MAX_PAGE_PX") / px)) }
+  return "refused"
+}
+
+describe("assemblePagesToPdf page size", () => {
+  it.each([
+    ["4:3 12 Mpx", 4032, 3024],
+    ["3:4 12 Mpx", 3024, 4032],
+    ["16:9 4K", 3840, 2160],
+    ["9:16 4K", 2160, 3840],
+    ["16:9 1080p", 1920, 1080],
+    ["a 640x480 frame", 640, 480],
+  ])("writes %s so the server renders it at full DPI, never refused or scaled down", async (_name, w, h) => {
+    const file = await assemblePagesToPdf([jpegOfSize(w, h)])
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
+    const { width, height } = doc.getPage(0).getSize()
+    expect(serverPlan(width, height)).toEqual({ dpi: pyNumber("EXTRACTION_DPI") })
+  })
+
+  it("writes one point per 72/EXTRACTION_DPI pixel, so rendering at EXTRACTION_DPI gives back the image's own pixels", async () => {
+    const file = await assemblePagesToPdf([jpegOfSize(4032, 3024)])
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
+    const { width, height } = doc.getPage(0).getSize()
+    const dpi = pyNumber("EXTRACTION_DPI")
+    expect(Math.round((width * dpi) / 72)).toBe(4032)
+    expect(Math.round((height * dpi) / 72)).toBe(3024)
+  })
+
+  it("keeps the image's shape on the page, whatever it is", async () => {
+    const file = await assemblePagesToPdf([jpegOfSize(3840, 2160), jpegOfSize(2160, 3840)])
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()))
+    const [a, b] = [doc.getPage(0).getSize(), doc.getPage(1).getSize()]
+    expect(a.width / a.height).toBeCloseTo(16 / 9, 3)
+    expect(b.width / b.height).toBeCloseTo(9 / 16, 3)
+  })
+
+  it("checks itself: a page of 1 point per pixel at 12 Mpx, as these used to be written, is one the server refuses", () => {
+    expect(serverPlan(4032, 3024)).toBe("refused")
   })
 })
