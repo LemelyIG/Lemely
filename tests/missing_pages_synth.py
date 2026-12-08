@@ -221,13 +221,13 @@ def photograph(
         pad = Image.new("L", (sw + 2, sh + 2), 235)
         pad.paste(small, (1, 1))
         if tilt:
-            # QUAD takes the source corners that fill the output's NW, SW, SE, NE corners; a
-            # source quad wider than the page at the top leaves the page narrower there.
-            data = (-tilt * sw, 0, 0, sh + 2, sw + 2, sh + 2, sw + 2 + tilt * sw, 0)
+            w, h = sw + 2, sh + 2
+            squeezed = ((tilt * w, 0.0), (w - tilt * w, 0.0), (float(w), float(h)), (0.0, float(h)))
+            corners = ((0.0, 0.0), (float(w), 0.0), (float(w), float(h)), (0.0, float(h)))
             pad = pad.transform(
-                (sw + 2, sh + 2),
-                Image.Transform.QUAD,
-                data,
+                (w, h),
+                Image.Transform.PERSPECTIVE,
+                _perspective(squeezed, corners),
                 Image.Resampling.BILINEAR,
                 fillcolor=70,
             )
@@ -251,6 +251,20 @@ def photograph(
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=82)
     return buf.getvalue()
+
+
+def _perspective(
+    dst: Sequence[tuple[float, float]], src: Sequence[tuple[float, float]]
+) -> tuple[float, ...]:
+    """PIL coefficients that send each output point ``dst[i]`` to the source point ``src[i]``."""
+    a: list[list[float]] = []
+    b: list[float] = []
+    for (x, y), (u, v) in zip(dst, src, strict=True):
+        a.append([x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y])
+        b.append(u)
+        a.append([0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y])
+        b.append(v)
+    return tuple(float(c) for c in np.linalg.lstsq(np.array(a), np.array(b), rcond=None)[0])
 
 
 def _add_ink(img: Image.Image, kind: str, rng: np.random.Generator) -> Image.Image:

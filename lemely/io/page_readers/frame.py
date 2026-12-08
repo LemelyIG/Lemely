@@ -26,6 +26,7 @@ Quad = tuple[Point, Point, Point, Point]
 
 PAGE_W = 1000
 PAGE_H = 1414
+FOOT_SCALE = 2  # the footer is read from a page registered at this multiple of the frame
 COARSE = 5
 COARSE_W = PAGE_W // COARSE
 COARSE_H = PAGE_H // COARSE
@@ -35,15 +36,21 @@ _ASPECT_MAX = 1.62
 _MARGIN = 0.015  # a page corner closer to the frame than this fraction was cut by it
 _FILL_MIN = 0.93  # the page's pixels over its quadrilateral's area: a whole page, no bite
 _MIN_EDGE = 200
-_WORK_EDGE = 320
+_WORK_EDGE = 960  # long edge the page is searched at: a corner is good to a few pixels of it
+_WORK_BLUR = 9  # box window that melts the print into the paper before the page is cut out
 _MIN_CONTRAST = 40.0
+_EDGE_FROM, _EDGE_TO = 0.15, 0.85  # the stretch of each edge a line is fitted to
+_EDGE_BAND = 0.02  # how far from the edge a boundary pixel may be and still count as on it
+_EDGE_MOVE = 0.03  # a refined corner may not move further than this fraction of the frame
 _MODES = frozenset({"1", "L", "P", "RGB", "RGBA", "CMYK", "LA"})
 _INK_WINDOW = 41
 _INK_DELTA = 28.0
+_INK_HALF = 0.5  # ink is darker than the background by this fraction of the local contrast
+_INK_LOW = 7  # window of the local darkest value
 _COARSE_CELL = 0.08
 
 
-def decode_gray(data: bytes, *, max_edge: int = 2400) -> Gray | None:
+def decode_gray(data: bytes, *, max_edge: int = 4096) -> Gray | None:
     """An upright 8-bit grayscale picture no larger than ``max_edge``, or ``None``.
 
     Only the scan path's allowed formats and pixel caps apply. Corrupt, truncated or
@@ -86,8 +93,8 @@ def _shrink(gray: Gray, long_edge: int) -> tuple[Gray, float]:
     return small, w / small.shape[1]
 
 
-def _largest_component(mask: npt.NDArray[np.bool_]) -> tuple[int, npt.NDArray[np.int64]]:
-    """The size and run endpoints ``(x, y)`` of the biggest 4-connected region of ``mask``."""
+def _largest_component(mask: npt.NDArray[np.bool_]) -> npt.NDArray[np.bool_]:
+    """The biggest 4-connected region of ``mask`` as a mask of its own (empty if none)."""
     parent: list[int] = []
 
     def find(i: int) -> int:
@@ -112,18 +119,18 @@ def _largest_component(mask: npt.NDArray[np.bool_]) -> tuple[int, npt.NDArray[np
                     parent[find(index)] = find(other)
             current.append(index)
         previous = current
+    region = np.zeros(mask.shape, dtype=np.bool_)
     if not runs:
-        return 0, np.empty((0, 2), dtype=np.int64)
+        return region
     size: dict[int, int] = {}
     for i, (_, x0, x1) in enumerate(runs):
         root = find(i)
         size[root] = size.get(root, 0) + (x1 - x0)
     best = max(size, key=lambda root: (size[root], -root))
-    points: list[tuple[int, int]] = []
     for i, (y, x0, x1) in enumerate(runs):
         if find(i) == best:
-            points.extend(((x0, y), (x1 - 1, y)))
-    return size[best], np.asarray(points, dtype=np.int64)
+            region[y, x0:x1] = True
+    return region
 
 
 def _area(quad: Quad) -> float:
@@ -148,6 +155,52 @@ def _upright(quad: Quad) -> Quad | None:
     return quad if height >= width else (bl, tl, tr, br)
 
 
+def _corners_from_edges(region: npt.NDArray[np.bool_], quad: Quad) -> Quad:
+    """Find corners from the four straight edges, which a rounded corner cannot bias.
+
+    Keep the extreme-point ``quad`` if any edge cannot be fitted.
+    """
+    inner = np.zeros_like(region)
+    inner[1:-1, 1:-1] = (
+        region[1:-1, 1:-1]
+        & region[:-2, 1:-1]
+        & region[2:, 1:-1]
+        & region[1:-1, :-2]
+        & region[1:-1, 2:]
+    )
+    ys, xs = np.nonzero(region & ~inner)
+    boundary = np.stack((xs, ys), axis=1).astype(np.float64)
+    lines: list[tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = []
+    for a, b in zip(quad, (*quad[1:], quad[0]), strict=True):
+        start, end = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        span = float(np.hypot(*(end - start)))
+        if span <= 0:
+            return quad
+        along = (end - start) / span
+        rel = boundary - start
+        t = (rel @ along) / span
+        off = np.abs(rel @ np.array([-along[1], along[0]]))
+        near = boundary[(t > _EDGE_FROM) & (t < _EDGE_TO) & (off < _EDGE_BAND * span + 3)]
+        if len(near) < 10:
+            return quad
+        centre = near.mean(axis=0)
+        direction = np.linalg.svd(near - centre, full_matrices=False)[2][0]
+        lines.append((centre, direction))
+    corners: list[Point] = []
+    for i, (original) in enumerate(quad):
+        (c1, d1), (c2, d2) = lines[i - 1], lines[i]
+        matrix = np.array([d1, -d2]).T
+        if abs(float(np.linalg.det(matrix))) < 1e-3:
+            return quad
+        s = np.linalg.solve(matrix, c2 - c1)
+        x, y = c1 + s[0] * d1
+        reach = _EDGE_MOVE * max(region.shape)
+        if abs(x - original[0]) > reach or abs(y - original[1]) > reach:
+            return quad
+        corners.append((float(x), float(y)))
+    return (corners[0], corners[1], corners[2], corners[3])
+
+
 def locate_page(gray: Gray) -> Quad | None:
     """The page's four corners in the picture, or ``None`` when there is no clear page.
 
@@ -158,7 +211,8 @@ def locate_page(gray: Gray) -> Quad | None:
     h, w = gray.shape
     if min(h, w) < _MIN_EDGE:
         return None
-    small, up = _shrink(gray, _WORK_EDGE)
+    shrunk, up = _shrink(gray, _WORK_EDGE)
+    small = np.clip(_box_mean(shrunk.astype(np.float32), _WORK_BLUR), 0, 255).astype(np.uint8)
     threshold = _otsu(small)
     bright = small > threshold
     if bright.all() or not bright.any():
@@ -169,10 +223,12 @@ def locate_page(gray: Gray) -> Quad | None:
     border = np.concatenate((bright[0], bright[-1], bright[:, 0], bright[:, -1]))
     if bright.mean() >= 0.7 and border.mean() >= 0.9:
         return _upright(((0.0, 0.0), (w - 1.0, 0.0), (w - 1.0, h - 1.0), (0.0, h - 1.0)))
-    area, points = _largest_component(bright)
+    region = _largest_component(bright)
+    area = int(region.sum())
     if area < 0.15 * sh * sw:
         return None
-    x, y = points[:, 0].astype(np.float64), points[:, 1].astype(np.float64)
+    ys, xs = np.nonzero(region)
+    x, y = xs.astype(np.float64), ys.astype(np.float64)
     quad: Quad = (
         (float(x[np.argmin(x + y)]), float(y[np.argmin(x + y)])),
         (float(x[np.argmax(x - y)]), float(y[np.argmax(x - y)])),
@@ -185,13 +241,15 @@ def locate_page(gray: Gray) -> Quad | None:
     mx, my = _MARGIN * sw, _MARGIN * sh
     if any(px < mx or px > sw - 1 - mx or py < my or py > sh - 1 - my for px, py in quad):
         return None
+    quad = _corners_from_edges(region, quad)
     scaled: Quad = tuple((px * up, py * up) for px, py in quad)  # type: ignore[assignment]
     return _upright(scaled)
 
 
-def _homography(source: Quad) -> tuple[float, ...]:
+def _homography(source: Quad, scale: int) -> tuple[float, ...]:
     """PIL perspective coefficients mapping the page frame's corners onto ``source``."""
-    target = ((0.0, 0.0), (PAGE_W, 0.0), (PAGE_W, PAGE_H), (0.0, PAGE_H))
+    w, h = PAGE_W * scale, PAGE_H * scale
+    target = ((0.0, 0.0), (w, 0.0), (w, h), (0.0, h))
     rows: list[list[float]] = []
     rhs: list[float] = []
     for (x, y), (u, v) in zip(target, source, strict=True):
@@ -203,11 +261,11 @@ def _homography(source: Quad) -> tuple[float, ...]:
     return tuple(float(c) for c in solved)
 
 
-def register(gray: Gray, quad: Quad) -> Gray:
-    """The page inside ``quad`` warped to the ``PAGE_W`` x ``PAGE_H`` frame."""
+def register(gray: Gray, quad: Quad, scale: int = 1) -> Gray:
+    """The page inside ``quad`` warped to the frame, ``scale`` times ``PAGE_W`` x ``PAGE_H``."""
     span = min(
-        (_dist(quad[0], quad[1]) + _dist(quad[3], quad[2])) / 2 / PAGE_W,
-        (_dist(quad[0], quad[3]) + _dist(quad[1], quad[2])) / 2 / PAGE_H,
+        (_dist(quad[0], quad[1]) + _dist(quad[3], quad[2])) / 2 / (PAGE_W * scale),
+        (_dist(quad[0], quad[3]) + _dist(quad[1], quad[2])) / 2 / (PAGE_H * scale),
     )
     if span >= 1.5:  # shrink first so the warp does not alias thin print
         old_h, old_w = gray.shape
@@ -216,9 +274,9 @@ def register(gray: Gray, quad: Quad) -> Gray:
         sx, sy = size[0] / old_w, size[1] / old_h
         quad = tuple((px * sx, py * sy) for px, py in quad)  # type: ignore[assignment]
     warped = Image.fromarray(gray).transform(
-        (PAGE_W, PAGE_H),
+        (PAGE_W * scale, PAGE_H * scale),
         Image.Transform.PERSPECTIVE,
-        _homography(quad),
+        _homography(quad, scale),
         Image.Resampling.BILINEAR,
         fillcolor=255,
     )
@@ -236,15 +294,33 @@ def _box_mean(values: npt.NDArray[np.float32], window: int) -> npt.NDArray[np.fl
     return (s / (window * window)).astype(np.float32)
 
 
-def ink_map(page: Gray) -> Ink:
-    """Print and ink as ``True``: darker than the local background by a fixed margin.
+def _box_min(values: Gray, window: int) -> Gray:
+    """The smallest value in each ``window`` x ``window`` neighbourhood (edges repeated)."""
+    half = window // 2
+    h, w = values.shape
+    padded = np.pad(values, half, mode="edge")
+    across = padded[:, 0:w].copy()
+    for k in range(1, window):
+        np.minimum(across, padded[:, k : k + w], out=across)
+    down = across[0:h].copy()
+    for k in range(1, window):
+        np.minimum(down, across[k : k + h], out=down)
+    return down
 
-    A smooth lighting gradient or shadow moves the background with the page, so it does not
-    count as ink. Deterministic and parameter-free apart from the module constants.
+
+def ink_map(page: Gray) -> Ink:
+    """Print and ink as ``True``: darker than the local background by half the local contrast.
+
+    The cut-off is half way between the background and the darkest value nearby, so a stroke
+    keeps the same width whether the picture is crisp or blurred, and a printed template and
+    a photograph of it can be compared. A smooth lighting gradient or shadow moves the
+    background with the page, so it does not count as ink, and a fixed floor keeps noise out.
     """
     smooth = _box_mean(page.astype(np.float32), 3)
     background = _box_mean(smooth, _INK_WINDOW)
-    return (background - smooth) > _INK_DELTA
+    low = _box_min(np.clip(smooth, 0, 255).astype(np.uint8), _INK_LOW).astype(np.float32)
+    threshold = np.maximum(_INK_DELTA, _INK_HALF * (background - low))
+    return np.asarray((background - smooth) > threshold, dtype=np.bool_)
 
 
 def coarsen(ink: Ink) -> Ink:
