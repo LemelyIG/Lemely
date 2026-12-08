@@ -1056,6 +1056,8 @@ def test_a_superseded_main_claim_frees_its_upload_for_an_immediate_ordinary_retr
     assert _gen(sm, generation).state == "superseded"
     assert _upload_status(sm, up.upload) is UploadStatus.failed
     assert repository.claim_run(up.upload, stale_after=STUDENT_STALE) is not None
+    # The worker of the retry starts its progress over: the next attempt, as a retry always got.
+    assert MarkingProgressRepository(sm).reset(up.upload, owner_kind="student") == attempt + 1
 
 
 def test_a_superseded_main_claim_frees_its_teacher_paper_for_an_immediate_ordinary_retry(

@@ -1253,6 +1253,23 @@ def test_a_student_main_claim_ends_with_the_run_clock_even_after_a_lock_wait(
     assert row.lease_expires_at == world.updated_at() + policy.student_main_stale_after
 
 
+def test_a_student_main_claim_under_the_default_clock_waits_its_window_after_a_lock_wait(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    """The default student clock is 30 minutes: the window, counted from the wait's end, binds."""
+    world = StudentWorld(sm, attempt=1, status=UploadStatus.failed)
+    with sm.begin() as holder:
+        world.lock_row(holder)
+        thread, box = in_thread(lambda: _claim(sm, world.request()))
+        assert wait_for_lock_waiters(sm, 1)
+        time.sleep(1.5)
+    join(thread)
+    assert "error" not in box, box.get("error")
+    row = _only(world)
+    assert row.lease_expires_at <= world.updated_at() + POLICY.student_main_stale_after
+    assert timedelta(minutes=19) < _window(row) <= timedelta(minutes=20)
+
+
 @pytest.mark.parametrize(("kind_", "minutes"), [("teacher", 60), ("student", 20)])
 def test_a_side_claim_waits_its_window_counted_from_the_end_of_the_lock_wait(
     sm: sessionmaker[Session], switches_on: None, kind_: str, minutes: int

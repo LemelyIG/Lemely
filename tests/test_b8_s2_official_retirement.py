@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -31,13 +31,13 @@ from sqlalchemy.exc import DBAPIError
 
 from lemely.db import attempt_repo, teacher_paper_repo, upload_repo
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
-from lemely.db.models.attempts import Attempt
+from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.missing_pages import FeatureSwitch, MarkingGeneration, ResultPublication
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.teacher_paper_repo import TeacherPaperDeletedError, TeacherPaperRepository
-from lemely.db.upload_repo import RUN_CLAIM_LOST_MESSAGE, RunClaimLostError
+from lemely.db.upload_repo import RunClaimLostError, StudentUploadRepository
 from tests.b8_s2_fixtures import (
     assert_cleared,
     generation,
@@ -58,6 +58,8 @@ from tests.test_attempt_repo import _report as student_report
 from tests.test_teacher_paper_repo import _report as teacher_report
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy.orm import Session, sessionmaker
 
 STALE = timedelta(minutes=20)
@@ -356,15 +358,51 @@ def test_a_failing_retirement_fails_the_teacher_finish(
 
 
 class StudentWorld:
-    def __init__(self, sm: sessionmaker[Session]) -> None:
+    """A student upload with a run in flight.
+
+    By default the run is a missing-pages main claim (``claim_run_in``: the claim token plus a
+    progress attempt). ``ordinary_claim`` makes it an ordinary run (``claim_run``: the token alone,
+    no progress attempt), the run every paper had before the feature.
+    """
+
+    def __init__(self, sm: sessionmaker[Session], *, ordinary_claim: bool = False) -> None:
         self.sm = sm
         self.owner = seed_user(sm, Role.student)
         self.upload = seed_upload(sm, self.owner)
-        with sm.begin() as session:
-            claimed = upload_repo.claim_run_in(session, self.upload, stale_after=STALE)
-        assert claimed == 1
-        self.attempt_number: int = claimed
+        if ordinary_claim:
+            assert StudentUploadRepository(sm).claim_run(self.upload, stale_after=STALE)
+        else:
+            with sm.begin() as session:
+                assert upload_repo.claim_run_in(session, self.upload, stale_after=STALE) == 1
+        self.attempt_number: int = 1
         self.attempts = AttemptRepository(sm)
+
+    def token(self) -> datetime:
+        """The claim token of the run in flight: what ``complete_run_in`` is fenced by."""
+        with self.sm() as session:
+            token = session.execute(
+                sa.select(Upload.run_started_at).where(Upload.id == self.upload)
+            ).scalar_one()
+        assert token is not None
+        return token
+
+    def fence(self, token: datetime) -> Callable[[Session, uuid.UUID], None]:
+        """The ``before_commit`` the worker hands ``persist_correction``: finish only while held."""
+
+        def hold(session: Session, _attempt_id: uuid.UUID) -> None:
+            StudentUploadRepository(self.sm).complete_run_in(session, self.upload, token)
+
+        return hold
+
+    def take_over(self) -> None:
+        """The run goes quiet past the clock and a later claim stamps the upload again."""
+        with self.sm.begin() as session:
+            session.execute(
+                sa.update(Upload)
+                .where(Upload.id == self.upload)
+                .values(updated_at=sa.func.now() - 2 * STALE)
+            )
+        assert StudentUploadRepository(self.sm).claim_run(self.upload, stale_after=STALE)
 
     def rows(self, **options: Any) -> Rows:
         return _seed_rows(
@@ -444,18 +482,39 @@ def test_student_persist_retires_whatever_the_partial_and_claim_looked_like(
     _assert_retired(pg_sessionmaker, rows)
 
 
+def test_student_persist_after_an_ordinary_claim_retires_too(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A run that holds no progress attempt (an ordinary claim) retires the feature rows as well.
+
+    Before the claim token fenced a student's run this was "a persist without a ``run_attempt``".
+    """
+    world = StudentWorld(pg_sessionmaker, ordinary_claim=True)
+    rows = world.rows()
+    world.persist()
+    _assert_retired(pg_sessionmaker, rows)
+
+
+def test_a_fenced_student_persist_retires_when_it_still_holds_the_claim(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    world = StudentWorld(pg_sessionmaker)
+    rows = world.rows()
+    world.persist(before_commit=world.fence(world.token()))
+    _assert_retired(pg_sessionmaker, rows)
+
+
 def test_a_refused_student_persist_retires_nothing(
     pg_sessionmaker: sessionmaker[Session],  # noqa: F811
 ) -> None:
     sm = pg_sessionmaker
     world = StudentWorld(sm)
     rows = world.rows()
-
-    def lost(_session: Session, _attempt_id: uuid.UUID) -> None:
-        raise RunClaimLostError(RUN_CLAIM_LOST_MESSAGE)  # the run's claim was taken over
-
+    superseded = world.token()
+    world.take_over()  # a later claim holds the upload: the run's token no longer matches
+    assert world.token() != superseded
     with pytest.raises(RunClaimLostError):
-        world.persist(before_commit=lost)
+        world.persist(before_commit=world.fence(superseded))
     assert generation(sm, rows.current).state == "current"
     assert generation(sm, rows.claimed).state == "claimed"
     assert publication(sm, rows.live_publication).retired_at is None

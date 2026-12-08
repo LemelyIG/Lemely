@@ -1,10 +1,12 @@
 """B8 slice 2: the session-taking claims (design v17 §4.1, "Code that must change").
 
-``StudentUploadRepository.claim_run`` and ``TeacherPaperRepository.claim_run`` each opened their
-own transaction. A feature main claim must commit the record claim and the new generation
-together, so each body is now ``claim_run_in(session, ...)`` and ``claim_run`` is that body in a
-transaction of its own. These tests prove the two promises: the caller's transaction decides
-whether the claim lands, and an ordinary caller sends the database the same statements as before.
+A feature main claim must commit the record claim and the new generation together, so each
+record has a ``claim_run_in(session, ...)`` that the caller's transaction decides. A teacher
+paper's ``claim_run`` is that body in a transaction of its own. A student upload's ordinary
+``claim_run`` is develop's single token ``UPDATE``; ``upload_repo.claim_run_in`` sends the same
+``UPDATE`` and adds the progress attempt a generation pins. These tests prove the promises: the
+caller's transaction decides whether the claim lands, and an ordinary caller sends the database
+what it did before.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from lemely.db.models.missing_pages import MarkingGeneration
 from lemely.db.models.teacher_papers import TeacherPaper
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
 from lemely.db.upload_repo import StudentUploadRepository
-from tests.b8_s2_fixtures import recorded_sql
+from tests.b8_s2_fixtures import index_of, recorded_sql
 from tests.marking_fixtures import (  # noqa: F401
     pg_sessionmaker,
     seed_teacher_paper,
@@ -162,6 +164,43 @@ def test_upload_claim_run_in_and_the_ordinary_claim_exclude_each_other(
         ).scalar_one()
     assert stamp is not None
     assert repo.confirm_run(first, stamp) is True
+
+
+def test_the_ordinary_claim_is_one_update_and_claim_run_in_adds_the_progress_attempt(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """An ordinary caller is unchanged: ``claim_run`` is develop's one token ``UPDATE``.
+
+    ``claim_run_in`` sends that same ``UPDATE`` (the same ``SET`` and ``WHERE``; it returns the
+    row id, where the ordinary claim returns the token) and adds the progress row's lock before it
+    and the progress attempt after it.
+    """
+    sm = pg_sessionmaker
+    owner = seed_user(sm)
+    first, second = seed_upload(sm, owner), seed_upload(sm, owner)
+    with recorded_sql(sm) as ordinary:
+        assert StudentUploadRepository(sm).claim_run(first, stale_after=STALE) is not None
+    with recorded_sql(sm) as split, sm.begin() as session:
+        assert upload_repo.claim_run_in(session, second, stale_after=STALE) == 1
+    assert len(ordinary) == 1
+    assert ordinary[0].startswith("update uploads set")
+    assert "marking_progress" not in ordinary[0]
+    claim = split[index_of(split, "update uploads set")]
+    assert claim.split(" returning ")[0] == ordinary[0].split(" returning ")[0]
+
+
+def test_claim_run_in_locks_the_progress_row_then_the_upload_then_takes_the_attempt(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """The v17 order of a student claim: progress row, upload row, then the attempt."""
+    sm = pg_sessionmaker
+    upload = seed_upload(sm, seed_user(sm))
+    with recorded_sql(sm) as statements, sm.begin() as session:
+        assert upload_repo.claim_run_in(session, upload, stale_after=STALE) == 1
+    progress_lock = index_of(statements, "from marking_progress", "for update")
+    upload_claim = index_of(statements, "update uploads set")
+    attempt = max(i for i, s in enumerate(statements) if "marking_progress" in s)
+    assert progress_lock < upload_claim < attempt
 
 
 # --- teacher paper ---------------------------------------------------------------
