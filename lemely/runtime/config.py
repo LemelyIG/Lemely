@@ -1511,7 +1511,9 @@ class TasksSettings(BaseModel):
     except with ``backend="cloud"``, where the sweep is a self-rescheduling task on that route
     (``POST /sweep``) and the in-process loop is off.
     ``marking_via_tasks`` sends quiz marking to the worker queue; with it false, ``backend="cloud"``
-    leaves marking on a thread in the API process. The backend routes check the secret and a
+    leaves marking on a thread in the API process. ``student_marking_via_tasks`` is the same
+    switch for student paper marking alone (off by default; quiz marking is unaffected, and
+    either can be turned off without the other). The backend routes check the secret and a
     verified OIDC token for ``backend_url`` from ``invoker_service_account``; unset, they 404.
     Deployed, every field is a ``LEMELY_TASKS__*`` environment variable; never put
     ``secret`` in ``lemely.toml``.
@@ -1530,6 +1532,7 @@ class TasksSettings(BaseModel):
     serve_worker_routes: bool = False
     serve_task_routes: bool = False
     marking_via_tasks: bool = False
+    student_marking_via_tasks: bool = False
     # Cloud Tasks allows 15 s to 30 min for HTTP targets; the worker's --timeout matches.
     dispatch_deadline_seconds: int = Field(default=1800, ge=15, le=1800)
 
