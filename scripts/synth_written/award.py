@@ -474,10 +474,19 @@ class Point(_Model):
     standalone: StrictBool = False
     slot: StrictInt | None = Field(default=None, ge=0)
     """Read only the k-th ``answer``/``unit_line`` block (0-based, spec order), not every answer."""
+    cell: tuple[StrictInt, StrictInt] | None = None
+    """Read only the table cell ``(row, col)``: the evidence must be written there."""
 
     @model_validator(mode="after")
     def _shape(self) -> Point:
         name = f"point {self.id!r}"
+        if self.cell is not None:
+            if min(self.cell) < 0:
+                raise ValueError(f"{name}: cell {self.cell} must be a non-negative (row, col)")
+            if self.slot is not None or self.target is not None or self.criteria:
+                raise ValueError(f"{name}: a cell point takes no slot, target or criteria")
+            if not self.evidence_any:
+                raise ValueError(f"{name}: a cell point needs evidence_any")
         if self.slot is not None and not (self.evidence_any or self.target is not None):
             raise ValueError(f"{name}: a slot needs evidence_any or a target")
         if any(not _normalise(text) for text in (*self.evidence_any, *self.contradicts_any)):
@@ -658,9 +667,15 @@ def _check_first_n(group: Group, by_id: Mapping[str, Point]) -> None:
     """A ``first_n`` member is a line-matched B point, and an ignore form is never one of theirs."""
     for member in group.members:
         point = by_id[member]
-        if point.kind != "B" or not point.evidence_any or point.slot is not None:
+        if (
+            point.kind != "B"
+            or not point.evidence_any
+            or point.slot is not None
+            or point.cell is not None
+        ):
             raise ValueError(
-                f"first_n group member {member!r} must be a B point with evidence_any and no slot"
+                f"first_n group member {member!r} must be a B point with evidence_any "
+                "and no slot or cell"
             )
     owned = {
         _normalise(text)
@@ -897,6 +912,16 @@ _DRAWN = "\x00drawn"
 """Row 0 of a grid or diagram block, so a strike can name the drawing itself."""
 
 
+class CellEntry(BaseModel):
+    """The text written in one table cell, by the cell's place in the table."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    row: StrictInt = Field(ge=0)
+    col: StrictInt = Field(ge=0)
+    text: str
+
+
 class Block(BaseModel):
     """One region the renderer fills: text lines, a table, or a measured drawing."""
 
@@ -909,10 +934,31 @@ class Block(BaseModel):
     label: str | None = None
     measures: dict[str, StrictInt | StrictFloat] | None = None
     """Criterion measurements from the renderer's own geometry (never from pixels)."""
+    cells: list[CellEntry] | None = None
+    """A table's filled cells, each at its ``(row, col)``; ``lines`` are then their texts."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _lines_from_cells(cls, data: object) -> object:
+        """A table given by its cells needs no ``lines``: they are the cells' texts, in order."""
+        if isinstance(data, dict) and data.get("cells") is not None and data.get("lines") is None:
+            cells = data["cells"]
+            if isinstance(cells, list) and all(isinstance(c, dict) and "text" in c for c in cells):
+                return {**data, "lines": [c["text"] for c in cells]}
+        return data
 
     @model_validator(mode="after")
     def _shape(self) -> Block:
         region = self.region
+        if self.cells is not None:
+            if region != "table":
+                raise ValueError(f"a {region} block takes no cells")
+            places = [(cell.row, cell.col) for cell in self.cells]
+            twice = next((p for p in places if places.count(p) > 1), None)
+            if twice is not None:
+                raise ValueError(f"cell {twice} is written twice")
+            if self.lines != [cell.text for cell in self.cells]:
+                raise ValueError("a table block's lines must be its cells' texts, in order")
         if any(not math.isfinite(v) for v in (self.measures or {}).values()):
             raise ValueError(f"a {region} block has a non-finite measure")
         drawn = region in _DRAWING_REGIONS or region == "table"
@@ -957,6 +1003,8 @@ class _Line:
     order: int
     """Position in spec order (blocks, then lines), so "later working" is decidable."""
     block: int
+    cell: tuple[int, int] | None = None
+    """The table cell this line was written in, for a line of a block with ``cells``."""
 
 
 def _counted_lines(spec: ResponseSpec, *, per_slot: bool) -> tuple[list[_Line], bool]:
@@ -1008,8 +1056,9 @@ def _counted_lines(spec: ResponseSpec, *, per_slot: bool) -> tuple[list[_Line], 
                 continue
             home = moved.get((b, i), b)
             role = spec.blocks[home]
+            at = None if block.cells is None else (block.cells[i].row, block.cells[i].col)
             counted.append(
-                _Line(role.region, _normalise(raw), raw, role.printed_unit, len(counted), home)
+                _Line(role.region, _normalise(raw), raw, role.printed_unit, len(counted), home, at)
             )
     return counted, corrected
 
@@ -1024,12 +1073,22 @@ class _Content:
     working: list[_Line]
     tables: list[_Line]
     """Evidence-only text: table cells and labels written on a drawing (never final answers)."""
+    cells: dict[tuple[int, int], list[_Line]]
+    """The counted text of each table cell that was written in, by ``(row, col)``."""
     drawn: list[Block]
     """Counted grid and diagram blocks."""
     measured: list[Block]
     """Every counted block that carries measures: drawings plus measured tables."""
     corrected: bool
     """Some strike was replaced: crossed out and then corrected."""
+
+
+def _cells_of(text: Sequence[_Line]) -> dict[tuple[int, int], list[_Line]]:
+    cells: dict[tuple[int, int], list[_Line]] = {}
+    for line in text:
+        if line.cell is not None:
+            cells.setdefault(line.cell, []).append(line)
+    return cells
 
 
 def _content(spec: ResponseSpec, *, per_slot: bool = False, show_that: bool = False) -> _Content:
@@ -1071,6 +1130,7 @@ def _content(spec: ResponseSpec, *, per_slot: bool = False, show_that: bool = Fa
         slots=slots,
         working=working,
         tables=[line for line in text if line.region == "table" or line.region in _DRAWING_REGIONS],
+        cells=_cells_of(text),
         drawn=drawn,
         measured=[*drawn, *tables],
         corrected=corrected,
@@ -1335,6 +1395,27 @@ def _criteria_status(point: Point, measured: Sequence[Block]) -> tuple[bool, str
     return True, "criteria met: " + "; ".join(c.describe() for c in point.criteria)
 
 
+def _cell_status(
+    point: Point,
+    cell: tuple[int, int],
+    cells: Mapping[tuple[int, int], list[_Line]],
+    display: Mapping[str, str],
+) -> tuple[bool, str]:
+    """The point's evidence must be what is written in its own table cell, and nowhere else."""
+    where = f"cell ({cell[0]}, {cell[1]})"
+    lines = cells.get(cell, [])
+    if not lines:
+        return False, f"nothing written in {where}"
+    texts = {line.text for line in lines}
+    found = next((e for e in point.evidence_any if _fill(e, display) in texts), None)
+    if found is None:
+        return False, f"evidence not written in {where}"
+    against = next((c for c in point.contradicts_any if _fill(c, display) in texts), None)
+    if against is not None:
+        return False, f"contradicted by {_fill(against, display)!r} in {where}"
+    return True, f"evidence {_fill(found, display)!r} in {where}"
+
+
 def _slot_evidence(
     point: Point, content: _Content, display: Mapping[str, str]
 ) -> tuple[str | None, str | None]:
@@ -1383,6 +1464,9 @@ def _branch(
             continue
         if point.criteria:
             base[point.id], why[point.id] = _criteria_status(point, content.measured)
+            continue
+        if point.cell is not None:
+            base[point.id], why[point.id] = _cell_status(point, point.cell, content.cells, display)
             continue
         slot_why = None
         if point.slot is not None and point.evidence_any:

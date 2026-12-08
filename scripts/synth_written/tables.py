@@ -7,6 +7,7 @@ renderer reports, never from pixels.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
@@ -125,6 +126,42 @@ def write_cell(ctx: Ctx, bbox: Box, text: str, *, index: int = 0) -> Drawn:
 
 
 _AFTER_PRINT = 0.55  # a heading's unit goes right of this share of the cell, after the print
+# A number a candidate writes in a cell, with a unit after it at most: "4.17", "-1.5", "0.8 V".
+_NUMERIC = re.compile(
+    r"^\s*[+\-\u2212\u2013]?(\d+\.?\d*|\.\d+)(?:\s*[A-Za-z\u03a9\u2126\u00b0\u00b5%].*)?$"
+)
+
+
+def _digits(text: str) -> tuple[str, str] | None:
+    """The whole and fractional digit strings of a written number, or ``None`` if it is not one."""
+    found = _NUMERIC.match(text)
+    if found is None:
+        return None
+    whole, _, fraction = found.group(1).partition(".")
+    return whole, fraction
+
+
+def significant_figures(text: str) -> int | None:
+    """Significant figures of a written number (its digits after the leading zeros), else ``None``.
+
+    The zeros of a whole number count (``20`` is two figures, ``100`` three) and so do those after
+    a decimal point (``20.0`` is three): the way a table entry is read for "consistent 2 or 3 s.f.".
+    A value of zero has one.
+    """
+    parts = _digits(text)
+    if parts is None:
+        return None
+    return len((parts[0] + parts[1]).lstrip("0")) or 1
+
+
+def decimal_places(text: str) -> int | None:
+    """Digits after the decimal point of a written number, else ``None``."""
+    parts = _digits(text)
+    return None if parts is None else len(parts[1])
+
+
+def _spread(values: Sequence[int]) -> float:
+    return float(max(values) - min(values)) if values else 0.0
 
 
 def write_entries(
@@ -161,6 +198,8 @@ def write_entries(
         write_cell(ctx, box, text, index=r * n_columns + c)
         for box, (r, c, text) in zip(boxes, entries, strict=True)
     ]
+    sf = [n for _, _, text in entries if (n := significant_figures(text)) is not None]
+    dp = [n for _, _, text in entries if (n := decimal_places(text)) is not None]
     return Drawn(
         (),
         {
@@ -171,6 +210,10 @@ def write_entries(
             "max_centre_offset_y": max(
                 (d.measures["centre_offset_y"] for d in results), default=0.0
             ),
+            "sf_min": float(min(sf)) if sf else 0.0,
+            "sf_max": float(max(sf)) if sf else 0.0,
+            "sf_spread": _spread(sf),
+            "dp_spread": _spread(dp),
         },
     )
 

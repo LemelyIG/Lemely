@@ -2,6 +2,7 @@
 
 Measured from the boxes the renderer reports having inked, never from pixels.
 """
+# ruff: noqa: RUF001 - entries use the minus sign students write
 
 from __future__ import annotations
 
@@ -232,3 +233,58 @@ def test_tables_are_deterministic():
 
     assert run(2) == run(2)
     assert run(2) != run(3)
+
+
+# ----------------------------------------------------- significant figures and decimal places
+
+
+@pytest.mark.parametrize(
+    ("text", "sf", "dp"),
+    [
+        ("11.1", 3, 1),
+        ("20.0", 3, 1),
+        ("20", 2, 0),
+        ("6.67", 3, 2),
+        ("0.28", 2, 2),
+        ("0.050", 2, 3),
+        ("-1.5", 2, 1),
+        ("−2.8", 2, 1),
+        ("100", 3, 0),
+        ("4.17 A", 3, 2),
+        ("s", None, None),
+        ("°C", None, None),
+        ("t / s", None, None),
+        ("", None, None),
+    ],
+)
+def test_significant_figures_and_decimal_places_are_counted_apart(text, sf, dp):
+    assert tables.significant_figures(text) == sf
+    assert tables.decimal_places(text) == dp
+
+
+def _entries(*texts: str) -> list[tuple[int, int, str]]:
+    return [(1, c, text) for c, text in enumerate(texts)]
+
+
+@pytest.mark.parametrize(
+    ("texts", "sf_min", "sf_max", "sf_spread", "dp_spread"),
+    [
+        (("11.1", "6.67", "4.17"), 3.0, 3.0, 0.0, 1.0),  # consistent s.f., unequal decimal places
+        (("11", "6.7", "4.2"), 2.0, 2.0, 0.0, 1.0),
+        (("11.1", "6.7", "4.2"), 2.0, 3.0, 1.0, 0.0),  # equal decimal places, mixed s.f.
+        (("20.6", "20.0", "20.0"), 3.0, 3.0, 0.0, 0.0),
+        (("s", "°C", "°C"), 0.0, 0.0, 0.0, 0.0),  # no numbers: nothing to be inconsistent
+    ],
+)
+def test_write_entries_measures_significant_figures_separately_from_decimal_places(
+    texts, sf_min, sf_max, sf_spread, dp_spread
+):
+    drawn = tables.write_entries(_ctx(1), _grid(2, 3), _entries(*texts))
+    got = drawn.measures
+    assert (got["sf_min"], got["sf_max"], got["sf_spread"], got["dp_spread"]) == (
+        sf_min,
+        sf_max,
+        sf_spread,
+        dp_spread,
+    )
+    assert got["cells_written"] == float(len(texts))
