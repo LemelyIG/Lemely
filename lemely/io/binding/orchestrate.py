@@ -71,6 +71,7 @@ from lemely.core.binding_gate import (
     check_shape,
     check_shift,
     check_unknown_ids,
+    mcq_option_letters,
     presence_disagreements,
     skipped_parts,
     suspect_group_leaves,
@@ -868,6 +869,7 @@ def run_binding(
         )
     chunked = chunked_reader_for(client, binding)
     binder = LabelBinder(client, chunked=chunked)
+    mcq_options = mcq_option_letters(mark_scheme)
     second_model = second_read_model(binding)
     model_for_read = {_FIRST_READ[0]: binding.read_model, _SECOND_READ[0]: second_model}
 
@@ -940,7 +942,9 @@ def run_binding(
                     coverage=coverage,
                 )
         return _Read(
-            bound=to_bound_read(bound, page_count=len(pages), drops=stream.drops),
+            bound=to_bound_read(
+                bound, page_count=len(pages), drops=stream.drops, mcq_options=mcq_options
+            ),
             writings={leaf.question_id: list(leaf.writings) for leaf in bound.leaves},
             doubts={leaf.question_id: list(leaf.doubts) for leaf in bound.leaves},
             stream=bound,

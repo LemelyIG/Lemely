@@ -22,7 +22,7 @@ from lemely.core.binding_expect import (
     expected_shape,
     matches_expected,
 )
-from lemely.core.loose_schemas import MarkScheme, Question, QuestionType
+from lemely.core.loose_schemas import MarkScheme, MCQAnswer, Question, QuestionType
 from lemely.core.text_agreement import text_agreement
 
 if TYPE_CHECKING:
@@ -82,6 +82,22 @@ def all_multiple_choice(mark_scheme: MarkScheme) -> bool:
     """
     leaves = _leaves(mark_scheme)
     return bool(leaves) and all(_is_mcq(leaf) for leaf in leaves)
+
+
+def mcq_option_letters(mark_scheme: MarkScheme) -> dict[str, frozenset[str]]:
+    """Each multiple-choice leaf's id with the option letters its answer may be.
+
+    Leaves only, by the test of ``all_multiple_choice``. The scheme carries no option
+    text, only the key, which is one of ``MCQAnswer``: so every multiple-choice leaf has
+    those letters as its options. The label binder checks the reader's final choice
+    against this.
+    """
+    letters = frozenset(option.value for option in MCQAnswer)
+    return {
+        question.id: letters
+        for question in mark_scheme.all_questions_flat()
+        if not question.parts and _is_mcq(question)
+    }
 
 
 def _listed(ids: Iterable[str]) -> str:

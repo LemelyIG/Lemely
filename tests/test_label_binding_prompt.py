@@ -86,21 +86,22 @@ def _outside_the_forbidden_lists() -> str:
     return rule.replace(forbidden.group(0), "").lower()
 
 
-def test_reader_prompt_version_is_3() -> None:
-    assert VERSION == "3"
+def test_reader_prompt_version_is_4() -> None:
+    assert VERSION == "4"
 
 
 def test_the_whole_system_prompt_is_pinned_to_its_version() -> None:
-    """The text at VERSION "3". No part of it is exempt.
+    """The text at VERSION "4". No part of it is exempt.
 
     ``tests/test_label_binder.py`` pins the prompt against the measured one with the
     drawing rule cut out, so an edit inside that rule would pass there. When this goes
     red: bump ``VERSION`` in ``lemely/io/prompts/label_binding.py`` and re-pin both values.
-    The drawing rule is unmeasured, so there is no measurement to redo yet.
+    The drawing rule and the multiple-choice rule (version "4") are unmeasured, so there
+    is no measurement to redo yet.
     """
     assert (VERSION, hashlib.sha256(LABEL_BINDING_SYSTEM_PROMPT.encode()).hexdigest()) == (
-        "3",
-        "7d8287d789083a78b38e8b7bdfd5cb712548b349689f051b6c4587021cf400cc",
+        "4",
+        "6a11ecaf5eeef2d3c0ec975b21f9be9e768bce142a4ed0aae29ca4a049dda30f",
     )
 
 

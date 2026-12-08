@@ -63,6 +63,10 @@ class SeenWriting(_StrictModel):
     confidence: float = 0.0
     box: list[int] | None = None
     placed_by: Literal["position", "arrow", "uncertain"] = "position"
+    # The reader's final choice on a multiple-choice question, as it gave it: an option
+    # letter, "blank" or "multiple". Not checked here; ``label_binder`` checks it against
+    # the options of the question the block was bound to. ``answer`` is then evidence.
+    mcq_choice: str | None = None
 
 
 StreamItem = SeenLabel | SeenWriting
