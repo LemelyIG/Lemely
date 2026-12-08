@@ -61,12 +61,17 @@ export function orderFacts(state: CaptureState): OrderFact[] {
   })
 }
 
-/** The words under a page's name: what happened to it, in plain terms. */
-export function statusLine(fact: OrderFact): string {
+/**
+ * The words under a page's name: what happened to it, in plain terms. `read` is whether any page number has been
+ * read (see `numbersRead`). Until one has, nothing is known about the order, so a page nobody touched says nothing:
+ * "In order" is a claim that something checked.
+ */
+export function statusLine(fact: OrderFact, read = true): string {
   if (fact.unclear) return "Number unclear"
   if (fact.byYou) return "Moved by you"
   if (fact.from > 0) return `Moved ${fact.from > fact.place ? "up" : "down"} from ${fact.from}`
-  return fact.isNew ? "New" : "In order"
+  if (fact.isNew) return "New"
+  return read ? "In order" : ""
 }
 
 /** True once a read has put a number (or an unreadable mark) on at least one page. */

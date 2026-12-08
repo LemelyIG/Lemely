@@ -20,7 +20,7 @@ const quiet = vi.hoisted(() => ({ mutate: () => undefined, isPending: false, isE
 vi.mock("@/lib/markingApi", () => ({ uploadStudentScan: h.upload, fetchMarkingPdf: async () => "blob:pdf" }))
 vi.mock("@/lib/hooks/useStudentApi", () => ({ useActiveUpload: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/hooks/useMeApi", () => ({ useProfile: () => ({ data: { emailVerified: true } }) }))
-vi.mock("@/lib/hooks/useMarkingApi", () => ({ useDetectPaper: () => quiet, useChoosePaper: () => quiet, useAttachMarkScheme: () => quiet }))
+vi.mock("@/lib/hooks/useMarkingApi", () => ({ useDetectPaper: () => quiet, useChoosePaper: () => quiet, useDiscardUpload: () => quiet, useAttachMarkScheme: () => quiet }))
 vi.mock("@/lib/hooks/useBillingApi", () => ({ useBillingSummary: () => ({ ...quiet, data: null }) }))
 vi.mock("@/lib/meteredGate", () => ({ useMeteredGate: () => ({ block: null, retry: () => undefined }) }))
 vi.mock("@/components/billing/estimate-range", () => ({ EstimateRange: () => null }))

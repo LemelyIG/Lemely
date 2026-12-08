@@ -59,6 +59,8 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
   const unclear = facts.find((f) => f.unclear)
   const selected = facts.find((f) => f.id === picked) ?? unclear ?? facts.find((f) => f.byYou || f.from > 0) ?? facts[0]
   const selectedPage = selected ? capture.pages.find((p) => p.id === selected.id) : undefined
+  const read = numbersRead(capture)
+  const panelStatus = selected && selectedPage ? issueLine(selectedPage) ?? statusLine(selected, read) : ""
   const missing = expectedPages !== null && n < expectedPages ? expectedPages - n : 0
 
   const assembling = useRef(false)
@@ -130,7 +132,7 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
             ) : null}
             {pdfError ? <InlineAlert>{pdfError}</InlineAlert> : null}
             {tip ? <AddPagesTip role={tip.role} onDone={tip.onDone} /> : null}
-            {numbersRead(capture) ? (
+            {read ? (
               <OrderSummary facts={facts} sorted={capture.sorted === true} pending={pending} onUndo={() => { setPlaced(null); onUnsort() }} onSortAgain={() => { setPlaced(null); onSort() }} />
             ) : (
               <p className="text-dense font-medium text-on-surface-variant">Drag a page, or use the arrows, to put it in place.</p>
@@ -156,6 +158,7 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
                   key={page.id}
                   page={page}
                   fact={facts[i]}
+                  read={read}
                   count={n}
                   selected={selected?.id === page.id}
                   over={drag.view !== null && drag.view.over === i && drag.view.id !== page.id}
@@ -187,10 +190,12 @@ export function PagesReview({ capture, onBack, onEdit, onRemove, onAddPage, onNe
                     <dd className={`font-mono ${selected.unclear ? "text-error" : ""}`}>{selected.unclear ? "?" : selected.printed}</dd>
                   </div>
                 ) : null}
-                <div className="flex min-h-11 items-center justify-between">
-                  <dt>Status</dt>
-                  <dd className="font-bold">{issueLine(selectedPage) ?? statusLine(selected)}</dd>
-                </div>
+                {panelStatus ? (
+                  <div className="flex min-h-11 items-center justify-between">
+                    <dt>Status</dt>
+                    <dd className="font-bold">{panelStatus}</dd>
+                  </div>
+                ) : null}
               </dl>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" data-move="earlier" className={`${btnTonal} whitespace-nowrap px-2.5`} disabled={pending || selected.place === 1} onClick={() => move(selected.id, selected.place - 2, "button")}><Icon.Up />Move earlier</button>

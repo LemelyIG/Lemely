@@ -679,6 +679,32 @@ class StudentUploadRepository:
             ).scalar_one_or_none()
             return written is not None
 
+    def delete_unmarked(self, upload_id: uuid.UUID) -> bool:
+        """Soft-delete an upload no run has ever claimed; ``True`` when it was deleted.
+
+        For the scan a student replaced by sending the same paper again with more pages. One
+        conditional ``UPDATE`` on ``status = pending``: a run takes a paper out of ``pending`` in
+        :meth:`claim_run`, on the same row, so one of the two wins and the other matches nothing. A
+        paper being marked (``processing``, lost or live), marked (``complete``) or failed is never
+        matched, and nothing is stamped on a paper that has an attempt, since an attempt is only
+        written under a claimed run. Soft, like the deletion service's: ``deleted_at`` hides the row
+        from every reader, and the idempotency key is released so the same scan can be sent again.
+        An ``UPDATE`` carries no loader criterion, so ``deleted_at`` is excluded here.
+        """
+        with self._sm.begin() as session:
+            deleted = session.execute(
+                update(Upload)
+                .where(
+                    Upload.id == upload_id,
+                    Upload.deleted_at.is_(None),
+                    Upload.status == UploadStatus.pending,
+                )
+                .values(deleted_at=func.now(), idempotency_key=None, updated_at=func.now())
+                .returning(Upload.id)
+                .execution_options(synchronize_session=False)
+            ).scalar_one_or_none()
+            return deleted is not None
+
 
 def _started_at(upload: Upload) -> datetime:
     """When the run began: the claim time while processing, else the last status change.

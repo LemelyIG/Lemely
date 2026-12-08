@@ -21,9 +21,11 @@ const ARROW = "grid size-11 place-items-center rounded-button text-primary trans
  * A moved page is tinted and says so in words; so is a page whose number could not be read. Colour never
  * carries it alone.
  */
-export function OrderRow({ page, fact, count, selected, over, lifted, pending, bind, onSelect, onEdit, onMove }: {
+export function OrderRow({ page, fact, read, count, selected, over, lifted, pending, bind, onSelect, onEdit, onMove }: {
   page: CapturedPage
   fact: OrderFact
+  /** Whether any page number has been read: until one has, an untouched page says nothing about its order. */
+  read: boolean
   count: number
   selected: boolean
   /** A dragged page would land here. */
@@ -41,7 +43,7 @@ export function OrderRow({ page, fact, count, selected, over, lifted, pending, b
   const moved = fact.byYou || fact.from > 0
   const tone = bad ? "bg-error-container/70" : moved ? "bg-primary-container/60" : selected ? "tablet:bg-primary-container/50" : ""
   const ring = bad ? "ring-2 ring-error" : moved ? "ring-2 ring-primary" : "ring-1 ring-outline"
-  const note = issue ?? statusLine(fact)
+  const note = issue ?? statusLine(fact, read)
   let cue: ReactNode = null
   if (!issue && fact.unclear) cue = <Icon.Question />
   else if (!issue && fact.from > 0) cue = fact.from > fact.place ? <Icon.ArrowUp /> : <Icon.ArrowDown />

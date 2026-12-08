@@ -29,7 +29,7 @@ import { useProfile } from "@/lib/hooks/useMeApi"
 import { useMeteredGate } from "@/lib/meteredGate"
 import { usePdfThumbs } from "@/lib/scan/usePdfThumbs"
 import { revokeUnlessStashed, stashThumbs } from "@/lib/scan/thumbHandoff"
-import { useAttachMarkScheme, useChoosePaper, useDetectPaper } from "@/lib/hooks/useMarkingApi"
+import { useAttachMarkScheme, useChoosePaper, useDetectPaper, useDiscardUpload } from "@/lib/hooks/useMarkingApi"
 import { useReference } from "@/lib/hooks/useReferenceApi"
 import { getSession } from "@/lib/auth/storage"
 import { fetchMarkingPdf, uploadStudentScan } from "@/lib/markingApi"
@@ -45,7 +45,7 @@ import { addPagesTipDone, markAddPagesTipDone } from "@/lib/scan/addPagesTip"
 import { choiceOf } from "@/lib/scan/paperChoice"
 import { splitPicked } from "@/lib/scan/acceptFiles"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
-import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
+import { flowReducer, initialFlow, replacedCopy } from "@/lib/scan/flowMachine"
 import { photoToPage } from "@/lib/scan/photoPage"
 import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
 import { addPageTarget, cameraLostEvent, visibleStep } from "@/lib/scan/stepRules"
@@ -92,6 +92,7 @@ export function CorrectPaper() {
   const choosePaper = useChoosePaper()
   // Naming a kept paper on a new upload is its own request: the picker's pending and error state are not its.
   const keepPaper = useChoosePaper()
+  const discardUpload = useDiscardUpload()
   const attachScheme = useAttachMarkScheme()
   const active = useActiveUpload()
   const queue = useUploadQueue()
@@ -247,6 +248,8 @@ export function CorrectPaper() {
     const markScheme = scheme
     // The paper the student already has on the check screen (found, or chosen by them) goes with the new scan.
     const keptPaper = detect?.paper ?? null
+    // The copy this send replaces: pages were added after the first send, and that scan is not marked.
+    const replaced = replacedCopy(flow)
     send({ type: "send" })
     const pages = flow.file ? null : capture.pages.length
     setLocal({ phase: "sending", loaded: 0, total: undefined, pages })
@@ -273,6 +276,8 @@ export function CorrectPaper() {
       send({ type: "sent", paperId })
       dispatch({ type: "sent" })
       setDetect(null)
+      // Only after the new copy is saved: a failed or queued send leaves the first one as the only scan.
+      if (replaced && replaced !== paperId) discardUpload.mutate(replaced)
       // Detection needs a verified email (403 otherwise), so an unverified student is not sent to a failure.
       if (emailVerified) {
         const detectAgain = () => detectPaper.mutate(paperId, { onSuccess: setDetect })

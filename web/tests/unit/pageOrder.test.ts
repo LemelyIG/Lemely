@@ -61,6 +61,10 @@ describe("what each page says about itself", () => {
     expect(facts.filter((f) => f.from > 0).map((f) => [f.place, f.from])).toEqual([[5, 7]])
     expect(statusLine(facts[4])).toBe("Moved up from 7")
     expect(statusLine(facts[0])).toBe("In order")
+    // Until a page number has been read nothing is known about the order: an untouched page says nothing.
+    expect(statusLine(facts[0], false)).toBe("")
+    expect(statusLine({ ...facts[0], byYou: true }, false)).toBe("Moved by you")
+    expect(statusLine({ ...facts[0], isNew: true }, false)).toBe("New")
   })
 
   it("says down when a page moved later", () => {

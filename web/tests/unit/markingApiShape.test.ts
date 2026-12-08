@@ -42,6 +42,11 @@ describe("markingApi paths", () => {
     })
   })
 
+  it("removes a replaced scan with DELETE on the upload, never on an attempt", () => {
+    void api.discardUpload("a/b")
+    expect(request).toHaveBeenLastCalledWith("/student/uploads/a%2Fb", { method: "DELETE" })
+  })
+
   it("uploads with crops, scheme and the idempotency key", async () => {
     const scan = new File(["%PDF"], "scan.pdf", { type: "application/pdf" })
     const scheme = new File(["%PDF"], "ms.pdf", { type: "application/pdf" })

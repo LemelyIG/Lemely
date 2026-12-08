@@ -496,6 +496,40 @@ def choose_paper(
     )
 
 
+#: Shown for a paper that is not marked or being marked, yet not the unsent scan this route removes.
+NOT_REMOVABLE_MESSAGE = "This paper can't be removed here."
+
+
+@router.delete("/student/uploads/{paper_id}", status_code=204)
+def discard_upload(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(require_role(Role.student))],
+    upload_repo: Annotated[StudentUploadRepository, Depends(get_student_upload_repo)],
+) -> Response:
+    """Remove a scan the student replaced: sent, never claimed by a marking run.
+
+    The scan flow sends the pages again when pages are added after the first send, and the first
+    copy is then left behind. This removes it, and only it: a paper being marked is a 409, a marked
+    one is a 409, and the delete itself is conditional on the paper still being unclaimed
+    (:meth:`~lemely.db.upload_repo.StudentUploadRepository.delete_unmarked`), so a run that claims
+    it between the check and the write is not deleted from under itself. A marked paper is removed
+    through ``DELETE /api/student/attempts/{attempt_id}``, which has the integrity hold and the
+    review withdrawal. Not yours, malformed, already removed: the same 404 as every route here.
+    """
+    detail = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+    if detail is None:
+        raise _not_found(paper_id)
+    _refuse_while_marking(detail)
+    if not upload_repo.delete_unmarked(detail.id):
+        # Claimed after the check above, marked or removed meanwhile; or failed, or a lost run.
+        current = upload_repo.get_detail(user_id=auth.user_id, upload_id=paper_id)
+        if current is None:
+            raise _not_found(paper_id)
+        _refuse_while_marking(current)
+        raise HTTPException(status_code=409, detail=NOT_REMOVABLE_MESSAGE)
+    return Response(status_code=204)
+
+
 @router.put("/student/uploads/{paper_id}/mark-scheme", response_model=DetectResultDTO)
 async def attach_mark_scheme(
     paper_id: str,

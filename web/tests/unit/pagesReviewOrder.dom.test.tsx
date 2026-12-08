@@ -72,6 +72,24 @@ describe("Check the order: the list", () => {
     expect(focused.getAttribute("aria-label")).toBe("Move page 1 later")
   })
 
+  it("with no page number read it is a plain list: no sorting words, and no claim that the order was checked", async () => {
+    const user = userEvent.setup()
+    render(h(Live, { init: scanned([1, 2, 3], { read: false }) }))
+    for (const words of [/Sorted by page number/, /Nothing is sorted/, /Sort again/, /Undo/, /In order/, /Number unclear/, /Which page is it/, /Printed number/, /Status/]) {
+      expect(screen.queryByText(words)).toBeNull()
+    }
+    expect(screen.queryByRole("button", { name: /Sort again|Undo/ })).toBeNull()
+    // What the student does is still said: a moved page reads "Moved by you".
+    await user.click(screen.getByRole("button", { name: "Move page 3 earlier" }))
+    expect(within(list()).getByText("Moved by you")).toBeTruthy()
+    expect(within(list()).queryByText("In order")).toBeNull()
+  })
+
+  it("once numbers are read the same rows say In order", () => {
+    render(h(Live, { init: scanned([1, 2, 3]) }))
+    expect(within(list()).getAllByText("In order")).toHaveLength(3)
+  })
+
   it("the first page cannot move earlier and the last cannot move later", () => {
     render(h(Live, { init: scanned([1, 2, 3], { read: false }) }))
     expect((screen.getByRole("button", { name: "Move page 1 earlier" }) as HTMLButtonElement).disabled).toBe(true)

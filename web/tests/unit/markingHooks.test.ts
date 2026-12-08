@@ -59,6 +59,7 @@ const api = vi.hoisted(() => ({
   streamMarkingProgress: vi.fn(),
   detectPaper: vi.fn(),
   choosePaper: vi.fn(),
+  discardUpload: vi.fn(),
   getRecentUploads: vi.fn(),
   setPaperStudent: vi.fn(),
 }))
@@ -206,6 +207,14 @@ describe("paper detection mutations", () => {
     const mutation = new MutationObserver<unknown, Error, never>(client, opts as never)
     await expect(mutation.mutate({ paperId: "p1", choice } as never)).resolves.toEqual(result)
     expect(api.choosePaper).toHaveBeenCalledWith("p1", choice)
+  })
+
+  it("useDiscardUpload removes the one upload it is given, and a refusal reaches the caller", async () => {
+    api.discardUpload.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("This paper has already been marked"))
+    const opts = hooks.useDiscardUpload() as unknown as MutationOptions<string>
+    await new MutationObserver<unknown, Error, never>(client, opts as never).mutate("p1" as never)
+    expect(api.discardUpload).toHaveBeenCalledWith("p1")
+    await expect(new MutationObserver<unknown, Error, never>(client, opts as never).mutate("p2" as never)).rejects.toThrow("already been marked")
   })
 
   it("surfaces a refusal to the caller", async () => {

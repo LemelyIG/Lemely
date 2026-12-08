@@ -19,6 +19,27 @@ describe("MarkingPaper run controls", () => {
   })
 })
 
+describe("CorrectPaper removes the copy a re-send replaced", () => {
+  const send = correct.slice(correct.indexOf("async function sendPaperOnce"), correct.indexOf("async function onPhotos"))
+  const saved = send.slice(send.indexOf('send({ type: "sent", paperId })'), send.indexOf("} catch (err)"))
+  const failed = send.slice(send.indexOf("} catch (err)"))
+
+  it("reads the first copy's id before the send clears it, and removes only that one", () => {
+    expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeGreaterThan(-1)
+    expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeLessThan(send.indexOf('send({ type: "send" })'))
+    expect(saved).toContain("if (replaced && replaced !== paperId) discardUpload.mutate(replaced)")
+  })
+
+  it("removes it only once the new copy is saved: a failed or queued send keeps the first as the only scan", () => {
+    expect(failed).not.toContain("discardUpload")
+    expect(saved.indexOf("discardUpload.mutate")).toBeGreaterThan(saved.indexOf('send({ type: "sent", paperId })'))
+  })
+
+  it("never deletes through the marked-paper route", () => {
+    expect(correct).not.toContain("useDeletePaper")
+  })
+})
+
 describe("CorrectPaper", () => {
   it("does not bounce back to the board when it was opened fresh", () => {
     const effect = correct.slice(correct.indexOf("K34"), correct.indexOf("K20"))

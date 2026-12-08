@@ -22,6 +22,11 @@ export interface FlowState {
   pageId?: string
   file?: File
   paperId?: string
+  /**
+   * The id of the copy of this scan that was already sent, once pages have changed since: the next send replaces
+   * it, and when that send is saved the old copy is removed. It outlives a failed send, so a retry still knows it.
+   */
+  replaces?: string
   savedAt?: number
   error?: string
   returnTo?: FlowStepName
@@ -58,6 +63,14 @@ function source(state: FlowState): FlowStepName {
   return state.hasPages ? "pages" : state.entry
 }
 
+/**
+ * The sent copy a change to the pages leaves behind, and the next send replaces: only a scan made of pages has
+ * one. The screen removes it once the new copy is saved.
+ */
+export function replacedCopy(state: FlowState): string | undefined {
+  return state.hasPages ? (state.paperId ?? state.replaces) : undefined
+}
+
 export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
   switch (event.type) {
     case "open_camera":
@@ -66,7 +79,7 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
       return { ...state, step: "upload" }
     case "capture_done":
     case "photos_chosen":
-      return { ...state, step: "pages", hasPages: true, file: undefined, paperId: undefined }
+      return { ...state, step: "pages", hasPages: true, file: undefined, paperId: undefined, replaces: replacedCopy(state) }
     case "pdf_chosen":
       return { ...state, step: "sending", hasPages: false, file: event.file, paperId: undefined }
     case "shared":
@@ -95,10 +108,10 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
         : { ...state, entry: "upload" }
     case "send":
       return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
-        ? { ...state, step: "sending", paperId: undefined, error: undefined }
+        ? { ...state, step: "sending", paperId: undefined, error: undefined, replaces: replacedCopy(state) }
         : state
     case "sent":
-      return state.step === "sending" ? { ...state, step: "check", paperId: event.paperId } : state
+      return state.step === "sending" ? { ...state, step: "check", paperId: event.paperId, replaces: undefined } : state
     case "queued_offline":
       return state.step === "sending" ? { ...state, step: "saved_offline", savedAt: event.savedAt } : state
     case "send_failed":

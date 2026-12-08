@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
+import { flowReducer, initialFlow, replacedCopy } from "@/lib/scan/flowMachine"
 
 describe("flowReducer", () => {
   const file = new File(["%PDF"], "maths.pdf", { type: "application/pdf" })
@@ -72,12 +72,34 @@ describe("flowReducer", () => {
     s = flowReducer(flowReducer(s, { type: "append" }), { type: "add_page" })
     expect(s).toMatchObject({ step: "camera", added: true })
     s = flowReducer(s, { type: "capture_done" })
-    expect(s).toMatchObject({ step: "pages", added: true, paperId: undefined })
+    expect(s).toMatchObject({ step: "pages", added: true, paperId: undefined, replaces: "old" })
     s = flowReducer(s, { type: "send" })
-    expect(flowReducer(s, { type: "sent", paperId: "new" })).toMatchObject({ step: "check", paperId: "new", added: true })
+    expect(s.replaces).toBe("old")
+    expect(flowReducer(s, { type: "sent", paperId: "new" })).toMatchObject({ step: "check", paperId: "new", added: true, replaces: undefined })
     const failed = flowReducer(s, { type: "send_failed", message: "boom" })
     expect(failed).toMatchObject({ step: "send_failed", error: "boom", paperId: undefined })
     expect(flowReducer(failed, { type: "back" }).step).toBe("pages")
+  })
+
+  it("the copy a send replaces is known from the first change to the pages until the new copy is saved", () => {
+    const sent = flowReducer(flowReducer(flowReducer(initialFlow("camera"), { type: "capture_done" }), { type: "send" }), { type: "sent", paperId: "p1" })
+    // A first send replaces nothing; a re-send from the pages (reordered, nothing added) replaces the one it came from.
+    expect(replacedCopy(flowReducer(initialFlow("camera"), { type: "capture_done" }))).toBeUndefined()
+    const pages = flowReducer(sent, { type: "back" })
+    expect(replacedCopy(pages)).toBe("p1")
+    // It survives pages added since, a failed send and a retry. Once the new copy is saved, that copy is the one a further change replaces.
+    const added = flowReducer(pages, { type: "photos_chosen" })
+    expect(replacedCopy(added)).toBe("p1")
+    const failed = flowReducer(flowReducer(added, { type: "send" }), { type: "send_failed", message: "boom" })
+    expect(replacedCopy(failed)).toBe("p1")
+    const retry = flowReducer(flowReducer(failed, { type: "back" }), { type: "send" })
+    expect(replacedCopy(retry)).toBe("p1")
+    const saved = flowReducer(retry, { type: "sent", paperId: "p2" })
+    expect(saved.replaces).toBeUndefined()
+    expect(replacedCopy(saved)).toBe("p2")
+    // A scan that is one PDF has no pages to change: nothing to replace.
+    const pdf = flowReducer(flowReducer(initialFlow("upload"), { type: "pdf_chosen", file: new File(["x"], "a.pdf") }), { type: "sent", paperId: "f1" })
+    expect(replacedCopy(pdf)).toBeUndefined()
   })
 
   it("ignores events that do not apply", () => {

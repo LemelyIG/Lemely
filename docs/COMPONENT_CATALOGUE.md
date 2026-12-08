@@ -472,7 +472,12 @@ state: `web/dev-previews/keep-your-place.html` (`npm run preview:kit`, `?theme=d
   `pagesChanged`), `lib/scan/pageOrder.ts` (what each page says about itself, the moved-page rule, new pages),
   `lib/scan/usePageDrag.ts` (the drag), `lib/scan/pageNumbers.ts` (the reader seam, below), `lib/scan/paperChoice.ts`.
 - The sort needs a reader for the number printed on a page. None exists yet: `installPageNumberReader(reader)` takes one.
-  With none installed the order step is a plain list the student reorders by hand and says nothing about sorting.
+  With none installed the order step is a plain list the student reorders by hand and says nothing about sorting: no
+  "Sorted by page number" card, no "In order" under a page nobody has checked (`statusLine(fact, read)` is empty until a
+  number has been read), no printed-number row, no sort step in the walkthrough.
+- Re-sending after pages change: `lib/scan/flowMachine.ts` keeps the id of the copy already sent (`replacedCopy`), and the
+  student screen removes it with `DELETE /api/student/uploads/{id}` once the new copy is saved. The server removes only a
+  scan no marking run has claimed; a marked or marking paper is a 409 and is never deleted this way.
 
 ## Known follow-ups for the P2.5.3 retrofit
 - Two pre-token-system components duplicate new library components and

@@ -432,7 +432,7 @@ test("student: a photo in flight at Close is dropped, the next camera's photo is
 // the new upload (no second read), and the pages added since are marked New on the check.
 test("adding a page keeps the paper: the new upload is named, not read again, and the new page is marked", async ({ browser }) => {
   const page = await open(browser, "desktop", "student", "/student/correct")
-  const calls = { upload: 0, detect: 0, choose: [] as string[] }
+  const calls = { upload: 0, detect: 0, choose: [] as string[], removed: [] as string[] }
   const paper = { subjectCode: "0625", subjectName: "Physics", paperNumber: 4, variant: 2, sessionMonth: "May/June", sessionYear: 2023, code: "0625/42", expectedPages: 2 }
   await page.route("**/api/student/uploads**", (route) => {
     const req = route.request()
@@ -444,6 +444,10 @@ test("adding a page keeps the paper: the new upload is named, not read again, an
     if (req.method() === "POST" && /\/detect$/.test(url.pathname)) {
       calls.detect += 1
       return route.fulfill({ json: { schemeSource: "official", paper } })
+    }
+    if (req.method() === "DELETE") {
+      calls.removed.push(url.pathname.split("/").slice(-1)[0])
+      return route.fulfill({ status: 204, body: "" })
     }
     if (req.method() === "PUT" && /\/paper$/.test(url.pathname)) {
       calls.choose.push(url.pathname.split("/").slice(-2)[0])
@@ -466,6 +470,7 @@ test("adding a page keeps the paper: the new upload is named, not read again, an
   await page.getByRole("button", { name: "Looks right" }).click()
   await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible()
   expect(calls.upload).toBe(1)
+  expect(calls.removed).toEqual([])
 
   await page.getByRole("button", { name: "Review order" }).click()
   await page.getByRole("button", { name: /^Add page/ }).click()
@@ -478,6 +483,8 @@ test("adding a page keeps the paper: the new upload is named, not read again, an
   // One more upload, the same paper named again on it, and no second read.
   await expect.poll(() => calls.choose).toEqual(["p2"])
   expect(calls).toMatchObject({ upload: 2, detect: 1 })
+  // The first copy is removed once the second is saved, and only that one.
+  await expect.poll(() => calls.removed).toEqual(["p1"])
   await expect(page.getByText("1 new")).toBeVisible()
   await expect(page.getByText("New", { exact: true })).toHaveCount(1)
 
