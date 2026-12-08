@@ -57,6 +57,8 @@ describe("the adopted-route allow-list", () => {
     expect([...ADOPTED_ROUTES]).toEqual([
     // teacher.py
     "/papers/upload",
+    "/papers/batches",
+    "/papers/:id/cover/retry",
     "/papers",
     "/papers/:id/regrade",
     "/papers/deleted",

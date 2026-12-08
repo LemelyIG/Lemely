@@ -229,6 +229,7 @@
   --radius-tile: 20px;
   --radius-card: 24px;
   --radius-board: 32px;
+  --radius-sheet: 28px;
   --radius-pill: 999px;
   --radius-sm: 10px;
   --radius-md: 12px;
@@ -389,7 +390,8 @@
   --sidebar-width: 252px;
   /* Design A's sidebar column (`--as-side: 216px`), used by components/shell. */
   --shell-sidebar-width: 216px;
-  --bottom-nav-height: 56px;
+  /* The bar as it renders: 62px of tab (22px icon, 4px gap, 16px label, 2 x 10px padding) plus its 1px top border. */
+  --bottom-nav-height: 63px;
 
   /* ── Font sizes below text-xs, as size-only rungs ────────────────────── */
   --text-2xs: 11px;
@@ -1123,6 +1125,18 @@ body {
 .bg-inverse-surface * {
   --focus-ring: var(--md-inverse-primary);
 }
+/* A full-bleed photo stage (scan Fix crop) is dark in every theme: it re-pins the inverse
+   pair to their light-theme values so `bg-inverse-surface` / `bg-inverse-primary` do not turn
+   pale under the dark theme. `--md-stage-on-tide` is the text on the Tide fill. */
+.photo-stage {
+  --md-stage-surface: oklch(0.16 0.014 245);
+  --md-stage-tide: #7fb8e0;
+  --md-stage-on-tide: #042f4f;
+  --md-inverse-surface: var(--md-stage-surface);
+  --color-inverse-surface: var(--md-stage-surface);
+  --md-inverse-primary: var(--md-stage-tide);
+  --color-inverse-primary: var(--md-stage-tide);
+}
 /* Same on a `primary` fill (the review tile in light mode is Abyss): the
    default ring is the fill colour. `inverse-primary` is the opposite end of the
    brand pair in both schemes (Tide on Abyss, Abyss on Tide). */
@@ -1483,7 +1497,10 @@ body {
 }
 
 .lm-screen {
-  animation: lm-in var(--dur-base) var(--ease-out-soft) both;
+  /* `backwards`, not `both`: a fill that keeps the transform keyframe in effect after the
+     entrance makes `.lm-screen` the containing block of every `position: fixed` descendant
+     (the scanner camera collapsed to 0 height). The end state is the computed style anyway. */
+  animation: lm-in var(--dur-base) var(--ease-out-soft) backwards;
 }
 /* Packet B2b: while a View Transition is in flight, `::view-transition-new
    (root)` below is already carrying the incoming screen's entrance — the
@@ -1885,6 +1902,43 @@ html[data-direction="swipe"]::view-transition-new(root) {
 }
 .lm-slide-out-start {
   animation: lm-slide-out-start var(--dur-fast) var(--ease-in-soft) both;
+}
+
+/* Web sheets (components/ui/sheet.tsx). Enter on the spring-free soft ease at
+   --dur-slow, leave faster on ease-in. `--lm-sheet-from` is the off-screen
+   offset for the sheet's side; inline sides multiply by --lm-dir for RTL. */
+.lm-web-sheet { --lm-sheet-from: translateX(calc(100% * var(--lm-dir))); }
+.lm-web-sheet[data-side="left"] { --lm-sheet-from: translateX(calc(-100% * var(--lm-dir))); }
+.lm-web-sheet[data-side="top"] { --lm-sheet-from: translateY(-100%); }
+.lm-web-sheet[data-side="bottom"] { --lm-sheet-from: translateY(100%); }
+@media (max-width: 39.99rem) {
+  .lm-web-sheet[data-side="adaptive"] { --lm-sheet-from: translateY(calc(100% + var(--space-2, 0.5rem))); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-web-sheet[data-state="open"] {
+    animation: lm-web-sheet-in var(--dur-slow) var(--ease-out-soft) both;
+  }
+  .lm-web-sheet[data-state="closed"] {
+    animation: lm-web-sheet-out var(--dur-base) var(--ease-in-soft) both;
+  }
+  .lm-sheet-scrim[data-state="open"] {
+    animation: lm-fade-in var(--dur-slow) var(--ease-out-soft) both;
+  }
+  .lm-sheet-scrim[data-state="closed"] {
+    animation: lm-fade-out var(--dur-base) var(--ease-in-soft) both;
+  }
+}
+@keyframes lm-web-sheet-in {
+  from { transform: var(--lm-sheet-from); }
+}
+@keyframes lm-web-sheet-out {
+  to { transform: var(--lm-sheet-from); }
+}
+@keyframes lm-fade-in {
+  from { opacity: 0; }
+}
+@keyframes lm-fade-out {
+  to { opacity: 0; }
 }
 
 /* The Read lane's column (DESIGN.md §2, §13). Study content — flashcards,
@@ -2396,17 +2450,21 @@ html[data-direction="swipe"]::view-transition-new(root) {
 /* Packet B3 (Task 4): the sidebar/bottom-nav named utilities §14 rule 3
    requires in place of an arbitrary `w-[252px]`/`pb-[...]`. `.w-sidebar`
    backs every portal's `<aside>` and the pre-mount shell's own skeleton
-   column; `.pb-bottom-nav` is `<main>`'s clearance for the fixed BottomNav,
+   column; `pb-bottom-nav` is `<main>`'s clearance for the fixed BottomNav,
    stacking the bar's own height with the home-indicator inset the same way
-   `.lm-safe-bottom` does for the bar itself. */
+   `.lm-safe-bottom` does for the bar itself, plus the 36px of breathing room
+   `<main>` keeps under a page at every other width (`pb-9`). */
 .w-sidebar {
   width: var(--sidebar-width);
 }
 .w-shell-sidebar {
   width: var(--shell-sidebar-width);
 }
-.pb-bottom-nav {
-  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+/* An `@utility`, not a plain class: Tailwind only builds a variant (`max-sidebar:pb-bottom-nav`,
+   how `<main>` uses it) for a utility it knows. As a plain class the variant matched nothing,
+   so `<main>` kept its 36px under a tab bar that is taller than that. */
+@utility pb-bottom-nav {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--spacing) * 9);
 }
 
 /* Every scrollbar, the page's included: a slim 4px `outline` thumb on no track of its own, and no arrow buttons.

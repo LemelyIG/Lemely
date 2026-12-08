@@ -56,6 +56,8 @@ ADOPTED: dict[tuple[str, str], TeamPermission] = {
     ("DELETE", "/api/teacher/announcements/{announcement_id}"): CLASSES,
     # teacher.py
     ("POST", "/api/papers/upload"): MARK,
+    ("POST", "/api/papers/batches"): MARK,
+    ("POST", "/api/papers/{paper_id}/cover/retry"): MARK,
     ("GET", "/api/papers"): VIEW,
     ("POST", "/api/papers/{paper_id}/regrade"): REGRADE,
     ("GET", "/api/papers/deleted"): VIEW,

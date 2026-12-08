@@ -15,8 +15,8 @@ export function AdminSignOut() {
   const navigate = useNavigate()
   const signOut = () => {
     // Session caches finish clearing before the sign-in screen mounts.
-    void logout().then(() => {
-      if (!isAdminHost()) navigate("/login", { replace: true })
+    void logout().then((signedOut) => {
+      if (signedOut && !isAdminHost()) navigate("/login", { replace: true })
     })
   }
   return (

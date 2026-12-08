@@ -9,6 +9,7 @@ conditional ``UPDATE``, and a stand-in would prove the stand-in.
 
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,7 @@ import pytest
 import sqlalchemy as sa
 
 from lemely.core.metered_actions import MeteredAction
+from lemely.core.schemas import ExamMetadata
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import UploadStatus
@@ -27,6 +29,7 @@ from lemely.io.gemini import paid_call_guard, run_paid_call_guard
 from lemely.runtime.errors import RunStopError
 from lemely.web.deps import AuthContext
 from lemely.web.usage import request_from_auth
+from tests.marking_fixtures import wait_for_lock_waiters
 from tests.test_attempt_repo import _report
 from tests.test_upload_repo_claim import STALE_AFTER, _age, _row, _upload, pg_sessionmaker
 from tests.usage_helpers import enforcing_meter, give, jobs_for, seed_catalogue, seed_user
@@ -368,3 +371,74 @@ def test_a_base_exception_in_a_fenced_run_settles_nothing_and_leaves_the_hold_fo
 
     (row,) = jobs_for(sm, student)
     assert (row.status, row.charged) == (UsageJobStatus.open, 0)
+
+
+_DETECTED = ExamMetadata(
+    subject_code="0580",
+    session_month="May/June",
+    session_year=2024,
+    paper_number=2,
+    paper_variant=1,
+)
+
+
+def test_a_detected_exam_is_stored_only_for_the_current_run_and_only_once(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """The paper check's detection is fenced on the claim token and never overwrites an exam."""
+    repo, upload_id, old, new = _taken_over(pg_sessionmaker)
+
+    # Taken over: the late detection of the older run is dropped.
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED, old) is False
+    assert repo.get_metadata(upload_id) is None
+
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED, new) is True
+    assert repo.get_metadata(upload_id) == _DETECTED
+
+    # Already set (a student's choice or an earlier detection): never overwritten.
+    other = _DETECTED.model_copy(update={"paper_variant": 3})
+    assert repo.set_metadata_if_unset(upload_id, other, new) is False
+    assert repo.get_metadata(upload_id) == _DETECTED
+
+
+def test_a_detected_exam_waits_for_a_concurrent_takeover_and_then_is_dropped(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """A write that only *checked* the token first would sail through on the old value."""
+    sm = pg_sessionmaker
+    repo, upload_id, old = _claimed(sm)
+    outcome: dict[str, Any] = {}
+
+    def write() -> None:
+        try:
+            outcome["value"] = repo.set_metadata_if_unset(upload_id, _DETECTED, old)
+        except BaseException as exc:  # handed back to the test thread
+            outcome["error"] = exc
+
+    writer = threading.Thread(target=write, daemon=True)
+    with sm.begin() as taking_over:
+        # A second run's claim, not yet committed: the token changes under the writer's feet.
+        taking_over.execute(
+            sa.update(Upload).where(Upload.id == upload_id).values(run_started_at=sa.func.now())
+        )
+        writer.start()
+        assert wait_for_lock_waiters(sm, 1), "the write never waited on the upload row"
+    writer.join(15)
+    assert not writer.is_alive(), "the write never finished after the takeover committed"
+
+    assert outcome == {"value": False}
+    assert repo.get_metadata(upload_id) is None
+
+
+def test_a_detection_outside_a_run_is_unfenced_but_still_never_overwrites(
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """The paper check passes no token: it stores a detection while no exam is set."""
+    repo, upload_id, _token = _claimed(pg_sessionmaker)
+
+    assert repo.set_metadata_if_unset(upload_id, _DETECTED) is True
+    assert (
+        repo.set_metadata_if_unset(upload_id, _DETECTED.model_copy(update={"paper_number": 4}))
+        is False
+    )
+    assert repo.get_metadata(upload_id) == _DETECTED

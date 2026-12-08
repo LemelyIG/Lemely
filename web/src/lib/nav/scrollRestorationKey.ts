@@ -32,6 +32,7 @@ export const TAB_ROOTS: ReadonlySet<string> = new Set([
   "/student/profile",
   "/teacher",
   "/teacher/papers",
+  "/teacher/upload",
   "/teacher/review",
   "/teacher/classes",
 ])

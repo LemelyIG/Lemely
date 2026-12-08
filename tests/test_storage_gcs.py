@@ -22,7 +22,7 @@ from google.auth.exceptions import DefaultCredentialsError
 from google.cloud import storage
 from google.cloud.storage.retry import DEFAULT_RETRY_IF_GENERATION_SPECIFIED
 
-from lemely.io.storage import StorageObjectNotFoundError
+from lemely.io.storage import StorageObjectNotFoundError, StorageObjectTooLargeError
 from lemely.io.storage_gcs import GcsStorageBackend
 from lemely.runtime.config import Settings, StorageSettings
 from lemely.runtime.errors import ExternalServiceError
@@ -88,6 +88,21 @@ def test_download_returns_bytes() -> None:
     blob.download_as_bytes.return_value = b"pdf"
     assert GcsStorageBackend(_client=client).download("b", "k") == b"pdf"
     blob.download_as_bytes.assert_called_once_with(timeout=30.0)
+
+
+def test_download_with_a_bound_reads_one_byte_past_it() -> None:
+    """``end`` is inclusive: the range is the bound plus one byte, enough to tell."""
+    client, blob = _client_with_blob()
+    blob.download_as_bytes.return_value = b"pdf"
+    assert GcsStorageBackend(_client=client).download("b", "k", max_bytes=3) == b"pdf"
+    blob.download_as_bytes.assert_called_once_with(timeout=30.0, start=0, end=3)
+
+
+def test_download_past_the_bound_is_too_large() -> None:
+    client, blob = _client_with_blob()
+    blob.download_as_bytes.return_value = b"pdf!"
+    with pytest.raises(StorageObjectTooLargeError):
+        GcsStorageBackend(_client=client).download("b", "k", max_bytes=3)
 
 
 def test_delete_ignores_missing() -> None:

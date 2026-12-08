@@ -13,12 +13,12 @@ describe("scanInboxDestination", () => {
     expect(scanInboxDestination("student")).toBe("/student/correct")
   })
 
-  it("sends a teacher to the grading console — their real upload surface", () => {
-    expect(scanInboxDestination("teacher")).toBe("/teacher/grading")
+  it("sends a teacher to Mark papers — their real upload surface", () => {
+    expect(scanInboxDestination("teacher")).toBe("/teacher/upload")
   })
 
-  it("sends a school_admin to the grading console too — TEACHER_ROLES (routes.tsx) grants them /teacher/grading, so the same no-access bug applies", () => {
-    expect(scanInboxDestination("school_admin")).toBe("/teacher/grading")
+  it("sends a school_admin to Mark papers too — TEACHER_ROLES (routes.tsx) grants them /teacher/upload, so the same no-access bug applies", () => {
+    expect(scanInboxDestination("school_admin")).toBe("/teacher/upload")
   })
 
   it("falls back to the student route with no session, so RequireAuth sends a signed-out reader to /login", () => {
@@ -33,7 +33,7 @@ describe("scanInboxDestination", () => {
 
 describe("scanInboxLandingFor", () => {
   it("resolves a signed-in reader's role exactly like scanInboxDestination", () => {
-    expect(scanInboxLandingFor("teacher")).toBe("/teacher/grading")
+    expect(scanInboxLandingFor("teacher")).toBe("/teacher/upload")
     expect(scanInboxLandingFor("student")).toBe("/student/correct")
   })
 

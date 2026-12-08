@@ -70,9 +70,9 @@ export function growthModel(
       code: thin.joinCode!,
     }
   } else if (overview.paperCount === 0) {
-    next = { kind: "upload", title: "Upload your first papers", body: "One marked paper shows you the class average and grade, and the weakest topic.", cta: "Upload papers", to: "/teacher/grading" }
+    next = { kind: "upload", title: "Upload your first papers", body: "One marked paper shows you the class average and grade, and the weakest topic.", cta: "Upload papers", to: "/teacher/upload" }
   } else if (!trends) {
-    next = { kind: "second", title: "Upload a second paper", body: "Trends compare each paper with the one before it. A second marked paper turns them on, and at-risk alerts follow.", cta: "Upload a paper", to: "/teacher/grading" }
+    next = { kind: "second", title: "Upload a second paper", body: "Trends compare each paper with the one before it. A second marked paper turns them on, and at-risk alerts follow.", cta: "Upload a paper", to: "/teacher/upload" }
   } else if (classes.length === 1) {
     next = { kind: "class", title: "Add another class", body: "Each class gets its own average, weakest topic and trend, so you can compare them side by side.", cta: "Create a class", to: "/teacher/first-class" }
   }

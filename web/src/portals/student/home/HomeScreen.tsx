@@ -25,7 +25,7 @@ export function HomeScreen({ home }: { home: StudentHome }) {
   }
 
   return (
-    <div className="flex flex-col gap-[22px] pb-24 max-md:not-in-data-[platform=ios]:-mx-3.5 max-md:in-data-[platform=ios]:-mx-4 max-md:px-5 max-md:pt-3.5 max-md:bg-[linear-gradient(180deg,color-mix(in_oklch,var(--md-primary-container)_45%,var(--md-surface))_0%,var(--md-surface)_46%)] md:pb-8">
+    <div className="flex flex-col gap-[22px] pb-8 native:pb-24 max-md:not-in-data-[platform=ios]:-mx-3.5 max-md:in-data-[platform=ios]:-mx-4 max-md:px-5 max-md:pt-3.5 max-md:bg-[linear-gradient(180deg,color-mix(in_oklch,var(--md-primary-container)_45%,var(--md-surface))_0%,var(--md-surface)_46%)]">
       <header className="flex items-center gap-5 @[900px]/home:pt-2">
         <PageHeading
           repeatsTitle={false}

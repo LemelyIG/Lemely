@@ -65,6 +65,34 @@ object-first order and the same two-transaction re-check to ``teacher_papers``.
 It is simpler: one row, no attempts, its review items cascade with it, and its
 objects are the row's own ``storage_path`` and ``scheme_storage_path``.
 
+**A mark scheme object can be shared (cover linking).** A bulk-upload batch stores one
+scheme and copies its key onto every paper that has none, so a ``scheme_storage_path`` is
+deleted only when no other row still names it: another paper (soft-deleted ones inside the
+retention window count, they can still be restored and re-marked), a batch, or an ``uploads``
+row reading it as its sibling scheme. The batch's own object goes with the *last* paper of
+the batch, together with the batch row, so no file is left behind. The batch is closed to new
+papers (marked released by its uploader) in a commit of its own before that object is deleted:
+the lock held while it goes does not outlive a rollback, and an open batch left without its
+scheme would take the next upload. A failed delete leaves a closed batch the next pass finishes.
+
+**A batch that never received a paper is swept too.** ``POST /api/papers/batches`` stores the
+scheme before any paper exists, so a drop whose uploads all failed leaves a batch row and its
+scheme object that no paper purge ever reaches. The same pass removes a batch created at or
+before the cutoff that has no ``teacher_papers`` row at all (soft-deleted rows count: they can be
+restored). It takes the batch row ``FOR UPDATE``, re-checks that no paper arrived, deletes the
+scheme only when nothing else names the key (the rule above), then the row. A failed object delete
+keeps the row for the next pass. The lock is what keeps an upload out: the foreign key from
+``teacher_papers`` cascades, so removing a batch that gained a paper meanwhile would take the paper.
+
+That one delete is the deliberate exception to "no lock is held across the storage call".
+The lock chain is batch row, then paper row (:func:`~lemely.db.released_attempt.lock_paper_chain`),
+and the batch row stays locked while the batch's scheme is checked, deleted and the rows
+removed. A concurrent upload into the batch needs a share lock on that row (the foreign key
+and the repository's explicit ``FOR SHARE``), so it waits, and once the batch is gone it is
+refused instead of naming a deleted object. The wait is bounded by one object delete, on a
+batch whose every paper is already past retention. Other keys cannot be reused by an insert:
+a paper's own scheme key carries its id.
+
 **Throughput limit, accepted.** A pass takes at most ``limit`` expired attempts,
 oldest ``(deleted_at, id)`` first. An upload whose objects persistently fail to
 delete, or which breaks the invariant, is re-selected every pass and holds its
@@ -87,6 +115,8 @@ from lemely.core.deletion import purge_cutoff
 from lemely.core.object_keys import sibling_scheme_key
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
+from lemely.db.released_attempt import lock_paper_chain
 from lemely.db.session import INCLUDE_DELETED
 from lemely.runtime.errors import ExternalServiceError
 
@@ -346,7 +376,143 @@ def purge_expired_teacher_papers(
             log.warning("purge_teacher_paper_failed", paper_id=str(paper_id), exc_info=True)
     if purged:
         log.info("purge_expired_teacher_papers", count=purged)
+    _purge_paperless_batches(session_factory, storage, bucket, cutoff, limit)
     return purged
+
+
+def _purge_paperless_batches(
+    session_factory: sessionmaker[Session],
+    storage: StorageBackend,
+    bucket: str,
+    cutoff: datetime,
+    limit: int,
+) -> int:
+    """Remove batches created at or before ``cutoff`` that no paper (deleted or not) belongs to.
+
+    Returns the number of batches removed; they are not papers, so they stay out of the count
+    :func:`purge_expired_teacher_papers` returns.
+    """
+    with session_factory() as session:
+        candidates = session.scalars(
+            select(TeacherUploadBatch.id)
+            .where(
+                TeacherUploadBatch.created_at <= cutoff,
+                ~sa.exists().where(TeacherPaper.batch_id == TeacherUploadBatch.id),
+            )
+            .order_by(TeacherUploadBatch.created_at, TeacherUploadBatch.id)
+            .limit(limit)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).all()
+    removed = 0
+    for batch_id in candidates:
+        try:
+            removed += _purge_empty_batch(session_factory, storage, bucket, batch_id, cutoff)
+        except SQLAlchemyError:
+            log.warning("purge_empty_batch_failed", batch_id=str(batch_id), exc_info=True)
+    if removed:
+        log.info("purge_paperless_batches", count=removed)
+    return removed
+
+
+def _purge_empty_batch(
+    session_factory: sessionmaker[Session],
+    storage: StorageBackend,
+    bucket: str,
+    batch_id: uuid.UUID,
+    cutoff: datetime,
+) -> bool:
+    """Remove one paperless batch: its scheme object (if nothing else names it), then the row.
+
+    ``False`` when nothing was removed: the batch is gone, is newer than ``cutoff``, has gained a
+    paper since it was picked, or its object could not be deleted (the row stays for the next
+    pass). The object is deleted under the batch lock, as in :func:`_purge_teacher_paper`.
+    """
+    with session_factory.begin() as session:
+        batch = _lock_paperless_batch(session, batch_id, cutoff)
+        if batch is None:
+            return False
+        if batch.scheme_storage_path is not None:
+            _close_batch(session, batch_id)  # committed here, before the scheme object goes
+    with session_factory.begin() as session:
+        batch = _lock_paperless_batch(session, batch_id, cutoff)
+        if batch is None:
+            return False
+        key = batch.scheme_storage_path
+        if key is not None and not _scheme_key_in_use(session, key, except_batch=batch_id):
+            try:
+                storage.delete(bucket, key)
+            except ExternalServiceError:
+                log.warning(
+                    "purge_teacher_object_delete_failed", batch_id=str(batch_id), exc_info=True
+                )
+                return False
+        session.execute(sa.delete(TeacherUploadBatch).where(TeacherUploadBatch.id == batch_id))
+        return True
+
+
+def _lock_paperless_batch(
+    session: Session, batch_id: uuid.UUID, cutoff: datetime
+) -> TeacherUploadBatch | None:
+    """Lock a batch created by ``cutoff`` that has no paper row (deleted or not), else ``None``."""
+    batch = session.scalars(
+        select(TeacherUploadBatch)
+        .where(TeacherUploadBatch.id == batch_id, TeacherUploadBatch.created_at <= cutoff)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if batch is None:
+        return None
+    has_paper = session.scalars(
+        select(TeacherPaper.id)
+        .where(TeacherPaper.batch_id == batch_id)
+        .limit(1)
+        .execution_options(**{INCLUDE_DELETED: True})
+    ).first()
+    return None if has_paper is not None else batch
+
+
+def _close_batch(session: Session, batch_id: uuid.UUID) -> None:
+    """Refuse new papers in a batch whose scheme object is about to be deleted.
+
+    A batch released by its uploader takes no paper (``TeacherPaperRepository.create`` refuses
+    it), and the mark lives in the row, so it survives a rollback that the batch lock does not.
+    If the object delete or the row delete then fails, the next purge pass finishes the
+    batch rather than leaving it open with a scheme that is gone. Call with the batch locked.
+    """
+    session.execute(
+        sa.update(TeacherUploadBatch)
+        .where(TeacherUploadBatch.id == batch_id, TeacherUploadBatch.released_at.is_(None))
+        .values(released_at=sa.func.now(), released_by=TeacherUploadBatch.uploaded_by)
+    )
+
+
+def _close_batch_of_last_paper(
+    session_factory: sessionmaker[Session], paper_id: uuid.UUID, cutoff: datetime
+) -> None:
+    """Commit the closing of the batch whose scheme this purge is about to delete.
+
+    Only when the paper is still the batch's last and the scheme is still free to delete,
+    judged under the lock chain; otherwise the second phase finds the change and keeps it.
+    """
+    with session_factory.begin() as session:
+        paper = _lock_teacher_paper(session, paper_id)
+        plan = None if paper is None else _teacher_paper_plan(session, paper, cutoff)
+        if plan is not None and plan.batch_id is not None and plan.batch_scheme is not None:
+            _close_batch(session, plan.batch_id)
+
+
+@dataclass(frozen=True, slots=True)
+class _TeacherPaperPlan:
+    """What purging one expired console paper removes, decided under its lock chain.
+
+    ``objects`` go first, with no lock held. ``batch_scheme`` is the batch's own scheme
+    object, set only when this is the batch's last paper and nothing else names the key; it is
+    deleted under the batch lock together with the rows (see the module docstring).
+    """
+
+    objects: tuple[str, ...]
+    batch_id: uuid.UUID | None
+    batch_scheme: str | None
 
 
 def _purge_teacher_paper(
@@ -356,19 +522,24 @@ def _purge_teacher_paper(
     paper_id: uuid.UUID,
     cutoff: datetime,
 ) -> int:
-    """Purge one console paper: its objects, then its row (review items cascade)."""
+    """Purge one console paper: its objects, then its row (review items cascade).
+
+    The last paper of a batch takes the batch row and the batch's scheme object with it.
+    """
     with session_factory.begin() as session:
         paper = _lock_teacher_paper(session, paper_id)
-        decision = None if paper is None else _teacher_paper_objects(paper, cutoff)
+        decision = None if paper is None else _teacher_paper_plan(session, paper, cutoff)
     if decision is None:
         return 0
 
     try:
-        for path in decision:
+        for path in decision.objects:
             storage.delete(bucket, path)
     except ExternalServiceError:
         log.warning("purge_teacher_object_delete_failed", paper_id=str(paper_id), exc_info=True)
         return 0
+    if decision.batch_scheme is not None:
+        _close_batch_of_last_paper(session_factory, paper_id, cutoff)
 
     with session_factory.begin() as session:
         paper = _lock_teacher_paper(session, paper_id)
@@ -376,13 +547,27 @@ def _purge_teacher_paper(
             # A concurrent pass took the same decision and finished first.
             log.info("purge_already_done", paper_id=str(paper_id))
             return 0
-        if _teacher_paper_objects(paper, cutoff) != decision:
+        plan = _teacher_paper_plan(session, paper, cutoff)
+        if plan is None or not set(decision.objects) <= set(plan.objects):
+            # An object already deleted is named again, or the paper no longer qualifies.
             log.error(
                 "purge_teacher_paper_changed_after_object_delete",
                 paper_id=str(paper_id),
                 objects_deleted=True,
             )
             return 0
+        if plan.objects != decision.objects:
+            # A sibling that named a scheme key went meanwhile: the next pass deletes it.
+            return 0
+        if plan.batch_scheme is not None:
+            # Under the batch lock on purpose: nothing can start naming the key meanwhile.
+            try:
+                storage.delete(bucket, plan.batch_scheme)
+            except ExternalServiceError:
+                log.warning(
+                    "purge_teacher_object_delete_failed", paper_id=str(paper_id), exc_info=True
+                )
+                return 0
         result = session.execute(
             sa.delete(TeacherPaper)
             .where(
@@ -392,24 +577,97 @@ def _purge_teacher_paper(
             )
             .execution_options(**{INCLUDE_DELETED: True}, synchronize_session=False)
         )
-        return int(getattr(result, "rowcount", 0) or 0)
+        removed = int(getattr(result, "rowcount", 0) or 0)
+        if (
+            removed
+            and plan.batch_id is not None
+            and not _has_sibling(session, paper_id, plan.batch_id)
+        ):
+            session.execute(
+                sa.delete(TeacherUploadBatch).where(TeacherUploadBatch.id == plan.batch_id)
+            )
+        return removed
 
 
 def _lock_teacher_paper(session: Session, paper_id: uuid.UUID) -> TeacherPaper | None:
-    """Lock the console paper row, deleted or not; ``None`` if it is gone."""
-    return session.scalars(
-        select(TeacherPaper)
-        .where(TeacherPaper.id == paper_id)
-        .with_for_update()
-        .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
-    ).one_or_none()
+    """Lock the console paper's batch row, then the paper row, deleted or not.
+
+    ``None`` if the paper is gone. The same order every writer of the pair takes.
+    """
+    return lock_paper_chain(session, paper_id, include_deleted=True)
 
 
-def _teacher_paper_objects(paper: TeacherPaper, cutoff: datetime) -> tuple[str, ...] | None:
-    """The objects to delete for an expired paper, or ``None`` if it has not expired."""
+def _teacher_paper_plan(
+    session: Session, paper: TeacherPaper, cutoff: datetime
+) -> _TeacherPaperPlan | None:
+    """The deletes for an expired paper, or ``None`` if it has not expired.
+
+    Call with the paper's lock chain held. A scheme key is an object to delete only when no
+    other row names it; the batch's key only when this is the batch's last paper.
+    """
     if paper.deleted_at is None or paper.deleted_at > cutoff:
         return None
-    return tuple(p for p in (paper.storage_path, paper.scheme_storage_path) if p is not None)
+    objects = [paper.storage_path]
+    own_scheme = paper.scheme_storage_path
+    if own_scheme is not None and not _scheme_key_in_use(session, own_scheme, paper_id=paper.id):
+        objects.append(own_scheme)
+    batch_scheme: str | None = None
+    if paper.batch_id is not None and not _has_sibling(session, paper.id, paper.batch_id):
+        key = session.scalar(
+            select(TeacherUploadBatch.scheme_storage_path).where(
+                TeacherUploadBatch.id == paper.batch_id
+            )
+        )
+        if key is not None and not _scheme_key_in_use(
+            session, key, paper_id=paper.id, except_batch=paper.batch_id
+        ):
+            batch_scheme = key
+    return _TeacherPaperPlan(tuple(objects), paper.batch_id, batch_scheme)
+
+
+def _has_sibling(session: Session, paper_id: uuid.UUID, batch_id: uuid.UUID) -> bool:
+    """Is another paper row, soft-deleted or not, still in the batch?"""
+    return (
+        session.scalars(
+            select(TeacherPaper.id)
+            .where(TeacherPaper.batch_id == batch_id, TeacherPaper.id != paper_id)
+            .limit(1)
+            .execution_options(**{INCLUDE_DELETED: True})
+        ).first()
+        is not None
+    )
+
+
+def _scheme_key_in_use(
+    session: Session,
+    key: str,
+    *,
+    paper_id: uuid.UUID | None = None,
+    except_batch: uuid.UUID | None = None,
+) -> bool:
+    """Does any row other than ``paper_id`` (and ``except_batch``) still name ``key``?
+
+    Other papers (soft-deleted too), batches, and uploads whose sibling scheme it is. With no
+    ``paper_id`` every paper counts: the caller is a batch that has none of its own.
+    """
+    paper_stmt = select(TeacherPaper.id).where(TeacherPaper.scheme_storage_path == key).limit(1)
+    if paper_id is not None:
+        paper_stmt = paper_stmt.where(TeacherPaper.id != paper_id)
+    batch_stmt = select(TeacherUploadBatch.id).where(TeacherUploadBatch.scheme_storage_path == key)
+    if except_batch is not None:
+        batch_stmt = batch_stmt.where(TeacherUploadBatch.id != except_batch)
+    deleted_too = {INCLUDE_DELETED: True}
+    if session.scalars(paper_stmt.execution_options(**deleted_too)).first() is not None:
+        return True
+    if session.scalars(batch_stmt.limit(1)).first() is not None:
+        return True
+    directory = key.rsplit("/", 1)[0] + "/"
+    siblings = session.scalars(
+        select(Upload.storage_path)
+        .where(Upload.storage_path.startswith(directory, autoescape=True))
+        .execution_options(**deleted_too)
+    )
+    return any(_scheme_path(path) == key for path in siblings)
 
 
 _scheme_path = sibling_scheme_key

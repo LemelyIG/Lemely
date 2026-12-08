@@ -1,7 +1,7 @@
 /*
  * Task 8 (B5b) · scanner pipeline, stage 5: auto-capture stability gate.
  *
- * `CameraCapture.tsx`'s rAF loop keeps a rolling window of recent
+ * `ScannerCamera.tsx`'s rAF loop keeps a rolling window of recent
  * `frameDelta` readings (stage 1). `stabilityDecision` fires "capture" only
  * once the frame has genuinely stopped moving (every recent delta at or
  * below `maxDelta`) AND a document quad was actually found — a rock-steady
@@ -32,4 +32,13 @@ export function stabilityDecision(
 
   const recent = deltas.slice(-frames)
   return recent.every((delta) => delta <= maxDelta) ? "capture" : "hold"
+}
+
+/**
+ * Whether a frame shows the scene has changed since a capture: the document is gone, or the frame moved
+ * more than a steady one may. Auto-capture waits for this after each page, so one page held still is
+ * not captured again and again.
+ */
+export function sceneChanged(delta: number, quadFound: boolean, options?: StabilityOptions): boolean {
+  return !quadFound || delta > (options?.maxDelta ?? DEFAULT_MAX_DELTA)
 }

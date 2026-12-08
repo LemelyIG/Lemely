@@ -37,7 +37,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-scrim bg-scrim native:bg-scrim-dialog motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        "lm-sheet-scrim fixed inset-0 z-scrim bg-scrim native:bg-scrim-dialog",
         className
       )}
       {...props}
@@ -120,19 +120,17 @@ function SheetContent({
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-close-button={showCloseButton ? "true" : undefined}
+        /* Slide in/out per side: `.lm-web-sheet` keyframes in index.css. Radix keeps the content
+           mounted until the exit animation ends. */
+        data-side={side}
         className={cn(
-          "group/sheet fixed z-modal flex flex-col gap-4 bg-surface p-4 shadow-panel transition ease-out-soft data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500",
-          side === "right" &&
-            "inset-y-0 end-0 h-full w-3/4 border-s data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm",
-          side === "left" &&
-            "inset-y-0 start-0 h-full w-3/4 border-e data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm",
-          side === "top" &&
-            "inset-x-0 top-0 h-auto border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
-          side === "bottom" &&
-            "inset-x-0 bottom-0 h-auto border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          "lm-web-sheet group/sheet fixed z-modal flex flex-col gap-4 bg-surface p-4 shadow-panel",
+          side === "right" && "inset-y-0 end-0 h-full w-3/4 border-s sm:max-w-sm",
+          side === "left" && "inset-y-0 start-0 h-full w-3/4 border-e sm:max-w-sm",
+          side === "top" && "inset-x-0 top-0 h-auto border-b",
+          side === "bottom" && "inset-x-0 bottom-0 h-auto border-t",
           side === "adaptive" &&
-            "inset-x-2 bottom-2 max-h-[85dvh] overflow-y-auto max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:slide-in-from-bottom sm:inset-x-auto sm:inset-y-2.5 sm:end-2.5 sm:max-h-none sm:w-100 sm:data-[state=closed]:slide-out-to-right sm:data-[state=open]:slide-in-from-right",
-          "motion-reduce:animate-none",
+            "inset-x-2 bottom-2 max-h-[85dvh] overflow-y-auto sm:inset-x-auto sm:inset-y-2.5 sm:end-2.5 sm:max-h-none sm:w-100",
           className
         )}
         {...props}

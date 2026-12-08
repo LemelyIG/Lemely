@@ -2,6 +2,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { test, expect, type APIRequestContext } from "@playwright/test"
 import { screensDir } from "./report-dir"
+import { confirmFixturePaper } from "./upload-helpers"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -53,13 +54,11 @@ test("student can log in, upload a scan, and see the marked result", async ({ pa
   })
 
   await page.goto("/student/correct")
-  await page.locator("#scan-file").setInputFiles(SCAN_PATH)
+  await page.locator('input[type="file"][multiple]').first().setInputFiles(SCAN_PATH)
 
-  const markButton = page.getByRole("button", { name: /mark this paper/i })
-  await expect(markButton).toBeEnabled()
-  await markButton.click()
+  await confirmFixturePaper(page)
 
-  await expect(page).toHaveURL(/\/student\/result\//, { timeout: 30_000 })
+  await expect(page).toHaveURL(/\/student\/result\//, { timeout: 60_000 })
 
   // First view of this mark: the hold-to-reveal plays. Hold, release, and dock.
   const hold = page.getByRole("button", { name: "Hold to reveal your grade" })

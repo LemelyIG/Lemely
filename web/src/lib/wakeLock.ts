@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react"
 /*
  * Screen Wake Lock during multi-shot camera capture (Task 7 / B5a).
  *
- * `CameraCapture.tsx` calls `useWakeLock(phase === "live" && started)` — a
+ * `ScannerCamera.tsx` calls `useWakeLock(phase === "live" && started)` — a
  * multi-page scan is the one flow in this product where the screen turning
  * off mid-shoot actually loses work (the stream stops, the student has to
  * re-open the camera and re-frame). Every failure here is swallowed: a wake

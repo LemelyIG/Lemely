@@ -134,6 +134,11 @@ AUDIT_TARGET_TABLES: dict[str, str] = {
 }
 
 
+#: ``marking_progress`` names its paper by id alone, with no foreign key (the id is polymorphic),
+#: and its ``owner_kind`` says which table that is: the progress of a doomed paper goes with it.
+PROGRESS_OWNER_TABLES: dict[str, str] = {"student": "uploads", "teacher": "teacher_papers"}
+
+
 class PurgeError(RuntimeError):
     """The purge cannot proceed safely (unsupported schema shape, runaway recursion)."""
 
@@ -258,6 +263,9 @@ STORAGE_COLUMNS: tuple[StorageColumn, ...] = (
     StorageColumn("uploads", "storage_path", "uploads", sibling_scheme=True),
     StorageColumn("teacher_papers", "storage_path", "uploads"),
     StorageColumn("teacher_papers", "scheme_storage_path", "uploads"),
+    # a batch's scheme key may also sit on its papers' scheme_storage_path; the per-bucket key
+    # sets in collect_objects delete a shared key once and keep one a surviving row still names.
+    StorageColumn("teacher_upload_batches", "scheme_storage_path", "uploads"),
     StorageColumn("users", "avatar_path", "avatars"),
     StorageColumn("tutor_evidence_files", "storage_path", "tutor_evidence"),
 )
@@ -762,7 +770,8 @@ class _Walker:
         """Doom rows that name a doomed row without a foreign key.
 
         Run after :meth:`collect`. ``admin_audit_log`` rows whose ``target_id`` is a doomed user,
-        subscription or payment (:data:`AUDIT_TARGET_TABLES`); and the ``paymob_events`` of a
+        subscription or payment (:data:`AUDIT_TARGET_TABLES`); the ``marking_progress`` of a doomed
+        upload or teacher paper (:data:`PROGRESS_OWNER_TABLES`); and the ``paymob_events`` of a
         doomed payment's Paymob transaction (``txn:<paymob_txn_id>:...``, the key
         ``billing_repo.transaction_dedupe_key`` writes). Token and subscription events carry no
         user or payment key, only a payload, so they are not reachable and stay.
@@ -775,6 +784,14 @@ class _Walker:
                 rows = self._rows(sa.select(ids.c.id).where(_CTID.in_(sorted(ctids))))
                 pairs.extend((kind, row[0]) for row in rows)
         self._doom_by_key("admin_audit_log", ("target_kind", "target_id"), pairs)
+        progress: list[tuple[object, ...]] = []
+        for owner_kind, table in PROGRESS_OWNER_TABLES.items():
+            ctids = self._doomed.get(table)
+            if ctids:
+                ids = _tbl(table, ["id"])
+                rows = self._rows(sa.select(ids.c.id).where(_CTID.in_(sorted(ctids))))
+                progress.extend((row[0], owner_kind) for row in rows)
+        self._doom_by_key("marking_progress", ("paper_id", "owner_kind"), progress)
         payments = self._doomed.get("payments")
         if payments:
             pay = _tbl("payments", ["paymob_txn_id"])

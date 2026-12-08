@@ -184,9 +184,24 @@ def student_safe_review_reason(reason: str | None) -> str | None:
     kept = [
         segment
         for segment in (part.strip() for part in reason.split(" | "))
-        if segment and not segment.startswith(_INTEGRITY_REASON_PREFIXES)
+        if segment and not _is_integrity_segment(segment)
     ]
     return " | ".join(kept) or None
+
+
+def _is_integrity_segment(segment: str) -> bool:
+    return segment.startswith(_INTEGRITY_REASON_PREFIXES)
+
+
+def has_integrity_finding(reason: str | None) -> bool:
+    """Whether a ``review_reason`` carries an integrity finding (the one definition).
+
+    The same test :func:`student_safe_review_reason` strips with, so what is removed for a
+    student and what is recognised as a flagged question can never disagree.
+    """
+    return bool(reason) and any(
+        _is_integrity_segment(part.strip()) for part in (reason or "").split(" | ")
+    )
 
 
 ConfidenceTierValue = Literal["confident", "uncertain", "needs-review", "not-marked"]

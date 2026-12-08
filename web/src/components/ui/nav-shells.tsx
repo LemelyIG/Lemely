@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils"
  * `%LEMELY_SIDEBAR_BREAKPOINT%` placeholders for the pre-mount shell. */
 export const SIDEBAR_WIDTH = 252
 export const SIDEBAR_BREAKPOINT = 820
-export const BOTTOM_NAV_HEIGHT = 56
+export const BOTTOM_NAV_HEIGHT = 63
 
 export interface NavShellItem {
   id: string

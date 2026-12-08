@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { stabilityDecision } from "@/lib/scanner/stability"
+import { sceneChanged, stabilityDecision } from "@/lib/scanner/stability"
 
 describe("stabilityDecision", () => {
   it("captures once the frame has stayed steady for the required window", () => {
@@ -29,5 +29,24 @@ describe("stabilityDecision", () => {
   it("honours custom maxDelta and frames options", () => {
     expect(stabilityDecision([3, 3], true, { maxDelta: 5, frames: 2 })).toBe("capture")
     expect(stabilityDecision([3, 3], true, { maxDelta: 2, frames: 2 })).toBe("hold")
+  })
+})
+
+describe("sceneChanged", () => {
+  it("is true when the document is lost, so the next page can be captured", () => {
+    expect(sceneChanged(0, false)).toBe(true)
+  })
+
+  it("is true when the frame moved more than the steady limit", () => {
+    expect(sceneChanged(9, true)).toBe(true)
+  })
+
+  it("is false while the same page stays in view and steady", () => {
+    expect(sceneChanged(0, true)).toBe(false)
+    expect(sceneChanged(2.5, true)).toBe(false)
+  })
+
+  it("agrees with stabilityDecision: a change is never a steady frame", () => {
+    expect(sceneChanged(9, true) && stabilityDecision([1, 1, 9], true) === "capture").toBe(false)
   })
 })

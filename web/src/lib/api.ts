@@ -293,6 +293,23 @@ async function refreshSession(bound: Bound): Promise<string | null> {
 }
 
 /**
+ * The token for a request that belongs to one student (a queued paper).
+ *
+ * Throws instead of returning a token unless that student is the one signed in
+ * and the token is the one their session holds. Checked at the moment of
+ * sending, first try and replay alike, so a paper can never ride on another
+ * account's token, however the session changed in between. The 401 it throws
+ * is not counted against the paper (`countsAsAttempt`).
+ */
+function ownedToken(bound: Bound, ownerId: string | undefined, token: string | undefined): string | undefined {
+  if (ownerId) {
+    const session = getSession(bound.env)
+    if (!token || session?.userId !== ownerId || session.accessToken !== token) throw new ApiError(401, "Session changed")
+  }
+  return token
+}
+
+/**
  * The bearer token to send, renewing it first if it has already expired.
  *
  * Pre-empting the 401 keeps a page-load after a long absence from firing a
@@ -488,9 +505,10 @@ export async function fetchBlobUrl(
 export function streamActivity(
   path: string,
   { env, asSelf, ...init }: ApiRequestInit = {},
+  ownerId?: string,
 ): AsyncGenerator<ActivityEvent> {
   // The lead is read here, with the environment: a generator's body only starts on `next()`.
-  return streamFrom(bind(env), path, init, actingLeadFor(path, asSelf))
+  return streamFrom(bind(env), path, init, actingLeadFor(path, asSelf), ownerId)
 }
 
 async function* streamFrom(
@@ -498,6 +516,7 @@ async function* streamFrom(
   path: string,
   init: RequestInit,
   lead: ActingLead | null,
+  ownerId?: string,
 ): AsyncGenerator<ActivityEvent> {
   const { env } = bound
   // Same ordering fix as `request()`: `...init` first so a caller's headers
@@ -506,7 +525,11 @@ async function* streamFrom(
     fetch(`${apiBase(env)}${path}`, {
       method: "POST",
       ...init,
-      headers: { ...authHeaders(false, token), ...actingHeaders(lead), ...init.headers },
+      headers: {
+        ...authHeaders(false, ownedToken(bound, ownerId, token)),
+        ...actingHeaders(lead),
+        ...init.headers,
+      },
     })
 
   // Job streams are the longest-running thing the app does, so they are the
@@ -515,6 +538,7 @@ async function* streamFrom(
   // shows progress). Same recovery as `request()`.
   let res = await open(await tokenForRequest(bound))
   if (res.status === 401) {
+    if (ownerId && getSession(env)?.userId !== ownerId) throw new ApiError(401, "Session changed")
     const renewed = await refreshSession(bound)
     if (renewed) res = await open(renewed)
   }
@@ -719,6 +743,7 @@ export async function uploadWithProgress<T>(
   options?: {
     onProgress?: (progress: UploadProgress) => void
     signal?: AbortSignal
+    ownerId?: string
     headers?: Record<string, string>
     /** See `ApiRequestInit.asSelf`. */
     asSelf?: boolean
@@ -731,7 +756,7 @@ export async function uploadWithProgress<T>(
   const headers = { ...actingHeaders(lead), ...callerHeaders }
 
   try {
-    return await uploadOnce<T>(bound, path, form, onProgress, signal, headers, lead)
+    return await uploadOnce<T>(bound, path, form, onProgress, signal, headers, lead, options?.ownerId)
   } catch (err) {
     // The same normalisation `request()` does at its own catch, and for the
     // same reason: without it a 2xx whose body is not JSON — a captive portal
@@ -762,17 +787,27 @@ async function uploadOnce<T>(
   signal: AbortSignal | undefined,
   headers: Record<string, string> | undefined,
   lead: ActingLead | null,
+  ownerId?: string,
 ): Promise<T> {
   const { env } = bound
-  let result = await sendXhr(env, path, form, await tokenForRequest(bound), onProgress, signal, headers)
+  let result = await sendXhr(
+    env,
+    path,
+    form,
+    ownedToken(bound, ownerId, await tokenForRequest(bound)),
+    onProgress,
+    signal,
+    headers,
+  )
   if (result.status === 401) {
     // Same replay-once rule as `request()` (see its own comment): safe here
     // because a `FormData` body is fully buffered by the browser before
     // `xhr.send()` even starts uploading it, so sending it a second time on a
     // renewed token reads it from the same buffer rather than needing the
     // original `File`s to still be around.
+    if (ownerId && getSession(env)?.userId !== ownerId) throw new ApiError(401, "Session changed")
     const renewed = await refreshSession(bound)
-    if (renewed) result = await sendXhr(env, path, form, renewed, onProgress, signal, headers)
+    if (renewed) result = await sendXhr(env, path, form, ownedToken(bound, ownerId, renewed), onProgress, signal, headers)
   }
   if (result.status < 200 || result.status >= 300) {
     const parsed = parseErrorBody(result.status, result.statusText, result.text)

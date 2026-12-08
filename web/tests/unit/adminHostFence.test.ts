@@ -8,6 +8,9 @@ vi.mock("react-dom", async (original) => ({
   createPortal: (node: ReactNode) => node,
 }))
 
+// `RootOutlet` mounts the sign-out question, which reads `AuthProvider`; this test renders the routes without one.
+vi.mock("@/components/shell/SignOutConfirm", () => ({ SignOutConfirm: () => null }))
+
 // The first import of the dialog stack is transformed on demand, which is slow on a busy machine.
 vi.setConfig({ testTimeout: 30_000 })
 

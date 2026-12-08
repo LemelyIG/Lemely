@@ -28,7 +28,8 @@ import_all_models()
 # the billing/parent line (``0070_merge_billing_kind_check``); ``0072_merge_practice_automation``
 # then joins that with the reference-automation line (``0071_reference_automation``), and
 # ``0073_merge_run_claim_practice`` joins that with the upload-run-claim line
-# (``0071_upload_run_claim``) into the single head.
+# (``0071_upload_run_claim``). ``0074_merge_upload_develop`` then joins that with the upload lane
+# (``0071_merge_upload_billing``), and ``0075_paper_retry_state`` sits on top as the single head.
 REVISION = "0062_practice_question_states"
 DOWN_REVISION = "0062_quiz_marking_claim"
 JOIN_REVISION = "0071_merge_practice_states"
@@ -37,6 +38,8 @@ AUTOMATION_HEAD = "0071_reference_automation"
 AUTOMATION_JOIN_REVISION = "0072_merge_practice_automation"
 RUN_CLAIM_HEAD = "0071_upload_run_claim"
 HEAD_REVISION = "0073_merge_run_claim_practice"
+UPLOAD_JOIN_REVISION = "0074_merge_upload_develop"
+LATEST_HEAD = "0075_paper_retry_state"
 TABLE = "practice_question_states"
 ENUM = "practicecheckstatus"
 INDEX = "uq_practice_question_states"
@@ -70,8 +73,14 @@ def test_revision_chains_from_the_quiz_claim_and_is_joined_into_the_one_head() -
     assert set(head.down_revision or ()) == {AUTOMATION_JOIN_REVISION, RUN_CLAIM_HEAD}
     for rev in (REVISION, JOIN_REVISION, AUTOMATION_JOIN_REVISION, HEAD_REVISION):
         assert len(rev) <= 32  # alembic_version.version_num is varchar(32)
-    assert script_dir.get_heads() == [HEAD_REVISION]
-    assert head_revision() == HEAD_REVISION
+    assert script_dir.get_heads() == [LATEST_HEAD]
+    assert head_revision() == LATEST_HEAD
+    latest = script_dir.get_revision(LATEST_HEAD)
+    assert latest is not None
+    assert latest.down_revision == UPLOAD_JOIN_REVISION
+    upload_join = script_dir.get_revision(UPLOAD_JOIN_REVISION)
+    assert upload_join is not None
+    assert HEAD_REVISION in (upload_join.down_revision or ())
 
 
 def test_the_table_matches_the_orm_and_is_unique_per_question(
@@ -112,7 +121,7 @@ def test_upgrade_downgrade_upgrade_round_trip(
     upgrade_head()
 
     with sm() as session:
-        assert current_revision(session) == HEAD_REVISION
+        assert current_revision(session) == LATEST_HEAD
         assert TABLE in _tables(session)
         assert ENUM in _types(session)
 

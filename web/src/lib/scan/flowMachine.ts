@@ -1,0 +1,98 @@
+/* Which screen of the student "get a paper in" flow is showing. Marking itself lives on
+ * its own route (/student/correct/:paperId), so this machine ends at "check". */
+
+export type FlowStepName =
+  | "camera"
+  | "upload"
+  | "pages"
+  | "crop"
+  | "shared"
+  | "sending"
+  | "saved_offline"
+  | "send_failed"
+  | "check"
+
+export interface FlowState {
+  step: FlowStepName
+  entry: "camera" | "upload"
+  /** Set when the pages grid holds the paper (camera or picked photos). */
+  hasPages: boolean
+  pageId?: string
+  file?: File
+  paperId?: string
+  savedAt?: number
+  error?: string
+  returnTo?: FlowStepName
+}
+
+export type FlowEvent =
+  | { type: "open_camera" }
+  | { type: "open_upload" }
+  | { type: "capture_done" }
+  | { type: "photos_chosen" }
+  | { type: "pdf_chosen"; file: File }
+  | { type: "shared"; file: File }
+  | { type: "edit_crop"; pageId: string }
+  | { type: "crop_closed" }
+  | { type: "add_page" }
+  | { type: "send" }
+  | { type: "sent"; paperId: string }
+  | { type: "queued_offline"; savedAt: number }
+  | { type: "send_failed"; message: string }
+  | { type: "back" }
+
+export function initialFlow(entry: "camera" | "upload"): FlowState {
+  return { step: entry, entry, hasPages: false }
+}
+
+function source(state: FlowState): FlowStepName {
+  return state.hasPages ? "pages" : state.entry
+}
+
+export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
+  switch (event.type) {
+    case "open_camera":
+      return { ...state, step: "camera" }
+    case "open_upload":
+      return { ...state, step: "upload" }
+    case "capture_done":
+    case "photos_chosen":
+      return { ...state, step: "pages", hasPages: true, file: undefined }
+    case "pdf_chosen":
+      return { ...state, step: "sending", hasPages: false, file: event.file }
+    case "shared":
+      return { ...state, step: "shared", hasPages: false, file: event.file }
+    case "edit_crop":
+      return state.step === "pages" ? { ...state, step: "crop", pageId: event.pageId } : state
+    case "crop_closed":
+      return state.step === "crop" ? { ...state, step: "pages", pageId: undefined } : state
+    case "add_page":
+      return { ...state, step: "camera" }
+    case "send":
+      return state.step === "pages" || state.step === "shared" || state.step === "send_failed" || state.step === "check"
+        ? { ...state, step: "sending", error: undefined }
+        : state
+    case "sent":
+      return state.step === "sending" ? { ...state, step: "check", paperId: event.paperId } : state
+    case "queued_offline":
+      return state.step === "sending" ? { ...state, step: "saved_offline", savedAt: event.savedAt } : state
+    case "send_failed":
+      return state.step === "sending"
+        ? { ...state, step: "send_failed", error: event.message, returnTo: state.paperId ? "check" : source(state) }
+        : state
+    case "back":
+      switch (state.step) {
+        case "pages":
+        case "shared":
+          return { ...state, step: state.entry, file: undefined }
+        case "crop":
+          return { ...state, step: "pages", pageId: undefined }
+        case "send_failed":
+          return { ...state, step: state.returnTo ?? source(state) }
+        case "check":
+          return { ...state, step: source(state), paperId: undefined }
+        default:
+          return state
+      }
+  }
+}
