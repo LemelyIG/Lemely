@@ -783,7 +783,7 @@ def _ingest_thresholds(sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         ingest_thresholds,
         "fetch_rows",
-        lambda _code: [
+        lambda _code, *, qualification=None: [
             ComponentRow(
                 subject_code="0606",
                 session_month=SessionMonth.may_june,
