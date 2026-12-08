@@ -17,12 +17,12 @@ summariser; **L** blog, forum or old behaviour (direction only); **G** no publis
 | A7 | `getUserMedia` default video size (old forum threads) | L |
 | A8 | Hand-held tilt (KAIST 2017 Table 5) | H |
 | A9 | SmartDoc-QA controlled perspective angles | H |
-| A10 | In-plane rotation: only content skew up to 3 degrees published | G beyond that |
+| A10 | In-plane rotation: KAIST gives only skew up to 3 degrees; measured from SmartDoc 2015 ground truth (section G) | M |
 | A11 | Orientation errors (KAIST 2017) | M |
 | A12 | Light colour temperature 3000-6500 K (SIDD, SD7K, SmartDoc-QA) | H / M |
 | A13 | Sensor noise (Unprocessing fit to the Darmstadt dataset) | H (formula) |
 | A14 | Shadow area (SD7K 41% +- 14%, an upper bound) | M |
-| A15 | Page fill: nothing published (replaced by the SmartDoc 2015 measurement, see `capture-stats.md` section G) | G |
+| A15 | Page fill: nothing in the papers; far framing measured from SmartDoc 2015 ground truth (`capture-stats.md` section G), close framing stays a guess | M (far) / G (close) |
 | A16 | Blur strength: nothing published | G |
 | A17 | Curl and folds (DocUNet, engineered, an upper bound) | H |
 | A18 | Hands, partial pages, clutter: conditions only, no rates | G |
@@ -31,7 +31,7 @@ summariser; **L** blog, forum or old behaviour (direction only); **G** no publis
 | S6 | Augraphy bleed-through defaults (not checked) | G |
 | S10 | Lemely's own camera and upload code (`ScannerCamera.tsx`, `_scan_common.py`) | H |
 | S17 | The three flatbed anchors, measured (49 pages, Epson Scan 2) | H |
-| SD15 | SmartDoc 2015 Challenge 1 ground-truth quadrilaterals, measured by `measure_smartdoc.py` | M |
+| SD15 | SmartDoc 2015 Challenge 1 ground-truth quadrilaterals (24,889 frames, 150 videos, CC BY 4.0), measured by `measure_smartdoc.py` | M |
 | G | A guess | G |
 
 ## Vendored code

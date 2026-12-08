@@ -25,14 +25,32 @@ unit = "share of groups"
 # Scene (plan §2.3)
 # ============================================================================================
 [scene.page_fill]
-# page area / frame area. SmartDoc 2015 ground truth replaces the plan's guess where measured
-# (measure_smartdoc.py, capture-stats.md §G); keys below hold the value used by the generator.
+# Close framing: page area / frame area when the student fills the frame. Nothing is published
+# for this end (SmartDoc is a far-framing benchmark), so it stays the plan's guess.
 clean = [0.70, 0.90]
 typical = [0.45, 0.88]
 hard = [0.30, 0.97]
 source = "G"
 conf = "G"
-unit = "fraction of frame area"
+unit = "fraction of frame area, close framing"
+
+[scene.page_fill_far]
+# Far framing: measured from the SmartDoc 2015 ground-truth quadrilaterals (capture-stats.md
+# section G, 24,889 frames): typical = p5-p95 of fill_34, hard = min-max.
+clean = [0.145, 0.388]
+typical = [0.145, 0.388]
+hard = [0.096, 0.539]
+source = "SD15"
+conf = "M"
+unit = "fraction of a portrait 3:4 frame area (fill_34), far framing, whole desk in view"
+
+[scene.page_fill_far_p]
+clean = 0.0
+typical = 0.20
+hard = 0.50
+source = "G"
+conf = "G"
+unit = "probability that a photo uses far framing (the weight of SmartDoc-like framing is a guess)"
 
 [scene.background]
 clean = ["dark_plain"]
@@ -146,11 +164,12 @@ unit = "out-of-plane tilt (keystone), degrees, drawn per axis"
 
 [camera.inplane_deg]
 clean = [0.0, 2.0]
-typical = [0.0, 8.0]
-hard = [0.0, 20.0]
-source = "A10"
-conf = "G"
-unit = "in-plane rotation, absolute degrees (sign is random)"
+typical = [0.0, 8.2]
+hard = [0.0, 25.4]
+sweep_max = 36.7
+source = "SD15,A10"
+conf = "M"
+unit = "in-plane rotation, absolute degrees (sign is random); SmartDoc |angle| p25 / p75 / p99 / max"
 
 [camera.turn_exif_p]
 clean = 0.0
@@ -294,7 +313,8 @@ unit = "px, long edge of the file"
 iphone = [88, 96]
 android = [80, 95]
 android_share = 0.5
-source = "A4"
+iphone_share = 0.165
+source = "A3,A4"
 conf = "M"
 unit = "JPEG quality factor; half of the Android share is q 80-95 (G)"
 
