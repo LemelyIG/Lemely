@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 import pymupdf
 from PIL import Image
 
-from . import manifest, marks, pdfwrap, photo, pool, sheets, theory_ink
+from . import catalogue, check_ranges, manifest, marks, pdfwrap, photo, pool, sheets, theory_ink
 from .common import canonical_json, rng
 from .params import Params
 from .vendor.mall_marks import locate_options
@@ -235,7 +235,11 @@ def cmd_plan(args: argparse.Namespace) -> int:
     if args.split == "heldout":
         require_frozen(Path(args.repo))
     master = manifest.master_seed(args.split)
-    eligible = mcq_eligible if args.format == "mcq" else theory_eligible
+    format_ok = mcq_eligible if args.format == "mcq" else theory_eligible
+
+    def eligible(paper: pool.PoolPaper) -> bool:
+        return format_ok(paper) and catalogue.is_closed(pl, paper.code)
+
     groups = manifest.plan_groups(
         pl, args.split, master, args.groups, params, fmt=args.format, eligible=eligible
     )
@@ -267,9 +271,17 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check(args: argparse.Namespace) -> int:
+    return check_ranges.run_check(Path(args.run), args.scale)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="synthcap")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    check = sub.add_parser("check", help="check a run against the published ranges")
+    check.add_argument("run")
+    check.add_argument("--scale", type=float, default=1.0)
+    check.set_defaults(func=cmd_check)
     for name in ("plan", "render"):
         p = sub.add_parser(name)
         p.add_argument("--pool", action="append", help="a directory of blank papers (repeatable)")

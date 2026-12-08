@@ -7,7 +7,9 @@
 * The held-out master seed lives in a sealed file that only the lead reads; only its SHA-256
   goes into the manifest. Dev uses a public constant.
 * A manifest is JSONL (a header line, then one group per line, sorted keys), written and hashed
-  before anything is rendered; the hash goes into the measurement record.
+  before anything is rendered; the hash goes into the measurement record. The header records,
+  for every paper a group claims, the variants Cambridge printed and the pool holds
+  (``catalogue``), so a March session shows as complete with variant 2 alone.
 
 Planning only decides who is photographed how; nothing here renders an image.
 """
@@ -21,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import channels
+from . import catalogue, channels
 from .common import SCHEMA, canonical_json, json_line, rng, seed_int, sha256_hex
 from .theory_ink import SPLIT_FAMILIES
 
@@ -419,6 +421,7 @@ def manifest_lines(
         "params_version": params.version,
         "params_sha256": sha256_hex(canonical_json(params.raw)),
         "pool_papers": len(pool),
+        "published_variants": catalogue.status_for(pool, {g.claimed_paper for g in groups}),
         "n_groups": len(groups),
         "n_controls": sum(g.control is not None for g in groups),
     }
