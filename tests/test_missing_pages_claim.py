@@ -140,7 +140,6 @@ class _NoDatabase:
 def _plain_request(**over: Any) -> mpc.ClaimRequest:
     values: dict[str, Any] = {
         "actor_id": uuid.uuid4(),
-        "actor_role": Role.student,
         "upload_id": uuid.uuid4(),
         "paper_id": None,
         "photos": PHOTOS,
@@ -321,29 +320,29 @@ def test_a_student_upload_is_claimable_by_its_owner_alone(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
     world = StudentWorld(sm)
-    for actor, role in (
-        (seed_user(sm, Role.student), Role.student),
-        (seed_user(sm, Role.teacher), Role.teacher),
-        (seed_user(sm, Role.platform_admin), Role.platform_admin),
-        (seed_school_admin(sm, None), Role.school_admin),
+    for actor in (
+        seed_user(sm, Role.student),
+        seed_user(sm, Role.teacher),
+        seed_user(sm, Role.platform_admin),
+        seed_school_admin(sm, None),
     ):
         with pytest.raises(NotFoundError):
-            _claim(sm, world.request(actor_id=actor, actor_role=role))
+            _claim(sm, world.request(actor_id=actor))
     assert world.generations() == []
 
 
-def test_a_teacher_paper_is_not_claimable_by_someone_who_may_not_regrade_it(
+def test_a_teacher_paper_is_claimable_by_its_uploader_alone(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
     world = TeacherWorld(sm)
     elsewhere = seed_school_admin(sm, seed_user(sm, Role.teacher))  # admin of another school
-    for actor, role in (
-        (seed_user(sm, Role.teacher), Role.teacher),
-        (seed_user(sm, Role.student), Role.student),
-        (elsewhere, Role.school_admin),
+    for actor in (
+        seed_user(sm, Role.teacher),
+        seed_user(sm, Role.student),
+        elsewhere,
     ):
         with pytest.raises(NotFoundError):
-            _claim(sm, world.request(actor_id=actor, actor_role=role))
+            _claim(sm, world.request(actor_id=actor))
     assert world.generations() == []
 
 
@@ -1288,20 +1287,22 @@ def test_a_side_claim_waits_its_window_counted_from_the_end_of_the_lock_wait(
     assert abs(window - timedelta(minutes=minutes)) < timedelta(seconds=0.5)
 
 
-# --- who may claim a teacher paper: the regrade rule (owner answer 1) --------------------------
+# --- who may claim a teacher paper: the uploader alone (owner decision 114) -------------------
 
 
-def test_a_school_admin_of_the_uploaders_school_and_a_platform_admin_may_claim_a_teacher_paper(
+def test_a_school_admin_of_the_uploaders_school_and_a_platform_admin_may_not_claim_a_teacher_paper(
     sm: sessionmaker[Session], switches_on: None
 ) -> None:
-    for make, role in (
-        (lambda w: seed_school_admin(sm, w.teacher), Role.school_admin),
-        (lambda w: seed_user(sm, Role.platform_admin), Role.platform_admin),
+    """A claim is paid for and only the uploader can see its result (v17 §5.1), so an
+    administrator who may *regrade* the paper may not claim it: ownership is the one rule."""
+    for make in (
+        lambda w: seed_school_admin(sm, w.teacher),
+        lambda w: seed_user(sm, Role.platform_admin),
     ):
         world = TeacherWorld(sm)
-        actor = make(world)
-        _claim(sm, world.request(actor_id=actor, actor_role=role))
-        assert _only(world).consent_by == actor
+        with pytest.raises(NotFoundError):
+            _claim(sm, world.request(actor_id=make(world)))
+        assert world.generations() == []
 
 
 # --- T13: a first-ever claim against a delete, both orders, two connections (req. 9) ------------

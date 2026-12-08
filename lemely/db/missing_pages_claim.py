@@ -24,10 +24,11 @@ upload rows, which this transaction already holds, so they add no new edge to th
 
 **Authorization (twice: before any lock, then under the locks, before anything is written).** The
 first read takes no lock, so a stranger who knows a record id never holds its row lock, even
-briefly; the second decides, because ownership can change in between. A student owns the upload. A
-teacher is anyone who may regrade the paper: its uploader, a school admin of the school it was
-uploaded in, or a platform admin (DS11, :func:`~lemely.db.teacher_paper_repo.teacher_paper_visible`,
-the rule the regrade route applies). The route's verified-email and role guards stay at the route.
+briefly; the second decides, because ownership can change in between. Only the owner may claim: the
+student who owns the upload, or the teacher who uploaded the paper (owner decision 114). A school
+admin or platform admin who may *regrade* a paper may not claim it: a claim is paid for and only the
+uploader can read its result (v17 §5.1). The role a token carries decides nothing here. The route's
+verified-email and role guards stay at the route.
 
 **The lane is never an input.** It is read from the locked rows: a student upload with a live
 attempt, or a teacher paper with a stored report, already has an official result, so the run is a
@@ -71,7 +72,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.db.missing_pages_repo import Switches
-    from lemely.db.models.enums import Role
 
 Venue = Literal["student_web", "teacher_web"]
 
@@ -133,13 +133,12 @@ class ClaimRequest:
     ``photos`` is the physical identity, computed outside the locks from immutable object
     versions. ``format`` comes from the frozen table: it is always ``None`` when no paper is
     confirmed, and may be ``None`` for a confirmed paper whose format is not yet known (the paper
-    stays pinned in the claim identity and the format stays NULL, v17 §6.2). ``actor_role`` is the
-    validated token's platform role, which only the teacher authorization reads (the regrade rule
-    is role-aware).
+    stays pinned in the claim identity and the format stays NULL, v17 §6.2). ``actor_id`` is the
+    validated token's user; ownership of the record is the whole authorization (owner decision 114),
+    so the request carries no role.
     """
 
     actor_id: uuid.UUID
-    actor_role: Role
     upload_id: uuid.UUID | None
     paper_id: uuid.UUID | None
     photos: str
@@ -276,21 +275,15 @@ def _bounded_lock_waits(session: Session) -> Iterator[None]:
             )
 
 
-def _authorized(session: Session, record: Upload | TeacherPaper, request: ClaimRequest) -> bool:
-    """Read under the locks. A student owns the upload; a teacher paper follows the regrade rule.
+def _authorized(record: Upload | TeacherPaper, request: ClaimRequest) -> bool:
+    """Read under the locks: only the owner claims (owner decision 114).
 
-    The teacher rule is the DS11 visibility the regrade route applies (the uploader, a school admin
-    of a school the uploader teaches in, a platform admin), evaluated here against the locked row.
+    A student owns the upload; a teacher paper belongs to its uploader. A school admin or a
+    platform admin who may regrade the paper may not claim it, whatever role the token carries:
+    ownership is the one rule, here and in :func:`_authorized_unlocked`.
     """
-    if isinstance(record, Upload):
-        return record.user_id == request.actor_id
-    visible = session.execute(
-        sa.select(TeacherPaper.id).where(
-            TeacherPaper.id == record.id,
-            teacher_paper_repo.teacher_paper_visible(request.actor_id, request.actor_role),
-        )
-    ).first()
-    return visible is not None
+    owner = record.user_id if isinstance(record, Upload) else record.uploaded_by
+    return owner == request.actor_id
 
 
 def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
@@ -298,21 +291,18 @@ def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
 
     Run before any lock so a stranger who knows a record id never holds its row lock, even briefly.
     It is a gate and nothing more: ownership can change before the locks are taken, so the check
-    under the locks stays and decides. An absent or deleted record is ``False`` here, as
-    :func:`~lemely.db.missing_pages_lifecycle.lock` would find it.
+    under the locks stays and decides. An absent record is ``False`` here; a deleted one is found
+    by :func:`~lemely.db.missing_pages_lifecycle.lock`.
     """
     if request.upload_id is not None:
         owner = session.execute(
             sa.select(Upload.user_id).where(Upload.id == request.upload_id)
         ).scalar_one_or_none()
-        return owner == request.actor_id
-    visible = session.execute(
-        sa.select(TeacherPaper.id).where(
-            TeacherPaper.id == request.paper_id,
-            teacher_paper_repo.teacher_paper_visible(request.actor_id, request.actor_role),
-        )
-    ).first()
-    return visible is not None
+    else:
+        owner = session.execute(
+            sa.select(TeacherPaper.uploaded_by).where(TeacherPaper.id == request.paper_id)
+        ).scalar_one_or_none()
+    return owner == request.actor_id
 
 
 def _lane(session: Session, record: Upload | TeacherPaper) -> Literal["main", "side"]:
@@ -545,7 +535,7 @@ def claim_in(
             session, upload_id=request.upload_id, paper_id=request.paper_id, switches=True
         )
         record = locked.record
-        if not _authorized(session, record, request):  # ownership may have changed since the gate
+        if not _authorized(record, request):  # ownership may have changed since the gate
             raise NotFoundError  # a stranger's request writes nothing, not even cleanup
         expired = tuple(life.expire_overdue_claims(session, locked))
         try:
