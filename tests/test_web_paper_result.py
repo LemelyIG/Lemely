@@ -502,6 +502,60 @@ def test_a_stored_page_past_the_end_is_a_422_not_another_page(
 
 
 @pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("route", ["crop", "page"])
+@pytest.mark.parametrize(
+    "caller", ["other_student", "other_parent", "teacher", "school_admin", "platform_admin"]
+)
+def test_a_past_the_end_page_is_the_uniform_404_for_a_caller_who_may_not_see_it(
+    client: TestClient,
+    world: World,
+    pg_sessionmaker: sessionmaker[Session],
+    route: str,
+    caller: str,
+) -> None:
+    """Visibility is decided before the box is read, so a bad stored page is not an oracle."""
+    with pg_sessionmaker.begin() as session:
+        session.execute(
+            sa.update(QuestionResult)
+            .where(QuestionResult.id == world.qr)
+            .values(source_box_page=99)
+        )
+    _as(client, world.users[caller], ROLES[caller])
+    resp = client.get(f"/api/attempts/{world.attempt}/questions/{world.qr}/{route}")
+    assert resp.status_code == 404
+    assert resp.json() == _not_found_for(caller)
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("route", ["crop", "page"])
+def test_a_parent_cannot_splice_one_childs_attempt_onto_anothers_answer(
+    client: TestClient, world: World, route: str
+) -> None:
+    _as(client, world.users["linked_parent"], ROLES["linked_parent"])
+    spliced = client.get(f"/api/attempts/{world.attempt}/questions/{world.other_qr}/{route}")
+    assert spliced.status_code == 404
+    assert spliced.json() == CHILD_NOT_FOUND
+    _as(client, world.users["other_parent"], ROLES["other_parent"])
+    foreign = client.get(f"/api/attempts/{world.other_attempt}/questions/{world.qr}/{route}")
+    assert foreign.status_code == 404
+    assert foreign.json() == CHILD_NOT_FOUND
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+@pytest.mark.parametrize("caller", ["teacher", "school_admin", "platform_admin"])
+def test_a_role_that_may_not_see_a_scan_gets_the_unknown_id_response(
+    client: TestClient, world: World, caller: str
+) -> None:
+    """Status, body and headers match an id that does not exist at all."""
+    _as(client, world.users[caller], ROLES[caller])
+    real = client.get(_page_url(world.attempt, world.qr))
+    unknown = client.get(_page_url(uuid.uuid4(), uuid.uuid4()))
+    assert real.status_code == unknown.status_code == 404
+    assert real.content == unknown.content
+    assert real.headers.get("cache-control") == unknown.headers.get("cache-control")
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
 def test_page_absences_share_the_crop_bodies(
     client: TestClient, pg_sessionmaker: sessionmaker[Session], storage: FakeStorageBackend
 ) -> None:
