@@ -14,7 +14,13 @@ from fastapi import APIRouter, Depends
 from lemely.core.difficulty import DIFFICULTY_BANDS
 from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.exam_zones import DEFAULT_EXAM_LOCATION, EXAM_LOCATIONS
-from lemely.db.models.enums import SESSION_MONTH_CHOICES, SESSION_MONTH_LABELS, QualificationLevel
+from lemely.db.models.enums import (
+    SESSION_MONTH_CHOICES,
+    SESSION_MONTH_LABELS,
+    ExamBoard,
+    QualificationLevel,
+    session_month_choices,
+)
 from lemely.db.threshold_repo import ThresholdService
 from lemely.web.deps import (
     AuthContext,
@@ -43,6 +49,15 @@ QUALIFICATION_LEVEL_LABELS: dict[QualificationLevel, str] = {
 }
 
 
+def _session_months(board: str) -> list[LabelledValueDTO]:
+    """The sessions a student can pick for a subject of ``board`` (unknown board: Cambridge's)."""
+    try:
+        months = session_month_choices(ExamBoard(board))
+    except ValueError:
+        months = SESSION_MONTH_CHOICES
+    return [LabelledValueDTO(value=m.value, label=SESSION_MONTH_LABELS[m]) for m in months]
+
+
 @router.get("/reference", response_model=ReferenceDTO)
 def get_reference(
     _auth: Annotated[AuthContext, Depends(get_auth_context)],
@@ -69,6 +84,7 @@ def get_reference(
                     for p in s.papers
                 ],
                 topics=s.topics,
+                sessionMonths=_session_months(s.board),
             )
             for s in catalogue.subjects()
         ],

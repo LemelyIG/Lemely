@@ -97,7 +97,7 @@ def test_exact_keys(kw: dict[str, object], expected: str) -> None:
         ("4MA1", 1, 1, "4MA1_p1F"),
         ("4MA1", 1, 2, "4MA1_p1H"),
         ("4MA1", 2, 3, "4MA1_p2FR"),
-        ("4XMA1", 2, 4, "4XMA1_p2HR"),
+        ("4WM", 2, 4, "4WM_p2HR"),
         ("4WM", 1, 2, "4WM_p1H"),
         # A Pearson variant outside the F/H/R convention never joins a tier's default.
         ("4MA1", 1, 9, "4MA1_p1_variant9"),

@@ -188,6 +188,36 @@ def test_subjects_are_ordered_by_code_and_exclude_inactive(
     assert [s["code"] for s in body["subjects"]] == ["0580", "0625"]
 
 
+def test_each_subject_offers_the_sessions_of_its_board_and_only_pearson_adds_january(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """A Pearson paper can be picked by hand in January 2019-2023; Cambridge never shows it."""
+    _seed_catalogue(pg_sessionmaker)
+    with pg_sessionmaker.begin() as s:
+        s.add(
+            Subject(
+                code="4MA1",
+                name="Mathematics A",
+                board=ExamBoard.edexcel,
+                active=True,
+                qualification_level=QualificationLevel.igcse,
+            )
+        )
+    _authenticate(client, Role.student)
+    _use_catalogue(client, pg_sessionmaker)
+    _use_thresholds(client, pg_sessionmaker)
+    body = client.get("/api/reference").json()
+    months = {s["code"]: [m["value"] for m in s["sessionMonths"]] for s in body["subjects"]}
+    cambridge = ["may_june", "oct_nov", "feb_mar", "specimen"]
+    assert months["0625"] == cambridge
+    assert months["0580"] == cambridge
+    assert months["4MA1"] == [*cambridge, "january"]
+    pearson = next(s for s in body["subjects"] if s["code"] == "4MA1")
+    assert pearson["sessionMonths"][-1] == {"value": "january", "label": "January"}
+    # The global list (a target exam session, not a past paper) stays Cambridge's four.
+    assert [m["value"] for m in body["sessionMonths"]] == cambridge
+
+
 def test_papers_are_ordered_by_number_and_carry_their_tier(
     client: TestClient, pg_sessionmaker: sessionmaker[Session]
 ) -> None:

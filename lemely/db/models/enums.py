@@ -68,9 +68,9 @@ class SessionMonth(enum.Enum):
 
     ``january`` (migration ``0081_pearson_january_session``) exists for Pearson
     Edexcel's January series: 4MA1 sat it up to January 2023, inside the 2019
-    window. CAIE never sits January, and no student can pick one, so the member is
-    not in ``SESSION_MONTH_CHOICES``. Pearson's June series is stored as
-    ``may_june`` and its November series as ``oct_nov``.
+    window. CAIE never sits January, so a Cambridge subject never offers it:
+    :func:`session_month_choices` adds it for the Edexcel board only. Pearson's June
+    series is stored as ``may_june`` and its November series as ``oct_nov``.
     """
 
     may_june = "may_june"
@@ -96,15 +96,6 @@ SESSION_MONTH_LABELS: dict[SessionMonth, SessionMonthLabel] = {
     SessionMonth.january: "January",
 }
 
-#: The months a student can choose when naming a session (onboarding and the like). Pearson's
-#: ``january`` is stored and displayed but never offered: its series ended in January 2023.
-SESSION_MONTH_CHOICES: tuple[SessionMonth, ...] = (
-    SessionMonth.may_june,
-    SessionMonth.oct_nov,
-    SessionMonth.feb_mar,
-    SessionMonth.specimen,
-)
-
 
 class ExamBoard(enum.Enum):
     """Exam board identifier.
@@ -116,6 +107,30 @@ class ExamBoard(enum.Enum):
     caie = "caie"
     edexcel = "edexcel"
     oxford_aqa = "oxford_aqa"
+
+
+_CAMBRIDGE_SESSION_CHOICES: tuple[SessionMonth, ...] = (
+    SessionMonth.may_june,
+    SessionMonth.oct_nov,
+    SessionMonth.feb_mar,
+    SessionMonth.specimen,
+)
+
+
+def session_month_choices(board: ExamBoard) -> tuple[SessionMonth, ...]:
+    """The session months a student can pick for a subject of ``board``.
+
+    Cambridge: May/June, Oct/Nov, Feb/Mar and Specimen, in that order. Pearson Edexcel adds
+    January after them, because its January series (to January 2023) holds papers a student
+    can sit at home or has to correct by hand. Any other board gets Cambridge's four.
+    """
+    if board is ExamBoard.edexcel:
+        return (*_CAMBRIDGE_SESSION_CHOICES, SessionMonth.january)
+    return _CAMBRIDGE_SESSION_CHOICES
+
+
+#: What a subject with no board of its own gets, and the global session list: Cambridge's four.
+SESSION_MONTH_CHOICES: tuple[SessionMonth, ...] = session_month_choices(ExamBoard.caie)
 
 
 class ConfidenceBand(enum.Enum):
@@ -739,4 +754,5 @@ __all__ = [
     "TutoringMode",
     "UploadStatus",
     "XpSource",
+    "session_month_choices",
 ]

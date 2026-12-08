@@ -21,12 +21,14 @@ from lemely.core.schemas import ExamMetadata, SubjectResult
 from lemely.db.models.enums import (
     SESSION_MONTH_CHOICES,
     SESSION_MONTH_LABELS,
+    ExamBoard,
     SessionMonth,
+    session_month_choices,
 )
 from lemely.io.metadata import parse_caie_filename_metadata
 from lemely.web.schemas_marking import SessionMonthLiteral
 
-_PEARSON = ["4MA1", "4XMA1", "4WM"]
+_PEARSON = ["4MA1", "4WM"]
 _CAMBRIDGE = ["0580", "0610", "0625", "5070", "9709", "0606"]
 _NOT_CODES = [
     "",
@@ -36,6 +38,9 @@ _NOT_CODES = [
     "4WM1",
     "4WMA",
     "4XMA",
+    "4XMA1",
+    "4XMAF",
+    "4XMAH",
     "4MA1 ",
     " 4MA1",
     "4MA1\n",
@@ -49,7 +54,7 @@ _NOT_CODES = [
 
 
 def test_the_pearson_codes_are_exactly_these() -> None:
-    assert sorted(PEARSON_SUBJECT_CODES) == ["4MA1", "4WM", "4XMA1"]
+    assert sorted(PEARSON_SUBJECT_CODES) == ["4MA1", "4WM"]
 
 
 @pytest.mark.parametrize("code", _PEARSON + _CAMBRIDGE)
@@ -138,14 +143,30 @@ def test_every_session_month_has_a_label_and_january_reads_as_january() -> None:
     ]
 
 
-def test_the_student_session_choices_stay_the_four_cambridge_months() -> None:
-    """January is Pearson's, and its series ended in January 2023: never offered to a student."""
-    assert list(SESSION_MONTH_CHOICES) == [
-        SessionMonth.may_june,
-        SessionMonth.oct_nov,
-        SessionMonth.feb_mar,
-        SessionMonth.specimen,
+_CAMBRIDGE_CHOICES = [
+    SessionMonth.may_june,
+    SessionMonth.oct_nov,
+    SessionMonth.feb_mar,
+    SessionMonth.specimen,
+]
+
+
+def test_a_cambridge_subject_offers_its_four_months_and_never_january() -> None:
+    assert list(session_month_choices(ExamBoard.caie)) == _CAMBRIDGE_CHOICES
+    assert list(SESSION_MONTH_CHOICES) == _CAMBRIDGE_CHOICES
+    assert SessionMonth.january not in session_month_choices(ExamBoard.caie)
+
+
+def test_a_pearson_subject_also_offers_january_after_the_cambridge_four() -> None:
+    """Jan 2019-2023 4MA1 papers exist, so a student must be able to pick that sitting by hand."""
+    assert list(session_month_choices(ExamBoard.edexcel)) == [
+        *_CAMBRIDGE_CHOICES,
+        SessionMonth.january,
     ]
+
+
+def test_any_other_board_gets_the_cambridge_four() -> None:
+    assert list(session_month_choices(ExamBoard.oxford_aqa)) == _CAMBRIDGE_CHOICES
 
 
 def test_a_cambridge_filename_still_reads_with_the_same_label() -> None:

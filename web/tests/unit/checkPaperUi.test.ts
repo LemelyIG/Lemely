@@ -5,7 +5,7 @@ import { ChangePaperForm, keepSheetOnListboxEscape, sessionMonthsFor, validYear 
 import { CheckPaper, shortSession } from "@/components/scan/CheckPaper"
 import { ThemedSelect, typeaheadIndex } from "@/components/scan/ThemedSelect"
 import { SharedFile } from "@/components/scan/SharedFile"
-import type { DetectResult } from "@/lib/markingTypes"
+import type { DetectResult, PaperChoice } from "@/lib/markingTypes"
 import { ApiError } from "@/lib/api"
 
 const noop = (): void => undefined
@@ -304,24 +304,42 @@ describe("fix round", () => {
 })
 
 describe("sessionMonthsFor", () => {
-  it("offers the four Cambridge sessions, in order, for any Cambridge choice", () => {
-    for (const month of ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"] as const) {
-      expect(sessionMonthsFor(month)).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen"])
-    }
+  const CAMBRIDGE = ["May/June", "Oct/Nov", "Feb/Mar", "Specimen"]
+  const PEARSON = [...CAMBRIDGE, "January"]
+
+  it("offers a Cambridge subject its four sessions, in order, and never January", () => {
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: CAMBRIDGE })).not.toContain("January")
   })
 
-  it("lists January only while a detected January paper is the current choice", () => {
-    expect(sessionMonthsFor("January")).toEqual(["May/June", "Oct/Nov", "Feb/Mar", "Specimen", "January"])
+  it("offers a Pearson subject January after the four, so a Jan 2019-2023 sitting can be picked by hand", () => {
+    expect(sessionMonthsFor({ sessionMonths: PEARSON })).toEqual(PEARSON)
   })
 
-  it("keeps a detected January paper selected in the form instead of showing the first option", () => {
-    const html = renderToStaticMarkup(
+  it("falls back to the Cambridge four without a server list", () => {
+    expect(sessionMonthsFor(undefined)).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({})).toEqual(CAMBRIDGE)
+    expect(sessionMonthsFor({ sessionMonths: [] })).toEqual(CAMBRIDGE)
+  })
+
+  const pearson = { code: "4MA1", name: "Mathematics A", papers: [{ number: 1 }], sessionMonths: PEARSON }
+  const cambridge = { code: "0580", name: "Mathematics", papers: [{ number: 1 }], sessionMonths: CAMBRIDGE }
+  const form = (subjects: typeof pearson[], month: PaperChoice["sessionMonth"]) =>
+    renderToStaticMarkup(
       createElement(ChangePaperForm, {
-        subjects: [{ code: "4MA1", name: "Mathematics A", papers: [{ number: 1 }] }],
-        initial: { subjectCode: "4MA1", paperNumber: 1, variant: 2, sessionMonth: "January", sessionYear: 2019 },
+        subjects,
+        initial: { subjectCode: subjects[0].code, paperNumber: 1, variant: 2, sessionMonth: month, sessionYear: 2019 },
         onChosen: noop, pending: false, error: null,
       }),
     )
-    expect(html).toContain("January")
+
+  it("keeps a January 2019 Pearson paper selected as January in the form", () => {
+    expect(form([pearson], "January")).toContain("January")
+  })
+
+  it("never shows January for a Cambridge subject, even when a misread cover said January", () => {
+    const html = form([cambridge], "January")
+    expect(html).not.toContain("January")
+    expect(html).toContain("May/June")
   })
 })

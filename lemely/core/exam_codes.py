@@ -18,9 +18,11 @@ SessionMonthLabel = Literal["May/June", "Oct/Nov", "Feb/Mar", "Specimen", "Janua
 CAMBRIDGE_SESSION_LABELS: Final[tuple[str, ...]] = get_args(SessionMonthLabel)[:4]
 
 #: Pearson subject codes the platform accepts, exactly. ``4MA1`` is International GCSE
-#: Mathematics A, ``4XMA1`` its modular cash-in, ``4WM`` the modular units (unit 1 or 2,
-#: Foundation or Higher).
-PEARSON_SUBJECT_CODES: Final[frozenset[str]] = frozenset({"4MA1", "4XMA1", "4WM"})
+#: Mathematics A (linear). ``4WM`` is Mathematics A (Modular): the code printed on every unit
+#: paper, mark scheme and examiner report (``4WM1H/01``), with the unit as the paper. There is
+#: no ``4XMA1``: Pearson's modular cash-in codes are ``4XMAF`` and ``4XMAH`` (one per tier,
+#: a combined award, never a paper), and nothing Pearson prints says ``4XMA1``.
+PEARSON_SUBJECT_CODES: Final[frozenset[str]] = frozenset({"4MA1", "4WM"})
 
 # Longest first, so alternation never stops on a prefix of a longer code.
 _PEARSON_ALTERNATION: Final = "|".join(sorted(PEARSON_SUBJECT_CODES, key=len, reverse=True))
@@ -31,5 +33,5 @@ EXAM_SUBJECT_CODE_RE: Final = re.compile(rf"\d{{4}}|{_PEARSON_ALTERNATION}")
 #: Message for a code that matches neither shape. Plain, no internals.
 EXAM_SUBJECT_CODE_MESSAGE: Final = (
     "subject_code must be a four-digit CAIE syllabus code or a Pearson code "
-    "(4MA1, 4XMA1, 4WM), got {code!r}."
+    "(4MA1, 4WM), got {code!r}."
 )

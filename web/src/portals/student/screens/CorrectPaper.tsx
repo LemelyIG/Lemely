@@ -386,7 +386,7 @@ function ChangePaperSheetHost({ open, onOpenChange, paperId, detect, onResult, c
   choose: ReturnType<typeof useChoosePaper>
 }) {
   const reference = useReference()
-  const subjects = (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })) }))
+  const subjects = (reference.data?.subjects ?? []).map((s) => ({ code: s.code, name: s.name, papers: s.papers.map((p) => ({ number: p.number })), sessionMonths: s.sessionMonths.map((m) => m.label) }))
   const p = detect?.paper
   const initial: PaperChoice | null = p
     ? { subjectCode: p.subjectCode, paperNumber: p.paperNumber, variant: p.variant, sessionMonth: p.sessionMonth as PaperChoice["sessionMonth"], sessionYear: p.sessionYear }

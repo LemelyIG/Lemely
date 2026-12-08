@@ -20,7 +20,7 @@ Two things matter about how ``papers``/``subjects`` rows come to exist here:
    :meth:`~lemely.db.question_bank_repo.QuestionBankService.
    link_past_paper_rows` uses — one get-or-create path for ``papers``, not two
    that could drift. Cambridge papers fill the last two columns from the two digits of the
-   paper code; Pearson Edexcel papers (``4MA1``/``4XMA1``) carry paper 1 or 2 plus the tier
+   paper code; Pearson Edexcel papers (``4MA1``/``4WM``) carry paper 1 or 2 plus the tier
    and R flag in ``paper_variant``, a convention written down once in
    :mod:`lemely.db.pearson_paper`. :func:`identity_from_stem` and :func:`stem_from_identity`
    read and write the file stem of either family; :func:`_identity_from` picks the board from
@@ -167,7 +167,7 @@ def identity_from_stem(stem: str) -> PaperIdentity | None:
     ``caie`` board. Pearson stems (``4MA1_j19_ms_1H``) resolve to the ``edexcel`` board with
     the tier and R flag in ``paper_variant`` (see :mod:`lemely.db.pearson_paper`). A stem in
     neither convention is ``None``, never a near guess. The two conventions cannot overlap:
-    Cambridge codes are four digits, Pearson's start ``4MA1`` or ``4XMA1``.
+    Cambridge codes are four digits, Pearson's are ``4MA1`` and ``4WM``.
     """
     pearson = parse_pearson_stem(stem)
     if pearson is None:

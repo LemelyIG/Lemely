@@ -100,7 +100,8 @@ def test_lowercase_labels_are_read_and_written_in_one_case() -> None:
 
 def test_only_the_edexcel_mathematics_codes_are_pearson() -> None:
     assert is_pearson_subject("4MA1")
-    assert is_pearson_subject("4XMA1")
+    assert is_pearson_subject("4WM")
+    assert not is_pearson_subject("4XMA1")  # not a code Pearson prints on any paper
     for cambridge in ("0580", "0610", "0625", "5070", "9709"):
         assert not is_pearson_subject(cambridge)
 
@@ -131,10 +132,10 @@ def test_a_january_pearson_stem_round_trips_through_identity() -> None:
         "4MA1_s25_ms_2HR",
         "4MA1_w20_ms_2F",
         "4MA1_w25_ms_1H",
-        "4XMA1_s25_ms_1F",
-        "4XMA1_w25_ms_2H",
+        "4WM_s25_ms_1F",
+        "4WM_w25_ms_2H",
         "4MA1_j19_qp_1H",
-        "4XMA1_s25_qp_2FR",
+        "4WM_s25_qp_2FR",
     ],
 )
 def test_every_pearson_stem_round_trips(stem: str) -> None:
@@ -285,16 +286,37 @@ def test_the_modular_units_are_pearson_and_round_trip_as_stems() -> None:
 
 
 @pytest.mark.parametrize(
-    ("label", "paper", "tier"),
-    [("4WM1F", 1, "F"), ("4WM2F", 2, "F"), ("4WM1H", 1, "H"), ("4wm2h", 2, "H")],
+    ("label", "paper", "tier", "regional", "compact"),
+    [
+        ("4WM1F", 1, "F", False, "4WM1F"),
+        ("4WM2F", 2, "F", False, "4WM2F"),
+        ("4WM1H", 1, "H", False, "4WM1H"),
+        ("4wm2h", 2, "H", False, "4WM2H"),
+        # The printed paper reference: /01 is the component, /01R the regional paper.
+        ("4WM1H/01", 1, "H", False, "4WM1H"),
+        ("4WM2F/01R", 2, "F", True, "4WM2FR"),
+        ("4WM1HR", 1, "H", True, "4WM1HR"),
+    ],
 )
-def test_a_printed_modular_unit_code_is_a_paper_code(label: str, paper: int, tier: str) -> None:
+def test_a_printed_modular_unit_code_is_a_paper_code(
+    label: str, paper: int, tier: str, regional: bool, compact: str
+) -> None:
     code = parse_unit_label(label)
-    assert (code.paper, code.tier, code.regional) == (paper, tier, False)
-    assert format_unit_label(code) == label.upper()
+    assert (code.paper, code.tier, code.regional) == (paper, tier, regional)
+    assert format_unit_label(code) == compact
 
 
-@pytest.mark.parametrize("label", ["", "4WM3F", "4WM1X", "4WM1", "4MA11F", "1F", "4WM1FR "])
+def test_a_regional_modular_unit_is_its_own_row() -> None:
+    plain = parse_unit_label("4WM1H/01")
+    regional = parse_unit_label("4WM1H/01R")
+    assert paper_code_to_columns(plain) == (1, 2)
+    assert paper_code_to_columns(regional) == (1, 4)
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["", "4WM3F", "4WM1X", "4WM1", "4MA11F", "1F", "4WM1FR ", "4WM1H/02", "4WM1H/01RR", "4XMAF"],
+)
 def test_a_unit_code_outside_the_convention_is_refused(label: str) -> None:
     with pytest.raises(ValueError, match="Pearson"):
         parse_unit_label(label)
