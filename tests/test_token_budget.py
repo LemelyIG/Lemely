@@ -134,6 +134,12 @@ def test_ceiling_defaults_below_the_tier_line_and_cannot_reach_it() -> None:
         GeminiSettings(claude_request_token_ceiling=100_000)
 
 
+def test_the_max_edge_cannot_be_set_below_the_floor() -> None:
+    GeminiSettings(claude_image_max_px=1568, claude_image_floor_px=1568)
+    with pytest.raises(ValidationError):
+        GeminiSettings(claude_image_max_px=1400, claude_image_floor_px=1568)
+
+
 @pytest.mark.parametrize("budget", [95_000, 70_000, 40_000, 5_000])
 def test_fit_estimate_matches_the_real_fit(budget: int) -> None:
     pages = [_png(1555, 2200)] * 20

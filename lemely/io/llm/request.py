@@ -169,7 +169,13 @@ class LLMRequest:
     timeout_seconds: float | None = None
 
     def fingerprint(
-        self, *, image_token_budget: int, image_floor_px: int, image_enhance: bool
+        self,
+        *,
+        image_token_budget: int,
+        image_floor_px: int,
+        image_enhance: bool,
+        image_max_px: int | None = None,
+        request_ceiling: int | None = None,
     ) -> str:
         """The provider part of this request's cache key (:func:`provider_fingerprint`)."""
         return provider_fingerprint(
@@ -181,4 +187,6 @@ class LLMRequest:
             response_schema=self.response_schema,
             image_count=len(self.images),
             box_convention=self.box_convention,
+            image_max_px=image_max_px,
+            request_ceiling=request_ceiling,
         )

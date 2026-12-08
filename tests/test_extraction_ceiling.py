@@ -190,6 +190,28 @@ def test_a_count_over_the_ceiling_refits_the_pages_once_and_counts_again() -> No
     assert pre["counted_tokens"] == 81_000 and pre["first_count"] == 96_000
 
 
+def test_the_refit_removes_the_whole_excess_so_text_does_not_leave_it_over() -> None:
+    # 20 pages at 2000 px are 75.4k formula tokens. A count of 105k is 15k over the ceiling
+    # less the 3% margin, i.e. 17.7k of pages must go: 57.7k, which is the 1568 px step (46.4k).
+    # Scaling the pages by the whole-request ratio aims at 62.7k and stops at 1800 px (61.3k),
+    # which the API would still count at about 90.9k, over the ceiling.
+    settings = _settings()
+    adapter = _Adapter(counts=[105_000, 85_000])
+    ClaudeProvider(adapter, settings).complete(_request(20), log=structlog.get_logger())  # type: ignore[arg-type]
+    (call,) = adapter.sent
+    assert _long_edge(call) == 1568
+
+
+def test_a_count_exactly_at_the_ceiling_is_not_refitted() -> None:
+    settings = _settings()
+    adapter = _Adapter(counts=[settings.gemini.claude_request_token_ceiling])
+    with capture_logs() as logs:
+        ClaudeProvider(adapter, settings).complete(_request(20), log=structlog.get_logger())  # type: ignore[arg-type]
+    assert len(adapter.count_calls) == 1
+    assert _long_edge(adapter.sent[0]) == 2000
+    assert not [e for e in logs if e["event"] == "claude_over_tier"]
+
+
 def test_a_count_still_over_the_tier_line_after_the_refit_is_an_error() -> None:
     settings = _settings()
     adapter = _Adapter(counts=[130_000, 118_000])

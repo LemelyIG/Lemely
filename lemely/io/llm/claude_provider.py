@@ -252,7 +252,9 @@ class ClaudeProvider:
         API request is counted from the inline copy of the very pages uploaded, and refitting
         means sending a smaller copy of them inline instead (the upload is simply not used).
         Without a count the estimate decides: a request estimated over the ceiling is refitted
-        to this request's own budget.
+        to this request's own budget. The estimate covers images and text, not documents: no
+        request sends both today, and the count endpoint (which does include them) decides
+        where it is asked.
         """
         g = self._settings.gemini
         ceiling = g.claude_request_token_ceiling
@@ -283,12 +285,15 @@ class ClaudeProvider:
                     file_ids=(),
                     documents=documents,
                 )
-        over_count = counted is not None and counted >= ceiling
+        over_count = counted is not None and counted > ceiling
         over_estimate = counted is None and est_total > ceiling
         if over_count or over_estimate:
             if counted is not None:
                 first_count = counted
-                aim = max(int(fitted.est_tokens * ceiling / counted * REFIT_MARGIN), 1)
+                # Page tokens are what the count says they are (the formula is exact at the max
+                # edge), so the pages carry the whole excess over the margin, text included.
+                excess = counted - int(ceiling * REFIT_MARGIN)
+                aim = max(fitted.est_tokens - excess, 1)
             else:
                 aim = token_budget.request_image_budget(
                     g, images=len(req.images), text_chars=text_chars

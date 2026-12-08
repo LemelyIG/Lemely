@@ -408,6 +408,12 @@ class GeminiSettings(BaseModel):
         return value
 
     @model_validator(mode="after")
+    def _max_edge_not_below_floor(self) -> GeminiSettings:
+        if self.claude_image_max_px < self.claude_image_floor_px:
+            raise ValueError("claude_image_max_px cannot be below claude_image_floor_px")
+        return self
+
+    @model_validator(mode="after")
     def _reason_first_excludes_citations(self) -> GeminiSettings:
         if self.correction_reason_first and self.correction_citations:
             raise ValueError("correction_reason_first cannot combine with correction_citations")
