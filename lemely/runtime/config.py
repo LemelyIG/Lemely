@@ -702,12 +702,16 @@ class DetParserSettings(BaseModel):
     # (paper_id, question_id) per DA6, so duplicates COLLAPSE two questions
     # into one leaf and silently narrow every downstream denominator.
     #
-    # Reported, not blocking, and deliberately so: arming routes the paper to
-    # the Gemini fallback, which #166 measured failing on ~50% of the schemes
-    # det cannot parse and 100% of 0606. That trades a silently-wrong paper for
-    # a probably-absent one — a cost and coverage decision, not a tidy-up.
+    # Blocking. A scheme that prints the same label twice (`5070_s21_ms_31`
+    # prints "2(b)(iii)" twice) reconciles on its total while one of the two
+    # parts is marked against the other's tariff. Rejecting sends the paper to
+    # the fallback parser; a wrong mark is worse than an absent scheme.
     # See lemely.io.det.reconcile.check for the measured prevalence.
-    escalate_on_duplicate_leaf_ids: bool = False
+    escalate_on_duplicate_leaf_ids: bool = True
+    # Emit ``Question.scoring_rule`` for compensation ladders and alternative
+    # routes the mark scheme's own text proves (lemely.io.det.routes). Off, a
+    # question that needs a rule is rejected as before.
+    emit_scoring_rules: bool = True
     # #39 bullet 1: a leaf question whose FILTERED primary point sum exceeds its
     # tariff. The invariant is already written, and correctly, on
     # Question.validate_mark_point_sum — but it never RUNS on det output,

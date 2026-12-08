@@ -93,7 +93,12 @@ from lemely.io.scan_render import RenderRefused
 from lemely.io.scheme_parse import SchemeReadFailedError, WorkerSchemeParser
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
-from lemely.runtime.errors import PaidCallGuardError, ParseError, RunStopError
+from lemely.runtime.errors import (
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+    SchemeStructureRefused,
+)
 from lemely.web.deps import (
     AuthContext,
     get_attempt_repo,
@@ -989,7 +994,13 @@ def resolve_mark_scheme(
             primary,
             Fin4MarkSchemeParser(gemini_client, settings, request_deadline=request_deadline),
         )
-        return parser(sibling_scheme)
+        try:
+            return parser(sibling_scheme)
+        except SchemeStructureRefused as exc:
+            # A structure only a scoring rule can express is never read by the AI parser at
+            # upload: the same fixed error as with the fallback off, with the reason in the log.
+            log.warning("scheme_structure_refused", reason=str(exc))
+            raise SchemeReadFailedError from exc
     if metadata is None:
         return None
     return corpus.find_for(metadata)

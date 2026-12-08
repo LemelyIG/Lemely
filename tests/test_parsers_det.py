@@ -36,6 +36,7 @@ from lemely.io.det.mcq import find_mcq_answer_col, parse_mcq_tables
 from lemely.io.det.metadata import extract_metadata
 from lemely.io.det.profiles import SubjectProfile, get_profile, register_profile
 from lemely.io.det.reconcile import check as reconcile_check
+from lemely.io.det.reconcile import paper_selection
 from lemely.io.det.rows import (
     build_questions,
     decompose_compound_q,
@@ -174,6 +175,17 @@ class ParseMarksCellTests(unittest.TestCase):
     def test_b_mark(self) -> None:
         self.assertEqual(parse_marks_cell("B1"), ParsedMark(1, MathMarkType.B))
 
+    def test_follow_through_and_dependent_suffixes_keep_the_printed_value(self) -> None:
+        # 0580_s25_ms_41 8(b) "2FT", 0580_s23_ms_42 4(d)(i) "2dep" and 1(d)
+        # "B1dep", 0580_s24_ms_41 8(c) "B2FT", 7(b)(i) "M1dep".
+        self.assertEqual(parse_marks_cell("2FT"), ParsedMark(2, None))
+        self.assertEqual(parse_marks_cell("2dep"), ParsedMark(2, None))
+        self.assertEqual(parse_marks_cell("B1dep"), ParsedMark(1, MathMarkType.B))
+        self.assertEqual(parse_marks_cell("B2FT"), ParsedMark(2, MathMarkType.B))
+        self.assertEqual(parse_marks_cell("M1 dep"), ParsedMark(1, MathMarkType.M))
+        self.assertIsNone(parse_marks_cell("B1B1"))
+        self.assertIsNone(parse_marks_cell("2 from"))
+
     def test_c_mark(self) -> None:
         self.assertEqual(parse_marks_cell("C1"), ParsedMark(1, MathMarkType.C))
 
@@ -298,6 +310,41 @@ class FindMCQAnswerColTests(unittest.TestCase):
 
 
 class ParseMCQTablesTests(unittest.TestCase):
+    def test_sparse_header_shares_answer_column_with_data(self) -> None:
+        # 0610_w19_ms_13, p. 2: header labels occupy sparse slots.
+        table = [
+            ["", "Question", "", "Answer", "", "", "Marks", ""],
+            ["1", None, None, "C", None, "1", None, None],
+            ["2", None, None, "D", None, "1", None, None],
+        ]
+        questions = parse_mcq_tables([table])
+        self.assertEqual(
+            [(q.id, q.mcq_answer, q.marks) for q in questions],
+            [
+                ("1", MCQAnswer.C, 1),
+                ("2", MCQAnswer.D, 1),
+            ],
+        )
+
+    def test_a_discounted_question_does_not_cost_the_rest_of_its_table(self) -> None:
+        # 0625_s24_ms_21, p. 2: "14 | Question Discounted | 1". The question was
+        # removed from the paper, so it has no key; the other rows still do.
+        from lemely.io.det.mcq import MCQParseDiagnostics
+
+        table: list[list[str | None]] = [
+            ["", "Question", "", "", "Answer", "", "", "Marks", ""],
+            ["13", None, None, "D", None, None, "1", None, None],
+            ["14", None, None, "Question Discounted", None, None, "1", None, None],
+            ["15", None, None, "A", None, None, "1", None, None],
+        ]
+        diag = MCQParseDiagnostics()
+        questions = parse_mcq_tables([table], diagnostics=diag)
+        self.assertEqual(
+            [(q.id, q.mcq_answer) for q in questions], [("13", MCQAnswer.D), ("15", MCQAnswer.A)]
+        )
+        self.assertEqual(diag.questions_discounted, ["14"])
+        self.assertEqual(diag.tables_without_answer_col, 0)
+
     def test_extracts_answer_key(self) -> None:
         table: list[list[str | None]] = [["1", "A"], ["2", "B"], ["3", "C"]]
         questions = parse_mcq_tables([table])
@@ -376,7 +423,7 @@ class MCQSilentLossInstrumentationTests(unittest.TestCase):
         from lemely.io.det.mcq import MCQParseDiagnostics, parse_mcq_tables
 
         good: list[list[str | None]] = [["1", "A"], ["2", "B"]]
-        lost: list[list[str | None]] = [["3", "C"], ["4", "D"], ["5", "QUESTION DISCOUNTED"]]
+        lost: list[list[str | None]] = [["3", "C"], ["4", "D"], ["5", "SEE NOTE"]]
         diag = MCQParseDiagnostics()
 
         questions = parse_mcq_tables([good, lost], source="synthetic", diagnostics=diag)
@@ -422,7 +469,7 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
 
     PDF = Path("/home/sico/PaperScraper/papers/CAIE/igcse/physics-0625/2024/s24/0625_s24_ms_21.pdf")
 
-    def test_0625_s24_ms_21_reports_the_reason_for_its_28_question_loss(self) -> None:
+    def test_0625_s24_ms_21_reads_every_key_except_the_discounted_question(self) -> None:
         if not self.PDF.exists():
             self.skipTest(f"corpus PDF not present: {self.PDF}")
         try:
@@ -440,20 +487,11 @@ class MCQSilentLossRealPaperTests(unittest.TestCase):
         diag = MCQParseDiagnostics()
         questions = parse_mcq_tables(tables, source=self.PDF.name, diagnostics=diag)
 
-        # The measured facts, asserted rather than described: 12 of 40 parse,
-        # and the 28 lost go with ONE discarded table.
-        self.assertEqual(len(questions), 12)
-        self.assertEqual(diag.tables_without_answer_col, 1)
-        self.assertEqual(diag.rows_discarded_data, 29, "28 questions plus the header row")
-
-        rejection = diag.rejections[0]
-        self.assertEqual(rejection["column"], 3)
-        self.assertEqual(rejection["disqualifying_values"], ["QUESTION DISCOUNTED"])
-        self.assertEqual(
-            rejection["disqualifying_count"],
-            1,
-            "a SINGLE anomalous cell costs the entire table — the whole point of #94",
-        )
+        # Question 14 was removed from the paper and has no key. The other 39
+        # are read; before, its cell cost the whole 28-question table.
+        self.assertEqual(len(questions), 39)
+        self.assertEqual(diag.questions_discounted, ["14"])
+        self.assertEqual(diag.tables_without_answer_col, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -877,6 +915,52 @@ class ReconcileTests(unittest.TestCase):
         reconcile_check([parent], _metadata(80))
 
 
+class OptionalSectionReconcileTests(unittest.TestCase):
+    """5070 Paper 2, 2019-2022: Section A is 45 marks, Section B is four
+    10-mark questions of which three are answered (5070_s19_qp_21: "Section B
+    Answer three questions ... The total mark for this section is 30"). The
+    scheme prints all four, so its marks add to 85 against a maximum of 75."""
+
+    @staticmethod
+    def _chemistry(maximum_mark: int = 75, paper_number: int = 2) -> MarkSchemeMetadata:
+        return _metadata(maximum_mark).model_copy(
+            update={"subject_code": "5070", "paper_number": paper_number}
+        )
+
+    @staticmethod
+    def _paper(section_b: tuple[int, ...] = (10, 10, 10, 10)) -> list[Question]:
+        section_a = [_leaf_q(str(n), marks) for n, marks in enumerate((8, 7, 9, 6, 8, 7), 1)]
+        return section_a + [_leaf_q(str(n), marks) for n, marks in enumerate(section_b, 7)]
+
+    def test_three_of_four_section_b_questions_reach_the_maximum(self) -> None:
+        reconcile_check(self._paper(), self._chemistry())
+
+    def test_selection_names_the_four_section_b_questions(self) -> None:
+        selection = paper_selection(self._paper(), self._chemistry())
+        assert selection is not None
+        self.assertEqual(
+            [(s.question_ids, s.answer_count) for s in selection.optional_sections],
+            [(("7", "8", "9", "10"), 3)],
+        )
+
+    def test_a_section_b_question_with_a_lost_mark_still_fails(self) -> None:
+        with self.assertRaises(ParseError):
+            reconcile_check(self._paper((10, 10, 9, 10)), self._chemistry())
+
+    def test_a_lost_section_a_mark_still_fails(self) -> None:
+        questions = self._paper()
+        questions[0] = _leaf_q("1", 7)
+        with self.assertRaises(ParseError):
+            reconcile_check(questions, self._chemistry())
+
+    def test_other_papers_and_syllabuses_have_no_optional_section(self) -> None:
+        self.assertIsNone(paper_selection(self._paper(), self._chemistry(paper_number=4)))
+        self.assertIsNone(paper_selection(self._paper(), self._chemistry(maximum_mark=80)))
+        self.assertIsNone(paper_selection(self._paper(), _metadata(75)))
+        with self.assertRaises(ParseError):
+            reconcile_check(self._paper(), _metadata(75))
+
+
 # ---------------------------------------------------------------------------
 # metadata.extract_metadata
 # ---------------------------------------------------------------------------
@@ -910,6 +994,31 @@ class MetadataExtractionTests(unittest.TestCase):
     def test_maximum_mark_from_cover(self) -> None:
         md = extract_metadata(self._pdf_with_cover(_THEORY_COVER), Path("0625_s19_ms_42.pdf"))
         self.assertEqual(md.maximum_mark, 80)
+
+    def test_matching_question_papers_correct_verified_scheme_maxima(self) -> None:
+        cases = [
+            ("0610_w20_ms_43", "0610/43\nMaximum Mark: 40", 80),
+            ("5070_s22_ms_22", "5070/22\nMaximum Mark: 40", 75),
+            ("5070_s22_ms_22", "5070/22\nMaximum Mark: 80", 80),
+            ("0610_w20_ms_43", "0610/42\nMaximum Mark: 40", 40),
+        ]
+        for stem, cover, maximum in cases:
+            with self.subTest(stem=stem, cover=cover):
+                md = extract_metadata(self._pdf_with_cover(cover), Path(f"{stem}.pdf"))
+                self.assertEqual(md.maximum_mark, maximum)
+
+    def test_misprinted_cover_maximum_of_5070_s22_ms_22_is_replaced_by_the_paper_total(
+        self,
+    ) -> None:
+        # Every public copy of this scheme prints "Maximum Mark: 40". The body
+        # carries 45 marks in Section A and three 10-mark Section B answers,
+        # and the question paper and threshold table both say 75.
+        cover = "Cambridge O Level\nCHEMISTRY 5070/22\nMARK SCHEME\nMaximum Mark: 40\nPublished\n"
+        md = extract_metadata(self._pdf_with_cover(cover), Path("5070_s22_ms_22.pdf"))
+        self.assertEqual(md.maximum_mark, 75)
+        # The same misprint on any other scheme is not second-guessed.
+        other = extract_metadata(self._pdf_with_cover(cover), Path("5070_s21_ms_22.pdf"))
+        self.assertEqual(other.maximum_mark, 40)
 
     def test_paper_type_theory(self) -> None:
         md = extract_metadata(self._pdf_with_cover(_THEORY_COVER), Path("0625_s19_ms_42.pdf"))
@@ -2140,3 +2249,113 @@ class LegacyCoverPageMaximumMarkTests(unittest.TestCase):
         )
         with self.assertRaises(ParseError):
             extract_metadata(self._pdf_with_cover(prose), Path("0580_s13_ms_21.pdf"))
+
+
+class SplitRowAtMarkLinesTests(unittest.TestCase):
+    """One table row holding several stacked marks, split by where each is printed.
+
+    Cells are ``(top, text)`` lines measured from the real PDFs. Each mark is
+    printed level with the first line of the criterion it credits, so position,
+    not line count, says which answer lines belong to which mark.
+    """
+
+    def test_a_subscript_line_stays_with_its_criterion(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_32 8(c): the "2" is a subscript, so two marks face three lines.
+        cells = [
+            [(376.0, "8(c)")],
+            [
+                (376.0, "(image) closer (to lens / F ) owtte"),
+                (381.0, "2"),
+                (389.0, "(image) smaller"),
+            ],
+            [(377.0, "B1"), (389.0, "B1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["8(c)", "(image) closer (to lens / F ) owtte\n2", "B1"],
+                ["", "(image) smaller", "B1"],
+            ],
+        )
+
+    def test_wrapped_method_lines_stay_with_the_method_mark(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_41 1(a)(i): C1 covers two lines, A1 the answer line.
+        cells = [
+            [(96.0, "1(a)(i)")],
+            [
+                (97.0, "a = v/t or a = (v - u)/t in any form"),
+                (112.0, "gradient"),
+                (126.0, "3.0 m / s2"),
+            ],
+            [(96.0, "C1"), (126.0, "A1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["1(a)(i)", "a = v/t or a = (v - u)/t in any form\ngradient", "C1"],
+                ["", "3.0 m / s2", "A1"],
+            ],
+        )
+
+    def test_text_printed_above_the_first_mark_joins_the_first_criterion(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w19_ms_41 3(c)
+        cells = [
+            [(222.0, "3(c)")],
+            [(222.0, "accept reverse comments"), (236.0, "irregular"), (251.0, "further apart")],
+            [(236.0, "B1"), (251.0, "B1")],
+        ]
+        self.assertEqual(
+            split_row_at_mark_lines(cells, 40),
+            [
+                ["3(c)", "accept reverse comments\nirregular", "B1"],
+                ["", "further apart", "B1"],
+            ],
+        )
+
+    def test_a_mark_with_no_answer_text_beside_it_leaves_the_row_alone(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_w24_ms_32 2(a): the other two criteria sit in the rows below.
+        cells = [
+            [(296.0, "2(a)")],
+            [(296.0, "measure the width of n loops with rule")],
+            [(296.0, "B1"), (321.0, "B1"), (345.0, "B1")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_bracketed_alternative_marks_leave_the_row_alone(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        cells = [
+            [(96.0, "4(a)")],
+            [(96.0, "final answer"), (110.0, "method")],
+            [(96.0, "A2"), (110.0, "(C1)")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_a_column_of_digits_with_no_text_beside_it_is_not_a_marks_cell(self) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0625_m21_ms_42 9(c)(i): a truth-table answer, not marks.
+        cells = [[(100.0, "9(c)(i)")], [(100.0, "1"), (112.0, "0"), (124.0, "1"), (136.0, "0")]]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))
+
+    def test_stacked_digits_in_the_answer_are_not_marks_when_a_mark_is_printed_beside_them(
+        self,
+    ) -> None:
+        from lemely.io.det.tables import split_row_at_mark_lines
+
+        # 0580_s20_ms_12 question 18: a two-row vector answer, then one B1.
+        cells = [
+            [(300.0, "18")],
+            [(295.0, "7"), (308.0, "4")],
+            [(295.0, "9"), (308.0, "12")],
+            [(300.0, "B1")],
+        ]
+        self.assertIsNone(split_row_at_mark_lines(cells, 40))

@@ -1097,6 +1097,21 @@ class MarkScheme(BaseModel):
 
         return _search(self.questions)
 
+    def blank_answer_point_ids(self) -> list[str]:
+        """Ids of the answer points that carry no answer text, as ``question/point``.
+
+        A point with nothing to look for cannot be marked, so a *parse* must not
+        produce one. This is a query, not a validator: a scheme already stored
+        keeps loading whatever it holds, and the parsers refuse a new parse that
+        has any (``lemely.io.det.parser``, ``lemely.io.scheme_parse_post``).
+        """
+        return [
+            f"{question.id}/{point.id}"
+            for question in self.all_questions_flat()
+            for point in question.answer_points
+            if not point.point.strip()
+        ]
+
     def all_questions_flat(self) -> list[Question]:
         """Returns every question in the document as a flat list (depth-first),
         including all sub-parts at every level of nesting.

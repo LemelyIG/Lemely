@@ -28,9 +28,12 @@ way).
 
 from __future__ import annotations
 
+from operator import itemgetter
 from typing import Any
 
-from lemely.io.det.marks import is_marks_column
+from pdfplumber.utils.clustering import cluster_objects
+
+from lemely.io.det.marks import is_marks_column, parse_marks_cell
 from lemely.io.det.symbols import desymbolize
 
 # Keywords that strongly indicate a row is a mark-scheme column header.
@@ -94,6 +97,127 @@ def _desymbolize_table(table: list[list[str | None]]) -> list[list[str | None]]:
     return [[desymbolize(cell)[0] if cell else cell for cell in row] for row in table]
 
 
+#: One printed line of a table cell: distance from the top of the page, text.
+Line = tuple[float, str]
+
+# A line belongs to a mark when it starts no higher than this far above the
+# mark's own line. Superscripts sit a few points above their line; the next
+# real line is at least a full line height (about 12 points) away.
+_LINE_SLACK = 5.0
+
+
+def _is_stacked_marks(texts: list[str], max_mark: int) -> bool:
+    """True for two or more lines that are each one plain, unbracketed mark."""
+    return len(texts) > 1 and all(
+        not text.strip().startswith("(") and parse_marks_cell(text, max_mark) is not None
+        for text in texts
+    )
+
+
+def split_row_at_mark_lines(cells: list[list[Line]], max_mark: int) -> list[list[str]] | None:
+    """Split one table row into one row per mark stacked in its marks cell.
+
+    Cambridge prints each mark level with the first line of the criterion it
+    credits, so every line of the other cells goes to the last mark printed at
+    or above it; lines above the first mark go to the first. Returns ``None``,
+    leaving the row as extracted, unless every mark has answer text of its own:
+    bracketed (alternative) marks, a mark whose criterion sits in another row,
+    and a column of digits with nothing beside it are not split.
+    """
+    # The marks cell is the rightmost cell that holds marks and nothing else. A
+    # single mark there means stacked digits further left are answer content.
+    marks_at = next(
+        (
+            index
+            for index in range(len(cells) - 1, 0, -1)
+            if cells[index]
+            and all(parse_marks_cell(text, max_mark) is not None for _, text in cells[index])
+        ),
+        None,
+    )
+    if marks_at is None or not _is_stacked_marks([text for _, text in cells[marks_at]], max_mark):
+        return None
+    starts = [top - _LINE_SLACK for top, _ in cells[marks_at]]
+
+    def band(top: float) -> int:
+        return max(0, sum(1 for start in starts if top >= start) - 1)
+
+    label_at = next((index for index, cell in enumerate(cells) if cell), marks_at)
+    rows = [["" for _ in cells] for _ in starts]
+    for index, cell in enumerate(cells):
+        for position, (top, text) in enumerate(cell):
+            at = position if index == marks_at else band(top)
+            rows[at][index] = f"{rows[at][index]}\n{text}" if rows[at][index] else text
+    for row in rows:
+        described = any(text for index, text in enumerate(row) if label_at < index < marks_at)
+        if not described:
+            return None
+    return rows
+
+
+def _cell_lines(page: Any, bbox: Any, text: str | None) -> list[Line] | None:
+    """The lines of ``text`` with where each is printed, or None if that is unclear.
+
+    The characters inside the cell are grouped into printed lines by height; the
+    result is used only when it reproduces the extracted lines exactly.
+    """
+    if not text or bbox is None:
+        return []
+    x0, top, x1, bottom = bbox
+    chars = [
+        char
+        for char in page.chars
+        if not char["text"].isspace()
+        and x0 <= (char["x0"] + char["x1"]) / 2 < x1
+        and top <= (char["top"] + char["bottom"]) / 2 < bottom
+    ]
+    printed = cluster_objects(chars, itemgetter("top"), 3)
+    wanted = ["".join(line.split()) for line in text.splitlines()]
+    found = ["".join(c["text"] for c in sorted(line, key=itemgetter("x0"))) for line in printed]
+    if found != wanted:
+        return None
+    return [
+        (min(float(c["top"]) for c in line), extracted)
+        for line, extracted in zip(printed, text.splitlines(), strict=True)
+    ]
+
+
+def _split_stacked_marks(
+    page: Any, tables: list[list[list[str | None]]], max_mark: int
+) -> list[list[list[str | None]]]:
+    """Apply :func:`split_row_at_mark_lines` to the rows of ``tables`` that need it."""
+
+    def stacked(row: list[str | None]) -> bool:
+        return any(_is_stacked_marks((cell or "").splitlines(), max_mark) for cell in row[1:])
+
+    if not any(stacked(row) for table in tables for row in table):
+        return tables
+    found = page.find_tables()
+    if len(found) != len(tables):
+        return tables
+    out: list[list[list[str | None]]] = []
+    for table, geometry in zip(tables, found, strict=True):
+        if len(geometry.rows) != len(table):
+            out.append(table)
+            continue
+        rows: list[list[str | None]] = []
+        for row, row_geometry in zip(table, geometry.rows, strict=True):
+            split = None
+            if stacked(row) and len(row_geometry.cells) == len(row):
+                cells = [
+                    _cell_lines(page, bbox, text)
+                    for bbox, text in zip(row_geometry.cells, row, strict=True)
+                ]
+                if all(cell is not None for cell in cells):
+                    split = split_row_at_mark_lines([cell or [] for cell in cells], max_mark)
+            if split is None:
+                rows.append(row)
+            else:
+                rows.extend([[cell or None for cell in part] for part in split])
+        out.append(rows)
+    return out
+
+
 def select_tables(
     pdf: Any,
     page_start: int,
@@ -117,7 +241,7 @@ def select_tables(
     for start in (page_start, max(0, page_start - 1)):
         all_tables: list[list[list[str | None]]] = []
         for page in pages[start:]:
-            page_tables = page.extract_tables()
+            page_tables = _split_stacked_marks(page, page.extract_tables(), max_mark)
             for tbl in page_tables:
                 if qualifies_as_mark_scheme_table(tbl, max_mark):
                     all_tables.append(_desymbolize_table(tbl))
