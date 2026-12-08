@@ -117,6 +117,27 @@ class Spend:
             )
 
 
+def split_scans(sizes: Sequence[int]) -> list[list[int]]:
+    """Photo indices grouped into scans that each fit Lemely's 25 MB upload limit, in order.
+
+    The product refuses a file over ``MAX_SCAN_BYTES`` and wraps picked photos as they are, so a
+    student with many full-size photos uploads several scans. The first scan is ``scan.pdf``.
+    """
+    room = pdfwrap.MAX_SCAN_BYTES - pdfwrap.PDF_OVERHEAD
+    out: list[list[int]] = []
+    used = 0
+    for i, size in enumerate(sizes):
+        cost = size + pdfwrap.PDF_PER_PAGE
+        if cost > room:
+            raise RuntimeError(f"photo {i + 1} alone is {size} bytes: over the upload limit")
+        if not out or used + cost > room:
+            out.append([])
+            used = 0
+        out[-1].append(i)
+        used += cost
+    return out
+
+
 def _own_page(
     group: manifest.GroupSpec, spec: manifest.PageSpec, pdfs: dict[str, bytes], dpi: int,
     params: Params, marked: bytes | None,
@@ -210,14 +231,19 @@ def render_group(
         summaries.append({"n": n, "role": spec.role, "expected": spec.expected,
                           "unreadable": result.truth["scene"]["unreadable"],
                           "bytes": len(result.data)})  # fmt: skip
-    scan = pdfwrap.assemble_pdf(jpegs)
-    problems = pdfwrap.check_limits(jpegs, scan)
-    if problems:
-        raise RuntimeError(f"{group.group_id}: generated scan breaks Lemely's limits: {problems}")
-    (folder / "scan.pdf").write_bytes(scan)
-    spend.add(len(scan))
+    scans: list[dict[str, Any]] = []
+    for k, pages in enumerate(split_scans([len(j) for j in jpegs])):
+        chunk = [jpegs[i] for i in pages]
+        scan = pdfwrap.assemble_pdf(chunk)
+        problems = pdfwrap.check_limits(chunk, scan)
+        if problems:
+            raise RuntimeError(f"{group.group_id}: scan breaks Lemely's limits: {problems}")
+        name = "scan.pdf" if k == 0 else f"scan.{k + 1}.pdf"
+        (folder / name).write_bytes(scan)
+        spend.add(len(scan))
+        scans.append({"file": name, "pages": [i + 1 for i in pages], "bytes": len(scan)})
     record = {"group": group.record(), "photos": summaries, "mcq_truth": mcq_truth,
-              "scan_bytes": len(scan)}  # fmt: skip
+              "scan_bytes": sum(s["bytes"] for s in scans), "scans": scans}  # fmt: skip
     (folder / "group.json").write_bytes(canonical_json(record))
     return record
 

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 MAX_SCAN_BYTES = 25 * 1024 * 1024
+PDF_OVERHEAD = 1024  # header, catalogue, page tree and trailer, with room to spare
+PDF_PER_PAGE = 512  # one page object, its image dictionary and its content stream
 MAX_PAGE_PX = 16_000_000
 MAX_DECODE_PX = 40_000_000
 MAX_SCAN_PAGES = 40

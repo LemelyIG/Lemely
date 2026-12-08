@@ -200,3 +200,46 @@ def test_a_full_size_native_photo_respects_lemelys_limits_and_the_published_size
         assert estimate_q(im) == plan.channel.jpeg_q
     assert pdfwrap.check_limits([result.data], pdfwrap.assemble_pdf([result.data])) == []
     assert result.truth["scene"]["page_visible_share"] > 0 and result.truth["sha256"]
+
+
+# --- a full-size native group is more than one upload (found by the first real run) ---------
+
+
+def test_scans_are_split_in_order_so_each_fits_the_upload_limit() -> None:
+    assert build.split_scans([10_000_000] * 5) == [[0, 1], [2, 3], [4]]
+    assert build.split_scans([100, 200, 300]) == [[0, 1, 2]]
+    assert build.split_scans([]) == []
+    big = pdfwrap.MAX_SCAN_BYTES
+    with pytest.raises(RuntimeError, match="over the upload limit"):
+        build.split_scans([100, big])
+
+
+def test_the_overhead_constants_cover_what_a_real_scan_adds(mcq_pool) -> None:
+    jpegs = [_tiny_jpeg(n) for n in range(7)]
+    scan = pdfwrap.assemble_pdf(jpegs)
+    extra = len(scan) - sum(len(j) for j in jpegs)
+    assert extra <= pdfwrap.PDF_OVERHEAD + len(jpegs) * pdfwrap.PDF_PER_PAGE
+
+
+def _tiny_jpeg(n: int) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (40 + n, 60), (n * 20, 100, 200)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+def test_a_group_over_the_limit_is_written_as_several_scans(
+    mcq_pool, planned, tmp_path, monkeypatch
+) -> None:
+    group = planned[0][0]
+    monkeypatch.setattr(pdfwrap, "MAX_SCAN_BYTES", 8_000)
+    record = build.render_group(group, mcq_pool, PARAMS, tmp_path, build.Spend(), scale=SCALE)
+    folder = tmp_path / group.split / group.group_id
+    scans = record["scans"]
+    assert len(scans) > 1 and scans[0]["file"] == "scan.pdf" and scans[1]["file"] == "scan.2.pdf"
+    taken: list[bytes] = []
+    for entry in scans:
+        data = (folder / entry["file"]).read_bytes()
+        assert len(data) <= 8_000 and entry["bytes"] == len(data)
+        taken += pdfwrap.extract_jpegs(data)
+    assert taken == [p.read_bytes() for p in sorted(folder.glob("*.jpg"))]  # every page, in order
+    assert [n for e in scans for n in e["pages"]] == list(range(1, len(group.pages) + 1))
