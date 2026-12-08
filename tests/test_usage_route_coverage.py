@@ -71,6 +71,8 @@ METERED: frozenset[Key] = frozenset(
         ("POST", "/api/student/correct"),
         ("POST", "/api/papers/upload"),
         ("POST", "/api/papers/{paper_id}/regrade"),
+        ("POST", "/api/papers/{paper_id}/cover/retry"),
+        ("POST", "/api/student/uploads/{paper_id}/detect"),
         ("POST", "/api/quizzes/preview"),
         ("POST", "/api/quizzes/generate"),
         ("POST", "/api/student/attempts/{attempt_id}/questions/{question_result_id}/self-review"),

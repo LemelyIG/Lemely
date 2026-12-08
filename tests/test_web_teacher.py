@@ -59,6 +59,7 @@ from lemely.db.teacher_paper_repo import TeacherPaperRepository, TeacherPaperRow
 from lemely.io import scheme_parse
 from lemely.io.gemini import GeminiClient
 from lemely.io.history_store import HistoryStore
+from lemely.io.scan_metadata import CoverRead
 from lemely.runtime import sandbox
 from lemely.runtime.config import DatabaseSettings, SandboxSettings, Settings, load_settings
 from lemely.runtime.errors import ExternalServiceError
@@ -608,6 +609,36 @@ def test_upload_filename_cannot_escape_sandbox(
     assert keys == [f"teacher/{teacher_user}/{uuid.UUID(paper_id).hex}/evil.pdf"]
 
 
+def test_upload_saves_the_page_crops(
+    client: TestClient, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    """The ``crops`` field is stored on the row, as the browser's JSON round-trips it."""
+    crops = [
+        {"page": 1, "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], "rotation": 90}
+    ]
+    resp = client.post(
+        "/api/papers/upload",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 data", "application/pdf")},
+        data={"crops": json.dumps(crops)},
+    )
+    assert resp.status_code == 200, resp.text
+    with pg_sessionmaker() as session:
+        row = session.get(TeacherPaper, uuid.UUID(resp.json()["paperId"]))
+        assert row is not None and row.page_crops == crops
+
+
+def test_upload_refuses_bad_crops_before_storing_anything(
+    client: TestClient, storage_backend: FakeStorageBackend
+) -> None:
+    resp = client.post(
+        "/api/papers/upload",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 data", "application/pdf")},
+        data={"crops": "{not json"},
+    )
+    assert resp.status_code == 422
+    assert storage_backend._objects == {}
+
+
 def test_upload_over_size_cap_is_413(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """A scan larger than the module cap is rejected with 413, not written whole."""
     monkeypatch.setattr(teacher, "_MAX_UPLOAD_BYTES", 8)
@@ -1006,9 +1037,13 @@ def test_detection_failure_is_recorded_without_failing_the_upload(
     real consequences of a crash there: a ``WARNING`` naming it, and the scan
     itself still sitting in storage regardless — the job goes on to its
     (unrelated) terminal state rather than losing the upload or dying on the
-    detection exception.
+    detection exception. Every upload is a batch of one and its exam is read
+    with its cover, so the warning is the cover read's fixed sentence; the
+    exam-only ``DETECTION_FAILED_MESSAGE`` is for a paper with no cover to
+    read (``tests/test_teacher_cover_job.py``).
     """
     from lemely.runtime.events import EventType, bus
+    from lemely.web.services.cover_link import COVER_READ_FAILED_MESSAGE
 
     def _boom(_client: object) -> object:
         raise RuntimeError("detection exploded")
@@ -1040,7 +1075,8 @@ def test_detection_failure_is_recorded_without_failing_the_upload(
     finally:
         bus.unsubscribe(EventType.WARNING, _capture)
 
-    assert any("detection exploded" in w for w in warnings)
+    assert COVER_READ_FAILED_MESSAGE in warnings
+    assert not any("detection exploded" in w for w in warnings)
     assert storage_backend.download(settings.storage.bucket, row.storage_path) == b"%PDF-1.4"
 
 
@@ -1192,8 +1228,7 @@ def test_grade_reports_worker_failure_as_an_error_frame(
     paper_id = resp.json()["paperId"]
 
     row = _settle(paper_repo, paper_id)
-    assert row.error is not None
-    assert "gemini exploded" in row.error
+    assert row.error == teacher.GRADING_FAILED_MESSAGE
     assert client.get(f"/api/papers/{paper_id}").json()["error"] == row.error
 
 
@@ -1299,9 +1334,10 @@ def test_upload_does_not_wait_on_metadata_detection(
     class _SlowExtractor:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> ExamMetadata:
+        # Every upload is a batch of one, so its exam is read with its cover.
+        def read_cover(self, _scan_path: object, *, pages: int) -> CoverRead:
             release.wait(timeout=10)
-            return detected
+            return CoverRead(metadata=detected, candidate_name=None)
 
     monkeypatch.setattr(teacher, "ScanMetadataExtractor", _SlowExtractor)
 
@@ -1570,10 +1606,12 @@ def test_paper_being_marked_reports_processing_not_queued(
     assert teacher._row_kind(_settle(paper_repo, paper_id)) == "graded"
 
 
-def test_failed_grade_is_terminal_and_carries_the_reason(
+def test_failed_grade_is_terminal_and_carries_a_fixed_sentence(
     client: TestClient, paper_repo: TeacherPaperRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A crashed run ends at ``failed`` with the message, not back at queued.
+    """A crashed run ends at ``failed`` with a fixed sentence, not back at queued.
+
+    The sentence is fixed because an exception's text can carry the student's answers.
 
     A paper that can never progress must say so. Left at "Queued" it is
     indistinguishable from one still waiting its turn, which is exactly the
@@ -1592,12 +1630,13 @@ def test_failed_grade_is_terminal_and_carries_the_reason(
     row = _settle(paper_repo, paper_id)
 
     assert teacher._row_kind(row) == "failed"
-    assert row.error is not None
-    assert "gemini exploded" in row.error
+    assert row.error == teacher.GRADING_FAILED_MESSAGE
 
     card = client.get("/api/papers").json()["papers"][0]
     assert card["kind"] == "failed"
-    assert "gemini exploded" in client.get(f"/api/papers/{paper_id}").json()["error"]
+    detail = client.get(f"/api/papers/{paper_id}")
+    assert detail.json()["error"] == teacher.GRADING_FAILED_MESSAGE
+    assert "gemini exploded" not in detail.text
 
 
 @pytest.mark.usefixtures("sandboxed")
@@ -1605,8 +1644,8 @@ def test_a_worker_failure_in_extraction_never_reaches_the_paper_row(
     client: TestClient, paper_repo: TeacherPaperRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """#260 (Task 10 review item 2): when the extraction worker fails, the
-    failed row says the fixed "Could not render this scan", never the
-    child's exception text. The route formats ``str(exc)`` as it always has."""
+    failed row says the fixed grading-failed sentence, never the child's
+    exception text (neither the worker's own sentence nor anything else)."""
     from lemely.io import rasterise
     from lemely.web.routers import student as student_router
     from lemely.web.services import grading as grading_service
@@ -1623,7 +1662,7 @@ def test_a_worker_failure_in_extraction_never_reaches_the_paper_row(
     row = _settle(paper_repo, paper_id)
 
     assert teacher._row_kind(row) == "failed"
-    assert row.error == "Grading failed: Could not render this scan"
+    assert row.error == teacher.GRADING_FAILED_MESSAGE
     detail = client.get(f"/api/papers/{paper_id}")
     assert detail.json()["error"] == row.error
     assert "DISTINCTIVE" not in detail.text
@@ -1644,15 +1683,16 @@ def test_paper_without_a_resolvable_scheme_does_not_sit_queued(
     assert "mark scheme" in row.error.lower()
 
 
-def test_a_failed_papers_reason_stays_visible_to_a_client_polling_later(
+def test_a_failed_papers_sentence_stays_visible_to_a_client_polling_later(
     client: TestClient, paper_repo: TeacherPaperRepository, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A client that only checks in after the run has already failed still learns why.
+    """A client that only checks in after the run has already failed still learns it did.
 
     With grading started at upload rather than behind a stream a browser must
     hold open (DS14 deletes ``POST /papers/{id}/grade``), a caller can poll
-    long after the run is over — the failure reason has to survive on the row
-    for that caller too, not just one that happened to be watching live.
+    long after the run is over — the failure has to survive on the row for
+    that caller too, not just one that happened to be watching live. Its
+    sentence is fixed: the exception text can carry the student's answers.
     """
     from lemely.web.routers import student as student_router
     from lemely.web.services import grading as grading_service
@@ -1668,7 +1708,7 @@ def test_a_failed_papers_reason_stays_visible_to_a_client_polling_later(
 
     body = client.get(f"/api/papers/{paper_id}").json()
     assert body["kind"] == "failed"
-    assert "gemini exploded" in body["error"]
+    assert body["error"] == teacher.GRADING_FAILED_MESSAGE
 
 
 def test_paper_detail_reports_live_pipeline_instead_of_409(
@@ -2117,8 +2157,9 @@ def test_card_name_is_the_detected_paper_label(
     class _Extractor:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> ExamMetadata:
-            return detected
+        # Every upload is a batch of one, so its exam is read with its cover.
+        def read_cover(self, _scan_path: object, *, pages: int) -> CoverRead:
+            return CoverRead(metadata=detected, candidate_name=None)
 
     monkeypatch.setattr(teacher, "ScanMetadataExtractor", _Extractor)
     monkeypatch.setattr(student_router, "resolve_mark_scheme", lambda *_a, **_k: None)

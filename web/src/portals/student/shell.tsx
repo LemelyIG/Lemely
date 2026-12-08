@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V3 */
+import { lazy, Suspense } from "react"
 import { Link, matchPath, useLocation } from "react-router-dom"
 import { LazyUpgradePlanButton } from "@/components/billing/lazy-upgrade-plan-button"
 import { Camera, CalendarDots, House, Notepad, UserCircle, type Icon } from "@phosphor-icons/react"
@@ -107,6 +108,19 @@ function subjectRows(subjects: readonly SubjectRow[]): ShellTreeRow[] {
   }))
 }
 
+// Loads after first paint: it only drains the offline queue and shows strips, so it stays out of the entry chunk.
+const LazyQueuedUploadsBanner = lazy(() =>
+  import("@/components/scan/QueuedUploadsBanner").then((module) => ({ default: module.QueuedUploadsBanner })),
+)
+
+function QueuedUploadsBanner({ hideWaiting }: { hideWaiting: boolean }) {
+  return (
+    <Suspense fallback={null}>
+      <LazyQueuedUploadsBanner hideWaiting={hideWaiting} />
+    </Suspense>
+  )
+}
+
 export interface StudentShellProps {
   pending: boolean
   prefetchCorrectPaper: ReturnType<typeof prefetchOnIntent>
@@ -160,6 +174,8 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
     qualificationLevelLabel(reference?.qualificationLevels, studentProfile.data?.profile.qualificationLevel),
     subjects.length,
   )
+  // The scan screen shows its own saved uploads, so the waiting strip is hidden there. The banner itself stays mounted: unmounting it would drain the queue again on every return.
+  const onScanScreen = matchPath({ path: "/student/correct", end: false }, pagePath) !== null
   const scan = (className?: string) => (
     <Link to="/student/correct" viewTransition className={cn(SHELL_BUTTON_OUTLINE, className)} {...prefetchCorrectPaper}>
       <ShellIcon name="cam" />
@@ -173,6 +189,7 @@ export function StudentShell({ pending, prefetchCorrectPaper, overlay }: Student
       drawerTitle="Lemely"
       pending={pending}
       overlay={overlay}
+      contentBanner={<QueuedUploadsBanner hideWaiting={onScanScreen} />}
       sidebar={{
         navLabel: "Main",
         homeTo: "/student",

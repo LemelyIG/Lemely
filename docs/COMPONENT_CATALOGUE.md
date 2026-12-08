@@ -428,6 +428,14 @@ stores that the client refuses.
   Esc closes the picker before the dialog). It is waitlist-specific, not a catalogue
   primitive.
 
+## ThemedSelect — scan flow single-select (L6 Task 17)
+- `web/src/components/scan/ThemedSelect.tsx` —
+  `ThemedSelect({ label, value, options: {value,label}[], onChange, disabled?, defaultOpen? })`.
+- A themed ARIA listbox that replaces the native `<select>` in the scan sheets (the shared
+  `ui/select.tsx` stays native for other screens). Opens in flow under the trigger, so a
+  bottom sheet cannot clip it. Keys: arrows, Home/End, Enter/Space pick, Esc closes the list
+  only (not the sheet), Tab closes. 44px trigger and options, logical edges for RTL, tokens only.
+
 ## Listbox select (themed single-choice picker)
 - `web/src/components/ui/listbox-select.tsx` — `ListboxSelect({ label, options, value, onChange, children, triggerClassName, className, align, defaultOpen })`;
   keyboard rules in `web/src/lib/listboxModel.ts` (pure, unit-tested).

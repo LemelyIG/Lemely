@@ -900,6 +900,14 @@ def test_execute_deletes_only_the_purged_users_objects_after_their_rows_commit(
     engine: Engine, objects_world: World, local_settings: Settings
 ) -> None:
     storage = FakeStorage()
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
+                "VALUES (:u, 'bt/execute.pdf')"
+            ),
+            {"u": objects_world.stranger_teacher},
+        )
 
     def _rows_already_gone() -> None:
         # The database goes first: no object is deleted until the rows are committed away, so a
@@ -914,6 +922,8 @@ def test_execute_deletes_only_the_purged_users_objects_after_their_rows_commit(
     names = {UP: "uploads", AV: "avatars", EV: "tutor_evidence"}
     for bucket, key in storage.deleted:
         got.setdefault(names[bucket], []).append(key)
+    assert storage.deleted.count((UP, "bt/execute.pdf")) == 1
+    got["uploads"].remove("bt/execute.pdf")
     assert {k: sorted(v) for k, v in got.items()} == DOOMED_OBJECTS
     survivors = {"shared/x.pdf", "u/keep/b.pdf", "u/mixed/q.pdf", "u/mixed/mark_scheme.pdf"}
     survivors |= {"av/keep.png", "tp/kept.pdf", "ev/kept.pdf"}
@@ -1213,6 +1223,7 @@ SHARED_REFERENCE_OBJECT_COLUMNS = {
 }
 
 NOT_OBJECT_COLUMNS = {
+    ("teacher_papers", "result_exam_key"),  # a class exam's identity key, not a stored object
     ("subjects", "source_url"),  # reference data: where a syllabus came from
     ("syllabus_papers", "source_url"),
     ("syllabus_papers", "source_document"),  # provenance: the transcribed document's file name
@@ -1259,6 +1270,81 @@ def test_no_other_key_or_url_like_column_can_hide_an_object(engine: Engine) -> N
     registered = {(c.table, c.column) for c in STORAGE_COLUMNS}
     unexplained = found - registered - NOT_OBJECT_COLUMNS - SHARED_REFERENCE_OBJECT_COLUMNS
     assert unexplained == set(), f"new key/url-like columns: register or allow-list {unexplained}"
+
+
+def test_a_batch_scheme_is_deleted_once_and_kept_while_any_other_row_holds_it(
+    engine: Engine, world: World
+) -> None:
+    """``teacher_upload_batches.scheme_storage_path`` is an uploads-bucket object of its uploader.
+
+    A key a doomed batch shares with its own papers is deleted once; a key a surviving row (a
+    kept user's paper, a soft-deleted kept paper, or a kept batch) still names is left alone.
+    """
+    doomed_user, kept_user = world.stranger_teacher, world.keep_teacher
+
+    with engine.connect() as conn:
+        try:
+
+            def batch(owner: uuid.UUID, key: str) -> uuid.UUID:
+                row = conn.execute(
+                    sa.text(
+                        "INSERT INTO teacher_upload_batches (uploaded_by, scheme_storage_path) "
+                        "VALUES (:u, :k) RETURNING id"
+                    ),
+                    {"u": owner, "k": key},
+                ).one()
+                return uuid.UUID(str(row[0]))
+
+            def paper(
+                owner: uuid.UUID,
+                key: str,
+                *,
+                batch_id: uuid.UUID | None = None,
+                soft_deleted: bool = False,
+            ) -> None:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO teacher_papers (uploaded_by, storage_path, "
+                        "scheme_storage_path, batch_id, deleted_at) VALUES (:u, :p, :k, :b, "
+                        "CASE WHEN :d THEN now() END) "
+                    ),
+                    {
+                        "u": owner,
+                        "p": f"bt/paper-{uuid.uuid4().hex}.pdf",
+                        "k": key,
+                        "b": batch_id,
+                        "d": soft_deleted,
+                    },
+                )
+
+            shared = batch(doomed_user, "bt/shared.pdf")
+            paper(doomed_user, "bt/shared.pdf", batch_id=shared)
+            paper(doomed_user, "bt/shared.pdf", batch_id=shared)
+            batch(doomed_user, "bt/held-by-paper.pdf")
+            paper(kept_user, "bt/held-by-paper.pdf")
+            batch(doomed_user, "bt/held-by-soft-deleted.pdf")
+            paper(kept_user, "bt/held-by-soft-deleted.pdf", soft_deleted=True)
+            kept_batch = batch(kept_user, "bt/held-by-batch.pdf")
+            paper(doomed_user, "bt/held-by-batch.pdf", batch_id=kept_batch)
+            batch(doomed_user, "bt/alone.pdf")
+
+            batch(world.stranger, "bt/shared.pdf")
+            batch(doomed_user, "bt/upload/mark_scheme.pdf")
+            conn.execute(
+                sa.text("INSERT INTO uploads (user_id, storage_path) VALUES (:u, :p)"),
+                {"u": world.keep_student, "p": "bt/upload/paper.pdf"},
+            )
+            plan = plan_purge(conn, KEEP)
+        finally:
+            conn.rollback()
+
+    def schemes(keys: list[str]) -> list[str]:
+        return sorted(k for k in keys if k.startswith("bt/") and not k.startswith("bt/paper-"))
+
+    ours = schemes(plan.objects.get("uploads", []))
+    assert ours == ["bt/alone.pdf", "bt/shared.pdf"]  # once each, nothing a survivor holds
+    assert not any(schemes(ks) for b, ks in plan.objects.items() if b != "uploads")
+    assert plan.objects_kept_shared >= 4
 
 
 # ── Unreferenced objects under a purged user's prefix (S4) ───────────────────
@@ -1865,9 +1951,25 @@ def _value_for(conn: sa.Connection, data_type: str, udt_name: str) -> object:
 #: combined row (columns joined by ``+``) the schema itself forbids. The test below fails if a
 #: foreign key can be neither seeded nor listed here.
 NOT_GENERICALLY_SEEDABLE: dict[tuple[str, str], str] = {
-    ("quizzes", "student_id+teacher_id"): "ck_quizzes_owner_xor: a quiz has one owner, so both "
+    (
+        "quizzes",
+        "student_id+teacher_id",
+    ): "ck_quizzes_ck_quizzes_owner_xor: a quiz has one owner, so both "
     "columns can never be set on one row; each is seeded alone in phase one",
+    ("teacher_upload_batches", "released_by+uploaded_by"): "ck_teacher_upload_batches_"
+    "releaser_is_uploader: the releaser is the uploader, so two distinct users can never be set "
+    "on one row; each column is seeded alone in phase one",
 }
+
+
+def _excused(table: str, columns: str, error: str) -> bool:
+    """True when ``error`` is the very check constraint ``NOT_GENERICALLY_SEEDABLE`` names.
+
+    Each reason starts with the constraint (``ck_...: why``); any other error for a listed
+    combination is still a failure.
+    """
+    reason = NOT_GENERICALLY_SEEDABLE.get((table, columns))
+    return reason is not None and f'"{reason.split(":", 1)[0]}"' in error
 
 
 #: Single-row tables whose one row a migration inserts, with the key to match it on. There is no
@@ -1946,6 +2048,11 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         # role, and no other invite has either.
         values["role"] = lit("'assistant'::inviterole")
         values["assistant_role"] = lit("'co_teacher'::assistantrole")
+    if table == "teacher_upload_batches" and column == "released_by":
+        # ck_teacher_upload_batches_release_pair: released_at and released_by are set together;
+        # releaser_is_uploader: the releaser is the uploader.
+        values["released_at"] = lit("now()")
+        values["uploaded_by"] = user_id
     if table == "quiz_assignments" and column == "student_id":
         values = {}  # the check wants class_id NULL when student_id is set
     return values
@@ -2064,7 +2171,7 @@ def test_every_foreign_key_into_users_is_deleted_or_cleared_before_users(engine:
                 conn.execute(sa.text("DELETE FROM users WHERE id = :i"), {"i": user_id})
             else:
                 seeded.append((table, column))
-    unexplained = [s for s in skipped if (s[0], s[1]) not in NOT_GENERICALLY_SEEDABLE]
+    unexplained = [s for s in skipped if not _excused(*s)]
     assert not unexplained, f"could not seed a row for these foreign keys: {unexplained}"
     assert len(seeded) + len(skipped) == len(refs) and seeded
 
@@ -2096,7 +2203,7 @@ def test_every_foreign_key_into_users_is_deleted_or_cleared_before_users(engine:
                     skipped.append((table, "+".join(sorted(columns)), error))
                 else:
                     seeded_multi.append(table)
-    unexplained = [s for s in skipped if (s[0], s[1]) not in NOT_GENERICALLY_SEEDABLE]
+    unexplained = [s for s in skipped if not _excused(*s)]
     assert not unexplained, f"could not seed a row for these foreign keys: {unexplained}"
     assert "invites" in seeded_multi, seeded_multi
 
@@ -2521,3 +2628,66 @@ def test_execute_purge_leaves_the_transactions_lock_timeout_as_it_found_it(engin
         before = conn.execute(sa.text("SHOW lock_timeout")).scalar_one()
         execute_purge(conn, plan_purge(conn, KEEP))
         assert conn.execute(sa.text("SHOW lock_timeout")).scalar_one() == before
+
+
+def test_purge_removes_the_marking_progress_of_a_doomed_users_papers_only(engine: Engine) -> None:
+    """Progress has no foreign key to the paper, so the purge must reach it through the paper id.
+
+    A doomed student's upload and a doomed teacher's paper each leave a progress row that the
+    owner kind ties to its table; the kept user's rows of both kinds, and a progress row that
+    belongs to neither, stay.
+    """
+    doomed, kept = uuid.uuid4(), uuid.uuid4()
+    upload = {"doomed": uuid.uuid4(), "kept": uuid.uuid4()}
+    paper = {"doomed": uuid.uuid4(), "kept": uuid.uuid4()}
+    stray = uuid.uuid4()
+    with engine.begin() as conn:
+        for uid, email, role in (
+            (doomed, "gone@example.com", "student"),
+            (kept, "keeper@lemelyig.com", "teacher"),
+        ):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO users (id, email, role, email_verified_at) "
+                    "VALUES (:i, :e, :r, now())"
+                ),
+                {"i": uid, "e": email, "r": role},
+            )
+        for who, owner in (("doomed", doomed), ("kept", kept)):
+            conn.execute(
+                sa.text(
+                    "INSERT INTO uploads (id, user_id, storage_path, status) "
+                    "VALUES (:i, :u, :p, 'pending')"
+                ),
+                {"i": upload[who], "u": owner, "p": f"uploads/{owner}/{upload[who].hex}/scan.pdf"},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO teacher_papers (id, uploaded_by, storage_path, status) "
+                    "VALUES (:i, :u, :p, 'pending')"
+                ),
+                {"i": paper[who], "u": owner, "p": f"teacher/{owner}/{paper[who].hex}/scan.pdf"},
+            )
+        progress = (
+            (upload["doomed"], "student"),
+            (upload["kept"], "student"),
+            (paper["doomed"], "teacher"),
+            (paper["kept"], "teacher"),
+            (stray, "student"),
+        )
+        for paper_id, kind in progress:
+            conn.execute(
+                sa.text(
+                    "INSERT INTO marking_progress (paper_id, owner_kind, questions, missing_pages, "
+                    "attempt) VALUES (:p, :k, '[]'::jsonb, '[]'::jsonb, 1)"
+                ),
+                {"p": paper_id, "k": kind},
+            )
+    with engine.begin() as conn:
+        plan = plan_purge(conn, KEEP)
+        assert plan.deleted_rows["marking_progress"] == 2
+        execute_purge(conn, plan)
+
+    with engine.connect() as conn:
+        left = {r[0] for r in conn.execute(sa.text("SELECT paper_id FROM marking_progress"))}
+    assert left == {upload["kept"], paper["kept"], stray}

@@ -337,6 +337,13 @@ def correct_client(
     # Issue #10 / D7.5: see `_PgUserMirror`'s own docstring above.
     app.dependency_overrides[get_user_mirror] = lambda: _PgUserMirror(pg_sessionmaker)
     app.dependency_overrides[get_user_zone_reader] = lambda: UserZoneReader(pg_sessionmaker)
+    from lemely.db.marking_progress_repo import MarkingProgressRepository
+    from lemely.web.services.marking_progress import get_marking_progress_repo
+
+    # Without this the run's progress writes land on the ambient dev database.
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     yield TestClient(app), student_id
     app.dependency_overrides.clear()
 

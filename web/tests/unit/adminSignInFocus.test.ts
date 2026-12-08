@@ -16,7 +16,6 @@ afterAll(() => dom.restore())
 vi.mock("@/lib/offline/queryPersister", () => ({
   persister: { removeClient: () => Promise.resolve() },
 }))
-vi.mock("@/lib/offline/uploadQueue", () => ({ clearUploadQueue: () => Promise.resolve() }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: () => "", dismiss: () => {} }) }))
 
 vi.setConfig({ testTimeout: 30_000 })

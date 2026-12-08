@@ -23,6 +23,7 @@ import { SCAN_ACCEPT, SCHEME_ACCEPT } from "@/lib/scanAccept"
 
 const screens = [
   ["src", "portals", "student", "screens", "CorrectPaper.tsx"],
+  ["src", "components", "scan", "DropZone.tsx"],
   ["src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"],
   ["src", "portals", "teacher", "screens", "MarkSchemes.tsx"],
 ] as const
@@ -54,7 +55,7 @@ describe("SCHEME_ACCEPT", () => {
 })
 
 describe("upload pickers", () => {
-  it.each(screens)("%s/%s/%s/%s/%s names its accept list from the constants", (...parts) => {
+  it.each(screens.map((parts) => [parts.join("/"), parts] as const))("%s names its accept list from the constants", (_name, parts) => {
     const source = readScreen(parts)
     expect(source).not.toContain("image/*")
     const withAccept = pickers(source).filter((picker) => picker.accept !== undefined)

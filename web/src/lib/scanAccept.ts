@@ -16,3 +16,6 @@ export const SCAN_ACCEPT = "application/pdf,image/jpeg,image/png,image/tiff,imag
  * be refused. Checked by `tests/unit/scanAccept.test.ts`.
  */
 export const SCHEME_ACCEPT = "application/pdf"
+
+/** The scan list's image formats only: the "Photos" picker, where a PDF would be a mixed pick. */
+export const IMAGE_ACCEPT = SCAN_ACCEPT.split(",").filter((type) => type.startsWith("image/")).join(",")

@@ -30,14 +30,18 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
+import structlog
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
+from lemely.core.cover_match import claimed_student
 from lemely.core.deletion import (
     integrity_hold_until,
     is_within_restore_window,
     restore_deadline,
     restore_floor,
 )
+from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import (
     SESSION_MONTH_LABELS,
@@ -48,13 +52,31 @@ from lemely.db.models.enums import (
 )
 from lemely.db.models.ops import ReviewQueueItem
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.released_attempt import (
+    ReleasedAttemptRetryError,
+    batch_has_student,
+    batch_holds_student,
+    lock_paper_chain,
+    retire_attempt,
+    retry_on_abort,
+    stored_candidates,
+    sync_keeping_the_marking,
+    withdraw_released_attempt_in,
+)
 from lemely.db.review_repo import console_paper_label
 from lemely.db.session import INCLUDE_DELETED
+from lemely.db.teacher_paper_repo import (
+    BatchStudentTakenError,
+    demote_auto_holders,
+    is_batch_student_clash,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from sqlalchemy.orm import Session, sessionmaker
+
+log = structlog.get_logger(__name__)
 
 #: The outcomes that mean a teacher looked at an integrity finding (R4).
 #: ``withdrawn`` is deliberately absent (R4a): it is set by a student's own
@@ -77,6 +99,7 @@ _HOLD_MESSAGE = "This paper can't be deleted yet."
 _NOT_UPLOADED_MESSAGE = "Only uploaded papers can be deleted."
 
 _NOT_RESTORABLE_MESSAGE = "This paper can no longer be restored."
+_STUDENT_TAKEN_MESSAGE = "Another paper in this batch is already linked to that student."
 
 #: Why a console run deleted mid-flight stopped, shown if the paper is restored.
 _RUN_STOPPED_BY_DELETE = "Marking stopped when this paper was deleted. Re-run marking to try again."
@@ -109,6 +132,14 @@ class PaperNotDeletableError(PaperDeletionError):
 
 class PaperNotRestorableError(PaperDeletionError):
     """The paper was deleted but can no longer be restored (used by restore)."""
+
+
+class PaperRestoreConflictError(PaperDeletionError, BatchStudentTakenError):
+    """Another live paper in the batch now holds this paper's student; nothing was restored.
+
+    The teacher's other choice stands. Both bases are kept so the route's existing mapping of a
+    :class:`PaperDeletionError` (a 409 with this message) applies unchanged.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -595,12 +626,21 @@ class TeacherPaperDeletionService:
     """Soft-deletes a teacher's own grading-console paper, or restores it (R2, §2.2).
 
     The student flow's shape, less what a console paper does not have: no
-    attempt, so nothing to cascade or keep in step; no integrity hold, because
-    ``student_id`` is always NULL and D8 protects evidence *about a student*;
-    and the owner is ``uploaded_by``. A school admin who can see a teacher's
-    paper still cannot delete it — it is the uploader's.
+    integrity hold (a paper in a released batch can carry the linked student's
+    attempt, but D8 protects evidence the student's own upload produced), and
+    the owner is ``uploaded_by``. A school admin who can see a teacher's paper
+    still cannot delete it — it is the uploader's.
 
-    **Lock order: the ``teacher_papers`` row, then its review items.**
+    A paper in a released batch has a student-visible attempt written by
+    :func:`~lemely.db.released_attempt.sync_released_attempt_in`. Delete retires
+    it at the paper's ``deleted_at`` and restore reinstates exactly that one,
+    in the same transaction as the paper write. Restore refuses with
+    :class:`PaperRestoreConflictError` when another live paper in the batch has
+    taken the student meanwhile.
+
+    **Lock order: the batch row, the ``teacher_papers`` row, then the attempt
+    and the console review items.** The released attempt's own open items (a student's
+    challenge, unjudged evidence) are withdrawn with it and reopened by a restore.
     :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.finish` takes
     the same row lock before it writes a report or queues items, and so does a
     teacher closing a console item
@@ -611,6 +651,7 @@ class TeacherPaperDeletionService:
 
     def __init__(self, sessionmaker: sessionmaker[Session]) -> None:
         self._sessionmaker = sessionmaker
+        self._attempts = AttemptRepository(sessionmaker)
 
     def delete(self, user_id: str, paper_id: str) -> DeletedTeacherPaper:
         """Delete the console paper ``paper_id`` and withdraw its open review items.
@@ -629,7 +670,12 @@ class TeacherPaperDeletionService:
         if owner is None or parsed_id is None:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
+        # A deadlock with a student's own delete is retried as a whole: it releases the locks.
+        return retry_on_abort(lambda: self._delete_once(owner, parsed_id, now))
 
+    def _delete_once(
+        self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime
+    ) -> DeletedTeacherPaper:
         with self._sessionmaker.begin() as session:
             paper = self._lock_paper(session, parsed_id)
             if paper.uploaded_by != owner or paper.deleted_at is not None:
@@ -649,6 +695,10 @@ class TeacherPaperDeletionService:
                 paper.progress_index = None
                 paper.progress_total = None
             self._withdraw_console_items(session, parsed_id, now)
+            if paper.result_attempt_id is not None and paper.batch_id is not None:
+                # Hide the student's copy at the paper's own deleted_at, which is what a
+                # restore selects on. The pointer stays so a restore finds it.
+                retire_attempt(session, paper.result_attempt_id, now)
             return DeletedTeacherPaper(
                 paper_id=paper.id,
                 label=console_paper_label(paper),
@@ -661,7 +711,10 @@ class TeacherPaperDeletionService:
 
         Reopens precisely the review items that deletion withdrew, matched on
         ``withdrawn_at`` equal to the paper's ``deleted_at``, keeping their ids
-        and ``created_at``.
+        and ``created_at``. A paper's cover link is checked as the marking job checks it
+        (:meth:`_apply_cover_link_rule`), so a restore never leaves two papers that read as one
+        student linked. A student copy that fails to write is logged and left for
+        :meth:`~lemely.db.teacher_paper_repo.TeacherPaperRepository.sync_released_attempt`.
 
         Raises:
             PaperNotFoundError: no deleted console paper with this id was
@@ -675,6 +728,22 @@ class TeacherPaperDeletionService:
             raise PaperNotFoundError("No such paper")
         now = datetime.now(UTC)
 
+        try:
+            copy_failed = retry_on_abort(
+                lambda: self._restore_once(owner, parsed_id, now, sync=True)
+            )
+        except ReleasedAttemptRetryError:
+            # Out of tries: restore the paper and leave the student's copy for a retry.
+            copy_failed = retry_on_abort(
+                lambda: self._restore_once(owner, parsed_id, now, sync=False)
+            )
+        if copy_failed:
+            log.error("released_attempt_sync_failed", paper_id=str(parsed_id))
+
+    def _restore_once(
+        self, owner: uuid.UUID, parsed_id: uuid.UUID, now: datetime, *, sync: bool
+    ) -> bool:
+        """One restore transaction; ``True`` if the student's copy could not be written."""
         with self._sessionmaker.begin() as session:
             paper = self._lock_paper(session, parsed_id)
             instant = paper.deleted_at
@@ -682,7 +751,18 @@ class TeacherPaperDeletionService:
                 raise PaperNotFoundError("No such paper")
             if not is_within_restore_window(instant, now):
                 raise PaperNotRestorableError(_NOT_RESTORABLE_MESSAGE)
+            if paper.student_id is not None and batch_holds_student(
+                session, paper.id, paper.batch_id, paper.student_id
+            ):
+                raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE)
+            self._apply_cover_link_rule(session, paper)
             paper.deleted_at = None
+            try:
+                session.flush()
+            except IntegrityError as exc:
+                if is_batch_student_clash(exc):
+                    raise PaperRestoreConflictError(_STUDENT_TAKEN_MESSAGE) from None
+                raise
             session.execute(
                 sa.update(ReviewQueueItem)
                 .where(
@@ -693,6 +773,44 @@ class TeacherPaperDeletionService:
                 .values(status=ReviewStatus.open, withdrawn_at=None),
                 execution_options={"synchronize_session": False},
             )
+            if not sync:
+                if paper.batch_id is not None:
+                    # The copy this delete retired stays retired, and stays referenced, so the
+                    # retry reinstates it instead of writing a new one.
+                    withdraw_released_attempt_in(session, paper, keep_retired_at=instant)
+                return paper.batch_id is not None
+            # The batch may have been released while the paper was deleted. A copy that cannot
+            # be written must not make the restore impossible (purge would then remove the
+            # teacher's marking), so it rolls back alone and the paper comes back without it.
+            # The retired attempt is reinstated inside that same savepoint.
+            return sync_keeping_the_marking(session, paper, self._attempts, reinstate_at=instant)
+
+    def _apply_cover_link_rule(self, session: Session, paper: TeacherPaper) -> None:
+        """Bring the paper back under the rule the marking job applies to a cover.
+
+        A paper may stay or become ``auto`` for a student only if no other live paper in its
+        batch holds that student or claims them (:func:`batch_has_student`, the same call
+        ``record_match`` makes). The batch row is locked, so the batch cannot change underneath.
+        A holder was refused before this runs, so what is left to find is a claim:
+
+        - an ``auto`` paper that a live ``weak`` paper claims comes back ``weak`` with its
+          candidates kept, so no student gets its marks;
+        - a ``weak`` paper that is itself a claim (:func:`claimed_student`) comes back next to
+          an ``auto`` holder of that student; both read as one student, so the holder is
+          demoted too, and its student copy retired. A ``confirmed`` holder is the teacher's
+          choice and stays.
+
+        A ``confirmed`` paper keeps its student, as the teacher's own choice does in
+        ``set_student``: only a holder can refuse it.
+        """
+        student_id = paper.student_id
+        if paper.link_state == "auto" and student_id is not None:
+            if batch_has_student(session, paper.id, paper.batch_id, student_id):
+                paper.link_state, paper.student_id = "weak", None
+            return
+        claimed = claimed_student(paper.link_state, stored_candidates(paper.link_candidates))
+        if claimed is not None:
+            demote_auto_holders(session, paper.id, paper.batch_id, claimed, self._attempts)
 
     def list_deleted(self, user_id: str) -> list[DeletedTeacherPaper]:
         """This teacher's still-restorable console deletions, newest first.
@@ -727,13 +845,8 @@ class TeacherPaperDeletionService:
             ]
 
     def _lock_paper(self, session: Session, paper_id: uuid.UUID) -> TeacherPaper:
-        """Lock the paper row, deleted or not; a missing or purged row is a 404."""
-        paper = session.scalars(
-            select(TeacherPaper)
-            .where(TeacherPaper.id == paper_id)
-            .with_for_update()
-            .execution_options(**{INCLUDE_DELETED: True}, populate_existing=True)
-        ).one_or_none()
+        """Lock the batch row, then the paper row, deleted or not; a missing row is a 404."""
+        paper = lock_paper_chain(session, paper_id, include_deleted=True)
         if paper is None:
             raise PaperNotFoundError("No such paper")
         return paper
@@ -766,6 +879,7 @@ __all__ = [
     "PaperNotDeletableError",
     "PaperNotFoundError",
     "PaperNotRestorableError",
+    "PaperRestoreConflictError",
     "TeacherPaperDeletionService",
     "paper_label",
 ]

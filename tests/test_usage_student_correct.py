@@ -24,6 +24,7 @@ from sqlalchemy import select
 from structlog.testing import capture_logs
 
 from lemely.core.metered_actions import MeteredAction
+from lemely.core.schemas import ExamMetadata
 from lemely.core.usage_types import GrantScope, Payer
 from lemely.db.models.attempts import Attempt, Upload
 from lemely.db.models.enums import Role, UploadStatus
@@ -32,7 +33,8 @@ from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.io.llm.cost_meter import record_llm_cost
 from lemely.runtime.events import EventType, bus
 from lemely.web import sse
-from lemely.web.routers import student
+from lemely.web.deps import get_catalogue_service
+from lemely.web.routers import marking, student
 from lemely.web.usage import USAGE_BLOCKED_MESSAGE, MeteredJob, UsageBlocked, get_usage_meter
 from tests import test_student_correct as _student_correct
 from tests.usage_helpers import (
@@ -70,6 +72,17 @@ RESOLVE_USD = Decimal("0.020")
 _WAIT = 15.0
 
 
+def _exam(subject_code: str = "0580") -> ExamMetadata:
+    """The exam a fake scan reader returns: a real model, as the route stores it."""
+    return ExamMetadata(
+        subject_code=subject_code,
+        paper_number=4,
+        paper_variant=2,
+        session_month="May/June",
+        session_year=2025,
+    )
+
+
 class _Calls:
     """What the stubbed pipeline did, so a 402 can be shown to start no work."""
 
@@ -94,10 +107,10 @@ def calls(
     class _Detector:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> SimpleNamespace:
+        def __call__(self, _scan_path: object) -> ExamMetadata:
             seen.detected += 1
             record_llm_cost(DETECT_USD)
-            return SimpleNamespace(subject_code="0580")
+            return _exam()
 
     extracted = _student_correct._extracted()
 
@@ -156,13 +169,25 @@ def _attempts(sm: sessionmaker[Session], student_id: uuid.UUID) -> int:
         return len(session.scalars(select(Attempt).where(Attempt.user_id == student_id)).all())
 
 
+def _run_threads_alive() -> list[threading.Thread]:
+    """The pipeline workers `sse.bus_event_stream` started and has not yet finished."""
+    return [t for t in threading.enumerate() if "_scoped_run" in t.name and t.is_alive()]
+
+
 def _terminal_job(sm: sessionmaker[Session], student_id: uuid.UUID) -> UsageJob:
-    """The student's one job, once the worker has settled or released it."""
+    """The student's one job, once the worker has settled or released it.
+
+    The worker keeps writing after it closes the job (the upload's status, the attempt's
+    XP), and a client that hung up does not wait for it. Returns only once it has ended, so
+    it cannot outlive the test and write into a database the next test has already reset.
+    """
     deadline = time.monotonic() + _WAIT
     while time.monotonic() < deadline:
         jobs = jobs_for(sm, student_id)
         if jobs and jobs[0].status is not UsageJobStatus.open:
-            (job,) = jobs
+            while _run_threads_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            (job,) = jobs_for(sm, student_id)
             return job
         time.sleep(0.05)
     raise AssertionError(f"the job never left 'open': {jobs_for(sm, student_id)}")
@@ -533,7 +558,7 @@ class _FailingDetector:
 
     def __init__(self, _client: object) -> None: ...
 
-    def __call__(self, _scan_path: object) -> SimpleNamespace:
+    def __call__(self, _scan_path: object) -> ExamMetadata:
         raise RuntimeError("the metadata read fell over")
 
 
@@ -556,6 +581,46 @@ def test_a_failed_detection_is_paid_from_the_students_own_balance(
     assert job.charged == 40  # the extraction only: the failed read cost nothing
     assert calls.extracted == 1
     assert _available(pg_sessionmaker, _own(student_id, GrantScope.CREDITS)) == 960
+
+
+def test_a_paper_check_then_marking_pays_the_detection_once(
+    api: TestClient,
+    student_id: uuid.UUID,
+    calls: _Calls,
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Owner decision 33: the check pays its read, and the later run, finding the stored
+    exam, costs that much less: one detection, one charge, no double count."""
+    reads: list[object] = []
+
+    class _Check:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> ExamMetadata:
+            reads.append(object())
+            record_llm_cost(DETECT_USD)
+            return _exam()
+
+    monkeypatch.setattr(marking, "ScanMetadataExtractor", _Check)
+    monkeypatch.setattr(marking, "llm_key_configured", lambda *_a, **_k: True)
+    cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: SimpleNamespace(
+        subjects=lambda: []
+    )
+    give(pg_sessionmaker, student_id, units=1000)
+    paper_id = _upload(api)
+
+    check = api.post(f"/api/student/uploads/{paper_id}/detect")
+    marked = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert check.status_code == 200, check.text
+    assert '"phase": "complete"' in marked.text
+    assert len(reads) == 1
+    assert calls.detected == 0  # marking read the stored exam instead of detecting again
+    detect_job, mark_job = jobs_for(pg_sessionmaker, student_id)
+    assert (detect_job.status, detect_job.charged) == (UsageJobStatus.settled, 10)
+    assert (mark_job.status, mark_job.charged) == (UsageJobStatus.settled, 40)  # extraction only
+    assert _available(pg_sessionmaker, _own(student_id, GrantScope.CREDITS)) == 950
 
 
 def test_detection_switched_off_is_paid_from_the_students_own_balance(
@@ -705,10 +770,10 @@ def test_two_concurrent_streams_on_150_credits_settle_one_and_block_one(
     class _Detector:
         def __init__(self, _client: object) -> None: ...
 
-        def __call__(self, _scan_path: object) -> SimpleNamespace:
+        def __call__(self, _scan_path: object) -> ExamMetadata:
             both_authorized.wait()
             record_llm_cost(DETECT_USD)
-            return SimpleNamespace(subject_code="0580")
+            return _exam()
 
     real_bind = MeteredJob.bind_subject
 

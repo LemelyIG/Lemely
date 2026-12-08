@@ -99,6 +99,13 @@ describe("PortalShell passes phoneMenu and moreTab through", () => {
     expect(menuButton(on)).not.toContain("max-shell-sm:hidden")
     expect(menuButton(off)).toContain("max-shell-sm:hidden")
   })
+  it("contentBanner renders inside main, where the routed content is", async () => {
+    const html = await renderWithRouter(
+      createElement(mods.PortalShell, { ...shellProps, contentBanner: createElement("p", { id: "queued-slot" }, "queued") }),
+    )
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"))
+    expect(main).toContain('<p id="queued-slot">queued</p>')
+  })
   it("moreTab appends the More cell by default and omits it when false", async () => {
     const withMore = await renderWithRouter(createElement(mods.PortalShell, { ...shellProps }))
     const without = await renderWithRouter(createElement(mods.PortalShell, { ...shellProps, moreTab: false }))

@@ -50,6 +50,8 @@ export interface PortalShellProps {
   fab?: ReactNode
   /** First in the page well, above the offline strip: a standing fact that changes what every control does (the teacher's "Working as" banner). */
   banner?: ReactNode
+  /** A portal-wide strip shown directly above the routed content, after the shell's own banners (the student's queued uploads). */
+  contentBanner?: ReactNode
   /** Wraps the route content inside the shell's error boundary and Suspense (the teacher's acting guard). */
   wrapContent?: (content: ReactNode) => ReactNode
 }
@@ -78,6 +80,7 @@ export function PortalShell({
   overlay,
   fab,
   banner,
+  contentBanner,
   wrapContent,
 }: PortalShellProps) {
   const [navOpen, setNavOpen] = useState(false)
@@ -153,6 +156,7 @@ export function PortalShell({
           {/* UD-11: renders nothing unless the profile says there is no mobile number on file. */}
           <PhoneBannerSlot />
           <InstallBanner />
+          {contentBanner}
           {pending ? (
             <RouteSkeleton />
           ) : (

@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const noCaches = { removePersistedQueries: () => undefined, clearUploadQueue: () => Promise.resolve() }
+const noCaches = { removePersistedQueries: () => undefined }
 
 /** A save that never finishes. */
 function startPendingMutation(client: QueryClient): void {
