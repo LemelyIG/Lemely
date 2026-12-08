@@ -94,17 +94,21 @@ def provider_fingerprint(
     response_schema: type[BaseModel] | None = None,
     image_count: int = 0,
     box_convention: str | None = None,
+    image_max_px: int | None = None,
+    request_ceiling: int | None = None,
 ) -> str:
     """The provider part of a reply's cache key: the single source for it.
 
     Empty for every Gemini model, so no Gemini key moves. A ``claude-`` model adds
     the provider name, the reply cap it is sent with, the page-image fit version and
     the token budget, pixel floor and enhancement that fit uses (each changes the pixels
-    sent; ``image_enhance`` selects the fit version). When ``response_schema`` takes the
-    prompt-JSON route, ``|pj=<PROMPT_JSON_VERSION>`` is appended, since the instruction
-    wording is part of what is sent. A request with more than one image is sent with a
-    page-index label before each (``|pg_lbl=<PAGE_LABEL_VERSION>``). A request that asks
-    for pixel boxes (``box_convention``) is labelled with the image sizes instead, and its
+    sent; ``image_enhance`` selects the fit version), and, when given, the largest long edge
+    and the request token ceiling (flow C1: both change the pixels sent). When
+    ``response_schema`` takes the prompt-JSON route, ``|pj=<PROMPT_JSON_VERSION>`` is
+    appended, since the instruction wording is part of what is sent. A request with more
+    than one image is sent with a page-index label before each
+    (``|pg_lbl=<PAGE_LABEL_VERSION>``). A request that asks for pixel boxes
+    (``box_convention``) is labelled with the image sizes instead, and its
     reply is converted, so it carries ``|pg_lbl=<PAGE_LABEL_SIZED_VERSION>|box=<version>``.
     """
     if not is_anthropic_model(model):
@@ -116,6 +120,10 @@ def provider_fingerprint(
         f"|provider=anthropic|max_tokens={max_output_tokens}|img_fit={image_fit.img_fit_version(enhance=image_enhance)}"
         f"|img_budget={image_token_budget}|img_floor={image_floor_px}"
     )
+    if image_max_px is not None:
+        fingerprint += f"|img_max={image_max_px}"
+    if request_ceiling is not None:
+        fingerprint += f"|ceiling={request_ceiling}"
     if response_schema is not None:
         from lemely.io.providers.claude_schema import PROMPT_JSON_VERSION, prompt_json_for
 
@@ -161,7 +169,13 @@ class LLMRequest:
     timeout_seconds: float | None = None
 
     def fingerprint(
-        self, *, image_token_budget: int, image_floor_px: int, image_enhance: bool
+        self,
+        *,
+        image_token_budget: int,
+        image_floor_px: int,
+        image_enhance: bool,
+        image_max_px: int | None = None,
+        request_ceiling: int | None = None,
     ) -> str:
         """The provider part of this request's cache key (:func:`provider_fingerprint`)."""
         return provider_fingerprint(
@@ -173,4 +187,6 @@ class LLMRequest:
             response_schema=self.response_schema,
             image_count=len(self.images),
             box_convention=self.box_convention,
+            image_max_px=image_max_px,
+            request_ceiling=request_ceiling,
         )
