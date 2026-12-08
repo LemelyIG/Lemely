@@ -22,7 +22,6 @@ converter docstring calls out which fields are data-backed vs structurally empty
 
 from __future__ import annotations
 
-import re
 import tempfile
 import threading
 import uuid
@@ -177,7 +176,12 @@ from lemely.web.subject_paths import (
 from lemely.web.team_http import team_error_to_http
 from lemely.web.tutoring_http import NO_STORE
 from lemely.web.tutoring_notify import send_after_commit
-from lemely.web.upload_utils import check_scan_geometry, check_upload_cap, scan_object_name
+from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
+    check_scan_geometry,
+    check_upload_cap,
+    scan_object_name,
+)
 from lemely.web.usage import (
     USAGE_BLOCKED_MESSAGE,
     UsageBlocked,
@@ -653,10 +657,6 @@ def student_result(
 
 # ── Upload a scan (self-mark ingest) ──────────────────────────────────────────
 
-#: Client-generated, per-attempt dedupe token (D-style: this is the shape a
-#: UUID or similar opaque token already takes; wide enough to admit either).
-_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
-
 
 @router.post("/student/uploads", response_model=StudentUploadResponse)
 async def student_upload(
@@ -685,7 +685,7 @@ async def student_upload(
     never re-reads or re-uploads the scan. See migration 0036 for the race
     this closes.
     """
-    if idempotency_key is not None and not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)

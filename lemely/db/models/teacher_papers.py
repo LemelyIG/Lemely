@@ -45,6 +45,13 @@ class TeacherPaper(TimestampMixin, Base):
                 "batch_id IS NOT NULL AND student_id IS NOT NULL AND deleted_at IS NULL"
             ),
         ),
+        sa.Index(
+            "ux_teacher_papers_uploader_idempotency",
+            "uploaded_by",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=sa.text("idempotency_key IS NOT NULL AND deleted_at IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -80,6 +87,11 @@ class TeacherPaper(TimestampMixin, Base):
         sa.DateTime(timezone=True), nullable=True
     )
     page_crops: Mapped[list | None] = mapped_column(JSONB, nullable=True)  # type: ignore[type-arg]
+    idempotency_key: Mapped[str | None] = mapped_column(sa.String(128), nullable=True)
+    """The client's per-upload ``Idempotency-Key``, unique per uploader among live papers.
+
+    A retry of the same upload finds this row instead of making a second paper.
+    """
     result_class_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), sa.ForeignKey("classes.id", ondelete="SET NULL"), nullable=True
     )

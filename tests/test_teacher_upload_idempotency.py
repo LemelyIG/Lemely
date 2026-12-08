@@ -1,0 +1,277 @@
+"""A teacher's ``POST /papers/upload`` retried with one ``Idempotency-Key`` (PR #385 follow-up).
+
+Real Postgres (the throwaway database of ``pg_sessionmaker``), the real repository and route.
+Object storage is the in-memory fake, the marking run an upload starts is recorded rather than
+run, and the usage meter is a recorder, so what a retry costs (a hold, a stored scan, a run) is
+read straight off the fakes.
+"""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
+
+from lemely.db.models.enums import Role
+from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.teacher_paper_repo import TeacherPaperRepository
+from lemely.web.deps import get_teacher_paper_repo
+from lemely.web.usage import get_usage_meter
+from tests.bulk_upload_fixtures import PDF, Bulk, bulk  # noqa: F401
+from tests.cover_link_fixtures import repo_for
+from tests.marking_fixtures import pg_sessionmaker, seed_user  # noqa: F401
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import Session, sessionmaker
+
+KEY = "upload-0001-aaaa"
+
+
+# -- the repository --------------------------------------------------------------------------
+
+
+def _create(
+    repo: TeacherPaperRepository,
+    owner: uuid.UUID,
+    key: str | None,
+    *,
+    paper_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    pid = paper_id or uuid.uuid4()
+    return repo.create(
+        paper_id=pid,
+        uploaded_by=owner,
+        storage_path=f"teacher/{owner}/{pid.hex}/scan.pdf",
+        scheme_storage_path=None,
+        original_filename="scan.pdf",
+        content_type="application/pdf",
+        byte_size=len(PDF),
+        own_batch=True,
+        idempotency_key=key,
+    )
+
+
+def _rows(sm: sessionmaker[Session], owner: uuid.UUID) -> list[TeacherPaper]:
+    with sm() as session:
+        return list(
+            session.scalars(sa.select(TeacherPaper).where(TeacherPaper.uploaded_by == owner))
+        )
+
+
+def test_a_second_create_with_the_same_key_returns_the_first_paper(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+
+    first = _create(repo, owner, KEY)
+    second = _create(repo, owner, KEY)
+
+    assert second == first
+    assert [r.id for r in _rows(sm, owner)] == [first]
+    assert repo.find_by_idempotency_key(uploaded_by=owner, key=KEY) == first
+
+
+def test_the_key_is_per_uploader(pg_sessionmaker: sessionmaker[Session]) -> None:  # noqa: F811
+    sm = pg_sessionmaker
+    repo = repo_for(sm)
+    one, other = seed_user(sm, Role.teacher), seed_user(sm, Role.teacher)
+
+    mine = _create(repo, one, KEY)
+    theirs = _create(repo, other, KEY)
+
+    assert mine != theirs
+    assert repo.find_by_idempotency_key(uploaded_by=one, key=KEY) == mine
+    assert repo.find_by_idempotency_key(uploaded_by=other, key=KEY) == theirs
+
+
+def test_uploads_without_a_key_are_never_merged(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+
+    assert _create(repo, owner, None) != _create(repo, owner, None)
+    assert len(_rows(sm, owner)) == 2
+
+
+def test_a_deleted_paper_frees_its_key(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+    first = _create(repo, owner, KEY)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(TeacherPaper)
+            .where(TeacherPaper.id == first)
+            .values(deleted_at=datetime.now(UTC))
+        )
+    assert repo.find_by_idempotency_key(uploaded_by=owner, key=KEY) is None
+
+    second = _create(repo, owner, KEY)
+
+    assert second != first
+    assert repo.find_by_idempotency_key(uploaded_by=owner, key=KEY) == second
+
+
+def test_a_conflict_that_is_not_the_key_is_not_swallowed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """A repeated paper id under a fresh key is a real conflict: nobody holds that key."""
+    sm = pg_sessionmaker
+    repo, owner = repo_for(sm), seed_user(sm, Role.teacher)
+    pid = _create(repo, owner, KEY)
+
+    with pytest.raises(IntegrityError):
+        _create(repo, owner, "upload-0002-bbbb", paper_id=pid)
+
+
+# -- the route -------------------------------------------------------------------------------
+
+
+@dataclass
+class _Job:
+    released: int = 0
+
+    def release(self) -> None:
+        self.released += 1
+
+
+@dataclass
+class _Meter:
+    """Hands out one recording hold per ``reserve``."""
+
+    jobs: list[_Job] = field(default_factory=list)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def authorize(self, request: object) -> object:
+        return request
+
+    def reserve(self, usage: object) -> _Job:
+        job = _Job()
+        with self.lock:
+            self.jobs.append(job)
+        return job
+
+
+def _client(state: Bulk, owner: uuid.UUID, meter: _Meter, repo: Any = None) -> TestClient:
+    api = state.client(owner)
+    app: Any = api.app
+    app.dependency_overrides[get_usage_meter] = lambda: meter
+    if repo is not None:
+        app.dependency_overrides[get_teacher_paper_repo] = lambda: repo
+    return api
+
+
+def _post(api: TestClient, key: str | None, *, name: str = "scan.pdf") -> Any:
+    headers = {} if key is None else {"Idempotency-Key": key}
+    return api.post(
+        "/api/papers/upload",
+        files={"scan": (name, PDF, "application/pdf")},
+        headers=headers,
+    )
+
+
+def _scans(state: Bulk) -> list[str]:
+    return sorted(path for _bucket, path in state.storage._objects if path.endswith("/scan.pdf"))
+
+
+def test_a_retried_upload_returns_the_first_paper_and_does_nothing_else(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+
+    first = _post(api, KEY)
+    retry = _post(api, KEY)
+
+    assert (first.status_code, retry.status_code) == (200, 200)
+    assert retry.json() == first.json()
+    assert len(_rows(bulk.sm, bulk.w.t1)) == 1
+    assert len(_scans(bulk)) == 1
+    assert bulk.started == [uuid.UUID(first.json()["paperId"])]
+    # The retry reached no hold at all: it was answered before anything was reserved.
+    assert len(meter.jobs) == 1
+
+
+def test_uploads_with_different_keys_or_none_are_separate_papers(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    api = _client(bulk, bulk.w.t1, _Meter())
+
+    ids = {
+        _post(api, KEY).json()["paperId"],
+        _post(api, "upload-0002-bbbb").json()["paperId"],
+        _post(api, None).json()["paperId"],
+        _post(api, None).json()["paperId"],
+    }
+
+    assert len(ids) == 4
+    assert len(bulk.started) == 4
+
+
+@pytest.mark.parametrize("key", ["short", "has space in it", "x" * 129, "slash/in/the-key-123"])
+def test_a_malformed_key_is_refused_before_anything_is_stored(
+    bulk: Bulk,  # noqa: F811
+    key: str,
+) -> None:
+    meter = _Meter()
+    api = _client(bulk, bulk.w.t1, meter)
+
+    resp = _post(api, key)
+
+    assert resp.status_code == 422
+    assert (_rows(bulk.sm, bulk.w.t1), _scans(bulk), meter.jobs) == ([], [], [])
+
+
+def test_two_requests_with_one_key_make_one_paper_and_keep_its_scan(
+    bulk: Bulk,  # noqa: F811
+) -> None:
+    """Both miss the lookup and both store a scan; only one insert wins, and nothing is lost.
+
+    The loser's answer is the winner's paper, the loser's own scan is removed, and the winner's
+    scan (a different object: every request names its own) is still there for the run to read.
+    """
+    meter = _Meter()
+    both_missed = threading.Barrier(2, timeout=20)
+    looked = threading.local()
+
+    class _SlowLookup(TeacherPaperRepository):
+        """Holds each request at its first lookup (the route's) until both have missed it."""
+
+        def find_by_idempotency_key(self, *, uploaded_by: uuid.UUID, key: str) -> uuid.UUID | None:
+            found = super().find_by_idempotency_key(uploaded_by=uploaded_by, key=key)
+            if not getattr(looked, "done", False):
+                looked.done = True
+                both_missed.wait()
+            return found
+
+    repo = _SlowLookup(bulk.sm, stale_after=timedelta(minutes=15))
+    answers: list[Any] = []
+
+    def request() -> None:
+        answers.append(_post(_client(bulk, bulk.w.t1, meter, repo), KEY))
+
+    threads = [threading.Thread(target=request) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+
+    assert [a.status_code for a in answers] == [200, 200]
+    (paper,) = _rows(bulk.sm, bulk.w.t1)
+    assert {a.json()["paperId"] for a in answers} == {str(paper.id)}
+    # The winner's scan is stored and is the row's; the loser's was removed.
+    assert _scans(bulk) == [paper.storage_path]
+    assert bulk.storage.download(bulk.settings.storage.bucket, paper.storage_path) == PDF
+    # One run, for the winner. The loser's hold was given back, the winner's kept for its run.
+    assert bulk.started == [paper.id]
+    assert sorted(j.released for j in meter.jobs) == [0, 1]

@@ -589,11 +589,19 @@ class TeacherPaperRepository:
         batch_id: uuid.UUID | None = None,
         own_batch: bool = False,
         page_crops: list[dict[str, object]] | None = None,
+        idempotency_key: str | None = None,
     ) -> uuid.UUID:
         """Insert a ``pending`` row under the caller-generated ``paper_id``.
 
         ``page_crops`` (the per-page crops a phone capture produced) go in the same insert, so a
         paper never exists without the crops its upload carried.
+
+        ``idempotency_key``, when given, is unique per uploader among live papers
+        (``ux_teacher_papers_uploader_idempotency``). A request that lost the race to another
+        with the same key gets the winner's id back instead of an error: a caller that wrote
+        objects under its own ``paper_id`` first must compare the returned id with it, and
+        remove those objects when they differ (they are the loser's, never the winner's: every
+        request names its own keys).
 
         With a ``batch_id`` the batch row is locked ``FOR SHARE`` first: it must be the
         uploader's and still open, and the retention purge (which locks it ``FOR UPDATE``)
@@ -605,35 +613,58 @@ class TeacherPaperRepository:
             BatchNotFoundError: no such batch, or it is not the uploader's.
             BatchReleasedError: the batch is released, so it takes no more papers.
         """
-        with self._sm.begin() as session:
-            if batch_id is None and own_batch:
-                batch_id = uuid.uuid4()
-                session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
-                session.flush()
-            elif batch_id is not None:
-                batch = session.scalars(
-                    select(TeacherUploadBatch)
-                    .where(TeacherUploadBatch.id == batch_id)
-                    .with_for_update(read=True)
-                ).one_or_none()
-                if batch is None or batch.uploaded_by != uploaded_by:
-                    raise BatchNotFoundError(str(batch_id))
-                if batch.released_at is not None:
-                    raise BatchReleasedError(str(batch_id))
-            session.add(
-                TeacherPaper(
-                    id=paper_id,
-                    uploaded_by=uploaded_by,
-                    batch_id=batch_id,
-                    storage_path=storage_path,
-                    scheme_storage_path=scheme_storage_path,
-                    original_filename=original_filename,
-                    content_type=content_type,
-                    byte_size=byte_size,
-                    page_crops=page_crops or None,
+        try:
+            with self._sm.begin() as session:
+                if batch_id is None and own_batch:
+                    batch_id = uuid.uuid4()
+                    session.add(TeacherUploadBatch(id=batch_id, uploaded_by=uploaded_by))
+                    session.flush()
+                elif batch_id is not None:
+                    batch = session.scalars(
+                        select(TeacherUploadBatch)
+                        .where(TeacherUploadBatch.id == batch_id)
+                        .with_for_update(read=True)
+                    ).one_or_none()
+                    if batch is None or batch.uploaded_by != uploaded_by:
+                        raise BatchNotFoundError(str(batch_id))
+                    if batch.released_at is not None:
+                        raise BatchReleasedError(str(batch_id))
+                session.add(
+                    TeacherPaper(
+                        id=paper_id,
+                        uploaded_by=uploaded_by,
+                        batch_id=batch_id,
+                        storage_path=storage_path,
+                        scheme_storage_path=scheme_storage_path,
+                        original_filename=original_filename,
+                        content_type=content_type,
+                        byte_size=byte_size,
+                        page_crops=page_crops or None,
+                        idempotency_key=idempotency_key,
+                    )
                 )
-            )
+        except IntegrityError:
+            # Two requests with one key both passed the caller's lookup and both reached the
+            # insert: only one wins the unique index, and its row is the answer. With no key, or
+            # no row holding it, the conflict is some other constraint's: surface it.
+            if idempotency_key is None:
+                raise
+            winner = self.find_by_idempotency_key(uploaded_by=uploaded_by, key=idempotency_key)
+            if winner is None:
+                raise
+            return winner
         return paper_id
+
+    def find_by_idempotency_key(self, *, uploaded_by: uuid.UUID, key: str) -> uuid.UUID | None:
+        """The id of the uploader's live paper stored under ``key``, if any."""
+        stmt = select(TeacherPaper.id).where(
+            TeacherPaper.uploaded_by == uploaded_by,
+            TeacherPaper.idempotency_key == key,
+            # The unique index skips deleted rows, so the lookup must too.
+            TeacherPaper.deleted_at.is_(None),
+        )
+        with self._sm() as session:
+            return session.scalars(stmt).first()
 
     def claim_run(self, paper_id: uuid.UUID) -> bool:
         """Atomically move the row to ``processing``; ``True`` iff this caller now owns the run.

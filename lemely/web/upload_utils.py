@@ -15,6 +15,7 @@ or parses an uploaded mark scheme in a worker.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import structlog
@@ -27,6 +28,10 @@ from lemely.runtime import sandbox
 from lemely.runtime.sandbox import SandboxFailure, SandboxUnavailable
 
 log = structlog.get_logger(__name__)
+
+#: A client-generated, per-upload ``Idempotency-Key``: a UUID or similar opaque token. Shared by
+#: the student and teacher upload routes so both accept exactly the same keys.
+IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
 
 # Hard cap on a single uploaded file (scan or mark scheme), enforced once the
 # whole body has been read into memory, before it is written anywhere —

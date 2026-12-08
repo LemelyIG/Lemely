@@ -39,6 +39,7 @@ from fastapi import (
     Depends,
     File,
     Form,
+    Header,
     HTTPException,
     Query,
     Request,
@@ -232,6 +233,7 @@ from lemely.web.services.upload_batches import (
     student_options,
 )
 from lemely.web.upload_utils import (
+    IDEMPOTENCY_KEY_RE,
     SANDBOX_FAILED_DETAIL,
     SCHEME_PARSE_UNAVAILABLE_DETAIL,
     check_scan_geometry,
@@ -1169,12 +1171,20 @@ async def upload_paper(
     mark_scheme: Annotated[UploadFile | None, File()] = None,
     crops: Annotated[str | None, Form()] = None,
     batch_id: Annotated[uuid.UUID | None, Form()] = None,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> UploadResponseDTO:
     """Store the scan (+ optional scheme) in object storage, insert the row, start marking.
 
     The paper joins the upload batch ``batch_id`` (the uploader's own and still open, else a
     404 or 409 before anything is stored), or a batch of one made with it. A paper with no
     scheme of its own takes the batch's.
+
+    ``Idempotency-Key`` is optional but, when sent, dedupes retries of the *same* upload for the
+    uploader: a hit returns the first paper with this same 200 shape, before anything is read,
+    stored, held or started, so a retried upload makes no second paper, scan object or run. Two
+    requests that race with one key make one paper: the loser removes the objects it stored
+    (every request names its own keys, so the winner's scan is never the one removed), gives its
+    hold back and answers with the winner's paper. A paper deleted since frees its key.
 
     Keys: ``teacher/{uploaded_by}/{paper_id}/{safe_name}`` and a fixed
     ``mark_scheme.pdf`` sibling (spec §4.1). ``jobId`` equals ``paperId`` — the
@@ -1197,10 +1207,20 @@ async def upload_paper(
     """
     auth = actor.auth
     uploaded_by, _ = _viewer(auth)
+    if idempotency_key is not None and not IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+        raise HTTPException(status_code=422, detail="Malformed Idempotency-Key header")
     try:
         page_crops = parse_page_crops(crops)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if idempotency_key is not None:
+        first = await anyio.to_thread.run_sync(
+            functools.partial(
+                repo.find_by_idempotency_key, uploaded_by=uploaded_by, key=idempotency_key
+            )
+        )
+        if first is not None:
+            return UploadResponseDTO(jobId=str(first), paperId=str(first), detected=[])
     batch: BatchRow | None = None
     if batch_id is not None:
         try:
@@ -1251,7 +1271,7 @@ async def upload_paper(
             scheme_key = batch.scheme_storage_path
 
         try:
-            await anyio.to_thread.run_sync(
+            created_id = await anyio.to_thread.run_sync(
                 functools.partial(
                     repo.create,
                     paper_id=paper_id,
@@ -1264,6 +1284,7 @@ async def upload_paper(
                     batch_id=batch_id,
                     own_batch=batch_id is None,
                     page_crops=[c.model_dump(mode="json") for c in page_crops],
+                    idempotency_key=idempotency_key,
                 )
             )
         except (BatchNotFoundError, BatchReleasedError) as exc:
@@ -1271,6 +1292,15 @@ async def upload_paper(
             # request stored. The batch's own scheme is not this request's to delete.
             await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
             raise _batch_unavailable(exc, str(batch_id)) from None
+        if created_id != paper_id:
+            # A concurrent request with the same key won the insert: its row is the paper. What
+            # this request stored sits under its own ``paper_id`` and is referenced by nothing
+            # (the winner's scan is another object, left alone), no run is started for it, and
+            # its hold is given back like any other failure's.
+            await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(job.release)
+            return UploadResponseDTO(jobId=str(created_id), paperId=str(created_id), detected=[])
         # Marking starts here, not when a browser asks for it. A teacher who
         # uploads and immediately closes the tab still gets a graded paper.
         _start_run_if_claimed(
