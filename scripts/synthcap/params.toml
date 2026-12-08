@@ -1,0 +1,463 @@
+# synthcap parameters (T0). Plan: ~/.cache/lemely-synth/scratch/synthcap-plan/plan.md §2.2-2.7.
+# Statistics: ~/.cache/lemely-synth/scratch/synthcap/capture-stats.md (keys A1..A20, §B anchors).
+#
+# Every table below that carries tier keys (clean / typical / hard) is one parameter and MUST name
+# its `source` (keys listed in SOURCES.md) and a confidence `conf`:
+#   H = read in the primary paper, M = primary source but small study / summariser, L = blog or
+#   old forum, direction only, G = no published number found: a guess, still wide.
+# Ranges are [lo, hi] (inclusive); a bare number is a fixed value; a list of strings is a choice set.
+# `unit` names the quantity so a reader of a truth sidecar can interpret it.
+
+[meta]
+version = "synthcap-params-1"
+tiers = ["clean", "typical", "hard"]
+
+# --- tier assignment of a group (plan §2.7), by hash -----------------------------------------
+[tier_share]
+clean = 0.25
+typical = 0.50
+hard = 0.25
+source = "G"
+conf = "G"
+unit = "share of groups"
+
+# ============================================================================================
+# Scene (plan §2.3)
+# ============================================================================================
+[scene.page_fill]
+# page area / frame area. SmartDoc 2015 ground truth replaces the plan's guess where measured
+# (measure_smartdoc.py, capture-stats.md §G); keys below hold the value used by the generator.
+clean = [0.70, 0.90]
+typical = [0.45, 0.88]
+hard = [0.30, 0.97]
+source = "G"
+conf = "G"
+unit = "fraction of frame area"
+
+[scene.background]
+clean = ["dark_plain"]
+typical = ["dark_plain", "wood", "cloth", "notebook", "grey_desk"]
+hard = ["wood", "cloth", "grey_desk", "white_desk", "cream_desk", "patterned_cloth"]
+source = "G"
+conf = "G"
+unit = "procedural texture name"
+
+[scene.spine_p]
+clean = 0.0
+typical = 0.20
+hard = 0.50
+source = "G"
+conf = "G"
+unit = "probability a page shows a stapled spine and the facing page edge"
+
+[scene.spine_frame_share]
+clean = [0.0, 0.0]
+typical = [0.0, 0.08]
+hard = [0.0, 0.08]
+source = "G"
+conf = "G"
+unit = "fraction of frame width taken by the facing page edge"
+
+[scene.spread_p]
+clean = 0.0
+typical = 0.0
+hard = 0.10
+source = "G"
+conf = "G"
+unit = "probability a photo is a full two-page spread (truth: unreadable)"
+
+[scene.curl]
+clean = [0.0, 0.0]
+typical = [0.0, 0.015]
+hard = [0.015, 0.04]
+source = "S3,S4,A17"
+conf = "G"
+unit = "max displacement / page width, smooth cylinder near the spine"
+
+[scene.fold_p]
+clean = 0.0
+typical = 0.0
+hard = 0.10
+source = "A17"
+conf = "G"
+unit = "probability of an extra fold line"
+
+[scene.finger_p]
+clean = 0.0
+typical = 0.10
+hard = 0.25
+source = "A18"
+conf = "G"
+unit = "probability of fingers or a thumb at an edge or corner"
+
+[scene.finger_area]
+clean = [0.0, 0.0]
+typical = [0.005, 0.03]
+hard = [0.005, 0.06]
+source = "A18"
+conf = "G"
+unit = "fraction of page area; in the hard tier it may cover the footer"
+
+[scene.crop_p]
+clean = 0.0
+typical = 0.05
+hard = 0.15
+source = "A18"
+conf = "G"
+unit = "probability that one page edge is cut off by the frame"
+
+[scene.crop_cut]
+clean = [0.0, 0.0]
+typical = [0.0, 0.03]
+hard = [0.0, 0.10]
+source = "A18"
+conf = "G"
+unit = "fraction of the page cut"
+
+[scene.show_through]
+clean = [0.0, 0.01]
+typical = [0.02, 0.06]
+hard = [0.06, 0.12]
+source = "S6"
+conf = "G"
+unit = "alpha of the mirrored reverse page"
+
+[scene.paper_tint]
+clean = [245, 252]
+typical = [232, 252]
+hard = [220, 252]
+source = "G"
+conf = "G"
+unit = "paper grey level before lighting"
+
+# ============================================================================================
+# Camera model (plan §2.4), applied to the scene in this order
+# ============================================================================================
+[camera.tilt_deg]
+clean = [0.0, 3.0]
+typical = [0.0, 10.0]
+hard = [10.0, 30.0]
+rare_typical = [10.0, 15.0]
+rare_typical_p = 0.05
+sweep_max = 35.0
+source = "A8,A9"
+conf = "H"
+unit = "out-of-plane tilt (keystone), degrees, drawn per axis"
+
+[camera.inplane_deg]
+clean = [0.0, 2.0]
+typical = [0.0, 8.0]
+hard = [0.0, 20.0]
+source = "A10"
+conf = "G"
+unit = "in-plane rotation, absolute degrees (sign is random)"
+
+[camera.turn_exif_p]
+clean = 0.0
+typical = 0.10
+hard = 0.25
+source = "A11"
+conf = "M"
+unit = "probability of a whole turn (90/180/270) carried by an EXIF orientation tag"
+
+[camera.turn_pixels_p]
+clean = 0.0
+typical = 0.05
+hard = 0.10
+source = "A11"
+conf = "G"
+unit = "probability of a whole turn already baked into the pixels"
+
+[camera.lighting_gradient]
+clean = [0.0, 0.10]
+typical = [0.10, 0.35]
+hard = [0.35, 0.60]
+source = "G"
+conf = "G"
+unit = "luminance drop across the page"
+
+[camera.shadow_p]
+clean = 0.0
+typical = 0.25
+hard = 0.60
+source = "A14"
+conf = "M"
+unit = "probability of a cast shadow (phone or hand)"
+
+[camera.shadow_darkening]
+clean = [0.0, 0.0]
+typical = [0.20, 0.45]
+hard = [0.30, 0.60]
+source = "A14"
+conf = "M"
+unit = "luminance drop inside the shadow"
+
+[camera.shadow_penumbra]
+clean = [0.0, 0.0]
+typical = [0.01, 0.04]
+hard = [0.005, 0.04]
+source = "A14"
+conf = "G"
+unit = "penumbra width / page width"
+
+[camera.shadow_area]
+clean = [0.0, 0.0]
+typical = [0.05, 0.30]
+hard = [0.28, 0.55]
+source = "A14"
+conf = "M"
+unit = "fraction of the page covered (SD7K 41% +- 14% is an upper bound)"
+
+[camera.exposure_ev]
+clean = [-0.2, 0.2]
+typical = [-0.7, 0.7]
+hard = [-1.5, 1.0]
+source = "G"
+conf = "G"
+unit = "exposure error in EV; hard clips highlights"
+
+[camera.wb_gain_r]
+clean = [0.97, 1.03]
+typical = [0.88, 1.10]
+hard = [0.80, 1.15]
+source = "A12"
+conf = "G"
+unit = "white balance red gain (light temperature 3000-6500 K is sourced, the gains are ours)"
+
+[camera.wb_gain_b]
+clean = [0.97, 1.03]
+typical = [0.88, 1.10]
+hard = [0.80, 1.15]
+source = "A12"
+conf = "G"
+unit = "white balance blue gain"
+
+[camera.defocus_sigma]
+clean = [0.0, 0.6]
+typical = [0.6, 1.5]
+hard = [1.5, 3.0]
+source = "A16"
+conf = "G"
+unit = "Gaussian sigma in px at a 1000-px page width"
+
+[camera.motion_len]
+clean = [0.0, 0.0]
+typical = [0.0, 0.004]
+hard = [0.004, 0.012]
+source = "A16"
+conf = "G"
+unit = "motion blur length / page width, shake-like trajectory"
+
+[camera.noise_sigma]
+clean = [1.0, 2.0]
+typical = [2.0, 5.0]
+hard = [5.0, 14.0]
+source = "A13"
+conf = "H"
+unit = "sensor noise sigma at mid-grey (8-bit), before the phone denoise"
+
+[camera.chroma_noise_hard]
+hard = 0.5
+source = "A13"
+conf = "G"
+unit = "share of the luma noise sigma added as colour noise in the hard tier"
+
+[camera.isp_unsharp]
+clean = [0.2, 0.4]
+typical = [0.3, 0.8]
+hard = [0.6, 1.2]
+source = "G"
+conf = "G"
+unit = "unsharp-mask amount after the phone denoise (halos at the high end)"
+
+# ============================================================================================
+# Capture channels (plan §2.5): bytes as Lemely receives them
+# ============================================================================================
+[channel_share]
+native = 0.40
+inapp = 0.30
+scanapp = 0.15
+messaging = 0.10
+flatbed = 0.05
+source = "A19"
+conf = "G"
+unit = "share of groups"
+
+[channel.native.long_edge]
+range = [3264, 4608]
+mode = 4032
+source = "A1,A3"
+conf = "M"
+unit = "px, long edge of the file"
+
+[channel.native.jpeg_q]
+iphone = [88, 96]
+android = [80, 95]
+android_share = 0.5
+source = "A4"
+conf = "M"
+unit = "JPEG quality factor; half of the Android share is q 80-95 (G)"
+
+[channel.inapp.size]
+portrait = [[480, 640], [720, 1280], [1080, 1920]]
+source = "A7,S10"
+conf = "L"
+unit = "px (w, h); a third each until a phone is checked (F2)"
+
+[channel.inapp.corner_error]
+range = [0.005, 0.02]
+source = "S10"
+conf = "G"
+unit = "page-quad corner error / frame, from the 320-px analysis"
+
+[channel.inapp.jpeg_q]
+value = 0.92
+passes = 2
+source = "S10"
+conf = "H"
+unit = "canvas.toBlob quality, applied twice, no EXIF"
+
+[channel.scanapp.long_edge]
+range = [1700, 2500]
+source = "G"
+conf = "G"
+unit = "px"
+
+[channel.scanapp.jpeg_q]
+range = [70, 90]
+document_filter_p = 0.5
+source = "G"
+conf = "G"
+unit = "JPEG quality; half get a contrast-stretch or binarising document filter"
+
+[channel.messaging.long_edge]
+mode = 1600
+big = [1920, 3000]
+big_p = 0.10
+source = "A5,A6"
+conf = "M"
+unit = "px; WhatsApp-like resize, 10% HD sends"
+
+[channel.messaging.jpeg_q]
+range = [60, 85]
+progressive = true
+source = "A5,A6"
+conf = "M"
+unit = "JPEG quality on top of the native JPEG, EXIF removed"
+
+[channel.flatbed]
+dpi = 300
+jpeg_q = 37
+jpeg_q_range = [30, 90]
+subsampling = "4:2:0"
+paper_grey = 252
+flat_share = [0.77, 0.94]
+ringing_sigma = 3.0
+source = "S17"
+conf = "H"
+unit = "measured on three Epson Scan 2 anchors, 49 pages (capture-stats.md section B)"
+
+# ============================================================================================
+# Marks and ink (plan §2.2)
+# ============================================================================================
+[marks.p_correct]
+range = [0.55, 0.80]
+source = "G"
+conf = "G"
+unit = "share of single-marked answers equal to the key; the truth list is drawn independently of the key"
+
+[marks.ghost_contrast]
+range = [0.15, 0.35]
+source = "G"
+conf = "G"
+unit = "contrast of an erased pencil ghost relative to a normal mark"
+
+[marks.style_weights_dev]
+circle_letter = 0.40
+circle_text = 0.15
+tick = 0.15
+cross = 0.10
+letter_margin = 0.10
+highlighter = 0.05
+elimination = 0.05
+source = "G"
+conf = "G"
+unit = "weights for the dev split"
+
+[marks.style_weights_heldout]
+circle_letter = 0.30
+circle_text = 0.12
+tick = 0.20
+cross = 0.08
+letter_margin = 0.08
+highlighter = 0.04
+elimination = 0.18
+source = "G"
+conf = "G"
+unit = "weights for the held-out split: more ticks and more elimination strikes (plan §3.1)"
+
+[ink.theory_density]
+range = [0.0, 1.0]
+source = "G"
+conf = "G"
+unit = "share of a page's answer lines filled with handwriting"
+
+[ink.theory_footer_note_hard_p]
+hard = 0.05
+source = "G"
+conf = "G"
+unit = "probability of a note in the footer margin in the hard tier"
+
+# ============================================================================================
+# Group assembly (plan §2.7)
+# ============================================================================================
+[group.pages_missing]
+zero = 0.30
+one = 0.35
+two_three = 0.25
+four_plus = 0.10
+source = "G"
+conf = "G"
+unit = "share of groups"
+
+[group.shuffled_p]
+value = 0.30
+source = "G"
+conf = "G"
+unit = "probability that a group's pages are out of order"
+
+[group.duplicate_page_p]
+value = 0.10
+source = "G"
+conf = "G"
+unit = "probability that a page is photographed twice"
+
+[group.cover_p]
+value = 0.50
+source = "G"
+conf = "G"
+unit = "probability that the cover is included"
+
+[group.sibling_page_p]
+value = 0.05
+source = "G"
+conf = "G"
+unit = "probability that a sibling variant's page is mixed in (adversarial)"
+
+[group.near_foreign_p]
+value = 0.05
+source = "G"
+conf = "G"
+unit = "probability of a page of another year, series or component (adversarial)"
+
+[group.non_exam_p]
+value = 0.05
+source = "G"
+conf = "G"
+unit = "probability of a notebook or textbook page"
+
+[group.answer_sheet_p]
+value = 0.05
+source = "G"
+conf = "G"
+unit = "probability of a separate answer sheet in a multiple-choice group (decision 119: must be refused)"
