@@ -8,6 +8,7 @@ CAIE paginates; ``blank_pages`` is the number of pages printed "BLANK PAGE".
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from functools import lru_cache
@@ -35,6 +36,16 @@ def _load() -> dict[_Key, QuestionPaperPages]:
         )
         for r in rows
     }
+
+
+@lru_cache(maxsize=1)
+def table_sha256() -> str:
+    """SHA-256 of the page table file, so a later regeneration of it is attributable.
+
+    A claim stores it with the page check it was made under (v17 §6.1): the table is data
+    regenerated from the official papers, and a stored decision must say which one it read.
+    """
+    return hashlib.sha256(_DATA.read_bytes()).hexdigest()
 
 
 def paper_pages(

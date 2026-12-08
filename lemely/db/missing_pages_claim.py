@@ -154,6 +154,10 @@ class ClaimRequest:
     format: Literal["theory", "mcq"] | None
     admission: KnownEarly | Unproven
     consent: Consent
+    #: SHA-256 of the page table the page check read (``question_paper_pages.table_sha256``), kept
+    #: in ``scope_snapshot`` so a later regeneration of that data is attributable. ``None`` when
+    #: the caller did not read one.
+    page_table_sha256: str | None = None
 
 
 def _valid_leaf_key(key: object) -> bool:
@@ -203,6 +207,9 @@ def validate_request(request: ClaimRequest) -> None:
         raise ShapeError("admission")  # neither known type: never treat it as ``Unproven``
     if not re.fullmatch(r"[0-9a-f]{64}", request.consent.list_digest):
         raise ShapeError("consent")
+    digest = request.page_table_sha256
+    if digest is not None and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ShapeError("page_table")
 
 
 # --- outcomes -------------------------------------------------------------------------------
@@ -334,6 +341,25 @@ def owns_record(
             sa.select(TeacherPaper.uploaded_by).where(TeacherPaper.id == paper_id)
         ).scalar_one_or_none()
     return owner == actor_id
+
+
+def read_record(
+    session: Session, *, upload_id: uuid.UUID | None, paper_id: uuid.UUID | None
+) -> Upload | TeacherPaper | None:
+    """The record a request names, read with no lock; ``None`` if it is absent or soft-deleted.
+
+    For the readers that run outside every lock (the page count, the consent read). What they read
+    is only a view: the claim judges the record again under its locks.
+    """
+    if upload_id is not None:
+        return session.scalar(
+            sa.select(Upload).where(Upload.id == upload_id, Upload.deleted_at.is_(None))
+        )
+    return session.scalar(
+        sa.select(TeacherPaper).where(
+            TeacherPaper.id == paper_id, TeacherPaper.deleted_at.is_(None)
+        )
+    )
 
 
 def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
@@ -486,13 +512,7 @@ def _insert_generation(
     version and byte hash) or the crops that make up ``input_identity`` (scan, crops, confirmed
     paper). That identity exists where the run resolves its inputs, in the writer that stores the
     first readable generation behind ``life.begin_fenced``, which also writes ``resolved_inputs``
-    and ``input_revision``. TODO(retention): there, call
-    ``scheme_retention.find_reusable_scheme(session, upload_id, source_revision,
-    source_kind=..., input_identity=...)`` in the same transaction that writes
-    ``scheme_version_id``. All three identity values are required: a copy is reused only when the
-    stored ``source_revision``, ``source_kind`` and ``input_identity`` all match (an empty one
-    matches nothing, and a retired copy never matches). Call ``mark_unused`` in any transaction
-    that ends the last live reference to a scheme.
+    and ``input_revision``.
     """
     record = locked.record
     identity = life.make_claim_identity(request.photos, request.confirmed_paper)
@@ -513,20 +533,25 @@ def _insert_generation(
         values.update(upload_id=record.id, run_attempt=key.attempt)
     else:
         values.update(teacher_paper_id=record.id, run_stamp=key.stamp)
+    snapshot: dict[str, object] = {}
     if isinstance(admission, KnownEarly):
+        snapshot = {
+            "missing": list(canonical_list(admission.missing)),  # the form the digest hashes
+            "list_digest": request.consent.list_digest,
+            "venue": request.consent.venue,
+            "claim_identity": identity,
+        }
         values.update(
             scope="partial",
             completeness_basis="known_missing",
             evidence_version=admission.evidence_version,
-            scope_snapshot={
-                "missing": list(canonical_list(admission.missing)),  # the form the digest hashes
-                "list_digest": request.consent.list_digest,
-                "venue": request.consent.venue,
-                "claim_identity": identity,
-            },
         )
     else:
         values["scope"] = "unverified_completeness"
+    if request.page_table_sha256 is not None:
+        snapshot["page_table_sha256"] = request.page_table_sha256
+    if snapshot:
+        values["scope_snapshot"] = snapshot
     row = MarkingGeneration(**values)
     session.add(row)
     session.flush()

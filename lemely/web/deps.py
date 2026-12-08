@@ -30,6 +30,7 @@ from lemely.auth.service import AuthService
 from lemely.auth.sms import MockSmsProvider
 from lemely.auth.tokens import TokenError, decode_elevated_token, decode_token
 from lemely.core.access import is_allowed_email
+from lemely.db import missing_pages_inputs
 from lemely.db.admin_repo import PlatformAdminService
 from lemely.db.announcement_repo import AnnouncementService
 from lemely.db.at_risk_repo import AtRiskAckService
@@ -107,6 +108,9 @@ if TYPE_CHECKING:
     from lemely.core.history import HistoryStoreProtocol
     from lemely.core.self_review import EvidenceJudge
     from lemely.core.team_permissions import TeamPermission
+    from lemely.db.missing_pages_lifecycle import CurrentInputs
+    from lemely.db.models.attempts import Upload
+    from lemely.db.models.teacher_papers import TeacherPaper
     from lemely.io.storage import CorpusStore
 
 log = structlog.get_logger(__name__)
@@ -212,6 +216,16 @@ def get_lease_policy() -> LeasePolicy:
     length and the student clock keep their pinned values.
     """
     return LeasePolicy(teacher_main_stale_after=_teacher_stale_after(get_settings()))
+
+
+def get_missing_pages_inputs() -> Callable[[Upload | TeacherPaper], CurrentInputs]:
+    """Return ``inputs_of`` for missing pages: the one the claim, the fence and the worker read.
+
+    It is :func:`lemely.db.missing_pages_inputs.current_inputs`, a pure function of the record's
+    database rows. A resolved run's stored revision and the revision a later write compares it
+    with are both built by that module, so they cannot disagree.
+    """
+    return missing_pages_inputs.current_inputs
 
 
 @lru_cache(maxsize=1)
