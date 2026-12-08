@@ -36,6 +36,8 @@ export const MISSING_PAGES_CODES = [
   "evidence_withdrawn",
   "missing_found_earlier",
   "missing_list_invalid",
+  "hold_contradiction",
+  "try_again",
 ] as const
 
 export type MissingPagesCode = (typeof MISSING_PAGES_CODES)[number]
@@ -84,15 +86,20 @@ const WORDED: Partial<Record<MissingPagesCode, Worded>> = {
 }
 
 /**
- * Codes the screen has no line for, on purpose: the person never meets them as a sentence.
- * `feature_off` hides the option, and the other three are holds an admin reads. Anything listed
- * here that later needs a line must be worded by the owner first, then move to `WORDED`.
+ * Codes the screen has no approved line for. `feature_off` hides the option, and
+ * `evidence_withdrawn`, `missing_found_earlier` and `missing_list_invalid` are holds an admin
+ * reads. `hold_contradiction` (a page names another paper) and `try_again` (a lock wait ran out,
+ * or the job could not be handed on) can reach a person, but the owner has not worded them: the
+ * caller shows its ordinary error until the owner does. Anything listed here that later needs a
+ * line must be worded by the owner first, then move to `WORDED`.
  */
 export const UNWORDED_CODES: readonly MissingPagesCode[] = [
   "feature_off",
   "evidence_withdrawn",
   "missing_found_earlier",
   "missing_list_invalid",
+  "hold_contradiction",
+  "try_again",
 ]
 
 /**

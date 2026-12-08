@@ -136,8 +136,10 @@ describe("the codes", () => {
         ...Object.keys(APPROVED.codes),
         "evidence_withdrawn",
         "feature_off",
+        "hold_contradiction",
         "missing_found_earlier",
         "missing_list_invalid",
+        "try_again",
       ].sort(),
     )
   })

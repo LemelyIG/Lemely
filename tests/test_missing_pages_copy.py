@@ -13,13 +13,23 @@ from pathlib import Path
 
 import pytest
 
-from lemely.core.missing_pages import MISSING_AS_ZERO_TEXT
+from lemely.core.missing_pages import MISSING_AS_ZERO_TEXT, AdmissionKind
 from lemely.core.missing_pages.types import MissingListInvalid
-from lemely.db.missing_pages_lifecycle import MISSING_FOUND_EARLIER, QUEUE_EXPIRED, WORKER_LOST
+from lemely.db.missing_pages_claim import CouldNotStartError, LockBusyError
+from lemely.db.missing_pages_lifecycle import (
+    MISSING_FOUND_EARLIER,
+    QUEUE_EXPIRED,
+    WORKER_LOST,
+    TryLaterError,
+)
+from lemely.db.missing_pages_repo import FeatureOffError
+from lemely.web.services.missing_pages_claim import EnqueueFailedError
 
 ROOT = Path(__file__).resolve().parent.parent
 COPY_TS = ROOT / "web" / "src" / "lib" / "missingPagesCopy.ts"
 CLAIM_PY = ROOT / "lemely" / "db" / "missing_pages_claim.py"
+SERVICE_PY = ROOT / "lemely" / "web" / "services" / "missing_pages_claim.py"
+ROUTER_PY = ROOT / "lemely" / "web" / "routers" / "missing_pages.py"
 
 APPROVED_RESULT = "Missing page: scored 0."  # decision 118, "Result"
 
@@ -56,10 +66,39 @@ def ts_codes(source: str) -> set[str]:
     return set(re.findall(r'"([a-z_]+)"', match.group(1))) if match else set()
 
 
+def error_class_codes(path: Path) -> set[str]:
+    """The literal codes a module's error classes pass to ``super().__init__``."""
+    return set(re.findall(r'super\(\).__init__\(\s*"([a-z_]+)"', path.read_text(encoding="utf-8")))
+
+
 def server_codes() -> set[str]:
-    """Every code the missing-pages server can return or end a run with, read from the code."""
+    """Every code the missing-pages server can return or end a run with, read from the code.
+
+    The claim layer speaks through four doors, and each is read here: the refusals the claim writes
+    (``_refused``), the errors it raises (a start fault, a lock wait, the daily limit, a switch),
+    the admission's own refusals (the ones that write no row) and the job that could not be handed
+    on. Ending a run adds the four it can finish with.
+    """
     refused = set(re.findall(r'_refused\(\s*"([a-z_]+)"', CLAIM_PY.read_text(encoding="utf-8")))
-    return refused | {WORKER_LOST, QUEUE_EXPIRED, MISSING_FOUND_EARLIER, MissingListInvalid.code}
+    raised = {
+        error().code
+        for error in (
+            CouldNotStartError,
+            EnqueueFailedError,
+            LockBusyError,
+            FeatureOffError,
+            TryLaterError,
+        )
+    }
+    no_row = {kind.value for kind in AdmissionKind} - {AdmissionKind.IDENTIFIED.value}
+    ended = {WORKER_LOST, QUEUE_EXPIRED, MISSING_FOUND_EARLIER, MissingListInvalid.code}
+    return refused | raised | no_row | ended
+
+
+def route_documented_codes() -> set[str]:
+    """The codes in the route module's table of answers (a row of ``code`` and a status)."""
+    table = ROUTER_PY.read_text(encoding="utf-8")
+    return set(re.findall(r"^``([a-z_]+)``\s+[45]\d\d\b", table, re.MULTILINE))
 
 
 def unknown_to_copy(codes: set[str], source: str) -> set[str]:
@@ -125,6 +164,50 @@ def test_the_copy_file_never_renames_a_code(copy_source: str) -> None:
         "nothing_missing",
         "regrade_first",
     } <= ts_codes(copy_source)
+
+
+def test_every_refusal_the_claim_layer_can_emit_is_known_to_the_copy_file(copy_source: str) -> None:
+    # The codes a screen can meet, named one by one so a rename or a drop shows up here by name.
+    emitted = {
+        "nothing_missing",
+        "clearer_photos_needed",
+        "answer_sheet_unsupported",
+        "hold_contradiction",
+        "feature_off",
+        "already_running",
+        "regrade_first",
+        "try_later",
+        "pages_changed",
+        "consent_changed",
+        "evidence_withdrawn",
+        "could_not_start",
+        "try_again",
+    }
+    assert emitted <= server_codes()
+    assert unknown_to_copy(emitted, copy_source) == set()
+
+
+def test_a_code_the_claim_layer_adds_to_an_error_class_is_in_the_guard() -> None:
+    # A new ``super().__init__("code")`` in the claim or its service must reach ``server_codes``,
+    # or the drift guard above would never learn of it.
+    literal = error_class_codes(CLAIM_PY) | error_class_codes(SERVICE_PY)
+    assert literal, "the scan found no error class: the pattern is wrong"
+    assert literal <= server_codes()
+
+
+def test_every_code_the_route_documents_is_known_to_the_copy_file(copy_source: str) -> None:
+    documented = route_documented_codes()
+    assert {"nothing_missing", "try_later", "could_not_start", "try_again"} <= documented
+    assert documented <= server_codes()
+    assert unknown_to_copy(documented, copy_source) == set()
+
+
+def test_the_codes_with_no_approved_line_are_listed_as_unworded(copy_source: str) -> None:
+    # A code with no approved line answers ``null`` from ``copyFor``; new lines need the owner.
+    block = re.search(r"export const UNWORDED_CODES[^=]*= \[(.*?)\]", copy_source, re.DOTALL)
+    assert block is not None
+    unworded = set(re.findall(r'"([a-z_]+)"', block.group(1)))
+    assert {"hold_contradiction", "try_again"} <= unworded
 
 
 def test_the_start_fault_has_its_own_code_apart_from_the_daily_limit(copy_source: str) -> None:
