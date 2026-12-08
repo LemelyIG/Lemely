@@ -258,6 +258,7 @@ def test_one_pass_runs_every_sweep_and_reports_counts_only(
         "admin.expire_manual_subscriptions",
         "purge_expired_papers",
         "purge_expired_teacher_papers",
+        "erase_unused_schemes",
         "billing.reconcile_pending",
         "billing.prune_webhook_failures",
         "billing.llm_price_refresh",

@@ -725,14 +725,14 @@ def test_the_sweeper_keeps_each_scheme_clock_true_to_its_references(
     sweeper = _sweeper(pg_sessionmaker, notifications, transport)
 
     with capture_logs() as logs:
-        assert sweeper.sweep_once()["erase_unused_schemes"] == 0
+        assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 0
     assert _clock(pg_sessionmaker, in_use) is None
     assert _clock(pg_sessionmaker, unclocked) == CAIRO_EVENING
     assert _clock(pg_sessionmaker, fresh) is None  # inside its grace: no clock yet
     repaired = [entry for entry in logs if entry["event"] == "scheme_clocks_repaired"]
     assert [(e["cleared"], e["started"], e["log_level"]) for e in repaired] == [(1, 1, "warning")]
     with capture_logs() as quiet:
-        sweeper.sweep_once()
+        sweeper.sweep_unbounded_for_tests()
     assert not [entry for entry in quiet if entry["event"] == "scheme_clocks_repaired"]
 
 
@@ -757,7 +757,7 @@ def test_a_failing_clock_repair_never_stops_the_erase(
     sweeper = _sweeper(pg_sessionmaker, notifications, transport)
 
     with capture_logs() as logs:
-        assert sweeper.sweep_once()["erase_unused_schemes"] == 1
+        assert sweeper.sweep_unbounded_for_tests()["erase_unused_schemes"] == 1
     with pg_sessionmaker() as session:
         assert (
             session.execute(

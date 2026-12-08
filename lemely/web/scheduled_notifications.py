@@ -19,7 +19,7 @@ sweeper runs a fourth that is not a notification:
   mark scheme thirty days after nothing live used it, then repairs any retention
   clock that disagrees with the references
   (:mod:`lemely.db.scheme_retention`). It needs only the database, so it runs on
-  every sweeper, last.
+  every sweeper, after the notification, purge and email jobs and before the billing ones.
 
 **Idempotency is migration 0018's unique index, not anything in this file.**
 Every job passes a ``dedupe_key`` that names the thing being announced (the
@@ -930,6 +930,15 @@ class Sweeper:
                     ),
                 )
             )
+        # After the notification, purge and email jobs and before every billing job, which keep
+        # their order with ``billing.auto_topup`` last in the pass (it takes what budget is left).
+        # Always on: it needs only the database, and is one bounded batch per pass.
+        jobs.append(
+            (
+                "erase_unused_schemes",
+                lambda: erase_unused_schemes_job(self.sessionmaker, now=moment),
+            )
+        )
         billing_reconcile = self.billing_reconcile
         if billing_reconcile is not None:
             jobs.append(
@@ -1050,14 +1059,6 @@ class Sweeper:
                     lambda: auto_topup(moment, charge_stops(None, row_keep=0.0, charge_keep=0.0)),
                 )
             )
-        # Last, so a slow retention batch never delays a notification or a charge: always on, it
-        # needs only the database, and one bounded batch per pass.
-        jobs.append(
-            (
-                "erase_unused_schemes",
-                lambda: erase_unused_schemes_job(self.sessionmaker, now=moment),
-            )
-        )
         results = run_jobs(
             jobs,
             recorder=self.job_recorder,
