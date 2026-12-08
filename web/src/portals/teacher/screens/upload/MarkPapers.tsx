@@ -22,6 +22,7 @@ import { sendBatchFiles, type FailedRow, type SendItem, type SentFile } from "@/
 import { holdRelease, linkLine, movedToast, recentRowFromUpload, releaseErrorCopy, resultsPath, type LinkActionKind, type LinkProblem } from "@/lib/marking/viewModel"
 import type { Batch, ClassResult, RecentUpload, StudentOption } from "@/lib/markingTypes"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
+import { useNormalisedPages } from "@/lib/scan/useNormalisedPages"
 import { skipReason } from "@/lib/scan/acceptFiles"
 import { firstPageThumb } from "@/lib/scan/pdfThumbs"
 import { entryMode } from "@/lib/scan/entryMode"
@@ -47,6 +48,8 @@ export function MarkPapers() {
   const [phoneStep, setPhoneStep] = useState<"start" | "camera" | "pages" | "crop">("start")
   const [cropId, setCropId] = useState<string | null>(null)
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  // Each page is made ready in the background as it is shot, so Send has little left to wait for.
+  const assembleScan = useNormalisedPages(capture.pages)
   const schemeInput = useRef<HTMLInputElement>(null)
   const recent = useRecentUploads()
   const regrade = useRegradePaper()
@@ -234,9 +237,7 @@ export function MarkPapers() {
     try {
       let file: File
       try {
-        const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-        const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-        file = await assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+        file = await assembleScan("scan.pdf")
       } catch {
         toast({ title: "Couldn’t put the pages into one PDF", description: "Your pages are still here. Try again, or retake the last page.", variant: "error" })
         return

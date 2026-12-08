@@ -24,9 +24,18 @@ export interface DecodedPage {
   close: () => void
 }
 
+/** What decoding may be told when the page is known to be bigger than it will be kept: `size` is the
+ * upright size it is wanted at, `full` its upright size in full. A decoder that can decode that small
+ * (it never builds the full-size bitmap, which is what runs a phone out of memory on a 50 Mpx photo)
+ * may; one that cannot just decodes in full. */
+export interface DecodeHint {
+  size: Size
+  full: Size
+}
+
 /** Turns picture bytes into pixels and JPEGs. The browser's is `browserRaster`; tests bring their own. */
 export interface PageRaster {
-  decode: (blob: Blob) => Promise<DecodedPage | null>
+  decode: (blob: Blob, hint?: DecodeHint) => Promise<DecodedPage | null>
 }
 
 export interface NormalPage {
@@ -40,6 +49,8 @@ interface Sniffed {
   height: number
   /** An EXIF orientation other than "upright": pdf-lib ignores it, so the page would go in sideways. */
   turned: boolean
+  /** The EXIF orientation, 1 to 8 (1 when there is none): from 5 on the stored sides are the other way round. */
+  orientation: number
 }
 
 /** The browser's decoder: createImageBitmap, which applies the EXIF turn, and a canvas to re-encode.
@@ -47,8 +58,8 @@ interface Sniffed {
 export function browserRaster(): PageRaster | null {
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null
   return {
-    async decode(blob) {
-      const bitmap = await decodeStill(blob)
+    async decode(blob, hint) {
+      const bitmap = hint ? await decodeNear(blob, hint) : await decodeStill(blob)
       if (!bitmap) return null
       let canvas: HTMLCanvasElement | null = null
       return {
@@ -63,6 +74,28 @@ export function browserRaster(): PageRaster | null {
       }
     },
   }
+}
+
+/** The page upright at `hint.size` where the browser can decode that small (createImageBitmap's resize
+ * options). It is checked rather than trusted: a browser that ignores the options returns the full size,
+ * which is accepted as a full decode, and one that resizes before it turns the page returns the wrong
+ * shape, which is thrown away and decoded again in full, so the answer is never a sideways page. */
+async function decodeNear(blob: Blob, hint: DecodeHint): Promise<ImageBitmap | null> {
+  let reduced: ImageBitmap | null = null
+  try {
+    reduced = await createImageBitmap(blob, {
+      imageOrientation: "from-image",
+      resizeWidth: hint.size.width,
+      resizeHeight: hint.size.height,
+      resizeQuality: "high",
+    })
+  } catch {
+    reduced = null
+  }
+  const near = (a: Size, b: Size): boolean => Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1
+  if (reduced && reduced.width > 0 && (near(reduced, hint.size) || near(reduced, hint.full))) return reduced
+  reduced?.close()
+  return decodeStill(blob)
 }
 
 function drawn(bitmap: ImageBitmap, size: Size): HTMLCanvasElement | null {
@@ -83,7 +116,7 @@ function drawn(bitmap: ImageBitmap, size: Size): HTMLCanvasElement | null {
  * goes in as it is, and any other format is an error. */
 export async function normalisePage(
   blob: Blob,
-  options: { raster?: PageRaster | null; budget?: number } = {},
+  options: { raster?: PageRaster | null; budget?: number; signal?: AbortSignal } = {},
 ): Promise<NormalPage> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   const budget = options.budget ?? PAGE_BYTE_BUDGET
@@ -99,11 +132,26 @@ export async function normalisePage(
     throw new Error("This page's format cannot be read without an image decoder")
   }
 
-  const decoded = await raster.decode(blob)
+  // The upright size and the size it is wanted at are known from the header, so a big photo need not be
+  // decoded in full first: the decoder is asked for it at the size it will be kept.
+  const upright = seen && (seen.orientation >= 5 ? { width: seen.height, height: seen.width } : seen)
+  const wanted = upright && fitToPixelCap(upright.width, upright.height)
+  const hint: DecodeHint | undefined =
+    upright && wanted && (wanted.width < upright.width || wanted.height < upright.height)
+      ? { size: wanted, full: { width: upright.width, height: upright.height } }
+      : undefined
+  options.signal?.throwIfAborted()
+  const decoded = await raster.decode(blob, hint)
   if (!decoded) throw new Error("This page could not be decoded")
   try {
+    options.signal?.throwIfAborted()
     const size = fitToPixelCap(decoded.width, decoded.height)
-    const out = size ? await encodeWithinBudget((quality) => decoded.render(size, quality), budget) : null
+    const out = size
+      ? await encodeWithinBudget((quality) => {
+          options.signal?.throwIfAborted()
+          return decoded.render(size, quality)
+        }, budget)
+      : null
     if (!out) throw new Error("This page could not be re-encoded")
     // Already upright and small enough in pixels, only heavy: a re-encode that does not shrink it is no gain.
     if (asIs && shapeOk && out.size >= bytes.byteLength) return asIs
@@ -120,7 +168,7 @@ function sniff(b: Uint8Array): Sniffed | null {
   if (b.length >= 24 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => b[i] === byte)) {
     const u32 = (o: number): number => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0
     const [width, height] = [u32(16), u32(20)]
-    return width > 0 && height > 0 ? { format: "png", width, height, turned: false } : null
+    return width > 0 && height > 0 ? { format: "png", width, height, turned: false, orientation: 1 } : null
   }
   return null
 }
@@ -146,7 +194,7 @@ function sniffJpeg(b: Uint8Array): Sniffed | null {
       if (i + 9 > b.length) return null
       const height = (b[i + 5] << 8) | b[i + 6]
       const width = (b[i + 7] << 8) | b[i + 8]
-      return width > 0 && height > 0 ? { format: "jpeg", width, height, turned: orientation !== 1 } : null
+      return width > 0 && height > 0 ? { format: "jpeg", width, height, turned: orientation !== 1, orientation } : null
     }
     if (marker === 0xe1) orientation = exifOrientation(b, i + 4, i + 2 + length) ?? orientation
     i += 2 + length

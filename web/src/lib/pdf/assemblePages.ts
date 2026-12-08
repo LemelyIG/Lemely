@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib"
 
-import { normalisePage, pageByteBudget, type PageRaster } from "@/lib/scan/normalisePage"
+import { normalisePage, pageByteBudget, type NormalPage, type PageRaster } from "@/lib/scan/normalisePage"
 
 /*
  * Task 8 (B5b) · assemble captured/picked page images into one PDF.
@@ -35,17 +35,27 @@ const POINTS_PER_PIXEL = 72 / SERVER_RENDER_DPI
 /** Assembles page images into a single multi-page PDF, one page per image, sized so the server renders
  * it at its own pixel size. Each page first goes through `normalisePage`, the step camera and gallery
  * pages share: upright, within the pixel target and its share of the upload limit, always a JPEG or a
- * small PNG. A page that cannot be read as a picture makes this reject. */
+ * small PNG. A page that cannot be read as a picture makes this reject. The scan screens normalise their
+ * pages in the background as they are added (`pageNormaliser`) and use `assembleNormalPages`. */
 export async function assemblePagesToPdf(
   pages: readonly Blob[],
   options?: AssemblePagesOptions,
 ): Promise<File> {
+  const budget = pageByteBudget(pages.length)
+  const normal: NormalPage[] = []
+  for (const page of pages) normal.push(await normalisePage(page, { raster: options?.raster, budget }))
+  return assembleNormalPages(normal, options)
+}
+
+/** Puts pages that are already normalised into one PDF: only embedding and writing, no image work. */
+export async function assembleNormalPages(
+  pages: readonly NormalPage[],
+  options?: Pick<AssemblePagesOptions, "filename">,
+): Promise<File> {
   const filename = options?.filename ?? "scan.pdf"
   const pdfDoc = await PDFDocument.create()
-  const budget = pageByteBudget(pages.length)
 
-  for (const page of pages) {
-    const { bytes, format } = await normalisePage(page, { raster: options?.raster, budget })
+  for (const { bytes, format } of pages) {
     const image = format === "png" ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes)
     const size = image.size()
     const width = size.width * POINTS_PER_PIXEL

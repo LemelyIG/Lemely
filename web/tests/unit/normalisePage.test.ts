@@ -1,8 +1,8 @@
 import sharp from "sharp"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { PAGE_BYTE_BUDGET } from "@/lib/scan/captureFrame"
-import { SCAN_BYTE_BUDGET, normalisePage, pageByteBudget, type PageRaster } from "@/lib/scan/normalisePage"
+import { PAGE_BYTE_BUDGET, fitToPixelCap } from "@/lib/scan/captureFrame"
+import { SCAN_BYTE_BUDGET, browserRaster, normalisePage, pageByteBudget, type DecodeHint, type PageRaster } from "@/lib/scan/normalisePage"
 
 import { sharpRaster, toBlob } from "./sharpRaster"
 
@@ -126,5 +126,111 @@ describe("pageByteBudget", () => {
 
   it("is the per-page budget for no pages", () => {
     expect(pageByteBudget(0)).toBe(PAGE_BYTE_BUDGET)
+  })
+})
+
+/*
+ * A 50 Mpx photo decoded in full is 200 MB of pixels before it is scaled down, which is what runs a
+ * low-end phone out of memory. The page's size is in its header, so the decoder is told the size it is
+ * wanted at and may decode that small; whatever it does is checked, never trusted.
+ */
+describe("decoding a big photo at the size it will be kept", () => {
+  const recorder = (): { raster: PageRaster; hints: Array<DecodeHint | undefined> } => {
+    const hints: Array<DecodeHint | undefined> = []
+    return { hints, raster: { decode: async (_blob, hint) => (hints.push(hint), null) } }
+  }
+
+  it("asks for the capped size of a photo over the target, with its full size alongside", async () => {
+    const photo = toBlob(await flat(4032, 3024).jpeg().toBuffer(), "image/jpeg")
+    const { raster, hints } = recorder()
+    await expect(normalisePage(photo, { raster })).rejects.toThrow()
+    expect(hints).toEqual([{ size: fitToPixelCap(4032, 3024), full: { width: 4032, height: 3024 } }])
+  })
+
+  it("asks in upright terms for a photo stored sideways: its stored sides are the other way round", async () => {
+    const photo = toBlob(await flat(4032, 3024).jpeg().withMetadata({ orientation: 6 }).toBuffer(), "image/jpeg")
+    const { raster, hints } = recorder()
+    await expect(normalisePage(photo, { raster })).rejects.toThrow()
+    expect(hints).toEqual([{ size: fitToPixelCap(3024, 4032), full: { width: 3024, height: 4032 } }])
+  })
+
+  it("asks for no reduction when the photo is within the target, or when its size cannot be read from a header", async () => {
+    const small = toBlob(await flat(1200, 800).jpeg().withMetadata({ orientation: 3 }).toBuffer(), "image/jpeg")
+    const webp = toBlob(await flat(6000, 4000).webp().toBuffer(), "image/webp")
+    for (const photo of [small, webp]) {
+      const { raster, hints } = recorder()
+      await expect(normalisePage(photo, { raster })).rejects.toThrow()
+      expect(hints).toEqual([undefined])
+    }
+  })
+
+  it("stops before the encode work when the page was cancelled", async () => {
+    const photo = toBlob(await flat(1200, 800).jpeg().withMetadata({ orientation: 6 }).toBuffer(), "image/jpeg")
+    const controller = new AbortController()
+    const render = vi.fn(async () => new Blob([new Uint8Array(10)], { type: "image/jpeg" }))
+    const raster: PageRaster = {
+      decode: async () => ({ width: 40, height: 60, render, close() {} }),
+    }
+    controller.abort()
+    await expect(normalisePage(photo, { raster, signal: controller.signal })).rejects.toThrow()
+    expect(render).not.toHaveBeenCalled()
+  })
+})
+
+describe("the browser decoder's reduced decode", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const bitmap = (width: number, height: number) => ({ width, height, close: vi.fn() })
+  const hint: DecodeHint = { size: { width: 3328, height: 2496 }, full: { width: 4032, height: 3024 } }
+  const blob = new Blob([new Uint8Array(4)], { type: "image/jpeg" })
+
+  function stubBrowser(...answers: Array<ReturnType<typeof bitmap> | Error>) {
+    const create = vi.fn(async () => {
+      const next = answers.shift()
+      if (next instanceof Error || next === undefined) throw next ?? new Error("no more answers")
+      return next
+    })
+    vi.stubGlobal("createImageBitmap", create)
+    vi.stubGlobal("document", {})
+    return create
+  }
+
+  it("is asked for the wanted size, upright, and uses a bitmap of that size", async () => {
+    const create = stubBrowser(bitmap(3328, 2496))
+    const page = await browserRaster()?.decode(blob, hint)
+    expect(page?.width).toBe(3328)
+    expect(create).toHaveBeenCalledOnce()
+    expect(create).toHaveBeenCalledWith(blob, { imageOrientation: "from-image", resizeWidth: 3328, resizeHeight: 2496, resizeQuality: "high" })
+  })
+
+  it("takes the full size from a browser that ignores the resize options", async () => {
+    const create = stubBrowser(bitmap(4032, 3024))
+    const page = await browserRaster()?.decode(blob, hint)
+    expect(page?.width).toBe(4032)
+    expect(create).toHaveBeenCalledOnce()
+  })
+
+  it("throws away a bitmap of the wrong shape (resized before it was turned) and decodes in full, upright", async () => {
+    const wrong = bitmap(2496, 3328)
+    const create = stubBrowser(wrong, bitmap(4032, 3024))
+    const page = await browserRaster()?.decode(blob, hint)
+    expect(wrong.close).toHaveBeenCalledOnce()
+    expect(page?.width).toBe(4032)
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenLastCalledWith(blob, { imageOrientation: "from-image" })
+  })
+
+  it("falls back to a full decode, still asking for the EXIF turn, when the reduced decode is refused", async () => {
+    const create = stubBrowser(new Error("resize not supported"), bitmap(4032, 3024))
+    const page = await browserRaster()?.decode(blob, hint)
+    expect(page?.width).toBe(4032)
+    expect(create).toHaveBeenLastCalledWith(blob, { imageOrientation: "from-image" })
+  })
+
+  it("decodes in full, with no resize, when it is given no hint", async () => {
+    const create = stubBrowser(bitmap(1200, 800))
+    await browserRaster()?.decode(blob)
+    expect(create).toHaveBeenCalledOnce()
+    expect(create).toHaveBeenCalledWith(blob, { imageOrientation: "from-image" })
   })
 })

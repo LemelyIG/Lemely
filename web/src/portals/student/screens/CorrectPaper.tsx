@@ -37,6 +37,7 @@ import { shouldQueueUpload } from "@/lib/offline/queueDecision"
 import { useUploadQueue } from "@/lib/offline/useUploadQueue"
 import { captureReducer, initialCapture, pageCrops } from "@/lib/scan/captureModel"
 import { splitPicked } from "@/lib/scan/acceptFiles"
+import { useNormalisedPages } from "@/lib/scan/useNormalisedPages"
 import { entryMode } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow } from "@/lib/scan/flowMachine"
 import { SCHEME_ACCEPT } from "@/lib/scanAccept"
@@ -62,6 +63,8 @@ export function CorrectPaper() {
   const fresh = Boolean((useLocation().state as { fresh?: boolean } | null)?.fresh)
   const [flow, send] = useReducer(flowReducer, undefined, () => initialFlow(entryMode(window.matchMedia?.bind(window))))
   const [capture, dispatch] = useReducer(captureReducer, initialCapture)
+  // Each page is made ready in the background as it is picked or shot, so Send has little left to wait for.
+  const assembleScan = useNormalisedPages(capture.pages)
   const [cameraTapped, setCameraTapped] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [sheetError, setSheetError] = useState<string | null>(null)
@@ -127,9 +130,7 @@ export function CorrectPaper() {
 
   async function buildScan(): Promise<File> {
     if (flow.file) return flow.file
-    const { assemblePagesToPdf } = await import("@/lib/pdf/assemblePages")
-    const blobs = await Promise.all(capture.pages.map((p) => fetch(p.url).then((r) => r.blob())))
-    return assemblePagesToPdf(blobs, { filename: "scan.pdf" })
+    return assembleScan("scan.pdf")
   }
 
   async function sendPaper(): Promise<void> {
