@@ -1104,8 +1104,11 @@ def test_g9_shared_answers_are_not_evidence() -> None:
 
 
 def test_g9_pass_detail_and_empty_input() -> None:
-    check = check_second_read(_extracted([]), _extracted([]), _text_scheme(), DEFAULTS)
+    # Empty reads of a paper too short to judge: nothing is compared and nothing fails. (On
+    # a paper of ten leaves or more, two empty reads fail: see the all-absent tests below.)
+    check = check_second_read(_extracted([]), _extracted([]), _text_scheme(["a", "b"]), DEFAULTS)
     assert check.passed and check.scope == "paper"
+    assert check.detail == "The two reads agree on which question each answer belongs to."
 
 
 # --- verdict ----------------------------------------------------------------
@@ -1295,3 +1298,135 @@ def test_g9_presence_covers_multiple_choice_and_working_only_answers() -> None:
     )
     assert presence_disagreements(working_only, nothing, scheme, [], []) == ["2"]
     assert presence_disagreements(working_only, working_only, scheme, [], []) == []
+
+
+# --- G9: two reads that agree only because both read nothing ----------------------
+
+
+def _mcq_scheme(count: int) -> MarkScheme:
+    return _scheme([_leaf(str(i), None, mcq=True) for i in range(1, count + 1)])
+
+
+def _letters(ids: list[str]) -> ExtractedAnswers:
+    return _extracted([(qid, "B") for qid in ids])
+
+
+def _g9_blank(
+    first: list[str],
+    second: list[str],
+    *,
+    count: int = 40,
+    aligned: bool = True,
+    thresholds: GateThresholds = DEFAULTS,
+) -> BindingCheck:
+    return check_second_read(
+        _letters(first),
+        _letters(second),
+        _mcq_scheme(count),
+        thresholds,
+        first_unaligned=[] if aligned else None,
+        second_unaligned=[] if aligned else None,
+    )
+
+
+def test_g9_two_reads_that_both_found_no_answer_fail_at_paper_scope() -> None:
+    # 0625_s19_21 and 0625_w21_21 of the all-multiple-choice measurement: the label reader
+    # reported labels with nothing under them, twice, and the gate passed them as agreeing.
+    check = _g9_blank([], [])
+    assert (check.passed, check.scope) == (False, "paper")
+    assert check.question_ids == _all(40)
+    assert check.detail == (
+        "Neither reading of the scan holds an answer for 40 of 40 questions: 1, 2, 3, 4, 5, 6, …."
+    )
+
+
+def test_g9_one_answer_in_forty_is_still_all_absent() -> None:
+    for read in (["7"], []):
+        check = _g9_blank(["7"], read)
+        assert (check.passed, check.scope) == (False, "paper")
+    # The one answer is named for what it is: written in one read only. Both findings show.
+    both = _g9_blank(["7"], ["7"])
+    assert (both.passed, both.scope) == (False, "paper")
+    assert "39 of 40 questions" in both.detail
+    assert "7" not in both.question_ids
+
+
+def test_g9_all_absent_is_judged_without_alignment() -> None:
+    # The legacy extractor reports no labels, so presence cannot be judged, but two reads
+    # with no answer anywhere need no labels to be recognised.
+    check = _g9_blank([], [], aligned=False)
+    assert (check.passed, check.scope) == (False, "paper")
+
+
+def test_g9_blank_rate_is_strictly_above_the_limit() -> None:
+    assert DEFAULTS.second_read_blank_rate == 0.90
+    assert DEFAULTS.second_read_blank_min_leaves == 10
+    # 36 of 40 blank is exactly 90%: not above it. 37 of 40 is.
+    assert _g9_blank(_all(4), _all(4)).passed
+    check = _g9_blank(_all(3), _all(3))
+    assert (check.passed, check.scope) == (False, "paper")
+    lax = replace(DEFAULTS, second_read_blank_rate=1.0)
+    assert _g9_blank([], [], thresholds=lax).passed
+
+
+def test_g9_a_short_paper_is_not_judged_all_absent() -> None:
+    # Nine leaves all blank: too few to tell a blank script from a failed read.
+    assert _g9_blank([], [], count=9).passed
+    assert not _g9_blank([], [], count=10).passed
+    lax = replace(DEFAULTS, second_read_blank_min_leaves=5)
+    assert not _g9_blank([], [], count=9, thresholds=lax).passed
+
+
+def test_g9_answers_in_either_read_count_as_written() -> None:
+    first = _all(20)
+    second = [str(i) for i in range(21, 41)]
+    # 40 of 40 written between them (each in one read only): not all-absent, so the
+    # presence findings alone decide, as before.
+    check = _g9_blank(first, second)
+    assert "Neither reading" not in check.detail
+
+
+def test_g9_working_out_alone_counts_as_written() -> None:
+    scheme = _presence_scheme(20)
+    only_working = ExtractedAnswers.model_validate(
+        {
+            "paper_id": "p",
+            "source_scan": "x.pdf",
+            "answers": [
+                {
+                    "question_id": str(i),
+                    "answer": "",
+                    "working_out": "3 x 4 = 12",
+                    "confidence": 1.0,
+                }
+                for i in range(1, 20)
+            ],
+        }
+    )
+    check = check_second_read(
+        only_working, only_working, scheme, DEFAULTS, first_unaligned=[], second_unaligned=[]
+    )
+    assert check.passed
+
+
+def test_g9_a_paper_with_ordinary_gaps_still_passes() -> None:
+    # Two of twenty left blank by the student in both reads: nothing to hold.
+    answered = _all(20)[2:]
+    assert _g9_presence(answered, answered).passed
+
+
+def test_g9_all_absent_is_reported_with_the_other_findings() -> None:
+    check = check_second_read(
+        _letters(["7"]),
+        _letters([]),
+        _mcq_scheme(40),
+        DEFAULTS,
+        first_unaligned=[],
+        second_unaligned=[],
+    )
+    assert (check.passed, check.scope) == (False, "paper")
+    assert (
+        "1 question was answered in one reading of the scan and left blank in the other: 7."
+        in check.detail
+    )
+    assert "Neither reading of the scan holds an answer for 39 of 40 questions" in check.detail

@@ -54,6 +54,11 @@ class GateThresholds:
     second_read_min_chars: int = 4
     second_read_min_disagreeing: int = 3
     second_read_presence_rate: float = 0.10
+    # Two reads that agree because both found nothing: more than this share of a paper's
+    # leaves (on a paper of at least ``second_read_blank_min_leaves``) with no writing in
+    # either read is a failed read, not two reads agreeing on a blank script.
+    second_read_blank_rate: float = 0.90
+    second_read_blank_min_leaves: int = 10
     agreement_floor: float = 0.8
     unaligned_rate: float = 0.10
     skipped_parts_rate: float = 0.33
@@ -802,6 +807,13 @@ def check_second_read(
     lined up in the other (``unread_in_one_read``) is named at question scope: it is
     not known to be blank. This never fails the paper by itself.
 
+    Nothing read. Judged from the two reads alone, with or without alignment: paper scope
+    when more than ``second_read_blank_rate`` of the paper's leaves, on a paper of at least
+    ``second_read_blank_min_leaves``, have no writing in either read. Two reads that both
+    found no answer agree trivially, and that is a failed read far more often than a blank
+    script (a label reader that reported labels with nothing under them passed this gate
+    with 0 of 40 and 1 of 40 answers read).
+
     Otherwise question scope when any comparison names any id.
     """
     floor = thresholds.agreement_floor
@@ -836,7 +848,14 @@ def check_second_read(
         lopsided = presence_disagreements(first, second, mark_scheme, skipped, ())
         unread = unread_in_one_read(first, second, mark_scheme, one_missed, two_missed)
         answered_in_either = len((_present(first) | _present(second)) - skipped)
-    if not disagreeing and not lopsided and not unread:
+    leaves = _leaves(mark_scheme)
+    written = _present(first) | _present(second)
+    unwritten = [q.id for q in leaves if q.id not in written]
+    all_absent = (
+        len(leaves) >= thresholds.second_read_blank_min_leaves
+        and len(unwritten) / len(leaves) > thresholds.second_read_blank_rate
+    )
+    if not disagreeing and not lopsided and not unread and not all_absent:
         return BindingCheck(
             id="G9",
             passed=True,
@@ -852,6 +871,7 @@ def check_second_read(
         and len(lopsided) >= thresholds.second_read_min_disagreeing
         and len(lopsided) / answered_in_either > thresholds.second_read_presence_rate
     )
+    paper = paper or all_absent
     sentences: list[str] = []
     if disagreeing:
         sentences.append(
@@ -869,11 +889,18 @@ def check_second_read(
             f"{_plural(len(unread), 'question')} had no writing in one reading of the scan "
             f"and no label lined up in the other: {_listed(unread)}."
         )
+    if all_absent:
+        sentences.append(
+            f"Neither reading of the scan holds an answer for {len(unwritten)} of {len(leaves)} "
+            f"questions: {_listed(unwritten)}."
+        )
     return BindingCheck(
         id="G9",
         passed=False,
         scope="paper" if paper else "question",
-        question_ids=list(dict.fromkeys([*disagreeing, *lopsided, *unread])),
+        question_ids=list(
+            dict.fromkeys([*disagreeing, *lopsided, *unread, *(unwritten if all_absent else [])])
+        ),
         detail=" ".join(sentences),
     )
 
