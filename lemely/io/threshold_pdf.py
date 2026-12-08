@@ -8,12 +8,16 @@ One document carries two tables and they mean different things:
 * **Options** -- thresholds for a weighted combination of components (e.g.
   ``BX = 21, 41, 51``), and the only place A\* appears.
 
-Two layout eras exist for each table and both are still in circulation, so both
-are handled. The component header is either ``mark A B C ...`` or ``Component A
-B C ...``; the option header is either ``Option A* A B ...`` (pre-2020, no
-maximum-mark column) or ``Option mark after A* A B ...`` (current). A parser
-that knows only the current layout returns nothing for older sessions and does
-so without complaint, which is worse than failing.
+Several layout eras exist for each table and all are still in circulation, so
+all are handled. The component header is either ``mark A B C ...`` or
+``Component A B C ...``; the option header is either ``Option A* A B ...``
+(pre-2020, no maximum-mark column), ``Option mark after A* A B ...`` (2020 to
+2025), or, from June 2026, ``weighted A* A B ...`` under a wrapped "Combination
+of weighted components" heading. The 2026 table prints no option code: each row
+is the component list, then the maximum mark, then the grades, so the
+combination itself is the code (``11+31``). A parser that knows only one layout
+returns nothing for the other sessions and does so without complaint, which is
+worse than failing.
 
 Option rows are parsed by token position rather than by a single greedy regex:
 whether a maximum-mark column is present is decided once, from which header
@@ -63,6 +67,12 @@ _OPTION_HEADER = re.compile(r"^Option\s+(?:(mark\s+after)\s+)?((?:[A-Z]\*?\s+)*[
 #: sliced by position -- see `_parse_option_row` -- because a single regex
 #: cannot unambiguously tell a max-mark token from a lone component number.
 _OPTION_ROW_PREFIX = re.compile(r"^([A-Z]{1,3})\s+(.+)$")
+#: The 2026 syllabus table's header line. A* is required: it is the one grade
+#: only the syllabus-level table carries, so a "weighted" line without it is
+#: other text and the digits below it are not option rows.
+_WEIGHTED_HEADER = re.compile(r"^weighted\s+(A\*(?:\s+[A-Z])+)$")
+#: A 2026 row starts with its component list ("11," or "50", or "11,21,31" unspaced).
+_WEIGHTED_ROW_LEAD = re.compile(r"^\d+(?:,\d+)*,?$")
 
 
 def _grade_value(value: str, line: str) -> int | None:
@@ -220,6 +230,58 @@ def _parse_option_row(
     )
 
 
+def _parse_weighted_row(line: str, grades: list[str]) -> ParsedOption | None:
+    """Parse one row of the 2026 syllabus table, or return ``None`` if it is not one.
+
+    A row reads ``<components> <maximum mark> <grades>``: the last N tokens are the
+    grades (N = the header's grade count), the token before them the maximum mark,
+    and whatever precedes that the component list (``11, 31`` or a lone ``50``).
+    Cambridge prints no option code in this layout, so the combination is the code.
+    Text that merely starts with a digit, such as a page number, is ignored; a line
+    that looks like a row but cannot be read is logged, by length only, and dropped.
+    """
+    tokens = line.split()
+    if not tokens or not _WEIGHTED_ROW_LEAD.match(tokens[0]):
+        return None
+    grade_count = len(grades)
+    if len(tokens) < grade_count + 2:
+        if len(tokens) > 2:
+            logger.warning(
+                "threshold PDF: weighted row too short for %d-grade header, skipping a line of %d"
+                " chars",
+                grade_count,
+                len(line),
+            )
+        return None
+
+    value_tokens = tokens[-grade_count:]
+    prefix_tokens = tokens[:-grade_count]
+    max_mark_token, component_prefix = prefix_tokens[-1], prefix_tokens[:-1]
+    component_tokens = [t for t in re.split(r"[,\s]+", " ".join(component_prefix)) if t]
+    if not component_tokens or not all(t.isdigit() for t in component_tokens):
+        logger.warning(
+            "threshold PDF: weighted row has no valid component list, skipping a line of %d chars",
+            len(line),
+        )
+        return None
+    if not max_mark_token.isdigit():
+        logger.warning(
+            "threshold PDF: weighted row has a non-numeric max mark, skipping a line of %d chars",
+            len(line),
+        )
+        return None
+
+    thresholds, had_unrecognised_cell = _grade_thresholds(grades, value_tokens, line)
+    components = [int(t) for t in component_tokens]
+    return ParsedOption(
+        option_code="+".join(str(n) for n in components),
+        component_numbers=components,
+        max_mark_after_weighting=int(max_mark_token),
+        thresholds=thresholds,
+        parse_incomplete=had_unrecognised_cell,
+    )
+
+
 def parse_threshold_pdf(pdf_bytes: bytes) -> tuple[list[ParsedComponent], list[ParsedOption]]:
     """Return ``(components, options)``.
 
@@ -243,12 +305,14 @@ def parse_threshold_pdf(pdf_bytes: bytes) -> tuple[list[ParsedComponent], list[P
     component_grades: list[str] | None = None
     option_grades: list[str] | None = None
     option_has_max_mark_column = False
+    weighted_grades: list[str] | None = None
     lines = [raw.strip() for raw in text.splitlines()]
 
     for i, line in enumerate(lines):
         header = _COMPONENT_HEADER.match(line)
         if header:
             component_grades = header.group(1).split()
+            weighted_grades = None
             continue
         # 0580 s11-era layout: the header cell wraps onto its own lines, so
         # the grade letters appear alone, directly after a bare "mark" line.
@@ -260,6 +324,12 @@ def parse_threshold_pdf(pdf_bytes: bytes) -> tuple[list[ParsedComponent], list[P
         if option_header:
             option_has_max_mark_column = option_header.group(1) is not None
             option_grades = option_header.group(2).split()
+            weighted_grades = None
+            continue
+        weighted_header = _WEIGHTED_HEADER.match(line)
+        if weighted_header:
+            weighted_grades = weighted_header.group(1).split()
+            option_grades = None
             continue
 
         row = _COMPONENT_ROW.match(line)
@@ -288,7 +358,11 @@ def parse_threshold_pdf(pdf_bytes: bytes) -> tuple[list[ParsedComponent], list[P
             )
             continue
 
-        if option_grades:
+        if weighted_grades:
+            weighted = _parse_weighted_row(line, weighted_grades)
+            if weighted:
+                options.append(weighted)
+        elif option_grades:
             option = _parse_option_row(line, option_grades, option_has_max_mark_column)
             if option:
                 options.append(option)

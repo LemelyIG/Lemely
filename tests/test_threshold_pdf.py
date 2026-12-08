@@ -330,3 +330,185 @@ def test_a_not_applicable_option_cell_is_not_flagged_as_incomplete() -> None:
     assert option is not None
     assert "A*" not in option.thresholds
     assert option.parse_incomplete is False
+
+
+# --- 2026 layout: the syllabus table is headed "Combination of weighted components" ---
+#
+# From June 2026 Cambridge prints no option code. The header wraps over several
+# lines ("Maximum" / "Combination of" / "weighted A* A B ..." / "components" /
+# "mark") and each row is the component list, then the maximum mark, then the
+# grades. A parser that knows only the "Option ..." headers reads every 2026
+# document as having no syllabus-level thresholds and says nothing.
+
+_GRADES_6 = ["A*", "A", "B", "C", "D", "E"]
+
+
+@pytest.fixture(scope="module")
+def s26_maths() -> tuple[list, list]:
+    """0580 June 2026: eight grades, two-component combinations and a lone "50"."""
+    return parse_threshold_pdf((FIXTURES / "0580_s26_gt.pdf").read_bytes())
+
+
+@pytest.fixture(scope="module")
+def s26_biology() -> tuple[list, list]:
+    """0610 June 2026: three-component combinations, 17 rows."""
+    return parse_threshold_pdf((FIXTURES / "0610_s26_gt.pdf").read_bytes())
+
+
+def test_the_weighted_components_header_yields_the_syllabus_thresholds(
+    s26_maths: tuple[list, list],
+) -> None:
+    components, options = s26_maths
+    assert len(components) == 13
+    assert len(options) == 7
+    by_components = {tuple(o.component_numbers): o for o in options}
+    assert set(by_components) == {
+        (11, 31),
+        (12, 32),
+        (13, 33),
+        (21, 41),
+        (22, 42),
+        (23, 43),
+        (50,),
+    }
+    extended = by_components[(21, 41)]
+    assert extended.max_mark_after_weighting == 200
+    assert extended.thresholds == {
+        "A*": 162,
+        "A": 138,
+        "B": 114,
+        "C": 90,
+        "D": 73,
+        "E": 56,
+    }
+    core = by_components[(11, 31)]
+    assert core.max_mark_after_weighting == 160
+    assert core.thresholds == {"C": 82, "D": 68, "E": 55, "F": 42, "G": 29}
+    assert all(not o.parse_incomplete for o in options)
+
+
+def test_a_lone_component_option_keeps_its_own_maximum_mark(
+    s26_maths: tuple[list, list],
+) -> None:
+    """ "50 90 82 75 ..." is the component, then the maximum: it is not a
+    one-mark-wide shift of the grade columns."""
+    _, options = s26_maths
+    practical = next(o for o in options if o.component_numbers == [50])
+    assert practical.max_mark_after_weighting == 90
+    assert practical.thresholds["A*"] == 82
+    assert practical.thresholds["G"] == 27
+
+
+def test_three_component_weighted_rows_parse(s26_biology: tuple[list, list]) -> None:
+    _, options = s26_biology
+    assert len(options) == 17
+    row = next(o for o in options if o.component_numbers == [27, 41, 61])
+    assert row.max_mark_after_weighting == 200
+    assert row.thresholds == {
+        "A*": 166,
+        "A": 138,
+        "B": 110,
+        "C": 83,
+        "D": 73,
+        "E": 64,
+        "F": 55,
+        "G": 46,
+    }
+
+
+def test_the_weighted_option_codes_are_distinct_within_a_document(
+    s26_biology: tuple[list, list],
+) -> None:
+    """The store keys an option by its code. This layout prints none, so the
+    code is the combination itself, and two combinations must never share one."""
+    _, options = s26_biology
+    codes = [o.option_code for o in options]
+    assert len(set(codes)) == len(codes) == 17
+    assert next(o for o in options if o.component_numbers == [11, 31, 51]).option_code == "11+31+51"
+
+
+def test_weighted_row_with_one_component() -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    option = _parse_weighted_row("50 90 78 69 60 51 42 33", _GRADES_6)
+    assert option is not None
+    assert option.option_code == "50"
+    assert option.component_numbers == [50]
+    assert option.max_mark_after_weighting == 90
+    assert option.thresholds == {"A*": 78, "A": 69, "B": 60, "C": 51, "D": 42, "E": 33}
+
+
+@pytest.mark.parametrize("component_field", ["11, 21, 31", "11,21,31", "11,21, 31"])
+def test_weighted_row_comma_spacing_is_immaterial(component_field: str) -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    option = _parse_weighted_row(f"{component_field} 200 160 129 98 67 56 46", _GRADES_6)
+    assert option is not None
+    assert option.component_numbers == [11, 21, 31]
+    assert option.max_mark_after_weighting == 200
+    assert option.thresholds["A*"] == 160
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Component 11 40 25 20 16 14 12",  # a component line
+        "Note for regions that receive percentage uniform marks (PUMs):",
+        "© Cambridge University Press & Assessment 2026",
+        "2",  # a page number
+        "",
+    ],
+)
+def test_weighted_row_parser_ignores_everything_that_is_not_a_row(line: str) -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    assert _parse_weighted_row(line, _GRADES_6) is None
+
+
+def test_a_weighted_row_with_a_dash_is_a_real_absence() -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    option = _parse_weighted_row("11, 31 160 \u2013 \u2013 \u2013 82 68 55 42 29", _GRADES_8)
+    assert option is not None
+    assert option.thresholds == {"C": 82, "D": 68, "E": 55, "F": 42, "G": 29}
+    assert option.parse_incomplete is False
+
+
+def test_a_weighted_row_with_a_junk_cell_is_flagged_not_raised() -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    option = _parse_weighted_row("21, 41 200 ?? 138 114 90 73 56 \u2013 \u2013", _GRADES_8)
+    assert option is not None
+    assert "A*" not in option.thresholds
+    assert option.parse_incomplete is True
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "11, 31 160 82 68",  # too short for the header
+        "11, x1 160 \u2013 \u2013 \u2013 82 68 55 42 29",  # no valid component list
+        "11, 31 m9 \u2013 \u2013 \u2013 82 68 55 42 29",  # non-numeric maximum mark
+    ],
+)
+def test_a_malformed_weighted_row_is_dropped_with_a_warning_that_never_quotes_it(
+    caplog: pytest.LogCaptureFixture, line: str
+) -> None:
+    from lemely.io.threshold_pdf import _parse_weighted_row
+
+    _reenable_logger()
+    with caplog.at_level("WARNING", logger="lemely.io.threshold_pdf"):
+        assert _parse_weighted_row(line, _GRADES_8) is None
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages
+    assert not any("x1" in m or "m9" in m for m in messages)
+
+
+def test_a_weighted_header_without_a_star_is_not_a_header() -> None:
+    """Only the syllabus-level table carries A*: a "weighted" line without it is
+    some other text, and the rows after it must not be read as options."""
+    from lemely.io.threshold_pdf import _WEIGHTED_HEADER
+
+    assert _WEIGHTED_HEADER.match("weighted A* A B C D E F G")
+    assert _WEIGHTED_HEADER.match("weighted A B C D E") is None
+    assert _WEIGHTED_HEADER.match("weighted components") is None
