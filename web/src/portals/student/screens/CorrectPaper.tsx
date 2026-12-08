@@ -46,6 +46,7 @@ import { choiceOf } from "@/lib/scan/paperChoice"
 import { splitPicked } from "@/lib/scan/acceptFiles"
 import { useCameraAllowed } from "@/lib/scan/entryMode"
 import { flowReducer, initialFlow, replacedCopy } from "@/lib/scan/flowMachine"
+import { reportClientError } from "@/lib/clientErrors"
 import { photoToPage } from "@/lib/scan/photoPage"
 import { useReleaseDroppedPages } from "@/lib/scan/useReleaseDroppedPages"
 import { addPageTarget, cameraLostEvent, visibleStep } from "@/lib/scan/stepRules"
@@ -277,7 +278,8 @@ export function CorrectPaper() {
       dispatch({ type: "sent" })
       setDetect(null)
       // Only after the new copy is saved: a failed or queued send leaves the first one as the only scan.
-      if (replaced && replaced !== paperId) discardUpload.mutate(replaced)
+      // A failure is logged and shown to no one: the new copy is saved, and the old one stays as it did before.
+      if (replaced && replaced !== paperId) discardUpload.mutate(replaced, { onError: (error) => reportClientError({ error, kind: "rejection" }) })
       // Detection needs a verified email (403 otherwise), so an unverified student is not sent to a failure.
       if (emailVerified) {
         const detectAgain = () => detectPaper.mutate(paperId, { onSuccess: setDetect })

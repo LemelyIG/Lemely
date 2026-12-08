@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models.attempts import Upload
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.session import INCLUDE_DELETED
@@ -105,6 +106,27 @@ def test_an_upload_being_marked_is_never_removed(
     assert lost.status_code == 409
     assert lost.json()["detail"] == NOT_REMOVABLE_MESSAGE
 
+    deleted_at, _, status = _row(sm, pid)
+    assert deleted_at is None and status is UploadStatus.processing
+
+
+def test_an_upload_waiting_for_the_marking_slot_is_never_removed(
+    pg_sessionmaker: sessionmaker[Session],  # noqa: F811
+) -> None:
+    """Queued for the run slot is a claimed run (processing, stage queued), not an unsent scan."""
+    sm = pg_sessionmaker
+    student = seed_user(sm)
+    pid = seed_upload(sm, student, status=UploadStatus.pending)
+    repo = StudentUploadRepository(sm)
+    assert repo.claim_run(pid, stale_after=MARKING_RUN_STALE_AFTER) is not None
+    progress = MarkingProgressRepository(sm)
+    attempt = progress.reset(pid, owner_kind="student")
+    progress.set_stage(pid, "queued", attempt=attempt)
+
+    resp = _client(sm, student).delete(f"/api/student/uploads/{pid}")
+
+    assert resp.status_code == 409
+    assert resp.json()["detail"] == BEING_MARKED_MESSAGE
     deleted_at, _, status = _row(sm, pid)
     assert deleted_at is None and status is UploadStatus.processing
 

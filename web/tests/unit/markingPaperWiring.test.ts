@@ -27,12 +27,21 @@ describe("CorrectPaper removes the copy a re-send replaced", () => {
   it("reads the first copy's id before the send clears it, and removes only that one", () => {
     expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeGreaterThan(-1)
     expect(send.indexOf("const replaced = replacedCopy(flow)")).toBeLessThan(send.indexOf('send({ type: "send" })'))
-    expect(saved).toContain("if (replaced && replaced !== paperId) discardUpload.mutate(replaced)")
+    expect(saved).toContain("if (replaced && replaced !== paperId) discardUpload.mutate(replaced, {")
   })
 
   it("removes it only once the new copy is saved: a failed or queued send keeps the first as the only scan", () => {
     expect(failed).not.toContain("discardUpload")
     expect(saved.indexOf("discardUpload.mutate")).toBeGreaterThan(saved.indexOf('send({ type: "sent", paperId })'))
+  })
+
+  it("logs a failed removal and shows nothing: no toast, no error state, and the new copy is not held up", () => {
+    const line = saved.slice(saved.indexOf("discardUpload.mutate"), saved.indexOf("\n", saved.indexOf("discardUpload.mutate")))
+    expect(line).toContain('onError: (error) => reportClientError({ error, kind: "rejection" })')
+    expect(line).not.toMatch(/toast|setLocal|send\(/)
+    // Fire and forget: the new copy is named (and read, if there is no kept paper) whether or not this lands.
+    expect(saved.indexOf("discardUpload.mutate")).toBeLessThan(saved.indexOf("keepPaper.mutate"))
+    expect(saved).not.toContain("await discardUpload")
   })
 
   it("never deletes through the marked-paper route", () => {

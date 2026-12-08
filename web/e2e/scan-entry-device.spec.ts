@@ -498,3 +498,45 @@ test("adding a page keeps the paper: the new upload is named, not read again, an
   await expect(page.getByText("0625/42")).toBeVisible()
   await expect(page.getByRole("button", { name: "No, change it" })).toBeFocused()
 })
+
+// The replaced copy is removed in the background: when that fails the student sees nothing, and the new upload,
+// its paper and its New tag are exactly as if it had worked.
+test("a failed removal of the first copy is silent and does not hold up the new upload", async ({ browser }) => {
+  const page = await open(browser, "desktop", "student", "/student/correct")
+  const calls = { upload: 0, removed: [] as string[] }
+  const paper = { subjectCode: "0625", subjectName: "Physics", paperNumber: 4, variant: 2, sessionMonth: "May/June", sessionYear: 2023, code: "0625/42", expectedPages: 2 }
+  await page.route("**/api/student/uploads**", (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (req.method() === "POST" && /\/uploads$/.test(url.pathname)) {
+      calls.upload += 1
+      return route.fulfill({ json: { paperId: `p${calls.upload}`, status: "queued" } })
+    }
+    if (req.method() === "POST" && /\/detect$/.test(url.pathname)) return route.fulfill({ json: { schemeSource: "official", paper } })
+    if (req.method() === "PUT" && /\/paper$/.test(url.pathname)) return route.fulfill({ json: { schemeSource: "official", paper } })
+    if (req.method() === "DELETE") {
+      calls.removed.push(url.pathname.split("/").slice(-1)[0])
+      return route.fulfill({ status: 500, json: { detail: "boom" } })
+    }
+    return route.fallback()
+  })
+  await page.locator('input[type="file"]').first().setInputFiles(PNG)
+  await page.getByRole("button", { name: "Looks right" }).click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 15000 })
+  await page.getByRole("button", { name: "Review order" }).click()
+  await page.getByRole("button", { name: /^Add page/ }).click()
+  await page.getByRole("dialog").locator('input[type="file"]').first().setInputFiles(PNG)
+  await page.getByRole("button", { name: "Looks right" }).click()
+  await expect(page.getByRole("heading", { name: "Check your paper" })).toBeVisible({ timeout: 15000 })
+  await expect.poll(() => calls.removed).toEqual(["p1"])
+  expect(calls.upload).toBe(2)
+  // The check is the same as after a removal that worked: the paper, the new page, and no alert or toast.
+  // Absence needs a moment to be a fact: a toast would follow the 500 within a few frames.
+  await page.waitForTimeout(800)
+  await expect(page.getByText("0625/42")).toBeVisible()
+  await expect(page.getByText("1 new")).toBeVisible()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  // Read once: a negative `toContainText` waits for the text to go, and a toast would go.
+  expect(await page.locator("body").innerText()).not.toMatch(/boom|couldn.t|try again|went wrong|failed/i)
+  await expect(page.getByRole("button", { name: "Yes, mark it" })).toBeEnabled()
+})
