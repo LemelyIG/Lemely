@@ -669,20 +669,19 @@ def test_result_is_data_backed_with_empty_theory(tmp_path: Path) -> None:
     assert body["pct"] == 95
     assert body["grade"] == "A"
     assert body["railLeft"] == 95
-    # 0625 paper 2 (Extended) publishes a real A boundary (subject-default,
-    # no exact-variant data for this session).
+    # 0625 paper 2 (Extended) publishes a real A boundary (estimated from the
+    # neighbouring series, as no thresholds exist for this exact session).
     assert body["railFoot"] == "A boundary sat at 28/40"
     assert body["boundaryYear"] == "2020"
     assert body["provenance"] == "0625_m20_qp_22.pdf"
 
     # Structurally empty: history records persist no per-question detail.
     assert body["theory"] == []
-    # Integrity has exactly the boundary-provenance row we *can* assert. This
-    # variant has no exact-match boundary data, so the source is subject-default
-    # and the row is a neutral "dash" rather than a fabricated "check".
-    assert len(body["integrity"]) == 1
-    assert body["integrity"][0]["label"] == "Grade boundary resolved"
-    assert body["integrity"][0]["mark"] == "dash"
+    # The only integrity row is the boundary-provenance check, and it is shown
+    # for an official boundary only. This variant has no exact-match boundary
+    # data, so the grade is estimated and nothing on screen says so: no row,
+    # rather than a fabricated "check" or a line about estimation.
+    assert body["integrity"] == []
 
 
 def test_result_attempt_id_is_null_for_file_store_records(client: TestClient) -> None:

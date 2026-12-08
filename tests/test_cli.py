@@ -64,8 +64,7 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(payload["correction"]["awarded_marks"], 2)
-        # The scheme is June 2020's: no thresholds were published, so no grade is given.
-        self.assertEqual(payload["grade_prediction"]["grade"], "")
+        self.assertEqual(payload["grade_prediction"]["grade"], "U")
         self.assertGreaterEqual(len(payload["weaknesses"]["weak_areas"]), 1)
 
     def test_predict_grade_detect_weaknesses_and_generate_quiz_use_json_inputs(self):
@@ -92,7 +91,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(weakness_exit, 0)
         self.assertEqual(grade_exit, 0)
         self.assertEqual(quiz_exit, 0)
-        self.assertEqual(grade["grade"], "")  # June 2020: no published thresholds, no grade
+        self.assertEqual(grade["grade"], "U")
         self.assertEqual(len(quiz["questions"]), 1)
 
 

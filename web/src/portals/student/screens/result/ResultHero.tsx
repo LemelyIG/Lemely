@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 */
 import { Chip } from "@/components/ui/chip"
 import type { PaperResult } from "@/lib/paperResultTypes"
-import { BOUNDARY_ESTIMATED_LINE, deltaLabel, gradeAriaLabel, gradeColour, heroLine, scoreAriaLabel } from "./resultModel"
+import { deltaLabel, gradeAriaLabel, gradeColour, heroLine, scoreAriaLabel } from "./resultModel"
 
 /**
  * The mark, large, in tabular-figure display type (the mock's `.s1-score`; Mono stays on the paper
@@ -41,12 +41,6 @@ export function ResultHero({
         </div>
       </div>
       {dark ? <p className="s1-line text-inverse-on-surface">{heroLine(result)}</p> : null}
-      {result.gradeNote ? (
-        <p className={dark ? "text-body-sm text-inverse-on-surface/70" : "text-body-sm text-on-surface-variant"}>{result.gradeNote}</p>
-      ) : null}
-      {result.boundaryEstimated ? (
-        <p className={dark ? "text-body-sm text-inverse-on-surface/70" : "text-body-sm text-on-surface-variant"}>{BOUNDARY_ESTIMATED_LINE}</p>
-      ) : null}
     </section>
   )
 }

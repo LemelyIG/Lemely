@@ -2,25 +2,32 @@
 
 Was bundled static JSON; the table is the source of truth now (Task 12's
 ingest wrote 1,354 component rows and 716 option rows, 2006-2026). The public
-shape is deliberately unchanged — ``resolve`` still returns the same
-``(dict[str, float], BoundarySource)`` pair via the same three-rung fallback
-chain — because ``attempts.boundary_source`` records which rung answered on
-every graded paper ever recorded, and that three-way distinction is a stored
-fact, not an implementation detail free to change.
+shape is unchanged — ``resolve`` still returns a ``(dict[str, float], BoundarySource)``
+pair from a three-rung chain (published, interpolated, unavailable) — because
+``attempts.boundary_source`` records which rung answered on every graded paper
+ever recorded, and that three-way distinction is a stored fact, not an
+implementation detail free to change (:func:`stored_source` maps it onto the
+stored enum).
 
 Only raw marks and ``max_mark`` are stored; percentages are computed from them
 at read time (:func:`_percentages`) and never written down, so every stored
 number stays one a human can check against the source PDF.
+
+A series nobody published thresholds for (Cambridge's June 2020, or a Pearson
+series with no boundary document) is not graded from some other component's
+numbers. The boundaries are interpolated from the nearest published series of
+the *same* syllabus, component and variant on either side (:func:`estimate_boundaries`),
+and a component with no published series at all has no grade (``"unavailable"``).
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
-from statistics import mean
-from typing import TYPE_CHECKING, Literal
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 import sqlalchemy as sa
 
+from lemely.db.models.enums import BoundarySource as StoredBoundarySource
 from lemely.db.models.enums import SessionMonth
 from lemely.db.models.thresholds import ComponentThreshold
 from lemely.db.session import get_sessionmaker
@@ -28,6 +35,8 @@ from lemely.io.reference_version import VersionedCache
 from lemely.runtime.errors import EmptyGradeBoundaryStoreError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
     from sqlalchemy.orm import Session, sessionmaker
 
     from lemely.core.schemas import ExamMetadata
@@ -48,19 +57,29 @@ _SESSION_CODE_BY_MONTH: dict[SessionMonth, str] = {
     SessionMonth.specimen: "sp",
 }
 
-# Chronological order of sessions within a calendar year, for finding "the most
-# recent session" a paper number was examined in. Specimen carries no real
-# session and is never the most recent (see `_load`).
-_MONTH_ORDER: dict[SessionMonth, int] = {
-    SessionMonth.feb_mar: 0,
-    SessionMonth.may_june: 1,
-    SessionMonth.oct_nov: 2,
-    SessionMonth.specimen: -1,
+_MONTH_BY_LABEL: dict[str, SessionMonth] = {
+    "May/June": SessionMonth.may_june,
+    "Oct/Nov": SessionMonth.oct_nov,
+    "Feb/Mar": SessionMonth.feb_mar,
+    "Specimen": SessionMonth.specimen,
 }
 
-BoundarySource = Literal["exact", "subject_default", "global_default"]
+# Where each series falls in the year, in months. Only the order and the gaps between
+# series matter: a boundary is interpolated by how far the missing series sits from each
+# neighbour. Specimen carries no real session and has no place.
+_MONTH_NUMBER: dict[SessionMonth, int] = {
+    SessionMonth.feb_mar: 3,
+    SessionMonth.may_june: 6,
+    SessionMonth.oct_nov: 11,
+}
 
-_ReferenceTuple = tuple[dict[str, dict[str, float]], dict[str, dict[str, float]], dict[str, float]]
+#: What :meth:`GradeBoundaryStore.resolve` reports: a published series, one estimated from
+#: its neighbours, or a component with nothing published to estimate from (no grade).
+BoundarySource = Literal["exact", "interpolated", "unavailable"]
+
+
+def _key(subject_code: str, code: str, year: int, paper_number: int, paper_variant: int) -> str:
+    return f"{subject_code}_{code}{year % 100:02d}_p{paper_number}{paper_variant}"
 
 
 def _make_key(metadata: ExamMetadata) -> str | None:
@@ -76,11 +95,12 @@ def _make_key(metadata: ExamMetadata) -> str | None:
         return None
     if metadata.session_month == "Specimen":
         return None
-    code = _SESSION_CODE[metadata.session_month]
-    year_suffix = str(metadata.session_year)[-2:]
-    return (
-        f"{metadata.subject_code}_{code}{year_suffix}"
-        f"_p{metadata.paper_number}{metadata.paper_variant}"
+    return _key(
+        metadata.subject_code,
+        _SESSION_CODE[metadata.session_month],
+        metadata.session_year,
+        metadata.paper_number,
+        metadata.paper_variant,
     )
 
 
@@ -120,90 +140,172 @@ def _percentages(thresholds: dict[str, int], max_mark: int) -> dict[str, float]:
     return {grade: round((mark / max_mark) * 100.0, 2) for grade, mark in thresholds.items()}
 
 
-def _load(session: Session) -> _ReferenceTuple:
-    """Build the exact/subject-default/global-default maps from verified rows only.
+@dataclass(frozen=True, slots=True)
+class PublishedSeries:
+    """One published series of a component: where it falls, and its boundaries as percentages."""
+
+    position: int
+    boundaries: dict[str, float]
+
+
+class Reference(NamedTuple):
+    """Every verified boundary set, indexed for exact lookup and for estimation."""
+
+    exact: dict[str, dict[str, float]]
+    #: ``(subject_code, paper_number, paper_variant)`` -> its published series, oldest first.
+    #: The variant is part of the key, so tiers that share a paper number (Pearson's
+    #: Foundation and Higher, CAIE's Core and Extended variants) never blend.
+    series: dict[tuple[str, int, int], list[PublishedSeries]]
+
+
+def stored_source(source: str) -> StoredBoundarySource | None:
+    """What ``attempts.boundary_source`` keeps for a resolved source.
+
+    ``"unavailable"`` gives no grade and so has no source: NULL. ``"interpolated"`` has no
+    value of its own (a new enum value is a migration), so it is stored as
+    ``subject_default``, which already meant "not a published boundary".
+    """
+    if source == "unavailable":
+        return None
+    if source == "interpolated":
+        return StoredBoundarySource.subject_default
+    return StoredBoundarySource(source)
+
+
+def series_position(month: SessionMonth | None, year: int | None) -> int | None:
+    """Months since year 0 at which a series falls, or ``None`` if it has no real session."""
+    number = _MONTH_NUMBER.get(month) if month is not None else None
+    if number is None or year is None:
+        return None
+    return year * 12 + number
+
+
+def estimate_boundaries(
+    published: Sequence[PublishedSeries], position: int | None
+) -> dict[str, float] | None:
+    """Boundaries for a series nobody published, from the published ones around it.
+
+    Takes the nearest published series on each side of ``position`` and interpolates every
+    grade both of them award, in proportion to how far the missing series sits from each.
+    Boundaries are percentages of the component maximum, so the series are compared on a
+    common scale whatever their own maximum was. A grade only one neighbour awards is not
+    invented between them. With a neighbour on one side only, or neighbours that share no
+    grade, the nearest single one stands. With a ``position`` that cannot be placed
+    (a specimen, or no year) the latest series stands. ``None`` when nothing is published.
+
+    Never raises, and never returns the input dicts.
+    """
+    if not published:
+        return None
+    if position is None:
+        return dict(max(published, key=lambda s: s.position).boundaries)
+    earlier = [s for s in published if s.position < position]
+    later = [s for s in published if s.position > position]
+    same = [s for s in published if s.position == position]
+    if same:
+        return dict(same[0].boundaries)
+    before = max(earlier, key=lambda s: s.position) if earlier else None
+    after = min(later, key=lambda s: s.position) if later else None
+    if before is None and after is None:
+        return None
+    if before is None or after is None:
+        only = before or after
+        assert only is not None  # noqa: S101 -- one of the two is set
+        return dict(only.boundaries)
+    shared = before.boundaries.keys() & after.boundaries.keys()
+    if not shared:
+        nearer = before if position - before.position <= after.position - position else after
+        return dict(nearer.boundaries)
+    span = after.position - before.position
+    toward_before = (after.position - position) / span
+    return {
+        grade: round(
+            before.boundaries[grade] * toward_before
+            + after.boundaries[grade] * (1.0 - toward_before),
+            2,
+        )
+        for grade in before.boundaries
+        if grade in shared
+    }
+
+
+def build_reference(rows: Iterable[ComponentThreshold]) -> Reference:
+    """Index verified rows by series.
 
     An unverified row (``verified=False``) is a real transcription whose PDF
     could not be read; ``component_thresholds`` stores it as coverage awaiting
     verification, but nothing may cite Cambridge as its source
-    (``lemely/db/models/thresholds.py``). Letting it populate ``exact`` or
-    either average would report a guess as ``boundary_source="exact"`` — worse
-    than the fallback the chain exists to provide — so unverified rows are
-    skipped here entirely. A paper whose only row is unverified falls through
-    to the subject/global default instead, which is the intended behaviour.
+    (``lemely/db/models/thresholds.py``). Letting it be exact, or a neighbour an
+    estimate leans on, would report a guess as the published boundary — so unverified
+    rows are skipped here entirely. A series whose only row is unverified is a series
+    nobody published, and is estimated like any other.
 
-    ``by_paper`` is keyed ``(subject_code, paper_number)`` rather than just
-    ``subject_code`` so the fallback map for a Core paper is built only from
-    other Core papers. Grade vocabularies differ by tier at the same subject
-    (Core C-G, Extended A*-G) — grouping by subject alone would let an
-    Extended paper's A/B boundaries leak into a Core paper's fallback, which a
-    Core candidate can never be awarded.
-
-    Which GRADES a paper number's default may offer is a structural fact about
-    the *current* syllabus, not something to average across two decades: CAIE
-    has renumbered/retiered papers, so a given (subject, paper_number) can mean
-    something different in 2014 than it does today (0625 paper 1 carried a B
-    threshold only in 2014-2015, and is Core-only, C-G, every other year on
-    record). The grade SET for a paper's default is therefore taken from its
-    most recent session's rows only; the threshold VALUE for each grade in that
-    set is still averaged across every verified row that carries it, across
-    all years — only the vocabulary is year-scoped, not the arithmetic.
-
-    Raises:
-        EmptyGradeBoundaryStoreError: When zero verified rows exist at all — a
-            fresh or unseeded database. Inventing a global default here (as an
-            earlier version of this store did) would grade every paper against
-            numbers Cambridge never published; refusing to grade is the
-            correct failure mode instead.
+    A verified row with an empty threshold map is skipped too: it would shadow the
+    series with an empty ``exact`` entry and return a grade set of {} as ``"exact"``.
     """
     exact: dict[str, dict[str, float]] = {}
-    by_paper: dict[tuple[str, int], dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
-    latest_session: dict[tuple[str, int], tuple[int, int]] = {}
-    latest_grades: dict[tuple[str, int], set[str]] = defaultdict(set)
-    everything: dict[str, list[float]] = defaultdict(list)
-    for row in session.scalars(sa.select(ComponentThreshold)):
-        if not row.verified:
-            continue
-        if not row.thresholds:
-            # A verified row with an empty threshold map contributes nothing but
-            # an empty ``exact`` entry, which would shadow the paper's usable
-            # subject default and return a grade set of {} as ``boundary_source
-            # ="exact"``. Skip it so the fallback chain runs instead.
+    series: dict[tuple[str, int, int], list[PublishedSeries]] = {}
+    for row in rows:
+        if not row.verified or not row.thresholds:
             continue
         pct = _percentages(row.thresholds, row.max_mark)
         code = _SESSION_CODE_BY_MONTH[row.session_month]
-        year_suffix = row.session_year % 100
-        key = f"{row.subject_code}_{code}{year_suffix:02d}_p{row.paper_number}{row.paper_variant}"
-        exact[key] = pct
+        exact[
+            _key(row.subject_code, code, row.session_year, row.paper_number, row.paper_variant)
+        ] = pct
+        position = series_position(row.session_month, row.session_year)
+        if position is not None:
+            component = (row.subject_code, row.paper_number, row.paper_variant)
+            series.setdefault(component, []).append(PublishedSeries(position, pct))
+    for published in series.values():
+        published.sort(key=lambda s: s.position)
+    return Reference(exact, series)
 
-        paper_key = (row.subject_code, row.paper_number)
-        session_key = (row.session_year, _MONTH_ORDER[row.session_month])
-        for grade, value in pct.items():
-            by_paper[paper_key][grade].append(value)
-            everything[grade].append(value)
-        current_latest = latest_session.get(paper_key)
-        if current_latest is None or session_key > current_latest:
-            latest_session[paper_key] = session_key
-            latest_grades[paper_key] = set(pct)
-        elif session_key == current_latest:
-            latest_grades[paper_key] |= set(pct)
 
-    subject_defaults = {
-        f"{subject}_p{paper_number}": {
-            g: round(mean(v), 2)
-            for g, v in grades.items()
-            if g in latest_grades[(subject, paper_number)]
-        }
-        for (subject, paper_number), grades in by_paper.items()
-    }
-    if not everything:
+def lookup_boundaries(
+    reference: Reference,
+    *,
+    subject_code: str,
+    paper_number: int,
+    paper_variant: int,
+    month: SessionMonth | None,
+    year: int | None,
+) -> tuple[dict[str, float], BoundarySource]:
+    """Boundaries for one series: published, estimated from its neighbours, or unavailable.
+
+    ``paper_variant`` is whatever the syllabus keys its tier or variant on; the lookup
+    only compares it for equality, which is what keeps one tier's boundaries out of another's.
+    """
+    if year is not None and month is not None and month != SessionMonth.specimen:
+        key = _key(subject_code, _SESSION_CODE_BY_MONTH[month], year, paper_number, paper_variant)
+        if key in reference.exact:
+            return reference.exact[key], "exact"
+    published = reference.series.get((subject_code, paper_number, paper_variant), [])
+    estimate = estimate_boundaries(published, series_position(month, year))
+    if estimate:
+        return estimate, "interpolated"
+    return {}, "unavailable"
+
+
+def _load(session: Session) -> Reference:
+    """Build the reference from the verified rows.
+
+    Raises:
+        EmptyGradeBoundaryStoreError: When zero verified rows exist at all — a
+            fresh or unseeded database. Grading every paper against nothing would
+            quietly give none of them a grade; refusing is the correct failure
+            mode for a deployment that has not loaded its reference data. A single
+            component with nothing published is a different thing and is not an
+            error: it resolves to ``"unavailable"``.
+    """
+    reference = build_reference(session.scalars(sa.select(ComponentThreshold)))
+    if not reference.exact:
         raise EmptyGradeBoundaryStoreError(
             "component_thresholds has no verified rows — refusing to grade against "
             "invented boundaries. Run `python scripts/ingest_thresholds.py` to ingest "
             "and verify CAIE grade thresholds before grading any paper."
         )
-    global_default = {g: round(mean(v), 2) for g, v in everything.items()}
-    return exact, subject_defaults, global_default
+    return reference
 
 
 _cache = VersionedCache(_load)
@@ -215,10 +317,11 @@ def invalidate_reference_cache() -> None:
 
 
 class GradeBoundaryStore:
-    """Resolver for CAIE grade boundaries, backed by ``component_thresholds``.
+    """Resolver for grade boundaries, backed by ``component_thresholds``.
 
-    Fallback chain: exact key → subject default → global default.
-    source_tag vocabulary matches GradePrediction.boundary_source Literal values.
+    Chain: the series itself → an interpolation of its neighbours → nothing.
+    The source tag says which: ``"exact"``, ``"interpolated"`` or ``"unavailable"``
+    (an empty map: the mark stands and there is no grade).
 
     The boundaries are read through the process cache on every call and never
     copied onto the instance: repositories hold one store for the life of the
@@ -233,7 +336,7 @@ class GradeBoundaryStore:
         self._sessionmaker = sessionmaker or get_sessionmaker()
         self._reference()
 
-    def _reference(self) -> _ReferenceTuple:
+    def _reference(self) -> Reference:
         return _cache.get(self._sessionmaker)
 
     @property
@@ -245,28 +348,26 @@ class GradeBoundaryStore:
         distribution says how much actually did. Exposed as a property so the
         admin surface does not reach into the loaded maps (P4.7).
         """
-        return len(self._reference()[0])
+        return len(self._reference().exact)
 
     @property
     def subject_default_count(self) -> int:
-        """How many (subject, paper number) pairs carry a fallback boundary set."""
-        return len(self._reference()[1])
+        """How many (subject, paper number) pairs have a published series to estimate from."""
+        return len({(subject, number) for subject, number, _ in self._reference().series})
 
     def resolve(self, metadata: ExamMetadata) -> tuple[dict[str, float], BoundarySource]:
-        """Return (boundary_map, source_tag) using the fallback chain.
+        """Return (boundary_map, source_tag) for one paper's series.
 
-        source_tag is one of: 'exact', 'subject_default', 'global_default'.
-        The subject-default rung is scoped to ``(subject_code, paper_number)``,
-        never subject alone, so a Core paper's fallback never contains a grade
-        (e.g. "A") sourced entirely from Extended papers of the same subject.
+        Never raises for a series that is missing: ``"interpolated"`` boundaries are
+        an estimate (callers flag it as one), and ``"unavailable"`` comes with an
+        empty map, which :func:`~lemely.core.analytics.predict_grade` turns into no grade.
         """
-        exact, defaults, global_default = self._reference()
-        key = _make_key(metadata)
-        if key and key in exact:
-            return exact[key], "exact"
-
-        paper_key = f"{metadata.subject_code}_p{metadata.paper_number}"
-        if paper_key in defaults:
-            return defaults[paper_key], "subject_default"
-
-        return global_default, "global_default"
+        month = _MONTH_BY_LABEL.get(metadata.session_month)
+        return lookup_boundaries(
+            self._reference(),
+            subject_code=metadata.subject_code,
+            paper_number=metadata.paper_number,
+            paper_variant=metadata.paper_variant,
+            month=month,
+            year=metadata.session_year,
+        )

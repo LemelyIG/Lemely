@@ -95,6 +95,7 @@ from lemely.db.question_points import derive_point_rows
 from lemely.db.review_queue_rules import low_confidence_review_needed, review_reasons_for
 from lemely.db.review_repo import attempt_has_reviewer
 from lemely.db.session import INCLUDE_DELETED
+from lemely.io.grade_boundaries import stored_source
 from lemely.io.syllabus_topics import get_taxonomy
 
 if TYPE_CHECKING:
@@ -371,13 +372,11 @@ class AttemptRepository:
         meta = correction.metadata
         if prediction is not None:
             percentage = prediction.percentage
-            # ``""`` is a session with no published thresholds: no grade, and so no
-            # boundary source to record (``grade_availability``).
+            # ``""`` is a component with nothing published to grade against: the mark is
+            # kept, and there is no grade and no boundary source to record.
             grade: str | None = prediction.grade or None
             predicted_grade: str | None = prediction.grade or None
-            boundary_source: BoundarySource | None = (
-                BoundarySource(prediction.boundary_source) if prediction.grade else None
-            )
+            boundary_source: BoundarySource | None = stored_source(prediction.boundary_source)
             confidence_band = DBConfidenceBand(prediction.confidence.value)
             session_month = month_to_enum(meta.session_month)
             session_year = meta.session_year

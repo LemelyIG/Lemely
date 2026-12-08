@@ -62,8 +62,6 @@ class PaperResultDTO(ApiModel):
     maxMarks: int
     percentage: int
     grade: str | None
-    #: The sentence shown in place of a grade when the session has none (June 2020).
-    gradeNote: str | None
     boundaryEstimated: bool
     nextGrade: str | None
     marksToNextGrade: int | None

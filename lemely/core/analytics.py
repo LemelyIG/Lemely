@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from lemely.core.history import PaperRecord, PerformanceComparison, StudentHistory
 
-from lemely.core.grade_availability import no_grade_note
 from lemely.core.schemas import (
+    BoundarySourceTag,
     ConfidenceBand,
     CorrectionResult,
     GradePrediction,
@@ -139,7 +139,7 @@ def grade_for_percentage(percentage: float, boundaries: dict[str, float]) -> str
 def predict_grade(
     correction: CorrectionResult,
     boundaries: dict[str, float] | None = None,
-    boundary_source: Literal["exact", "subject_default", "global_default"] = "global_default",
+    boundary_source: BoundarySourceTag = "global_default",
 ) -> GradePrediction:
     """Grade a correction against ``boundaries``, tagging the boundary's origin.
 
@@ -154,6 +154,11 @@ def predict_grade(
     the pydantic mypy plugin checks a ``BaseModel(...)`` call's keyword
     arity, not each field's declared type. Narrowing the parameter itself
     closes that gap without a ``cast``/``# type: ignore`` anywhere.
+
+    ``boundary_source="unavailable"`` (a component nothing was ever published for) gives
+    no grade: ``grade`` is ``""``, the stored absence of one, and the mark stands. Any
+    graded source other than ``"exact"`` marks the prediction ``estimated``, an internal
+    flag for analytics and admin views that no user-facing text mentions.
     """
     active_boundaries = boundaries or DEFAULT_GRADE_BOUNDARIES
     percentage = (
@@ -161,13 +166,8 @@ def predict_grade(
         if correction.maximum_marks
         else 0.0
     )
-    # A session with no published thresholds has no grade ("" is the stored absence of one,
-    # as for an unreadable grade): the boundary fallback must not invent one.
-    grade = (
-        ""
-        if no_grade_note(correction.metadata.session_month, correction.metadata.session_year)
-        else grade_for_percentage(percentage, active_boundaries)
-    )
+    graded = boundary_source != "unavailable"
+    grade = grade_for_percentage(percentage, active_boundaries) if graded else ""
 
     return GradePrediction(
         awarded_marks=correction.awarded_marks,
@@ -177,6 +177,7 @@ def predict_grade(
         confidence=ConfidenceBand.LOW if correction.needs_teacher_review else ConfidenceBand.MEDIUM,
         needs_teacher_review=correction.needs_teacher_review,
         boundary_source=boundary_source,
+        estimated=graded and boundary_source != "exact",
     )
 
 

@@ -1,8 +1,10 @@
-"""`GradeBoundaryStore` must keep its fallback chain after moving to Postgres.
+"""`GradeBoundaryStore`'s chain, read from Postgres: published, interpolated, unavailable.
 
-`attempts.boundary_source` records which rung answered, so the three-way
-distinction is a stored fact about every graded paper, not an implementation
-detail free to change.
+A series nobody published is estimated from the same syllabus, component and variant's
+neighbouring series, never from another variant's or another subject's rows. With nothing
+to estimate from there is no boundary at all, and the caller shows the mark without a grade.
+`attempts.boundary_source` records which rung answered, so the distinction is a stored fact
+about every graded paper, not an implementation detail free to change.
 """
 
 from __future__ import annotations
@@ -75,16 +77,34 @@ def test_an_exact_match_reports_itself_as_exact(
     assert boundaries["C"] == 50.0
 
 
-def test_an_unknown_paper_falls_back_to_the_subject_default(
+def test_an_unpublished_series_is_interpolated_from_its_neighbour(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     invalidate_reference_cache()
     _seed(migrated_sessionmaker)
     store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
-    # Same subject and paper number as the seed row (so the subject-default
-    # rung, scoped to (subject_code, paper_number), still has a bucket to
-    # fall into), but a different session/variant so it misses the exact key.
-    _, source = store.resolve(
+    # Same subject, paper number and variant as the seed row, a series nobody published:
+    # the seed row is its one (earlier) neighbour, so it stands.
+    boundaries, source = store.resolve(
+        ExamMetadata(
+            subject_code="0625",
+            session_month="May/June",
+            session_year=2099,
+            paper_number=1,
+            paper_variant=2,
+        )
+    )
+    assert source == "interpolated"
+    assert boundaries == {"C": 50.0, "D": 45.0, "E": 40.0}
+
+
+def test_another_variant_is_never_a_neighbour(
+    migrated_sessionmaker: sessionmaker[Session],
+) -> None:
+    invalidate_reference_cache()
+    _seed(migrated_sessionmaker)
+    store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
+    boundaries, source = store.resolve(
         ExamMetadata(
             subject_code="0625",
             session_month="May/June",
@@ -93,16 +113,16 @@ def test_an_unknown_paper_falls_back_to_the_subject_default(
             paper_variant=9,
         )
     )
-    assert source == "subject_default"
+    assert (boundaries, source) == ({}, "unavailable")
 
 
-def test_an_unknown_subject_falls_back_to_the_global_default(
+def test_an_unknown_subject_has_no_boundaries_and_does_not_raise(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     invalidate_reference_cache()
     _seed(migrated_sessionmaker)
     store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
-    _, source = store.resolve(
+    boundaries, source = store.resolve(
         ExamMetadata(
             subject_code="9999",
             session_month="May/June",
@@ -111,7 +131,7 @@ def test_an_unknown_subject_falls_back_to_the_global_default(
             paper_variant=1,
         )
     )
-    assert source == "global_default"
+    assert (boundaries, source) == ({}, "unavailable")
 
 
 # ── Unverified rows must never grade (Finding 1) ────────────────────────────
@@ -147,11 +167,11 @@ def _add_row(
 def test_a_paper_whose_only_row_is_unverified_does_not_resolve_as_exact(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
-    """An unverified row must not answer for its own paper -- but the store
-    must still be constructible, so a verified row elsewhere (a different
-    subject entirely) keeps the global-default rung reachable. C1's "the
-    store refuses to grade with zero verified rows anywhere" is covered
-    separately, by the dedicated fresh-database tests below.
+    """An unverified row must not answer for its own paper, nor be a neighbour an
+    estimate leans on -- but the store must still be constructible, so a verified row
+    elsewhere (a different subject entirely) keeps it loaded. C1's "the store refuses
+    to grade with zero verified rows anywhere" is covered separately, by the dedicated
+    fresh-database tests below.
     """
     invalidate_reference_cache()
     _add_row(
@@ -176,7 +196,8 @@ def test_a_paper_whose_only_row_is_unverified_does_not_resolve_as_exact(
         )
     )
     assert source != "exact"
-    assert source == "global_default"  # no other verified row for this paper number
+    # No verified row for this component, and no other component's rows are borrowed.
+    assert source == "unavailable"
 
 
 def test_a_verified_row_still_resolves_as_exact(
@@ -201,10 +222,10 @@ def test_a_verified_row_still_resolves_as_exact(
     assert source == "exact"
 
 
-# ── A fallback map must never award a grade the paper can't give (Finding 2) ─
+# ── An estimate must never award a grade the paper can't give (Finding 2) ───
 
 
-def test_a_core_papers_fallback_map_has_no_grade_absent_from_core_rows(
+def test_a_core_papers_estimate_has_no_grade_absent_from_core_rows(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     invalidate_reference_cache()
@@ -229,7 +250,7 @@ def test_a_core_papers_fallback_map_has_no_grade_absent_from_core_rows(
         verified=True,
     )
     store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
-    # A different Core session/variant falls to the subject_default rung.
+    # A different Core session estimates from the Core row alone.
     boundaries, source = store.resolve(
         ExamMetadata(
             subject_code="0580",
@@ -239,25 +260,22 @@ def test_a_core_papers_fallback_map_has_no_grade_absent_from_core_rows(
             paper_variant=1,
         )
     )
-    assert source == "subject_default"
-    assert "A" not in boundaries
-    assert "A*" not in boundaries
-    assert "B" not in boundaries
-    assert set(boundaries) <= {"C", "D", "E", "F", "G"}
+    assert source == "interpolated"
+    assert set(boundaries) == {"C", "D", "E", "F", "G"}
 
 
-# ── A paper's default grade SET comes from its most recent session ─────────
+# ── An estimate only awards grades both neighbours award ────────────────────
 
 
-def test_a_papers_older_grades_do_not_leak_into_a_default_its_recent_rows_lack(
+def test_a_papers_older_grades_do_not_leak_into_an_estimate_its_recent_rows_lack(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     """0625 paper 1 pattern: an old syllabus cycle carried a B for this paper
-    number, but every recent session is Core-only and publishes no B. The
-    default's grade SET must come from the most recent session's rows only —
-    threshold VALUES may still be averaged across years for the grades that
-    survive, but a grade absent from the current cycle must not reappear just
-    because an older cycle once had it.
+    number, but every recent session is Core-only and publishes no B. A series
+    between the old cycle and the new one is estimated from the grades both
+    neighbours award, so a grade the current cycle lacks cannot reappear just
+    because an older cycle once had it; a series after both takes the nearest
+    one's grades alone.
     """
     # Old cycle (2014): this paper number was not Core-only and carried a B.
     _add_row(
@@ -289,24 +307,30 @@ def test_a_papers_older_grades_do_not_leak_into_a_default_its_recent_rows_lack(
         verified=True,
     )
     store = GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
-    # A different variant/year misses the exact key and falls to subject_default.
-    boundaries, source = store.resolve(
+
+    between = store.resolve(
+        ExamMetadata(
+            subject_code="0625",
+            session_month="May/June",
+            session_year=2020,
+            paper_number=1,
+            paper_variant=1,
+        )
+    )
+    assert between[1] == "interpolated"
+    assert set(between[0]) == {"C", "D", "E", "F", "G"}  # no A, no B
+
+    after = store.resolve(
         ExamMetadata(
             subject_code="0625",
             session_month="May/June",
             session_year=2099,
             paper_number=1,
-            paper_variant=9,
+            paper_variant=1,
         )
     )
-    assert source == "subject_default"
-    assert "A" not in boundaries
-    assert "B" not in boundaries
-    assert set(boundaries) == {"C", "D", "E", "F", "G"}
-    # The surviving grades' values are still averaged across every row that
-    # carries them, including 2014's: (24+25+26)/3/40 → 62.5%. Only the
-    # vocabulary is year-scoped, not the arithmetic.
-    assert boundaries["C"] == round((24 / 40 * 100 + 25 / 40 * 100 + 26 / 40 * 100) / 3, 2)
+    assert after[1] == "interpolated"
+    assert after[0] == {"C": 65.0, "D": 57.5, "E": 50.0, "F": 42.5, "G": 35.0}  # 2024 alone
 
 
 # ── Re-verify the real exact case still works ───────────────────────────────
@@ -373,15 +397,15 @@ def test_a_database_with_only_unverified_rows_also_refuses_to_grade(
         GradeBoundaryStore(sessionmaker=migrated_sessionmaker)
 
 
-def test_a_verified_row_with_no_thresholds_does_not_shadow_the_fallback(
+def test_a_verified_row_with_no_thresholds_does_not_shadow_the_estimate(
     migrated_sessionmaker: sessionmaker[Session],
 ) -> None:
     """A verified row whose `thresholds` map is empty carries no boundaries.
 
     Admitting it would write an empty dict into `exact` under that paper's
-    key, and the exact rung wins the fallback chain -- so the paper would
-    resolve with `boundary_source="exact"` and no grades at all, instead of
-    falling through to the subject default that can actually answer.
+    key, and the exact rung wins the chain -- so the paper would resolve with
+    `boundary_source="exact"` and no grades at all, instead of being estimated
+    from the neighbouring series that can actually answer.
     """
     invalidate_reference_cache()
     _add_row(migrated_sessionmaker, thresholds={}, verified=True)
@@ -403,5 +427,5 @@ def test_a_verified_row_with_no_thresholds_does_not_shadow_the_fallback(
         )
     )
 
-    assert source == "subject_default"
+    assert source == "interpolated"
     assert set(boundaries) == {"C", "D", "E"}

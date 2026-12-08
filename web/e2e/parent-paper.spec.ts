@@ -53,7 +53,6 @@ function resultFor(attemptId: string): PaperResult {
     maxMarks: 40,
     percentage: 75,
     grade: "A",
-    gradeNote: null,
     boundaryEstimated: false,
     nextGrade: "A*",
     marksToNextGrade: 5,

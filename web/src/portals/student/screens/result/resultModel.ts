@@ -11,7 +11,6 @@ import type { Result } from "@/lib/studentTypes"
  */
 
 export const SHOWN_ROWS = 6
-export const BOUNDARY_ESTIMATED_LINE = "Grade estimated from past boundaries."
 export const firstPaperChip = "Your first paper"
 /** A parent reads the same page in the third person: no "you" or "your" on it. */
 export const parentFirstPaperChip = "First paper"
@@ -301,7 +300,6 @@ export function headerOnlyResult(res: Result): PaperResult {
     maxMarks: res.max,
     percentage: res.pct,
     grade: res.grade || null,
-    gradeNote: null,
     boundaryEstimated: false,
     nextGrade: null,
     marksToNextGrade: null,

@@ -629,16 +629,26 @@ class WeaknessReport(StrictModel):
     needs_teacher_review: bool = False
 
 
+#: Where a prediction's boundaries came from. ``interpolated`` is an estimate from the
+#: neighbouring published series; ``unavailable`` means nothing was published to estimate
+#: from, so there is no grade. The two defaults are what older stored reports carry.
+BoundarySourceTag = Literal[
+    "exact", "interpolated", "unavailable", "subject_default", "global_default"
+]
+
+
 class GradePrediction(StrictModel):
     awarded_marks: int = Field(..., ge=0)
     maximum_marks: int = Field(..., ge=0)
     percentage: float = Field(..., ge=0.0, le=100.0)
-    #: ``""`` when the session has no published grade thresholds (June 2020): the mark
-    #: stands and no grade is given. See :mod:`lemely.core.grade_availability`.
+    #: ``""`` when ``boundary_source`` is ``"unavailable"``: the mark stands, no grade is given.
     grade: str
     confidence: ConfidenceBand
     needs_teacher_review: bool = False
-    boundary_source: Literal["exact", "subject_default", "global_default"] = "global_default"
+    boundary_source: BoundarySourceTag = "global_default"
+    #: True when the boundaries were estimated rather than published. Internal: for
+    #: analytics and admin views, never shown to a student.
+    estimated: bool = False
 
 
 class QuizQuestion(StrictModel):

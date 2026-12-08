@@ -133,7 +133,7 @@ class GoalLineDTO(ApiModel):
     grade: str
     marks: int
     outOf: int
-    source: Literal["exact", "subject_default", "global_default"]
+    source: Literal["exact", "interpolated", "subject_default", "global_default"]
     sourceLabel: str
 
 

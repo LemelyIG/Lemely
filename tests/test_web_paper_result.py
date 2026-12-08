@@ -20,9 +20,9 @@ import structlog
 from fastapi.testclient import TestClient
 
 from lemely.core.analytics import predict_grade
-from lemely.core.grade_availability import NO_GRADE_JUNE_2020_COPY
 from lemely.core.schemas import (
     AccuracyReport,
+    BoundarySourceTag,
     CorrectionResult,
     ExamMetadata,
     SourceBox,
@@ -449,52 +449,72 @@ def test_student_payload_shape(client: TestClient, world: World) -> None:
         assert banned not in flat
 
 
-def _marked_in(pg_sessionmaker: sessionmaker[Session], owner: uuid.UUID, year: int) -> uuid.UUID:
-    """An attempt marked by the real grade step, for a paper sat in May/June of ``year``."""
+def _marked_with(
+    pg_sessionmaker: sessionmaker[Session],
+    owner: uuid.UUID,
+    boundaries: dict[str, float],
+    source: BoundarySourceTag,
+) -> uuid.UUID:
+    """An attempt marked by the real grade step against ``boundaries`` of the given source."""
     correction = CorrectionResult(
         metadata=ExamMetadata(
             subject_code="9999",
             paper_number=1,
             paper_variant=1,
             session_month="May/June",
-            session_year=year,
+            session_year=2020,
         ),
         questions=[_question("1", awarded=3, maximum=4, confidence_score=0.95, needs_review=False)],
     )
     report = AccuracyReport(
         correction=correction,
         weaknesses=WeaknessReport(weak_areas=[]),
-        grade_prediction=predict_grade(
-            correction, boundaries={"A": 70.0, "B": 60.0}, boundary_source="exact"
-        ),
+        grade_prediction=predict_grade(correction, boundaries=boundaries, boundary_source=source),
     )
     return AttemptRepository(pg_sessionmaker).persist_correction(user_id=str(owner), report=report)
 
 
-def test_a_june_2020_result_shows_the_mark_with_no_grade_and_says_why(
+def test_an_estimated_grade_is_shown_like_any_other_and_flagged_for_analytics(
     client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
-    attempt = _marked_in(pg_sessionmaker, world.users["owner"], 2020)
+    attempt = _marked_with(
+        pg_sessionmaker, world.users["owner"], {"A": 70.0, "B": 60.0}, "interpolated"
+    )
+    _as(client, world.users["owner"], Role.student)
+    body = client.get(f"/api/attempts/{attempt}/result").json()
+    assert (body["awardedMarks"], body["maxMarks"], body["percentage"]) == (3, 4, 75)
+    assert body["grade"] == "A"
+    assert body["boundaryEstimated"] is True
+    # No sentence about the estimate travels with the result.
+    assert not [
+        key
+        for key in body
+        if "note" in key.lower() or "estimate" in key.lower().replace("boundaryestimated", "")
+    ]
+
+
+def test_a_paper_nothing_was_published_for_shows_its_mark_and_no_grade(
+    client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
+) -> None:
+    attempt = _marked_with(pg_sessionmaker, world.users["owner"], {}, "unavailable")
     _as(client, world.users["owner"], Role.student)
     response = client.get(f"/api/attempts/{attempt}/result")
     assert response.status_code == 200
     body = response.json()
     assert (body["awardedMarks"], body["maxMarks"], body["percentage"]) == (3, 4, 75)
     assert body["grade"] is None
-    assert body["gradeNote"] == NO_GRADE_JUNE_2020_COPY
     assert body["nextGrade"] is None
     assert body["marksToNextGrade"] is None
     assert body["boundaryEstimated"] is False
 
 
-def test_any_other_session_result_has_a_grade_and_no_note(
+def test_a_published_series_is_not_flagged(
     client: TestClient, world: World, pg_sessionmaker: sessionmaker[Session]
 ) -> None:
-    attempt = _marked_in(pg_sessionmaker, world.users["owner"], 2021)
+    attempt = _marked_with(pg_sessionmaker, world.users["owner"], {"A": 70.0}, "exact")
     _as(client, world.users["owner"], Role.student)
     body = client.get(f"/api/attempts/{attempt}/result").json()
     assert body["grade"] == "A"
-    assert body["gradeNote"] is None
     assert body["boundaryEstimated"] is False
 
 

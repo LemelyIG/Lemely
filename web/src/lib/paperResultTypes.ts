@@ -62,8 +62,6 @@ export interface PaperResult {
   maxMarks: number
   percentage: number
   grade: string | null
-  /** Why there is no grade (a session with no published thresholds); shown in its place. */
-  gradeNote: string | null
   boundaryEstimated: boolean
   nextGrade: string | null
   marksToNextGrade: number | null
