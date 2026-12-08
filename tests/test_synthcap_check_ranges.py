@@ -122,3 +122,23 @@ def test_a_run_directory_is_checked_photo_by_photo_and_the_cli_exits_one_on_a_vi
     report = json.loads(capsys.readouterr().out)
     assert set(report["problems"]) == {"g1/02.jpg", "g1/03.jpg"}
     assert report["photos"] == 2 and report["channels"] == {"native": 2}
+
+
+def test_the_hard_tier_may_pass_the_published_edge_angle_but_typical_may_not() -> None:
+    steep = [[100, 100], [900, 700], [800, 1100], [60, 900]]  # about 36.9 degrees
+    for tier, flagged in (("hard", False), ("typical", True)):
+        truth = _truth(tier=tier, inplane_deg=0.5, noise_sigma=6.0 if tier == "hard" else 3.0)
+        truth["scene"]["page_quad"] = steep
+        found = [p for p in check_ranges.photo_problems(NATIVE, truth) if "edge angle" in p]
+        assert bool(found) is flagged, (tier, found)
+
+
+def test_the_report_lists_what_was_observed_per_tier_and_channel(tmp_path) -> None:
+    (tmp_path / "g").mkdir()
+    for n in (1, 2, 3):
+        (tmp_path / "g" / f"0{n}.jpg").write_bytes(NATIVE)
+        (tmp_path / "g" / f"0{n}.truth.json").write_text(json.dumps(_truth()))
+    observed = check_ranges.check_run(tmp_path)["observed"]
+    assert observed["native.long_edge"] == {"n": 3, "min": 3600, "median": 3600, "max": 3600}
+    assert observed["native.jpeg_q"]["median"] == 92
+    assert observed["typical.fill_close"]["n"] == 3 and "typical.edge_angle_deg" in observed

@@ -181,8 +181,11 @@ def photo_problems(
             table = PUBLISHED["fill_far" if far else "fill_close"]
             if tier in table and not _inside(m["fill"], table[tier], 0.03):
                 out.append(f"{tier} {'far' if far else 'close'} fill {m['fill']:.3f} outside")
-        if "edge_angle" in m and m["edge_angle"] > PUBLISHED["inplane_measured_max"]:
-            out.append(f"top-edge angle {m['edge_angle']:.1f} deg beyond {36.7}")
+        # The hard tier combines the largest in-plane turn with a tilt that reaches past anything
+        # published (plan 4.2), so its measured edge angle may exceed SmartDoc's 36.7; it is
+        # reported in ``observed`` instead of failing.
+        if tier != "hard" and m.get("edge_angle", 0.0) > PUBLISHED["inplane_measured_max"]:
+            out.append(f"top-edge angle {m['edge_angle']:.1f} deg beyond published 36.7")
     return out
 
 
@@ -191,6 +194,7 @@ def check_run(root: Path, *, scale: float = 1.0) -> dict[str, Any]:
     problems: dict[str, list[str]] = {}
     tiers: Counter[str] = Counter()
     channels: Counter[str] = Counter()
+    seen: dict[str, list[float]] = {}
     count = 0
     for jpeg in sorted(root.rglob("*.jpg")):
         side = jpeg.with_suffix(".truth.json")
@@ -201,10 +205,28 @@ def check_run(root: Path, *, scale: float = 1.0) -> dict[str, Any]:
         count += 1
         tiers[truth["plan"]["tier"]] += 1
         channels[truth["plan"]["channel"]["name"]] += 1
-        found = photo_problems(jpeg.read_bytes(), truth, scale=scale)
+        data = jpeg.read_bytes()
+        m = measure(data, truth)
+        tier, name = truth["plan"]["tier"], truth["plan"]["channel"]["name"]
+        seen.setdefault(f"{name}.long_edge", []).append(m["long_edge"])
+        if m["q"] is not None:
+            seen.setdefault(f"{name}.jpeg_q", []).append(m["q"])
+        if "fill" in m:
+            far = truth["plan"]["camera"]["far_framing"]
+            seen.setdefault(f"{tier}.fill_{'far' if far else 'close'}", []).append(m["fill"])
+            seen.setdefault(f"{tier}.edge_angle_deg", []).append(m["edge_angle"])
+        found = photo_problems(data, truth, scale=scale)
         if found:
             problems[str(jpeg.relative_to(root))] = found
-    return {"photos": count, "tiers": dict(tiers), "channels": dict(channels), "problems": problems}
+    observed = {
+        k: {"n": len(v), "min": round(min(v), 3), "median": round(float(np.median(v)), 3),
+            "max": round(max(v), 3)}
+        for k, v in sorted(seen.items())
+    }  # fmt: skip
+    return {
+        "photos": count, "tiers": dict(tiers), "channels": dict(channels),
+        "observed": observed, "problems": problems,
+    }  # fmt: skip
 
 
 def run_check(run: Path, scale: float) -> int:
