@@ -1586,3 +1586,292 @@ def test_first_n_members_must_be_b_points_with_evidence():
     rubric["points"][0] = _point("x1", "C", evidence_any=[_X1])
     with pytest.raises(ValueError, match="first_n group member"):
         _engine().award(rubric, _spec(answers=(_X2,)))
+
+
+# ------------------------------------------------------------------ L10 Part A: matching additions
+
+
+def _magnification(*, unit_required: bool = True, **target: Any) -> dict[str, Any]:
+    point = _point(
+        "p1",
+        "A",
+        standalone=True,
+        target={"value": 12, "unit": "×", "unit_required": unit_required, **target},
+    )
+    return _rubric(point)
+
+
+@pytest.mark.parametrize(
+    "text", ["×12", "x12", "X12", "× 12", "X 12", "x 12", "12×", "12 ×", "12x", "12 x", "12 X"]
+)
+def test_magnification_is_read_before_or_after_the_number(text):
+    assert _engine().award(_magnification(), _spec(answers=(text,))) == {"p1": True}
+
+
+@pytest.mark.parametrize("text", ["12 times", "12 Times", "12.0 ×", "×12.00", "24/2 ×"])
+def test_magnification_words_and_other_number_shapes(text):
+    assert _engine().award(_magnification(), _spec(answers=(text,))) == {"p1": True}
+
+
+def test_a_bare_number_is_a_magnification_only_when_the_unit_is_not_required():
+    rubric = _magnification(unit_required=True)
+    assert _engine().award(rubric, _spec(answers=("12",))) == {"p1": False}
+    loose = _magnification(unit_required=False)
+    assert _engine().award(loose, _spec(answers=("12",))) == {"p1": True}
+
+
+@pytest.mark.parametrize("text", ["12 mm", "12 cm", "×13", "12 ×  mm", "× 12 mm", "x = 12", "x"])
+def test_a_wrong_value_or_unit_is_not_a_magnification(text):
+    assert _engine().award(_magnification(), _spec(answers=(text,))) == {"p1": False}
+    assert _engine().award(_magnification(unit_required=False), _spec(answers=(text,))) == {
+        "p1": False
+    }
+
+
+def test_a_printed_magnification_sign_supplies_the_unit():
+    spec = _spec()
+    spec["blocks"].append({"region": "unit_line", "text": "12", "printed_unit": "×"})
+    assert _engine().award(_magnification(), spec) == {"p1": True}
+
+
+@pytest.mark.parametrize("text", ["×12", "x12", "12×", "12 times"])
+def test_a_magnification_form_is_no_value_for_another_target(text):
+    point = _point("p1", "A", standalone=True, target={"value": 12, "unit": "mm"})
+    assert _engine().award(_rubric(point), _spec(answers=(text,))) == {"p1": False}
+    bare = _point("p1", "A", standalone=True, target={"value": 12})
+    assert _engine().award(_rubric(bare), _spec(answers=(text,))) == {"p1": False}
+
+
+def test_the_magnification_mutation_would_be_red(monkeypatch):
+    """Without the pre-normalisation ``x12`` is no value, so the accept cases above are red."""
+    engine = _engine()
+    assert engine.award(_magnification(), _spec(answers=("×12",))) == {"p1": True}
+    monkeypatch.setattr(engine, "_magnified", lambda text: None)
+    assert engine.award(_magnification(), _spec(answers=("×12",))) == {"p1": False}
+
+
+def _awrt(awrt: str, text: str, **rubric: Any) -> bool:
+    point = _point("p1", "A", standalone=True, target={"awrt": awrt})
+    return _engine().award(_rubric(point, **rubric), _spec(answers=(text,)))["p1"]
+
+
+@pytest.mark.parametrize(
+    ("awrt", "text", "expected"),
+    [
+        ("2.35", "2.347", True),
+        ("2.35", "2.35", True),
+        ("2.35", "2.3549", True),
+        ("2.35", "2.345", True),  # the lower bound is in
+        ("2.35", "2.3", False),
+        ("2.35", "2.4", False),
+        ("2.35", "2.355", False),  # the upper bound is out
+        ("2.35", "2.3449", False),
+        ("0.520", "0.52", False),  # too few decimal places, though the value is in range
+        ("0.520", "0.5204", True),
+        ("0.520", "0.5195", True),
+        ("0.520", "0.5205", False),
+        ("0.520", "0.520", True),
+        ("35", "35.4", True),
+        ("35", "35.5", False),
+        ("35", "34.5", True),
+        ("35", "34.4", False),
+        ("35", "35", True),
+        ("2.33", "7/3", True),  # an exact fraction counts as enough places
+        ("2.33", "2 1/3", True),
+        ("2.33", "5/2", False),
+        ("-2.35", "-2.35", True),
+        ("-2.35", "-2.345", True),  # mirrored: the upper bound is in for a negative
+        ("-2.35", "-2.355", False),
+        ("-2.35", "-2.3549", True),
+        ("0.0230", "2.30 × 10^-2", True),  # standard form counts mantissa places plus the power
+        ("0.0230", "2.3 × 10^-2", False),
+        ("0.0230", "2.302e-2", True),
+        ("2.35", "2.35 x 10^0", True),
+        ("2.35", "4/0", False),
+    ],
+)
+def test_awrt_accepts_what_rounds_to_the_given_figure(awrt, text, expected):
+    assert _awrt(awrt, text) is expected
+
+
+def test_cao_does_not_change_awrt():
+    assert _awrt("2.35", "2.347", flags={"cao": True})
+    assert not _awrt("2.35", "2.4", flags={"cao": True})
+
+
+def test_awrt_has_its_own_unit_and_contradiction_rules():
+    point = _point(
+        "p1",
+        "A",
+        standalone=True,
+        target={"awrt": "2.35", "unit": "N", "unit_required": True},
+    )
+    rubric = _rubric(point)
+    assert _engine().award(rubric, _spec(answers=("2.347 N",))) == {"p1": True}
+    assert _engine().award(rubric, _spec(answers=("2.347",))) == {"p1": False}
+    assert _engine().award(rubric, _spec(answers=("2.347 N", "9.9 N"))) == {"p1": False}
+    reason = _engine().evaluate(_rubric(point), _spec(answers=("2.3 N",))).reasons["p1"]
+    assert "outside" in reason or "decimal" in reason
+
+
+@pytest.mark.parametrize(
+    ("target", "message"),
+    [
+        ({"awrt": "2.35", "value": 2.35}, "exactly one of value, range or awrt"),
+        ({"awrt": "2.35", "range": [2, 3]}, "exactly one of value, range or awrt"),
+        ({"awrt": "2.35", "tol_abs": 0.1}, "awrt target takes no tol_abs or compute"),
+        ({"awrt": "2.35", "compute": "1+1"}, "awrt target takes no tol_abs or compute"),
+        ({"awrt": "2.3.5"}, "awrt must be a decimal"),
+        ({"awrt": "abc"}, "awrt must be a decimal"),
+        ({"awrt": ""}, "awrt must be a decimal"),
+        ({"awrt": "1/3"}, "awrt must be a decimal"),
+        ({"awrt": "2e3"}, "awrt must be a decimal"),
+        ({"awrt": " 2.35"}, "awrt must be a decimal"),
+        ({"awrt": 2.35}, "awrt"),  # a number, not the string that keeps its trailing zeros
+        ({"unit_required": True, "awrt": "2.35"}, "unit_required and unit_aliases need a unit"),
+    ],
+)
+def test_the_awrt_validator(target, message):
+    point = _point("p1", "A", standalone=True, target=target)
+    with pytest.raises(ValueError, match=message):
+        _engine().Rubric.model_validate(_rubric(point))
+
+
+def test_awrt_cannot_be_used_with_ft_from():
+    point = _point("p1", "A", standalone=True, target={"awrt": "2.35"})
+    rubric = _rubric(
+        point,
+        inputs={"v": 2},
+        compute="v + 0.35",
+        ft_from={"leaf": "1a", "symbol": "v"},
+        ft_guard="v > 0",
+    )
+    with pytest.raises(ValueError, match="ft_from cannot use an awrt target"):
+        _engine().Rubric.model_validate(rubric)
+
+
+def _cso_rubric(**fields: Any) -> dict[str, Any]:
+    points = [
+        _point("m1", "M", evidence_any=["F = ma"]),
+        _point("m2", "M", evidence_any=["m = 4"]),
+        _point("a1", "A", depends_on=["m1"], cso=True, target={"value": 24}),
+    ]
+    return _rubric(*points, tariff=3, **fields)
+
+
+FULL_WORKING = ("F = ma", "m = 4")
+
+
+def test_cso_gives_the_a_to_a_full_correct_solution():
+    result = _engine().evaluate(_cso_rubric(), _spec(answers=("24",), work=FULL_WORKING))
+    assert result.awards == {"m1": True, "m2": True, "a1": True}
+    assert result.official_marks == 3
+
+
+def test_cso_loses_the_a_when_an_earlier_mark_is_missing():
+    result = _engine().evaluate(_cso_rubric(), _spec(answers=("24",), work=("F = ma",)))
+    assert result.awards == {"m1": True, "m2": False, "a1": False}
+    assert "cso" in result.reasons["a1"]
+    assert result.official_marks == 1
+    plain = _cso_rubric()
+    plain["points"][2].pop("cso")  # without cso the right answer keeps its A
+    assert _engine().award(plain, _spec(answers=("24",), work=("F = ma",)))["a1"] is True
+
+
+def test_cso_ignores_special_case_and_zero_value_points():
+    rubric = _cso_rubric()
+    rubric["points"].append(_point("sc", "SC", evidence_any=["answer is 6"]))
+    rubric["points"].append(_point("z", "dep", 0, depends_on=["m1"]))
+    result = _engine().evaluate(rubric, _spec(answers=("24",), work=FULL_WORKING))
+    assert result.awards["a1"] is True
+    assert result.awards["sc"] is False
+
+
+@pytest.mark.parametrize("isw", [False, True])
+def test_cso_loses_the_a_when_listed_wrong_work_appears(isw):
+    rubric = _cso_rubric(wrong_work_any=["F = m + a"], flags={"isw": isw})
+    clean = _engine().award(rubric, _spec(answers=("24",), work=FULL_WORKING))
+    assert clean["a1"] is True
+    work = ("F = ma", "F = m + a", "m = 4")
+    dirty = _engine().evaluate(rubric, _spec(answers=("24",), work=work))
+    assert dirty.awards["a1"] is False
+    assert "cso" in dirty.reasons["a1"]
+    # The wrong work costs the cso point only, never a method mark.
+    assert dirty.awards["m1"] is True
+    assert dirty.awards["m2"] is True
+
+
+def test_cso_and_cao_behave_as_both():
+    rubric = _cso_rubric(flags={"cao": True})
+    assert _engine().award(rubric, _spec(answers=("24",), work=FULL_WORKING))["a1"] is True
+    assert _engine().award(rubric, _spec(answers=("24.2",), work=FULL_WORKING))["a1"] is False
+    assert _engine().award(rubric, _spec(answers=("24",), work=("F = ma",)))["a1"] is False
+    loose = _cso_rubric()
+    loose["points"][2]["target"]["tol_abs"] = 0.5
+    assert _engine().award(loose, _spec(answers=("24.2",), work=FULL_WORKING))["a1"] is True
+    assert _engine().award(loose, _spec(answers=("24.2",), work=("F = ma",)))["a1"] is False
+
+
+def test_two_cso_points_do_not_deny_each_other():
+    rubric = _cso_rubric()
+    rubric["points"].append(_point("a2", "A", depends_on=["m1"], cso=True, target={"value": 24}))
+    rubric["tariff"] = 4
+    result = _engine().award(rubric, _spec(answers=("24",), work=FULL_WORKING))
+    assert result["a1"] is True
+    assert result["a2"] is True
+    short = _engine().award(rubric, _spec(answers=("24",), work=("F = ma",)))
+    assert short["a1"] is False
+    assert short["a2"] is False
+
+
+def test_cso_applies_to_the_follow_through_branch_too():
+    def rubric(*, cso: bool) -> dict[str, Any]:
+        built = _cso_rubric(
+            inputs={"v": 24},
+            compute="v",
+            ft_from={"leaf": "0", "symbol": "v"},
+            ft_guard="v > 0",
+        )
+        built["points"][2]["cso"] = cso
+        return built
+
+    earlier = _engine().evaluate(
+        _rubric(_point("p0", "A", standalone=True, target={"value": 5}), leaf_id="0"),
+        {"leaf_id": "0", "class": "t", "blocks": [{"region": "answer", "text": "30"}]},
+    )
+    spec = _spec(answers=("30",), work=("F = ma",))  # m2 is missing; 30 follows through from "0"
+    kept = _engine().evaluate(rubric(cso=False), spec, prior_awards={"0": earlier})
+    assert kept.ft_from == "0"
+    assert kept.awards["a1"] is True  # the follow-through branch earns the A
+    lost = _engine().evaluate(rubric(cso=True), spec, prior_awards={"0": earlier})
+    assert lost.awards["a1"] is False  # and cso takes it back there too
+    assert lost.ft_from is None
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"id": "b1", "kind": "B", "evidence_any": ["x"], "cso": True}, "only A points take cso"),
+        ({"id": "c1", "kind": "M", "evidence_any": ["x"], "cso": True}, "only A points take cso"),
+        ({"id": "a2", "kind": "A", "standalone": True, "cso": True}, "cso point cannot be"),
+        ({"id": "a2", "kind": "A", "implies": ["m2"], "cso": True}, "cso point cannot"),
+    ],
+)
+def test_the_cso_validator(change, message):
+    rubric = _cso_rubric()
+    point = {"value": 1, "target": {"value": 24}, "depends_on": ["m1"], **change}
+    if change["kind"] != "A":
+        point.pop("target")
+        point.pop("depends_on")
+    rubric["points"].append(point)
+    rubric["tariff"] = 4
+    with pytest.raises(ValueError, match=message):
+        _engine().Rubric.model_validate(rubric)
+
+
+def test_no_point_may_depend_on_a_cso_point():
+    rubric = _cso_rubric()
+    rubric["points"].append(_point("d1", "dep", depends_on=["a1"]))
+    rubric["tariff"] = 4
+    with pytest.raises(ValueError, match="cannot depend on cso point"):
+        _engine().Rubric.model_validate(rubric)

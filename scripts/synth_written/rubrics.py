@@ -32,6 +32,7 @@ ANSWER_TYPES = frozenset(
         "numeric_unit",  # a number with a unit (Physics calculation)
         "numeric",  # a number, no unit (Maths value, count, angle written as a number)
         "algebra",  # an expression, equation or inequality
+        "equation",  # a chemical formula or equation (a point with ``chem``)
         "short_text",  # a word, phrase or single fact
         "text",  # a sentence or more: explain, describe, suggest
         "drawing",  # a line drawing on a diagram, construction, tree diagram
@@ -125,6 +126,12 @@ UNITS_WITH_SPELLINGS = frozenset(
         "m/s\N{SUPERSCRIPT TWO}",
         "kg/m\N{SUPERSCRIPT THREE}",
         "g/cm\N{SUPERSCRIPT THREE}",
+        "mol/dm\N{SUPERSCRIPT THREE}",
+        "g/dm\N{SUPERSCRIPT THREE}",
+        "dm\N{SUPERSCRIPT THREE}",
+        "kJ/mol",
+        "cm\N{SUPERSCRIPT THREE}/min",
+        "mol",
         "rad",
     }
 )

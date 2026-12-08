@@ -417,6 +417,81 @@ def test_a_unit_without_a_standard_table_entry_needs_no_aliases(tmp_path):
     assert _check(tmp_path, data) == []
 
 
+@pytest.mark.parametrize("unit", ["mol/dm³", "g/dm³", "dm³", "kJ/mol", "cm³/min", "mol"])
+def test_the_chemistry_units_a_student_spells_several_ways_need_aliases(tmp_path, unit):
+    """The renderer draws the aliases, so the author must list them (L10 A1)."""
+    data = _paper()
+    target = _leaf_of(data, "2b")["points"][0]["target"]
+    target["unit"] = unit
+    target["unit_aliases"] = []
+    problems = _check(tmp_path, data)
+    assert any(p.startswith("2b:") and "unit_aliases" in p and unit in p for p in problems)
+    target["unit_aliases"] = ["written another way"]
+    assert _check(tmp_path, data) == []
+
+
+# ------------------------------------------------------------------ L10 A6: chemistry and awrt
+
+
+def _equation_leaf(evidence: str, **chem: Any) -> dict[str, Any]:
+    leaf = _one_mark_leaf()
+    leaf["answer_type"] = "equation"
+    leaf["points"] = [
+        {
+            "id": "p1",
+            "kind": "B",
+            "value": 1,
+            "evidence_any": [evidence],
+            "chem": {"form": "equation", **chem},
+        }
+    ]
+    return leaf
+
+
+def _with_leaf(leaf: dict[str, Any]) -> dict[str, Any]:
+    data = _paper()
+    data["leaves"][2] = leaf
+    return data
+
+
+def test_equation_is_an_answer_type(tmp_path):
+    assert "equation" in rubrics.ANSWER_TYPES
+    assert _check(tmp_path, _with_leaf(_equation_leaf("2H2 + O2 → 2H2O"))) == []
+
+
+def test_a_chem_evidence_form_that_does_not_parse_is_a_problem(tmp_path):
+    problems = _check(tmp_path, _with_leaf(_equation_leaf("2H2 + O2 2H2O")))
+    assert any(p.startswith("3:") and "chem evidence" in p and "arrow" in p for p in problems)
+    leaf = _equation_leaf("co2")
+    leaf["points"][0]["chem"] = {"form": "formula"}
+    problems = _check(tmp_path, _with_leaf(leaf))
+    assert any(p.startswith("3:") and "chem evidence 'co2'" in p for p in problems)
+
+
+def test_an_ambiguous_charge_in_chem_evidence_is_a_problem(tmp_path):
+    leaf = _equation_leaf("SO42-")
+    leaf["points"][0]["chem"] = {"form": "formula"}
+    problems = _check(tmp_path, _with_leaf(leaf))
+    assert any(p.startswith("3:") and "ambiguous charge" in p for p in problems)
+    leaf["points"][0]["evidence_any"] = ["SO4^2-"]
+    assert _check(tmp_path, _with_leaf(leaf)) == []
+
+
+def test_an_awrt_that_is_not_a_decimal_string_is_a_problem(tmp_path):
+    data = _paper()
+    target = _leaf_of(data, "2b")["points"][0]["target"]
+    del target["value"]
+    del target["tol_abs"]
+    target["awrt"] = "24.0"
+    assert _check(tmp_path, data) == []
+    for bad in ("24.0.1", "about 24", "24e0", "1/3"):
+        target["awrt"] = bad
+        problems = _check(tmp_path, data)
+        assert any(p.startswith("2b:") and "awrt must be a decimal" in p for p in problems), bad
+    target["awrt"] = 24.0  # a number loses its trailing zeros, so it is not a string
+    assert any(p.startswith("2b:") and "awrt" in p for p in _check(tmp_path, data))
+
+
 def test_every_problem_is_reported_not_just_the_first(tmp_path):
     data = _paper()
     _leaf_of(data, "3")["answer_type"] = "essay"
