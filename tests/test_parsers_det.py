@@ -36,6 +36,7 @@ from lemely.io.det.mcq import find_mcq_answer_col, parse_mcq_tables
 from lemely.io.det.metadata import extract_metadata
 from lemely.io.det.profiles import SubjectProfile, get_profile, register_profile
 from lemely.io.det.reconcile import check as reconcile_check
+from lemely.io.det.reconcile import paper_selection
 from lemely.io.det.rows import (
     build_questions,
     decompose_compound_q,
@@ -912,6 +913,52 @@ class ReconcileTests(unittest.TestCase):
         )
         # Parent's own marks (0) are ignored; only leaves are summed.
         reconcile_check([parent], _metadata(80))
+
+
+class OptionalSectionReconcileTests(unittest.TestCase):
+    """5070 Paper 2, 2019-2022: Section A is 45 marks, Section B is four
+    10-mark questions of which three are answered (5070_s19_qp_21: "Section B
+    Answer three questions ... The total mark for this section is 30"). The
+    scheme prints all four, so its marks add to 85 against a maximum of 75."""
+
+    @staticmethod
+    def _chemistry(maximum_mark: int = 75, paper_number: int = 2) -> MarkSchemeMetadata:
+        return _metadata(maximum_mark).model_copy(
+            update={"subject_code": "5070", "paper_number": paper_number}
+        )
+
+    @staticmethod
+    def _paper(section_b: tuple[int, ...] = (10, 10, 10, 10)) -> list[Question]:
+        section_a = [_leaf_q(str(n), marks) for n, marks in enumerate((8, 7, 9, 6, 8, 7), 1)]
+        return section_a + [_leaf_q(str(n), marks) for n, marks in enumerate(section_b, 7)]
+
+    def test_three_of_four_section_b_questions_reach_the_maximum(self) -> None:
+        reconcile_check(self._paper(), self._chemistry())
+
+    def test_selection_names_the_four_section_b_questions(self) -> None:
+        selection = paper_selection(self._paper(), self._chemistry())
+        assert selection is not None
+        self.assertEqual(
+            [(s.question_ids, s.answer_count) for s in selection.optional_sections],
+            [(("7", "8", "9", "10"), 3)],
+        )
+
+    def test_a_section_b_question_with_a_lost_mark_still_fails(self) -> None:
+        with self.assertRaises(ParseError):
+            reconcile_check(self._paper((10, 10, 9, 10)), self._chemistry())
+
+    def test_a_lost_section_a_mark_still_fails(self) -> None:
+        questions = self._paper()
+        questions[0] = _leaf_q("1", 7)
+        with self.assertRaises(ParseError):
+            reconcile_check(questions, self._chemistry())
+
+    def test_other_papers_and_syllabuses_have_no_optional_section(self) -> None:
+        self.assertIsNone(paper_selection(self._paper(), self._chemistry(paper_number=4)))
+        self.assertIsNone(paper_selection(self._paper(), self._chemistry(maximum_mark=80)))
+        self.assertIsNone(paper_selection(self._paper(), _metadata(75)))
+        with self.assertRaises(ParseError):
+            reconcile_check(self._paper(), _metadata(75))
 
 
 # ---------------------------------------------------------------------------

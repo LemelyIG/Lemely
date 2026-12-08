@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from lemely.core.paper_selection import PaperSelection, available_marks, rubric_selection
 from lemely.runtime.errors import ParseError
 
 if TYPE_CHECKING:
@@ -100,6 +101,23 @@ def _leaf_marks(questions: list[Question]) -> int:
         else:
             total += q.marks
     return total
+
+
+def paper_selection(
+    questions: list[Question], metadata: MarkSchemeMetadata
+) -> PaperSelection | None:
+    """The optional section of this paper, when the parsed questions fit its rubric.
+
+    The rubric is the paper's (``core.paper_selection.rubric_selection``): the mark
+    scheme does not print it. Any other shape returns ``None`` and the plain total
+    check applies.
+    """
+    return rubric_selection(
+        metadata.subject_code,
+        metadata.paper_number,
+        metadata.maximum_mark,
+        [(question.id, _leaf_marks([question])) for question in questions],
+    )
 
 
 def check(
@@ -212,7 +230,13 @@ def check(
         log.warning("minted_marks", **minted_ctx)
 
     maximum_mark = metadata.maximum_mark
-    computed = _leaf_marks(questions)
+    selection = paper_selection(questions, metadata)
+    if selection is None:
+        computed = _leaf_marks(questions)
+    else:
+        computed = available_marks(
+            selection, {question.id: _leaf_marks([question]) for question in questions}
+        )
     discrepancy = abs(computed - maximum_mark)
 
     log_ctx = {
