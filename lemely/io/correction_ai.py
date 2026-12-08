@@ -44,6 +44,7 @@ from lemely.core.schemas import (
     marker_response_schema,
 )
 from lemely.core.scoring_rules import evaluate_scoring_rule
+from lemely.core.selection_snapshot import snapshot_for_scheme
 from lemely.io.gemini import (
     CallRecord,
     GeminiClient,
@@ -3277,6 +3278,7 @@ def _with_off_topic_check(
         if not unverified:
             return result
         return CorrectionResult(
+            selection_snapshot=result.selection_snapshot,
             metadata=result.metadata,
             questions=_unverified_sent_to_review(result.questions, extracted_answers),
         )
@@ -3296,7 +3298,12 @@ def _with_off_topic_check(
     if not check.passed and check.scope == "question":
         questions = _sent_to_review(questions, set(check.question_ids), OFF_TOPIC_REVIEW_REASON)
     questions = _unverified_sent_to_review(questions, extracted_answers)
-    return CorrectionResult(metadata=result.metadata, questions=questions, binding=report)
+    return CorrectionResult(
+        selection_snapshot=result.selection_snapshot,
+        metadata=result.metadata,
+        questions=questions,
+        binding=report,
+    )
 
 
 def _forget_reads_of_a_held_paper(
@@ -3744,7 +3751,12 @@ def correct_paper(
     if omitted:
         log.warning("marker_omitted_addresses_question", omitted=omitted, marked=len(marked))
     result = _with_off_topic_check(
-        CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected), extracted_answers
+        CorrectionResult(
+            selection_snapshot=snapshot_for_scheme(scheme),
+            metadata=_exam_metadata(scheme),
+            questions=corrected,
+        ),
+        extracted_answers,
     )
     if pages is None and expects_pages and not mcq_only:
         _warn_adjudication_without_pages(gemini_client)

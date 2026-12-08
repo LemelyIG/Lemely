@@ -11,6 +11,7 @@ from lemely.core.schemas import (
     CorrectionResult,
     ExamMetadata,
 )
+from lemely.core.selection_snapshot import snapshot_for_scheme
 
 _ANSWER_RE = re.compile(r"^\s*(?P<question>[A-Za-z0-9_().-]+)\s*[:.)-]?\s*(?P<answer>\S+)\s*$")
 
@@ -132,4 +133,8 @@ def correct_mcq_answers(
             )
         )
 
-    return CorrectionResult(metadata=_exam_metadata(scheme), questions=corrected)
+    return CorrectionResult(
+        selection_snapshot=snapshot_for_scheme(scheme),
+        metadata=_exam_metadata(scheme),
+        questions=corrected,
+    )

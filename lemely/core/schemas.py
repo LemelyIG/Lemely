@@ -40,6 +40,7 @@ from pydantic_core import core_schema as pydantic_core_schema
 # no cycle either way.
 from lemely.core.binding import BindingReport, BindingSource, BindingStatus, ReadAnswer
 from lemely.core.loose_schemas import _SUBJECT_CODE_RE as _SUBJECT_CODE_RE
+from lemely.core.selection_snapshot import PaperSelectionSnapshot
 
 
 class StrictModel(BaseModel):
@@ -436,6 +437,11 @@ class CorrectedQuestion(StrictModel):
     expected_answer: str | None = None
     topic: str | None = None
     review_reason: str | None = None
+    not_counted: bool = Field(default=False, exclude_if=lambda value: not value)
+    """The question is optional and the candidate's better questions count instead
+    (:mod:`lemely.core.selection_snapshot`). Its marks stay on the row, but no paper
+    total, weakness or "marks to win back" figure includes it. Set by
+    :class:`CorrectionResult`; left out of the dump while ``False``."""
     marker_source: MarkerSourceValue = "deterministic"
     """``"blank"`` (task #36, migration ``0040_marker_source_blank``): the
     student left this non-MCQ question EMPTY and no marking call was made --
@@ -603,11 +609,46 @@ class CorrectionResult(StrictModel):
     maximum_marks: int = 0
     needs_teacher_review: bool = False
     binding: BindingReport | None = None
+    selection_snapshot: PaperSelectionSnapshot | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    """The paper's optional-section rubric (5070 Paper 2 until 2022); ``None`` when
+    every question counts. Rebuilt results must pass it on: dropping it silently
+    totals the paper without the rubric."""
 
     @model_validator(mode="after")
     def calculate_totals(self) -> CorrectionResult:
-        object.__setattr__(self, "awarded_marks", sum(q.awarded_marks for q in self.questions))
-        object.__setattr__(self, "maximum_marks", sum(q.maximum_marks for q in self.questions))
+        """Total the counted questions, choosing the optional ones the rubric counts.
+
+        With a snapshot the leaf scores are rolled up and the best optional questions
+        count; the others are flagged ``not_counted``. A question the marker could not
+        score keeps its stored zero (it is already flagged for review), so the paper is
+        still totalled. Rows that do not fit the snapshot fall back to the plain total.
+        """
+        questions = self.questions
+        outcome = (
+            None
+            if self.selection_snapshot is None
+            else self.selection_snapshot.score(
+                (q.question_id, q.maximum_marks, q.awarded_marks) for q in questions
+            )
+        )
+        if outcome is None:
+            counted = [q for q in questions if not q.not_counted]
+            awarded = sum(q.awarded_marks for q in counted)
+            maximum = sum(q.maximum_marks for q in counted)
+        else:
+            awarded, maximum = outcome.awarded, outcome.available
+            object.__setattr__(
+                self,
+                "questions",
+                [
+                    q.model_copy(update={"not_counted": q.question_id in outcome.excluded_leaves})
+                    for q in questions
+                ],
+            )
+        object.__setattr__(self, "awarded_marks", awarded)
+        object.__setattr__(self, "maximum_marks", maximum)
         object.__setattr__(
             self,
             "needs_teacher_review",

@@ -108,6 +108,7 @@ def summarize_weaknesses(correction: CorrectionResult) -> WeaknessReport:
             maximum_marks=q.maximum_marks,
         )
         for q in correction.questions
+        if not q.not_counted
     ]
     return WeaknessReport(
         weak_areas=group_weak_areas(items),

@@ -404,6 +404,7 @@ def adjudicate(
     if not settled:
         return result
     return CorrectionResult(
+        selection_snapshot=result.selection_snapshot,
         metadata=result.metadata,
         questions=[settled.get(q.question_id, q) for q in result.questions],
         binding=result.binding,
