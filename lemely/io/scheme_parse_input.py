@@ -10,7 +10,7 @@ mark-scheme PDF without opening the file in the web process:
   request's remaining time (the wait for a busy worker counts against it);
 * the child takes MuPDF's pages-only rewrite
   (:func:`~lemely.io.pdf_canonical.canonical_pdf_bytes`, which runs the whole-document check
-  first and so refuses a document over ``MAX_SCAN_PAGES`` pages, never drops one), re-checks it
+  first and so refuses a document over :data:`FIN4_MAX_PAGES` pages, never drops one), re-checks it
   for pdfium, runs Poppler over it with a time and output bound, and renders every page at the
   fixed long edge. No scan policy lowers the resolution, so a page is never rendered smaller
   than measured.
@@ -50,6 +50,7 @@ from lemely.runtime.errors import LemelyError
 __all__ = [
     "FIN4_INPUT_VERSION",
     "FIN4_LONG_EDGE_PX",
+    "FIN4_MAX_PAGES",
     "FIN4_MAX_PDF_BYTES",
     "FIN4_RENDER_TARGET",
     "Fin4Input",
@@ -66,6 +67,11 @@ log = structlog.get_logger(__name__)
 FIN4_INPUT_VERSION = "pages-v1"
 #: The long edge, in pixels, of every rendered page (the measured recipe).
 FIN4_LONG_EDGE_PX = 1275
+#: The most pages a mark scheme may have. Of 857 reachable schemes the median has 8 pages, the
+#: longest Cambridge one 20 and the longest of all (a Pearson 4MA1 scheme) 33, so 66 is twice the
+#: longest seen. A scheme over it is refused, never trimmed, and the token and cost bounds of the
+#: request remain the real limit. Uploads keep their own, lower, scan cap.
+FIN4_MAX_PAGES = 66
 #: The largest PDF the parent will hand to the worker. Uploads are bounded by their routes;
 #: this stops a stored or CLI file from crossing the pipe unchecked.
 FIN4_MAX_PDF_BYTES = 25_000_000
@@ -222,7 +228,7 @@ def render_fin4_pages(data: bytes, budget_seconds: float) -> Fin4Input:
         raise Fin4InputRefused("not_pdf")
     started = time.monotonic()
     try:
-        canonical = canonical_pdf_bytes(data)
+        canonical = canonical_pdf_bytes(data, max_pages=FIN4_MAX_PAGES)
     except ValueError as exc:  # a PDF with no pages
         raise Fin4InputRefused("no_pages") from exc
     try:
@@ -233,7 +239,7 @@ def render_fin4_pages(data: bytes, budget_seconds: float) -> Fin4Input:
         count = len(pdf)
         if count < 1:
             raise Fin4InputRefused("no_pages")
-        check_pdf_content_bytes(canonical, pdfium_pages=count)
+        check_pdf_content_bytes(canonical, pdfium_pages=count, max_pages=FIN4_MAX_PAGES)
         remaining = budget_seconds - (time.monotonic() - started)
         texts = _poppler_pages(canonical, min(FIN4_LAYOUT_SECONDS, remaining))
         if len(texts) != count:

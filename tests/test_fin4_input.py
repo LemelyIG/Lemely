@@ -21,6 +21,8 @@ from PIL import Image
 from structlog.testing import capture_logs
 
 from lemely.io import scheme_parse_input
+from lemely.io._scan_common import MAX_SCAN_PAGES, ScanRejectedError, ScanTooLargeError
+from lemely.io.pdf_canonical import canonical_pdf_bytes, check_pdf_content_bytes
 from lemely.io.prompts import mark_scheme_parsing as prompts
 from lemely.io.scheme_parse import SchemeReadFailedError
 from lemely.io.scheme_parse_input import (
@@ -35,6 +37,7 @@ from lemely.io.scheme_parse_input import (
 )
 from lemely.runtime import sandbox
 from tests.fakes_scheme_pdfs import synthetic_theory_scheme_pdf, whitespace_bomb_pdf
+from tests.pdf_fakes import _hand_rolled_pdf
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -193,15 +196,57 @@ def test_an_absent_or_conflicting_maximum_is_unknown(tmp_path: Path) -> None:
     assert load_fin4_pages(conflict, deadline=_deadline()).printed_maximum is None
 
 
+def test_the_scheme_page_cap_clears_every_scheme_measured_and_leaves_the_upload_cap_alone() -> None:
+    """857 reachable mark schemes: median 8 pages, Cambridge max 20, Pearson 4MA1 max 33."""
+    assert scheme_parse_input.FIN4_MAX_PAGES == 66  # twice the largest scheme measured (33)
+    assert MAX_SCAN_PAGES == 40  # uploads keep their own cap
+
+
 @pytest.mark.usefixtures("in_process_sandbox")
-def test_forty_pages_are_all_kept_and_forty_one_refused(tmp_path: Path) -> None:
-    forty = _pdf_file(tmp_path, _plain_pdf([f"page {i}" for i in range(40)]), "forty.pdf")
-    result = load_fin4_pages(forty, deadline=_deadline(240))
-    assert [p.number for p in result.pages] == list(range(1, 41))
-    assert len(result.pages) == 40
-    over = _pdf_file(tmp_path, _plain_pdf([f"page {i}" for i in range(41)]), "over.pdf")
-    with pytest.raises(SchemeReadFailedError):
+def test_a_scheme_past_the_upload_cap_is_kept_whole_up_to_the_scheme_cap(tmp_path: Path) -> None:
+    for count in (41, scheme_parse_input.FIN4_MAX_PAGES):
+        path = _pdf_file(
+            tmp_path, _plain_pdf([f"page {i}" for i in range(count)]), f"pages{count}.pdf"
+        )
+        result = load_fin4_pages(path, deadline=_deadline(240))
+        assert [p.number for p in result.pages] == list(range(1, count + 1))
+
+
+@pytest.mark.usefixtures("in_process_sandbox")
+def test_a_scheme_over_the_scheme_cap_is_refused_never_trimmed(tmp_path: Path) -> None:
+    count = scheme_parse_input.FIN4_MAX_PAGES + 1
+    over = _pdf_file(tmp_path, _plain_pdf([f"page {i}" for i in range(count)]), "over.pdf")
+    with capture_logs() as logs, pytest.raises(SchemeReadFailedError):
         load_fin4_pages(over, deadline=_deadline(240))
+    assert any(entry.get("reason") == "page_cap" for entry in logs)
+
+
+def test_the_whole_document_check_takes_a_page_limit_and_defaults_to_the_upload_cap() -> None:
+    data = _plain_pdf(["p"] * 41)
+    with pytest.raises(ScanTooLargeError) as caught:
+        check_pdf_content_bytes(data)
+    assert caught.value.reason == "page_cap"
+    check_pdf_content_bytes(data, max_pages=41)
+    with pytest.raises(ScanTooLargeError):
+        check_pdf_content_bytes(data, max_pages=40)
+
+
+def test_the_canonical_rewrite_takes_a_page_limit_and_defaults_to_the_upload_cap() -> None:
+    data = _plain_pdf(["p"] * 41)
+    with pytest.raises(ScanTooLargeError):
+        canonical_pdf_bytes(data)
+    rewritten = canonical_pdf_bytes(data, max_pages=66)
+    with pymupdf.open(stream=rewritten, filetype="pdf") as doc:
+        assert doc.page_count == 41
+
+
+@pytest.mark.parametrize("limit", [40, 66])
+def test_a_page_limit_is_held_against_the_real_tree_not_the_declared_count(limit: int) -> None:
+    """70 page references under a ``/Count`` of 1 stay over either limit."""
+    data = _hand_rolled_pdf(kids="3 0 R " * 70, count=1, xref_size=4)
+    with pytest.raises(ScanRejectedError) as caught:
+        check_pdf_content_bytes(data, max_pages=limit)
+    assert caught.value.reason == "page_cap"
 
 
 @pytest.mark.usefixtures("in_process_sandbox")
