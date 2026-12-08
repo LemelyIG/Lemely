@@ -204,6 +204,49 @@ def estimate_floor_tokens(images: Sequence[bytes], *, floor_px: int) -> int:
     return total
 
 
+@dataclass(frozen=True)
+class FitEstimate:
+    """What :func:`fit` would choose for some pages, read from their headers alone."""
+
+    tokens: int
+    long_edge: int
+    page_tokens: tuple[int, ...]
+
+
+def estimate_fit_tokens(
+    images: Sequence[bytes], *, token_budget: int, floor_px: int = DEFAULT_FLOOR_PX
+) -> FitEstimate:
+    """The step :func:`fit` takes for ``images`` and the tokens it comes to, without encoding.
+
+    The same sizes and the same walk down ``steps_for`` as ``fit`` (so ``tokens``,
+    ``long_edge`` and ``page_tokens`` equal its ``est_tokens``, ``long_edge`` and
+    ``page_tokens``), but only the image headers are read: a planner can ask what a script
+    would cost to send at any budget without paying for a single encode. The inline byte limit
+    is not considered.
+
+    Raises:
+        ProviderError: a page's header cannot be read (named by its 1-based number).
+        ValueError: ``floor_px`` is less than 1.
+    """
+    if floor_px < 1:
+        raise ValueError(f"floor_px must be positive, got {floor_px}")
+    steps = steps_for(floor_px, len(images))
+    sizes: list[tuple[int, int]] = []
+    for number, data in enumerate(images, start=1):
+        try:
+            with Image.open(io.BytesIO(data)) as src:
+                width, height = src.size
+        except (UnidentifiedImageError, OSError, ValueError) as exc:
+            raise ProviderError(f"page {number} could not be read as an image: {exc}") from exc
+        sizes.append(_size_at(width, height, steps[0]))
+    for edge in steps:
+        page_tokens = tuple(estimate_tokens(*_size_at(w, h, edge)) for w, h in sizes)
+        tokens = sum(page_tokens)
+        if tokens <= token_budget or edge == steps[-1]:
+            return FitEstimate(tokens=tokens, long_edge=edge, page_tokens=page_tokens)
+    raise AssertionError("unreachable: the last step always returns")  # pragma: no cover
+
+
 def img_fit_version(*, enhance: bool = True) -> str:
     """The cache-key version for output made with or without enhancement."""
     return IMG_FIT_VERSION if enhance else IMG_FIT_VERSION_PLAIN

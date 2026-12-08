@@ -303,6 +303,15 @@ class GeminiSettings(BaseModel):
     # (about 135 DPI on A4). Gemini calls do not read either.
     claude_image_token_budget: int = Field(default=95_000, gt=0)
     claude_image_floor_px: int = Field(default=1568, ge=256)
+    # Flow C1: Haiku 5.5 bills every token of a request at 5x once its TOTAL input (pages,
+    # text, cache reads and writes) passes 100k. No request is sent above this many
+    # estimated tokens (lemely.io.llm.token_budget): its pages are stepped down to fit, and a
+    # script that cannot be read in one call above `claude_chunk_below_px` is read in chunks.
+    # Under 100k on purpose: the estimate is checked against the count endpoint, not trusted.
+    claude_request_token_ceiling: int = Field(default=90_000, gt=0, lt=100_000)
+    # A whole-script read is chunked (overview plus chunks) rather than fitted below this
+    # long edge in pixels; the floor above still bounds a chunk's own fit.
+    claude_chunk_below_px: int = Field(default=2000, ge=256)
     # Spec §2a: page images for a claude- call go through Claude's Files API, uploaded
     # once per job (1 h expiry, deleted at job end) and referenced by id. Files API
     # storage is not ZDR-eligible; the key must belong to a dedicated workspace.
