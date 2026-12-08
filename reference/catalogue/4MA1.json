@@ -1,0 +1,966 @@
+[
+  {
+    "kind": "subject",
+    "code": "4MA1",
+    "name": "Mathematics A",
+    "board": "edexcel",
+    "active": false,
+    "qualificationLevel": "igcse",
+    "syllabusVersion": "2016 Issue 2",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20GCSE/Mathematics%20A/2016/Specification%20and%20sample%20assessments/international-gcse-in-mathematics-spec-a.pdf"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "paperNumber": 1,
+    "name": "Paper 1 (1F Foundation or 1H Higher)",
+    "tier": null,
+    "durationMinutes": 120,
+    "totalMarks": 100,
+    "practical": false,
+    "sourceDocument": "4MA1 specification, Issue 2 (November 2017)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20GCSE/Mathematics%20A/2016/Specification%20and%20sample%20assessments/international-gcse-in-mathematics-spec-a.pdf",
+    "syllabusVersion": "2016 Issue 2"
+  },
+  {
+    "kind": "paper",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "paperNumber": 2,
+    "name": "Paper 2 (2F Foundation or 2H Higher)",
+    "tier": null,
+    "durationMinutes": 120,
+    "totalMarks": 100,
+    "practical": false,
+    "sourceDocument": "4MA1 specification, Issue 2 (November 2017)",
+    "sourceUrl": "https://qualifications.pearson.com/content/dam/pdf/International%20GCSE/Mathematics%20A/2016/Specification%20and%20sample%20assessments/international-gcse-in-mathematics-spec-a.pdf",
+    "syllabusVersion": "2016 Issue 2"
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1",
+    "name": "Numbers and the number system",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.1",
+    "name": "Integers",
+    "parentCode": "1",
+    "strong": [
+      "prime number",
+      "directed number",
+      "multiple of",
+      "factor of"
+    ],
+    "keywords": [
+      "integer",
+      "place value",
+      "negative number",
+      "odd number",
+      "even number",
+      "temperature",
+      "brackets"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.2",
+    "name": "Fractions",
+    "parentCode": "1",
+    "strong": [
+      "mixed number",
+      "equivalent fraction",
+      "simplest form",
+      "fraction of"
+    ],
+    "keywords": [
+      "fraction",
+      "numerator",
+      "denominator",
+      "simplify",
+      "improper",
+      "common denominator",
+      "lowest terms"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.3",
+    "name": "Decimals",
+    "parentCode": "1",
+    "strong": [
+      "recurring decimal",
+      "terminating decimal"
+    ],
+    "keywords": [
+      "decimal",
+      "recurring",
+      "terminating",
+      "as a fraction",
+      "as a decimal",
+      "convert"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.4",
+    "name": "Powers and roots",
+    "parentCode": "1",
+    "strong": [
+      "surd",
+      "rationalise",
+      "highest common factor",
+      "lowest common multiple"
+    ],
+    "keywords": [
+      "square root",
+      "cube root",
+      "square number",
+      "cube number",
+      "index",
+      "power of",
+      "product of prime factors",
+      "indices"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.5",
+    "name": "Set language and notation",
+    "parentCode": "1",
+    "strong": [
+      "venn diagram",
+      "universal set",
+      "complement of",
+      "subset"
+    ],
+    "keywords": [
+      "intersection",
+      "union",
+      "empty set",
+      "elements of",
+      "n(a)",
+      "member of"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.6",
+    "name": "Percentages",
+    "parentCode": "1",
+    "strong": [
+      "percentage increase",
+      "percentage decrease",
+      "compound interest",
+      "percentage change"
+    ],
+    "keywords": [
+      "percentage",
+      "%",
+      "profit",
+      "loss",
+      "depreciation",
+      "reverse percentage",
+      "simple interest",
+      "discount"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.7",
+    "name": "Ratio and proportion",
+    "parentCode": "1",
+    "strong": [
+      "in the ratio",
+      "ratio of",
+      "average speed",
+      "density"
+    ],
+    "keywords": [
+      "proportion",
+      "share",
+      "scale",
+      "compound measure",
+      "per hour",
+      "best value",
+      "direct proportion"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.8",
+    "name": "Degree of accuracy",
+    "parentCode": "1",
+    "strong": [
+      "significant figures",
+      "decimal places",
+      "upper bound",
+      "lower bound"
+    ],
+    "keywords": [
+      "round to",
+      "rounded",
+      "nearest",
+      "estimate",
+      "approximate",
+      "bounds",
+      "accuracy"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.9",
+    "name": "Standard form",
+    "parentCode": "1",
+    "strong": [
+      "standard form",
+      "a x 10"
+    ],
+    "keywords": [
+      "power of 10",
+      "very large",
+      "very small",
+      "million",
+      "billion",
+      "n is an integer"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.10",
+    "name": "Applying number",
+    "parentCode": "1",
+    "strong": [
+      "exchange rate",
+      "currency",
+      "convert between"
+    ],
+    "keywords": [
+      "litre",
+      "kilogram",
+      "kg",
+      "millilitre",
+      "dollars",
+      "euros",
+      "price"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "1.11",
+    "name": "Electronic calculators",
+    "parentCode": "1",
+    "strong": [
+      "use your calculator",
+      "calculator"
+    ],
+    "keywords": [
+      "work out the value of",
+      "give your answer correct to",
+      "evaluate"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2",
+    "name": "Equations, formulae and identities",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.1",
+    "name": "Use of symbols",
+    "parentCode": "2",
+    "strong": [
+      "laws of indices",
+      "index notation",
+      "fractional power"
+    ],
+    "keywords": [
+      "indices",
+      "power",
+      "negative power",
+      "zero power",
+      "simplify",
+      "algebraic"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.2",
+    "name": "Algebraic manipulation",
+    "parentCode": "2",
+    "strong": [
+      "factorise",
+      "expand and simplify",
+      "complete the square",
+      "algebraic fraction"
+    ],
+    "keywords": [
+      "expand",
+      "simplify",
+      "collect like terms",
+      "common factor",
+      "brackets",
+      "single fraction",
+      "difference of two squares",
+      "quadratic expression"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.3",
+    "name": "Expressions and formulae",
+    "parentCode": "2",
+    "strong": [
+      "subject of the formula",
+      "rearrange the formula",
+      "change the subject"
+    ],
+    "keywords": [
+      "formula",
+      "substitute",
+      "when x =",
+      "evaluate",
+      "expression",
+      "work out the value of"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.4",
+    "name": "Linear equations",
+    "parentCode": "2",
+    "strong": [
+      "solve the equation",
+      "form an equation",
+      "linear equation"
+    ],
+    "keywords": [
+      "solve",
+      "unknown",
+      "find the value of x",
+      "equation",
+      "write down an equation",
+      "brackets",
+      "fractions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.5",
+    "name": "Proportion",
+    "parentCode": "2",
+    "strong": [
+      "directly proportional",
+      "inversely proportional",
+      "varies directly",
+      "varies inversely"
+    ],
+    "keywords": [
+      "proportional",
+      "constant of proportionality",
+      "varies",
+      "inverse",
+      "direct",
+      "find k"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.6",
+    "name": "Simultaneous linear equations",
+    "parentCode": "2",
+    "strong": [
+      "simultaneous equations",
+      "solve simultaneously"
+    ],
+    "keywords": [
+      "two equations",
+      "unknowns",
+      "eliminate",
+      "substitution",
+      "point of intersection",
+      "common solution",
+      "pair of equations"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.7",
+    "name": "Quadratic equations",
+    "parentCode": "2",
+    "strong": [
+      "quadratic equation",
+      "quadratic formula",
+      "completing the square",
+      "factorising"
+    ],
+    "keywords": [
+      "quadratic",
+      "roots of",
+      "factorise",
+      "x^2",
+      "two solutions",
+      "solutions"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "2.8",
+    "name": "Inequalities",
+    "parentCode": "2",
+    "strong": [
+      "inequality",
+      "inequalities",
+      "integer values",
+      "solution set"
+    ],
+    "keywords": [
+      "number line",
+      "shade the region",
+      "satisfy",
+      "greater than",
+      "less than",
+      "list all the integers"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "3",
+    "name": "Sequences, functions and graphs",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "3.1",
+    "name": "Sequences",
+    "parentCode": "3",
+    "strong": [
+      "nth term",
+      "arithmetic sequence",
+      "term to term",
+      "next term"
+    ],
+    "keywords": [
+      "sequence",
+      "pattern",
+      "common difference",
+      "first term",
+      "geometric",
+      "term of the sequence",
+      "number pattern"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "3.2",
+    "name": "Function notation",
+    "parentCode": "3",
+    "strong": [
+      "inverse function",
+      "composite function",
+      "domain of",
+      "f(x)"
+    ],
+    "keywords": [
+      "function",
+      "range of",
+      "fg(",
+      "gf(",
+      "mapping",
+      "maps"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "3.3",
+    "name": "Graphs",
+    "parentCode": "3",
+    "strong": [
+      "gradient",
+      "equation of the line",
+      "distance time graph",
+      "speed time graph"
+    ],
+    "keywords": [
+      "graph",
+      "plot",
+      "coordinates",
+      "axes",
+      "intercept",
+      "curve",
+      "sketch",
+      "table of values"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "3.4",
+    "name": "Calculus",
+    "parentCode": "3",
+    "strong": [
+      "differentiate",
+      "dy/dx",
+      "stationary point",
+      "turning point"
+    ],
+    "keywords": [
+      "gradient of the curve",
+      "maximum",
+      "minimum",
+      "derivative",
+      "rate of change",
+      "displacement",
+      "velocity",
+      "acceleration"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4",
+    "name": "Geometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.1",
+    "name": "Angles, lines and triangles",
+    "parentCode": "4",
+    "strong": [
+      "alternate angles",
+      "corresponding angles",
+      "angles on a straight line",
+      "vertically opposite"
+    ],
+    "keywords": [
+      "parallel",
+      "isosceles",
+      "equilateral",
+      "exterior angle",
+      "reflex",
+      "obtuse",
+      "angle sum"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.2",
+    "name": "Polygons",
+    "parentCode": "4",
+    "strong": [
+      "regular polygon",
+      "interior angle",
+      "polygon"
+    ],
+    "keywords": [
+      "pentagon",
+      "hexagon",
+      "octagon",
+      "decagon",
+      "parallelogram",
+      "rhombus",
+      "kite",
+      "trapezium"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.3",
+    "name": "Symmetry",
+    "parentCode": "4",
+    "strong": [
+      "line of symmetry",
+      "lines of symmetry",
+      "rotational symmetry",
+      "order of rotational"
+    ],
+    "keywords": [
+      "symmetry",
+      "symmetrical",
+      "plane of symmetry"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.4",
+    "name": "Measures",
+    "parentCode": "4",
+    "strong": [
+      "bearing of",
+      "three figure bearing",
+      "24 hour clock"
+    ],
+    "keywords": [
+      "protractor",
+      "clock",
+      "measure",
+      "estimate",
+      "time interval",
+      "approximately",
+      "reading the scale"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.5",
+    "name": "Construction",
+    "parentCode": "4",
+    "strong": [
+      "perpendicular bisector",
+      "angle bisector",
+      "ruler and compasses",
+      "construct"
+    ],
+    "keywords": [
+      "compasses",
+      "scale drawing",
+      "accurately",
+      "construction lines",
+      "arcs",
+      "draw accurately"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.6",
+    "name": "Circle properties",
+    "parentCode": "4",
+    "strong": [
+      "tangent to the circle",
+      "cyclic quadrilateral",
+      "angle at the centre",
+      "chord"
+    ],
+    "keywords": [
+      "circle",
+      "radius",
+      "diameter",
+      "arc",
+      "segment",
+      "centre",
+      "circumference",
+      "semicircle"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.7",
+    "name": "Geometrical reasoning",
+    "parentCode": "4",
+    "strong": [
+      "give a reason",
+      "give reasons",
+      "reasons for your answer"
+    ],
+    "keywords": [
+      "reason",
+      "explain",
+      "prove",
+      "show that",
+      "state the reason"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.8",
+    "name": "Trigonometry and Pythagoras' theorem",
+    "parentCode": "4",
+    "strong": [
+      "pythagoras",
+      "sine rule",
+      "cosine rule",
+      "angle of elevation"
+    ],
+    "keywords": [
+      "trigonometry",
+      "hypotenuse",
+      "right angled",
+      "angle of depression",
+      "3d"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.9",
+    "name": "Mensuration of 2D shapes",
+    "parentCode": "4",
+    "strong": [
+      "perimeter",
+      "circumference",
+      "area of a circle",
+      "sector"
+    ],
+    "keywords": [
+      "area",
+      "arc length",
+      "shaded region",
+      "semicircle",
+      "trapezium",
+      "parallelogram",
+      "cm2",
+      "m2"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.10",
+    "name": "3D shapes and volume",
+    "parentCode": "4",
+    "strong": [
+      "volume of",
+      "surface area",
+      "cylinder",
+      "cone"
+    ],
+    "keywords": [
+      "sphere",
+      "prism",
+      "pyramid",
+      "cuboid",
+      "cross section",
+      "hemisphere",
+      "frustum"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "4.11",
+    "name": "Similarity",
+    "parentCode": "4",
+    "strong": [
+      "mathematically similar",
+      "similar shapes",
+      "ratio of the areas",
+      "ratio of the volumes"
+    ],
+    "keywords": [
+      "similar",
+      "scale factor",
+      "corresponding sides",
+      "corresponding lengths",
+      "scale of the map"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "5",
+    "name": "Vectors and transformation geometry",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "5.1",
+    "name": "Vectors",
+    "parentCode": "5",
+    "strong": [
+      "column vector",
+      "vectors",
+      "magnitude of",
+      "modulus"
+    ],
+    "keywords": [
+      "vector",
+      "scalar multiple",
+      "resultant",
+      "direction",
+      "parallel",
+      "geometrical proof"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "5.2",
+    "name": "Transformation geometry",
+    "parentCode": "5",
+    "strong": [
+      "single transformation",
+      "enlargement",
+      "reflection in",
+      "rotation of"
+    ],
+    "keywords": [
+      "transformation",
+      "translate",
+      "centre of rotation",
+      "scale factor",
+      "mirror line",
+      "invariant",
+      "describe fully",
+      "image"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "6",
+    "name": "Statistics and probability",
+    "parentCode": null,
+    "strong": [],
+    "keywords": []
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "6.1",
+    "name": "Graphical representation of data",
+    "parentCode": "6",
+    "strong": [
+      "histogram",
+      "cumulative frequency",
+      "frequency density",
+      "pie chart"
+    ],
+    "keywords": [
+      "bar chart",
+      "pictogram",
+      "two way table",
+      "tally",
+      "frequency table",
+      "data"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "6.2",
+    "name": "Statistical measures",
+    "parentCode": "6",
+    "strong": [
+      "modal class",
+      "interquartile range",
+      "median",
+      "estimate of the mean"
+    ],
+    "keywords": [
+      "average",
+      "range",
+      "mean",
+      "mode",
+      "quartile",
+      "grouped data",
+      "spread",
+      "frequency"
+    ]
+  },
+  {
+    "kind": "topic",
+    "board": "edexcel",
+    "subjectCode": "4MA1",
+    "code": "6.3",
+    "name": "Probability",
+    "parentCode": "6",
+    "strong": [
+      "probability",
+      "tree diagram",
+      "independent events",
+      "without replacement"
+    ],
+    "keywords": [
+      "random",
+      "outcomes",
+      "likelihood",
+      "expected number",
+      "relative frequency",
+      "p(",
+      "events"
+    ]
+  }
+]
