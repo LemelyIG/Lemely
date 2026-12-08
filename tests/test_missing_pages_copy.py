@@ -204,10 +204,17 @@ def test_every_code_the_route_documents_is_known_to_the_copy_file(copy_source: s
 
 def test_the_codes_with_no_approved_line_are_listed_as_unworded(copy_source: str) -> None:
     # A code with no approved line answers ``null`` from ``copyFor``; new lines need the owner.
+    # ``hold_contradiction`` and ``try_again`` were worded by the owner and left this list.
     block = re.search(r"export const UNWORDED_CODES[^=]*= \[(.*?)\]", copy_source, re.DOTALL)
     assert block is not None
     unworded = set(re.findall(r'"([a-z_]+)"', block.group(1)))
-    assert {"hold_contradiction", "try_again"} <= unworded
+    assert {
+        "feature_off",
+        "evidence_withdrawn",
+        "missing_found_earlier",
+        "missing_list_invalid",
+    } <= unworded
+    assert not {"hold_contradiction", "try_again"} & unworded
 
 
 def test_the_start_fault_has_its_own_code_apart_from_the_daily_limit(copy_source: str) -> None:

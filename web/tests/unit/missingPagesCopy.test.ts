@@ -40,6 +40,8 @@ const APPROVED = {
     regrade_first: "Mark this paper again first.",
     worker_lost: "Marking stopped. Nothing was saved.",
     queue_expired: "Marking didn't start in time. Nothing was saved.",
+    hold_contradiction: "This page doesn't match your paper. Retake it.",
+    try_again: "Something went wrong. Try again in a moment.",
   },
 } as const
 
@@ -136,10 +138,8 @@ describe("the codes", () => {
         ...Object.keys(APPROVED.codes),
         "evidence_withdrawn",
         "feature_off",
-        "hold_contradiction",
         "missing_found_earlier",
         "missing_list_invalid",
-        "try_again",
       ].sort(),
     )
   })

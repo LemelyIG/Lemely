@@ -83,14 +83,16 @@ const WORDED: Partial<Record<MissingPagesCode, Worded>> = {
   regrade_first: { text: "Mark this paper again first.", roles: ["teacher"] },
   worker_lost: { text: "Marking stopped. Nothing was saved.", roles: BOTH },
   queue_expired: { text: "Marking didn't start in time. Nothing was saved.", roles: BOTH },
+  // A page names another paper.
+  hold_contradiction: { text: "This page doesn't match your paper. Retake it.", roles: BOTH },
+  // A lock wait ran out, or the job could not be handed on.
+  try_again: { text: "Something went wrong. Try again in a moment.", roles: BOTH },
 }
 
 /**
  * Codes the screen has no approved line for. `feature_off` hides the option, and
  * `evidence_withdrawn`, `missing_found_earlier` and `missing_list_invalid` are holds an admin
- * reads. `hold_contradiction` (a page names another paper) and `try_again` (a lock wait ran out,
- * or the job could not be handed on) can reach a person, but the owner has not worded them: the
- * caller shows its ordinary error until the owner does. Anything listed here that later needs a
+ * reads. The caller shows its ordinary error for these. Anything listed here that later needs a
  * line must be worded by the owner first, then move to `WORDED`.
  */
 export const UNWORDED_CODES: readonly MissingPagesCode[] = [
@@ -98,8 +100,6 @@ export const UNWORDED_CODES: readonly MissingPagesCode[] = [
   "evidence_withdrawn",
   "missing_found_earlier",
   "missing_list_invalid",
-  "hold_contradiction",
-  "try_again",
 ]
 
 /**
