@@ -122,6 +122,8 @@ describe("one helper owns the rule", () => {
     const src = stripComments(readFileSync(f, "utf8"))
     // ScannerCamera's landscape hint is a camera-only concern and is not an input rule.
     if (f.endsWith("ScannerCamera.tsx")) return
+    // StudentPicker chooses a sheet or a popover from the viewport width: a layout rule, not an input rule.
+    if (f.endsWith("StudentPicker.tsx")) return
     expect(src).not.toMatch(/\(pointer:|\bmatchMedia\b/)
     expect(src).not.toMatch(/innerWidth|useMediaQuery/)
   })

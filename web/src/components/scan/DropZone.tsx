@@ -13,9 +13,10 @@ const COPY = {
     drop: "Drop scanned papers here",
     pick: "Add scanned papers",
     body: DROP_ZONE_COPY.line1,
+    pickBody: "Add one PDF per student. You can add the whole class at once.",
     note: DROP_ZONE_COPY.line2,
   },
-  student: { drop: "Drop your paper here", pick: "Add your paper", body: "One paper, as a PDF or photos of every page.", note: null },
+  student: { drop: "Drop your paper here", pick: "Add your paper", body: "One paper, as a PDF or photos of every page.", pickBody: "One paper, as a PDF or photos of every page.", note: null },
 }
 
 /** The desktop drop target (mock `.drop`). On a phone or tablet the same panel is a plain file
@@ -40,7 +41,7 @@ export function DropZone({ role, onFiles, onPickScheme, schemeName, error, noCla
     <div className={`grid justify-items-center gap-3 rounded-sheet bg-surface-container-lowest text-center ${touch ? `p-6 ${PICK_OUTLINE}` : `p-11 ${DROP_OUTLINE}`}`}>
       <span className="text-primary"><Icon.Upload /></span>
       <h2 className="text-display-md">{touch ? COPY[role].pick : COPY[role].drop}</h2>
-      <p className="max-w-[52ch] text-on-surface-variant">{COPY[role].body}</p>
+      <p className="max-w-[52ch] text-on-surface-variant">{touch ? COPY[role].pickBody : COPY[role].body}</p>
       {COPY[role].note ? <p className="max-w-[52ch] text-sm text-on-surface-variant">{COPY[role].note}</p> : null}
       <button type="button" className={btnPrimary} onClick={() => input.current?.click()}>Choose files</button>
       <button type="button" className="min-h-11 min-w-0 max-w-full text-md font-bold text-primary [overflow-wrap:anywhere]" onClick={onPickScheme}>
