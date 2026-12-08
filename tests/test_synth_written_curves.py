@@ -134,3 +134,74 @@ def test_curves_are_deterministic_and_leave_ink():
     assert run(2) == run(2)
     assert run(2) != run(3)
     assert (np.asarray(Image.frombytes("RGB", (500, 500), run(2))) < 200).any()
+
+
+# ------------------------------------------------- curve against line judgement (cert gap G3)
+
+CROSS_X = [2.0, 8.0, 14.0, 20.0, 26.0]
+
+
+def _crosses(seed: int):
+    return graphs.plot_crosses(
+        _ctx(seed), _gm(), CROSS_X, [_f(x) for x in CROSS_X], variant="correct"
+    )
+
+
+def test_a_smooth_curve_lies_within_a_square_of_the_crosses_and_is_thin_and_continuous():
+    for seed in range(8):
+        plots = _crosses(seed)
+        drawn = curves.draw_curve(
+            _ctx(seed), _gm(), _f, 2.0, 26.0, variant="smooth", crosses=plots.shapes
+        )
+        m = drawn.measures
+        assert m["max_residual_squares"] <= 1.0, seed
+        assert m["rms_residual_squares"] <= m["max_residual_squares"]
+        assert m["max_gap_mm"] == 0.0
+        assert m["width_mm"] <= 0.8
+        assert m["curvature_squares"] >= 2.0  # it is a curve, not a line
+
+
+def test_a_straight_line_on_the_same_crosses_is_not_curved_and_misses_them():
+    for seed in range(8):
+        plots = _crosses(seed)
+        line = graphs.draw_fit_line(
+            _ctx(seed), _gm(), CROSS_X, [_f(x) for x in CROSS_X], variant="correct",
+            crosses=plots.shapes,
+        )  # fmt: skip
+        assert line.measures["curvature_squares"] <= 0.3, seed
+        assert line.measures["max_residual_squares"] >= 1.5, seed
+
+
+def test_a_curve_measures_no_residual_without_the_crosses():
+    drawn = curves.draw_curve(_ctx(1), _gm(), _f, 2.0, 26.0, variant="smooth")
+    assert "max_residual_squares" not in drawn.measures
+    assert set(drawn.measures) == {"max_deviation_squares", "width_mm"}
+
+
+def test_a_thick_curve_is_drawn_over_and_is_wider_than_a_thin_one_but_as_true():
+    for seed in range(6):
+        plots = _crosses(seed)
+        thick = curves.draw_curve(
+            _ctx(seed), _gm(), _f, 2.0, 26.0, variant="thick", crosses=plots.shapes
+        )
+        thin = curves.draw_curve(
+            _ctx(seed), _gm(), _f, 2.0, 26.0, variant="smooth", crosses=plots.shapes
+        )
+        assert len(thick.shapes) == 3 and len(thin.shapes) == 1
+        assert thick.measures["width_mm"] >= 1.25 and thin.measures["width_mm"] <= 0.8
+        assert thick.measures["max_deviation_squares"] <= 0.5
+
+
+def test_a_sagging_curve_leaves_the_true_curve_between_crosses():
+    seen = 0
+    for seed in range(12):
+        plots = _crosses(seed)
+        try:
+            sag = curves.draw_curve(
+                _ctx(seed), _gm(), _f, 2.0, 26.0, variant="sag", crosses=plots.shapes
+            )
+        except RuntimeError:
+            continue
+        seen += 1
+        assert sag.measures["max_deviation_squares"] >= 1.2
+    assert seen >= 6

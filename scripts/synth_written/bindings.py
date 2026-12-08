@@ -281,18 +281,35 @@ def _graph(ctx: Ctx, region: Region, draw: Mapping[str, Any], block: Mapping[str
     _within(region, _reach_graph(draw, region), "graph")
     xs, ys = list(draw["xs"]), list(draw["ys"])
     gm = _grid_map(region, xs, ys, draw.get("scale", "correct"))
-    parts = [
-        Drawn((), graphs.scale_measures(gm, xs, ys)),
-        graphs.plot_crosses(ctx, gm, xs, ys, variant=draw.get("plot", "correct")),
+    plots = graphs.plot_crosses(ctx, gm, xs, ys, variant=draw.get("plot", "correct"))
+    parts = [Drawn((), graphs.scale_measures(gm, xs, ys)), plots]
+    # A point plotted two squares off is an anomaly the line rightly passes by: the line is judged
+    # on the crosses that are plots of the data, and the misplot costs its own mark (the plots).
+    anomalies = {int(i) for i in plots.series["bad_index"]}
+    own = [
+        shape
+        for i in range(len(xs))
+        if i not in anomalies
+        for shape in plots.shapes[2 * i : 2 * i + 2]
     ]
     if draw.get("shape", "line") == "curve":
         spec = draw["curve"]
         f = _CURVES[spec["kind"]](spec)
         parts.append(
-            curves.draw_curve(ctx, gm, f, min(xs), max(xs), variant=draw.get("line", "smooth"))
+            curves.draw_curve(
+                ctx,
+                gm,
+                f,
+                min(xs),
+                max(xs),
+                variant=draw.get("line", "smooth"),
+                crosses=own,
+            )
         )
     else:
-        parts.append(graphs.draw_fit_line(ctx, gm, xs, ys, variant=draw.get("line", "correct")))
+        parts.append(
+            graphs.draw_fit_line(ctx, gm, xs, ys, variant=draw.get("line", "correct"), crosses=own)
+        )
     cells = [None if c is None else tuple(c) for c in draw.get("label_cells", (None, None))]
     parts.append(
         graphs.draw_axis_labels(

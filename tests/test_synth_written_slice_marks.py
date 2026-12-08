@@ -139,3 +139,47 @@ TABLE_CASES += [
 )
 def test_table_leaves_give_the_mark_the_scheme_gives(stem, leaf_id, cells, expected):
     assert table(stem, leaf_id, cells) == expected
+
+
+# ------------------------------------------------------------------------------------ graphs
+
+
+def graph(stem: str, leaf_id: str, **choices: object) -> int:
+    return mark(stem, leaf_id, bindings.block(stem, leaf_id, **choices))
+
+
+# Each row is one named fault drawn on an otherwise correct graph; the scheme gives one mark for
+# each of: axes labelled with quantity and unit, scales, plots, a well-judged thin line.
+LABEL_FAULTS = ("reversed", "no_unit", "missing", "x_missing", "y_missing")
+
+GRAPH_CASES: list[tuple[str, str, dict[str, object], int]] = [
+    # 0625/61 1c: P against x, a curve (P = 80 / (50 - x)); the best-fit "line" is a smooth curve
+    (S61, "1c", {}, 4),
+    *((S61, "1c", {"labels": v}, 3) for v in LABEL_FAULTS),
+    (S61, "1c", {"labels": "reversed", "plot": "offset"}, 2),
+    (S61, "1c", {"scale": "awkward"}, 3),
+    (S61, "1c", {"scale": "small"}, 3),
+    (S61, "1c", {"plot": "offset"}, 3),  # a misplot costs the plots, not the line that ignores it
+    (S61, "1c", {"line": "thick"}, 3),
+    (S61, "1c", {"line": "sag"}, 3),
+    (S61, "1c", {"shape": "line", "line": "correct"}, 3),  # a straight line on curved data
+    (S61, "1c", {"shape": "line", "line": "through_origin"}, 3),
+    (S61, "1c", {"shape": "line", "line": "broken"}, 3),
+    # 0625/62 1e: d against 1/T, a straight line
+    (M62, "1e", {}, 4),
+    *((M62, "1e", {"labels": v}, 3) for v in LABEL_FAULTS),
+    (M62, "1e", {"scale": "awkward"}, 3),
+    (M62, "1e", {"scale": "small"}, 3),
+    (M62, "1e", {"plot": "offset"}, 3),
+    (M62, "1e", {"line": "dot_to_dot"}, 3),
+    (M62, "1e", {"line": "thick"}, 3),
+    (M62, "1e", {"line": "through_origin"}, 3),  # forced through the axes' crossing: 8 squares off
+]
+
+
+@pytest.mark.parametrize(
+    ("stem", "leaf_id", "choices", "expected"),
+    [pytest.param(*row, id=f"{row[0]}-{row[1]}-{i}") for i, row in enumerate(GRAPH_CASES)],
+)
+def test_graph_leaves_give_the_mark_the_scheme_gives(stem, leaf_id, choices, expected):
+    assert graph(stem, leaf_id, **choices) == expected

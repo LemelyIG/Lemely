@@ -12,15 +12,16 @@ from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from scripts.synth_written import diagrams
+from scripts.synth_written import diagrams, graphs
 from scripts.synth_written.diagrams import Ctx, Drawn
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
+    from scripts.synth_written.diagrams import Shape
     from scripts.synth_written.graphs import GridMap
 
-CurveVariant = Literal["smooth", "sag"]
+CurveVariant = Literal["smooth", "sag", "thick"]
 TangentVariant = Literal["correct", "slope", "offset"]
 
 CURVE_TOLERANCE_SQUARES = 0.5
@@ -32,6 +33,7 @@ GRADIENT_BAD = 0.3
 _CONTROLS = 13
 _DENSE = 200
 _HALF_LENGTH_SQUARES = 8.0
+_THICK_OFFSET_MM = 0.55  # a thick curve is three passes this far apart, as a thick line is
 
 
 def _page_curve(gm: GridMap, f: Callable[[float], float], xs: np.ndarray) -> np.ndarray:
@@ -59,14 +61,18 @@ def draw_curve(
     x1: float,
     *,
     variant: CurveVariant,
+    crosses: Sequence[Shape] | None = None,
 ) -> Drawn:
     """``f`` from ``x0`` to ``x1`` as one freehand stroke.
 
     ``smooth`` stays within half a small square of ``f``. ``sag`` pulls two neighbouring control
     points 1.7 to 2.3 squares off, so the drawn curve misses ``f`` by at least 1.2 squares.
+    ``thick`` is ``smooth`` drawn over three times. With the ``crosses`` the candidate drew
+    (``plot_crosses(...).shapes``) the curve is also measured against them, as a fitted line is
+    (``graphs.fit_measures``).
     """
-    if variant not in ("smooth", "sag"):
-        raise ValueError(f"variant must be 'smooth' or 'sag', got {variant!r}")
+    if variant not in ("smooth", "sag", "thick"):
+        raise ValueError(f"variant must be 'smooth', 'sag' or 'thick', got {variant!r}")
     true = _page_curve(gm, f, np.linspace(x0, x1, _DENSE))
     controls = _page_curve(gm, f, np.linspace(x0, x1, _CONTROLS))
     rng = diagrams._rng(ctx.seed, 11)
@@ -78,15 +84,28 @@ def draw_curve(
         controls[k : k + 2, 1] += shift
 
     def accept(paths: list[np.ndarray]) -> bool:
-        deviation = _deviation_squares(paths[0], true, gm)
-        if variant == "smooth":
-            return deviation <= CURVE_TOLERANCE_SQUARES
-        return deviation >= SAG_MIN_SQUARES
+        deviation = _deviation_squares(paths[len(paths) // 2], true, gm)
+        if variant == "sag":
+            return deviation >= SAG_MIN_SQUARES
+        return deviation <= CURVE_TOLERANCE_SQUARES
 
     path = [(float(x), float(y)) for x, y in controls]
-    (shape,) = diagrams.stroke_set(ctx, 700, [path], "curve", accept=accept, ruled=False)
-    deviation = _deviation_squares(np.asarray(shape.points), true, gm)
-    return Drawn((shape,), {"max_deviation_squares": deviation})
+    if variant == "thick":
+        shift = _THICK_OFFSET_MM * diagrams.MM
+        passes = [[(px, py + k * shift) for px, py in path] for k in (-1, 0, 1)]
+    else:
+        passes = [path]
+    shapes = diagrams.stroke_set(ctx, 700, passes, "curve", accept=accept, ruled=False)
+    middle = np.asarray(shapes[len(shapes) // 2].points)
+    spread = 2 * _THICK_OFFSET_MM if variant == "thick" else 0.0
+    measures = {
+        "max_deviation_squares": _deviation_squares(middle, true, gm),
+        "width_mm": spread + max(s.width_mm for s in shapes),
+    }
+    if crosses is not None:
+        own = graphs.cross_centres(crosses)
+        measures.update(graphs.fit_measures(gm, [middle], own, straight=False))
+    return Drawn(tuple(shapes), measures)
 
 
 def draw_tangent(

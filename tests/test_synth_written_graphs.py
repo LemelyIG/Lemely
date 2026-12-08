@@ -273,3 +273,146 @@ def test_axis_labels_go_in_the_cells_the_paper_has_room_for():
         ctx, gm, X_QUANTITY, Y_QUANTITY, variant="correct", cells=(None, y_cell)
     )
     assert _dark(ctx, (BBOX[0], BBOX[3] + 1.0, BBOX[2], BBOX[3] + 40.0)) and _dark(ctx, y_cell)
+
+
+# ------------------------------------------------------------- axis identity (cert gap G2)
+
+
+@pytest.mark.parametrize(
+    ("variant", "x_ok", "y_ok"),
+    [
+        ("correct", 1.0, 1.0),
+        ("reversed", 0.0, 0.0),  # each axis carries the other's quantity and unit
+        ("no_unit", 0.0, 0.0),
+        ("missing", 0.0, 0.0),
+        ("x_missing", 0.0, 1.0),
+        ("y_missing", 1.0, 0.0),
+    ],
+)
+def test_axis_labels_report_whether_each_axis_carries_its_own_quantity_and_unit(
+    variant, x_ok, y_ok
+):
+    gm = graphs.GridMap(BBOX, 6.5, 6.5, 6.5, 100.0, -6.5, 315.0)
+    drawn = graphs.draw_axis_labels(_ctx(1), gm, X_QUANTITY, Y_QUANTITY, variant=variant)
+    assert (drawn.measures["x_label_ok"], drawn.measures["y_label_ok"]) == (x_ok, y_ok)
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("t / s", True),
+        ("t (s)", True),
+        ("t s", True),
+        ("  t / s ", True),
+        ("s / t", False),  # the unit first
+        ("t", False),
+        ("T / °C", False),  # the other axis's label
+        ("t / min", False),
+        (None, False),
+    ],
+)
+def test_a_label_names_its_own_quantity_with_its_own_unit(text, ok):
+    assert graphs.label_ok(text, "t", "s") is ok
+
+
+def test_the_one_label_variants_leave_the_other_axis_labelled():
+    assert graphs.axis_label_texts(X_QUANTITY, Y_QUANTITY, "x_missing") == (None, "T / °C")
+    assert graphs.axis_label_texts(X_QUANTITY, Y_QUANTITY, "y_missing") == ("t / s", None)
+
+
+# ------------------------------------------------- best-fit judgement (cert gap G3)
+
+XS = [10.0, 30.0, 50.0, 70.0, 90.0]
+YS = [1.17, 1.40, 1.82, 2.15, 2.35]  # 0625/63 1c: the line meets the y axis well above the origin
+
+
+def _origin_gm() -> graphs.GridMap:
+    """Axes from (0, 0): 25 units of x and 1 of y per large square."""
+    return graphs.GridMap(BBOX, 6.5, 6.5, 2.6, BBOX[0], -65.0, BBOX[3])
+
+
+def _residuals(drawn, crosses, gm) -> list[float]:
+    """Each cross's distance (small squares) from the infinite line through the stroke's ends."""
+    pts = np.asarray(drawn.shapes[len(drawn.shapes) // 2].points)
+    a, d = pts[0], pts[-1] - pts[0]
+    return [
+        abs(d[0] * (cy - a[1]) - d[1] * (cx - a[0])) / float(np.hypot(*d)) / gm.pitch_x
+        for cx, cy in graphs.cross_centres(crosses)
+    ]
+
+
+def test_cross_centres_are_where_the_drawn_arms_meet_and_within_the_plot_tolerance():
+    gm = _origin_gm()
+    plots = graphs.plot_crosses(_ctx(3), gm, XS, YS, variant="correct")
+    centres = graphs.cross_centres(plots.shapes)
+    assert len(centres) == len(XS)
+    for (cx, cy), (x, y) in zip(centres, zip(XS, YS, strict=True), strict=True):
+        tx, ty = gm.to_page(x, y)
+        assert math.hypot(cx - tx, cy - ty) <= graphs.PLOT_TOLERANCE_SQUARES * 6.5 + 1e-6
+    with pytest.raises(ValueError, match="two arms"):
+        graphs.cross_centres(plots.shapes[:-1])
+
+
+def test_the_residuals_are_those_of_the_crosses_as_drawn_from_the_line_as_drawn():
+    gm = _origin_gm()
+    for seed in range(6):
+        plots = graphs.plot_crosses(_ctx(seed), gm, XS, YS, variant="correct")
+        drawn = graphs.draw_fit_line(
+            _ctx(seed), gm, XS, YS, variant="correct", crosses=plots.shapes
+        )
+        squares = _residuals(drawn, plots.shapes, gm)
+        assert drawn.measures["max_residual_squares"] == pytest.approx(max(squares))
+        assert drawn.measures["rms_residual_squares"] == pytest.approx(
+            math.sqrt(sum(r * r for r in squares) / len(squares))
+        )
+
+
+def test_a_line_judged_on_the_crosses_drawn_misses_when_the_crosses_are_not_on_the_data():
+    gm = _origin_gm()
+    high = [y + 0.5 for y in YS]  # every plot half a newton (five squares) too high
+    plots = graphs.plot_crosses(_ctx(2), gm, XS, high, variant="correct")
+    against_own = graphs.draw_fit_line(_ctx(2), gm, XS, YS, variant="correct", crosses=plots.shapes)
+    against_data = graphs.draw_fit_line(_ctx(2), gm, XS, YS, variant="correct")
+    assert against_own.measures["max_residual_squares"] >= 3.0
+    assert against_data.measures["max_residual_squares"] <= 1.0
+
+
+def test_a_best_fit_line_lies_within_a_square_of_every_cross_and_a_forced_origin_line_does_not():
+    gm = _origin_gm()
+    for seed in range(8):
+        plots = graphs.plot_crosses(_ctx(seed), gm, XS, YS, variant="correct")
+        good = graphs.draw_fit_line(_ctx(seed), gm, XS, YS, variant="correct", crosses=plots.shapes)
+        forced = graphs.draw_fit_line(
+            _ctx(seed), gm, XS, YS, variant="through_origin", crosses=plots.shapes
+        )
+        assert good.measures["max_residual_squares"] <= 1.0, seed
+        assert forced.measures["max_residual_squares"] >= 3.0, seed
+        assert forced.measures["origin_distance_squares"] <= 0.5
+
+
+def test_a_broken_line_lifts_the_pen_but_lies_on_the_data():
+    gm = _origin_gm()
+    for seed in range(8):
+        plots = graphs.plot_crosses(_ctx(seed), gm, XS, YS, variant="correct")
+        broken = graphs.draw_fit_line(
+            _ctx(seed), gm, XS, YS, variant="broken", crosses=plots.shapes
+        )
+        assert len(broken.shapes) == 2, seed
+        assert 3.0 <= broken.measures["max_gap_mm"] <= 8.0, seed
+        assert broken.measures["max_residual_squares"] <= 1.0, seed
+        assert broken.measures["balance_difference"] <= 1.0, seed
+        for variant in ("correct", "thick", "through_origin", "dot_to_dot"):
+            whole = graphs.draw_fit_line(
+                _ctx(seed), gm, XS, YS, variant=variant, crosses=plots.shapes
+            )
+            assert whole.measures["max_gap_mm"] == 0.0, (seed, variant)
+
+
+def test_a_ruled_line_is_straight_and_a_line_through_the_points_follows_them():
+    gm = _origin_gm()
+    plots = graphs.plot_crosses(_ctx(1), gm, XS, YS, variant="correct")
+    straight = graphs.draw_fit_line(_ctx(1), gm, XS, YS, variant="correct", crosses=plots.shapes)
+    assert straight.measures["curvature_squares"] <= 0.3
+    bent = [3.0, 1.0, 3.0, 1.0, 3.0]  # a zig-zag has a long way to stray from its chord
+    zig = graphs.draw_fit_line(_ctx(1), gm, XS, bent, variant="dot_to_dot")
+    assert zig.measures["curvature_squares"] >= 3.0

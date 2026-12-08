@@ -9,6 +9,7 @@ measurements come from the centrelines the renderer drew, never from pixels.
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
@@ -24,9 +25,9 @@ if TYPE_CHECKING:
 Box = tuple[float, float, float, float]
 Scale = Literal["correct", "awkward", "small"]
 Plot = Literal["correct", "offset"]
-Fit = Literal["correct", "dot_to_dot", "through_origin", "thick"]
+Fit = Literal["correct", "dot_to_dot", "through_origin", "thick", "broken"]
 Triangle = Literal["large", "small"]
-AxisLabels = Literal["correct", "reversed", "no_unit", "missing"]
+AxisLabels = Literal["correct", "reversed", "no_unit", "missing", "x_missing", "y_missing"]
 
 NICE = (1.0, 2.0, 5.0)  # mantissas of a sensible step per large square (10 small squares)
 AWKWARD = (1.5, 3.0, 6.0, 7.0, 9.0)  # not the 1, 2, 5 a marker expects
@@ -35,6 +36,8 @@ PLOT_BAD_SQUARES = 1.5
 THIN_MM, THICK_MM = 0.5, 1.25
 _SMALL_FILL = (0.15, 0.5)
 _THICK_OFFSET_MM = 0.55
+_GAP_MM = (4.0, 7.0)  # the pen-lift of a broken line
+_GAP_MIN_MM = 3.0
 _LABEL_BAND_PT = (10.0, 36.0)  # label cells lie this far beyond the grid edge
 
 
@@ -235,6 +238,51 @@ def plot_crosses(
     )
 
 
+def cross_centres(shapes: Sequence[Shape]) -> list[Point]:
+    """Where each cross's two arms meet, from the strokes as drawn: the candidate's own plots."""
+    arms = [shape for shape in shapes if shape.kind == "cross_arm"]
+    if len(arms) % 2:
+        raise ValueError("every cross has two arms")
+    centres = (
+        _intersection(np.asarray(a.points), np.asarray(b.points))
+        for a, b in zip(arms[::2], arms[1::2], strict=True)
+    )
+    return [(float(c[0]), float(c[1])) for c in centres]
+
+
+def fit_measures(
+    gm: GridMap, strokes: Sequence[np.ndarray], centres: Sequence[Point], *, straight: bool
+) -> dict[str, float]:
+    """How the drawn line (or curve) lies on the candidate's own crosses, and how it was drawn.
+
+    ``strokes`` are the centrelines of one line's strokes in drawing order (one for a continuous
+    line). ``max_residual_squares`` and ``rms_residual_squares`` are the crosses' distances from the
+    line (from the infinite chord for a ``straight`` line, from the drawn path otherwise) in small
+    squares; ``max_gap_mm`` is the longest pen-lift between strokes (0 for one stroke);
+    ``curvature_squares`` is how far the drawn path strays from its own chord (0 if it is straight).
+    """
+    joined = np.vstack(strokes)
+    chord = np.array([strokes[0][0], strokes[-1][-1]])
+    if straight:
+        distances = [_distance_to_line(chord, c) for c in centres]
+    else:
+        distances = [
+            min(
+                diagrams._distance_to_segment(c, joined[i], joined[i + 1])
+                for i in range(len(joined) - 1)
+            )
+            for c in centres
+        ]
+    squares = np.asarray(distances) / gm.pitch_x
+    gaps = [float(np.hypot(*(b[0] - a[-1]))) / diagrams.MM for a, b in itertools.pairwise(strokes)]
+    return {
+        "max_residual_squares": float(squares.max()),
+        "rms_residual_squares": float(np.sqrt((squares**2).mean())),
+        "max_gap_mm": max(gaps, default=0.0),
+        "curvature_squares": max(_distance_to_line(chord, p) for p in joined) / gm.pitch_x,
+    }
+
+
 def _fit(gm: GridMap, xs: Sequence[float], ys: Sequence[float]) -> tuple[float, float]:
     """Least-squares slope with the intercept set so points split evenly about the line."""
     slope = float(np.polyfit(xs, ys, 1)[0])
@@ -262,15 +310,23 @@ def _distance_to_line(path: np.ndarray, p: Point) -> float:
 
 
 def draw_fit_line(
-    ctx: Ctx, gm: GridMap, xs: Sequence[float], ys: Sequence[float], *, variant: Fit
+    ctx: Ctx,
+    gm: GridMap,
+    xs: Sequence[float],
+    ys: Sequence[float],
+    *,
+    variant: Fit,
+    crosses: Sequence[Shape] | None = None,
 ) -> Drawn:
     """A line through the plotted points.
 
     ``correct``: one thin ruled line, best fit, points balanced either side. Errors:
     ``dot_to_dot`` joins consecutive points, ``through_origin`` is forced through the axes'
-    crossing, ``thick`` is drawn over several times.
+    crossing, ``thick`` is drawn over several times, ``broken`` lifts the pen part way along.
+    With the ``crosses`` the candidate drew (``plot_crosses(...).shapes``) the residuals are
+    measured against those, not against the data they were meant to show.
     """
-    if variant not in ("correct", "dot_to_dot", "through_origin", "thick"):
+    if variant not in ("correct", "dot_to_dot", "through_origin", "thick", "broken"):
         raise ValueError(f"variant must be a Fit variant, got {variant!r}")
     slope, intercept = _fit(gm, xs, ys)
     lo, hi = min(xs), max(xs)
@@ -289,26 +345,58 @@ def draw_fit_line(
     if variant == "thick":
         shift = np.array([0.0, _THICK_OFFSET_MM * diagrams.MM])
         passes = [[(p[0] + k * shift[0], p[1] + k * shift[1]) for p in path] for k in (-1, 0, 1)]
+    elif variant == "broken":
+        passes = _broken(ctx, path)
     else:
         passes = [path]
 
     def accept(paths: list[np.ndarray]) -> bool:
+        whole = np.array([paths[0][0], paths[-1][-1]])  # a broken line is judged as one line
         if variant == "correct":
             return _side_counts(paths[0], gm, xs, ys) <= 1
         if variant == "through_origin":
             return _distance_to_line(paths[0], gm.origin) / gm.pitch_x <= 0.5
+        if variant == "broken":
+            gap = float(np.hypot(*(paths[1][0] - paths[0][-1]))) / diagrams.MM
+            return _side_counts(whole, gm, xs, ys) <= 1 and gap >= _GAP_MIN_MM
         return True
 
     shapes = diagrams.stroke_set(ctx, 200, passes, "line", accept=accept)
-    centre = np.asarray(shapes[len(shapes) // 2].points)
+    strokes = (
+        [np.asarray(s.points) for s in shapes]
+        if variant == "broken"
+        else [np.asarray(shapes[len(shapes) // 2].points)]
+    )
+    centre = np.array([strokes[0][0], strokes[-1][-1]])
     spread = 2 * _THICK_OFFSET_MM if variant == "thick" else 0.0
+    own = (
+        cross_centres(crosses)
+        if crosses is not None
+        else [gm.to_page(x, y) for x, y in zip(xs, ys, strict=True)]
+    )
     measures = {
         "balance_difference": float(_side_counts(centre, gm, xs, ys)),
         "width_mm": spread + max(s.width_mm for s in shapes),
         "segments": float(len(path) - 1),
         "origin_distance_squares": _distance_to_line(centre, gm.origin) / gm.pitch_x,
+        **fit_measures(gm, strokes, own, straight=variant != "dot_to_dot"),
     }
     return Drawn(tuple(shapes), measures)
+
+
+def _broken(ctx: Ctx, path: Sequence[Point]) -> list[list[Point]]:
+    """``path`` (two end points) as two collinear strokes with a pen-lift between them."""
+    rng = diagrams._rng(ctx.seed, 13)
+    a, b = np.asarray(path[0]), np.asarray(path[-1])
+    length = float(np.hypot(*(b - a)))
+    unit = (b - a) / length
+    gap = float(rng.uniform(*_GAP_MM)) * diagrams.MM
+    mid = float(rng.uniform(0.4, 0.6)) * length
+    first_end, second_start = a + unit * (mid - gap / 2), a + unit * (mid + gap / 2)
+    return [
+        [(float(a[0]), float(a[1])), (float(first_end[0]), float(first_end[1]))],
+        [(float(second_start[0]), float(second_start[1])), (float(b[0]), float(b[1]))],
+    ]
 
 
 def draw_gradient_triangle(
@@ -349,7 +437,8 @@ def axis_label_texts(
     """The ``(x axis, y axis)`` label text for ``(quantity, unit)`` pairs.
 
     ``correct`` is ``quantity / unit`` on each axis; ``reversed`` swaps the two labels;
-    ``no_unit`` gives the quantity alone; ``missing`` gives no label.
+    ``no_unit`` gives the quantity alone; ``missing`` gives no label; ``x_missing`` and
+    ``y_missing`` leave only that axis unlabelled.
     """
     if variant == "correct":
         return tables.heading(*x, "slash"), tables.heading(*y, "slash")
@@ -359,7 +448,19 @@ def axis_label_texts(
         return tables.heading(*x, "no_unit"), tables.heading(*y, "no_unit")
     if variant == "missing":
         return None, None
+    if variant == "x_missing":
+        return None, tables.heading(*y, "slash")
+    if variant == "y_missing":
+        return tables.heading(*x, "slash"), None
     raise ValueError(f"variant must be an AxisLabels variant, got {variant!r}")
+
+
+def label_ok(text: str | None, quantity: str, unit: str) -> bool:
+    """Whether ``text`` labels an axis of ``quantity`` in ``unit``: that quantity with that unit."""
+    if text is None:
+        return False
+    forms = {tables.heading(quantity, unit, style) for style in ("slash", "brackets", "bare")}
+    return text.strip() in forms
 
 
 def draw_axis_labels(
@@ -390,4 +491,11 @@ def draw_axis_labels(
         for i, (text, box) in enumerate(zip((x_text, y_text), boxes, strict=True))
         if text is not None
     ]
-    return Drawn((), {"labels_drawn": float(len(written))})
+    return Drawn(
+        (),
+        {
+            "labels_drawn": float(len(written)),
+            "x_label_ok": float(label_ok(x_text, *x)),
+            "y_label_ok": float(label_ok(y_text, *y)),
+        },
+    )
