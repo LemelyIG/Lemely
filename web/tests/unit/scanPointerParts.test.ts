@@ -26,13 +26,13 @@ async function review(coarse: boolean, state: CaptureState) {
 
 describe("PagesReview way on", () => {
   const nextButton = (view: Mounted) => find(view.container, byText("button", "Next: check paper"))!
-  it("is enabled for clean pages and disabled while busy", async () => {
+  it("is enabled for clean pages and disabled while a send is pending", async () => {
     installPointer(dom, true)
     const props = { capture: capture(page("ok", null)), onBack: () => undefined, onEdit: () => undefined, onRemove: () => undefined, onAddPage: () => undefined, onNext: () => undefined }
     const idle = await mount(dom, createElement(PagesReview, props))
     expect(nextButton(idle).attrs.has("disabled")).toBe(false)
     await idle.unmount()
-    const busy = await mount(dom, createElement(PagesReview, { ...props, busy: true }))
+    const busy = await mount(dom, createElement(PagesReview, { ...props, pending: true }))
     expect(nextButton(busy).attrs.has("disabled")).toBe(true)
     await busy.unmount()
   })

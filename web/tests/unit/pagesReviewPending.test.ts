@@ -19,7 +19,7 @@ const page = (id: string, issue: CapturedPage["issue"] = null): CapturedPage => 
 const review = (pages: CapturedPage[], pending?: boolean): string => {
   const capture: CaptureState = { pages, retakeId: null, flash: 0 }
   return renderToStaticMarkup(
-    createElement(PagesReview, { capture, onBack: noop, onEdit: noop, onAddPage: noop, onNext: noop, nextLabel: "Send for marking", pending }),
+    createElement(PagesReview, { capture, onBack: noop, onEdit: noop, onRemove: noop, onAddPage: noop, onNext: noop, nextLabel: "Send for marking", pending }),
   )
 }
 const buttons = (html: string): string[] => [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0])

@@ -17,12 +17,21 @@ const h = vi.hoisted(() => ({
   photoToPage: vi.fn(async (file: File) => ({ id: `page-${file.name}`, url: `blob:${file.name}`, originalUrl: `blob:original-${file.name}`, sourceWidth: 1, sourceHeight: 1, quad: null, issue: null, edge: null, crop: null })),
   crops: 0,
 }))
-vi.mock("@/lib/markingApi", () => ({ uploadTeacherScan: h.upload }))
+vi.mock("@/lib/markingApi", () => ({ uploadTeacherScan: h.upload, createBatch: async () => ({ batchId: "batch-1" }) }))
+const idle = vi.hoisted(() => ({ mutate: () => undefined, isPending: false, isError: false, error: null, variables: null, reset: () => undefined }))
 vi.mock("@/lib/hooks/useMarkingApi", () => ({
   markingKeys: { recent: ["recent"] },
   useRecentUploads: () => ({ data: { uploads: [] }, isPending: false, isError: false, refetch: () => undefined }),
+  useBatch: () => ({ data: undefined, isPending: false }),
+  useChooseStudent: () => idle,
+  useReleaseBatch: () => idle,
+  useRetryCoverRead: () => idle,
+  useShowPaper: () => idle,
 }))
-vi.mock("@/lib/hooks/useTeacherApi", () => ({ useRegradePaper: () => ({ mutate: () => undefined, isPending: false, variables: null }) }))
+vi.mock("@/lib/hooks/useTeacherApi", () => ({
+  useRegradePaper: () => idle,
+  useTeacherClasses: () => ({ isSuccess: true, data: { classes: [{ classId: "c1" }] } }),
+}))
 vi.mock("@tanstack/react-query", async (importOriginal) => ({ ...(await importOriginal<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: () => undefined }) }))
 vi.mock("@/components/ui/toast", () => ({ useToast: () => ({ toast: h.toast }) }))
 vi.mock("@/lib/scan/photoPage", () => ({ photoToPage: h.photoToPage }))
@@ -35,12 +44,12 @@ vi.mock("@/components/scan/ScannerCamera", async () => {
       h2("div", null, h2("p", null, "camera screen"), h2("button", { onClick: p.onOpenUploadSheet }, "Choose a file or photos"), h2("button", { onClick: p.onClose }, "Close")),
   }
 })
-// The stub marks `busy` but never disables the button, so a second tap always reaches the handler: the handler's own guard is what stops it.
+// The stub marks `pending` but never disables the button, so a second tap always reaches the handler: the handler's own guard is what stops it.
 vi.mock("@/components/scan/PagesReview", async () => {
   const { createElement: h2 } = await import("react")
   return {
-    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void; onEdit: (id: string) => void; onNext: () => void; busy?: boolean }) =>
-      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first"), h2("button", { onClick: () => p.onEdit(p.capture.pages.at(-1)!.id) }, "Edit last"), h2("button", { onClick: p.onNext, "data-busy": p.busy ? "true" : undefined }, "Send for marking")),
+    PagesReview: (p: { capture: { pages: { id: string }[] }; onAddPage: () => void; onRemove: (id: string) => void; onEdit: (id: string) => void; onNext: () => void; pending?: boolean }) =>
+      h2("div", null, h2("p", null, `pages screen: ${p.capture.pages.length}`), h2("button", { onClick: p.onAddPage }, "Add page"), h2("button", { onClick: () => p.onRemove(p.capture.pages[0].id) }, "Remove first"), h2("button", { onClick: () => p.onEdit(p.capture.pages.at(-1)!.id) }, "Edit last"), h2("button", { onClick: p.onNext, "data-busy": p.pending ? "true" : undefined }, "Send for marking")),
   }
 })
 // Each save hands back a fresh url, as the real crop does.
@@ -51,6 +60,9 @@ vi.mock("@/components/scan/FixCrop", async () => {
       h2("div", null, h2("p", null, `crop screen: ${p.page.id}`), h2("button", { onClick: () => p.onSave({ page: 1, corners: [], rotation: 0 }, `blob:crop-${++h.crops}`) }, "Save crop"), h2("button", { onClick: p.onDelete }, "Delete page"), h2("button", { onClick: p.onBack }, "Back from crop")),
   }
 })
+// The sheets are portal-based and out of scope here: this file is about the capture and send steps.
+vi.mock("@/components/scan/BatchSheet", () => ({ BatchSheet: () => null, ReleaseConfirmSheet: () => null }))
+vi.mock("@/components/scan/ClassPicker", () => ({ ClassPicker: () => null }))
 vi.mock("@/lib/pdf/assemblePages", () => ({ assemblePagesToPdf: h.assemble }))
 
 import { MarkPapers } from "@/portals/teacher/screens/upload/MarkPapers"
