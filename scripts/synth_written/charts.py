@@ -22,11 +22,14 @@ if TYPE_CHECKING:
 
     from scripts.synth_written.graphs import GridMap
 
-HistogramVariant = Literal["correct", "frequency"]
+HistogramVariant = Literal["correct", "frequency", "under", "over", "wrong_width", "near_height"]
 PieVariant = Literal["correct", "angles"]
 
 BAR_TOLERANCE_SQUARES = 0.5
 BAR_BAD_SQUARES = 1.0
+BAR_NEAR_SQUARES = (0.6, 0.9)  # a bar that is nearly right: an SC case, never the main scheme
+_BAR_SHIFT_SQUARES = (1.4, 2.6)  # how far an error variant moves a bar's top or an edge
+_BAR_MIN_SQUARES = 1.0  # the least a drawn bar may stand or span
 PIE_TOLERANCE_DEG = 1.5
 PIE_DIVIDER_DEG = 0.7  # per divider, so any sector is within PIE_TOLERANCE_DEG
 PIE_BAD_DEG = 5.0
@@ -34,26 +37,93 @@ _PIE_SHIFT_DEG = (8.0, 9.5)
 _PIE_BAD_ACCEPT_DEG = 6.8
 
 
-def _bar_height_error(
-    path: np.ndarray, left: float, right: float, target_top: float, pitch_y: float
-) -> float:
-    """Squares between the drawn top (mean over its middle three fifths) and the target."""
+def _bar_height_error(path: np.ndarray, target_top: float, pitch_y: float) -> float:
+    """Squares between the drawn top (mean over its middle three fifths) and the target.
+
+    The middle is taken of the bar as drawn, so a wall moved inward does not pull its own points
+    into the mean.
+    """
+    left, right = float(path[:, 0].min()), float(path[:, 0].max())
     share = right - left
     middle = path[(path[:, 0] > left + 0.2 * share) & (path[:, 0] < right - 0.2 * share)]
     return abs(float(middle[:, 1].mean()) - target_top) / pitch_y
 
 
+def _bar_edge_error(path: np.ndarray, left: float, right: float, pitch_x: float) -> float:
+    """Squares between the drawn side walls and the class boundaries (the larger of the two)."""
+    return max(abs(float(path[0, 0]) - left), abs(float(path[-1, 0]) - right)) / pitch_x
+
+
 def _bar_accepted(
     paths: list[np.ndarray],
     *,
-    is_bad: bool,
+    mode: str,
     left: float,
     right: float,
     target_top: float,
+    pitch_x: float,
     pitch_y: float,
 ) -> bool:
-    err = _bar_height_error(paths[0], left, right, target_top, pitch_y)
-    return err >= BAR_BAD_SQUARES if is_bad else err <= BAR_TOLERANCE_SQUARES
+    """Whether a drawn bar is as its ``mode`` asks: right, near-right, or wrong in one way."""
+    height = _bar_height_error(paths[0], target_top, pitch_y)
+    edge = _bar_edge_error(paths[0], left, right, pitch_x)
+    if mode == "wrong_width":
+        return edge >= BAR_BAD_SQUARES and height <= BAR_TOLERANCE_SQUARES
+    if mode == "near_height":
+        return BAR_NEAR_SQUARES[0] <= height <= BAR_NEAR_SQUARES[1]
+    if mode in ("frequency", "under", "over"):
+        return height >= BAR_BAD_SQUARES
+    return height <= BAR_TOLERANCE_SQUARES
+
+
+def _bar_plan(
+    gm: GridMap,
+    classes: Sequence[tuple[float, float, float]],
+    variant: str,
+    rng: np.random.Generator,
+) -> tuple[int | None, float, float, float]:
+    """The bar an error variant spoils and how: ``(index, top shift, left shift, right shift)``.
+
+    Shifts are in page points (page y points down, so a positive top shift lowers the bar). Only
+    a bar the grid can hold after the shift is chosen; none means the variant cannot be drawn.
+    """
+    if variant == "correct":
+        return None, 0.0, 0.0, 0.0
+    base = gm.to_page(0.0, 0.0)[1]
+    left_edge, top_edge, right_edge, _ = gm.bbox
+    options: list[tuple[int, float, float, float]] = []
+    for i, (lo, hi, f) in enumerate(classes):
+        left, right = gm.to_page(lo, 0.0)[0], gm.to_page(hi, 0.0)[0]
+        target_top = gm.to_page(0.0, f / (hi - lo))[1]
+        room_down = (base - target_top) / gm.pitch_y - _BAR_MIN_SQUARES  # squares it may shrink
+        room_up = (target_top - top_edge) / gm.pitch_y  # squares it may grow
+        if variant in ("under", "over"):
+            lo_s, hi_s = _BAR_SHIFT_SQUARES
+            if variant == "under" and room_down >= lo_s:
+                span = min(hi_s, room_down)
+                options.append((i, float(rng.uniform(lo_s, span)) * gm.pitch_y, 0.0, 0.0))
+            if variant == "over" and room_up >= lo_s:
+                span = min(hi_s, room_up)
+                options.append((i, -float(rng.uniform(lo_s, span)) * gm.pitch_y, 0.0, 0.0))
+        elif variant == "near_height":
+            shift = float(rng.uniform(0.7, 0.8)) * gm.pitch_y
+            if room_down >= 0.9:
+                options.append((i, shift, 0.0, 0.0))
+            if room_up >= 0.9:
+                options.append((i, -shift, 0.0, 0.0))
+        elif variant == "wrong_width":
+            lo_s, hi_s = _BAR_SHIFT_SQUARES
+            move = float(rng.uniform(lo_s, hi_s)) * gm.pitch_x
+            span = right - left
+            if right + move <= right_edge:  # the right wall too far right
+                options.append((i, 0.0, 0.0, move))
+            if left - move >= left_edge:  # the left wall too far left
+                options.append((i, 0.0, -move, 0.0))
+            if span - move >= _BAR_MIN_SQUARES * gm.pitch_x:  # the right wall too far left
+                options.append((i, 0.0, 0.0, -move))
+    if not options:
+        raise ValueError(f"no bar can be drawn {variant!r} on the grid")
+    return options[int(rng.integers(len(options)))]
 
 
 def draw_histogram(
@@ -65,14 +135,25 @@ def draw_histogram(
 ) -> Drawn:
     """One bar per ``(lower, upper, frequency)`` class, on a grid with printed axes.
 
-    ``correct``: bar height is the frequency density, within half a small square.
-    ``frequency``: one bar (whose class width is not 1) is drawn at its frequency instead.
+    ``correct``: bar height is the frequency density, within half a small square, and the walls
+    stand on the class boundaries. Each error spoils one bar:
+
+    - ``frequency``: drawn at its frequency instead (a class whose width is not 1; the bar may
+      stand off the printed axis, as the candidate's would);
+    - ``under`` and ``over``: 1.4 to 2.6 small squares too short or too tall, on the grid;
+    - ``wrong_width``: one wall 1.4 to 2.6 squares from its class boundary, the height right;
+    - ``near_height``: the right width and a height 0.6 to 0.9 of a small square off, which is a
+      near miss and not a wrong bar (``bad_bars`` does not count it).
+
+    ``bad_bars`` counts the bars a square or more wrong in height or in width.
     """
-    if variant not in ("correct", "frequency"):
-        raise ValueError(f"variant must be 'correct' or 'frequency', got {variant!r}")
+    if variant not in ("correct", "frequency", "under", "over", "wrong_width", "near_height"):
+        raise ValueError(f"variant must be a HistogramVariant, got {variant!r}")
     rng = diagrams._rng(ctx.seed, 7)
     densities = [f / (hi - lo) for lo, hi, f in classes]
-    bad: set[int] = set()
+    chosen: int | None = None
+    top_shift = left_shift = right_shift = 0.0
+    modes = ["correct"] * len(classes)
     if variant == "frequency":
         fits = [
             i
@@ -81,7 +162,11 @@ def draw_histogram(
         ]
         if not fits:
             raise ValueError("no class has a width other than 1 and a frequency that fits")
-        bad = {int(rng.choice(fits))}
+        chosen = int(rng.choice(fits))
+    else:
+        chosen, top_shift, left_shift, right_shift = _bar_plan(gm, classes, variant, rng)
+    if chosen is not None:
+        modes[chosen] = variant
     base = gm.to_page(0.0, 0.0)[1]
     shapes: list[Shape] = []
     height_errors: list[float] = []
@@ -89,38 +174,52 @@ def draw_histogram(
     for i, (lo, hi, f) in enumerate(classes):
         left, right = gm.to_page(lo, 0.0)[0], gm.to_page(hi, 0.0)[0]
         target_top = gm.to_page(0.0, densities[i])[1]
-        top = gm.to_page(0.0, f if i in bad else densities[i])[1]
-        top += float(rng.uniform(-0.25, 0.25)) * gm.pitch_y
-        corners = [(left, base), (left, top), (right, top), (right, base)]
+        top = gm.to_page(0.0, f if modes[i] == "frequency" else densities[i])[1]
+        if i == chosen:
+            top += top_shift
+        jitter = (
+            float(rng.uniform(-0.25, 0.25)) * gm.pitch_y
+        )  # drawn for every bar: a steady stream
+        if modes[i] in ("correct", "frequency"):  # an error variant is placed, not jittered
+            top += jitter
+        drawn_left, drawn_right = left, right
+        if i == chosen:
+            drawn_left, drawn_right = left + left_shift, right + right_shift
+        corners = [(drawn_left, base), (drawn_left, top), (drawn_right, top), (drawn_right, base)]
 
         accept = partial(
             _bar_accepted,
-            is_bad=i in bad,
+            mode=modes[i],
             left=left,
             right=right,
             target_top=target_top,
+            pitch_x=gm.pitch_x,
             pitch_y=gm.pitch_y,
         )
         shape = diagrams.stroke_set(ctx, 400 + i, [corners], "bar", accept=accept)[0]
         shapes.append(shape)
         drawn_path = np.asarray(shape.points)
-        height_errors.append(_bar_height_error(drawn_path, left, right, target_top, gm.pitch_y))
-        edge_errors.append(
-            max(abs(float(drawn_path[0, 0]) - left), abs(float(drawn_path[-1, 0]) - right))
-            / gm.pitch_x
-        )
-    good = [e for i, e in enumerate(height_errors) if i not in bad]
+        height_errors.append(_bar_height_error(drawn_path, target_top, gm.pitch_y))
+        edge_errors.append(_bar_edge_error(drawn_path, left, right, gm.pitch_x))
+    wrong = [
+        i
+        for i, (h, e) in enumerate(zip(height_errors, edge_errors, strict=True))
+        if h >= BAR_BAD_SQUARES or e >= BAR_BAD_SQUARES
+    ]
+    good = [h for h in height_errors if h < BAR_BAD_SQUARES]
+    near = [i for i, h in enumerate(height_errors) if BAR_NEAR_SQUARES[0] <= h < BAR_BAD_SQUARES]
     return Drawn(
         tuple(shapes),
         {
             "max_height_error_squares": max(good) if good else 0.0,
             "max_edge_error_squares": max(edge_errors),
-            "bad_bars": float(sum(e >= BAR_BAD_SQUARES for e in height_errors)),
+            "bad_bars": float(len(wrong)),
         },
         {
             "height_error_squares": tuple(height_errors),
             "edge_error_squares": tuple(edge_errors),
-            "bad_index": tuple(float(i) for i in sorted(bad)),
+            "bad_index": tuple(float(i) for i in wrong),
+            "near_index": tuple(float(i) for i in near),
         },
     )
 

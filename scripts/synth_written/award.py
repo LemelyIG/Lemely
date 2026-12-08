@@ -476,10 +476,16 @@ class Point(_Model):
     """Read only the k-th ``answer``/``unit_line`` block (0-based, spec order), not every answer."""
     cell: tuple[StrictInt, StrictInt] | None = None
     """Read only the table cell ``(row, col)``: the evidence must be written there."""
+    after_zero: StrictBool = False
+    """Awarded only when the leaf's other points earned no mark: "if 0 scored, SC1 for ..."."""
 
     @model_validator(mode="after")
     def _shape(self) -> Point:
         name = f"point {self.id!r}"
+        if self.after_zero and self.kind in ("A", "SC"):
+            raise ValueError(
+                f"{name}: only B, M, C and dep points take after_zero (SC already does)"
+            )
         if self.cell is not None:
             if min(self.cell) < 0:
                 raise ValueError(f"{name}: cell {self.cell} must be a non-negative (row, col)")
@@ -646,6 +652,13 @@ def _check_references(rubric: Rubric) -> None:
     for group in rubric.groups:
         if group.kind == "first_n":
             _check_first_n(group, by_id)
+    guarded = {point.id for point in rubric.points if point.after_zero}
+    for point in rubric.points:
+        needed = guarded & {*point.depends_on, *point.implies}
+        if needed:
+            raise ValueError(
+                f"point {point.id!r} cannot build on after_zero point {sorted(needed)}"
+            )
     special = _special(rubric)
     if special & set(members):
         raise ValueError("special case (SC) points cannot join a group")
@@ -1745,6 +1758,28 @@ def evaluate(
     )
 
 
+def _guard_after_zero(
+    rubric: Rubric,
+    awards: dict[str, bool],
+    reasons: dict[str, str],
+    extras: Mapping[str, int] | None = None,
+) -> tuple[dict[str, bool], dict[str, str]]:
+    """Withhold every ``after_zero`` point unless the rest of the leaf earned no mark at all."""
+    guarded = {point.id for point in rubric.points if point.after_zero}
+    if not any(awards[pid] for pid in guarded):
+        return awards, reasons
+    others = [pid for pid in _earned(awards) if pid not in guarded]
+    marks = _official(rubric, others, extras)
+    if marks == 0:
+        return awards, reasons
+    awards, reasons = dict(awards), dict(reasons)
+    for pid in guarded:
+        if awards[pid]:
+            awards[pid] = False
+            reasons[pid] = f"{reasons[pid]}; withheld: the leaf's other points earned {marks}"
+    return awards, reasons
+
+
 def _settle_special(
     rubric: Rubric,
     awards: dict[str, bool],
@@ -1752,6 +1787,7 @@ def _settle_special(
     extras: Mapping[str, int] | None = None,
 ) -> tuple[dict[str, bool], dict[str, str]]:
     """Keep only the side that counts: the main scheme, or the special case if it earns more."""
+    awards, reasons = _guard_after_zero(rubric, awards, reasons, extras)
     special = _special(rubric)
     if not any(awards[pid] for pid in special):
         return awards, reasons

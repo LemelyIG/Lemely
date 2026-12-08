@@ -183,3 +183,82 @@ GRAPH_CASES: list[tuple[str, str, dict[str, object], int]] = [
 )
 def test_graph_leaves_give_the_mark_the_scheme_gives(stem, leaf_id, choices, expected):
     assert graph(stem, leaf_id, **choices) == expected
+
+
+# ---------------------------------------------------------------------------------- histograms
+
+W41, W43 = "0580_w24_41", "0580_w23_43"
+
+
+def hist(variant: str, *working: str) -> int:
+    """0580/41 3b: the bar for 10 to 30 minutes (frequency density 1.75), and any working."""
+    blocks = [bindings.block(W41, "3b", variant=variant)]
+    if working:
+        blocks.append({"region": "working", "lines": list(working)})
+    return mark(W41, "3b", *blocks)
+
+
+# The scheme: a bar to height 1.75 earns all 4 marks; B3 for 1.75 written; after 0 scored, SC1 for a
+# bar of the right width with a height between 1.7 and 1.8.
+HIST_CASES: list[tuple[str, tuple[str, ...], int]] = [
+    ("correct", (), 4),
+    ("under", (), 0),
+    ("over", (), 0),
+    ("wrong_width", (), 0),
+    ("near_height", (), 1),  # SC1: right width, height within a small square of 1.75
+    ("correct", ("1.75",), 4),
+    ("under", ("1.75",), 3),  # B3 for the height written, whatever was drawn
+    ("wrong_width", ("1.75",), 3),
+    ("near_height", ("1.75",), 3),  # the main scheme beats the special case
+]
+
+
+@pytest.mark.parametrize(
+    ("variant", "working", "expected"),
+    [pytest.param(*row, id=f"{row[0]}-{'-'.join(row[1]) or 'bar'}") for row in HIST_CASES],
+)
+def test_the_histogram_leaf_gives_the_mark_the_scheme_gives(variant, working, expected):
+    assert hist(variant, *working) == expected
+
+
+# 0580/43 5a: 28 and 45 in the table (B1 each), the histogram (B1 for each correct bar, up to
+# B3), and "if 0 scored, SC1 for two of FD 3.8, 1.9 or 0.6". The leaf's table is in a paper whose
+# geometry the corpus scheme blocks, so these rows award hand-written specs.
+
+BARS_OK = {"max_height_error_squares": 0.2, "max_edge_error_squares": 0.1, "bad_bars": 0.0}
+
+
+def five_a(*, table=(), fds=(), bad_bars: float | None = None) -> int:
+    _needs(W43)
+    blocks: list[dict[str, Any]] = []
+    if table:
+        blocks.append({"region": "table", "lines": list(table)})
+    if fds:
+        blocks.append({"region": "working", "lines": list(fds)})
+    if bad_bars is not None:
+        blocks.append({"region": "grid", "measures": {**BARS_OK, "bad_bars": bad_bars}})
+    spec = {"leaf_id": "5a", "class": "full", "blocks": blocks}
+    return award.evaluate(_rubric(W43, "5a"), spec).official_marks
+
+
+FIVE_A_CASES = [
+    (dict(table=("28", "45")), 2),
+    (dict(table=("28", "45"), bad_bars=0.0), 5),
+    (dict(table=("28", "45"), bad_bars=1.0), 4),
+    (dict(table=("28", "45"), bad_bars=2.0), 3),
+    (dict(table=("28", "45"), bad_bars=3.0), 2),
+    (dict(fds=("3.8", "1.9")), 1),  # nothing else scored: the special case applies
+    (dict(fds=("3.8", "0.6"), bad_bars=3.0), 1),
+    (dict(fds=("3.8",)), 0),  # one of the two figures it needs
+    (dict(table=("28", "45"), fds=("3.8", "1.9")), 2),  # SC1 never adds to the table marks
+    (dict(table=("28",), fds=("3.8", "1.9", "0.6")), 1),
+    (dict(fds=("3.8", "1.9"), bad_bars=1.0), 2),  # a bar's own marks stand and SC1 is withheld
+]
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [pytest.param(*row, id=f"5a-{i}") for i, row in enumerate(FIVE_A_CASES)],
+)
+def test_5a_special_case_applies_only_after_zero_is_scored(answer, expected):
+    assert five_a(**answer) == expected
