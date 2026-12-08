@@ -20,8 +20,8 @@ from typing import Any
 import anthropic
 import pymupdf
 import pytest
+from pydantic import BaseModel
 
-from lemely.io.gemini import record_calls
 from lemely.runtime.errors import CostCeilingError
 from scripts.synthcap.mall import guard as guard_module
 from scripts.synthcap.mall import run_smoke, score
@@ -39,12 +39,6 @@ from tests.test_anthropic_adapter import _FakeAnthropic, _message
 
 STEM = "0625_s23_22"
 REPO = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(autouse=True)
-def _no_recorder_leaks() -> Any:
-    with record_calls():
-        yield
 
 
 def _row(chosen: list[str], key: str, q: int, status: str = "single") -> dict[str, Any]:
@@ -376,6 +370,26 @@ def test_the_gateway_client_ignores_every_key_and_url_in_the_environment(
     assert str(client.base_url).rstrip("/") == GATEWAY_URL
     assert client.api_key == GATEWAY_DUMMY_KEY and client.max_retries == 0
     assert isinstance(client, anthropic.Anthropic)
+
+
+def test_every_model_the_run_can_name_is_haiku(tmp_path: Path) -> None:
+    """Walks the built settings, so a model field added later fails here until it is pinned."""
+    settings = run_smoke.build_settings(tmp_path, 15.0, live=True)
+    found: dict[str, str] = {}
+
+    def walk(obj: BaseModel, path: str) -> None:
+        for name in type(obj).model_fields:
+            value = getattr(obj, name)
+            where = f"{path}.{name}" if path else name
+            if isinstance(value, BaseModel):
+                walk(value, where)
+            elif isinstance(value, str) and (name == "model" or name.endswith("_model")):
+                found[where] = value
+
+    walk(settings, "")
+    assert len(found) >= 15  # gemini.* (12) and binding.* (3) really were reached
+    assert {k: v for k, v in found.items() if v != ALLOWED_MODEL} == {}
+    assert settings.gemini.claude_files_api is False  # no Files API: the guard refuses it
 
 
 def test_the_gemini_client_slot_raises_on_any_use() -> None:

@@ -21,7 +21,6 @@ import anthropic
 import pytest
 
 from lemely.io.cost_ledger import CostLedger
-from lemely.io.gemini import record_calls
 from lemely.runtime.errors import CostCeilingError
 from scripts.synthcap.mall.guard import GuardedAnthropic, SpendGuard
 from scripts.synthcap.mall.spend_ledger import (
@@ -50,12 +49,6 @@ _KW: dict[str, Any] = {
     "max_tokens": 1_000,
     "messages": [{"role": "user", "content": "hi"}],
 }
-
-
-@pytest.fixture(autouse=True)
-def _no_recorder_leaks() -> Any:
-    with record_calls():
-        yield
 
 
 def _ledger(
