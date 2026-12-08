@@ -156,12 +156,104 @@ def _cell(coverage: Coverage, session: str = "s24", subject: str = "0606") -> Ce
     return next(c for c in found.cells if c.session == session)
 
 
-def test_sessions_are_the_last_five_years_and_this_one(sm: sessionmaker[Session]) -> None:
-    sessions = _coverage(sm, today=date(2026, 1, 1)).sessions
+def test_sessions_are_the_window_from_2019_to_this_year(sm: sessionmaker[Session]) -> None:
+    for dataset in ("grade_boundaries", "mark_schemes", "corpus_files"):
+        sessions = _coverage(sm, dataset, today=date(2026, 1, 1)).sessions  # type: ignore[arg-type]
+        assert len(sessions) == 24
+        assert sessions[:3] == ["m19", "s19", "w19"]
+        assert sessions[-3:] == ["m26", "s26", "w26"]
+    assert session_code("oct_nov", 2007) == "w07"
+
+
+def test_exam_dates_keep_the_five_year_look_back(sm: sessionmaker[Session]) -> None:
+    sessions = _coverage(sm, "exam_dates", today=date(2026, 1, 1)).sessions
     assert len(sessions) == 18
     assert sessions[:3] == ["m21", "s21", "w21"]
     assert sessions[-3:] == ["m26", "s26", "w26"]
-    assert session_code("oct_nov", 2007) == "w07"
+
+
+def test_a_gap_in_2019_to_2021_is_red_not_hidden(sm: sessionmaker[Session]) -> None:
+    _syllabus(sm, 1)
+    assert _cell(_coverage(sm), "s19") == Cell("s19", "missing", 0, 1)
+    assert _cell(_coverage(sm), "s20") == Cell("s20", "missing", 0, 1)
+    _threshold(sm, 1, 1, year=2019)
+    assert _cell(_coverage(sm), "s19") == Cell("s19", "loaded", 1, 1)
+
+
+def test_a_subject_with_a_later_first_year_has_no_cells_before_it(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    _syllabus(sm, 1)
+    _exec(
+        sm,
+        "INSERT INTO subjects (code, name, board, active) VALUES ('0580', 'Maths', 'caie', true)",
+    )
+    monkeypatch.setitem(coverage_window.FIRST_YEAR_BY_SUBJECT, "0606", 2023)
+    coverage = _coverage(sm)
+    # The grid starts where the earliest subject's window does.
+    assert coverage.sessions[0] == "m19"
+    assert _cell(coverage, "w22") == Cell("w22", "not_offered", 0, 0)
+    assert _cell(coverage, "s23") == Cell("s23", "missing", 0, 1)
+
+
+def test_practical_papers_are_never_expected(sm: sessionmaker[Session]) -> None:
+    _syllabus(sm, 1)
+    _exec(
+        sm,
+        "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, duration_minutes, "
+        "total_marks, practical, source_document, source_url, syllabus_version) VALUES "
+        "('caie', '0606', 5, 'Practical', 60, 40, true, 'd', 'https://x.example/d', '2025')",
+    )
+    _paper(sm, 5, 1)  # a practical paper row the corpus holds
+    _threshold(sm, 1, 1)
+    assert _cell(_coverage(sm)) == Cell("s24", "loaded", 1, 1)
+
+
+def test_pearson_newest_series_are_not_due_until_the_board_opens_them(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    monkeypatch.setattr(coverage_window, "NOT_PUBLIC_FROM", {"edexcel": (2026, "may_june")})
+    _exec(
+        sm,
+        "INSERT INTO subjects (code, name, board, active) "
+        "VALUES ('4MA1', 'Mathematics A', 'edexcel', true)",
+    )
+    _exec(
+        sm,
+        "INSERT INTO syllabus_papers (board, subject_code, paper_number, name, duration_minutes, "
+        "total_marks, practical, source_document, source_url, syllabus_version) VALUES "
+        "('edexcel', '4MA1', 1, 'P', 60, 80, false, 'd', 'https://x.example/d', '2025')",
+    )
+    assert _cell(_coverage(sm), "s25", "4MA1").state == "missing"
+    assert _cell(_coverage(sm), "s26", "4MA1") == Cell("s26", "not_expected", 0, 1)
+    monkeypatch.setattr(coverage_window, "NOT_PUBLIC_FROM", {})
+    assert _cell(_coverage(sm), "s26", "4MA1").state == "missing"
+
+
+def test_a_session_the_board_never_published_is_not_offered(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    _syllabus(sm, 1)
+    assert _cell(_coverage(sm), "s20").state == "missing"
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s20")}))
+    assert _cell(_coverage(sm), "s20") == Cell("s20", "not_offered", 0, 0)
+
+
+def test_a_switched_off_subject_can_be_judged_as_it_would_be_on(sm: sessionmaker[Session]) -> None:
+    _syllabus(sm, 1)
+    _exec(sm, "UPDATE subjects SET active = false")
+    with sm() as s:
+        off = compute_coverage(s, "grade_boundaries", today=LATE)
+        on = compute_coverage(s, "grade_boundaries", today=LATE, only="0606", assume_active=True)
+    assert {c.state for c in off.subjects[0].cells} == {"not_offered"}
+    assert [x.code for x in on.subjects] == ["0606"]
+    assert _cell(on, "s24").state == "missing"
 
 
 @pytest.mark.parametrize(

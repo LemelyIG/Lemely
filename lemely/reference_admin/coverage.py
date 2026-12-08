@@ -2,7 +2,12 @@
 
 A cell is one subject in one exam session. Its expected components are the
 ``papers`` rows of that subject and session, or, when there are none, one per
-``syllabus_papers`` number (any variant then counts).
+``syllabus_papers`` number (any variant then counts). Practical tests are never expected.
+
+The grade boundaries, mark schemes and question papers are judged over each subject's window
+(:mod:`lemely.core.coverage_window`: from 2019 to the latest published series), so a gap in
+2019 to 2021 is as red as one last year. Exam dates keep the five-year look-back: a timetable
+is only useful ahead of its session.
 """
 
 from __future__ import annotations
@@ -15,13 +20,21 @@ from typing import TYPE_CHECKING, Final, Literal
 
 import sqlalchemy as sa
 
+from lemely.core.coverage_window import (
+    PUBLISHED_AFTER,
+    first_year,
+    is_unpublished,
+    series_published,
+)
 from lemely.reference_admin.errors import AdminError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from pydantic import JsonValue
     from sqlalchemy.orm import Session
 
-    from lemely.reference_admin.types import DatasetId
+    from lemely.reference_admin.types import Change, DatasetId
 
 CellState = Literal["loaded", "ready", "missing", "not_expected", "not_offered"]
 #: One exam session: Cambridge's filename letter plus the two-digit year ("s24").
@@ -29,9 +42,11 @@ LETTERS: Final = {"feb_mar": "m", "may_june": "s", "oct_nov": "w", "specimen": "
 _MONTHS: Final = ("feb_mar", "may_june", "oct_nov")
 _YEARS_BACK: Final = 5
 #: (years after the session's year, month); always the first of the month.
-_PUBLISHED: Final = {"feb_mar": (0, 6), "may_june": (0, 9), "oct_nov": (1, 2)}
+_PUBLISHED: Final = PUBLISHED_AFTER
 _TIMETABLED: Final = {"feb_mar": (-1, 9), "may_june": (-1, 12), "oct_nov": (0, 5)}
 _DATASETS: Final = ("grade_boundaries", "mark_schemes", "exam_dates", "corpus_files")
+#: The datasets a student's marking needs, judged over each subject's whole window.
+WINDOWED: Final[tuple[DatasetId, ...]] = ("grade_boundaries", "mark_schemes", "corpus_files")
 
 #: (board, or None where the table has none; subject; month; year)
 _Group = tuple[str | None, str, str, int]
@@ -109,27 +124,41 @@ def _components(session: Session, sql: str) -> _Components:
     return found
 
 
-def _drafted(session: Session, dataset: DatasetId) -> _Components:
-    """Components a pending upsert would add."""
+_DRAFT_FIELDS: Final = (
+    "'kind', payload->'kind', 'board', payload->'board', "
+    "'subjectCode', payload->'subjectCode', 'sessionMonth', payload->'sessionMonth', "
+    "'sessionYear', payload->'sessionYear', 'paperNumber', payload->'paperNumber', "
+    "'paperVariant', payload->'paperVariant', 'paper', payload->'paper'"
+)
+
+
+def _drafted(session: Session, dataset: DatasetId, pending: Sequence[Change] = ()) -> _Components:
+    """Components a pending upsert would add, and those the changes in ``pending`` carry.
+
+    ``pending`` is the rest of one publish (or release): its changes are not drafts here yet,
+    but a subject switched on with them is whole once they are live.
+    """
     found: _Components = defaultdict(set)
-    fields = (
-        "'kind', payload->'kind', 'board', payload->'board', "
-        "'subjectCode', payload->'subjectCode', 'sessionMonth', payload->'sessionMonth', "
-        "'sessionYear', payload->'sessionYear', 'paperNumber', payload->'paperNumber', "
-        "'paperVariant', payload->'paperVariant', 'paper', payload->'paper'"
+    payloads: list[dict[str, JsonValue]] = list(
+        session.scalars(
+            sa.text(
+                f"SELECT jsonb_build_object({_DRAFT_FIELDS}) FROM reference_drafts "  # noqa: S608 -- constant
+                "WHERE dataset = :d AND status = 'pending' AND op = 'upsert'"
+            ),
+            {"d": dataset},
+        )
     )
-    for row in session.scalars(
-        sa.text(
-            f"SELECT jsonb_build_object({fields}) FROM reference_drafts "  # noqa: S608 -- constant
-            "WHERE dataset = :d AND status = 'pending' AND op = 'upsert'"
-        ),
-        {"d": dataset},
-    ):
+    payloads += [
+        change.payload
+        for change in pending
+        if change.dataset == dataset and change.op == "upsert" and change.payload is not None
+    ]
+    for row in payloads:
         payload: dict[str, JsonValue] | None = row
         if dataset == "corpus_files":
-            paper = row["paper"] if row["kind"] == "question_paper" else None
+            paper = row["paper"] if row.get("kind") == "question_paper" else None
             payload = paper if isinstance(paper, dict) else None
-        elif dataset == "grade_boundaries" and row["kind"] != "component":
+        elif dataset == "grade_boundaries" and row.get("kind") != "component":
             payload = None
         if payload is None:
             continue
@@ -143,38 +172,68 @@ def _drafted(session: Session, dataset: DatasetId) -> _Components:
     return found
 
 
-def compute_coverage(session: Session, dataset: DatasetId, *, today: date) -> Coverage:
-    """Every subject against every session of the last five years and this one."""
+def compute_coverage(
+    session: Session,
+    dataset: DatasetId,
+    *,
+    today: date,
+    only: str | None = None,
+    assume_active: bool = False,
+    pending: Sequence[Change] = (),
+) -> Coverage:
+    """Every subject against its window of sessions (exam dates: the last five years).
+
+    ``only`` limits the answer to one subject. ``assume_active`` judges a switched-off subject as
+    it would be once on, which is how a switch-on is checked. ``pending`` is the rest of a
+    publish: see :func:`_drafted`.
+    """
     if dataset not in _DATASETS:
         raise AdminError("dataset_unavailable", 404)
     papers = _components(session, _PAPERS)
     live = _components(session, _LIVE[dataset])
-    drafted = _drafted(session, dataset)
+    drafted = _drafted(session, dataset, pending)
     any_row = {tuple(r) for r in session.execute(sa.text(_ANY_ROW))}
     syllabus: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
-    for board, subject, number in session.execute(
-        sa.text("SELECT board::text, subject_code, paper_number FROM syllabus_papers")
+    practical: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
+    for board, subject, number, is_practical in session.execute(
+        sa.text("SELECT board::text, subject_code, paper_number, practical FROM syllabus_papers")
     ):
         syllabus[(board, subject)].add(number)
+        if is_practical:
+            practical[(board, subject)].add(number)
 
+    windowed = dataset in WINDOWED
+    catalogue = [
+        row
+        for row in session.execute(
+            sa.text(
+                'SELECT code, name, board::text, active FROM subjects ORDER BY code COLLATE "C"'
+            )
+        )
+        if only is None or row[0] == only
+    ]
+    start = (
+        min((first_year(code) for code, _, _, _ in catalogue), default=first_year(""))
+        if windowed
+        else today.year - _YEARS_BACK
+    )
     columns = [
         (month, year)
-        for year in range(today.year - _YEARS_BACK, today.year + 2)
+        for year in range(start, today.year + 2)
         for month in _MONTHS
         # Next year's sessions show once expected (in practice exam dates, D15).
         if year <= today.year or expected_from(dataset, month, year) <= today
     ]
     subjects: list[SubjectCoverage] = []
-    for code, name, board, active in session.execute(
-        sa.text('SELECT code, name, board::text, active FROM subjects ORDER BY code COLLATE "C"')
-    ):
+    for code, name, board, active in catalogue:
         cells: list[Cell] = []
         for month, year in columns:
             group: _Group = (board, code, month, year)
             stored: _Group = (None, code, month, year) if dataset == "exam_dates" else group
-            exact = papers.get(group, set())
-            numbers = syllabus[(board, code)]
-            offered = active and (
+            skip = practical[(board, code)] if windowed else set()
+            exact = {c for c in papers.get(group, set()) if c[0] not in skip}
+            numbers = syllabus[(board, code)] - skip
+            offered = (active or assume_active) and (
                 exact
                 or (
                     numbers
@@ -186,19 +245,26 @@ def compute_coverage(session: Session, dataset: DatasetId, *, today: date) -> Co
                 )
             )
             label = session_code(month, year)
-            if not offered:
+            # Before the subject's first session, or a session the board never published.
+            if not offered or (
+                windowed and (year < first_year(code) or is_unpublished(code, label))
+            ):
                 cells.append(Cell(label, "not_offered", 0, 0))
                 continue
-            here, pending = live.get(stored, set()), drafted.get(stored, set())
+            here, pending_here = live.get(stored, set()), drafted.get(stored, set())
             if exact:
                 have, expected = len(exact & here), len(exact)
-                ready = exact <= here | pending
+                ready = exact <= here | pending_here
             else:
                 held = {n for n, _ in here}
                 have, expected = len(numbers & held), len(numbers)
-                ready = numbers <= held | {n for n, _ in pending}
+                ready = numbers <= held | {n for n, _ in pending_here}
             state: CellState = "missing"
-            if today < expected_from(dataset, month, year):
+            if (
+                not series_published(board, month, year, today=today)
+                if windowed
+                else today < expected_from(dataset, month, year)
+            ):
                 state = "not_expected"
             elif have == expected:
                 state = "loaded"
@@ -207,6 +273,25 @@ def compute_coverage(session: Session, dataset: DatasetId, *, today: date) -> Co
             cells.append(Cell(label, state, have, expected))
         subjects.append(SubjectCoverage(code, name, cells))
     return Coverage([session_code(m, y) for m, y in columns], subjects)
+
+
+def window_gaps(
+    session: Session, code: str, *, today: date, pending: Sequence[Change] = ()
+) -> dict[DatasetId, list[str]]:
+    """The red cells of one subject's window, per dataset, judged as if it were switched on.
+
+    A cell is red when rows are missing and no draft (or change in ``pending``) would fill it.
+    Only the datasets a student's marking needs are judged: see :data:`WINDOWED`.
+    """
+    gaps: dict[DatasetId, list[str]] = {}
+    for dataset in WINDOWED:
+        found = compute_coverage(
+            session, dataset, today=today, only=code, assume_active=True, pending=pending
+        )
+        red = [c.session for s in found.subjects for c in s.cells if c.state == "missing"]
+        if red:
+            gaps[dataset] = red
+    return gaps
 
 
 def coverage_figures(coverage: Coverage) -> tuple[float | None, int]:

@@ -14,6 +14,8 @@ import sqlalchemy as sa
 from lemely.db.models.academic import Subject
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
 from lemely.db.models.enums import ExamBoard, PaperTier, QualificationLevel
+from lemely.reference_admin import coverage
+from lemely.reference_admin.canonical import key_id
 from lemely.reference_admin.datasets._table import (
     Finding,
     Kind,
@@ -37,6 +39,12 @@ if TYPE_CHECKING:
 
 _TopicGroup = tuple[str, str]  # (board, subject code)
 _CHILD_CHUNK = 1_000  # parent ids per child-topic query
+_GAP_DATASET = {
+    "grade_boundaries": "Grade boundaries",
+    "mark_schemes": "Mark schemes",
+    "corpus_files": "Question papers",
+}
+_GAPS_SHOWN = 6  # sessions named per dataset before "and N more"
 
 
 class SubjectPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
@@ -311,6 +319,54 @@ class CatalogueDataset(TableDataset):
             + of("subject", "delete")
         )
 
+    def _switch_on_issues(
+        self,
+        session: Session,
+        parsed: Sequence[tuple[int, Kind, Change, Payload | None]],
+        live: Mapping[str, RowState],
+        pending: Sequence[Change],
+    ) -> list[Issue]:
+        """A subject cannot be switched on while its window has red cells.
+
+        Switching on is an upsert that makes ``active`` true for a subject that was not on. Red
+        is a session of its window (2019 to the latest published series) whose rows are missing
+        and that no draft, or change in the same publish (``pending``), would fill.
+        """
+        issues: list[Issue] = []
+        for index, _kind, change, payload in parsed:
+            if (
+                change.op != "upsert"
+                or not isinstance(payload, SubjectPayload)
+                or not payload.active
+            ):
+                continue
+            before = live.get(key_id(change.key))
+            if before is not None and before.row.get("active") is True:
+                continue
+            gaps = coverage.window_gaps(
+                session, payload.code, today=coverage.today_utc(), pending=pending
+            )
+            if gaps:
+                parts = []
+                for dataset, red in gaps.items():
+                    shown = ", ".join(red[:_GAPS_SHOWN])
+                    more = f" and {len(red) - _GAPS_SHOWN} more" if len(red) > _GAPS_SHOWN else ""
+                    parts.append(f"{_GAP_DATASET[dataset]}: {shown}{more}")
+                message = (
+                    f"{payload.code} can't be switched on yet: rows are missing in its window. "
+                    f"{'. '.join(parts)}. Load them first."
+                )
+                issues.append(Issue(index, "active", message))
+        return issues
+
+    def draft_rules(
+        self,
+        session: Session,
+        parsed: Sequence[tuple[int, Kind, Change, Payload | None]],
+        live: Mapping[str, RowState],
+    ) -> list[Issue]:
+        return self._switch_on_issues(session, parsed, live, ())
+
     def cross_rules(
         self,
         session: Session,
@@ -319,8 +375,7 @@ class CatalogueDataset(TableDataset):
         *,
         context: Sequence[Change] = (),
     ) -> list[Issue]:
-        del live, context
-        issues: list[Issue] = []
+        issues: list[Issue] = self._switch_on_issues(session, parsed, live, context)
         upserts = [(i, c) for i, _, c, _model in parsed if c.op == "upsert"]
         deletes = [(i, c) for i, _, c, _model in parsed if c.op == "delete"]
 
