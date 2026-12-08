@@ -39,6 +39,19 @@ class ParseError(LemelyError):
     exit_code = 6
 
 
+class SchemeStructureRefused(ParseError):
+    """The deterministic parser refused a mark scheme for the structure it prints.
+
+    A cap, an exclusive route or a section the scheme's flags cannot express and the parser
+    cannot prove how to score ("one mark from each section plus any other N", a planning
+    method with its own points, a "maximum of two" sub-cap, a best-of pair). Unlike any other
+    ``ParseError`` this one is *never* handed to an AI parser at upload: the best a live parse
+    can do is the flat pool this refusal exists to prevent. Such a scheme is read offline, with
+    its scoring rule validated and checked by a person, and published before it is needed.
+    The text is for logs, not for a user.
+    """
+
+
 class ExternalServiceError(LemelyError):
     """Gemini API failure that did not recover after retry."""
 

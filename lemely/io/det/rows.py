@@ -43,7 +43,7 @@ from lemely.io.det.ideas import (
     split_sections,
 )
 from lemely.io.det.marks import extract_trailing_mark_code, parse_marks_cell
-from lemely.runtime.errors import ParseError
+from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 if TYPE_CHECKING:
     from lemely.io.det.columns import ColumnLayout
@@ -220,7 +220,7 @@ def split_multi_idea_points(
                     sectioned = _split_sectioned_point(question, point)
                     if sectioned is not None:
                         return sectioned
-                raise ParseError(
+                raise SchemeStructureRefused(
                     f"Question {question.id}: a {point.marks}-mark point lists several "
                     f"creditable ideas that cannot be marked separately ({exc})"
                 ) from exc
@@ -246,7 +246,7 @@ def split_multi_idea_points(
             or any(p.is_alternative for p in points)
             or (question.marks or printed) != printed
         ):
-            raise ParseError(
+            raise SchemeStructureRefused(
                 f'Question {question.id}: an "any N from" pool beside another pool, an '
                 "alternative or an unmatched tariff cannot be capped correctly"
             )
@@ -307,7 +307,7 @@ def _split_sectioned_point(question: Question, point: AnswerPoint) -> list[Answe
     try:
         validate_scoring_rule(rule, point_marks, maximum_marks=point.marks)
     except ValueError as exc:
-        raise ParseError(
+        raise SchemeStructureRefused(
             f"Question {question.id}: capped sections or graded steps cannot be scored ({exc})"
         ) from exc
     question.scoring_rule = rule
@@ -450,7 +450,7 @@ def build_questions(
                 )
             validate_scoring_rule(rule, point_marks, maximum_marks=marks)
         except ValueError as exc:
-            raise ParseError(
+            raise SchemeStructureRefused(
                 f"Question {question.id}: an alternative route cannot be scored ({exc})"
             ) from exc
         question.answer_points = [p.model_copy(update={"is_alternative": False}) for p in points]
@@ -811,7 +811,7 @@ def build_questions(
                     try:
                         note_route("heading", _routes.heading_scope(first_line))
                     except _routes.UnprovenRouteError as exc:
-                        raise ParseError(f"Question {stack[-1].id}: {exc}") from exc
+                        raise SchemeStructureRefused(f"Question {stack[-1].id}: {exc}") from exc
                     answer_cell = below.strip()
                     if not answer_cell:
                         continue

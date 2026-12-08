@@ -16,7 +16,7 @@ from lemely.io.scheme_parse_post import (
     require_answer_text,
     without_untrusted_fields,
 )
-from lemely.runtime.errors import ParseError
+from lemely.runtime.errors import ParseError, SchemeStructureRefused
 
 ParserCallable = Callable[[Path], MarkScheme]
 
@@ -59,11 +59,16 @@ class GeminiMarkSchemeParser:
 
 
 class ChainedMarkSchemeParser:
-    """Try the deterministic parser first; fall back to Gemini on ``ParseError``.
+    """Try the deterministic parser first; fall back to the AI parser on ``ParseError``.
 
     Lets the cheap, fast, offline path handle the majority of papers while
     complex question types (levels-based, indicative content) are transparently
     delegated to the AI parser.
+
+    A :class:`SchemeStructureRefused` is the one ``ParseError`` that is *not*
+    delegated: the structure it names (an exclusive route, a nested cap, a section
+    rule) cannot be expressed in the AI parser's reply, so its best output is the
+    flat pool the refusal prevents. It propagates, and the scheme is read offline.
     """
 
     def __init__(self, primary: ParserCallable, fallback: ParserCallable) -> None:
@@ -73,5 +78,7 @@ class ChainedMarkSchemeParser:
     def __call__(self, pdf_path: Path) -> MarkScheme:
         try:
             return self._primary(pdf_path)
+        except SchemeStructureRefused:
+            raise
         except ParseError:
             return self._fallback(pdf_path)
