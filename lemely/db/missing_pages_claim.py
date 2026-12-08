@@ -41,6 +41,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal, cast
@@ -66,7 +67,7 @@ from lemely.db.models.teacher_papers import TeacherPaper
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Iterable, Iterator
     from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -74,6 +75,12 @@ if TYPE_CHECKING:
     from lemely.db.missing_pages_repo import Switches
 
 Venue = Literal["student_web", "teacher_web"]
+
+#: Called inside the claim's transaction once the generation row exists, before anything commits
+#: (v17 §4.1.1 and the billing seam): the one place a run is reserved against a payer. It sees the
+#: claimed row in its own session, so the reservation and the claim commit together or not at all.
+#: Whatever it raises rolls the whole claim back, the expiry cleanup included.
+OnAdmitted = Callable[["Session", "Admitted"], None]
 
 _EVIDENCE_VERSION = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
 _LEAF_KEY_MAX = 64
@@ -130,8 +137,9 @@ class Consent:
 class ClaimRequest:
     """Everything a claim needs. There is deliberately no lane field: the claim decides it.
 
-    ``photos`` is the physical identity, computed outside the locks from immutable object
-    versions. ``format`` comes from the frozen table: it is always ``None`` when no paper is
+    ``photos`` is the physical identity the person consented to, echoed back from the consent
+    read and never recomputed by the caller at claim time (:func:`claim_in` compares it under the
+    locks). ``format`` comes from the frozen table: it is always ``None`` when no paper is
     confirmed, and may be ``None`` for a confirmed paper whose format is not yet known (the paper
     stays pinned in the claim identity and the format stays NULL, v17 §6.2). ``actor_id`` is the
     validated token's user; ownership of the record is the whole authorization (owner decision 114),
@@ -243,6 +251,22 @@ class Refused:
 LockBusyError = life.LockBusyError
 
 
+class CouldNotStartError(MissingPagesError):
+    """The claim was admitted but the run could not be started (503 ``could_not_start``).
+
+    Raised when the same-request acquire of a student side run matches nothing, which cannot
+    happen under the locks the claim holds, so it is a fault and not a limit. It has a code of its
+    own (owner decision 120) because ``try_later`` means exactly one thing, the real daily limit:
+    a person who met a fault must never be told they have no tries left. Nothing was written, since
+    the claim and the acquire are one transaction; trying again is safe and is not counted.
+    """
+
+    status = 503
+
+    def __init__(self) -> None:
+        super().__init__("could_not_start")
+
+
 @contextmanager
 def _busy_on_lock_timeout() -> Iterator[None]:
     """Turn a lock wait that ran out, or a deadlock victim, into a retryable 503."""
@@ -286,23 +310,39 @@ def _authorized(record: Upload | TeacherPaper, request: ClaimRequest) -> bool:
     return owner == request.actor_id
 
 
-def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
-    """:func:`_authorized` read with no lock, for the record the request names.
+def owns_record(
+    session: Session,
+    *,
+    actor_id: uuid.UUID,
+    upload_id: uuid.UUID | None,
+    paper_id: uuid.UUID | None,
+) -> bool:
+    """:func:`_authorized` read with no lock, for the record a request names.
 
     Run before any lock so a stranger who knows a record id never holds its row lock, even briefly.
     It is a gate and nothing more: ownership can change before the locks are taken, so the check
     under the locks stays and decides. An absent record is ``False`` here; a deleted one is found
-    by :func:`~lemely.db.missing_pages_lifecycle.lock`.
+    by :func:`~lemely.db.missing_pages_lifecycle.lock`. Public so a route can refuse a stranger
+    before it does any work of its own (reading photographs), by this one rule and not a copy of it.
     """
-    if request.upload_id is not None:
+    if upload_id is not None:
         owner = session.execute(
-            sa.select(Upload.user_id).where(Upload.id == request.upload_id)
+            sa.select(Upload.user_id).where(Upload.id == upload_id)
         ).scalar_one_or_none()
     else:
         owner = session.execute(
-            sa.select(TeacherPaper.uploaded_by).where(TeacherPaper.id == request.paper_id)
+            sa.select(TeacherPaper.uploaded_by).where(TeacherPaper.id == paper_id)
         ).scalar_one_or_none()
-    return owner == request.actor_id
+    return owner == actor_id
+
+
+def _authorized_unlocked(session: Session, request: ClaimRequest) -> bool:
+    return owns_record(
+        session,
+        actor_id=request.actor_id,
+        upload_id=request.upload_id,
+        paper_id=request.paper_id,
+    )
 
 
 def _lane(session: Session, record: Upload | TeacherPaper) -> Literal["main", "side"]:
@@ -500,6 +540,7 @@ def claim_in(
     *,
     inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
     policy: life.LeasePolicy,
+    on_admitted: OnAdmitted,
 ) -> Admitted | Refused:
     """Judge ``request`` under the locks and write the claim; never commits.
 
@@ -520,7 +561,17 @@ def claim_in(
     is :func:`list_digest` of the list that was *shown to the person*; it is compared with the list
     ``admission`` names now, so a list that changed in between is refused, not agreed to.
     ``inputs_of`` reads database rows only: it runs while every lock above is held, so it must do
-    no storage or network I/O.
+    no storage or network I/O. ``request.photos`` is the photos identity the person consented to,
+    echoed back from what they were shown: it is compared here, under the locks, with
+    ``inputs_of(record).photos`` (``pages_changed``), and a caller must never fill it in by
+    recomputing it at claim time, or a change after consent could not be seen.
+
+    **The billing seam.** ``on_admitted(session, admitted)`` runs last, in this transaction, once
+    the generation row is written and flushed: the one place a run is reserved against a payer, so
+    an admitted claim is never unmetered and a reservation never outlives a rolled-back claim. It
+    has no default on purpose, so a caller that forgets it fails loudly. Whatever it raises is
+    raised from here and nothing may be committed (the expiry cleanup of this call is rolled back
+    with it). It is not called for any refusal.
 
     **The transaction.** The 5 s lock timeout applies to this call alone: the value in force is
     restored before it returns (it returns an outcome, or raises a domain error). When the database
@@ -572,7 +623,9 @@ def claim_in(
             session, locked=locked, request=request, lane=lane, key=key, end=end, epochs=epochs
         )
         lease_end = cast("datetime", row.lease_expires_at)  # set by the insert, never NULL
-        return Admitted(row.id, row.generation, lane, lease_end, expired)
+        admitted = Admitted(row.id, row.generation, lane, lease_end, expired)
+        on_admitted(session, admitted)  # inside the transaction: a refusal rolls the claim back
+        return admitted
 
 
 def claim_and_acquire_in(
@@ -581,6 +634,7 @@ def claim_and_acquire_in(
     *,
     inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
     policy: life.LeasePolicy,
+    on_admitted: OnAdmitted,
 ) -> Admitted | Refused:
     """:func:`claim_in`, then the lease for a student side run, all in the caller's transaction.
 
@@ -590,13 +644,11 @@ def claim_and_acquire_in(
     for nothing and sees the row it just inserted. Teacher runs and main-lane runs are returned
     exactly as :func:`claim_in` returns them: queued, with ``acquired`` ``None``.
 
-    ``try_later`` here has two causes: the 24-hour bound (refused by :func:`claim_in`) and a fault
-    (the acquire matched nothing). Both are the one 429; see :func:`claim_and_acquire`.
-
-    If the acquire matches nothing (it cannot, short of a fault) this raises
-    :class:`~lemely.db.missing_pages_lifecycle.TryLaterError` (429 ``try_later``) and the caller's
-    rollback leaves no queued ``claimed`` row behind. Like :func:`claim_in`, any exception means
-    nothing may be committed from this call. Never commits.
+    ``try_later`` here is only the 24-hour bound (refused by :func:`claim_in`). If the acquire
+    matches nothing (it cannot, short of a fault) this raises :class:`CouldNotStartError` (503
+    ``could_not_start``), a code of its own, and the caller's rollback leaves no queued ``claimed``
+    row behind. Like :func:`claim_in`, any exception means nothing may be committed from this call.
+    Never commits.
 
     **Worker contract (student side run).** The returned ``Admitted.acquired`` holds the run's
     lease, taken here. The worker uses ``acquired.lease_token`` and never calls
@@ -610,14 +662,14 @@ def claim_and_acquire_in(
     it still counts toward the 24-hour bound. This follows from acquiring at the request (owner
     decision Q7); nothing here hands the run back.
     """
-    result = claim_in(session, request, inputs_of=inputs_of, policy=policy)
+    result = claim_in(session, request, inputs_of=inputs_of, policy=policy, on_admitted=on_admitted)
     if not isinstance(result, Admitted) or request.upload_id is None or result.lane != "side":
         return result
     acquired = life.acquire(
         session, generation_id=result.generation_id, inputs_of=inputs_of, policy=policy
     )
     if acquired is None:
-        raise life.TryLaterError
+        raise CouldNotStartError
     return replace(result, lease_expires_at=acquired.lease_expires_at, acquired=acquired)
 
 
@@ -648,6 +700,7 @@ def claim(
     *,
     inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
     policy: life.LeasePolicy,
+    on_admitted: OnAdmitted,
 ) -> Admitted:
     """:func:`claim_in` in its own transaction: commit what it wrote, then raise a refusal.
 
@@ -655,7 +708,11 @@ def claim(
     leaves is kept); an exception raised inside it (not found, lock busy) rolls everything back.
     """
     return _commit_then_raise(
-        sm, request, lambda session: claim_in(session, request, inputs_of=inputs_of, policy=policy)
+        sm,
+        request,
+        lambda session: claim_in(
+            session, request, inputs_of=inputs_of, policy=policy, on_admitted=on_admitted
+        ),
     )
 
 
@@ -665,6 +722,7 @@ def claim_and_acquire(
     *,
     inputs_of: Callable[[Upload | TeacherPaper], life.CurrentInputs],
     policy: life.LeasePolicy,
+    on_admitted: OnAdmitted,
 ) -> Admitted:
     """:func:`claim_and_acquire_in` in its own transaction; the entry a request handler calls.
 
@@ -679,13 +737,15 @@ def claim_and_acquire(
     here and never starts counts and later shows as ``worker_lost``; see
     :func:`claim_and_acquire_in`.
 
-    **``try_later`` has two causes.** The 24-hour bound (the person has used their runs, from
-    :func:`claim_in`) and a fault (the acquire here matched nothing, which cannot happen under the
-    held locks) both raise the one 429 ``try_later``. Copy written for the bound must stay neutral,
-    or the caller must tell the two apart itself; the error does not.
+    **Two different codes.** ``try_later`` (429) is only the 24-hour bound: the person has used
+    their runs (from :func:`claim_in`). A fault, the acquire here matching nothing, which cannot
+    happen under the held locks, is ``could_not_start`` (503, :class:`CouldNotStartError`). Copy
+    for the one is never shown for the other.
     """
     return _commit_then_raise(
         sm,
         request,
-        lambda session: claim_and_acquire_in(session, request, inputs_of=inputs_of, policy=policy),
+        lambda session: claim_and_acquire_in(
+            session, request, inputs_of=inputs_of, policy=policy, on_admitted=on_admitted
+        ),
     )

@@ -62,6 +62,10 @@ def inputs_of(record: Upload | TeacherPaper) -> life.CurrentInputs:
     return life.CurrentInputs(photos=record.original_filename or "")
 
 
+def no_reservation(session: Session, admitted: mpc.Admitted) -> None:
+    """The billing hook of tests that are not about billing: reserve nothing."""
+
+
 def known_early(
     missing: tuple[str, ...] = MISSING, evidence_version: str = EVIDENCE
 ) -> mpc.KnownEarly:

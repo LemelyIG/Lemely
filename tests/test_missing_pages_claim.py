@@ -60,6 +60,7 @@ from tests.mp_claim_support import (
     inputs_of,
     join,
     known_early,
+    no_reservation,
     paper_row,
     progress_attempt,
     progress_row,
@@ -117,12 +118,11 @@ def test_the_lease_policy_defaults_to_the_pinned_900_seconds(_cleared_singletons
     assert deps.get_lease_policy().teacher_main_stale_after == timedelta(seconds=900)
 
 
-def test_claim_in_takes_its_policy_with_no_default() -> None:
-    param = inspect.signature(mpc.claim_in).parameters["policy"]
-    assert param.kind is inspect.Parameter.KEYWORD_ONLY
-    assert param.default is inspect.Parameter.empty
-    for entry in (mpc.claim, mpc.claim_and_acquire_in, mpc.claim_and_acquire):
-        param = inspect.signature(entry).parameters["policy"]
+@pytest.mark.parametrize("name", ["policy", "on_admitted"])
+def test_every_claim_entry_takes_its_policy_and_its_billing_hook_with_no_default(name: str) -> None:
+    """A caller that forgets either must fail loudly: an admitted claim is never unmetered."""
+    for entry in (mpc.claim_in, mpc.claim, mpc.claim_and_acquire_in, mpc.claim_and_acquire):
+        param = inspect.signature(entry).parameters[name]
         assert param.kind is inspect.Parameter.KEYWORD_ONLY
         assert param.default is inspect.Parameter.empty
 
@@ -194,10 +194,14 @@ _MALFORMED: dict[str, mpc.ClaimRequest] = {
 def test_a_malformed_request_is_refused_before_any_database_call(name: str) -> None:
     request = _MALFORMED[name]
     with pytest.raises(ShapeError) as raised:
-        mpc.claim_in(_NoDatabase(), request, inputs_of=inputs_of, policy=POLICY)  # type: ignore[arg-type]
+        mpc.claim_in(  # type: ignore[arg-type]
+            _NoDatabase(), request, inputs_of=inputs_of, policy=POLICY, on_admitted=no_reservation
+        )
     assert raised.value.status == 422
     with pytest.raises(ShapeError):
-        mpc.claim(_NoDatabase(), request, inputs_of=inputs_of, policy=POLICY)  # type: ignore[arg-type]
+        mpc.claim(  # type: ignore[arg-type]
+            _NoDatabase(), request, inputs_of=inputs_of, policy=POLICY, on_admitted=no_reservation
+        )
 
 
 def test_only_the_known_admission_types_are_judged_and_an_unknown_one_is_never_unproven() -> None:
@@ -244,7 +248,7 @@ def switches_on(sm: sessionmaker[Session]) -> Iterator[None]:
 
 
 def _claim(sm: sessionmaker[Session], request: mpc.ClaimRequest, **over: Any) -> mpc.Admitted:
-    args: dict[str, Any] = {"inputs_of": inputs_of, "policy": POLICY}
+    args: dict[str, Any] = {"inputs_of": inputs_of, "policy": POLICY, "on_admitted": no_reservation}
     args.update(over)
     return mpc.claim(sm, request, **args)
 
@@ -290,7 +294,11 @@ def test_claim_in_writes_nothing_before_it_raises_not_found(
     with sm() as session:
         with pytest.raises(NotFoundError):
             mpc.claim_in(
-                session, world.request(actor_id=stranger), inputs_of=inputs_of, policy=POLICY
+                session,
+                world.request(actor_id=stranger),
+                inputs_of=inputs_of,
+                policy=POLICY,
+                on_admitted=no_reservation,
             )
         session.commit()
     assert gen_row(sm, expired).state == "claimed"
@@ -396,7 +404,13 @@ def test_a_stranger_is_refused_before_any_lock_is_taken(
     stranger = seed_user(sm, world.role)
     with sm() as session:
         with pytest.raises(NotFoundError):
-            entry(session, world.request(actor_id=stranger), inputs_of=inputs_of, policy=POLICY)
+            entry(
+                session,
+                world.request(actor_id=stranger),
+                inputs_of=inputs_of,
+                policy=POLICY,
+                on_admitted=no_reservation,
+            )
         # The transaction is still open: anything the claim locked is still held. Nothing is.
         _probe_locks(sm, world)
         session.rollback()
@@ -424,7 +438,13 @@ def test_an_owner_claim_still_takes_the_locks(
     """The unlocked check is a gate, not a replacement: the owner's claim locks as before."""
     world = _world(sm, kind)
     with sm() as session:
-        result = entry(session, world.request(), inputs_of=inputs_of, policy=POLICY)
+        result = entry(
+            session,
+            world.request(),
+            inputs_of=inputs_of,
+            policy=POLICY,
+            on_admitted=no_reservation,
+        )
         assert isinstance(result, mpc.Admitted)
         # The claim holds both until its transaction ends: each probe is checked on its own, so a
         # lock released early (the switches, say) cannot hide behind the other one.
@@ -526,7 +546,9 @@ def test_claim_in_leaves_the_callers_lock_timeout_as_it_found_it(
             session.execute(sa.text(f"SET LOCAL lock_timeout = '{prior}'"))
         before = session.execute(show).scalar_one()
         try:
-            result = mpc.claim_in(session, request, inputs_of=inputs_of, policy=POLICY)
+            result = mpc.claim_in(
+                session, request, inputs_of=inputs_of, policy=POLICY, on_admitted=no_reservation
+            )
         except NotFoundError:
             assert outcome == "not_found"
         else:
@@ -1161,7 +1183,13 @@ def _hold_claim_open(
 ) -> Any:
     def run() -> mpc.Admitted | mpc.Refused:
         with sm.begin() as session:
-            result = mpc.claim_in(session, world.request(), inputs_of=inputs_of, policy=POLICY)
+            result = mpc.claim_in(
+                session,
+                world.request(),
+                inputs_of=inputs_of,
+                policy=POLICY,
+                on_admitted=no_reservation,
+            )
             inside.set()
             assert release.wait(15)
         return result
@@ -2001,7 +2029,7 @@ def test_a_claim_the_database_picks_as_a_deadlock_victim_is_503_try_again(
 def _claim_and_acquire(
     sm: sessionmaker[Session], request: mpc.ClaimRequest, **over: Any
 ) -> mpc.Admitted:
-    args: dict[str, Any] = {"inputs_of": inputs_of, "policy": POLICY}
+    args: dict[str, Any] = {"inputs_of": inputs_of, "policy": POLICY, "on_admitted": no_reservation}
     args.update(over)
     return mpc.claim_and_acquire(sm, request, **args)
 
@@ -2130,16 +2158,33 @@ def test_only_a_student_side_claim_is_acquired_at_the_request(
     assert admitted.lease_expires_at == row.lease_expires_at
 
 
-def test_a_student_side_acquire_that_matches_nothing_is_try_later_and_leaves_no_queued_row(
+def test_a_student_side_acquire_that_matches_nothing_is_could_not_start_and_leaves_no_queued_row(
     sm: sessionmaker[Session], switches_on: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The claim and the acquire are one transaction: if the acquire loses, the claim rolls back."""
+    """The claim and the acquire are one transaction: if the acquire loses, the claim rolls back.
+
+    The fault has its own code (owner decision 120): ``try_later`` is only the real daily limit, so
+    a person who hit a fault is never told they have no tries left.
+    """
     world = _official(sm, "student")
     monkeypatch.setattr(mpc.life, "acquire", lambda *_args, **_kw: None)
+    with pytest.raises(mpc.CouldNotStartError) as raised:
+        _claim_and_acquire(sm, world.request())
+    assert (raised.value.status, raised.value.code) == (503, "could_not_start")
+    assert not isinstance(raised.value, life.TryLaterError)
+    assert world.generations() == []
+
+
+def test_the_daily_limit_is_still_try_later_and_never_could_not_start(
+    sm: sessionmaker[Session], switches_on: None
+) -> None:
+    world = _world(sm, "student")
+    for number in (1, 2):
+        world.claim_row(number=number, state="failed", acquired_ago=timedelta(hours=2))
     with pytest.raises(life.TryLaterError) as raised:
         _claim_and_acquire(sm, world.request())
     assert (raised.value.status, raised.value.code) == (429, "try_later")
-    assert world.generations() == []
+    assert not isinstance(raised.value, mpc.CouldNotStartError)
 
 
 def test_claim_and_acquire_raises_the_refusals_claim_raises(

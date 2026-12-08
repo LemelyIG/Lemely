@@ -59,10 +59,17 @@ that withdraws or clears generations) or retires a copy must call :func:`mark_un
 affected versions in the same transaction, after its record, generation and publication locks;
 one that points a generation at a copy again must go through :func:`find_reusable_scheme`.
 
-**What a claim path must do** (none exists yet; ``find_reusable_scheme`` has no caller): call
-:func:`find_reusable_scheme` in the transaction that writes the new generation's
-``scheme_version_id``. The foreign key alone does not stop a generation pointing at a copy the job
-has just emptied; the lock and the ``scheme IS NOT NULL`` re-check inside that call do.
+**What the first-readable writer must do** (it does not exist yet, so ``find_reusable_scheme`` and
+:func:`translate_erased_scheme` have no caller; TODO(retention)). It is *not* the claim: a
+``claimed`` generation carries no ``scheme_version_id`` (migration 0077 asks for one only from the
+readable states) and the claim does not know the ``source_revision`` or ``input_identity`` a reuse
+must match (v17 §2.3: the scheme resolves after the claim, where the run reads its inputs). The
+writer that stores a run's first readable generation, behind
+:func:`~lemely.db.missing_pages_lifecycle.begin_fenced`, calls :func:`find_reusable_scheme` in the
+transaction that writes the new generation's ``scheme_version_id`` and wraps that write in
+:func:`translate_erased_scheme`. The foreign key alone does not stop a generation pointing at a
+copy the job has just emptied; the lock and the ``scheme IS NOT NULL`` re-check inside
+:func:`find_reusable_scheme` do, and the guard trigger of migration 0079 is the last word.
 
 Every function takes the caller's :class:`~sqlalchemy.orm.Session` and none commits. Raw SQL is
 constant ``text()`` with bound parameters. Ownership is not checked here: ``upload_id`` comes from a
@@ -354,10 +361,12 @@ class SchemeErasedError(Exception):
 def translate_erased_scheme() -> Iterator[None]:
     """Turn the database's refusal of an erased copy into :class:`SchemeErasedError`.
 
-    Wrap the statement that writes ``marking_generations.scheme_version_id`` (the flush of the new
-    generation). Any other :class:`~sqlalchemy.exc.IntegrityError` passes through untouched. The
-    statement has failed, so the caller's transaction is unusable until it rolls back (or the write
-    ran in a savepoint): the handler stores a fresh copy and writes again, or reports the failure.
+    Wrap the statement that writes ``marking_generations.scheme_version_id``: the flush of a run's
+    first readable generation, in the writer behind ``begin_fenced`` (not the claim, whose
+    ``claimed`` row has no ``scheme_version_id``). Any other
+    :class:`~sqlalchemy.exc.IntegrityError` passes through untouched. The statement has failed, so
+    the caller's transaction is unusable until it rolls back (or the write ran in a savepoint): the
+    handler stores a fresh copy and writes again, or reports the failure.
     """
     try:
         yield
