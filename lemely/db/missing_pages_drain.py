@@ -8,7 +8,7 @@ record locks:
 * retires the live partial publications behind the switch with ``shutdown``;
 * withdraws drafts, current and replaced content (a side draft too, and a deleted record's);
 * supersedes claims, whether leased, queued or expired, and clears every content column of each
-  row it moves (the ``cleared`` constraint of migration 0065 is the shape; the drain meets it);
+  row it moves (the ``cleared`` constraint of migration 0077 is the shape; the drain meets it);
 * gives a superseded **main** claim's record back to ordinary work: if the record is still
   ``processing`` under that claim's own teacher stamp or student attempt, it becomes ``failed``
   in the same batch, so the pinned claim condition admits an immediate ordinary retry (v17 §4.1.1,

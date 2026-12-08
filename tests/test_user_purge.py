@@ -2044,7 +2044,7 @@ def _overrides(table: str, column: str, user_id: uuid.UUID) -> dict[str, object]
         "admin_alerts": {"severity": "high", "resolved_at": lit("now()")},
         # the one row (id = 1) a migration inserts: see PRESEEDED_SINGLETONS.
         "billing_settings": {"id": 1},
-        # the two rows (one per switch) migration 0065 inserts: see PRESEEDED_SINGLETONS.
+        # the two rows (one per switch) migration 0077 inserts: see PRESEEDED_SINGLETONS.
         "feature_switches": {"name": "missing_pages"},
         # a claimed student-upload partial: one record, a fence, consent, both epochs and an
         # expiry are what its CHECKs want before any output exists.

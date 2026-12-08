@@ -1,4 +1,4 @@
-"""Migration 0065_missing_pages_storage (missing pages B7, design v17 §6.1, D1-G2).
+"""Migration 0077_missing_pages_storage (missing pages B7, design v17 §6.1, D1-G2).
 
 Five new tables, none of which any existing code reads or writes yet:
 ``feature_switches`` (seeded off), ``upload_scheme_versions``, ``marking_generations``,
@@ -49,8 +49,8 @@ if TYPE_CHECKING:
 
 import_all_models()
 
-REVISION = "0065_missing_pages_storage"
-DOWN_REVISION = "0064_bulk_upload_link"
+REVISION = "0077_missing_pages_storage"
+DOWN_REVISION = "0075_paper_retry_state"
 TABLES = (
     "feature_switches",
     "upload_scheme_versions",

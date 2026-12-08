@@ -661,7 +661,7 @@ def write_progress(
 
 
 def _cleared_values() -> dict[str, object]:
-    """Every column a row that ended without a result must hold empty (migration 0065 ``cleared``).
+    """Every column a row that ended without a result must hold empty (migration 0077 ``cleared``).
 
     JSON columns are set to SQL ``NULL`` explicitly: Python ``None`` would store the JSON value
     ``null``, which the constraint does not accept.

@@ -752,7 +752,7 @@ Two read-only checks run in the `migrate` job of `deploy.yml` first.
 - **Default privileges** (`scripts/check_default_acl.py`). Fails if the connecting role's
   default privileges for new tables (scoped to `public`, or database-wide) grant `anon`,
   `authenticated` or `PUBLIC`. It runs only while
-  revision `0065_missing_pages_storage` is still pending on that project, so later drift cannot
+  revision `0077_missing_pages_storage` is still pending on that project, so later drift cannot
   block an unrelated hotfix. Run it against both projects (staging and production) before that
   migration is merged: while the revision is pending, drift blocks that project's deploys.
   The migration also revokes explicitly and raises if a client role still holds a privilege on

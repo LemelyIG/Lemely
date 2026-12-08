@@ -1,7 +1,7 @@
 """Storage for the missing-pages feature (design v17 §6.1, D1-G2).
 
-Revision ID: 0065_missing_pages_storage
-Revises: 0064_bulk_upload_link
+Revision ID: 0077_missing_pages_storage
+Revises: 0075_paper_retry_state
 
 Five new tables and no change to any existing one: ``feature_switches`` (both rows seeded off,
 epoch 0), ``upload_scheme_versions``, ``marking_generations``, ``result_publications`` and
@@ -34,8 +34,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0065_missing_pages_storage"
-down_revision: str | Sequence[str] | None = "0064_bulk_upload_link"
+revision: str = "0077_missing_pages_storage"
+down_revision: str | Sequence[str] | None = "0075_paper_retry_state"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
