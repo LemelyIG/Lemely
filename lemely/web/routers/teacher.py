@@ -88,7 +88,11 @@ from lemely.db.at_risk_repo import (
     AtRiskAckOwnershipError,
     AtRiskAckService,
 )
-from lemely.db.catalogue_repo import INACTIVE_SUBJECT_MESSAGE, CatalogueService
+from lemely.db.catalogue_repo import (
+    INACTIVE_SUBJECT_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
+)
 from lemely.db.class_repo import ClassService, RosterEntry
 from lemely.db.deletion_repo import (
     DeletedTeacherPaper,
@@ -749,7 +753,7 @@ def _run_grading_job(
     instead: the same guard,
     and the paper fails with :data:`USAGE_UNAVAILABLE_MESSAGE` (charged 0, no model call).
     """
-    from lemely.web.routers.student import resolve_mark_scheme
+    from lemely.web.routers.student import require_scheme_paper_markable, resolve_mark_scheme
     from lemely.web.services.grading import (
         TEACHER_BINDING_HELD_MESSAGE,
         BindingHeldError,
@@ -856,8 +860,9 @@ def _run_grading_job(
                                 )
 
                     # Retired subjects are read-only and practical papers unmarkable:
-                    # refused from the scan's identity, then again from the scheme it
-                    # resolves to. Nothing is charged.
+                    # refused from the scan's identity, then (below) from the attached
+                    # scheme's cover when the scan names none, and once more from the scheme
+                    # that resolves (a scheme can differ from its scan). Nothing is charged.
                     def refused(identity: _PaperIdentity | None) -> bool:
                         reason = (
                             catalogue.marking_refusal(identity.subject_code, identity.paper_number)
@@ -873,6 +878,19 @@ def _run_grading_job(
 
                     if any(refused(identity) for identity in _stored_identities(row, metadata)):
                         return
+
+                    # A scan whose exam could not be read is placed by the scheme attached beside
+                    # it, read for its paper code alone (free) and decided the same way, before
+                    # that scheme is parsed: its parse can reach a paid model call. A scheme that
+                    # names no paper is never parsed blind (owner decision 98). A paper that
+                    # already holds its parsed scheme (a regrade) parses nothing, so reads nothing.
+                    if metadata is None and row.mark_scheme is None and sibling is not None:
+                        try:
+                            require_scheme_paper_markable(catalogue, sibling)
+                        except PaperRefusedError as exc:
+                            repo.refuse(paper_id, str(exc), run_token=claim_token)
+                            job.abandon()
+                            return
 
                     repo.set_stage(paper_id, "scheme")
                     scheme = row.mark_scheme or resolve_mark_scheme(

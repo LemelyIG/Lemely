@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from lemely.core.schemas import ExamMetadata
 from lemely.db.catalogue_repo import (
     INACTIVE_UPLOAD_MESSAGE,
+    PAPER_UNIDENTIFIED_MESSAGE,
     PRACTICAL_PAPER_MESSAGE,
     CatalogueService,
 )
@@ -28,7 +29,11 @@ from lemely.db.student_profile_repo import StudentProfileService, StudentProfile
 from lemely.web.deps import get_catalogue_service
 from lemely.web.routers import student
 from lemely.web.usage import get_usage_meter
+from tests.fakes_scheme_pdfs import cover_only_scheme_pdf
+from tests.sandbox_fixtures import in_process_sandbox  # noqa: F401
+from tests.scheme_work_spies import SchemeWork, spy_on_scheme_work
 from tests.test_student_correct import (  # noqa: F401
+    _mcq_scheme,
     client,
     corpus_repo,
     gemini_client,
@@ -104,24 +109,36 @@ def _correct(
     monkeypatch: pytest.MonkeyPatch,
     metadata: ExamMetadata | None,
     sm: sessionmaker[Session],
+    *,
+    scheme_pdf: bytes | None = None,
+    detection_fails: bool = False,
+    detection_off: bool = False,
 ) -> tuple[str, str, StudentUploadRepository]:
+    """Upload a scan (and a mark scheme beside it, with ``scheme_pdf``) and mark it.
+
+    ``detection_fails`` makes the scan-exam read raise, as a model outage or a blurred cover
+    does; ``detection_off`` is no key configured for it, so it is never tried. Otherwise it
+    returns ``metadata``.
+    """
     api, user_id, repo = client_t
     cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: CatalogueService(
         sm
     )
-    monkeypatch.setattr(student, "llm_key_configured", lambda *a, **k: True)
+    monkeypatch.setattr(student, "llm_key_configured", lambda *a, **k: not detection_off)
 
     class _Detector:
         def __init__(self, _c: object) -> None: ...
 
         def __call__(self, _p: object) -> ExamMetadata | None:
+            if detection_fails:
+                raise RuntimeError("the cover could not be read")
             return metadata
 
     monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
-    up = api.post(
-        "/api/student/uploads",
-        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
-    )
+    files = {"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")}
+    if scheme_pdf is not None:
+        files["mark_scheme"] = ("ms.pdf", scheme_pdf, "application/pdf")
+    up = api.post("/api/student/uploads", files=files)
     paper_id = up.json()["paperId"]
     resp = api.post("/api/student/correct", json={"paperId": paper_id})
     return resp.text, paper_id, repo
@@ -270,38 +287,26 @@ def test_refused_upload_creates_no_hold(
         assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
 
 
-@pytest.mark.parametrize(
-    ("scheme_code", "scheme_paper", "sentence"),
-    [("0606", 1, INACTIVE_UPLOAD_MESSAGE), ("0610", 5, PRACTICAL_PAPER_MESSAGE)],
-)
-def test_late_refusal_from_the_scheme_charges_nothing_and_shows_the_neutral_sentence(
+#: The client fixture swaps the resolver for a canned scheme; these tests need the real one.
+_REAL_RESOLVE_MARK_SCHEME = student.resolve_mark_scheme
+
+
+@pytest.fixture
+def scheme_work(
     client: tuple[TestClient, str, StudentUploadRepository],
-    pg_sessionmaker: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
-    scheme_code: str,
-    scheme_paper: int,
-    sentence: str,
-) -> None:
-    """The scan's subject is unreadable, so only the resolved scheme names a refused paper.
+    in_process_sandbox: None,
+) -> SchemeWork:
+    """The real resolver and cover reader, with both parsers spies (``tests.scheme_work_spies``).
 
-    The student's own balance is held while the scheme resolves (nothing else is known), so
-    the proof is that the hold is released and nothing is charged, that no extraction or
-    marking call ran, and that the student is shown the refusal sentence, never a generic
-    failure.
+    Depends on ``client`` so its swap of the resolver is undone here, not after.
     """
-    from types import SimpleNamespace
+    monkeypatch.setattr(student, "resolve_mark_scheme", _REAL_RESOLVE_MARK_SCHEME)
+    return spy_on_scheme_work(monkeypatch, _mcq_scheme)
 
-    api, user_id, _ = client
-    actor = uuid.UUID(user_id)
-    give(pg_sessionmaker, actor, units=10_000)
-    cast("FastAPI", api.app).dependency_overrides[get_usage_meter] = lambda: enforcing_meter(
-        pg_sessionmaker
-    )
-    _seed_subject(pg_sessionmaker, "0606", active=False)
-    _seed_subject(pg_sessionmaker, "0610")
-    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
-    scheme = SimpleNamespace(metadata=_meta(scheme_code, scheme_paper))
-    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: scheme)
+
+def _forbid_marking_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The calls after the scheme: any one that runs means a refused paper cost something."""
     ran: list[str] = []
 
     def _spy(name: str) -> object:
@@ -313,18 +318,172 @@ def test_late_refusal_from_the_scheme_charges_nothing_and_shows_the_neutral_sent
 
     monkeypatch.setattr(student, "extract_answers", _spy("extract_answers"))
     monkeypatch.setattr(student, "grade_paper", _spy("grade_paper"))
+    return ran
 
-    body, pid, _repo = _correct(client, monkeypatch, None, pg_sessionmaker)
 
+def _enforce_billing(
+    client_t: tuple[TestClient, str, StudentUploadRepository], sm: sessionmaker[Session]
+) -> uuid.UUID:
+    api, user_id, _ = client_t
+    actor = uuid.UUID(user_id)
+    give(sm, actor, units=10_000)
+    cast("FastAPI", api.app).dependency_overrides[get_usage_meter] = lambda: enforcing_meter(sm)
+    return actor
+
+
+@pytest.mark.parametrize(
+    ("paper_code", "sentence"),
+    [("0606/12", INACTIVE_UPLOAD_MESSAGE), ("0610/51", PRACTICAL_PAPER_MESSAGE)],
+)
+def test_a_refused_paper_is_never_parsed_when_the_scan_names_no_exam(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+    paper_code: str,
+    sentence: str,
+) -> None:
+    """The scan's exam cannot be read, so only the scheme beside it places the paper.
+
+    The scheme's cover is read for the paper and refused before any parse: neither the
+    deterministic parse nor the paid model parse is attempted, nothing is extracted or marked,
+    nothing is charged, and the student is told the refusal, never a generic failure.
+    """
+    actor = _enforce_billing(client, pg_sessionmaker)
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    _seed_subject(pg_sessionmaker, "0610")
+    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
+    ran = _forbid_marking_calls(monkeypatch)
+
+    body, pid, _repo = _correct(
+        client,
+        monkeypatch,
+        None,
+        pg_sessionmaker,
+        scheme_pdf=cover_only_scheme_pdf(paper_code),
+        detection_fails=True,
+    )
+
+    assert scheme_work.parses == []
+    assert scheme_work.identity_reads == 1
+    assert ran == []
     assert sentence in body
     assert "went wrong" not in body.lower()
     assert '"phase": "complete"' not in body
-    assert ran == []
     assert _status(pg_sessionmaker, pid) == UploadStatus.failed
     assert _progress(pg_sessionmaker, pid) == ("refused", sentence)
     jobs = jobs_for(pg_sessionmaker, actor)
     assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
     assert_nothing_held_or_charged(pg_sessionmaker)
+
+
+@pytest.mark.parametrize("detection", ["fails", "off"])
+def test_a_paper_nothing_names_is_stopped_before_any_parse(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+    detection: str,
+) -> None:
+    """Neither the scan nor the scheme's cover names the paper: no blind parse, one sentence.
+
+    The student is told they can check the cover and try again (and the screen offers "No,
+    change paper"), never "no mark scheme" and never a generic failure.
+    """
+    actor = _enforce_billing(client, pg_sessionmaker)
+    ran = _forbid_marking_calls(monkeypatch)
+
+    body, pid, _repo = _correct(
+        client,
+        monkeypatch,
+        None,
+        pg_sessionmaker,
+        scheme_pdf=cover_only_scheme_pdf(None),
+        detection_fails=detection == "fails",
+        detection_off=detection == "off",
+    )
+
+    assert scheme_work.parses == []
+    assert scheme_work.identity_reads == 1
+    assert ran == []
+    assert PAPER_UNIDENTIFIED_MESSAGE in body
+    assert "no mark scheme" not in body.lower()
+    assert "went wrong" not in body.lower()
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert _progress(pg_sessionmaker, pid) == ("refused", PAPER_UNIDENTIFIED_MESSAGE)
+    jobs = jobs_for(pg_sessionmaker, actor)
+    assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
+    assert_nothing_held_or_charged(pg_sessionmaker)
+
+
+def test_a_supported_paper_with_an_unreadable_scan_is_still_marked(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+) -> None:
+    """Reading the scheme's cover first costs a supported paper nothing but one free read."""
+    _seed_subject(pg_sessionmaker, "0610")
+    _seed_paper(pg_sessionmaker, "0610", 6, practical=False)
+
+    body, pid, _repo = _correct(
+        client,
+        monkeypatch,
+        None,
+        pg_sessionmaker,
+        scheme_pdf=cover_only_scheme_pdf("0610/61"),
+        detection_fails=True,
+    )
+
+    assert scheme_work.identity_reads == 1
+    # The same parses, in the same order, as before the cover was read.
+    assert scheme_work.parses == ["deterministic", "paid"]
+    assert PAPER_UNIDENTIFIED_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+@pytest.mark.parametrize("with_scheme", [True, False])
+def test_a_normal_run_reads_no_scheme_cover_and_makes_no_new_call(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+    with_scheme: bool,
+) -> None:
+    """The scan names the exam: the paper is placed from it, so no new step runs at all."""
+    _seed_subject(pg_sessionmaker, "0610")
+    _seed_paper(pg_sessionmaker, "0610", 6, practical=False)
+    if not with_scheme:
+        monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: _mcq_scheme())
+
+    body, pid, _repo = _correct(
+        client,
+        monkeypatch,
+        _meta("0610", 6),
+        pg_sessionmaker,
+        scheme_pdf=cover_only_scheme_pdf("0610/61") if with_scheme else None,
+    )
+
+    assert scheme_work.identity_reads == 0
+    assert scheme_work.parses == (["deterministic", "paid"] if with_scheme else [])
+    assert PAPER_UNIDENTIFIED_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.complete
+
+
+def test_no_exam_and_no_scheme_is_the_unchanged_no_scheme_stop(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_work: SchemeWork,
+) -> None:
+    """Nothing to parse and nothing to read: today's "no mark scheme" stop, with no new step."""
+    body, pid, _repo = _correct(client, monkeypatch, None, pg_sessionmaker, detection_fails=True)
+
+    assert scheme_work.identity_reads == 0
+    assert scheme_work.parses == []
+    assert PAPER_UNIDENTIFIED_MESSAGE not in body
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert _progress(pg_sessionmaker, pid)[0] == "no_scheme"
 
 
 def test_upload_refused_from_the_resolved_scheme_when_detection_is_empty(

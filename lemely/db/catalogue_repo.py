@@ -59,9 +59,17 @@ INACTIVE_UPLOAD_MESSAGE = "This subject is no longer offered, so this paper can'
 #: What a request for new work in a retired subject is told (it is read-only).
 INACTIVE_SUBJECT_MESSAGE = "This subject is no longer offered."
 
-#: Both marking refusals: written for the person marking, so they may be shown as they are.
+#: What is told when nothing names the paper: the scan's exam could not be read and the mark
+#: scheme alongside it names none. Lemely does not parse a scheme for a paper it cannot place
+#: (owner decision 98), so the run stops here, before any model call, and charges nothing.
+PAPER_UNIDENTIFIED_MESSAGE = (
+    "We couldn't tell which paper this is, so it wasn't marked. "
+    "Check that the cover page is in the scan, then try again."
+)
+
+#: Every marking refusal: written for the person marking, so they may be shown as they are.
 PAPER_REFUSAL_MESSAGES: frozenset[str] = frozenset(
-    {PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE}
+    {PRACTICAL_PAPER_MESSAGE, INACTIVE_UPLOAD_MESSAGE, PAPER_UNIDENTIFIED_MESSAGE}
 )
 
 

@@ -56,7 +56,11 @@ from lemely.core.object_keys import SCHEME_OBJECT_NAME, holds_own_scheme_key, si
 from lemely.core.rounding import exact_percent, percent_of, round_half_up
 from lemely.core.schemas import ExamMetadata, WeaknessReport
 from lemely.db.attempt_repo import AttemptRepository, UploadDeletedError
-from lemely.db.catalogue_repo import CatalogueService, PaperRefusedError
+from lemely.db.catalogue_repo import (
+    PAPER_UNIDENTIFIED_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
+)
 from lemely.db.class_repo import ClassService, JoinCodeError
 from lemely.db.history_repo import DbHistoryStore
 from lemely.db.invite_repo import (
@@ -89,7 +93,11 @@ from lemely.io.rasterise import ScanRenderFailedError
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
 from lemely.io.scan_render import RenderRefused
-from lemely.io.scheme_parse import SchemeReadFailedError, WorkerSchemeParser
+from lemely.io.scheme_parse import (
+    SchemeReadFailedError,
+    WorkerSchemeIdentity,
+    WorkerSchemeParser,
+)
 from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.runtime.config import Settings, llm_key_configured
 from lemely.runtime.errors import PaidCallGuardError, RunStopError
@@ -1099,6 +1107,24 @@ def _require_markable(catalogue: CatalogueService, subject_code: str, paper_numb
         raise PaperRefusedError(refusal)
 
 
+def require_scheme_paper_markable(catalogue: CatalogueService, sibling_scheme: Path) -> None:
+    """Settle which paper an attached scheme is for, and refuse it, before it is parsed.
+
+    For a run whose scan names no exam (detection is off, failed, or found nothing): the scheme
+    alongside it is then the only thing that places the paper. Its cover is read for the
+    subject and paper alone, free and bounded, and checked against the catalogue; a practical
+    test or a retired subject is refused. A scheme that names no paper stops the run with
+    :data:`PAPER_UNIDENTIFIED_MESSAGE`: it is never parsed blind, because the parse can fall
+    through to a paid model call for a paper Lemely would then refuse (owner decision 98).
+    Raises :class:`PaperRefusedError`; a worker failure is a
+    :class:`~lemely.io.scheme_parse.SchemeReadFailedError`.
+    """
+    identity = WorkerSchemeIdentity()(sibling_scheme)
+    if identity.subject_code is None or identity.paper_number is None:
+        raise PaperRefusedError(PAPER_UNIDENTIFIED_MESSAGE)
+    _require_markable(catalogue, identity.subject_code, identity.paper_number)
+
+
 @router.post("/student/correct")
 def student_correct(
     payload: CorrectRequest,
@@ -1437,8 +1463,17 @@ def student_correct(
                     # from the scan's detected identity before anything is reserved or looked up,
                     # so a refused paper costs nothing: no hold on the subject's chain, no scheme
                     # read, no marking call.
+                    #
+                    # A scan whose exam could not be read is placed by the scheme beside it, read
+                    # for its paper code alone (free) and decided the same way, before that scheme
+                    # is parsed: its parse can reach a paid model call. A scheme that names no
+                    # paper is never parsed blind (owner decision 98). With no scheme either there
+                    # is nothing to parse, and the run ends as "no mark scheme" below.
                     if metadata is not None:
                         _require_markable(catalogue, metadata.subject_code, metadata.paper_number)
+                    elif sibling_scheme is not None:
+                        require_scheme_paper_markable(catalogue, sibling_scheme)
+                        owns_run()
                     # Spec §2.2: reserve on the chain for this paper's subject (None
                     # when detection is off or failed: the student's own balance).
                     job.bind_subject(metadata.subject_code if metadata is not None else None)
@@ -1451,9 +1486,11 @@ def student_correct(
                         sibling_scheme, corpus, settings, gemini_client, metadata=metadata
                     )
                     owns_run()
-                    # The scheme names a paper too, and a scan whose subject could not be read is
-                    # known by it alone: each stored identity is checked on its own, before the
-                    # extraction and marking calls that cost the most.
+                    # The resolved scheme names a paper too, and it can differ from the scan's (a
+                    # scheme attached for another paper): each identity is checked on its own,
+                    # before the extraction and marking calls that cost the most. This is a
+                    # second check, not the first: the scan's or the scheme's cover decided the
+                    # paper above, before any parse.
                     if mark_scheme is not None:
                         _require_markable(
                             catalogue,
