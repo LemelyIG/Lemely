@@ -1,0 +1,24 @@
+{
+  "status": "proposed: the owner has not yet confirmed these as unpublished",
+  "note": "Files that are on no source fetched so far. scripts/corpus_coverage.py treats each stem as not expected. Remove an entry the moment its file is added: an exception for a file that exists fails the check.",
+  "exceptions": [
+    {
+      "stem": "0580_s26_ms_41",
+      "reason": "Mark scheme for May/June 2026 paper 41 is not on any fetched source; its question paper is.",
+      "checked": ["bestexamhelp.com: 404", "papers.xtremepape.rs: 404"],
+      "checked_on": "2026-12-08"
+    },
+    {
+      "stem": "0625_s20_ms_33",
+      "reason": "Mark scheme for May/June 2020 paper 33 is not on any fetched source.",
+      "checked": ["bestexamhelp.com: 404", "papers.xtremepape.rs: 404"],
+      "checked_on": "2026-12-08"
+    },
+    {
+      "stem": "0625_s20_qp_33",
+      "reason": "Question paper for May/June 2020 paper 33 is not on any fetched source.",
+      "checked": ["bestexamhelp.com: 404", "papers.xtremepape.rs: 404"],
+      "checked_on": "2026-12-08"
+    }
+  ]
+}

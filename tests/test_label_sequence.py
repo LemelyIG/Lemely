@@ -2664,7 +2664,8 @@ _KNOWN_DUPLICATES = {
 
 def test_the_corpus_has_exactly_the_known_duplicated_leaf_ids() -> None:
     paths = sorted(_CORPUS.rglob("*.json"))
-    assert len(paths) == 289
+    manifest = json.loads((_CORPUS.parent / "manifest.json").read_text())
+    assert len(paths) == len(manifest["file_sha256"])
     found: set[tuple[str, str]] = set()
     for path in paths:
         scheme = _load(path)
