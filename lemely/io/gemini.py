@@ -9,6 +9,7 @@ import io
 import json
 import math
 import re
+import struct
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -33,6 +34,7 @@ from lemely.io.cost_ledger import CostLedger
 from lemely.io.llm import price_overrides
 from lemely.io.llm.cost_meter import record_llm_cost, usd_decimal
 from lemely.io.llm.errors import CapTruncatedError as _CapTruncatedError
+from lemely.io.llm.errors import SchemeDeadlineExceeded
 from lemely.io.llm.errors import TransientCallError as _TransientError
 from lemely.io.llm.gemini_provider import GeminiProvider
 from lemely.io.llm.model_costs import record_model_cost
@@ -46,12 +48,16 @@ from lemely.io.llm.pricing import (
 )
 from lemely.io.llm.request import (
     LEGACY_CLAUDE_CACHE_PLAN,
+    SCHEME_MAX_OUTPUT_TOKENS,
+    SCHEME_TASK_TAG,
     CachePlan,
     CodeExecution,
     DocumentInput,
     ImageInput,
     LLMRequest,
+    MarkSchemeRequest,
     provider_fingerprint,
+    scheme_page_label,
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
@@ -418,6 +424,64 @@ def _remaining_call_seconds() -> float | None:
     return remaining
 
 
+#: A mark-scheme call through the local Claude gateway is sent as ``claude/<model>``; the bare
+#: model id stays the name for provider selection, ledger prices and the deployed route.
+SCHEME_GATEWAY_ROUTE_PREFIX = "claude/"
+#: The documented most a Claude Haiku/Sonnet reply can hold (platform models overview). The
+#: gateway ignored ``max_tokens`` in the fin4 measurement (a probe capped at 1,500 returned
+#: 17,098 output tokens), so a gateway call is bounded by this instead of by the cap it sent.
+SCHEME_GATEWAY_OUTPUT_CEILING = 128_000
+#: Framing the byte rule below does not see: per content block, and once per message.
+_SCHEME_BLOCK_OVERHEAD_TOKENS = 16
+_SCHEME_INPUT_SLACK_TOKENS = 1_000
+#: What an image whose size cannot be read is bounded at (the most one image costs).
+_SCHEME_UNREADABLE_IMAGE_TOKENS = 1_600
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _scheme_image_tokens_ub(data: bytes) -> int:
+    """At most width x height / 750 tokens for one image; the cap when its size is unreadable."""
+    if data[:8] == _PNG_SIGNATURE and data[12:16] == b"IHDR" and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        return math.ceil(int(width) * int(height) / 750)
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as image:
+            return math.ceil(image.width * image.height / 750)
+    except Exception:  # an unreadable image: the bound stays conservative
+        return _SCHEME_UNREADABLE_IMAGE_TOKENS
+
+
+def _scheme_input_tokens_ub(request: MarkSchemeRequest) -> int:
+    """An upper bound on the input tokens of ``request``.
+
+    A token covers at least one UTF-8 byte of text, and an image at most width x height / 750
+    tokens, so the sum is a bound that holds whatever the tokenizer does (a count endpoint
+    undercounted the measured gateway by about 2x).
+    """
+    total = _SCHEME_INPUT_SLACK_TOKENS
+    total += len(request.system.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    total += len(request.user.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    pages = len(request.pages)
+    for page in request.pages:
+        text = scheme_page_label(page.number, pages) + page.text
+        total += len(text.encode()) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+        if request.with_images and page.png is not None:
+            total += _scheme_image_tokens_ub(page.png) + _SCHEME_BLOCK_OVERHEAD_TOKENS
+    return total
+
+
+def _scheme_request_bytes(request: MarkSchemeRequest) -> int:
+    """What the request body carries, near enough: the text plus the base64 images."""
+    size = len(request.system.encode()) + len(request.user.encode())
+    for page in request.pages:
+        size += len(page.text.encode())
+        if request.with_images and page.png is not None:
+            size += 4 * math.ceil(len(page.png) / 3)
+    return size
+
+
 #: The pixel-box version of the structured call in progress (a Claude request that asks
 #: for pixel boxes and has them converted); None outside one, and on every Gemini call.
 _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -722,6 +786,9 @@ class CallRecord:
     cache_write_1h_tokens: int = 0
     #: Billed code-execution container time.
     container_seconds: float = 0.0
+    #: Which generation of a multi-call task this was (a mark-scheme parse's ``full``,
+    #: ``resend``, ``fixq3``, ``redo``, ``retry`` or ``verify``); None for every other call.
+    phase: str | None = None
 
 
 def process_call_records() -> list[CallRecord]:
@@ -1346,7 +1413,9 @@ class GeminiClient:
                         "No Anthropic API key configured (ANTHROPIC_API_KEY); "
                         "cannot call a claude- model."
                     )
-                self._anthropic_adapter = AnthropicAdapter.from_api_key(key.get_secret_value())
+                self._anthropic_adapter = AnthropicAdapter.from_api_key(
+                    key.get_secret_value(), self._settings.anthropic_base_url
+                )
         return self._anthropic_adapter
 
     def start_new_run(self) -> None:
@@ -2198,6 +2267,7 @@ class GeminiClient:
         sends_thinking: bool = True,
         extra_usd_now: float = 0.0,
         extra_usd_2027: float = 0.0,
+        phase: str | None = None,
     ) -> None:
         """Account for one paid response: counters, ledger, log line, events.
 
@@ -2335,6 +2405,7 @@ class GeminiClient:
                 cache_write_5m_tokens=write_5m,
                 cache_write_1h_tokens=write_1h,
                 container_seconds=container_s,
+                phase=phase,
             )
             if _recording_depth > 0:
                 _process_call_records.append(record)
@@ -2383,6 +2454,7 @@ class GeminiClient:
             # a sweep actually ran under.
             params_fingerprint=params_fingerprint,
             **extra_usage,
+            **({"phase": phase} if phase else {}),
             **(extra_log_fields or {}),
         )
         bus.publish(
@@ -2734,6 +2806,145 @@ class GeminiClient:
         )
         self._check_stop(reply, req)
         return reply.text
+
+    def _scheme_model(self) -> str:
+        """The mark-scheme model, refusing anything that is not a Claude model."""
+        model = self._settings.gemini.model_for(SCHEME_TASK_TAG)
+        if not is_anthropic_model(model):
+            raise ExternalServiceError(
+                f"The mark-scheme parse runs on Claude only, but [gemini] mark_scheme_model "
+                f"resolves to {model!r}. Update mark_scheme_model "
+                "(LEMELY_GEMINI__MARK_SCHEME_MODEL) to claude-haiku-5-5."
+            )
+        return model
+
+    def _scheme_wire_model(self, model: str) -> str:
+        """The model id on the wire for a mark-scheme call.
+
+        Deployed (staging, production) the bare model goes to the API directly. Locally, with
+        no environment set, the call goes through the gateway the local wrapper supplies as
+        ``claude/<model>``; a missing gateway URL or key fails here, before anything is sent,
+        so a local run can never fall through to a direct call.
+        """
+        settings = self._settings
+        if settings.environment is not None:
+            return model
+        key = settings.anthropic_api_key
+        if not settings.anthropic_base_url:
+            raise ExternalServiceError(
+                "A local mark-scheme call goes through the Claude gateway the local wrapper "
+                "provides, and ANTHROPIC_BASE_URL (or LEMELY_ANTHROPIC_BASE_URL) is not set; "
+                "a direct local call is refused."
+            )
+        if key is None or not key.get_secret_value():
+            raise ExternalServiceError(
+                "A local mark-scheme call goes through the Claude gateway, and its key "
+                "(ANTHROPIC_API_KEY or LEMELY_ANTHROPIC_API_KEY) is not set."
+            )
+        return f"{SCHEME_GATEWAY_ROUTE_PREFIX}{model}"
+
+    @staticmethod
+    def _scheme_seconds_left(deadline: float) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SchemeDeadlineExceeded("The mark-scheme deadline passed before the call was sent")
+        return remaining
+
+    def mark_scheme_call_bound_usd(self, request: MarkSchemeRequest) -> float:
+        """A conservative USD bound on one mark-scheme call, for admission before it is sent.
+
+        Every input token is priced at the 1-hour cache-write rate, the highest input rate (a
+        read or plain input costs less), in the model's upper tier when the bound crosses its
+        threshold; the output is the cap the call is sent with, or on the gateway route the
+        documented maximum, which the gateway does not honour the cap below. Fails closed,
+        as a call does, for a model with no price. Makes no call and records nothing.
+        """
+        model = self._scheme_model()
+        input_tokens = _scheme_input_tokens_ub(request)
+        output_tokens = SCHEME_MAX_OUTPUT_TOKENS
+        if self._settings.environment is None:
+            output_tokens = max(output_tokens, SCHEME_GATEWAY_OUTPUT_CEILING)
+        return price_call(
+            model,
+            self._settings,
+            input_tokens=input_tokens,
+            cached_tokens=0,
+            output_tokens=output_tokens,
+            on=_today(),
+            cache_write_5m_tokens=0,
+            cache_write_1h_tokens=input_tokens,
+        )
+
+    def complete_mark_scheme(self, request: MarkSchemeRequest, *, deadline: float) -> ProviderReply:
+        """Send one mark-scheme generation once, and account for it.
+
+        The metered surface the fin4 parser drives: one attempt, no retry, no reply cache. The
+        refusal, the cap stop and a reply the parser later rejects are all billed and recorded
+        here; a refusal or cap stop is returned in ``stop_reason``, not raised. ``deadline`` is
+        an absolute ``time.monotonic()`` value; the attempt's HTTP timeout is what remains of it.
+
+        Order, each step before anything is sent: the model must be Claude, the deadline must
+        not have passed, the local gateway must be configured, the content must fit the API,
+        the model must be priced, the cost ceiling and the paid-call guard must pass, and the
+        deadline must still not have passed.
+
+        Raises:
+            SchemeDeadlineExceeded: the deadline passed (nothing was sent).
+            ExternalServiceError: the model is not Claude, or the transport is not configured.
+            CostCeilingError, RunStopError: the ceiling or the paid-call guard refused.
+            ProviderError: the request does not fit the API, or the API refused it.
+            ProviderTransientError: 429, 529, a 5xx or a connection failure.
+        """
+        from lemely.io.llm.claude_provider import MAX_REQUEST_BYTES, usage_as_gemini_response
+        from lemely.io.llm.provider import ProviderReply
+        from lemely.io.providers.anthropic_adapter import scheme_content_blocks
+
+        model = self._scheme_model()
+        self._scheme_seconds_left(deadline)
+        wire_model = self._scheme_wire_model(model)
+        content = scheme_content_blocks(
+            request.pages, with_images=request.with_images, user=request.user
+        )
+        size = _scheme_request_bytes(request)
+        if size > MAX_REQUEST_BYTES:
+            raise ProviderError(
+                f"the request is {size} bytes; one Claude request takes at most {MAX_REQUEST_BYTES}"
+            )
+        adapter = self._anthropic
+        self._require_price(model)
+        self._check_cost_ceiling()
+        run_paid_call_guard()
+        timeout = self._scheme_seconds_left(deadline)
+        started = time.monotonic()
+        reply = adapter.complete_scheme(
+            wire_model=wire_model,
+            system_prompt=request.system,
+            content=content,
+            timeout_seconds=timeout,
+        )
+        latency_ms = int((time.monotonic() - started) * 1000)
+        response = usage_as_gemini_response(reply.usage)
+        log = structlog.get_logger().bind(
+            component="gemini_client", task_tag=SCHEME_TASK_TAG, phase=request.phase
+        )
+        self._record_spend(
+            response=response,
+            model=model,
+            task_tag=SCHEME_TASK_TAG,
+            latency_ms=latency_ms,
+            log=log,
+            params_fingerprint=f"scheme|model={model}|max_tokens={SCHEME_MAX_OUTPUT_TOKENS}|effort=low",
+            extra_log_fields={"pages": len(request.pages), "with_images": request.with_images},
+            phase=request.phase,
+        )
+        return ProviderReply(
+            text=reply.text,
+            usage_response=response,
+            stop_reason=reply.stop_reason,
+            stop_detail=str(reply.stop_reason),
+            latency_ms=latency_ms,
+            usage=reply.usage,
+        )
 
     def _call_code_execution_once(
         self, model: str, prompt: str, log: Any, task_tag: str | None, *, params_fingerprint: str

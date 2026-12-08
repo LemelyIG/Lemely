@@ -119,7 +119,12 @@ def _pinned(settings: Settings, values: Mapping[str, object]) -> Settings:
         # Validate the new value, but keep the section's own fields-set: `model_validate` of a
         # whole dump would mark every field as explicitly set, and `_claude_output_cap` treats
         # an explicit `max_output_tokens_for` as the operator's, not the shipped default.
-        type(section).model_validate({**section.model_dump(), field: value})
+        checked = {**section.model_dump(), field: value}
+        if section_name == "gemini":
+            # The pin holds the retired Gemini scheme parse on purpose (the Gemini golden tests
+            # drive it). Settings refuses that model, so check everything else.
+            checked["mark_scheme_model"] = GeminiSettings.model_fields["mark_scheme_model"].default
+        type(section).model_validate(checked)
         settings = settings.model_copy(
             update={section_name: section.model_copy(update={field: value})}
         )
@@ -131,7 +136,12 @@ def pre_flip_gemini(**overrides: Any) -> GeminiSettings:
     pinned = {
         k.partition(".")[2]: v for k, v in PRE_FLIP_DEFAULTS.items() if k.startswith("gemini.")
     }
-    return GeminiSettings(**{**pinned, **overrides})
+    # Settings refuses a gemini- scheme model, so the pin is applied after construction.
+    scheme = pinned.pop("mark_scheme_model", None)
+    settings = GeminiSettings(**{**pinned, **overrides})
+    if scheme is not None and "mark_scheme_model" not in overrides:
+        settings = settings.model_copy(update={"mark_scheme_model": scheme})
+    return settings
 
 
 def pin_pre_flip(settings: Settings) -> Settings:

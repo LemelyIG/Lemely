@@ -602,6 +602,30 @@ def doctor_cmd(ctx: click.Context, no_network: bool) -> None:
         ),
     )
 
+    # The LLM mark-scheme fallback (the fin4 parse) is Claude-only and off until switched on.
+    # A local run (no environment) sends it through the Claude gateway the local wrapper
+    # provides, so switched on without a gateway URL it would refuse every call.
+    scheme_gemini = settings.gemini
+    if not scheme_gemini.mark_scheme_fallback_enabled:
+        scheme_ok, scheme_detail = (
+            True,
+            "off (mark_scheme_fallback_enabled = false): a scheme the deterministic parser "
+            "cannot read fails as before",
+        )
+    elif settings.environment is None and not settings.anthropic_base_url:
+        scheme_ok, scheme_detail = (
+            False,
+            "on, but this is a local run and ANTHROPIC_BASE_URL (or LEMELY_ANTHROPIC_BASE_URL) "
+            "is not set: the local wrapper's Claude gateway is required",
+        )
+    else:
+        scheme_ok, scheme_detail = (
+            True,
+            f"on, model {scheme_gemini.model_for('mark_scheme')}"
+            + (" via the local gateway" if settings.environment is None else ""),
+        )
+    record("mark_scheme_fallback", scheme_ok, detail=scheme_detail)
+
     # Spec 2026-10-19 §2a: page images for claude- tags go to the Files API, which a
     # workspace-scoped key can read back. A standard key cannot report its workspace,
     # so this stays a static advisory.

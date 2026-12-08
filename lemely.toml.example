@@ -22,17 +22,26 @@ format = "auto"
 model = "claude-haiku-5-5"
 
 # Per-task model overrides (omit a key to use the global `model` above).
-# Sub-project C: every tag but mark_scheme defaults to claude-haiku-5-5 (needs
-# ANTHROPIC_API_KEY); mark_scheme stays on gemini-2.5-flash (Haiku's parse failed
-# parity with the deterministic parser). These are commented out here purely as
-# documentation of what you are overriding if you uncomment one. A gemini- model
-# needs GEMINI_API_KEY. Run `lemely doctor` to see what
-# model_for() actually resolves for every tag.
-# mark_scheme_model    = "gemini-2.5-flash"
+# Every tag defaults to claude-haiku-5-5 (needs ANTHROPIC_API_KEY). mark_scheme is
+# Claude-only: a gemini- value for it fails startup. The other tags may be given a
+# gemini- model (it needs GEMINI_API_KEY). These are commented out here purely as
+# documentation of what you are overriding if you uncomment one. Run
+# `lemely doctor` to see what model_for() actually resolves for every tag.
+# mark_scheme_model    = "claude-haiku-5-5"
 # extraction_model     = "claude-haiku-5-5"
 # correction_model     = "claude-haiku-5-5"
 # generation_model     = "claude-haiku-5-5"
 # scan_metadata_model  = "claude-haiku-5-5"
+
+# The LLM mark-scheme fallback (the fin4 parse): used when the deterministic parser
+# cannot read a scheme. Off until you switch it on, in every environment
+# (LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED). A local run reaches Claude only
+# through the gateway your local wrapper provides: export ANTHROPIC_BASE_URL and
+# ANTHROPIC_API_KEY (or the LEMELY_ prefixed names); the call is sent as
+# claude/<model>. Deployed (staging, production) it goes to the API directly.
+# The most one scheme parse may spend across all its calls is the budget below.
+# mark_scheme_fallback_enabled = false
+# mark_scheme_budget_usd = 1.5
 
 # Escalation: re-mark with a stronger/thinking-harder model when confidence <
 # threshold. Reachable even when escalation_model == correction_model (F1):

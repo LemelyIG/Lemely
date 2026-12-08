@@ -11,3 +11,12 @@ class TransientCallError(Exception):
 
 class CapTruncatedError(ExternalServiceError):
     """A reply cut off at an output cap: billed, recorded unparsed, retried once afresh."""
+
+
+class SchemeDeadlineExceeded(ExternalServiceError):
+    """A mark-scheme call was refused because its absolute deadline had passed: nothing was sent.
+
+    Raised by ``GeminiClient.complete_mark_scheme`` before the paid-call guard and before the
+    request leaves, and again when the deadline lapses between the guard and the send. The caller
+    stops its recovery loop on it; no later call can fit either.
+    """

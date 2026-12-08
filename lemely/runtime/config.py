@@ -67,6 +67,13 @@ def _blank_to_none(value: object) -> object:
 _ENVIRONMENTS = frozenset({"staging", "production"})
 
 
+def _empty_is_none(value: object) -> object:
+    """An empty or blank string is an unset value (an exported but empty variable)."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
 def _known_environment(value: object) -> object:
     """``staging``/``production``, else ``None`` (read only), never a boot failure (D1).
 
@@ -192,19 +199,28 @@ def _shipped_claude_effort_for() -> dict[str, ClaudeEffort]:
 
 class GeminiSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # Sub-project C flip: every task tag but mark_scheme defaults to claude-haiku-5-5. The
+    # Sub-project C flip: every task tag defaults to claude-haiku-5-5. The
     # screened tags (extraction, correction, scan_metadata, the binder) passed the real-split
     # judgement (BUILD/accuracy-runs/claude-c-2026-10-26-live3/FLIP.md); generation, study_plan,
     # self_review_judge and question_validity (the `model` fallback) passed a live smoke
     # test (.superpowers/sdd/c-p4-smoke.md). The Gemini names these replaced:
     # gemini-2.5-flash (model), gemini-3.5-flash-lite (extraction, generation,
-    # scan_metadata), gemini-3.1-flash-lite (correction). A gemini- model still works, by config.
+    # scan_metadata), gemini-3.1-flash-lite (correction). A gemini- model still works, by config,
+    # for every tag but mark_scheme.
     model: str = "claude-haiku-5-5"
     # Per-task model overrides — each falls back to `model` when unset.
-    # Stays on Gemini: Haiku's LLM parse did not match the deterministic parser on theory
-    # schemes (total 83 vs 80 after a failed first attempt; an extra leaf), so the parity
-    # check failed (.superpowers/sdd/c-p4-ms-parity.md). Needs GEMINI_API_KEY.
-    mark_scheme_model: str | None = "gemini-2.5-flash"
+    # mark_scheme: the fin4 parse (docs/fin4-scheme-parse.md) runs on Claude Haiku, like
+    # correction_model. Gemini is retired for scheme parsing: a gemini- value fails startup
+    # (`_scheme_model_is_claude`). The fallback itself is off until `mark_scheme_fallback_enabled`.
+    mark_scheme_model: str | None = "claude-haiku-5-5"
+    # Rollout kill switch for the LLM mark-scheme fallback (fin4). Off in every environment
+    # until it is turned on deliberately: a deterministic parse failure then reaches the user
+    # as it always has. LEMELY_GEMINI__MARK_SCHEME_FALLBACK_ENABLED.
+    mark_scheme_fallback_enabled: bool = False
+    # The most one scheme parse may spend in all its calls together, USD: observed charges plus
+    # a conservative bound on the next call must stay under it. A starting value, to be
+    # calibrated from the staging measurement; the first call alone bounds near $0.16 deployed.
+    mark_scheme_budget_usd: float = Field(default=1.5, gt=0, allow_inf_nan=False)
     extraction_model: str | None = "claude-haiku-5-5"
     correction_model: str | None = "claude-haiku-5-5"
     generation_model: str | None = "claude-haiku-5-5"
@@ -395,6 +411,26 @@ class GeminiSettings(BaseModel):
                     f"claude_cache_for[{tag!r}]: at most 4 distinct spots, got {spots}"
                 )
         return value
+
+    @model_validator(mode="after")
+    def _scheme_model_is_claude(self) -> GeminiSettings:
+        """The scheme parse is Claude-only: a stale Gemini model fails here, at startup."""
+        model = self.mark_scheme_model
+        if model is None:
+            if not self.model.startswith("claude-"):
+                raise ValueError(
+                    "[gemini] mark_scheme_model is unset and falls back to the global "
+                    f"[gemini] model {self.model!r}, which is not a claude- model: the mark-scheme "
+                    "parse runs on Claude only. Set mark_scheme_model "
+                    "(LEMELY_GEMINI__MARK_SCHEME_MODEL) to claude-haiku-5-5."
+                )
+        elif not model.startswith("claude-"):
+            raise ValueError(
+                f"[gemini] mark_scheme_model is {model!r}: the mark-scheme parse runs on Claude "
+                "only. Update mark_scheme_model (LEMELY_GEMINI__MARK_SCHEME_MODEL) to "
+                "claude-haiku-5-5, or remove the override."
+            )
+        return self
 
     @model_validator(mode="after")
     def _reason_first_excludes_citations(self) -> GeminiSettings:
@@ -1881,6 +1917,14 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("LEMELY_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
     )
+    # The Claude gateway the local wrapper supplies (a base URL plus the key above). The
+    # mark-scheme call goes through it when ``environment`` is unset, as ``claude/<model>``;
+    # deployed (staging, production) it goes to the API directly on the bare model id. An
+    # empty value counts as unset.
+    anthropic_base_url: Annotated[str | None, BeforeValidator(_empty_is_none)] = Field(
+        default=None,
+        validation_alias=AliasChoices("LEMELY_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL"),
+    )
 
     @model_validator(mode="after")
     def _a_charge_ends_inside_the_sweep_lock(self) -> Settings:
@@ -1936,10 +1980,19 @@ def anthropic_key_missing_tags(settings: Settings, models: Mapping[str, str]) ->
     (``ExternalServiceError``, not retried), so every paper dies late. Callers
     that run at startup (``lemely doctor``, the web lifespan) use this to say so
     up front. Empty when a key is configured or no tag routes to Anthropic.
+
+    ``mark_scheme`` is Claude-only but counts only once the fallback is switched on
+    (``[gemini] mark_scheme_fallback_enabled``): while it is off the tag is never called, so a
+    deployment that runs the rest of its tags on Gemini needs no Anthropic key for it.
     """
     if settings.anthropic_api_key is not None and settings.anthropic_api_key.get_secret_value():
         return []
-    return [tag for tag, model in models.items() if model.startswith("claude-")]
+    return [
+        tag
+        for tag, model in models.items()
+        if model.startswith("claude-")
+        and (tag != "mark_scheme" or settings.gemini.mark_scheme_fallback_enabled)
+    ]
 
 
 def llm_key_configured(settings: Settings, task_tag: str) -> bool:
