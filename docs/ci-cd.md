@@ -104,6 +104,18 @@ For each of `staging` and `production` the script also creates, idempotently:
   (`lemely-backend-<env>@<project-id>.iam.gserviceaccount.com`), holding
   `roles/storage.objectAdmin` on that bucket only — never a project-level
   storage role.
+- The two admin corpus buckets (`docs/deployment.md` §3.2, the bootstrap step):
+  `<project-id>-corpus-uploads-<env>` for unverified uploads (objects deleted
+  after two days, runtime `objectAdmin`, browser CORS in staging only, headers
+  `Content-Type`, `Content-Range`, `Range`) and `<project-id>-corpus-<env>` for
+  verified files (one-year unlocked retention, no lifecycle or CORS, runtime
+  `objectCreator` + `objectViewer` only, so it can neither delete nor overwrite).
+  The bootstrap refuses to continue while a runtime account holds a delete-capable
+  role on that bucket or, directly, on the project; group, folder and organization
+  grants it cannot see, so the project owner checks those.
+  `deploy.yml` sets `LEMELY_ENVIRONMENT` to the environment it deploys and checks
+  both buckets after the rollout; only staging writes reference data, and
+  staging's database URL must never point at production.
 
 Plus, once per project: the Artifact Registry repo, the Workload Identity
 Federation pool + provider (locked to the `LemelyIG/Lemely` repo specifically
@@ -150,6 +162,11 @@ still does real work here (Postgres, GoTrue auth); only the Storage bucket in ea
 project is dead weight. Deleting it (Dashboard → Storage → the `uploads` bucket) is
 optional and safe — nothing reads or writes it — and left undone here since removing
 it buys nothing at the free tier's storage allowance.
+
+Both projects run PostgreSQL 17, and the CI Postgres service in `ci.yml` is
+`postgres:17` to match: reference releases and production rollbacks set
+`transaction_timeout`, which PostgreSQL 16 does not have. A project still on 16
+must be upgraded before its first release.
 
 > **These Supabase buckets are no longer the ones the deployed backend
 > writes to.** Object storage now defaults to Google Cloud Storage
@@ -273,6 +290,41 @@ Repo → **Settings → Secrets and variables → Actions**:
   `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`
   (all three printed by `gcp-bootstrap.sh`), `CLOUDFLARE_ACCOUNT_ID`.
 - **Secrets** tab (repo-level): `CLOUDFLARE_API_TOKEN`.
+
+### Admin console deployment
+
+`deploy-admin` runs after the smoke test of either environment's run (staging from
+`develop`, production from `main`) when the repository variable
+`ADMIN_CONSOLE_ENABLED` is `true` and the push changed admin files. The
+`admin-changes` job decides that: admin screens and clients, the shared shell and
+components, the admin Worker and its proxy, `wrangler.jsonc`, `_headers`, the web
+package files and `deploy.yml`. A manual run, or a push it can't compare (first or
+forced push), always deploys. Both runs deploy the same Worker, so the last
+deploy to finish is what admins get; a job-level concurrency group keeps two from
+overlapping. It resolves both Cloud Run backends, checks the
+configured Access application through Cloudflare's API, deploys `lemely-web-admin`,
+and checks that the console and both API prefixes redirect to Access sign-in.
+
+| Repository variable | Value |
+| --- | --- |
+| `ADMIN_CONSOLE_ENABLED` | Set to `true` after configuring Cloudflare Access. |
+| `CLOUDFLARE_ACCESS_TEAM_DOMAIN` | Access team hostname, such as `example.cloudflareaccess.com`. |
+| `ADMIN_ACCESS_AUD` | Audience tag of the self-hosted Access application for `admin.lemelyig.com`. |
+
+The existing `CLOUDFLARE_API_TOKEN` also needs **Access: Apps and Policies Read**
+for the account when the console is enabled. See the [admin console rollout](deployment.md#36-admin-console).
+
+**Reference releases need no new secret or variable.** `deploy-backend` sets
+`LEMELY_STORAGE__RELEASE_SOURCE_BUCKET` to staging's corpus bucket in
+production and blank in staging: production copies release files only from
+staging's corpus bucket, through 900 s links staging signs with its runtime
+account (the `serviceAccountTokenCreator` self-grant `gcp-bootstrap.sh`
+already makes). Both read one name from the `resolve-env` job: the repository
+variable `GCS_STAGING_CORPUS_BUCKET`, else `<project-id>-corpus-staging`. Rename
+staging's corpus bucket only there; an environment-level `GCS_CORPUS_BUCKET` on
+staging stops the deploy, since production could not follow it. Production needs outbound HTTPS to `storage.googleapis.com`
+for the copy, which Cloud Run has by default. The release flow, limits and owner
+steps are in [`docs/deployment.md` §3.7](deployment.md#37-reference-releases-staging-to-production).
 
 ## Configuring the deployed service
 
@@ -470,6 +522,14 @@ workers at their limits, the parse worker at its limit, and the run holding
 ten 16 Mpx pages and running `scan_hygiene` on one. With the cap, a second run
 adds nothing; without it, each run in flight would add 959.0 MiB.
 
+Not in the table: an admin corpus finalize (`lemely/reference_admin/uploads.py`)
+copies the upload to a temporary file before checking it, up to 100 MiB, and
+Cloud Run's `/tmp` is in memory, so it counts against the same 2 GiB. One
+finalize runs at a time per process, only in staging (production refuses
+reference writes), and within a 110 s budget (under Cloudflare's 125 s proxy
+timeout), so production's budget is unchanged. Its PDF and image
+checks run in the extraction worker, within that worker's limit.
+
 The interactive worker went from 576 / 704 MiB to 640 / 768 MiB on
 2026-10-05, by the 1.5x-growth rule: a crop of a whole page of a 160 Mpx
 1-bit image peaks at 429 MiB `VmData` (431.5 MiB when it is transparent).
@@ -604,6 +664,10 @@ these directly in GitHub — nothing here needs to be typed anywhere else.
 | `EDGE_ORIGIN_SECRET_PREVIOUS` | Env secret (staging + production) — optional, only while rotating | The value being rotated out: the backend still accepts it, the Worker never sends it. Leave unset otherwise. |
 | `TURNSTILE_SECRET_KEY` / `TURNSTILE_SITE_KEY` | Env secret (staging + production) — optional | Cloudflare dashboard → Turnstile → add a widget for `lemelyig.com` / `staging.lemelyig.com`. The site key is public, the secret key is not. Unset, the waitlist skips the bot check. |
 | `WAITLIST_DIGEST_SECRET` | Env secret (staging + production) — optional | A random string. The backend's digest endpoint and the Cloud Scheduler job's `X-Cron-Secret` header both use it. Unset, the endpoint answers 404 and the scheduler job is skipped with a warning. |
+| `SWEEP_JOBS_SECRET` | Env secret (staging + production) — **required** | At least 32 printable ASCII characters, no whitespace, different from the digest one (`openssl rand -hex 32`). Reaches the backend as `LEMELY_NOTIFICATIONS__JOBS_SECRET` and is the Cloud Scheduler sweep job's `X-Cron-Secret` header. A **preflight step** in the `migrate` job fails the deploy, before any migration runs, anything is built or any traffic moves, when it is missing or malformed, and the reconciler treats a missing value as an error, so **no billing or notification sweep silently stops while the service is idle** (`docs/deployment.md` §5.2). |
+| `SWEEP_JOBS_SECRET_PREVIOUS` | Env secret (staging + production) — optional | Only during a rotation: the old value of `SWEEP_JOBS_SECRET`. Reaches the backend as `LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS`; the sweep route accepts either value. Same format rules (it must differ from the current one). Clear it and redeploy once a Scheduler run has succeeded with the new value (`docs/deployment.md` §5.2, "Rotating the secret"). |
+| `AUTOMATION_SECRET` | Env secret (**staging only**) — optional | A random string (`openssl rand -hex 32`). The admin automations tick (`POST /api/internal/automations/tick`) and its staging-only every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_AUTOMATION__SECRET`, rendered blank in production whatever is set there. Unset, the endpoint answers 404 and the reconcile skips the job with a warning. Every automation job starts disabled either way. |
+| `FLASHCARD_WORKER_SECRET` | Env secret (staging + production) — **required** while `TASKS_BACKEND` is unset (`inline`, the default); kept as a safety net under `cloud` | A random string (`openssl rand -hex 32`). The flashcard writer endpoint (`POST /api/internal/flashcards/generate`) and its every-minute Cloud Scheduler job's `X-Cron-Secret` header both use it; deployed as `LEMELY_FLASHCARD_WORKER_SECRET`. Create it in GitHub for both environments before the first deploy. Unset, the endpoint answers 404, the reconcile skips the scheduler job with a warning, and under `inline` AI decks are never written and time out. |
 
 **No new secret or variable for GCS.** The upload bucket and the runtime service
 account `deploy.yml` deploys as are both just names `deploy.yml` derives itself from
@@ -952,9 +1016,25 @@ the gap above where the `*.run.app` URL bypasses the Worker.
 ### Cloud Scheduler jobs
 
 `.github/scheduler-jobs.json` is the desired state, and `scripts/scheduler_reconcile.py` brings
-Cloud Scheduler (`us-central1`) in line with it as the **last step of `deploy-backend`**, after the
-serving-revision and health checks. Today it holds the daily waitlist digest
-(`0 7 * * *` UTC, `POST /api/internal/waitlist/digest` on the public host).
+Cloud Scheduler (`us-central1`) in line with it after the serving-revision and health checks in
+`deploy-backend`, before the independent bucket checks. It holds the daily waitlist digest
+(`0 7 * * *` UTC, `POST /api/internal/waitlist/digest`), the sweeper trigger `sweep`
+(`* * * * *` UTC, `POST /api/internal/jobs/sweep`, secret `SWEEP_JOBS_SECRET`), which runs one
+billing and notification sweep pass because Cloud Run scales the in-process loop to nothing
+(`docs/deployment.md` §5.2 has the decision, the response and the manual
+`gcloud scheduler jobs create http` commands), the OIDC task jobs below, and the staging-only
+admin automations tick (every minute, `POST /api/internal/automations/tick`).
+
+- **Host.** Every job calls the canonical backend URL (`status.url` of the Cloud Run service,
+  resolved and checked by the "Resolve the canonical backend URL" step). The script refuses an
+  empty, non-https or revision-tag (`---`) host, so a job never targets a tag. The
+  sweep-driver check resolves the same URL before the deploy.
+- **Environments.** An entry may list `"environments"` (default both). In an environment it does
+  not list, the job is not desired, so a managed copy there is deleted. `automations-tick` lists
+  only `["staging"]`, and `deploy.yml` renders `LEMELY_AUTOMATION__SECRET` blank in production, so
+  the route answers 404 there even if called by hand.
+- **Alert emails.** A failed alert email is retried under the same Resend idempotency key, which
+  Resend keeps for 24 hours: a batch retried after that (the tick paused a day) may arrive twice.
 
 - Jobs are named `lemely-<environment>-<id>`. Missing jobs are created, existing ones are
   rewritten (schedule, URI and the `X-Cron-Secret` header, so a rotated secret propagates), and
@@ -964,13 +1044,40 @@ serving-revision and health checks. Today it holds the daily waitlist digest
   with `lemely-<environment>-` **and** whose description has that marker. Anything else in the
   project is left alone. If a desired name is already taken by a job without the marker, the step
   fails and changes nothing.
-- A job whose secret is empty is skipped with a `::warning::` and is not deleted. Any gcloud error
-  fails the step. Secrets are never printed.
+- A job whose secret is empty is skipped with a `::warning::` and is not deleted, unless the entry
+  has `"required": true` (the sweep): then an empty secret is an **error** and fails the step, and
+  the `Preflight the sweep secret` step (`scheduler_reconcile.py --preflight`, in the `migrate`
+  job before Alembic runs) has already failed the deploy before any migration, build, frontend
+  deploy or traffic switch when
+  `SWEEP_JOBS_SECRET` is missing, shorter than 32 characters, has whitespace or non-ASCII
+  characters, or is equal to `SWEEP_JOBS_SECRET_PREVIOUS`. The same preflight (given
+  `--environment`) also refuses a set staging `AUTOMATION_SECRET` with characters that are not
+  header-safe; blank counts as unset. Secrets are never printed.
+- **One failed job does not block the others.** A job whose plan or gcloud call fails is listed
+  (secrets masked) while the remaining creates and updates still run. Any failure skips every
+  delete, so a renamed job keeps its old copy, and the step still exits nonzero.
+- **Per-job delivery policy.** An entry may set `maxRetryAttempts`, `minBackoff`, `maxBackoff` and
+  `attemptDeadline`; they are applied on create and on update. The defaults are the digest's
+  policy (3 retries, 6m, 30m, no deadline flag). An update resets whatever the file no longer
+  sets: with no retries it clears the backoff (`--clear-min-backoff`, `--clear-max-backoff`), it
+  always clears a retry duration set by hand (`--clear-max-retry-duration`), and with no
+  `attemptDeadline` it sends Scheduler's default, `--attempt-deadline=180s`, because gcloud
+  has no flag that clears a deadline. Removing a field from the file therefore takes effect on the
+  next deploy. The sweep sets `maxRetryAttempts: 0` (the next minute's call is the retry, and a
+  retried pass would overlap the next one) and `attemptDeadline: "90s"`, at least 30 s above the
+  60 s pass budget (a test holds this) and below Cloud Run's 300 s request timeout. Read access to a Scheduler job is read access to its `X-Cron-Secret`, so restrict who
+  can read these jobs (`docs/deployment.md` §5.2).
+- **Sweep driver.** Before the revision is created, `scheduler_reconcile.py --sweep-driver`
+  decides `LEMELY_NOTIFICATIONS__SWEEPER_ENABLED` for it: `false` only when the environment's
+  sweep job exists, is enabled, carries the marker and targets this environment's sweep route,
+  otherwise `true`, so the first deploy that creates the job keeps the in-process loop. If the
+  reconcile then fails while the loop is off, the deploy fails with `billing sweep driver absent`
+  and the command that turns the loop back on (`docs/deployment.md` §5.2).
 - Each job names a GitHub secret in the file; it must also be mapped into that step's `env`
   (a test checks this). Adding a job is: add the entry, add the secret line if it is new, deploy.
 - A pending claim on the digest (the backend claims each UTC day before sending) answers 503
-  `digest_pending` instead of pretending it was sent; it becomes takeable after five minutes. Every
-  job is created and updated with `--max-retry-attempts=3 --min-backoff=6m --max-backoff=30m`
+  `digest_pending` instead of pretending it was sent; it becomes takeable after five minutes. The
+  digest keeps the default policy, `--max-retry-attempts=3 --min-backoff=6m --max-backoff=30m`
   (`RETRY_FLAGS` in the script), so a failed or pending run is retried, and the first retry lands
   after that five-minute lease.
 
@@ -982,20 +1089,234 @@ gcloud services enable cloudscheduler.googleapis.com --project=PROJECT_ID
 
 gcloud iam roles create lemelyDeploySchedulerManager --project=PROJECT_ID \
   --title="Lemely deploy: manage Cloud Scheduler jobs" --stage=GA \
-  --permissions=cloudscheduler.jobs.create,cloudscheduler.jobs.update,cloudscheduler.jobs.delete,cloudscheduler.jobs.get,cloudscheduler.jobs.list,cloudscheduler.locations.get
+  --permissions=cloudscheduler.jobs.create,cloudscheduler.jobs.update,cloudscheduler.jobs.delete,cloudscheduler.jobs.get,cloudscheduler.jobs.list,cloudscheduler.jobs.run,cloudscheduler.locations.get
 
 gcloud projects add-iam-policy-binding PROJECT_ID \
   --member="serviceAccount:SA_EMAIL" \
   --role="projects/PROJECT_ID/roles/lemelyDeploySchedulerManager" --condition=None
 ```
 
-`roles/cloudscheduler.admin` also works but is broader. No `iam.serviceAccounts.actAs` is needed:
-the jobs carry no OIDC or OAuth token, only the secret header.
+`roles/cloudscheduler.admin` also works but is broader. The `waitlist-digest` job carries no OIDC or
+OAuth token, only the secret header. The jobs marked `"oidc": true` in `scheduler-jobs.json`
+(`flashcard-generation`, `sweep-heal`) call the backend's own `run.app` URL with a Google ID token
+signed as the runtime account (`--oidc-origin`, `--oidc-service-account`, from `deploy.yml`), so
+creating them needs `iam.serviceAccounts.actAs` on that account for the deploy account.
+`scripts/gcp-bootstrap.sh` grants that project-wide (`roles/iam.serviceAccountUser`, the same grant
+that lets the deploy run revisions as that account), so no new binding should be needed. That is
+read from the script; the live IAM policy has not been checked. With either flag unset the reconcile
+skips those jobs with a warning and leaves them as they are.
+
+The role was created without `cloudscheduler.jobs.run` before the sweep seed used it. Add it once:
+`gcloud iam roles update lemelyDeploySchedulerManager --project=PROJECT_ID --add-permissions=cloudscheduler.jobs.run`.
+
+**Identity before traffic.** A backend that verifies the token answers 403 to a secret-only job, and
+the backend before it checks only the secret and ignores the token. So the deploy runs
+`scheduler_reconcile.py --identity-only` before the new revision can take traffic: it gives each
+existing `oidc` job its URI and identity and touches nothing else (no create, no delete, not the
+secret header). If the rollout fails later, the job works against whichever revision serves. The full
+reconcile still runs last. Rolling back to the older revision needs no Scheduler change.
 
 To trigger the digest by hand once a deploy has created the job:
 `gcloud scheduler jobs run lemely-<environment>-waitlist-digest --project=PROJECT_ID --location=us-central1`.
 If Cloudflare's bot protection challenges Cloud Scheduler's requests (403 HTML in the job log), add a
 WAF skip rule for `/api/internal/*`.
+
+### Cloud Tasks worker
+
+A second Cloud Run service, `lemely-worker-<environment>`, runs the same image with
+`LEMELY_TASKS__SERVE_WORKER_ROUTES=true`, which mounts `/api/internal/tasks/*`. Cloud Tasks calls it
+(queue `lemely-<environment>-worker`, reconciled from `.github/tasks-queues.json` by
+`scripts/tasks_queue_reconcile.py`) with an OIDC token plus the `X-Cron-Secret` header. The worker
+is IAM-only (`--no-allow-unauthenticated`), runs one request per instance (`--concurrency=1`,
+`--timeout=1800`, the Cloud Tasks maximum), scales to zero, and never sweeps notifications.
+
+Every step of the worker block is gated on the environment variable `TASKS_BACKEND == 'cloud'` (set per environment, not per repository). Unset, there is
+no queue and no worker, `LEMELY_TASKS__BACKEND=inline`, and flashcard generation is still
+driven by the `flashcard-generation` Cloud Scheduler job calling `/api/internal/flashcards/generate`
+(the API does not enqueue or thread a deck under `inline`). One thing does change with it unset: that
+route now also needs a Google ID token, so the job moves to the backend's own URL and carries one
+(see "Identity before traffic" above). That job and route are kept after the
+switch to `cloud` as a safety net, since a deck's row-lock claim fences double work; retire them in
+a follow-up once both environments run `cloud`. The steps, in `deploy-backend`
+order: reconcile the queue, deploy the worker, grant `roles/run.invoker` on it to the backend
+runtime account and the deploy account, resolve the worker URL, smoke its `/ping` (identity token +
+secret, both masked), then deploy the backend with `LEMELY_TASKS__WORKER_URL`. `MARKING_VIA_TASKS`
+gates marking and only takes effect when `TASKS_BACKEND` is `cloud`: with it unset, `cloud` moves
+flashcards and the sweep but quiz marking still runs on a thread in the API process, so marking
+can be cut back without turning the backend off.
+
+The worker serves only `/ping` and `/quiz-marking`. The public backend serves only `/ping`,
+`/flashcards/generate` and `/sweep` (never marking). Cloud Run IAM checks nothing on the public
+backend, so the app does: every route there needs the `X-Cron-Secret` header **and** a signed Google
+ID token whose audience is `LEMELY_TASKS__BACKEND_URL`, whose issuer is Google and whose verified
+email is `LEMELY_TASKS__INVOKER_SERVICE_ACCOUNT`. The secret rides in every task's headers, so anyone
+who can list project tasks can read it; it is never enough alone. Unset `backend_url` or invoker
+account hides those routes (404). Callers: Cloud Tasks (its `oidcToken`), the two `oidc` Cloud
+Scheduler jobs. The deploy never calls these routes itself: its seed step asks Cloud Scheduler to run
+`sweep-heal`. Refusals are logged as `cron_oidc_refused` with the reason (never the token); a key
+server that cannot be reached answers 503, so the caller retries.
+`LEMELY_TASKS__BACKEND_URL` is set on every deploy, `inline` included, because the legacy
+`/api/internal/flashcards/generate` route verifies the same token (and `FLASHCARD_WORKER_SECRET`).
+
+Lost marking is recovered, not left `submitted`: both queues retry up to 5 times (a retry after
+the database claim is a no-op), submit retries the enqueue once in-request, a claim older than 45
+minutes belongs to a dead run and can be taken again, and each sweep (when `MARKING_VIA_TASKS` is
+set) re-enqueues submissions still unclaimed 10 minutes after submit or holding a dead claim,
+under a per-tick suffixed task name.
+
+Recovery is bounded, because every run is paid for:
+
+- A run that recorded a `marking_error` (it failed cleanly) is never retried automatically.
+- A claim can be taken over only within 2 hours of submit (`RECOVERY_WINDOW`). Worst case: **3 paid
+  runs per job**, the first plus takeovers after 45 and 90 minutes, plus one in-flight paid call
+  for each run taken over.
+- Past 2 hours the sweep records "Marking did not finish in time. No marks were saved." as the
+  submission's `marking_error`. The quiz stays `submitted`, the teacher sees the message, and nothing
+  re-marks it. This includes submissions from before the claim column: turning the flag on never
+  marks an old backlog.
+- A person restarts one from the admin console: Platform → Marking lists submitted quizzes whose
+  marking failed or was lost, and each row's Retry marking button (platform admins, staging and
+  production) queues one paid run after a confirmation. It is refused while a run is live (a claim
+  under 45 minutes old with no error), for a marked quiz and for one not yet submitted. The route
+  (`POST /api/admin/quiz-submissions/{id}/retry-marking`) takes the restart claim and writes an
+  `admin_audit_log` row (action `quiz_marking.retry`, target `quiz_submission`; refusals too) in one
+  transaction, then queues the run on the usual marking path (Cloud Tasks with `MARKING_VIA_TASKS`,
+  else a thread). The task carries the claim, and the worker swaps it for its own in one
+  compare-and-set, so a task delivered twice marks once. If the database fails that hand-off, the
+  worker answers 503 so Cloud Tasks delivers again (no paid call has run; the compare-and-set lets
+  one delivery win). Any other failure still answers 200.
+- One confirmed retry is at most one paid run. A retry's claim is never recovered automatically: if
+  its run dies without recording why, the claim lapses after 45 minutes and the quiz is listed for a
+  person again, but neither the sweep nor a plain delivery takes it over. The claim carries its
+  owner: `quiz_submissions.marking_retry_audit_id` (migration 0067) names the retry's audit row.
+  Every claim write sets it (a retry to its own row, recovery and the script to NULL), the hand-off
+  keeps it, and an unconfirmed retry's release puts back the previous claim together with its owner.
+  So a release never hands a retry's claim to recovery, and claims taken after a release are
+  ordinary and recover as usual. No foreign key: purging an admin deletes their audit rows, and the
+  dangling id keeps the claim waiting for a person. The list shows a retry as marking until its
+  claim lapses or the run finishes.
+- When queueing is not confirmed (Cloud Tasks may have created the task and then failed to answer),
+  the route puts the row back as the retry found it (claim and error) and answers 503 ("check this
+  list again in a minute"). A task that exists anyway finds no claim to take over and runs nothing,
+  and ordinary recovery carries on as before the press. If that task already took the claim, the run
+  is left alone and audited `unconfirmed`. Both the list and the sweep read the partial index
+  `ix_quiz_submissions_submitted` (0066). Retry audit rows outlive a user purge: they are the admin
+  trail and hold no account data.
+- The fallback when the console is unavailable is `python scripts/retry_quiz_marking.py
+  <submission-id>` (same rules, marks in the calling process, writes no audit row).
+- A database error while checking the claim stops the run: no marks, nothing written. The claim lapses and the
+  next takeover follows the rules above. Inline marking has no sweep, so there the stop is recorded
+  as a `marking_error` instead.
+
+Set `MARKING_VIA_TASKS=true` for the first time at least 2 hours after a revision with this code has
+held all traffic: marking threads of an older revision hold no claim, so a recent submission could
+otherwise be marked twice.
+
+Turning `MARKING_VIA_TASKS` off again sends new submissions back to a thread and stops the sweep's
+requeue and its ending of lost jobs (both run only while it is set). A submission still unmarked at
+that moment gets no automatic recovery, so let the worker queue empty first; anything left is
+restarted from the admin console's Marking page (or `scripts/retry_quiz_marking.py`).
+
+Rolling the worker back to a revision from before the retry button while retry tasks are queued
+drops those retries: the old route ignores the task's `claim`, finds the claim held, and skips.
+Nothing is marked twice (the old revision may recover the quiz itself once the claim lapses, inside
+the 2-hour window), but the confirmed retry does not run as such. Stop producers first (no retries
+from the console during the rollback) and let the queue drain. After rolling forward again, check
+Platform → Marking: a dropped retry shows there once its claim lapses (45 minutes).
+
+Migration 0067 adds one nullable column (no rewrite, `lock_timeout` 5s). `deploy.yml` runs
+`migrate` before the backend and worker roll out, and the old revision never names the column, so it
+keeps serving on the migrated table; the new code needs the column. To roll back past it, roll the
+code back first (with the steps above), then `alembic downgrade 0066_quiz_submitted_index`: dropping
+the column forgets which lapsed claims are retries', so the old revision may recover them.
+
+The claim is also a fencing token: `quiz_submissions.marking_claimed_at` (migration 0062, no new
+column), set by one compare-and-set UPDATE. A Cloud Run request timeout does not stop a handler, so
+a run can outlive its claim and a newer delivery take the job. Every run therefore checks it still
+holds its token before each paid model call and writes its result (and any `marking_error`) only
+`WHERE marking_claimed_at = <token>`, in the same transaction as the attempt. A superseded run
+stops, writes nothing and answers `superseded`. Two deliveries of one live job give one marking run (the second answers `skipped`).
+
+Flashcard decks do not use the worker. They have their own queue, `lemely-<environment>-flashcards`
+(same reconcile file), whose tasks go to the backend service at
+`https://lemely-backend-<environment>-<project number>.us-central1.run.app`
+(`LEMELY_TASKS__BACKEND_URL`), so a deck never waits behind a marking run. The backend mounts the
+same secret-guarded routes with `LEMELY_TASKS__SERVE_TASK_ROUTES=true`, which, unlike the worker
+flag, keeps its notification sweeper on, except when `TASKS_BACKEND` is `cloud`: then the in-process
+loop is off and the sweep is a self-rescheduling task. `POST /api/internal/tasks/sweep` runs one
+pass and books the next two quarter hours as `sweep-<UTC yyyymmddThhmm>` on the flashcards queue (so a
+double seed or delivery is a no-op, and one dropped delivery or failed booking cannot end the
+chain). The `seed-sweep` job ("Seed the notification sweep task") heals a broken chain on each deploy
+by running the `sweep-heal` Scheduler job now (`gcloud scheduler jobs run`). It needs
+`cloudscheduler.jobs.run` and no permission to impersonate the runtime account. If that permission is
+missing it warns and exits 0, since the job runs by itself within the hour; any other error fails
+the job. The run is asynchronous, so the sweep's own result is in the job's log. About 2,976
+wake-ups a month, expected to cost up to about $1/month past the free tier.
+
+The sweep chain also has a healer: the `sweep-heal` Cloud Scheduler job (hourly, only reconciled
+when `TASKS_BACKEND=cloud`) POSTs `/sweep`, which re-books the next ticks by name, so a broken chain
+heals within the hour instead of at the next deploy. Optional extra alerting (an owner account,
+Cloud Monitoring; not created by CI):
+
+- A log-based metric on `jsonPayload.event="sweep_reschedule_failed"` (backend service), with an
+  alert on any occurrence.
+- An absence alert on sweep runs, for
+  example a log-based counter on requests to `POST /api/internal/tasks/sweep` that fires when it has
+  no data for 1 hour.
+
+One-time setup per environment (an owner account; the deploy account cannot grant project IAM):
+
+```bash
+PROJECT_ID=...            # the GCP project
+ENV=staging               # then production
+DEPLOYER=$(gh variable get GCP_SERVICE_ACCOUNT)   # deploy SA email
+RUNTIME=lemely-backend-$ENV@$PROJECT_ID.iam.gserviceaccount.com
+
+gcloud services enable cloudtasks.googleapis.com --project=$PROJECT_ID
+
+# Deploy SA may create and update queues (narrow custom role, like the Scheduler role above)
+gcloud iam roles create lemelyDeployTasksManager --project=$PROJECT_ID \
+  --title="Lemely deploy: manage Cloud Tasks queues" --stage=GA \
+  --permissions=cloudtasks.queues.create,cloudtasks.queues.update,cloudtasks.queues.get,cloudtasks.queues.list,cloudtasks.locations.get
+gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$DEPLOYER" \
+  --role="projects/$PROJECT_ID/roles/lemelyDeployTasksManager" --condition=None
+
+# Backend runtime SA may create tasks, and may mint the OIDC token as itself
+gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:$RUNTIME" \
+  --role=roles/cloudtasks.enqueuer --condition=None
+gcloud iam service-accounts add-iam-policy-binding $RUNTIME --project=$PROJECT_ID \
+  --member="serviceAccount:$RUNTIME" --role=roles/iam.serviceAccountUser
+
+# Deploy SA: nothing on $RUNTIME. It already has actAs project-wide (scripts/gcp-bootstrap.sh), and
+# the sweep seed mints no token. Check the live policy before relying on this.
+```
+
+If Cloud Tasks answers its deliveries with 401, grant the Cloud Tasks service agent
+(`service-<project-number>@gcp-sa-cloudtasks.iam.gserviceaccount.com`)
+`roles/iam.serviceAccountTokenCreator` on `$RUNTIME`; projects created before the service-agent role
+covered OIDC need it. The same applies to Cloud Scheduler: if the `oidc` jobs log
+`UNAUTHENTICATED`, grant the Cloud Scheduler service agent
+(`service-<project-number>@gcp-sa-cloudscheduler.iam.gserviceaccount.com`)
+`roles/iam.serviceAccountTokenCreator` on `$RUNTIME`.
+
+GitHub, per environment: secret `TASKS_SECRET` (`openssl rand -hex 32`, pasted into the UI, never
+echoed); variable `TASKS_BACKEND` left unset until the above is done, then `cloud`; variable
+`MARKING_VIA_TASKS` set to `true` only once marking is moved onto the queue. The deploy account
+needs `roles/run.admin` (it has it), which covers the `run.invoker` bindings the workflow makes. With
+`TASKS_BACKEND=cloud` the backend refuses to start if the project, worker URL, invoker account or
+secret is missing.
+
+Going back from `cloud` to `inline` leaves the `sweep-heal` job in place (the reconcile skips it, it
+never deletes a skipped job), so it logs an hourly 404. Pause it by hand:
+`gcloud scheduler jobs pause lemely-<environment>-sweep-heal --location=us-central1`.
+
+Going back to `cloud` does not resume it: the reconcile updates a job but never changes its state,
+and no deploy step resumes one. After that deploy, resume it by hand:
+`gcloud scheduler jobs resume lemely-<environment>-sweep-heal --location=us-central1`.
+
+Before going live: the worker uses the same database URL as the backend with up to 3 more
+instances, so check the pool size times (backend + worker max instances) against Supabase's
+connection limit.
 
 ### IndexNow after a production frontend change
 
@@ -1049,6 +1370,7 @@ regressions this pipeline introduced, just not solved by it:
   either way, because this branch has not been deployed.
 - Everything else in `docs/deployment.md` §5 (`/api/teacher/overview`'s N+1)
   is unchanged by this pipeline — it deploys the app as-is, it doesn't fix it.
-  The in-process notification sweeper still needs `--min-instances=1` for timely
-  delivery; the waitlist digest does not, because Cloud Scheduler (see "Edge
-  secret and scheduled jobs" above) wakes the service itself.
+  The in-process sweeper loop sleeps at `--min-instances=0`; Cloud Scheduler wakes
+  the service itself for the waitlist digest and, every minute, for the sweep
+  (`POST /api/internal/jobs/sweep`, see "Cloud Scheduler jobs" above and
+  `docs/deployment.md` §5.2).

@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from lemely.runtime.config import AccessSettings, NotificationsSettings, Settings
+from lemely.runtime.config import AccessSettings, DatabaseSettings, NotificationsSettings, Settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -317,7 +317,10 @@ def render_example_toml() -> str:
     lines.append("[database]")
     lines.append("# Full SQLAlchemy URL. Default targets the local Supabase Postgres")
     lines.append("# (`supabase start`). Override via LEMELY_DATABASE__URL in production.")
-    lines.append(f'url = "{s.database.url}"')
+    # The shipped default, not the live value: the test session points
+    # LEMELY_DATABASE__URL at its own throwaway database, and an example file documents what
+    # ships, not what this process's environment happens to say (see `sweeper_enabled` below).
+    lines.append(f'url = "{DatabaseSettings().url}"')
     lines.append(f"echo = {str(s.database.echo).lower()}")
     lines.append(f"pool_size = {s.database.pool_size}")
     lines.append(f"max_overflow = {s.database.max_overflow}")
@@ -374,9 +377,16 @@ def render_example_toml() -> str:
     lines.append(
         f"tutor_evidence_signed_url_ttl_seconds = {s.storage.tutor_evidence_signed_url_ttl_seconds}"
     )
+    lines.append("# Admin corpus files: verified files, and uploads nobody has verified yet. Two")
+    lines.append("# private buckets; on gcs both defaults are refused, like the evidence bucket's.")
+    lines.append(f'corpus_bucket = "{s.storage.corpus_bucket}"')
+    lines.append(f'corpus_uploads_bucket = "{s.storage.corpus_uploads_bucket}"')
+    lines.append("# Production only: the staging corpus bucket releases copy files from.")
+    lines.append("# Unset refuses every copy link.")
+    lines.append('# release_source_bucket = "my-project-corpus-staging"')
     lines.append('# gcs_project = "my-gcp-project"  # only if ADC can\'t infer one')
-    lines.append("# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required")
-    lines.append("# for evidence storage on gcs: unset, every evidence operation is refused.")
+    lines.append("# The project NUMBER (not its id) that must own the evidence and corpus")
+    lines.append("# buckets. Required on gcs: unset, evidence and corpus operations are refused.")
     lines.append("# gcs_project_number = 123456789012")
     lines.append("")
 
@@ -566,6 +576,8 @@ def render_example_toml() -> str:
     lines.append("# Inbox that receives questions sent from the landing page FAQ composer")
     lines.append("# (POST /api/contact). The visitor's address is the Reply-To on that mail.")
     lines.append(f'contact_address = "{s.email.contact_address}"')
+    lines.append("# Inbox that receives automation alerts, kept apart from visitor questions.")
+    lines.append(f'alert_address = "{s.email.alert_address}"')
     lines.append("# Short on purpose: verification mail is a best-effort side effect of an")
     lines.append("# already-created account and must never make a signup hang.")
     lines.append(f"timeout_seconds = {s.email.timeout_seconds}")
@@ -577,9 +589,9 @@ def render_example_toml() -> str:
     lines.append("# two daily engagement notifications (streak_warning at streak_warning_hour,")
     lines.append("# study_plan_reminder at study_plan_reminder_hour) in each recipient's OWN")
     lines.append("# time zone. It runs inside the API process, started by create_app's lifespan;")
-    lines.append("# there is no separate worker to deploy. On Cloud Run, timely delivery needs")
-    lines.append("# --min-instances=1: at zero instances nothing is running to sweep, and a")
-    lines.append("# 19:00 warning may be missed for that day entirely. See docs/deployment.md.")
+    lines.append("# there is no separate worker to deploy. On Cloud Run at zero instances that")
+    lines.append("# loop is asleep, so Cloud Scheduler also calls POST /api/internal/jobs/sweep")
+    lines.append("# every minute (see jobs_secret below and docs/deployment.md).")
     lines.append("# The test suite sets LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=0.")
     # The shipped default, deliberately not ``s.notifications.sweeper_enabled``:
     # the test suite sets LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=0 for every
@@ -592,13 +604,33 @@ def render_example_toml() -> str:
     lines.append(f"sweep_poll_seconds = {s.notifications.sweep_poll_seconds}")
     lines.append(f"streak_warning_hour = {s.notifications.streak_warning_hour}")
     lines.append(f"study_plan_reminder_hour = {s.notifications.study_plan_reminder_hour}")
+    lines.append("# Shared secret Cloud Scheduler sends in X-Cron-Secret to POST")
+    lines.append(
+        "# /api/internal/jobs/sweep (one full sweeper pass). Unset, that route answers 503."
+    )
+    lines.append("# Deployed it is LEMELY_NOTIFICATIONS__JOBS_SECRET: never in lemely.toml.")
+    lines.append('# jobs_secret = "..."')
+    lines.append("# Only during a staged rotation of jobs_secret: the old value, still accepted")
+    lines.append("# beside the new one (LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS).")
+    lines.append("# See docs/deployment.md.")
+    lines.append('# jobs_secret_previous = "..."')
+    lines.append("# Wall-clock seconds one sweep pass may run before the jobs not yet started are")
+    lines.append(
+        "# skipped until the next tick. Keep it 30 s or more under Cloud Scheduler's 90 s deadline."
+    )
+    lines.append(f"sweep_pass_budget_seconds = {s.notifications.sweep_pass_budget_seconds}")
     lines.append("")
 
     lines.append("[tutoring]")
     lines.append("# Tutoring-marketplace mail is sent by one sweeper job. Once this many")
     lines.append("# tutoring mails went out in the last 24 hours, further ones are skipped, not")
-    lines.append("# sent. 60 sits below Resend's 100/day free quota, which account mail shares.")
+    lines.append("# sent, and never retried. Together with the parents' cap below this is 70 of")
+    lines.append("# Resend's 100/day free quota, which account mail and the contact form share:")
+    lines.append("# a reserve of 30, not a guarantee.")
     lines.append(f"email_daily_cap = {s.tutoring.email_daily_cap}")
+    lines.append("# Parents' instant emails (new marked paper, teacher message, something to look")
+    lines.append("# at) have their own budget of the same kind; the two never use each other up.")
+    lines.append(f"parent_instant_email_daily_cap = {s.tutoring.parent_instant_email_daily_cap}")
     lines.append("")
 
     lines.append("[access]")
@@ -626,6 +658,22 @@ def render_example_toml() -> str:
     lines.append("# the site key is public and is served to the page by GET /api/waitlist/config.")
     lines.append('# turnstile_secret_key = "..."')
     lines.append('# turnstile_site_key = "0x4AAAA..."')
+    lines.append("")
+    lines.append("[tasks]")
+    lines.append('# Background work as Cloud Tasks requests on the lemely-worker service. "inline"')
+    lines.append('# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.')
+    lines.append(
+        "# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it"
+    )
+    lines.append("# in this file.")
+    lines.append('# backend = "inline"')
+    lines.append("")
+    lines.append("[automation]")
+    lines.append("# Shared secret for POST /api/internal/automations/tick, the reference-data")
+    lines.append("# automations Cloud Scheduler triggers every minute in staging only (sent in an")
+    lines.append("# X-Cron-Secret header). Unset, the endpoint answers 404. NEVER put it in this")
+    lines.append("# file: deployed it is the LEMELY_AUTOMATION__SECRET environment variable.")
+    lines.append('# secret = "..."')
     lines.append("")
 
     lines.append("[edge]")

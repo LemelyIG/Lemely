@@ -18,15 +18,15 @@ function readSource(relativePath: string): string {
 }
 
 describe("useFlashcardApi.ts — useReviewCard retries", () => {
-  it("configures retry: 3 with an exponential-backoff delay", () => {
+  it("configures retry: 0 on the review mutation (not idempotent without a key, a retry could double-grade)", () => {
     const source = readSource("src/lib/hooks/useFlashcardApi.ts")
-    expect(source).toContain("retry: 3")
-    expect(source).toContain("retryDelay:")
+    expect(source).toContain("retry: 0")
+    expect(source).not.toContain("retry: 3")
   })
 })
 
-describe("FlashcardReview.tsx — optimistic advance and capability imports", () => {
-  const source = readSource("src/portals/student/screens/flashcards/FlashcardReview.tsx")
+describe("ReviewScreen.tsx — optimistic advance and capability imports", () => {
+  const source = readSource("src/portals/student/screens/flashcards/ReviewScreen.tsx")
 
   it("imports applyGradeOutcome and haptic", () => {
     expect(source).toContain("applyGradeOutcome")
@@ -34,7 +34,7 @@ describe("FlashcardReview.tsx — optimistic advance and capability imports", ()
   })
 
   it("advances the index before the mutation is sent (optimistic advance)", () => {
-    expect(source).toMatch(/setIndex[\s\S]{0,200}reviewCard\.mutate/)
+    expect(source).toMatch(/setIndex[\s\S]{0,300}send\(/)
   })
 })
 
@@ -45,15 +45,15 @@ describe("confirm-modal.tsx — haptic tap on confirm", () => {
   })
 })
 
-describe("CameraCapture.tsx — wake lock and landscape hint", () => {
-  const source = readSource("src/components/CameraCapture.tsx")
+describe("ScannerCamera.tsx — wake lock and landscape hint", () => {
+  const source = readSource("src/components/scan/ScannerCamera.tsx")
 
   it("imports useWakeLock", () => {
     expect(source).toContain("useWakeLock")
   })
 
-  it("carries a landscape hint using Tailwind's built-in landscape: variant", () => {
-    expect(source).toContain("landscape:")
+  it("carries a landscape hint driven by the orientation media query", () => {
+    expect(source).toContain("orientation: landscape")
   })
 })
 
@@ -66,9 +66,9 @@ describe("PaperResult.tsx — Web Share", () => {
 
 describe("BadgeSync mounted in the three authenticated portal layouts, not main.tsx", () => {
   it.each([
-    "src/portals/student/index.tsx",
-    "src/portals/teacher/index.tsx",
-    "src/portals/parent/index.tsx",
+    // The student and teacher layouts are components/shell/PortalShell.tsx.
+    // The parent layout is components/shell/PortalShell.tsx too (F1).
+    "src/components/shell/PortalShell.tsx",
   ])("%s mounts <BadgeSync", (path) => {
     expect(readSource(path)).toContain("<BadgeSync")
   })

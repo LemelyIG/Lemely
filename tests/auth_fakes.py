@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING, cast
 
 from lemely.auth.gotrue import GoTrueToken, GoTrueUser
 from lemely.db.auth_token_repo import TokenAlreadyUsed, TokenExpired, TokenNotFound
-from lemely.db.device_repo import DeviceRegistration, DeviceRow, RefreshRejectedError
+from lemely.db.device_repo import (
+    AdminRegistrationRejectedError,
+    DeviceRegistration,
+    DeviceRow,
+    RefreshRejectedError,
+)
 from lemely.db.models.enums import AuthTokenPurpose, Role
 from lemely.runtime.errors import AuthError
 
@@ -41,7 +46,6 @@ class FakeGoTrueBackend:
         email: str,
         password: str,
         role: str,
-        phone: str | None = None,
     ) -> GoTrueUser:
         if email in self._by_email:
             raise AuthError(f"GoTrue admin-create failed (422): user already exists: {email}")
@@ -117,14 +121,17 @@ class FakeUserMirror:
             if terms_accepted_at is not None:
                 existing.terms_accepted_at = terms_accepted_at
 
+    def sync_login(self, user_id: uuid.UUID, email: str) -> None:
+        existing = self.rows.get(user_id)
+        if existing is None:
+            self.upsert(user_id, email=email, role=Role.student)
+            return
+        if existing.email.lower() != email.lower():
+            existing.email_verified_at = None
+        existing.email = email
+
     def get_by_id(self, user_id: uuid.UUID) -> _MirroredUser | None:
         return self.rows.get(user_id)
-
-    def get_by_phone(self, phone: str) -> _MirroredUser | None:
-        matches = [u for u in self.rows.values() if u.phone == phone]
-        if not matches:
-            return None
-        return max(matches, key=lambda u: u.created_at)
 
     def get_by_email(self, email: str) -> _MirroredUser | None:
         return next((u for u in self.rows.values() if u.email == email), None)
@@ -140,6 +147,11 @@ class FakeUserMirror:
         if existing is not None:
             existing.avatar_path = path
 
+    def set_phone(self, user_id: uuid.UUID, phone: str) -> None:
+        existing = self.rows.get(user_id)
+        if existing is not None:
+            existing.phone = phone
+
 
 class FakeDeviceRegistry:
     """In-memory stand-in for :class:`~lemely.db.device_repo.DeviceRegistry`.
@@ -150,10 +162,12 @@ class FakeDeviceRegistry:
     (the 3-device cap, ``FOR UPDATE`` serialisation, eviction ordering) are proven
     against a real database in ``test_device_repo.py``. Deliberately does **not**
     model the cap: these tests are about the refresh lifecycle, and a fake that
-    silently evicted would make failures ambiguous.
+    silently evicted would make failures ambiguous. It does model the admin check, which reads
+    the role from the same ``mirror`` the service uses.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, mirror: FakeUserMirror) -> None:
+        self.mirror = mirror
         self.rows: dict[uuid.UUID, dict[str, object]] = {}
 
     def register_login(
@@ -165,9 +179,13 @@ class FakeDeviceRegistry:
         device_label: str | None = None,
         allow_eviction: bool = True,
         evict_device_id: uuid.UUID | str | None = None,
+        allow_platform_admin: bool = False,
         now: datetime | None = None,
     ) -> DeviceRegistration:
         del user_agent, device_label, allow_eviction, evict_device_id, now
+        user = self.mirror.get_by_id(user_id)
+        if user is not None and user.role is Role.platform_admin and not allow_platform_admin:
+            raise AdminRegistrationRejectedError("Sign in again with the account password")
         existing = next(
             (
                 sid
@@ -349,6 +367,7 @@ class FakeEmailProvider:
     sent_contact_messages: list[tuple[str, str]] = field(default_factory=list)
     sent_team_digests: list[tuple[str, str]] = field(default_factory=list)
     sent_waitlist_confirmations: list[tuple[str, str]] = field(default_factory=list)
+    sent_admin_alerts: list[tuple[str, str, str]] = field(default_factory=list)
 
     def send_verification(self, email: str, link: str, code: str) -> None:
         if self.raise_on_send:
@@ -379,3 +398,8 @@ class FakeEmailProvider:
         if self.raise_on_send:
             raise RuntimeError("simulated team-digest delivery failure")
         self.sent_team_digests.append((subject, text_body))
+
+    def send_admin_alert(self, subject: str, text_body: str, *, idempotency_key: str) -> None:
+        if self.raise_on_send:
+            raise RuntimeError("simulated admin-alert delivery failure")
+        self.sent_admin_alerts.append((subject, text_body, idempotency_key))

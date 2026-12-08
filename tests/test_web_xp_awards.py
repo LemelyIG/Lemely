@@ -78,16 +78,17 @@ from lemely.web.deps import (
     get_auth_context,
     get_flashcard_service,
     get_gemini_client,
-    get_quiz_marking_service,
     get_quiz_taking_service,
     get_settings,
     get_storage_backend,
     get_student_upload_repo,
     get_study_plan_service,
+    get_task_enqueuer,
     get_user_mirror,
     get_xp_service,
 )
 from lemely.web.routers import student as student_router_module
+from lemely.web.tasks import TaskSpec
 from tests.storage_fakes import FakeStorageBackend
 
 if TYPE_CHECKING:
@@ -218,9 +219,6 @@ class _PgUserMirror:
                 session.expunge(user)
             return user
 
-    def get_by_phone(self, phone: str) -> User | None:  # pragma: no cover - unused here
-        raise NotImplementedError
-
     def get_by_email(self, email: str) -> User | None:  # pragma: no cover - unused here
         raise NotImplementedError
 
@@ -329,6 +327,13 @@ def correct_client(
     )
     # Issue #10 / D7.5: see `_PgUserMirror`'s own docstring above.
     app.dependency_overrides[get_user_mirror] = lambda: _PgUserMirror(pg_sessionmaker)
+    from lemely.db.marking_progress_repo import MarkingProgressRepository
+    from lemely.web.services.marking_progress import get_marking_progress_repo
+
+    # Without this the run's progress writes land on the ambient dev database.
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     yield TestClient(app), student_id
     app.dependency_overrides.clear()
 
@@ -448,11 +453,11 @@ def taking_service(
     return QuizTakingService(pg_sessionmaker, class_service)
 
 
-class _NoOpMarkingService:
-    """Stands in for ``QuizMarkingService`` — these tests care only about ``submit``."""
+class _NoOpEnqueuer:
+    """Stands in for the task backend — these tests care only about ``submit``."""
 
-    def mark_submission(self, submission_id: uuid.UUID) -> None:
-        return None
+    def enqueue(self, spec: TaskSpec) -> bool:
+        return True
 
 
 def _seed_bank_row(sm: sessionmaker[Session], *, subject_code: str = "0625") -> uuid.UUID:
@@ -509,7 +514,7 @@ def quiz_client(
 ) -> Iterator[TestClient]:
     app = create_app()
     app.dependency_overrides[get_quiz_taking_service] = lambda: taking_service
-    app.dependency_overrides[get_quiz_marking_service] = lambda: _NoOpMarkingService()
+    app.dependency_overrides[get_task_enqueuer] = lambda: _NoOpEnqueuer()
     app.dependency_overrides[get_xp_service] = lambda: xp_service
     yield TestClient(app)
     app.dependency_overrides.clear()

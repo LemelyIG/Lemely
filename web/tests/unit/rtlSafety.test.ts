@@ -1,6 +1,9 @@
-import { readFileSync, readdirSync, statSync } from "node:fs"
+import { globSync, readFileSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
+import { BrandLockup } from "../../src/components/ui/brand-lockup"
 import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 
 /*
@@ -24,6 +27,24 @@ import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 const RTL_CLEAN_FILES_CURATED = [
   // Phase 4, surface 10 — 404 / misc, and the settings lane no surface owned.
   "src/portals/student/screens/Subject.tsx",
+  "src/portals/student/screens/subject/SubjectSteps.tsx",
+  "src/portals/student/screens/subject/PathSection.tsx",
+  "src/portals/student/screens/subject/TipSection.tsx",
+  "src/portals/student/screens/subject/WinList.tsx",
+  "src/portals/student/screens/subject/TopicsSection.tsx",
+  "src/portals/student/screens/subject/PapersList.tsx",
+  "src/portals/student/screens/subject/SubjectHeader.tsx",
+  "src/portals/student/screens/subject/SubjectBody.tsx",
+  "src/portals/student/screens/subject/SubjectFirstRun.tsx",
+  "src/portals/student/screens/subject/SubjectLoading.tsx",
+  "src/portals/student/screens/subject/SubjectError.tsx",
+  "src/portals/student/screens/subject/SubjectRefreshNotice.tsx",
+  "src/portals/student/screens/AllPapers.tsx",
+  "src/portals/student/screens/papers/AllPapersList.tsx",
+  "src/portals/student/screens/papers/ComparePanel.tsx",
+  "src/portals/student/screens/papers/PapersBody.tsx",
+  "src/portals/student/screens/papers/PapersControls.tsx",
+  "src/portals/student/screens/papers/PapersLoading.tsx",
   "src/portals/student/screens/Parents.tsx",
   "src/portals/student/screens/Notifications.tsx",
   "src/portals/student/screens/Announcements.tsx",
@@ -66,15 +87,26 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/portals/teacher/screens/QuizBuilder.tsx",
   "src/portals/teacher/screens/QuizResults.tsx",
   "src/components/ui/confirm-modal.tsx",
-  "src/components/CameraCapture.tsx",
-  "src/portals/teacher/screens/Grading.tsx",
-  "src/portals/teacher/screens/Review.tsx",
-  "src/portals/teacher/screens/ReviewItem.tsx",
+  "src/components/scan/ScannerCamera.tsx",
+  "src/components/scan/MarkingStates.tsx",
+  "src/components/scan/CheckPaper.tsx",
+  "src/portals/teacher/papers/MarkPapersConsole.tsx",
+  "src/portals/teacher/screens/review/ReviewQueue.tsx",
+  "src/portals/teacher/screens/review/AnswerPanel.tsx",
+  "src/portals/teacher/screens/review/QueueColumn.tsx",
+  "src/portals/teacher/screens/review/MarkControls.tsx",
   "src/portals/teacher/screens/MarkSchemes.tsx",
   "src/portals/teacher/screens/Classes.tsx",
   "src/portals/teacher/screens/ClassDetail.tsx",
   "src/portals/teacher/screens/ClassRoster.tsx",
   "src/portals/teacher/screens/StudentDetail.tsx",
+  "src/portals/teacher/screens/student/StudentDetailView.tsx",
+  "src/portals/teacher/screens/student/StudentHeader.tsx",
+  "src/portals/teacher/screens/student/RiskBanner.tsx",
+  "src/portals/teacher/screens/student/TrendCard.tsx",
+  "src/portals/teacher/screens/student/WeakTopics.tsx",
+  "src/portals/teacher/screens/student/PaperRows.tsx",
+  "src/portals/teacher/screens/student/StudentFirstRun.tsx",
   "src/portals/teacher/screens/Announcements.tsx",
   // Phase 4, surface 6 — the parent portal. `index.tsx` was already listed
   // from Phase 3 and stays listed once.
@@ -124,6 +156,26 @@ const RTL_CLEAN_FILES_CURATED = [
   // Phase 4, surface 2 — the correct-a-paper flow.
   "src/portals/student/screens/CorrectPaper.tsx",
   "src/portals/student/screens/PaperResult.tsx",
+  // Lane L7: S1 result
+  "src/portals/student/screens/result/AnswerCrop.tsx",
+  "src/portals/student/screens/result/ChallengeConfirm.tsx",
+  "src/portals/student/screens/result/ChallengeSheet.tsx",
+  "src/portals/student/screens/result/DeletePaperButton.tsx",
+  "src/portals/student/screens/result/FirstPaperNote.tsx",
+  "src/portals/student/screens/result/FullMarksNote.tsx",
+  "src/portals/student/screens/result/HoldButton.tsx",
+  "src/portals/student/screens/result/NextStepCard.tsx",
+  "src/portals/student/screens/result/NoDetailNote.tsx",
+  "src/portals/student/screens/result/PaperResultBody.tsx",
+  "src/portals/student/screens/result/ResultHero.tsx",
+  "src/portals/student/screens/result/ResultStates.tsx",
+  "src/portals/student/screens/result/ResultTitleRow.tsx",
+  "src/portals/student/screens/result/RevealFlight.tsx",
+  "src/portals/student/screens/result/RevealOverlay.tsx",
+  "src/portals/student/screens/result/SelfReviewSheet.tsx",
+  "src/portals/student/screens/result/WinRow.tsx",
+  "src/portals/student/screens/result/WinRows.tsx",
+  "src/portals/parent/screens/ChildPaperResult.tsx",
   // Phase 4, surface 3 — the study surfaces (classified practice, flashcards,
   // study plans). `PracticePrint.tsx` carried the one real violation this
   // sweep found: a physical `pl-4` indenting the MCQ options on a worksheet.
@@ -133,14 +185,36 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/components/ui/modal.tsx",
   "src/components/ui/progress-bar.tsx",
   "src/components/ui/slider.tsx",
-  "src/portals/student/screens/flashcards/FlashcardDecks.tsx",
-  "src/portals/student/screens/flashcards/FlashcardReview.tsx",
-  "src/portals/student/screens/practice/PracticeGenerator.tsx",
+  "src/portals/student/screens/practice/builder/SetBuilderSheet.tsx",
+  "src/portals/student/screens/practice/PracticeHub.tsx",
+  "src/portals/student/screens/practice/builder/AvailabilityLine.tsx",
+  "src/portals/student/screens/practice/builder/CountStepper.tsx",
+  "src/portals/student/screens/practice/builder/MoreFilters.tsx",
+  "src/portals/student/screens/practice/builder/SubjectChoice.tsx",
+  "src/portals/student/screens/practice/builder/TopicChips.tsx",
+  "src/portals/student/screens/practice/hub/HubLayout.tsx",
+  "src/portals/student/screens/practice/hub/HubStates.tsx",
+  "src/portals/student/screens/practice/hub/HubTiles.tsx",
+  "src/portals/student/screens/practice/hub/MonoNumbers.tsx",
+  "src/portals/student/screens/practice/hub/RecentRuns.tsx",
+  "src/portals/student/screens/practice/hub/WinBackList.tsx",
+  "src/portals/student/screens/practice/papers/PastPaperSheet.tsx",
+  "src/portals/student/screens/practice/papers/PastPapers.tsx",
+  "src/portals/student/screens/practice/practiceIcons.tsx",
   "src/portals/student/screens/practice/PracticePrint.tsx",
   "src/portals/student/screens/practice/PracticeResult.tsx",
   "src/portals/student/screens/practice/PracticeSet.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanSession.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanWeek.tsx",
+  "src/portals/student/screens/studyplan/PlanHeader.tsx",
+  "src/portals/student/screens/studyplan/PlanList.tsx",
+  "src/portals/student/screens/studyplan/PlanStates.tsx",
+  "src/portals/student/screens/studyplan/SessionDetail.tsx",
+  "src/portals/student/screens/studyplan/SessionRow.tsx",
+  "src/portals/student/screens/studyplan/StudyPlanScreen.tsx",
+  "src/portals/student/screens/studyplan/WeekStrip.tsx",
+  "src/portals/student/screens/studyplan/MissedGroup.tsx",
+  "src/portals/student/screens/studyplan/BasedOn.tsx",
+  "src/portals/student/screens/studyplan/icons.tsx",
+  "src/portals/student/screens/studyplan/planStyles.ts",
   // Phase 4, surface 4 — gamification (XP, streaks, leaderboards). The
   // confetti in `celebration.tsx` is the interesting case: `transform` has no
   // logical axis, so its inline travel is multiplied by `--lm-dir` in the
@@ -150,6 +224,32 @@ const RTL_CLEAN_FILES_CURATED = [
   "src/components/ui/xp-streak.tsx",
   "src/portals/student/screens/Friends.tsx",
   "src/portals/student/screens/Profile.tsx",
+  // Lane L1 · Home hub and Me.
+  "src/portals/student/home/HomeScreen.tsx",
+  "src/portals/student/home/HomeTopRow.tsx",
+  "src/portals/student/home/HomeStage.tsx",
+  "src/portals/student/home/TodayBlock.tsx",
+  "src/portals/student/home/WeekStrip.tsx",
+  "src/portals/student/home/GradeFloor.tsx",
+  "src/portals/student/home/LastPaperRow.tsx",
+  "src/portals/student/home/WinBack.tsx",
+  "src/portals/student/home/MomentRows.tsx",
+  "src/portals/student/home/HomeBand.tsx",
+  "src/portals/student/home/HomeFirstRun.tsx",
+  "src/portals/student/home/HomeSkeleton.tsx",
+  "src/portals/student/home/SectionLink.tsx",
+  "src/portals/student/home/me/MeScreen.tsx",
+  "src/portals/student/home/me/MeHero.tsx",
+  "src/portals/student/home/me/StreakStrip.tsx",
+  "src/portals/student/home/me/StatsRow.tsx",
+  "src/portals/student/home/me/PeopleDoors.tsx",
+  "src/portals/student/home/me/BadgeRow.tsx",
+  "src/portals/student/home/me/YourSubjects.tsx",
+  "src/portals/student/home/me/RecentActivity.tsx",
+  "src/portals/student/home/me/AccountRows.tsx",
+  "src/portals/student/home/me/ProgressSheet.tsx",
+  "src/portals/student/home/me/BadgesSheet.tsx",
+  "src/portals/student/home/me/MeSkeleton.tsx",
   "src/portals/student/screens/Standings.tsx",
   // Parent-invites design (task 7), replacing `ParentLogin.tsx` above.
   "src/portals/auth/SignupParent.tsx",
@@ -169,7 +269,30 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
   relativeTo(process.cwd(), f),
 )
 
-const RTL_CLEAN_FILES = [...new Set([...RTL_CLEAN_FILES_CURATED, ...MARKETING_FILES])]
+/*
+ * L8 review finding I2: the teacher Papers screens (and the mark-papers console that lives beside them) are
+ * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
+ * let `sticky left-0` ship in the heatmap.
+ */
+const PAPERS_DIR = join(process.cwd(), "src/portals/teacher/papers")
+const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".ts")].map((f) =>
+  relativeTo(process.cwd(), f),
+)
+
+const FLASHCARD_DIR = "src/portals/student/screens/flashcards"
+const FLASHCARD_FILES = globSync(`${FLASHCARD_DIR}/**/*.{ts,tsx,css}`).sort()
+
+const RTL_CLEAN_FILES = [
+  ...new Set([...RTL_CLEAN_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES]),
+]
+
+// ReviewDone's bleed follows the device's physical safe-area insets, not reading direction.
+const REVIEW_DONE_BLEED = new Set([
+  "-ml-[var(--fc-bleed-l)]",
+  "-mr-[var(--fc-bleed-r)]",
+  "pl-[calc(var(--fc-bleed-l)+6px)]",
+  "pr-[calc(var(--fc-bleed-r)+6px)]",
+])
 
 /**
  * Physical-direction Tailwind utilities that have a logical counterpart.
@@ -218,35 +341,90 @@ function classNameText(source: string): { line: number; value: string }[] {
   return out
 }
 
-describe("RTL safety on Phase 3 surfaces", () => {
-  it.each(RTL_CLEAN_FILES)("%s uses logical properties only", (relative) => {
-    const source = readFileSync(join(process.cwd(), relative), "utf8")
-    const offences: string[] = []
+/*
+ * Flashcards `.ts`/`.tsx` modules keep their class lists in string literals (`parts/buttonStyles.ts`,
+ * `fieldStyles.ts`, `errorAlert.ts`, ReviewScreen's `GRADE_TONE`), not only in `className=`. Comments are
+ * blanked first, and the lexer is string-aware, so an apostrophe in JSX prose does not open a literal.
+ */
+function stringLiteralText(source: string): { line: number; value: string }[] {
+  const code = stripComments(source)
+  const out: { line: number; value: string }[] = []
+  const re = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    out.push({ line: code.slice(0, match.index).split("\n").length, value: match[2] })
+  }
+  return out
+}
 
-    for (const { line, value } of classNameText(source)) {
-      for (const [physical, logical] of PHYSICAL) {
-        // Two boundaries are needed, and missing the second one is how this
-        // check first reported `rounded-lg` as a physical `rounded-l`:
-        //   - leading: the utility must start a class token, so `mr-` does not
-        //     match inside `chart-mr-2`;
-        //   - trailing: a prefix that does not already end in `-` must be
-        //     followed by a separator, not another letter. `rounded-l` is
-        //     physical; `rounded-lg` is a radius and has nothing to do with
-        //     direction. Same for `border-l` against a hypothetical
-        //     `border-lime`.
-        const trailing = physical.endsWith("-") ? "" : "(?![a-zA-Z])"
-        const re = new RegExp(
-          `(?:^|[\\s"'\`:])(${physical}${trailing}[a-z0-9.\\[\\]/-]*)`,
-          "g",
-        )
-        let hit: RegExpExecArray | null
-        while ((hit = re.exec(value)) !== null) {
-          offences.push(`${relative}:${line}  ${hit[1]}  ->  use ${logical}…`)
-        }
+/** Every physical utility in `source`, read as the file at `relative` would be. */
+function physicalOffences(relative: string, source: string): string[] {
+  const offences: string[] = []
+  // Include negative utilities in the flashcard audit without expanding the legacy surfaces' gate.
+  const negative = relative.startsWith(`${FLASHCARD_DIR}/`) ? "-?" : ""
+  const flashcardsModule = relative.startsWith(`${FLASHCARD_DIR}/`) && /\.tsx?$/.test(relative)
+  const texts = flashcardsModule ? [...classNameText(source), ...stringLiteralText(source)] : classNameText(source)
+
+  for (const { line, value } of texts) {
+    for (const [physical, logical] of PHYSICAL) {
+      // Two boundaries are needed, and missing the second one is how this
+      // check first reported `rounded-lg` as a physical `rounded-l`:
+      //   - leading: the utility must start a class token, so `mr-` does not
+      //     match inside `chart-mr-2`;
+      //   - trailing: a prefix that does not already end in `-` must be
+      //     followed by a separator, not another letter. `rounded-l` is
+      //     physical; `rounded-lg` is a radius and has nothing to do with
+      //     direction. Same for `border-l` against a hypothetical
+      //     `border-lime`.
+      const trailing = physical.endsWith("-") ? "" : "(?![a-zA-Z])"
+      // An important modifier sits between the boundary and the utility (`!ml-1`, `hover:!pl-3`), so it is
+      // part of the captured class and the physical name is still matched right after it.
+      const re = new RegExp(
+        `(?:^|[\\s"'\`:])(!?${negative}${physical}${trailing}(?:\\[[^\\s]+?\\]|[a-z0-9./-]*))`,
+        "g",
+      )
+      let hit: RegExpExecArray | null
+      while ((hit = re.exec(value)) !== null) {
+        if (relative === `${FLASHCARD_DIR}/ReviewDone.tsx` && REVIEW_DONE_BLEED.has(hit[1])) continue
+        offences.push(`${relative}:${line}  ${hit[1]}  ->  use ${logical}…`)
       }
     }
+  }
+  return offences
+}
 
+describe("RTL safety on Phase 3 surfaces", () => {
+  it.each(RTL_CLEAN_FILES)("%s uses logical properties only", (relative) => {
+    const offences = physicalOffences(relative, readFileSync(join(process.cwd(), relative), "utf8"))
     expect(offences, offences.join("\n")).toEqual([])
+  })
+
+  /*
+   * Red controls: planted source, not real files, so the two flashcards-only behaviours cannot be
+   * lost without a failure. Each fixture is read as a flashcards module would be.
+   */
+  describe("the checker flags what it is there to flag", () => {
+    const fixture = `${FLASHCARD_DIR}/Fixture.tsx`
+
+    it("an important-prefixed physical utility in a className", () => {
+      // Read as a legacy surface: the prefix applies to every gated file, and only `className=` is scanned there.
+      const legacy = "src/components/Fixture.tsx"
+      const offences = physicalOffences(legacy, 'export const A = () => <div className="grid !ml-1 hover:!pl-3" />\n')
+      expect(offences).toHaveLength(2)
+      expect(offences[0]).toContain(`${legacy}:1  !ml-1  ->  use ms-`)
+      expect(offences[1]).toContain(`${legacy}:1  !pl-3  ->  use ps-`)
+    })
+
+    it("a physical utility inside a string literal, outside any className", () => {
+      const offences = physicalOffences(fixture, 'const TONE = {\n  good: "pl-2 text-primary",\n}\n')
+      expect(offences).toHaveLength(1)
+      expect(offences[0]).toContain(`${fixture}:2  pl-2  ->  use ps-`)
+    })
+
+    it("the same lines written with logical utilities pass", () => {
+      const source = 'const TONE = { good: "ps-2 text-primary rounded-lg" }\nexport const A = () => <div className="grid !ms-1 hover:!ps-3" />\n'
+      expect(physicalOffences(fixture, source)).toEqual([])
+    })
   })
 
   /*
@@ -344,5 +522,37 @@ describe("the RTL file list stays honest", () => {
         `${file} is in the kit but not covered by the RTL check`,
       ).toContain(`src/components/ui/${file}`)
     }
+  })
+})
+
+/*
+ * The logo never reorders or mirrors under `dir="rtl"`. A flex row follows the
+ * inline direction, so the wordmark row (clip, "eme", clip, "y") rendered as
+ * y, clip, eme, clip in RTL. Every drawing of the wordmark must pin its own
+ * row to left-to-right; caller content under it keeps following the page.
+ */
+describe("the wordmark keeps its letter order in RTL", () => {
+  it("BrandLockup pins the wordmark row to dir=ltr and leaves children alone", () => {
+    const html = renderToStaticMarkup(
+      createElement(BrandLockup, null, createElement("small", null, "subtitle")),
+    )
+    expect(html).toMatch(/<span dir="ltr" class="inline-flex items-end">/)
+    // The row holds clip, eme, clip, y; the caller's subtitle sits outside it.
+    const row = html.slice(html.indexOf('<span dir="ltr"'), html.indexOf("<small"))
+    expect(row.match(/<svg/g)).toHaveLength(2)
+    expect(row).not.toContain("subtitle")
+    expect(html).not.toMatch(/<small[^>]*dir=/)
+  })
+
+  it("the static first-paint shell wordmark pins direction: ltr", () => {
+    const html = readFileSync(join(process.cwd(), "index.html"), "utf8")
+    expect(html).toMatch(/\.lm-shell-wordmark\s*\{[^}]*direction:\s*ltr/)
+  })
+
+  it("the marketing .clip-wordmark pins direction: ltr", () => {
+    const css = readFileSync(join(process.cwd(), "src/portals/marketing/brand.css"), "utf8")
+    expect(css).toMatch(/\.marketing-brand \.clip-wordmark\s*\{[^}]*direction:\s*ltr/)
+    // The header's brand nudge is a translateX: it must flip with --lm-dir or the logo drifts inward in RTL.
+    expect(css).toMatch(/\.brand-nav > a:first-child\s*\{[^}]*var\(--lm-dir/)
   })
 })

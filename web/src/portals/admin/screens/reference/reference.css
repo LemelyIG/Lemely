@@ -1,0 +1,145 @@
+/* The reference data screen. Elevation follows the approved admin mock: an inset
+   track, one raised thumb in it, and a flat panel. */
+:root {
+  --ref-raised: var(--md-surface-container-lowest);
+  --ref-panel: var(--md-surface-container-lowest);
+  --ref-raise:
+    0 1px 1px color-mix(in oklab, var(--md-scrim) 8%, transparent),
+    0 8px 22px -10px color-mix(in oklab, var(--md-scrim) 32%, transparent);
+  --ref-raise-high:
+    0 2px 4px color-mix(in oklab, var(--md-scrim) 10%, transparent),
+    0 24px 48px -20px color-mix(in oklab, var(--md-scrim) 45%, transparent);
+  --ref-inset:
+    inset 0 1px 2px color-mix(in oklab, var(--md-scrim) 14%, transparent),
+    inset 0 0 0 1px var(--md-outline-variant);
+}
+:root[data-theme="dark"] {
+  --ref-raised: var(--md-surface-container-highest);
+  --ref-panel: var(--md-surface-container-high);
+}
+
+.lm-ref-track {
+  background: var(--md-surface-container);
+  box-shadow: var(--ref-inset);
+}
+:root[data-theme="dark"] .lm-ref-track {
+  background: var(--md-surface-container-low);
+}
+.lm-ref-thumb:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--ref-raised);
+  box-shadow: var(--ref-raise);
+}
+.lm-ref-panel {
+  background: var(--ref-panel);
+  box-shadow: inset 0 0 0 1px var(--md-outline-variant);
+}
+:root[data-theme="dark"] .lm-ref-panel {
+  box-shadow: none;
+}
+.lm-ref-field {
+  box-shadow: var(--ref-inset);
+}
+.lm-ref-control {
+  background: var(--ref-raised);
+  box-shadow: inset 0 0 0 1px var(--md-outline-variant);
+}
+.lm-ref-control:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--md-outline);
+}
+.lm-ref-control[data-on="true"] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+.lm-ref-menu {
+  background: var(--ref-raised);
+  box-shadow: var(--ref-raise-high), inset 0 0 0 1px var(--md-outline-variant);
+}
+
+/* The first column stays put while a wide table scrolls under it. */
+.lm-ref-pin {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--ref-panel);
+}
+
+.lm-ref-cell[data-state="loaded"] {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+.lm-ref-cell[data-state="ready"] {
+  box-shadow: inset 0 0 0 1.5px var(--md-primary);
+  color: var(--md-primary);
+}
+.lm-ref-cell[data-state="missing"] {
+  background: var(--md-error-container);
+  box-shadow: inset 0 0 0 1.5px var(--md-error);
+  color: var(--md-on-error-container);
+}
+.lm-ref-cell[data-state="not_expected"] {
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+}
+.lm-ref-cell[data-state="not_offered"] {
+  color: var(--md-on-surface-variant);
+}
+button.lm-ref-cell:hover {
+  filter: brightness(1.06);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lm-ref-thumb,
+  .lm-ref-control {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  :is(.lm-ref-thumb, .lm-ref-control, button.lm-ref-cell):active:not(:disabled) {
+    transform: scale(0.98);
+  }
+}
+
+/* The rows refreshing: a thin bar along the table's top edge. Never a fade on the rows. */
+.lm-ref-refresh {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: var(--z-index-base);
+  height: 2px;
+  background: var(--md-primary);
+  opacity: 0;
+  transform-origin: left;
+  pointer-events: none;
+}
+.lm-ref-refresh[data-refreshing] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-ref-refresh {
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .lm-ref-refresh[data-refreshing] {
+    animation: lm-ref-refresh 1.1s var(--ease-out) infinite;
+  }
+  @keyframes lm-ref-refresh {
+    from { transform: scaleX(0.1); }
+    to { transform: scaleX(1); opacity: 0.35; }
+  }
+}
+
+/* Click again to confirm: the armed press is ringed until it acts or resets. */
+.lm-ref-arm[data-armed] {
+  box-shadow: 0 0 0 3px var(--md-primary-container);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-ref-arm {
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+}
+
+/* The bar that waits under the panel while drafts are pending. */
+.lm-ref-dock {
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  box-shadow: var(--ref-raise-high);
+}

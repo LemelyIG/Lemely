@@ -47,7 +47,11 @@ export default defineConfig({
     outDir: fileURLToPath(new URL("./dist-previews", import.meta.url)),
     emptyOutDir: true,
     rollupOptions: {
-      input: { index: previewEntry("index"), directions: previewEntry("directions") },
+      input: {
+        index: previewEntry("index"),
+        directions: previewEntry("directions"),
+        "redesign-kit": previewEntry("redesign-kit"),
+      },
     },
   },
 })

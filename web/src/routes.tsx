@@ -7,13 +7,16 @@ import { Navigate, Outlet, useSearchParams } from "react-router-dom"
 import { teacherRoute } from "@/portals/teacher"
 import { studentRoute } from "@/portals/student"
 import { parentRoute } from "@/portals/parent"
-import { marketingRoute, dataHandlingRoute, publicPageRoutes, waitlistConfirmRoute, MarketingLanding } from "@/portals/marketing"
+import { marketingRoute, dataHandlingRoute, pricingRoute, publicPageRoutes, waitlistConfirmRoute, MarketingLanding } from "@/portals/marketing"
 import { platformAdminRoute, schoolAdminRoute } from "@/portals/admin"
+import { isAdminHost } from "@/lib/adminEnv"
 import { useAuth } from "@/lib/auth/AuthContext"
 import { RequireAuth, portalPathForRole } from "@/lib/auth/RequireAuth"
 import { DEFAULT_TITLE, DEFAULT_DESCRIPTION } from "@/lib/meta/documentMeta"
 import type { PageMeta } from "@/lib/meta/documentMeta"
 import { safeNextPath } from "@/lib/nextPath"
+import { DRIFT_BUILD } from "@/lib/nav/exposeRouter"
+import { driftStackedDialogsRoute } from "@/lib/nav/driftRoute"
 import { AccessGate } from "@/portals/access/AccessGate"
 import { ComingSoon } from "@/portals/access/ComingSoon"
 /*
@@ -63,6 +66,9 @@ import { SessionEnded } from "@/portals/misc/SessionEnded"
 // that keeps a slow-loading DeviceSettings chunk from blanking an
 // already-rendered Login screen if a session is mid-navigation between them.
 const Login = lazy(() => import("@/portals/auth/Login").then((m) => ({ default: m.Login })))
+const EmailUnsubscribe = lazy(() =>
+  import("@/portals/public/EmailUnsubscribe").then((m) => ({ default: m.EmailUnsubscribe })),
+)
 const DeviceSettings = lazy(() =>
   import("@/portals/settings/DeviceSettings").then((m) => ({ default: m.DeviceSettings })),
 )
@@ -76,6 +82,12 @@ const ProfileSettings = lazy(() =>
 )
 const InstallSettings = lazy(() =>
   import("@/portals/settings/InstallSettings").then((m) => ({ default: m.InstallSettings })),
+)
+const CheckoutReturn = lazy(() =>
+  import("@/portals/billing/CheckoutReturn").then((m) => ({ default: m.CheckoutReturn })),
+)
+const BillingRedirect = lazy(() =>
+  import("@/portals/billing/CheckoutReturn").then((m) => ({ default: m.BillingRedirect })),
 )
 
 /*
@@ -183,15 +195,20 @@ const ALL_ROLES = [
  *
  * `MarketingLanding` is rendered rather than redirected to, so a first-time
  * visitor's first paint is the page itself and not a second navigation.
+ *
+ * The admin host has neither: here and in the two routes below it goes to
+ * `/platform`, which signs a reader in inline (`RequireAuth`).
  */
 function Root() {
   const { session } = useAuth()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (!session) return <MarketingLanding />
   return <Navigate to={portalPathForRole(session.role)} replace />
 }
 
 function LoginRoute({ children }: { children: React.ReactNode }) {
   const { session } = useAuth()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (session) return <Navigate to={portalPathForRole(session.role)} replace />
   return children
 }
@@ -208,6 +225,7 @@ function LoginRoute({ children }: { children: React.ReactNode }) {
 function SessionEndedRoute({ children }: { children: React.ReactNode }) {
   const { session } = useAuth()
   const [searchParams] = useSearchParams()
+  if (isAdminHost()) return <Navigate to="/platform" replace />
   if (!session) return children
   const next = safeNextPath(searchParams.get("next"))
   return <Navigate to={next ?? portalPathForRole(session.role)} replace />
@@ -329,6 +347,8 @@ export const appRoutes: RouteObject[] = [
   {
     element: <RootOutlet />,
     children: [
+  // Drift builds only (a build-time constant, so a deployed build has no such route): the stacked-dialog page.
+  ...(DRIFT_BUILD && driftStackedDialogsRoute ? [driftStackedDialogsRoute] : []),
   /*
    * Packet B2b · the second pathless layout route, grouping every top-level
    * route that is not one of the five portal subtrees below (which get
@@ -364,9 +384,56 @@ export const appRoutes: RouteObject[] = [
    * not have an account yet.
    */
   { ...dataHandlingRoute, path: "/data", errorElement },
+  { ...pricingRoute, path: "/pricing", errorElement },
+  /*
+   * Plan 05's billing emails link to `/billing`; send each role to its own billing page.
+   */
+  {
+    path: "/billing",
+    errorElement,
+    handle: { title: "Plan and billing", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <RequireAuth allowedRoles={ALL_ROLES}>
+        <Suspense fallback={<RouteSkeleton />}>
+          <BillingRedirect />
+        </Suspense>
+      </RequireAuth>
+    ),
+  },
+  /*
+   * Where Paymob's hosted checkout returns the payer (spec §5.1 step 5). Any signed-in role:
+   * students, teachers and parents all pay.
+   */
+  {
+    path: "/billing/return/:paymentId",
+    errorElement,
+    handle: { title: "Payment status", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <RequireAuth allowedRoles={ALL_ROLES}>
+        <Suspense fallback={<RouteSkeleton />}>
+          <CheckoutReturn />
+        </Suspense>
+      </RequireAuth>
+    ),
+  },
   ...publicPageRoutes.map((route) => ({ ...route, errorElement })),
   /* The waitlist confirmation link: public like the landing, deliberately outside `AccessGate`. */
   { ...waitlistConfirmRoute, path: "/waitlist/confirm", errorElement },
+  /*
+   * L11: where the footer line of a parent's instant email lands. Public and outside every gate
+   * (the reader may be signed out). It changes nothing on arrival; only its button POSTs. No
+   * description: it is not a page to find, and the screen sets its own `noindex`.
+   */
+  {
+    path: "/email/unsubscribe",
+    errorElement,
+    handle: { title: "Turn off emails", skeleton: "standalone" } satisfies PageMeta,
+    element: (
+      <Suspense fallback={<RouteSkeleton />}>
+        <EmailUnsubscribe />
+      </Suspense>
+    ),
+  },
   /*
    * G-16 and G-17 (tutor marketplace, T22). Public, no `RequireAuth`. Both carry a
    * description, as every signed-out route does (`documentMeta.test.ts` pins which).
@@ -415,10 +482,12 @@ export const appRoutes: RouteObject[] = [
         "Sign in to Lemely to mark a past paper, review a class, or follow a child's progress.",
       skeleton: "standalone",
     } satisfies PageMeta,
-    element: <LoginRoute><AccessGate allowTeam><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></AccessGate></LoginRoute>,
+    // The backend enforces restricted access and the form displays refusals inline.
+    // element: <LoginRoute><AccessGate allowTeam><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></AccessGate></LoginRoute>,
+    element: <LoginRoute><Suspense fallback={<RouteSkeleton />}><Login /></Suspense></LoginRoute>,
   },
   /*
-   * Pre-launch. Shown instead of the sign-in and signup forms while access is restricted
+   * Pre-launch. Shown on gated signup and invite routes while access is restricted
    * (`AccessGate`), and navigated to when any API call is refused with 403 `access_restricted`
    * (`main.tsx`). Public and static: it needs no session and no config call.
    */

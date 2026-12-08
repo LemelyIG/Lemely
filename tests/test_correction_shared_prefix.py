@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -24,6 +25,7 @@ from lemely.io.gemini import (
     GeminiClient,
     SharedPrefix,
     UnpricedModelError,
+    paid_call_guard,
     prefix_cache_storage_usd,
     price_call,
     process_call_records,
@@ -42,6 +44,7 @@ from lemely.io.prompts.correction_ai import (
 )
 from lemely.io.providers.anthropic_adapter import AnthropicReply, Usage
 from lemely.runtime.config import GeminiSettings, PathsSettings, Settings, load_settings
+from lemely.runtime.errors import RunStopError
 from tests.gemini_fakes import pin_pre_flip, pre_flip_gemini
 
 _GOLDEN = Path(__file__).parent / "golden"
@@ -454,6 +457,60 @@ def test_transient_creation_failure_is_retried_next_call(
     assert genai.caches.create.call_count == 2
     configs = [c.kwargs["config"] for c in genai.models.generate_content.call_args_list]
     assert [c.cached_content for c in configs] == [None, "cachedContents/a"]
+
+
+@pytest.mark.parametrize(
+    ("checks_that_pass", "creations", "generations"),
+    [
+        (1, 0, 0),  # the request's own check; the one before the billed cache creation stops it
+        (2, 1, 0),  # the cache is made, then the check before the generation stops it
+        (3, 1, 1),  # a still-held claim goes through untouched
+    ],
+)
+def test_the_paid_call_guard_runs_before_the_cache_and_the_generation_it_pays_for(
+    tmp_path: Path,
+    isolated_env: None,
+    checks_that_pass: int,
+    creations: int,
+    generations: int,
+) -> None:
+    """A run superseded while its cache is being made must not start the call after it."""
+    genai = MagicMock()
+    genai.caches.create.side_effect = [_cache("cachedContents/a")]
+    client = _explicit_client(tmp_path, genai)
+    scheme = _scheme("0625_s20_qp_31")
+    corrector = AICorrector(client, mark_scheme=scheme)
+    checks: list[int] = []
+
+    def check() -> None:
+        checks.append(1)
+        if len(checks) > checks_that_pass:
+            raise RunStopError("claim taken over")
+
+    stopped = pytest.raises(RunStopError) if not generations else contextlib.nullcontext()
+    with stopped, paid_call_guard(check):
+        corrector.mark_question(_leaves(scheme)[0], "x")
+    assert genai.caches.create.call_count == creations
+    assert genai.models.generate_content.call_count == generations
+
+
+def test_a_reused_cache_costs_one_more_guard_check_not_a_second_creation(
+    tmp_path: Path, isolated_env: None
+) -> None:
+    genai = MagicMock()
+    genai.caches.create.side_effect = [_cache("cachedContents/a")]
+    client = _explicit_client(tmp_path, genai)
+    scheme = _scheme("0625_s20_qp_31")
+    corrector = AICorrector(client, mark_scheme=scheme)
+    first, second = _leaves(scheme)[:2]
+    checks: list[int] = []
+    with paid_call_guard(lambda: checks.append(1)):
+        corrector.mark_question(first, "x")
+        made = len(checks)
+        corrector.mark_question(second, "x")
+    assert made == 3  # request, before the creation, before the generation
+    assert len(checks) - made == 2  # request, before the generation: nothing was created
+    assert genai.caches.create.call_count == 1
 
 
 def test_expired_caches_are_pruned_and_recreated(tmp_path: Path, isolated_env: None) -> None:

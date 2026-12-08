@@ -20,6 +20,8 @@
  * file now would break both. See the phase report.
  */
 
+import { isTabRoot, titleLevelFor } from "@/components/shell/largeTitle"
+
 /* ── Sidebar ─────────────────────────────────────────────────────────────── */
 
 export interface NavItem {
@@ -38,6 +40,8 @@ export interface NavItem {
     | "announcements"
     | "notifications"
     | "settings"
+    | "team"
+    | "billing"
     | "deleted"
   /** Index route match (Overview lives at /teacher). */
   end?: boolean
@@ -59,12 +63,12 @@ export interface NavItem {
  * teacher could not go and check whether the queue was empty; they could only
  * be told it was not.
  *
- * It sits directly after Grading because that is the order the work happens
+ * It sits directly after Papers because that is the order the work happens
  * in: mark the papers, then look at what marking flagged.
  */
 export const navItems: NavItem[] = [
   { to: "/teacher", label: "Overview", icon: "overview", end: true },
-  { to: "/teacher/grading", label: "Grading", icon: "grading" },
+  { to: "/teacher/papers", label: "Papers", icon: "grading" },
   { to: "/teacher/review", label: "Review", icon: "review", badge: "review-queue" },
   // `end: true`: without it this row also matched `/teacher/classes/:id`, so
   // opening a class from "Your classes" below highlighted both rows at once.
@@ -83,10 +87,13 @@ export const navItems: NavItem[] = [
     icon: "notifications",
     badge: "unread-notifications",
   },
+  // Seats and assistants sit just above billing: seats are what the plan buys.
+  { to: "/teacher/team", label: "Seats and assistants", icon: "team" },
   // Settings moves into the primary nav from the footer's plain link (P5.9
   // chunk D's placement is superseded here): a route under /teacher with a
   // real active state belongs beside the rest of this teacher's sections
   // rather than set apart as an account-level afterthought.
+  { to: "/teacher/billing", label: "Plan and billing", icon: "billing" },
   { to: "/teacher/settings", label: "Settings", icon: "settings" },
   // R2/D4: the same full recovery surface the student portal gives its own
   // deletion flow, not a hidden safety net reachable only from a toast.
@@ -139,6 +146,18 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
   const flat = find(path)
   if (flat) return [root, { label: flat }]
 
+  // The upload screen is reached from the header button, not a nav row, so `find` misses it.
+  if (path === "/teacher/upload") return [root, { label: "Mark papers" }]
+  // One paper's marking board, opened from the upload list; "Mark papers" is the way back.
+  if (/^\/teacher\/upload\/[^/]+$/.test(path)) {
+    return [root, { label: "Mark papers", to: "/teacher/upload" }, { label: "This paper" }]
+  }
+  // The marking console is not a nav item (Papers is), so it is not a flat section above. It is reached from
+  // the Papers screens, and a teacher leaving it is going back to them.
+  if (path === "/teacher/grading") {
+    return [root, { label: "Papers", to: "/teacher/papers" }, { label: "Mark papers" }]
+  }
+
   const reviewItem = path.match(/^\/teacher\/review\/[^/]+$/)
   if (reviewItem) {
     return [root, { label: "Review", to: "/teacher/review" }, { label: "This item" }]
@@ -154,6 +173,14 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
 
   if (path === "/teacher/settings/notifications") {
     return [root, { label: "Settings", to: "/teacher/settings" }, { label: "Notifications" }]
+  }
+
+  const billingChild = path.match(/^\/teacher\/billing\/(plans|history|receipts)$/)
+  if (billingChild) {
+    const label = { plans: "Plans", history: "Usage history", receipts: "Receipts" }[
+      billingChild[1] as "plans" | "history" | "receipts"
+    ]
+    return [root, { label: "Plan and billing", to: "/teacher/billing" }, { label }]
   }
 
   // Tutoring (T-16 to T-18, T-21): one hop below the "Tutoring" section, which is a
@@ -202,6 +229,19 @@ export function resolveTrail(pathname: string): TrailCrumb[] {
       { label: "Classes", to: "/teacher/classes" },
       { label: "This class", to: `/teacher/classes/${classPapers[1]}` },
       { label: "Papers" },
+    ]
+  }
+
+  // One marked exam. The exam screen hides its own back link below md (the app bar's back is the way
+  // out on a phone), so the crumb before this one is where that back goes: the class's papers.
+  const classExam = path.match(/^\/teacher\/classes\/([^/]+)\/papers\/[^/]+$/)
+  if (classExam) {
+    return [
+      root,
+      { label: "Classes", to: "/teacher/classes" },
+      { label: "This class", to: `/teacher/classes/${classExam[1]}` },
+      { label: "Papers", to: `/teacher/classes/${classExam[1]}/papers` },
+      { label: "This exam" },
     ]
   }
 
@@ -258,6 +298,100 @@ export function classesItemActive(pathname: string, visibleClassIds: string[]): 
   const match = path.match(/^\/teacher\/classes\/([^/]+)(?:\/analytics)?$/)
   if (!match) return false
   return !visibleClassIds.includes(match[1])
+}
+
+/*
+ * The Papers tab and row. `/teacher/papers` is where the nav item points, but a teacher with one class is sent
+ * straight on to that class's papers (the one-class shortcut in `PapersHome`), and the marking console lives at
+ * `/teacher/grading`. Those pages are the Papers section too, so Papers lights there; and because
+ * `/teacher/classes/:id/papers` sits under the Classes prefix, Classes has to be held off it.
+ */
+
+const trimmed = (pathname: string) => pathname.replace(/\/+$/, "") || pathname
+
+/**
+ * Whether the teacher has exactly one class, the only case where `/teacher/papers` forwards on to a class's papers.
+ * `undefined` (the class list still loading, or failed) is not one: a page then reads as a drill-in, which only
+ * ever costs a back arrow, where wrongly reading as a tab root would strand the teacher with none.
+ */
+export function hasSingleClass(classes: readonly unknown[] | undefined): boolean {
+  return classes?.length === 1
+}
+
+/**
+ * The landing a Papers tap ends on for a teacher with one class: that class's papers listing. For a teacher with
+ * several classes the same URL is a drill-in from the Papers class picker, so it is not a landing.
+ */
+export function isPapersLanding(pathname: string, singleClass: boolean): boolean {
+  return singleClass && /^\/teacher\/classes\/[^/]+\/papers$/.test(trimmed(pathname))
+}
+
+/**
+ * Pages that belong to the Papers tab: its own screens, a class's papers (the listing and the exams under it),
+ * and the marking console. Lights the Papers tab and row.
+ */
+export function isPapersSection(pathname: string): boolean {
+  const path = trimmed(pathname)
+  return (
+    path === "/teacher/grading" ||
+    /^\/teacher\/papers(\/|$)/.test(path) ||
+    /^\/teacher\/classes\/[^/]+\/papers(\/|$)/.test(path)
+  )
+}
+
+/**
+ * The Papers pages that are a tab's first stop, with the large title and no back arrow: the class papers listing
+ * (where the one-class shortcut lands) and the marking console. An exam below the listing is a drill-in and
+ * keeps its back arrow, so it is lit but not a root. `/teacher/papers` itself is a tab path already.
+ *
+ * Only for a teacher with one class: with several, both pages are reached from the Papers class picker, so they
+ * keep their back arrow and a Papers re-tap pops to `/teacher/papers`. They still light the Papers tab.
+ */
+export function isPapersRoot(pathname: string, singleClass: boolean): boolean {
+  return isPapersLanding(pathname, singleClass) || (singleClass && trimmed(pathname) === "/teacher/grading")
+}
+
+/**
+ * Where the top bar's back arrow goes when there is no history to pop (a deep link): a Papers page belongs under
+ * Papers, so it falls back to the picker rather than to Overview.
+ */
+export function teacherBackFallback(pagePath: string): string {
+  return isPapersSection(pagePath) ? "/teacher/papers" : "/teacher"
+}
+
+/**
+ * Whether the Classes tab reads as active: the listing and a class's own pages, but not that class's papers,
+ * which belong to Papers. The tab sets `end` and takes its prefix match from here, since the router's own
+ * prefix match cannot leave `/teacher/classes/:id/papers` out.
+ */
+export function isClassesSection(pathname: string): boolean {
+  const path = trimmed(pathname)
+  return (path === "/teacher/classes" || path.startsWith("/teacher/classes/")) && !isPapersSection(path)
+}
+
+/**
+ * What a bottom tab adds to the router's own match: Papers also lights for a class's papers and the marking
+ * console, and Classes is held off a class's papers. `undefined` leaves a tab to the router alone.
+ */
+export function teacherTabActive(tabId: string, pathname: string): boolean | undefined {
+  if (tabId === "papers") return isPapersSection(pathname)
+  if (tabId === "classes") return isClassesSection(pathname)
+  return undefined
+}
+
+/**
+ * The top bar's title level for a page: a tab root (large title, no back arrow) or a drill-in. A bottom tab's own
+ * path is a root, and so are the Papers pages that stand in as that tab's first stop.
+ */
+export function teacherTitleLevel(
+  pagePath: string,
+  tabPaths: readonly string[],
+  singleClass: boolean,
+): "root" | "detail" {
+  return titleLevelFor(
+    resolveTrail(pagePath),
+    isTabRoot(pagePath, tabPaths, (path) => isPapersRoot(path, singleClass)),
+  )
 }
 
 /* ── Shared stat card ────────────────────────────────────────────────────── */

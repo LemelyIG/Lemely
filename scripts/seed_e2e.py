@@ -422,6 +422,9 @@ if TYPE_CHECKING:
     from lemely.core.booking import BookingStateLit
     from lemely.core.difficulty import Band
     from lemely.core.tutor_outcomes import SubjectOutcome
+    from lemely.db.class_repo import ClassService
+    from lemely.db.review_repo import ReviewService
+    from lemely.db.student_profile_repo import StudentProfileService
 
 # ---------------------------------------------------------------------------
 # Scenario constants — the single source of truth for both the real seed and
@@ -1362,6 +1365,151 @@ def self_review_report() -> AccuracyReport:
     )
 
 
+#: At or above ``lemely.db.paper_result_repo.LOW_CONFIDENCE`` (0.70) the marker
+#: was sure: a challenge on question "3" takes the confirm step, a 40-character
+#: reason and the scheme tick. Below ``REVIEW_CONFIDENCE_THRESHOLD`` (0.90), so
+#: persisting it still opens a marker review row (see :func:`settle_s1_review_rows`).
+S1_HIGH_CONFIDENCE_SCORE = 0.82
+
+
+def s1_report() -> AccuracyReport:
+    """A 4/9 paper for ``paper-result-s1.spec.ts`` (lane L7).
+
+    "1" full marks; "2" a low-confidence loss with scheme points (scheme wording,
+    no confirm step); "3" a confident loss without points (confirm step, 40
+    characters and the tick). Persisting opens a ``low_confidence`` row when
+    :func:`lemely.db.review_queue_rules.low_confidence_review_needed` holds, on
+    either of its two disjuncts: ``needs_teacher_review``, or a
+    ``confidence_score`` below ``REVIEW_CONFIDENCE_THRESHOLD`` (0.90). For S1
+    the flag is False on every question and none is a ``blank`` marker, so no
+    exemption applies and only the score disjunct fires: "2" (0.55) and "3"
+    (0.82) each open a row and "1" (0.97) does not. An open marker row makes
+    its question ``pending_teacher`` and refuses a challenge, so
+    :func:`settle_s1_review_rows` closes both rows (:func:`seed_s1_student`
+    runs it) before the paper is challengeable.
+    """
+    base = self_review_report()
+    one, two = base.correction.questions
+    questions = [
+        one,
+        two.model_copy(update={"needs_teacher_review": False, "review_reason": None}),
+        CorrectedQuestion(
+            question_id="3",
+            awarded_marks=1,
+            maximum_marks=4,
+            confidence=ConfidenceBand.MEDIUM,
+            confidence_score=S1_HIGH_CONFIDENCE_SCORE,
+            needs_teacher_review=False,
+            student_answer="rho = m / V = 54 / 20 = 2.7",
+            expected_answer="2.7 g/cm3",
+            topic="Density and units",
+            marker_source="ai",
+            feedback="Unit missing in the final answer",
+            matched_point_ids=[],
+        ),
+    ]
+    correction = base.correction.model_copy(update={"questions": questions})
+    return AccuracyReport(
+        correction=correction,
+        weaknesses=summarize_weaknesses(correction),
+        grade_prediction=GradePrediction(
+            awarded_marks=4,
+            maximum_marks=9,
+            percentage=44.44,
+            grade="D",
+            confidence=ConfidenceBand.LOW,
+            needs_teacher_review=False,
+            boundary_source="subject_default",
+        ),
+    )
+
+
+def settle_s1_review_rows(
+    review_service: ReviewService,
+    teacher_id: uuid.UUID,
+    class_id: uuid.UUID,
+    attempt_id: uuid.UUID,
+) -> int:
+    """Accept-as-is the marker review rows persisting the S1 paper opened.
+
+    A sub-0.90 mark opens a ``low_confidence`` row, and an open marker row makes
+    its question ``pending_teacher``, which refuses a challenge ("Your teacher is
+    already checking this one."). ``paper-result-s1.spec.ts`` must be able to
+    challenge question "3", and to see "2" without that notice, so the S1
+    teacher resolves both rows without moving a mark. After this the only row
+    that can reach the teacher's queue is the challenge the spec sends itself.
+
+    Returns:
+        How many rows were closed (always 2).
+
+    Raises:
+        RuntimeError: The paper did not open exactly two open ``low_confidence``
+            rows, which means a threshold moved under the fixture.
+    """
+    rows = [
+        row
+        for row in review_service.list_queue(
+            teacher_id, Role.teacher, class_id=class_id, reason="low_confidence"
+        ).rows
+        if row.attempt_id == attempt_id
+    ]
+    if len(rows) != 2:
+        raise RuntimeError(
+            f"Expected exactly 2 open low_confidence review-queue rows for the S1 attempt "
+            f"{attempt_id}, found {len(rows)} -- REVIEW_CONFIDENCE_THRESHOLD or the S1 "
+            "confidence scores may have moved."
+        )
+    for row in rows:
+        review_service.resolve(teacher_id, Role.teacher, row.item_id)
+    return len(rows)
+
+
+def seed_s1_student(
+    *,
+    student: dict[str, Any],
+    teacher: dict[str, Any],
+    run_tag: str,
+    recorded_at: datetime,
+    class_service: ClassService,
+    attempt_repo: AttemptRepository,
+    review_service: ReviewService,
+    student_profile_service: StudentProfileService,
+) -> dict[str, Any]:
+    """Seed lane L7's S1 result student and return its ``students.s1`` payload.
+
+    The student joins a class of its own teacher's, persists :func:`s1_report`,
+    and the teacher settles the two marker rows (:func:`settle_s1_review_rows`)
+    so both losses can be challenged. ``student`` and ``teacher`` are the
+    already-signed-up account dicts :func:`_signup_account` returns.
+
+    Returns:
+        The account dict plus ``expectedAtRiskReasons`` and ``s1AttemptId``,
+        which is exactly what ``web/e2e/seed.ts``'s ``SeedStudent`` reads.
+    """
+    student_uuid = uuid.UUID(student["userId"])
+    teacher_uuid = uuid.UUID(teacher["userId"])
+    student_profile_service.mark_onboarding_complete(student_uuid)
+    class_row = class_service.create_class(
+        teacher_uuid, f"L7 S1 Class {run_tag}", subject_code=SUBJECT_CODE
+    )
+    assert class_row.join_code is not None  # noqa: S101 - always generated, see create_class
+    class_service.join_by_code(student_uuid, class_row.join_code)
+    _log("Persisting the S1 student's three-question paper")
+    attempt_id = attempt_repo.persist_correction(
+        user_id=student["userId"],
+        report=s1_report(),
+        recorded_at=recorded_at.isoformat(),
+        mark_scheme=self_review_scheme(),
+    )
+    _log("Settling the S1 paper's two marker review rows so its losses can be challenged")
+    settle_s1_review_rows(review_service, teacher_uuid, class_row.class_id, attempt_id)
+    return {
+        **student,
+        "expectedAtRiskReasons": [],
+        "s1AttemptId": str(attempt_id),
+    }
+
+
 def build_quiz_bank_questions(teacher_id: uuid.UUID) -> list[NewBankQuestion]:
     """The quiz's ``question_bank`` rows: generated/teacher-authored, ``paper_id=None``.
 
@@ -1795,6 +1943,12 @@ def _log(message: str) -> None:
     print(message, file=sys.stderr)
 
 
+#: Every seeded account carries a valid phone (UD-11: a phone is required of every user, and a
+#: payer without one is refused at checkout with 422 ``phone_required``). Shared by every
+#: seeded account on purpose: phones are not unique, and the e2e suite never reads it back.
+SEED_PHONE = "+201012345678"
+
+
 def _signup_account(
     role_label: str, role: Role, run_tag: str, *, email_verified: bool = False
 ) -> dict[str, Any]:
@@ -1815,6 +1969,7 @@ def _signup_account(
         password,
         role,
         display_name=f"Seed {role_label.replace('-', ' ').title()}",
+        phone=SEED_PHONE,
         email_verified=email_verified,
     )
     return {
@@ -2707,6 +2862,22 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
         mark_scheme=self_review_scheme(),
     )
 
+    # Lane L7 (S1 result). Its own teacher and class, so no roster count an
+    # existing spec asserts can move, and the challenge the spec sends lands in a
+    # queue no other spec reads.
+    s1_student = _signup_account("s1", Role.student, run_tag)
+    s1_teacher = _signup_account("s1-teacher", Role.teacher, run_tag)
+    s1_payload = seed_s1_student(
+        student=s1_student,
+        teacher=s1_teacher,
+        run_tag=run_tag,
+        recorded_at=corrected_recorded_at(now),
+        class_service=class_service,
+        attempt_repo=attempt_repo,
+        review_service=review_service,
+        student_profile_service=student_profile_service,
+    )
+
     parent_account = _signup_account("parent", Role.parent, run_tag, email_verified=True)
     declining_uuid = uuid.UUID(declining["userId"])
     parent_uuid = uuid.UUID(parent_account["userId"])
@@ -3097,6 +3268,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
             "expectedAtRiskReasons": [],
             "selfReviewAttemptId": str(self_review_attempt_id),
         },
+        "s1": s1_payload,
         "belowTarget": {
             **below_target,
             "expectedAtRiskReasons": [AtRiskReason.BELOW_TARGET.value],
@@ -3259,6 +3431,18 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # Deliberately no quiz_marking_service.mark_submission call here — see the
     # log line above for why that omission is what makes this state seedable.
 
+    _log("Creating practice-active's set D: one saved answer to exercise resume")
+    set_d = practice_service.create(active_uuid, practice_request)
+    first_question = quiz_taking_service.get_take(active_uuid, set_d.assignment_id).questions[0]
+    if not is_placement_seed_prompt(first_question.prompt):
+        raise RuntimeError("The practice resume fixture must use a seeded MCQ")
+    quiz_taking_service.save_answer(
+        active_uuid,
+        set_d.assignment_id,
+        first_question.question_ref,
+        answer_text=PLACEMENT_MCQ_ANSWER,
+    )
+
     _log("Creating practice-active's manual flashcard deck (3 cards, due now — S-22/S-23 default)")
     active_deck = flashcard_service.create_deck(
         active_uuid,
@@ -3413,6 +3597,7 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
             "active": {
                 **practice_active,
                 "unsubmittedAssignmentId": str(set_b.assignment_id),
+                "resumedAssignmentId": str(set_d.assignment_id),
                 "markingAssignmentId": str(set_c.assignment_id),
                 "markedAssignmentId": str(set_a.assignment_id),
                 "deckId": str(active_deck.id),
@@ -3703,7 +3888,10 @@ def seed(*, run_tag: str | None = None) -> dict[str, Any]:
     # paper can tell it apart from the student-side fixtures; never read by
     # any assertion.
     deletion_console_repo.finish(
-        deletion_console_paper_id, accuracy_report_for_score((72.0, "C"), paper_number=9)
+        deletion_console_paper_id,
+        accuracy_report_for_score((72.0, "C"), paper_number=9),
+        # Never claimed, so this is None: the token of a paper no run owns.
+        run_token=deletion_console_repo.run_token(deletion_console_paper_id),
     )
 
     deletion_dict = {

@@ -9,15 +9,18 @@ wrappers make these injectable into routers and overridable in tests via
 
 from __future__ import annotations
 
+import hmac
+import os
 import random
 import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Final
 
-from fastapi import Depends, HTTPException, status
+import structlog
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
 
 from lemely.auth.email import EmailProvider, MockEmailProvider, ResendEmailProvider
@@ -25,20 +28,23 @@ from lemely.auth.gotrue import HttpGoTrueBackend
 from lemely.auth.mirror import DbUserMirror, UserMirror
 from lemely.auth.service import AuthService
 from lemely.auth.sms import MockSmsProvider
-from lemely.auth.tokens import decode_token
+from lemely.auth.tokens import TokenError, decode_elevated_token, decode_token
 from lemely.core.access import is_allowed_email
 from lemely.db.admin_repo import PlatformAdminService
 from lemely.db.announcement_repo import AnnouncementService
 from lemely.db.at_risk_repo import AtRiskAckService
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.auth_token_repo import AuthTokenService
+from lemely.db.billing_observability_repo import JobRunRecorder
 from lemely.db.catalogue_repo import CatalogueService
+from lemely.db.child_topic_activity_repo import ChildTopicActivityReader
 from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_repo import ClassService
 from lemely.db.cooldown_repo import DbCooldownStore
 from lemely.db.deletion_repo import PaperDeletionService, TeacherPaperDeletionService
 from lemely.db.device_repo import DeviceRegistry
 from lemely.db.exam_calendar_repo import ExamCalendarService
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.flashcard_repo import FlashcardService
 from lemely.db.friend_repo import FriendService
 from lemely.db.history_repo import DbHistoryStore
@@ -48,9 +54,13 @@ from lemely.db.models.enums import Role
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.otp_repo import DbOtpStore
+from lemely.db.paper_result_repo import PaperResultService
+from lemely.db.parent_instant_email_repo import ParentInstantEmailService
 from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.placement_repo import PlacementService
 from lemely.db.practice_repo import PracticeService
+from lemely.db.practice_run_repo import PracticeRunService
 from lemely.db.question_bank_repo import QuestionBankService
 from lemely.db.quiz_marking_repo import QuizMarkingService
 from lemely.db.quiz_repo import QuizService
@@ -66,7 +76,9 @@ from lemely.db.session import get_sessionmaker
 from lemely.db.student_profile_repo import StudentProfileService
 from lemely.db.study_plan_repo import StudyPlanService
 from lemely.db.teacher_paper_repo import TeacherPaperRepository
+from lemely.db.teacher_team_repo import TeacherTeamStore
 from lemely.db.threshold_repo import ThresholdService
+from lemely.db.upload_batch_repo import UploadBatchRepository
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.db.xp_repo import UserZoneReader, XpService
 from lemely.io.evidence_judge import GeminiEvidenceJudge
@@ -74,15 +86,18 @@ from lemely.io.flashcard_generation import FlashcardGenerator
 from lemely.io.gemini import GeminiClient
 from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.notify_email import build_transactional_provider
-from lemely.io.storage import StorageBackend
+from lemely.io.storage import StorageBackend, build_corpus_store, default_corpus_store
 from lemely.io.storage_gcs import GcsStorageBackend
 from lemely.io.storage_local import LocalFileStorageBackend
+from lemely.reference_admin.gate import reference_writable, release_writable
 from lemely.runtime.config import Settings, llm_key_configured, load_settings
 from lemely.runtime.errors import AuthError
 from lemely.web.push import NotificationTransport, VapidPushTransport
 from lemely.web.ratelimit import SlidingWindowLimiter
 from lemely.web.scheduled_notifications import Sweeper
+from lemely.web.tasks import CloudTasksEnqueuer, InlineEnqueuer, TaskEnqueuer
 from lemely.web.turnstile import CloudflareTurnstile, TurnstileVerifier
+from lemely.web.unsubscribe_token import unsubscribe_url_builder
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -90,7 +105,10 @@ if TYPE_CHECKING:
     from lemely.auth.cooldown import CooldownStoreProtocol
     from lemely.core.history import HistoryStoreProtocol
     from lemely.core.self_review import EvidenceJudge
-    from lemely.io.storage import StorageBackend
+    from lemely.core.team_permissions import TeamPermission
+    from lemely.io.storage import CorpusStore
+
+log = structlog.get_logger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -170,6 +188,12 @@ def get_teacher_paper_repo() -> TeacherPaperRepository:
 
 
 @lru_cache(maxsize=1)
+def get_upload_batch_repo() -> UploadBatchRepository:
+    """Return the process-wide :class:`UploadBatchRepository` singleton (cover linking)."""
+    return UploadBatchRepository(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
 def get_scheme_corpus_repo() -> SchemeCorpusRepository:
     """Return the process-wide :class:`SchemeCorpusRepository` singleton (spec §4.3)."""
     return SchemeCorpusRepository(get_sessionmaker(get_settings()))
@@ -198,6 +222,12 @@ def get_storage_backend() -> StorageBackend:
             project_number=settings.storage.gcs_project_number,
         )
     return LocalFileStorageBackend(settings.paths.output_dir / "storage")
+
+
+@lru_cache(maxsize=1)
+def get_corpus_store() -> CorpusStore:
+    """Return the process-wide :class:`CorpusStore` singleton; offline, like the backend above."""
+    return build_corpus_store(get_settings())
 
 
 @lru_cache(maxsize=1)
@@ -270,6 +300,24 @@ def get_resend_verification_cooldown_store() -> CooldownStoreProtocol:
     )
 
 
+_REAUTH_COOLDOWN_SECONDS = 5
+
+
+@lru_cache(maxsize=1)
+def get_reauth_cooldown_store() -> CooldownStoreProtocol:
+    """Return the process-wide per-user throttle on ``POST /auth/reauth`` password attempts.
+
+    Keyed by the caller's ``user_id``. Postgres-backed under its own ``purpose``, for the same
+    reason as :func:`get_signup_and_reset_cooldown_store`.
+    """
+    return DbCooldownStore(
+        get_sessionmaker(get_settings()),
+        clock=lambda: datetime.now(UTC),
+        purpose="reauth",
+        min_seconds=_REAUTH_COOLDOWN_SECONDS,
+    )
+
+
 @lru_cache(maxsize=1)
 def get_auth_service() -> AuthService:
     """Return the process-wide :class:`AuthService` singleton.
@@ -307,6 +355,36 @@ def get_auth_service() -> AuthService:
         email=get_email_provider(),
         tokens=get_auth_token_service(),
     )
+
+
+@lru_cache(maxsize=1)
+def get_inline_enqueuer() -> InlineEnqueuer:
+    """The process-wide thread-backed enqueuer, shared so its once-per-name memory is too."""
+    return InlineEnqueuer()
+
+
+@lru_cache(maxsize=1)
+def get_task_enqueuer() -> TaskEnqueuer:
+    """The process-wide background-task enqueuer (FastAPI dependency; override it in tests)."""
+    settings = get_settings()
+    if settings.tasks.backend == "cloud":
+        return CloudTasksEnqueuer(settings.tasks)
+    return get_inline_enqueuer()
+
+
+def get_marking_enqueuer(
+    settings: Annotated[Settings, Depends(get_settings)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_task_enqueuer)],
+) -> TaskEnqueuer:
+    """Where quiz marking runs: the worker queue only when ``tasks.marking_via_tasks`` is set.
+
+    ``backend=cloud`` alone moves flashcards and the sweep, never marking, so marking can be
+    cut back to a thread (today's behaviour) without turning the whole backend off. Any
+    non-Cloud enqueuer (inline, a test fake) is used as given.
+    """
+    if isinstance(enqueuer, CloudTasksEnqueuer) and not settings.tasks.marking_via_tasks:
+        return get_inline_enqueuer()
+    return enqueuer
 
 
 @lru_cache(maxsize=1)
@@ -446,8 +524,43 @@ def get_class_service() -> ClassService:
     class ownership/enrolment needs no account-creation seam, so there is no
     GoTrue dependency here at all. Tests override this dependency with a
     service built on a throwaway Postgres database.
+
+    Teacher seats are enforced unless ``settings.team.enforce_teacher_seats`` is off
+    (paymob billing Phase 03): a student's join of a school-less class with no free
+    seat is a 409 ``no_free_seat``.
     """
-    return ClassService(get_sessionmaker(get_settings()))
+    settings = get_settings()
+    return ClassService(
+        get_sessionmaker(settings),
+        enforce_teacher_seats=settings.team.enforce_teacher_seats,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_teacher_team_store() -> TeacherTeamStore:
+    """Return the process-wide :class:`TeacherTeamStore` (paymob billing Phase 03).
+
+    One transaction per unit of team work, for the team router and the team guard.
+    Tests override this dependency with a store built on a throwaway database.
+    """
+    return TeacherTeamStore(get_sessionmaker(get_settings()))
+
+
+# Spec §7: invite redemption is rate-limited. 10 tries per user per 10 minutes is
+# far above a real assistant typing one code, and far below guessing a 10-character
+# code from a 32-letter alphabet.
+_ASSISTANT_REDEEM_LIMIT = 10
+_ASSISTANT_REDEEM_WINDOW_SECONDS = 600.0
+
+
+@lru_cache(maxsize=1)
+def get_assistant_redeem_limiter() -> SlidingWindowLimiter:
+    """Return the per-user limiter on ``POST /api/teacher/team/assistants/redeem``."""
+    return SlidingWindowLimiter(
+        limit=_ASSISTANT_REDEEM_LIMIT,
+        window_seconds=_ASSISTANT_REDEEM_WINDOW_SECONDS,
+        clock=time.monotonic,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -460,6 +573,16 @@ def get_class_exclusion_repository() -> ClassExclusionRepository:
     database, never the ambient dev sessionmaker.
     """
     return ClassExclusionRepository(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_exam_cells_repo() -> ExamCellsRepository:
+    """Return the process-wide :class:`ExamCellsRepository` singleton (redesign L8).
+
+    Read-only per-question cells for the class exam screens. Tests override
+    this with a repo bound to a throwaway Postgres database.
+    """
+    return ExamCellsRepository(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -505,6 +628,16 @@ def get_self_review_service() -> SelfReviewService:
         get_sessionmaker(settings),
         judge=build_self_review_judge(settings, get_gemini_client()),
     )
+
+
+@lru_cache(maxsize=1)
+def get_paper_result_service() -> PaperResultService:
+    """Return the process-wide :class:`PaperResultService` singleton (lane L7, S1 result).
+
+    Session factory only: visibility (owner student or linked parent) is decided
+    inside the service against ``parent_child_links`` directly.
+    """
+    return PaperResultService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -625,6 +758,17 @@ def get_practice_service() -> PracticeService:
     this dependency with a service built on a throwaway Postgres database.
     """
     return PracticeService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_practice_run_service() -> PracticeRunService:
+    """Return the process-wide :class:`PracticeRunService` singleton (redesign L3).
+
+    Wired with the DB session factory alone: the service reads and stores the run,
+    its flags and its summary, and calls no model. The set is marked once, at submit,
+    by the quiz marking service. Tests override this with a throwaway-DB service.
+    """
+    return PracticeRunService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -754,6 +898,16 @@ def get_parent_link_service() -> ParentLinkService:
 
 
 @lru_cache(maxsize=1)
+def get_child_topic_activity_reader() -> ChildTopicActivityReader:
+    """Return the process-wide :class:`ChildTopicActivityReader` (lane L11).
+
+    Read-only and keyed by a child id the parent router has already authorised
+    through the parent link. Tests override this dependency.
+    """
+    return ChildTopicActivityReader(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
 def get_notification_prefs_service() -> NotificationPreferencesService:
     """Return the process-wide :class:`NotificationPreferencesService` singleton (P3.6 chunk B).
 
@@ -763,6 +917,18 @@ def get_notification_prefs_service() -> NotificationPreferencesService:
     Postgres database.
     """
     return NotificationPreferencesService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_parent_weekly_email_service() -> ParentWeeklyEmailService:
+    """Return the process-wide :class:`ParentWeeklyEmailService` (lane L11)."""
+    return ParentWeeklyEmailService(get_sessionmaker(get_settings()))
+
+
+@lru_cache(maxsize=1)
+def get_parent_instant_email_service() -> ParentInstantEmailService:
+    """Return the process-wide :class:`ParentInstantEmailService` (lane L11)."""
+    return ParentInstantEmailService(get_sessionmaker(get_settings()))
 
 
 @lru_cache(maxsize=1)
@@ -816,6 +982,14 @@ def get_sweeper() -> Sweeper:
     opens no connection (the engine is lazy), and neither does the storage
     backend it carries for the purge job.
     """
+    from lemely.web.deps_billing import (
+        get_auto_topup_job,
+        get_billing_reconcile_job,
+        get_extra_seat_renewal_job,
+        get_subscription_deps,
+        get_subscription_jobs,
+    )
+
     settings = get_settings()
     return Sweeper(
         sessionmaker=get_sessionmaker(settings),
@@ -827,6 +1001,17 @@ def get_sweeper() -> Sweeper:
         bucket=settings.storage.bucket,
         email_provider=build_transactional_provider(settings),
         email_daily_cap=settings.tutoring.email_daily_cap,
+        billing_reconcile=get_billing_reconcile_job(),
+        billing_extra_seat_renewal=get_extra_seat_renewal_job(),
+        billing_auto_topup=get_auto_topup_job(),
+        paymob=settings.paymob,
+        subscriptions=get_subscription_jobs(),
+        expiry=get_subscription_deps(),
+        seat_allowances=True,
+        usage_metering=settings.usage.enforce,
+        job_recorder=JobRunRecorder(get_sessionmaker(settings)),
+        parent_instant_email_daily_cap=settings.tutoring.parent_instant_email_daily_cap,
+        email_unsubscribe_url_for=unsubscribe_url_builder(settings),
     )
 
 
@@ -1048,6 +1233,92 @@ def require_role(*allowed: Role) -> Callable[[AuthContext], AuthContext]:
     return _guard
 
 
+def require_stored_platform_admin(
+    auth: Annotated[AuthContext, Depends(require_role(Role.platform_admin))],
+    mirror: Annotated[UserMirror, Depends(get_user_mirror)],
+) -> AuthContext:
+    """A platform admin by token *and* by the row: a demoted admin's live token is refused."""
+    try:
+        user = mirror.get_by_id(uuid.UUID(auth.user_id))
+    except ValueError:
+        user = None
+    if user is None or user.role is not Role.platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role is not permitted to access this resource",
+        )
+    return auth
+
+
+def require_reference_writes(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """A platform admin where reference data may be written; elsewhere **409** ``edit_in_staging``.
+
+    Authentication and the role are judged first, so the answer never tells a stranger which
+    environment this is.
+    """
+    if not reference_writable(settings, os.environ.get("K_SERVICE")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "edit_in_staging"}
+        )
+    return auth
+
+
+def require_release_writes(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AuthContext:
+    """A platform admin in the production service (R1); elsewhere **409** ``release_in_production``.
+
+    Authentication and the role are judged first, as in :func:`require_reference_writes`.
+    """
+    if not release_writable(settings, os.environ.get("K_SERVICE")):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "release_in_production"}
+        )
+    return auth
+
+
+def require_elevated(
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    elevated: Annotated[str | None, Header(alias="X-Lemely-Elevated")] = None,
+) -> AuthContext:
+    """A platform admin who re-entered their password in *this* session within ten minutes.
+
+    The elevated token adds to the bearer and never replaces it: it must name the bearer's own
+    user and session. A bearer without a session can match nothing.
+
+    Raises:
+        HTTPException: **403** ``{"code": "elevation_required"}`` for every refusal, whatever the
+            cause.
+    """
+    refused = HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN, detail={"code": "elevation_required"}
+    )
+    if auth.session_id is None or not elevated:
+        raise refused
+    try:
+        claims = decode_elevated_token(elevated, settings)
+    except TokenError as exc:
+        raise refused from exc
+    same_user = hmac.compare_digest(claims.sub.encode(), auth.user_id.encode())
+    same_session = hmac.compare_digest(claims.session_id.encode(), auth.session_id.encode())
+    if not (same_user and same_session):
+        raise refused
+    return auth
+
+
+def require_release_commit(
+    _writable: Annotated[AuthContext, Depends(require_release_writes)],
+    auth: Annotated[AuthContext, Depends(require_elevated)],
+) -> AuthContext:
+    """:func:`require_release_writes`, then :func:`require_elevated`: the 409 comes first."""
+    return auth
+
+
 def require_verified_email(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     mirror: Annotated[UserMirror, Depends(get_user_mirror)],
@@ -1092,6 +1363,179 @@ def require_verified_email(
     if user is None or user.email_verified_at is None:
         raise HTTPException(status_code=403, detail={"code": "email_unverified"})
     return auth
+
+
+ACTING_TEACHER_HEADER: Final = "X-Lemely-Acting-Teacher"
+"""Request header naming the lead teacher an assistant acts for (paymob billing Phase 03)."""
+
+
+@dataclass(frozen=True, slots=True)
+class TeamActor:
+    """Who is acting, and for which teacher (spec §2.3).
+
+    ``actor_user_id`` is the caller. ``lead_teacher_user_id`` is the teacher whose
+    resources the request touches: the caller themselves, or the lead teacher an
+    active assistant acts for. ``member_id`` is that assistant's ``teacher_members``
+    row (``None`` when acting as oneself); Phase 04 meters assistant usage by it.
+
+    ``auth`` is what the handler passes to its services. For the caller acting as
+    themselves it is their own :class:`AuthContext`. For an assistant it is an
+    ``AuthContext`` for the lead teacher with role ``teacher``, so every existing
+    ownership check (``classes.teacher_id == caller``, paper visibility, quiz
+    ownership) applies unchanged to the lead teacher's resources. Anything an
+    assistant does through such a route is therefore recorded against the lead.
+    """
+
+    actor_user_id: uuid.UUID
+    lead_teacher_user_id: uuid.UUID
+    member_id: uuid.UUID | None
+    auth: AuthContext
+
+
+def _team_permission_denied() -> HTTPException:
+    """The one refusal for every way the acting-teacher header can fail.
+
+    Malformed ids, unknown leads, strangers, removed assistants, missing permissions
+    and non-teacher callers all answer identically, so the header cannot be used to
+    probe whether an account exists or who assists whom.
+    """
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "team_permission_denied",
+            "message": "You do not have permission to do this for that teacher.",
+        },
+    )
+
+
+def _team_lead_unavailable() -> HTTPException:
+    """The refusal for a lead whose team assistants cannot reach (school data).
+
+    Distinct from :func:`_team_permission_denied` so a client can say "this team is
+    unavailable right now" instead of "you may not". It is raised only for a caller who
+    holds an active assistant row under that lead (the lead is already someone they
+    know), so it does not widen the header probe: a stranger, a removed assistant or an
+    unknown id still get the uniform ``team_permission_denied``.
+    """
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "team_lead_unavailable",
+            "message": "This teacher's team isn't available to assistants right now.",
+        },
+    )
+
+
+def team_permission_denied_error() -> HTTPException:
+    """Public name for the team guard's uniform 403 (:func:`_team_permission_denied`).
+
+    Other layers (usage metering) raise it so their refusal is byte-identical to the guard's.
+    """
+    return _team_permission_denied()
+
+
+def team_lead_unavailable_error() -> HTTPException:
+    """Public name for the team guard's lead-unavailable 403 (:func:`_team_lead_unavailable`)."""
+    return _team_lead_unavailable()
+
+
+def require_team_permission(
+    perm: TeamPermission, *roles: Role
+) -> Callable[[AuthContext, TeacherTeamStore, list[str] | None], TeamActor]:
+    """Build a dependency resolving the acting teacher for a route an assistant may use.
+
+    ``roles`` are the platform roles the route already allows (default: teacher). They
+    are enforced first, on the real caller, by :func:`require_role`, unchanged. Then:
+
+    * no ``X-Lemely-Acting-Teacher`` header, or a header naming the caller: the caller
+      acts as themselves, with their own :class:`AuthContext`;
+    * a header naming another account: the caller must be a ``teacher`` with an
+      active assistant row under that teacher whose effective permissions
+      (:func:`~lemely.db.teacher_team_repo.assistant_has_permission`) include ``perm``.
+      Anything else (malformed or repeated header, unknown or stranger lead, removed
+      assistant, missing permission, non-teacher caller) is the same 403
+      ``team_permission_denied``.
+      A lead who belongs to a school or owns a school class is refused too, but with
+      the distinct 403 ``team_lead_unavailable``, and only to a caller who holds an
+      active assistant row under that lead (anyone else gets the uniform code above).
+      The refusal is evaluated live on every request inside
+      ``assistant_access``: school-scoped data (the shared question-bank tier,
+      school rosters, analytics, invite codes) is out of the team spec's scope, so an
+      assistant never reaches it, and a lead who joins a school mid-session loses the
+      assistant path at once. The lead acting for themselves, a ``school_admin`` and a
+      ``platform_admin`` never take this branch and are unaffected.
+
+    Each successful assistant resolution emits one ``team_acting`` audit event
+    (``actor_user_id``, ``lead_teacher_user_id``, ``member_id``, ``permission``; ids
+    only, no emails or tokens) from here, because structlog context bound in a sync
+    dependency does not reach the handler. The self path logs nothing.
+
+    A student, parent or admin can never borrow a teacher's identity through the
+    header: the role check has already run on them, and the assistant branch also
+    insists on the ``teacher`` role.
+
+    Billing, plan, seat, cap and assistant routes never use this dependency (spec
+    §2.3, §7): they act only on the caller's own team.
+
+    The inner function is named ``_team_guard``, not ``_guard``, so
+    ``tests/test_authz_matrix_complete.py`` reads the role set from the wrapped
+    :func:`require_role` closure (a sub-dependency) exactly as for a plain
+    ``require_role`` route, and ``perm`` stays readable from this closure.
+    """
+    # ``require_role(...)`` builds a closure, and this module's annotations are strings
+    # resolved against module globals, so the dependencies are bound as defaults (which
+    # FastAPI reads as ``Depends``) rather than inside ``Annotated[...]`` strings.
+    role_dependency = Depends(require_role(*(roles or (Role.teacher,))))
+    store_dependency = Depends(get_teacher_team_store)
+
+    def _team_guard(
+        auth: AuthContext = role_dependency,
+        store: TeacherTeamStore = store_dependency,
+        acting_teacher: Annotated[list[str] | None, Header(alias=ACTING_TEACHER_HEADER)] = None,
+    ) -> TeamActor:
+        try:
+            actor_id = uuid.UUID(auth.user_id)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token subject"
+            ) from None
+        as_self = TeamActor(
+            actor_user_id=actor_id, lead_teacher_user_id=actor_id, member_id=None, auth=auth
+        )
+        if acting_teacher is None:
+            return as_self
+        if len(acting_teacher) != 1:
+            raise _team_permission_denied()
+        try:
+            lead_id = uuid.UUID(acting_teacher[0].strip())
+        except ValueError:
+            raise _team_permission_denied() from None
+        if lead_id == actor_id:
+            return as_self
+        if auth.role != Role.teacher.value:
+            raise _team_permission_denied()
+        with store.transaction() as team:
+            access = team.assistant_access(actor_id, lead_id, perm)
+            member_id = access.member.id if access.member is not None else None
+        if access.lead_unavailable:
+            raise _team_lead_unavailable()
+        if member_id is None:
+            raise _team_permission_denied()
+        log.info(
+            "team_acting",
+            actor_user_id=str(actor_id),
+            lead_teacher_user_id=str(lead_id),
+            member_id=str(member_id),
+            permission=str(perm),
+        )
+        return TeamActor(
+            actor_user_id=actor_id,
+            lead_teacher_user_id=lead_id,
+            member_id=member_id,
+            auth=AuthContext(user_id=str(lead_id), role=Role.teacher.value),
+        )
+
+    return _team_guard
 
 
 class AuthServiceSchoolAdminCreator:
@@ -1330,20 +1774,28 @@ def reset_singletons() -> None:
     get_teacher_paper_repo.cache_clear()
     get_scheme_corpus_repo.cache_clear()
     get_storage_backend.cache_clear()
+    get_corpus_store.cache_clear()
+    default_corpus_store.cache_clear()
     get_device_registry.cache_clear()
     get_auth_service.cache_clear()
     get_seat_service.cache_clear()
     get_class_service.cache_clear()
+    get_exam_cells_repo.cache_clear()
     get_parent_link_service.cache_clear()
+    get_child_topic_activity_reader.cache_clear()
     get_notification_prefs_service.cache_clear()
+    get_parent_weekly_email_service.cache_clear()
+    get_parent_instant_email_service.cache_clear()
     get_user_mirror.cache_clear()
     get_review_service.cache_clear()
     get_self_review_service.cache_clear()
+    get_paper_result_service.cache_clear()
     get_at_risk_ack_service.cache_clear()
     get_question_bank_service.cache_clear()
     get_quiz_service.cache_clear()
     get_quiz_taking_service.cache_clear()
     get_quiz_marking_service.cache_clear()
+    get_practice_run_service.cache_clear()
     get_announcement_service.cache_clear()
     get_student_profile_service.cache_clear()
     get_xp_service.cache_clear()
@@ -1364,12 +1816,16 @@ def reset_singletons() -> None:
     get_school_admin_service.cache_clear()
     get_school_provisioning_service.cache_clear()
     get_invite_service.cache_clear()
+    # Paymob billing Phase 03: the teacher-team store and the assistant-redeem limiter.
+    get_teacher_team_store.cache_clear()
+    get_assistant_redeem_limiter.cache_clear()
     # Issue #10 / D7.7 / D7.12: the token service and the two cooldown stores
     # `get_auth_service` now wires. Added for the same reason the comment
     # above this one records — the promise is *all* cached singletons.
     get_auth_token_service.cache_clear()
     get_signup_and_reset_cooldown_store.cache_clear()
     get_resend_verification_cooldown_store.cache_clear()
+    get_reauth_cooldown_store.cache_clear()
     # PR 1 chunk C: the client-error rate limiters — same reasoning as the two
     # comments above, the promise is *all* cached singletons.
     get_client_error_limiters.cache_clear()
@@ -1382,3 +1838,12 @@ def reset_singletons() -> None:
     from lemely.web.deps_tutoring import reset_tutoring_singletons
 
     reset_tutoring_singletons()
+    # Billing providers (Paymob client, reconcile job) likewise; this also closes the
+    # cached client's HTTP pool.
+    from lemely.web.deps_billing import reset_billing_singletons
+
+    reset_billing_singletons()
+    # The public invite-preview limiters likewise.
+    from lemely.web.deps_invites import reset_invite_singletons
+
+    reset_invite_singletons()

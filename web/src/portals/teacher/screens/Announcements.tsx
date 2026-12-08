@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
+import { PermissionGate } from "@/components/acting/permission-gate"
 import { useMemo, useState, type FormEvent } from "react"
 import { Trash } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
@@ -25,6 +26,7 @@ import {
 } from "@/lib/teacherOutcome"
 import { useProfile } from "@/lib/hooks/useMeApi"
 import type { Announcement } from "@/lib/teacherTypes"
+import { PageHeading } from "@/components/ui/page-heading"
 
 /*
  * Announcement composer (T-12) at `/teacher/announcements`, on P3.8 chunk a's
@@ -108,18 +110,20 @@ function AnnouncementRow({
           Those are different facts and used to render identically: every row
           greyed out at once, so the teacher could not tell which of them was
           going, or whether anything was happening at all. */}
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        onClick={onDelete}
-        loading={deleting}
-        disabled={otherDeleting}
-        aria-label={`Delete announcement ${announcement.title}`}
-      >
-        <Trash size={14} aria-hidden />
-        Delete
-      </Button>
+      <PermissionGate permission="manage_classes" mode="hide">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onDelete}
+          loading={deleting}
+          disabled={otherDeleting}
+          aria-label={`Delete announcement ${announcement.title}`}
+        >
+          <Trash size={14} aria-hidden />
+          Delete
+        </Button>
+      </PermissionGate>
     </li>
   )
 }
@@ -204,7 +208,7 @@ export function Announcements() {
   return (
     <div className="flex flex-col gap-6 min-w-0">
       <header>
-        <h1 className="text-display-md text-on-surface m-0">Announcements</h1>
+        <PageHeading repeatsTitle={true} className="text-display-md text-on-surface m-0">Announcements</PageHeading>
         <p className="text-body-md text-on-surface-variant m-0 mt-1 max-w-[640px] text-pretty">
           Write a note for one or more of your classes. Students see it in their announcements
           list and get a notification. A dated announcement stays hidden and unsent until the
@@ -212,6 +216,8 @@ export function Announcements() {
         </p>
       </header>
 
+      {/* Writing an announcement is managing the lead's classes. */}
+      <PermissionGate permission="manage_classes">
       <form
         onSubmit={handleSubmit}
         className="bg-surface-container-lowest border border-outline-variant rounded-lg p-[18px] flex flex-col gap-4 max-w-[720px]"
@@ -370,6 +376,7 @@ export function Announcements() {
           </div>
         ) : null}
       </form>
+      </PermissionGate>
 
       {/* Preview of the stored record, deliberately not of the student
           announcements screen: that screen adds its own read state and
@@ -401,7 +408,7 @@ export function Announcements() {
       ) : null}
 
       <section>
-        <h2 className="text-eyebrow text-on-surface-variant m-0 mb-2.5">
+        <h2 className="text-eyebrow native:sr-only text-on-surface-variant m-0 mb-2.5">
           Your announcements
         </h2>
         {/*

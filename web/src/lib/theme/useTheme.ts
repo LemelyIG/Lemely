@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from "react"
 import { applyTheme } from "./applyTheme"
-import { getSession, subscribeToSession } from "@/lib/auth/storage"
+import { hasAnySession, subscribeToSession } from "@/lib/auth/storage"
 import {
   THEME_STORAGE_KEY,
   readThemePreference,
@@ -60,12 +60,12 @@ function systemPrefersDark(): boolean {
  * ════════════════════════════════════════════════════════════════════════
  */
 
-/** Whether a session is stored. Read synchronously from the same key `getSession` reads, so it
+/** Whether a session is stored. Read synchronously from the same keys `getSession` reads, so it
  * is right on the first render (no async flash); kept live by `subscribeToSession` (login,
  * logout, a refused refresh, the 403 access cut-off) and by the `storage` event (other tabs). */
 function readSignedIn(): boolean {
   try {
-    return getSession() !== null
+    return hasAnySession()
   } catch {
     return false
   }
@@ -150,7 +150,7 @@ function ensureListenersAttached(): void {
   listenersAttached = true
   window.addEventListener("storage", handleThemeStorageEvent)
   window.addEventListener("storage", () => setSignedIn(readSignedIn()))
-  subscribeToSession((session) => setSignedIn(session !== null))
+  subscribeToSession(() => setSignedIn(readSignedIn()))
   if (window.matchMedia) {
     const media = window.matchMedia(DARK_QUERY)
     media.addEventListener("change", (event) => handleSystemDarkChange(event.matches))

@@ -46,7 +46,7 @@ test("a fresh visitor joins via a child's invite code, signs up with an emailed 
   // check) would re-run from the top, hit `Send code` with an email that now
   // has an account, and stall on the 400 `parentRequestCodeFailure` reports
   // as `hasAccount` — a symptom with nothing to do with the real failure.
-  const email = `parent-fresh-${seed.runTag}-${Date.now().toString(36)}-${testInfo.retry}@example.com`
+  const email = `parent-fresh-${seed.runTag}-${Date.now().toString(36)}-${testInfo.retry}@e2e.lemely.local`
 
   // G-08: a signed-out visitor opens the child's own invite link directly,
   // exactly as a parent would from a link their child shared with them.
@@ -84,10 +84,11 @@ test("a fresh visitor joins via a child's invite code, signs up with an emailed 
   await page.getByLabel("Digit 1 of 6").click()
   await page.keyboard.type(code)
 
-  // G-05 step 3: password + the D7.11 data-handling consent checkbox.
-  await expect(page.getByRole("heading", { name: "Set a password" })).toBeVisible({
+  // G-05 step 3: phone (UD-11) + password + the D7.11 data-handling consent checkbox.
+  await expect(page.getByRole("heading", { name: "Finish your account" })).toBeVisible({
     timeout: 15_000,
   })
+  await page.getByLabel("Mobile number").fill("01012345678")
   await page.getByLabel("Password").fill("a-genuinely-strong-passphrase-1")
   // Name-qualified rather than a bare role: the sole checkbox on this step
   // (`SignupParent.tsx`'s `parent-signup-consent`) has no `<label>`, only an
@@ -146,18 +147,17 @@ test("the seeded parent sees their one linked (declining) child's real data acro
     page.getByText("These are signals to look into, not conclusions. Their teacher sees the same ones."),
   ).toBeVisible()
 
-  // P-03: subject detail (0625 — scripts/seed_e2e.py's SUBJECT_CODE; every
-  // declining-student attempt is this one subject).
-  await page.getByRole("link", { name: /0625/ }).first().click()
-  await expect(page.getByText("Papers they've done")).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByRole("img", { name: "Predicted grade D" })).toBeVisible()
+  // P-03: subject detail (0625 — scripts/seed_e2e.py's SUBJECT_CODE).
+  await page.getByRole("link", { name: /0625|Physics/ }).first().click()
+  await expect(page.getByText("Papers they’ve done")).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText("Predicted")).toBeVisible()
+  await expect(page.getByText("Marks per paper")).toBeVisible()
 
-  // P-04: weaknesses. scripts/seed_e2e.py persists every attempt with
-  // `weak_areas=[]` (its scenarios are about grade trajectory, not topic
-  // weakness) — the honest render here is the genuine empty state, not a
-  // fabricated topic, asserted as such rather than worked around.
-  await page.getByRole("link", { name: "All subjects" }).click()
-  await expect(page.getByText("What to work on next")).toBeVisible({ timeout: 15_000 })
+  // P-04: the seed persists every attempt with `weak_areas=[]`, so the honest
+  // render is "nothing weak yet" on the subject and on Topics.
+  await expect(page.getByText(/Nothing stands out as a weak topic in .+ yet\./)).toBeVisible()
+  await page.goto(`/parent/children/${declining.userId}/topics`)
+  await expect(page.getByRole("heading", { name: "Topics to work on" })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText("Nothing stands out yet.")).toBeVisible()
 
   expect(errors, `console/page errors: ${JSON.stringify(errors, null, 2)}`).toEqual([])

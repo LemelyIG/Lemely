@@ -335,7 +335,7 @@ class QuizTakingService:
     ) -> AssignedQuizRow:
         question_count = self._included_question_count(session, quiz.id)
         submission = self._find_submission(session, assignment.id, student_uuid)
-        closed = _is_closed(quiz.status, assignment.closes_at, now)
+        closed = quiz_is_closed(quiz.status, assignment.closes_at, now)
         return AssignedQuizRow(
             assignment_id=assignment.id,
             quiz_title=quiz.title,
@@ -389,7 +389,7 @@ class QuizTakingService:
                     raise QuizTakingError(f"Unknown class: {assignment.class_id}")
             teacher = session.get(User, quiz.teacher_id) if quiz.teacher_id is not None else None
 
-            closed = _is_closed(quiz.status, assignment.closes_at, now)
+            closed = quiz_is_closed(quiz.status, assignment.closes_at, now)
             submission = self._find_submission(
                 session, assignment_uuid, student_uuid, for_update=True
             )
@@ -490,7 +490,7 @@ class QuizTakingService:
         with self._sessionmaker() as session, session.begin():
             assignment = self._load_permitted(session, student_uuid, assignment_uuid)
             quiz = self._require_quiz(session, assignment.quiz_id)
-            if _is_closed(quiz.status, assignment.closes_at, now):
+            if quiz_is_closed(quiz.status, assignment.closes_at, now):
                 raise QuizTakingValidationError(
                     f"Assignment {assignment_uuid} is closed; answers can no longer be saved"
                 )
@@ -515,22 +515,14 @@ class QuizTakingService:
                     f"Submission is {submission.status.value}; answers can no longer be saved"
                 )
 
-            answer = session.scalars(
-                select(QuizAnswer)
-                .where(
-                    QuizAnswer.submission_id == submission.id,
-                    QuizAnswer.quiz_question_id == qq.id,
-                )
-                .with_for_update()
-            ).first()
-            if answer is None:
-                answer = QuizAnswer(submission_id=submission.id, quiz_question_id=qq.id)
-                session.add(answer)
-            if answer_text is not None:
-                answer.answer_text = answer_text
-            if working_text is not None:
-                answer.working_text = working_text
-            answer.answered_at = now
+            answer = upsert_quiz_answer(
+                session,
+                submission.id,
+                qq.id,
+                now,
+                answer_text=answer_text,
+                working_text=working_text,
+            )
             try:
                 session.flush()
             except IntegrityError as exc:
@@ -549,7 +541,11 @@ class QuizTakingService:
     # -- Submit -----------------------------------------------------------------
 
     def submit(
-        self, student_id: uuid.UUID | str, assignment_id: uuid.UUID | str
+        self,
+        student_id: uuid.UUID | str,
+        assignment_id: uuid.UUID | str,
+        *,
+        before_commit: Callable[[Session, uuid.UUID], None] | None = None,
     ) -> SubmitResultRow:
         """Submit: ``status=submitted``, ``submitted_at`` set. No marking here.
 
@@ -558,6 +554,10 @@ class QuizTakingService:
         A late-but-not-yet-closed submission is accepted (overdue is a flag,
         not a block, per module docstring); a closed assignment or a second
         submit is rejected.
+
+        ``before_commit(session, submission_id)`` runs in the submit's transaction after the
+        status change (the marking hold is placed there): the submit and its hold commit
+        together, and an exception from it rolls the submit back and propagates.
 
         Raises:
             QuizTakingNotFoundError: No assignment exists with
@@ -583,13 +583,15 @@ class QuizTakingService:
                 )
             if submission.status in (QuizSubmissionStatus.submitted, QuizSubmissionStatus.marked):
                 raise QuizTakingValidationError(f"Submission is already {submission.status.value}")
-            if _is_closed(quiz.status, assignment.closes_at, now):
+            if quiz_is_closed(quiz.status, assignment.closes_at, now):
                 raise QuizTakingValidationError(
                     f"Assignment {assignment_uuid} is closed; it can no longer be submitted"
                 )
             submission.status = QuizSubmissionStatus.submitted
             submission.submitted_at = now
             session.flush()
+            if before_commit is not None:
+                before_commit(session, submission.id)
 
             total = self._included_question_count(session, quiz.id)
             answered = (
@@ -723,7 +725,36 @@ class QuizTakingService:
         )
 
 
-def _is_closed(quiz_status: QuizStatus, closes_at: datetime | None, now: datetime) -> bool:
+def upsert_quiz_answer(
+    session: Session,
+    submission_id: uuid.UUID,
+    question_id: uuid.UUID,
+    now: datetime,
+    *,
+    answer_text: str | None,
+    working_text: str | None,
+) -> QuizAnswer:
+    """Save an answer with the submission already locked; None leaves a field unchanged."""
+    answer = session.scalars(
+        select(QuizAnswer)
+        .where(
+            QuizAnswer.submission_id == submission_id,
+            QuizAnswer.quiz_question_id == question_id,
+        )
+        .with_for_update()
+    ).first()
+    if answer is None:
+        answer = QuizAnswer(submission_id=submission_id, quiz_question_id=question_id)
+        session.add(answer)
+    if answer_text is not None:
+        answer.answer_text = answer_text
+    if working_text is not None:
+        answer.working_text = working_text
+    answer.answered_at = now
+    return answer
+
+
+def quiz_is_closed(quiz_status: QuizStatus, closes_at: datetime | None, now: datetime) -> bool:
     """§'s open/overdue semantics: closed = quiz.status terminal OR ``closes_at`` passed."""
     if quiz_status in (QuizStatus.closed, QuizStatus.archived):
         return True

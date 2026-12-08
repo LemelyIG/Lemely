@@ -117,6 +117,16 @@ class EmailProvider(Protocol):
         """
         ...
 
+    def send_admin_alert(self, subject: str, text_body: str, *, idempotency_key: str) -> None:
+        """Mail an internal plain-text alert to the alerts address. Raises on failure.
+
+        The body is composed by the caller from alert titles and counts only: it must
+        never carry row values, exception text or secrets. A retry under the same
+        ``idempotency_key`` must not deliver a second mail, and returns normally when
+        the first attempt was accepted.
+        """
+        ...
+
 
 class MockEmailProvider:
     """Offline :class:`EmailProvider` that logs the link instead of sending it.
@@ -153,6 +163,10 @@ class MockEmailProvider:
     def send_team_digest(self, subject: str, text_body: str) -> None:
         """Log that a team digest would have been sent (subject and length only)."""
         logger.info("Mock team digest %r (%d characters)", subject, len(text_body))
+
+    def send_admin_alert(self, subject: str, text_body: str, *, idempotency_key: str) -> None:
+        """Log that an admin alert would have been sent (subject and length only)."""
+        logger.info("Mock admin alert %r (%d characters)", subject, len(text_body))
 
 
 #: Body copy per purpose: (subject, lead paragraph, button label, ignore-notice).
@@ -597,6 +611,22 @@ class ResendEmailProvider:
 
     def send_team_digest(self, subject: str, text_body: str) -> None:
         """Send an internal plain-text digest to ``[email] contact_address``."""
+        self._send_internal_text(self._settings.contact_address, subject, text_body)
+
+    def send_admin_alert(self, subject: str, text_body: str, *, idempotency_key: str) -> None:
+        """Send an internal plain-text alert to ``[email] alert_address``.
+
+        Resend keeps ``idempotency_key`` for 24 hours: a retry under it is not delivered
+        again (see :meth:`_send`).
+        """
+        self._send_internal_text(
+            self._settings.alert_address, subject, text_body, idempotency_key=idempotency_key
+        )
+
+    def _send_internal_text(
+        self, to: str, subject: str, text_body: str, *, idempotency_key: str | None = None
+    ) -> None:
+        """Send team mail as escaped preformatted text on a one-line subject."""
         clean_subject = " ".join(subject.split())
         html_body = (
             '<!doctype html><html lang="en"><body style="margin:0;padding:24px;'
@@ -605,7 +635,7 @@ class ResendEmailProvider:
             '<pre style="margin:0;font:inherit;white-space:pre-wrap;">'
             f"{html.escape(text_body)}</pre></body></html>"
         )
-        self._send(self._settings.contact_address, clean_subject, html_body, text_body)
+        self._send(to, clean_subject, html_body, text_body, idempotency_key=idempotency_key)
 
     def _send(
         self,
@@ -614,6 +644,7 @@ class ResendEmailProvider:
         html_body: str,
         text_body: str,
         reply_to: str | None = None,
+        idempotency_key: str | None = None,
     ) -> None:
         """POST one mail to Resend, raising :class:`ExternalServiceError` on failure.
 
@@ -623,6 +654,11 @@ class ResendEmailProvider:
         provider's own message id are recorded.
 
         ``reply_to`` overrides ``[email] reply_to`` for this one mail.
+
+        With an ``idempotency_key``, Resend answers a retry of an accepted request with
+        its first response, or 409 ``invalid_idempotent_request`` when the body changed.
+        Either way the mail was accepted once, so that 409 returns normally. A 409 for a
+        request still in progress raises: it may yet fail.
         """
         payload: dict[str, object] = {
             "from": self._sender,
@@ -636,19 +672,22 @@ class ResendEmailProvider:
             payload["reply_to"] = effective_reply_to
 
         url = f"{self._settings.api_base_url.rstrip('/')}/emails"
+        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
         try:
             response = self._client.post(
                 url,
                 json=payload,
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
+                headers=headers,
                 timeout=self._settings.timeout_seconds,
             )
         except httpx.HTTPError as exc:
             raise ExternalServiceError(f"Email delivery to {to} failed: {exc}") from exc
 
+        if idempotency_key is not None and _already_accepted(response):
+            logger.info("Email %r to %s was already accepted under its key", subject, to)
+            return
         if response.status_code >= 400:
             # Resend reports the reason in the body; include it, truncated,
             # because "422" alone has never been enough to fix a sender
@@ -663,6 +702,17 @@ class ResendEmailProvider:
     def close(self) -> None:
         """Close the underlying HTTP client."""
         self._client.close()
+
+
+def _already_accepted(response: httpx.Response) -> bool:
+    """Whether Resend refused a retry because its key already carried an accepted mail."""
+    if response.status_code != 409:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("name") == "invalid_idempotent_request"
 
 
 def _message_id(response: httpx.Response) -> str:

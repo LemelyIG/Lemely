@@ -5,6 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query"
+import { STUDENT_HOME_KEY } from "@/lib/hooks/useStudentHomeApi"
 import { request, streamActivity, uploadWithProgress, type UploadProgress } from "@/lib/api"
 import { CLASSES_KEY } from "@/lib/hooks/useLeaderboardApi"
 import type { JoinClassResponse } from "@/lib/leaderboardTypes"
@@ -197,6 +198,7 @@ export function useJoinClass(): UseMutationResult<
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: CLASSES_KEY })
       queryClient.invalidateQueries({ queryKey: ["student", "overview"] })
+      queryClient.invalidateQueries({ queryKey: STUDENT_HOME_KEY })
       queryClient.invalidateQueries({ queryKey: ["student", "announcements"] })
     },
   })
@@ -233,6 +235,7 @@ export async function uploadScan(
   options?: {
     onProgress?: (progress: UploadProgress) => void
     signal?: AbortSignal
+    ownerId?: string
     idempotencyKey?: string
   },
 ): Promise<StudentUploadResponse> {
@@ -251,11 +254,11 @@ export async function uploadScan(
  * over `streamActivity` typed to the frame shapes `POST /student/correct`
  * actually emits (see `StudentCorrectFrame` in `lib/studentTypes.ts`).
  */
-export function runCorrection(paperId: string): AsyncGenerator<StudentCorrectFrame> {
+export function runCorrection(paperId: string, ownerId?: string): AsyncGenerator<StudentCorrectFrame> {
   return streamActivity("/student/correct", {
     method: "POST",
     body: JSON.stringify({ paperId } satisfies CorrectRequest),
-  }) as AsyncGenerator<StudentCorrectFrame>
+  }, ownerId) as AsyncGenerator<StudentCorrectFrame>
 }
 
 /*

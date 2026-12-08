@@ -37,11 +37,20 @@ from lemely.core.loose_schemas import Question as SchemeQuestion
 from lemely.core.loose_schemas import QuestionType as SchemeQuestionType
 from lemely.core.loose_schemas import SessionMonth as LooseSessionMonth
 from lemely.runtime.config import Settings
+from lemely.web import usage
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session, sessionmaker
+
+# The post-settle hooks registered before any test module is collected. Captured here, at
+# conftest import, because pytest imports conftest before it imports a test module: a module that
+# calls ``create_app()`` at import (the authz route tables do, to parametrize over the routes)
+# registers the auto top-up hook during collection, after this line. A per-test snapshot taken
+# later would treat that hook as the starting state and never remove it.
+_BASELINE_POST_SETTLE_HOOKS: tuple[usage.PostSettleHook, ...] = tuple(usage._POST_SETTLE_HOOKS)
 
 
 # US-036: `sys.flags.optimize != 0` (CPython `-O`/`-OO`, or `PYTHONOPTIMIZE`
@@ -134,6 +143,72 @@ def _disable_dotenv_file() -> Iterator[None]:
         yield
     finally:
         Settings.model_config["env_file"] = original
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _disable_usage_enforcement() -> Iterator[None]:
+    """Route tests run without the usage ledger (paymob billing phase 04, deviation 11).
+
+    Every metered route reads ``settings.usage.enforce`` through ``get_usage_meter``; with
+    it off, ``UsageMeter`` returns exempt contexts and never touches the ledger. The
+    metering tests override ``get_usage_meter`` with an enforcing meter on their own DB.
+    """
+    patch = pytest.MonkeyPatch()
+    patch.setenv("LEMELY_USAGE__ENFORCE", "0")
+    try:
+        yield
+    finally:
+        patch.undo()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _disable_teacher_seat_enforcement() -> Iterator[None]:
+    """Class joins in the suite need no teacher plan (paymob billing Phase 03, index R5).
+
+    ``ClassService`` reads ``settings.team.enforce_teacher_seats``; with it off, a join
+    with no free seat enrols without one. The seat tests build an enforcing
+    ``ClassService(sm, enforce_teacher_seats=True)`` themselves.
+    """
+    patch = pytest.MonkeyPatch()
+    patch.setenv("LEMELY_TEAM__ENFORCE_TEACHER_SEATS", "0")
+    try:
+        yield
+    finally:
+        patch.undo()
+
+
+@pytest.fixture(autouse=True)
+def _reset_llm_price_overrides() -> Iterator[None]:
+    """No admin AI price override leaks between tests (UD13-D).
+
+    The registry is process-global, and the app lifespan installs one at startup, so a test that
+    ran a lifespan or installed a snapshot would otherwise price every later test in the worker.
+    """
+    from lemely.io.llm import price_overrides
+
+    price_overrides.install(None)
+    yield
+    price_overrides.install(None)
+
+
+@pytest.fixture(autouse=True)
+def _reset_billing_process_wiring() -> Iterator[None]:
+    """No amount pusher or post-settle hook leaks between tests (paymob billing Phase 06 T10).
+
+    ``create_app`` registers both in process globals. A pusher left behind resolves the default
+    sessionmaker and Paymob client itself, so a later test that settles a payment would reach the
+    environment's database instead of its own throwaway one. Every test starts from, and the
+    registry is restored to, the hooks held at conftest import (``_BASELINE_POST_SETTLE_HOOKS``),
+    not a snapshot taken at test start. A hook added during collection, by a module that builds
+    the app at import, is therefore dropped before the first test rather than inherited by all.
+    """
+    from lemely.db.merchant_charge_repo import register_amount_pusher
+
+    usage._POST_SETTLE_HOOKS[:] = _BASELINE_POST_SETTLE_HOOKS
+    register_amount_pusher(None)
+    yield
+    register_amount_pusher(None)
+    usage._POST_SETTLE_HOOKS[:] = _BASELINE_POST_SETTLE_HOOKS
 
 
 @pytest.fixture(autouse=True)
@@ -239,6 +314,36 @@ def _forbid_live_gemini_calls() -> Iterator[None]:
         gemini_module.GeminiClient._client = property(original)  # type: ignore[method-assign]
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _stub_live_fx_feed() -> Iterator[None]:
+    """Keep the market hint offline, including in tests of unrelated settings fields.
+
+    Stub the real HTTPX transport so tests can still exercise the fetch with
+    MockTransport and unrelated HTTP requests keep their existing behavior.
+    """
+    import httpx
+
+    sync = httpx.HTTPTransport.handle_request
+    async_ = httpx.AsyncHTTPTransport.handle_async_request
+
+    def handle_request(transport: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "open.er-api.com":
+            return httpx.Response(503)
+        return sync(transport, request)
+
+    async def handle_async_request(
+        transport: httpx.AsyncHTTPTransport, request: httpx.Request
+    ) -> httpx.Response:
+        if request.url.host == "open.er-api.com":
+            return httpx.Response(503)
+        return await async_(transport, request)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(httpx.HTTPTransport, "handle_request", handle_request)
+        patch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle_async_request)
+        yield
+
+
 class RepoLedgerWriteAttempted(BaseException):
     """Raised when a test tries to write the repo's real spend ledger.
 
@@ -312,8 +417,8 @@ def _forbid_repo_ledger_writes() -> Iterator[None]:
     Two limits of this guard, stated here rather than left to be rediscovered:
 
     1. **It does not cross a thread boundary by itself.** Two ledger-writing
-       paths run off-thread — ``_trigger_marking_in_background``
-       (``lemely/web/routers/quiz.py``) and ``_grading_pool``
+       paths run off-thread — ``InlineEnqueuer``'s task thread
+       (``lemely/web/tasks.py``, which runs quiz marking in local dev) and ``_grading_pool``
        (``lemely/web/routers/teacher.py``), neither of which calls
        ``Future.result()``. An exception raised there surfaces only as
        ``PytestUnhandledThreadExceptionWarning``. That warning is promoted to
@@ -393,8 +498,90 @@ def _disable_ambient_toml() -> Iterator[None]:
         config_module._discover_toml = original  # type: ignore[assignment]
 
 
+@pytest.fixture(scope="session")
+def _isolated_ambient_database() -> Iterator[None]:
+    """Give the session its own ambient database instead of the shared dev ``postgres``.
+
+    The ambient database is whatever ``load_settings().database.url`` resolves to. Left unset
+    it is the shared local dev ``postgres`` (and CI's service container), so anything that
+    seeds or writes through it -- ``_seed_ambient_grade_boundaries`` first of all -- wrote
+    into a database other work depends on, and a crashed run left its rows behind. When that
+    URL names ``postgres``, this creates a uniquely named ``lemely_test_*`` database on the
+    same server, migrates it to head, points ``LEMELY_DATABASE__URL`` at it for the session
+    (every ambient consumer, including subprocesses, follows), and drops it at the end. Each
+    xdist worker is its own process and gets its own database.
+
+    A URL naming any other database is an explicit operator choice and is left alone. An
+    unreachable server needs no isolation: the DB-backed tests skip on their own. A reachable
+    server that cannot host a throwaway database ends the run with a clear message rather than
+    falling back to the shared one.
+    """
+    import os as _os
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import OperationalError
+
+    from lemely.db.session import dispose_engine
+    from lemely.runtime.config import load_settings
+    from tests.ambient_database import (
+        IsolationError,
+        create_throwaway_database,
+        drop_database,
+        is_shared_dev_database,
+        migrate_to_head,
+    )
+
+    # `load_settings()`, not `DatabaseSettings()`: only the former honours LEMELY_DATABASE__URL.
+    base_url = load_settings().database.url
+    if not is_shared_dev_database(base_url):
+        yield
+        return
+
+    try:
+        probe = create_engine(make_url(base_url).set(database="postgres"))
+        with probe.connect():
+            pass
+        probe.dispose()
+    except OperationalError:
+        yield
+        return
+
+    previous_url = _os.environ.get("LEMELY_DATABASE__URL")
+    throwaway = None
+    try:
+        throwaway = create_throwaway_database(base_url)
+        migrate_to_head(throwaway.url)
+    except IsolationError as exc:
+        pytest.exit(str(exc), returncode=3)
+    except Exception:
+        if throwaway is not None:
+            drop_database(base_url, throwaway.name)
+        raise
+
+    def _reset_url_caches() -> None:
+        dispose_engine()
+        deps = sys.modules.get("lemely.web.deps")
+        if deps is not None:
+            deps.get_settings.cache_clear()
+
+    _reset_url_caches()
+    try:
+        yield
+    finally:
+        if previous_url is None:
+            _os.environ.pop("LEMELY_DATABASE__URL", None)
+        else:
+            _os.environ["LEMELY_DATABASE__URL"] = previous_url
+        _reset_url_caches()
+        try:
+            drop_database(base_url, throwaway.name)
+        except Exception as exc:
+            sys.stderr.write(f"could not drop throwaway database {throwaway.name}: {exc}\n")
+
+
 @pytest.fixture(scope="session", autouse=True)
-def _seed_ambient_grade_boundaries() -> Iterator[None]:
+def _seed_ambient_grade_boundaries(_isolated_ambient_database: None) -> Iterator[None]:
     """Seed `component_thresholds` on the *ambient* database (once, session-wide).
 
     `GradeBoundaryStore()` (no sessionmaker argument -- used all over the web
@@ -413,8 +600,15 @@ def _seed_ambient_grade_boundaries() -> Iterator[None]:
     feature/backend-served-reference-data (component_thresholds' own migration)
     and every branch built on develop since.
 
-    The rows below are clearly-fake fixture data (`example.invalid` source
-    URLs) standing in for that ingest, mirroring facts already documented
+    This fixture is autouse and writes to the ambient database, so it depends on
+    `_isolated_ambient_database`: with the default URL the ambient database is the
+    session's own throwaway one. When that fixture could not isolate (the server refused
+    its probe) the URL still names the shared development `postgres`, and this fixture
+    writes nothing rather than re-probe and seed it.
+
+    The rows (`scripts/e2e_fixtures.py`'s `BOUNDARY_FIXTURE_ROWS`, shared with the
+    Playwright database seed so the two cannot drift) are clearly-fake fixture data
+    (`example.invalid` source URLs) standing in for that ingest, mirroring facts already documented
     elsewhere in this codebase so behaviour that depends on them stays correct:
 
     - 0625 paper 1 is Core-tier only (C-G, no A/B) on every recent session --
@@ -454,7 +648,15 @@ def _seed_ambient_grade_boundaries() -> Iterator[None]:
     from lemely.db.models.thresholds import ComponentThreshold
     from lemely.db.session import get_sessionmaker
     from lemely.io.grade_boundaries import invalidate_reference_cache
-    from lemely.runtime.config import DatabaseSettings
+    from lemely.runtime.config import DatabaseSettings, load_settings
+    from scripts.e2e_fixtures import BOUNDARY_FIXTURE_ROWS
+    from tests.ambient_database import is_shared_dev_database
+
+    # Not isolated (see above): the ambient URL is still the shared dev database. Writes go
+    # through `get_sessionmaker()`, which resolves from `load_settings()`, so check that URL.
+    if is_shared_dev_database(load_settings().database.url):
+        yield
+        return
 
     base_url = DatabaseSettings().url
     server_url = make_url(base_url).set(database="postgres")
@@ -473,49 +675,17 @@ def _seed_ambient_grade_boundaries() -> Iterator[None]:
         with sm() as session:
             rows = [
                 ComponentThreshold(
-                    subject_code="0625",
+                    subject_code=subject,
                     session_month=SessionMonth.may_june,
-                    session_year=2023,
-                    paper_number=1,
+                    session_year=year,
+                    paper_number=paper,
                     paper_variant=1,
-                    max_mark=40,
-                    thresholds={"C": 25, "D": 22, "E": 19, "F": 16, "G": 13},
+                    max_mark=max_mark,
+                    thresholds=thresholds,
                     verified=True,
-                    source_url="https://example.invalid/test-fixture/0625_s23_p11.pdf",
-                ),
-                ComponentThreshold(
-                    subject_code="0625",
-                    session_month=SessionMonth.may_june,
-                    session_year=2024,
-                    paper_number=1,
-                    paper_variant=1,
-                    max_mark=40,
-                    thresholds={"C": 26, "D": 23, "E": 20, "F": 17, "G": 14},
-                    verified=True,
-                    source_url="https://example.invalid/test-fixture/0625_s24_p11.pdf",
-                ),
-                ComponentThreshold(
-                    subject_code="0625",
-                    session_month=SessionMonth.may_june,
-                    session_year=2019,
-                    paper_number=2,
-                    paper_variant=1,
-                    max_mark=50,
-                    thresholds={"A": 35, "B": 29, "C": 25, "D": 21, "E": 17, "F": 13, "G": 9},
-                    verified=True,
-                    source_url="https://example.invalid/test-fixture/0625_s19_p21.pdf",
-                ),
-                ComponentThreshold(
-                    subject_code="0000",
-                    session_month=SessionMonth.may_june,
-                    session_year=2024,
-                    paper_number=1,
-                    paper_variant=1,
-                    max_mark=100,
-                    thresholds={"A": 80, "B": 70, "C": 60, "D": 50, "E": 40, "F": 30, "G": 20},
-                    verified=True,
-                    source_url="https://example.invalid/test-fixture/0000_s24_p11.pdf",
-                ),
+                    source_url=source_url,
+                )
+                for subject, year, paper, max_mark, thresholds, source_url in BOUNDARY_FIXTURE_ROWS
             ]
             session.add_all(rows)
             session.commit()
@@ -748,3 +918,31 @@ def migrated_sessionmaker_with_downgrade() -> Iterator[
         with admin.connect() as conn:
             conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{dbname}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.fixture
+def worker_app_factory(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., TestClient]]:
+    """Build the app as the API service (``worker=False``) or the worker (``worker=True``).
+
+    ``backend_routes=True`` also mounts the backend-service task routes (flashcards, sweep).
+
+    Mounting is decided inside ``create_app()``, so the env is set and the cached settings
+    cleared before each build.
+    """
+    from fastapi.testclient import TestClient
+
+    from lemely.web.app import create_app
+    from lemely.web.deps import get_settings
+
+    def build(*, worker: bool, secret: str | None, backend_routes: bool = False) -> TestClient:
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_WORKER_ROUTES", "true" if worker else "false")
+        monkeypatch.setenv("LEMELY_TASKS__SERVE_TASK_ROUTES", "true" if backend_routes else "false")
+        if secret is None:
+            monkeypatch.delenv("LEMELY_TASKS__SECRET", raising=False)
+        else:
+            monkeypatch.setenv("LEMELY_TASKS__SECRET", secret)
+        get_settings.cache_clear()
+        return TestClient(create_app())
+
+    yield build
+    get_settings.cache_clear()

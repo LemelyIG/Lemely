@@ -36,7 +36,13 @@ from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.db.session import get_sessionmaker
 from lemely.io.ciegt import ComponentRow, ciegt_page_url, fetch_rows, gt_pdf_url
 from lemely.io.grade_boundaries import invalidate_reference_cache
-from lemely.io.threshold_pdf import ParsedComponent, parse_threshold_pdf
+from lemely.io.threshold_pdf import parse_threshold_pdf
+from lemely.reference_admin.canonical import key_id
+from lemely.reference_admin.guards import lock_reference, removed_by_admin
+from lemely.reference_admin.sources.thresholds import boundary_key, component_key
+from lemely.reference_admin.sources.thresholds import (  # re-exported for existing callers
+    verify_row as verify_row,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,83 +64,13 @@ class IngestReport:
 
     components_written: int = 0
     components_verified: int = 0
+    components_protected: int = 0
+    components_removed: int = 0
     options_written: int = 0
+    options_protected: int = 0
+    options_removed: int = 0
     grades_dropped: int = 0
     documents_unreadable: int = 0
-
-
-def verify_row(
-    row: ComponentRow, parsed: list[ParsedComponent] | None
-) -> tuple[dict[str, int], bool, int]:
-    """Return ``(thresholds, verified, max_mark)`` for one ciegt row.
-
-    With a document that both names this component and parsed it reliably:
-    keep only grades it publishes, taking the document's value wherever the
-    two differ, and take the document's ``max_mark`` too. Every percentage
-    divides by ``max_mark`` (:func:`lemely.io.grade_boundaries._percentages`),
-    so it is exactly as much a claim about "what Cambridge published" as any
-    grade threshold is -- a verified row that kept ciegt's ``max_mark`` would
-    cite Cambridge for a number Cambridge was never checked against.
-
-    Without a document (missing PDF, or a pre-2014 watermark that defeats text
-    extraction), or with one that says nothing about this specific component:
-    drop only thresholds at or below zero raw marks, which is not a boundary
-    any document publishes, keep ciegt's own ``max_mark``, and mark the row
-    unverified.
-
-    A document that *does* name this component but could not be reliably
-    parsed -- its thresholds came out empty, or at least one grade cell was an
-    unrecognised glyph rather than a real value or a recognised
-    not-applicable marker -- is treated the same way: unverified, not
-    verified. An empty or partially-garbled parse stored as verified is worse
-    than no parse at all, because it is invisible: a dropped "A" cell would
-    silently cap every Extended candidate at B while still claiming Cambridge
-    as its source.
-
-    The rule for which grades survive a verified row is deliberately "does the
-    official document publish this grade", never "does this number look
-    derived". Cambridge's own 2012 document states that G is set as many marks
-    below the F threshold as the E threshold is above it -- Cambridge derives
-    G by formula itself, so a formulaic-looking value is not evidence of
-    fabrication. Only the document's own silence on a grade is.
-    """
-    if parsed is None:
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    official = next(
-        (
-            c
-            for c in parsed
-            if (c.paper_number, c.paper_variant) == (row.paper_number, row.paper_variant)
-        ),
-        None,
-    )
-    if official is None:
-        # The document was readable but says nothing about this component.
-        # Keeping the row unverified is honest; deleting it would lose coverage
-        # over a parsing gap.
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    if not official.thresholds or official.has_unrecognised_cell:
-        logger.warning(
-            "threshold.verify.unreliable_parse",
-            paper_number=row.paper_number,
-            paper_variant=row.paper_variant,
-            empty=not official.thresholds,
-            has_unrecognised_cell=official.has_unrecognised_cell,
-        )
-        return {g: v for g, v in row.thresholds.items() if v > 0}, False, row.max_mark
-
-    if official.max_mark != row.max_mark:
-        logger.warning(
-            "threshold.verify.max_mark_mismatch",
-            paper_number=row.paper_number,
-            paper_variant=row.paper_variant,
-            document_max_mark=official.max_mark,
-            ciegt_max_mark=row.max_mark,
-        )
-
-    return dict(official.thresholds), True, official.max_mark
 
 
 def _fetch_pdf(url: str) -> bytes | None:
@@ -174,11 +110,25 @@ def ingest(
                 report.documents_unreadable += 1
 
             with sessionmaker() as session, session.begin():  # type: ignore[union-attr]
+                # D19: hold the reference lock shared, so a publish is wholly
+                # before or after this transaction, and leave out the rows an
+                # admin removed.
+                lock_reference(session, shared=True)
+                option_keys = [
+                    boundary_key("option", subject_code, month, year, optionCode=option.option_code)
+                    for option in options
+                ]
+                removed = removed_by_admin(
+                    session,
+                    "grade_boundaries",
+                    [*map(component_key, session_rows), *option_keys],
+                )
                 for row in session_rows:
+                    if key_id(component_key(row)) in removed:
+                        report.components_removed += 1
+                        continue
                     thresholds, verified, max_mark = verify_row(row, parsed)
                     report.grades_dropped += len(row.thresholds) - len(thresholds)
-                    report.components_written += 1
-                    report.components_verified += int(verified)
                     # Only a verified row may cite the Cambridge PDF as its
                     # source -- that document is what substantiated it. An
                     # unverified row's numbers were never checked against it,
@@ -186,7 +136,11 @@ def ingest(
                     component_source_url = (
                         row.source_url if verified else ciegt_page_url(subject_code)
                     )
-                    session.execute(
+                    # D5: a row published through the admin console is never
+                    # overwritten. The predicate sits in ON CONFLICT so Postgres
+                    # evaluates it on the locked, latest row version: an ingest
+                    # that waited on a publish sees the admin's row and skips it.
+                    written = session.execute(
                         sa.dialects.postgresql.insert(ComponentThreshold)
                         .values(
                             board="caie",
@@ -208,11 +162,20 @@ def ingest(
                                 "max_mark": max_mark,
                                 "source_url": component_source_url,
                             },
+                            where=ComponentThreshold.admin_changeset_id.is_(None),
                         )
-                    )
-                for option in options:
-                    report.options_written += 1
-                    session.execute(
+                        .returning(ComponentThreshold.id)
+                    ).scalar_one_or_none()
+                    if written is not None:
+                        report.components_written += 1
+                        report.components_verified += int(verified)
+                    else:
+                        report.components_protected += 1
+                for option, option_key in zip(options, option_keys, strict=True):
+                    if key_id(option_key) in removed:
+                        report.options_removed += 1
+                        continue
+                    option_written = session.execute(
                         sa.dialects.postgresql.insert(OptionThreshold)
                         .values(
                             board="caie",
@@ -234,8 +197,14 @@ def ingest(
                                 "max_mark_after_weighting": option.max_mark_after_weighting,
                                 "parse_incomplete": option.parse_incomplete,
                             },
+                            where=OptionThreshold.admin_changeset_id.is_(None),
                         )
-                    )
+                        .returning(OptionThreshold.id)
+                    ).scalar_one_or_none()
+                    if option_written is not None:
+                        report.options_written += 1
+                    else:
+                        report.options_protected += 1
 
     invalidate_reference_cache()
     logger.info("threshold.ingest.done", **vars(report))
@@ -250,7 +219,11 @@ def main() -> int:
     print(
         f"components={report.components_written} verified={report.components_verified} "
         f"options={report.options_written} grades_dropped={report.grades_dropped} "
-        f"unreadable_documents={report.documents_unreadable}"
+        f"unreadable_documents={report.documents_unreadable} "
+        f"components_protected={report.components_protected} "
+        f"options_protected={report.options_protected} "
+        f"components_removed={report.components_removed} "
+        f"options_removed={report.options_removed}"
     )
     return 0
 

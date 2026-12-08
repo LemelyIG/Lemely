@@ -8,6 +8,29 @@
  * it paints.
  */
 ;(function () {
+  // `admin.localhost` is the dev server only.
+  function isAdminHost() {
+    return location.hostname === "admin.lemelyig.com" || location.hostname === "admin.localhost"
+  }
+
+  // Platform for the native phone frame (docs/superpowers/plans/
+  // 2026-11-08-native-mobile-frame.md). This is the ONLY platform resolver:
+  // src/lib/platform.ts's readPlatform just reads data-platform back.
+  // tests/unit/platform.test.ts runs this file against the decision table.
+  try {
+    var nav = window.navigator || navigator
+    var ua = (nav && nav.userAgent) || ""
+    var uaData = nav && nav.userAgentData
+    var platform = "other"
+    if (uaData && uaData.platform === "Android") platform = "android"
+    else if (/\b(iPhone|iPad|iPod)\b/.test(ua)) platform = "ios"
+    else if (/\bMacintosh\b/.test(ua) && nav.maxTouchPoints > 1) platform = "ios"
+    else if (/\bAndroid\b/.test(ua)) platform = "android"
+    document.documentElement.dataset.platform = platform
+  } catch (platformError) {
+    // Worst case the page keeps design A (no data-platform = "other").
+  }
+
   // Theme preference (C5b). Resolves and paints the theme BEFORE the shell
   // markup below is parsed, so a cold load in dark mode never flashes light
   // first — the same "runs early, parser-blocking, no defer/async" timing
@@ -35,13 +58,19 @@
     // `tests/unit/themeInit.test.ts` pins the two against each other.
     // The one rule (`resolveEffectiveTheme` in theme.ts): signed in ? preference : light.
     // "Signed in" is whatever `lib/auth/storage.ts` persists synchronously: a parseable
-    // `lemely.session` object. No stored session means light, never OS dark.
+    // `lemely.session` object, or on the admin host one per environment and not that one
+    // (`hasAnySession`). No stored session means light, never OS dark.
     var signedIn = false
-    try {
-      var storedSession = localStorage.getItem("lemely.session")
-      signedIn = !!storedSession && JSON.parse(storedSession) !== null
-    } catch (sessionError) {
-      signedIn = false
+    var sessionKeys = isAdminHost()
+      ? ["lemely.session.staging", "lemely.session.production"]
+      : ["lemely.session"]
+    for (var i = 0; i < sessionKeys.length && !signedIn; i++) {
+      try {
+        var storedSession = localStorage.getItem(sessionKeys[i])
+        signedIn = !!storedSession && JSON.parse(storedSession) !== null
+      } catch (sessionError) {
+        signedIn = false
+      }
     }
     var resolvedTheme
     if (!signedIn) {
@@ -67,6 +96,22 @@
   } catch (themeError) {
     // Never let a theme-resolution failure block the data-shell setter
     // below — worst case the shell paints in the light ladder.
+  }
+
+  // Admin environment, so the production tint is right on the first paint.
+  // Mirrors `src/lib/adminEnv.ts`: anything but "production" is staging.
+  try {
+    if (isAdminHost()) {
+      var adminEnv = "staging"
+      try {
+        if (sessionStorage.getItem("lemely.admin.env") === "production") adminEnv = "production"
+      } catch (adminStorageError) {
+        adminEnv = "staging"
+      }
+      document.documentElement.dataset.adminEnv = adminEnv
+    }
+  } catch (adminEnvError) {
+    // The app sets it again on the next switch.
   }
 
   // Sets `data-shell="portal"` on `#root` before the shell markup is parsed,

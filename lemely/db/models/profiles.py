@@ -28,6 +28,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from lemely.db.base import Base
+from lemely.db.exam_zones import DEFAULT_EXAM_LOCATION, DEFAULT_EXAM_ZONE, EXAM_ZONES_SQL
 from lemely.db.models.enums import QualificationLevel, SessionMonth, TimestampMixin
 
 
@@ -54,6 +55,10 @@ class StudentProfile(TimestampMixin, Base):
             "weekly_study_hours IS NULL OR (weekly_study_hours >= 0 AND weekly_study_hours <= 80)",
             name="ck_student_profiles_weekly_study_hours_range",
         ),
+        sa.CheckConstraint(
+            f"exam_zone IN ({EXAM_ZONES_SQL})",
+            name="ck_student_profiles_exam_zone",
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -73,6 +78,24 @@ class StudentProfile(TimestampMixin, Base):
     a default would silently assert "no external lessons" for a student who
     simply skipped the question (D4.5)."""
     weekly_study_hours: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    exam_location: Mapped[str] = mapped_column(
+        sa.String,
+        nullable=False,
+        default=DEFAULT_EXAM_LOCATION,
+        server_default=DEFAULT_EXAM_LOCATION,
+    )
+    """Where this student sits Cambridge exams: a key of
+    :data:`~lemely.db.exam_zones.EXAM_LOCATIONS`. Starts as Egypt; the student
+    changes it in Settings."""
+    exam_zone: Mapped[str] = mapped_column(
+        sa.String,
+        nullable=False,
+        default=DEFAULT_EXAM_ZONE,
+        server_default=DEFAULT_EXAM_ZONE,
+    )
+    """The Cambridge administrative zone of :attr:`exam_location`, whose
+    timetable this student's exam dates come from. Written only together with
+    ``exam_location``, from :data:`~lemely.db.exam_zones.EXAM_LOCATIONS`."""
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )

@@ -21,6 +21,9 @@ of real data, never invented confidence language (UI spec §1.4).
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Literal
+
 from pydantic import Field
 
 from lemely.web.schemas import ApiModel
@@ -261,6 +264,9 @@ class SubjectPaperDTO(ApiModel):
     marks: str
     grade: str
     recordedAt: str
+    attemptId: str | None = None
+    """``attempts.id`` for a relationally stored paper, the address of the read-only
+    result (``/api/attempts/{id}/result``, lane L7). ``None`` for a file-store record."""
 
 
 class GradeBoundaryDistanceDTO(ApiModel):
@@ -280,6 +286,74 @@ class GradeBoundaryDistanceDTO(ApiModel):
     summary: str
 
 
+class TopicPaperLossDTO(ApiModel):
+    """Marks one topic lost on one basis paper (L11 topic sheet)."""
+
+    paperId: str
+    recordedAt: str
+    lostMarks: int
+
+
+class TopicAssignmentDTO(ApiModel):
+    """An open teacher assignment on the topic. ``teacherName`` is the display name only."""
+
+    teacherName: str | None = None
+    dueAt: datetime | None = None
+
+
+class TopicDoingDTO(ApiModel):
+    """What the child is doing about a topic (L11). Every count is real; zero means none."""
+
+    practisedThisWeek: int
+    practiceAwarded: int
+    practiceMaximum: int
+    inPlanThisWeek: bool
+    flashcardsDue: int
+    assignment: TopicAssignmentDTO | None = None
+
+
+class ParentTopicDTO(ApiModel):
+    """One ranked topic: marks lost on the subject's last ``basisPapers`` papers (L11).
+
+    Ranked by :func:`lemely.core.parent_topics.rank_topics`; the client renders
+    the order as given and never re-sorts.
+    """
+
+    subjectCode: str
+    subjectName: str
+    topic: str
+    lostMarks: int
+    basisPapers: int
+    trend: Literal["better", "worse", "same"]
+    papers: list[TopicPaperLossDTO] = Field(default_factory=list)
+    doing: TopicDoingDTO
+
+
+class SeriesPointDTO(ApiModel):
+    """One grade-bearing paper in a paper-number series (L11 Steps path)."""
+
+    paperId: str
+    grade: str
+    awardedMarks: int
+    maximumMarks: int
+    percentage: float
+    recordedAt: str
+
+
+class PaperSeriesDTO(ApiModel):
+    """Every grade-bearing paper with one paper number, oldest first, last five (L11).
+
+    ``goalLine`` is the goal grade's threshold in marks on the latest paper,
+    ``ceil`` like ``GradeBoundaryDistanceDTO``; ``null`` when the boundary table
+    has no threshold for that grade on this paper (a Core paper has no A*).
+    """
+
+    paperNumber: int
+    maximumMarks: int
+    goalLine: int | None = None
+    points: list[SeriesPointDTO] = Field(default_factory=list)
+
+
 class SubjectDetailDTO(ApiModel):
     """Response for ``GET /api/parent/children/{child_id}/subjects/{code}`` (P-03).
 
@@ -287,9 +361,14 @@ class SubjectDetailDTO(ApiModel):
     (latest paper's grade), ``boundaryDistance`` (``None`` when not
     computable — see :class:`GradeBoundaryDistanceDTO`), ``weakTopics``
     (this subject's records, quizzes of the same subject included — D3.9).
+
+    **L11** adds ``childName``, ``targetGrade`` (the enrolment's target, ``null``
+    when unset), ``goalGrade`` (the target when it is on the grade ladder, else
+    ``A*``), ``series`` and this subject's ``topics``.
     """
 
     childId: str
+    childName: str
     subjectCode: str
     subjectName: str
     qualificationLevel: str | None = None
@@ -297,6 +376,10 @@ class SubjectDetailDTO(ApiModel):
     papers: list[SubjectPaperDTO] = Field(default_factory=list)
     boundaryDistance: GradeBoundaryDistanceDTO | None = None
     weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
+    targetGrade: str | None = None
+    goalGrade: str = "A*"
+    series: list[PaperSeriesDTO] = Field(default_factory=list)
+    topics: list[ParentTopicDTO] = Field(default_factory=list)
 
 
 # ── P-04: child weaknesses ───────────────────────────────────────────────────
@@ -314,10 +397,18 @@ class ChildWeaknessesDTO(ApiModel):
     authenticated caller, never by a caller-supplied child id), so shipping
     it would mean fabricating a "sessions planned: 0" placeholder rather
     than a real signal. See ``lemely.web.routers.parent``'s module docstring.
+
+    **L11** adds ``topics``, the marks-lost ranking with real "what they're
+    doing" data from
+    :class:`~lemely.db.child_topic_activity_repo.ChildTopicActivityReader`,
+    plus ``displayName`` and ``paperCount``. ``weakTopics`` is unchanged.
     """
 
     childId: str
+    displayName: str
+    paperCount: int = 0
     weakTopics: list[WeakTopicDTO] = Field(default_factory=list)
+    topics: list[ParentTopicDTO] = Field(default_factory=list)
 
 
 __all__ = [
@@ -329,15 +420,21 @@ __all__ = [
     "ChildWeaknessesDTO",
     "GradeBoundaryDistanceDTO",
     "LinkedParentDTO",
+    "PaperSeriesDTO",
     "ParentAtRiskFlagDTO",
     "ParentCodeDTO",
     "ParentInviteLinkDTO",
     "ParentInvitesDTO",
     "ParentLinkListDTO",
+    "ParentTopicDTO",
     "RecentPaperDTO",
+    "SeriesPointDTO",
     "SubjectDetailDTO",
     "SubjectOverviewDTO",
     "SubjectPaperDTO",
     "SubjectTrendPointDTO",
+    "TopicAssignmentDTO",
+    "TopicDoingDTO",
+    "TopicPaperLossDTO",
     "WeakTopicDTO",
 ]

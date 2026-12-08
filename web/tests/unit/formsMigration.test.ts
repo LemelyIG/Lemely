@@ -56,11 +56,11 @@ function findRawFields(): RawField[] {
  */
 const ALLOWLIST: { file: string; type: string; count: number; reason: string }[] = [
   {
-    file: "src/portals/teacher/screens/Grading.tsx",
+    file: "src/portals/teacher/papers/MarkPapersConsole.tsx",
     type: "file",
     count: 2,
     reason:
-      "Scan and mark-scheme upload inputs — native file input keeps the OS picker; each already carries its own visible <label>.",
+      "Scan and mark-scheme upload inputs on the mark papers console — the same two native file inputs as Grading.tsx, kept so the OS picker is used; each has its own visible label and data-kit-field=\"file\".",
   },
   {
     file: "src/portals/settings/ProfileSettings.tsx",
@@ -91,6 +91,13 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
       "Device sign-out picker (D5.12) — each option is a whole row carrying a \"Will be signed out\" Chip and a title-bearing device name, which Radio's string-only label/description cannot express; the native input sits inside the component's own fieldset/legend and keeps full keyboard/AT semantics.",
   },
   {
+    file: "src/portals/student/screens/flashcards/NewDeckSheet.tsx",
+    type: "radio",
+    count: 1,
+    reason:
+      "Kind-of-deck picker — each option is a whole card row with an icon, a title and a description line, which Radio's string-only label/description cannot express; the native input sits visually hidden behind the row, keeps its own name/group semantics and carries aria-label and aria-describedby.",
+  },
+  {
     file: "src/portals/teacher/home/MarkClassSet.tsx",
     type: "file",
     count: 1,
@@ -103,6 +110,24 @@ const ALLOWLIST: { file: string; type: string; count: number; reason: string }[]
     count: 1,
     reason:
       "Setup upload input — hidden and triggered by the header and step \"Upload papers\" Buttons, same shape as the avatar picker.",
+  },
+  {
+    file: "src/portals/student/screens/CorrectPaper.tsx",
+    type: "file",
+    count: 1,
+    reason: "Paper picker for the desktop drop zone and the phone upload sheet, triggered by Buttons, same shape as the avatar picker.",
+  },
+  {
+    file: "src/portals/teacher/screens/upload/MarkPapers.tsx",
+    type: "file",
+    count: 1,
+    reason: "Mark scheme picker, triggered by the drop zone's Button; the papers input lives in DropZone.",
+  },
+  {
+    file: "src/portals/student/screens/MarkingPaper.tsx",
+    type: "file",
+    count: 1,
+    reason: "Hidden mark scheme picker, triggered by the marking board's Upload mark scheme Button, same shape as the avatar picker.",
   },
 ]
 

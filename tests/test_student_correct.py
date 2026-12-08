@@ -10,11 +10,15 @@ role 403s.
 
 from __future__ import annotations
 
+import itertools
 import json
+import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -43,17 +47,19 @@ from lemely.core.schemas import (
 from lemely.db.attempt_repo import AttemptRepository
 from lemely.db.base import Base
 from lemely.db.deletion_repo import PaperDeletionService
+from lemely.db.marking_progress_repo import MarkingProgressRepository
 from lemely.db.models import User
 from lemely.db.models.attempts import Attempt, QuestionResult
 from lemely.db.models.enums import Role, UploadStatus
 from lemely.db.models.ops import ReviewQueueItem
+from lemely.db.models.usage import UsageJobStatus
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.db.notification_repo import NotificationService
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.session import INCLUDE_DELETED
 from lemely.db.upload_repo import StudentUploadRepository
 from lemely.io import scheme_parse
-from lemely.io.gemini import GeminiClient
+from lemely.io.gemini import GeminiClient, run_paid_call_guard
 from lemely.io.scheme_parse import SchemeReadFailedError
 from lemely.runtime import sandbox
 from lemely.runtime.config import DatabaseSettings, Settings, load_settings
@@ -74,10 +80,13 @@ from lemely.web.deps import (
 from lemely.web.push import RecordingPushTransport
 from lemely.web.routers import student
 from lemely.web.routers.student import resolve_mark_scheme
+from lemely.web.services.marking_progress import get_marking_progress_repo
 from lemely.web.upload_utils import check_upload_cap
+from lemely.web.usage import UsageMeter, get_usage_meter
 from tests.fakes_scheme_pdfs import synthetic_theory_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
+from tests.usage_helpers import enforcing_meter, give, jobs_for, seed_catalogue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -158,9 +167,6 @@ class _PgUserMirror:
             if user is not None:
                 session.expunge(user)
             return user
-
-    def get_by_phone(self, phone: str) -> User | None:  # pragma: no cover - unused here
-        raise NotImplementedError
 
     def get_by_email(self, email: str) -> User | None:  # pragma: no cover - unused here
         raise NotImplementedError
@@ -366,6 +372,10 @@ def client(
         pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
     )
     app.dependency_overrides[get_push_transport] = RecordingPushTransport
+    # Without this the run's progress writes land on the ambient dev database.
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     yield TestClient(app), student_id, upload_repo
     app.dependency_overrides.clear()
 
@@ -424,6 +434,35 @@ def test_upload_then_correct_persists_attempt(
         # gone. Neither check ever touched awarded/maximum marks.
         assert len(items) == 1
         assert {item.reason.value for item in items} == {"low_confidence"}
+
+
+def test_correct_hands_the_parents_hook_the_upload_and_the_stored_attempt(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hook keys ``paper_marked`` on the upload: an attempt id would re-send per re-mark."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        student, "_email_parents_of_marked_paper", lambda **kwargs: calls.append(kwargs)
+    )
+    api, student_id, _ = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert resp.status_code == 200, resp.text
+    assert "[DONE]" in resp.text, resp.text
+
+    with pg_sessionmaker() as session:
+        attempt_id = session.scalars(select(Attempt.id)).one()
+    (call,) = calls
+    assert call["upload_id"] == uuid.UUID(paper_id)
+    assert call["attempt_id"] == str(attempt_id)
+    assert call["student_id"] == student_id
 
 
 def test_correct_passes_the_resolved_mark_scheme_to_persist_correction(
@@ -776,7 +815,7 @@ def test_correct_complete_frame_includes_result_header_fields(
     # awarded=1, maximum=2 (q1 correct, q2 blank) -> 50%.
     assert complete_frame["rail_left"] == 50
     assert complete_frame["pct"] == 50
-    assert complete_frame["rail_foot"].startswith("A boundary sat at")
+    assert complete_frame["rail_foot"] == "A boundary sat at 2/2"
 
 
 @pytest.mark.usefixtures("sandboxed")
@@ -784,9 +823,7 @@ def test_a_worker_failure_in_extraction_never_reaches_the_students_error_frame(
     client: tuple[TestClient, str, StudentUploadRepository],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#260 (Task 10 review item 2): when the extraction worker fails, the
-    student's error frame says the fixed "Could not render this scan", never
-    the child's exception text. The route sends ``str(exc)`` as it always has."""
+    """The student sees the fixed scan error, never the extraction worker's exception text."""
     from lemely.io import rasterise
 
     api, _, _ = client
@@ -979,6 +1016,525 @@ def test_correct_writes_processing_before_it_finishes(
     )
 
 
+def test_a_retry_while_the_first_run_is_marking_is_a_409_and_starts_no_second_run(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #296: "Start marking again" after Cloud Run's 300 s cut must not pay twice.
+
+    The first run is held inside the scan read (a stand-in for waiting on the run slot,
+    where a student's run sits for minutes); its stream is still open in this test, as a
+    run's worker thread outlives a stream the platform cut. The same paper POSTed again
+    is refused with a 409 and reads no scan. Once the first run has ended the paper can
+    be marked again, so a refusal is never permanent.
+    """
+    api, student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+
+    reads: list[str] = []
+    reading = threading.Event()
+    finish = threading.Event()
+
+    def held_read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        reads.append(paper_id)
+        reading.set()
+        assert finish.wait(30), "the test never let the first run finish"
+        return _extracted()
+
+    monkeypatch.setattr(student, "extract_answers", held_read)
+
+    first: list[int] = []
+    first_run = threading.Thread(
+        target=lambda: first.append(
+            api.post("/api/student/correct", json={"paperId": paper_id}).status_code
+        )
+    )
+    first_run.start()
+    try:
+        assert reading.wait(30), "the first run never reached the scan read"
+
+        retry = api.post("/api/student/correct", json={"paperId": paper_id})
+
+        assert retry.status_code == 409
+        assert retry.json()["detail"] == student._ALREADY_MARKING_DETAIL
+        assert reads == [paper_id]
+        run = upload_repo.get_run(user_id=student_id, upload_id=paper_id)
+        assert run is not None and run.status is UploadStatus.processing
+    finally:
+        finish.set()
+        first_run.join(60)
+    assert not first_run.is_alive()
+    assert first == [200]
+
+    # The first run ended (marked, or failed on this machine's ambient database; either
+    # is terminal), so the same paper can be started again.
+    run = upload_repo.get_run(user_id=student_id, upload_id=paper_id)
+    assert run is not None and run.status is not UploadStatus.processing
+    again = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert again.status_code == 200
+    assert reads == [paper_id, paper_id]
+
+
+def _take_over(
+    sm: sessionmaker[Session], upload_repo: StudentUploadRepository, paper_id: str
+) -> datetime:
+    """Claim the paper over a run that went quiet for the whole window: the new run's token."""
+    from lemely.db.models.attempts import Upload
+
+    upload_id = uuid.UUID(paper_id)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload)
+            .where(Upload.id == upload_id)
+            .values(
+                updated_at=datetime.now(UTC)
+                - student.MARKING_RUN_STALE_AFTER
+                - timedelta(minutes=1)
+            )
+        )
+    token = upload_repo.claim_run(upload_id, stale_after=student.MARKING_RUN_STALE_AFTER)
+    assert token is not None
+    return token
+
+
+def _run_held_until_taken_over(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    hold_in: Literal["paid_call", "read", "persist", "fail"],
+) -> tuple[str, datetime, str]:
+    """Run a marking whose claim is taken over while it is held at ``hold_in``.
+
+    Returns ``(paper_id, new run's token, the first run's whole response)``. The run is held
+    in the scan read: ``"paid_call"`` then makes a paid call (the guard's site), ``"read"``
+    returns its answers and goes on to the next step (which confirms the claim). ``"persist"``
+    is held at the store instead, after every confirmation the run makes, so only the
+    attempt's own fenced write stands between it and the paper. ``"fail"`` wakes with an
+    error of its own, so what stands between it and the paper is the failure handler's write.
+    """
+    api, _student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    reading = threading.Event()
+    taken = threading.Event()
+
+    def hold() -> None:
+        reading.set()
+        assert taken.wait(30), "the test never took the claim over"
+
+    def held_read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        if hold_in != "persist":
+            hold()
+        if hold_in == "paid_call":
+            run_paid_call_guard()
+        if hold_in == "fail":
+            raise RuntimeError("the read failed")
+        return _extracted()
+
+    real_persist = AttemptRepository.persist_correction
+
+    def held_persist(self: AttemptRepository, *args: Any, **kwargs: Any) -> uuid.UUID:
+        hold()
+        return real_persist(self, *args, **kwargs)
+
+    monkeypatch.setattr(student, "extract_answers", held_read)
+    if hold_in == "persist":
+        monkeypatch.setattr(AttemptRepository, "persist_correction", held_persist)
+    responses: list[str] = []
+    first_run = threading.Thread(
+        target=lambda: responses.append(
+            api.post("/api/student/correct", json={"paperId": paper_id}).text
+        )
+    )
+    first_run.start()
+    try:
+        assert reading.wait(30), "the first run never reached the scan read"
+        token = _take_over(pg_sessionmaker, upload_repo, paper_id)
+    finally:
+        taken.set()
+        first_run.join(60)
+    assert not first_run.is_alive()
+    return paper_id, token, responses[0]
+
+
+def _error_messages(text: str) -> list[str]:
+    frames = [
+        json.loads(frame.removeprefix("data: "))
+        for frame in text.split("\n\n")
+        if frame.startswith("data: {")
+    ]
+    return [f["message"] for f in frames if f["type"] == "error"]
+
+
+def test_a_run_claimed_over_before_it_stores_its_answers_stores_nothing(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #296: the run that lost its claim cannot store an attempt or end the paper.
+
+    The first run is quiet for the whole window and a retry claims the paper over it. When
+    the first run wakes and tries to store its marks, the claim is gone: no attempt, no
+    `complete`, no `failed`, no XP or notification. The paper stays the new run's.
+    """
+    from lemely.db.models.attempts import Upload
+
+    award, notify, alert = MagicMock(), MagicMock(), MagicMock()
+    monkeypatch.setattr(student, "award_xp_safely", award)
+    monkeypatch.setattr(student, "notify_safely", notify)
+    monkeypatch.setattr(student, "_alert_teachers_and_parents", alert)
+    statuses: list[UploadStatus | None] = []
+    upload_repo = client[2]
+    real_set_status = upload_repo.set_status
+
+    def record_status(
+        upload_id: uuid.UUID,
+        status: UploadStatus | None,
+        token: datetime | None = None,
+        **kwargs: Any,
+    ) -> bool:
+        statuses.append(status)
+        return real_set_status(upload_id, status, token, **kwargs)
+
+    monkeypatch.setattr(upload_repo, "set_status", record_status)
+
+    paper_id, token, text = _run_held_until_taken_over(
+        client, pg_sessionmaker, monkeypatch, hold_in="persist"
+    )
+
+    assert _error_messages(text) == [student._ALREADY_MARKING_DETAIL]
+    assert "[DONE]" in text
+    with pg_sessionmaker() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert (row.status, row.run_started_at) == (UploadStatus.processing, token)
+        assert session.scalar(select(sa.func.count()).select_from(Attempt)) == 0
+    assert statuses == []
+    award.assert_not_called()
+    notify.assert_not_called()
+    alert.assert_not_called()
+
+
+@pytest.mark.parametrize("hold_in", ["paid_call", "read"])
+def test_a_run_claimed_over_stops_before_it_grades(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    hold_in: Literal["paid_call", "read"],
+) -> None:
+    """A superseded run never grades (and never pays): the guard or the next step stops it.
+
+    ``paid_call``: the read makes a paid call, where the route's paid-call guard confirms the
+    claim. ``read``: the read makes none (a cache hit) and returns, and the confirmation that
+    ends the step stops it.
+    """
+    from lemely.db.models.attempts import Upload
+
+    grade = MagicMock()
+    monkeypatch.setattr(student, "grade_paper", grade)
+
+    paper_id, token, text = _run_held_until_taken_over(
+        client, pg_sessionmaker, monkeypatch, hold_in=hold_in
+    )
+
+    assert _error_messages(text) == [student._ALREADY_MARKING_DETAIL]
+    grade.assert_not_called()
+    with pg_sessionmaker() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert (row.status, row.run_started_at) == (UploadStatus.processing, token)
+        assert session.scalar(select(sa.func.count()).select_from(Attempt)) == 0
+
+
+@pytest.fixture
+def stub_grading(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Grade to a canned report: the real grader reads reference data from the ambient database."""
+    from tests.test_attempt_repo import _report as canned_report
+
+    monkeypatch.setattr("lemely.db.attempt_repo.get_taxonomy", lambda _subject: None)
+    monkeypatch.setattr(student, "grade_paper", lambda *_a, **_k: canned_report())
+    # The result header reads grade boundaries from the same ambient database.
+    header = {
+        "code": "0625",
+        "paper": "Paper 1",
+        "session": "May/June 2020",
+        "boundaryYear": 2020,
+        "railLeft": "",
+        "railFoot": "",
+    }
+    monkeypatch.setattr(student, "result_header_fields", lambda *_a, **_k: header)
+
+
+def _metered(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    sm: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[UsageMeter, uuid.UUID]:
+    """Meter the route on the real ledger: a funded student, and the usage hold really taken."""
+    api, student_id, _ = client
+    seed_catalogue(sm)
+    student_uuid = uuid.UUID(student_id)
+    give(sm, student_uuid, units=1000)
+    meter = enforcing_meter(sm)
+    cast("FastAPI", api.app).dependency_overrides[get_usage_meter] = lambda: meter
+    return meter, student_uuid
+
+
+def _upload_scan(api: TestClient) -> str:
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    return str(up.json()["paperId"])
+
+
+def _upload_status(sm: sessionmaker[Session], paper_id: str) -> UploadStatus:
+    from lemely.db.models.attempts import Upload
+
+    with sm() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        return row.status
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_a_marked_paper_settles_exactly_one_hold_on_the_real_ledger(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lemely.io.llm.cost_meter import record_llm_cost
+
+    api, _student_id, _ = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    def read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        record_llm_cost(Decimal("0.020"))
+        return _extracted()
+
+    monkeypatch.setattr(student, "extract_answers", read)
+    paper_id = _upload_scan(api)
+
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _error_messages(text) == []
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.complete
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert job.status is UsageJobStatus.settled
+    assert job.charged > 0
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_something_raising_after_the_attempt_is_stored_leaves_the_paper_complete_and_settled_once(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #296 review I1: the failure handler must not undo a paper that was stored and charged.
+
+    The attempt, ``complete`` and the settlement are one commit. A raise after it (here the
+    result header) used to flip the paper to ``failed``, which a retry may claim, so the
+    student paid again; and the stream carried the raw exception text.
+    """
+    api, _student_id, _ = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    def boom(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("internal detail db-host.internal")
+
+    monkeypatch.setattr(student, "result_header_fields", boom)
+    paper_id = _upload_scan(api)
+
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.complete
+    with pg_sessionmaker() as session:
+        assert session.scalar(select(sa.func.count()).select_from(Attempt)) == 1
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert job.status is UsageJobStatus.settled
+    assert _error_messages(text) == [student._MARKED_NOT_SHOWN_DETAIL]
+    assert "db-host.internal" not in text
+
+
+@pytest.mark.usefixtures("stub_grading")
+@pytest.mark.parametrize("hold_in", ["persist", "fail"])
+def test_a_run_claimed_over_gives_back_its_own_hold_and_never_settles_it(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    hold_in: Literal["persist", "fail"],
+) -> None:
+    """Every request reserves its own hold, so a superseded run's hold is not the new run's.
+
+    ``persist``: the run is taken over before it stores its marks. ``fail``: it wakes with an
+    error of its own and its failure write finds the claim gone. Either way its hold is released
+    (not settled, not left open for the sweeper) and the paper stays the new run's.
+    """
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    paper_id, token, _text = _run_held_until_taken_over(
+        client, pg_sessionmaker, monkeypatch, hold_in=hold_in
+    )
+
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert (job.status, job.charged) == (UsageJobStatus.released, 0)
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.processing
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_a_refused_retry_leaves_only_the_first_runs_hold_on_the_real_ledger(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _student_id, _ = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+    reading = threading.Event()
+    finish = threading.Event()
+
+    def held_read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        reading.set()
+        assert finish.wait(30), "the test never let the first run finish"
+        return _extracted()
+
+    monkeypatch.setattr(student, "extract_answers", held_read)
+    paper_id = _upload_scan(api)
+    first_run = threading.Thread(
+        target=lambda: api.post("/api/student/correct", json={"paperId": paper_id})
+    )
+    first_run.start()
+    try:
+        assert reading.wait(30), "the first run never reached the scan read"
+        retry = api.post("/api/student/correct", json={"paperId": paper_id})
+        assert retry.status_code == 409
+        # The refusal held nothing that is still open: the one hold is the running run's.
+        (job,) = jobs_for(pg_sessionmaker, student_uuid)
+        assert job.status is UsageJobStatus.open
+    finally:
+        finish.set()
+        first_run.join(60)
+    assert not first_run.is_alive()
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert job.status is UsageJobStatus.settled
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_an_unexpected_failure_shows_no_internal_details_and_releases_the_hold(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _student_id, _ = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    def fail(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        raise RuntimeError("internal db-host.internal secret detail")
+
+    monkeypatch.setattr(student, "extract_answers", fail)
+    paper_id = _upload_scan(api)
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _error_messages(text) == [student.MARKING_FAILED_MESSAGE]
+    assert "db-host.internal" not in text
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
+    (job,) = jobs_for(pg_sessionmaker, student_uuid)
+    assert (job.status, job.charged) == (UsageJobStatus.released, 0)
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_the_claim_check_is_retried_once_on_a_transient_database_error(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _student_id, upload_repo = client
+    real_confirm = upload_repo.confirm_run
+    calls: list[int] = []
+
+    def blip_once(upload_id: uuid.UUID, token: datetime) -> bool:
+        calls.append(1)
+        if len(calls) == 1:
+            raise OperationalError("SELECT", {}, Exception("connection reset"))
+        return real_confirm(upload_id, token)
+
+    monkeypatch.setattr(upload_repo, "confirm_run", blip_once)
+    paper_id = _upload_scan(api)
+
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _error_messages(text) == []
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.complete
+    assert len(calls) > 1
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_a_claim_check_that_fails_twice_ends_the_run_with_a_plain_sentence(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing of the check, the database or the driver reaches the student; the hold is freed."""
+    api, _student_id, upload_repo = client
+    _meter, student_uuid = _metered(client, pg_sessionmaker, monkeypatch)
+
+    def down(_upload_id: uuid.UUID, _token: datetime) -> bool:
+        raise OperationalError("SELECT uploads", {}, Exception("connect db-host.internal failed"))
+
+    monkeypatch.setattr(upload_repo, "confirm_run", down)
+    paper_id = _upload_scan(api)
+
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    assert _error_messages(text) == [student._RUN_INTERRUPTED_DETAIL]
+    assert "db-host.internal" not in text and "SELECT" not in text
+    assert "paid model call" not in text
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
+
+
+@pytest.mark.usefixtures("stub_grading")
+def test_a_stop_during_scan_detection_is_not_swallowed_as_a_warning(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run-stopping error is never a per-call failure: no warning, no marks, a plain sentence."""
+    from pydantic import SecretStr
+
+    from lemely.runtime.errors import PaidCallGuardError
+
+    api, _student_id, _ = client
+    grade = MagicMock()
+
+    class _Detector:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> None:
+            raise PaidCallGuardError("The check before a paid model call failed")
+
+    monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
+    monkeypatch.setattr(student, "grade_paper", grade)
+    base = cast("FastAPI", api.app).dependency_overrides[get_settings]()
+    keyed = base.model_copy(update={"anthropic_api_key": SecretStr("k")})
+    cast("FastAPI", api.app).dependency_overrides[get_settings] = lambda: keyed
+    paper_id = _upload_scan(api)
+
+    text = api.post("/api/student/correct", json={"paperId": paper_id}).text
+
+    grade.assert_not_called()
+    assert _error_messages(text) == [student._RUN_INTERRUPTED_DETAIL]
+    assert "Could not detect scan metadata" not in text
+    assert "paid model call" not in text
+    assert _upload_status(pg_sessionmaker, paper_id) is UploadStatus.failed
+
+
 def test_active_upload_is_null_when_nothing_is_running(
     client: tuple[TestClient, str, StudentUploadRepository],
 ) -> None:
@@ -1098,6 +1654,104 @@ def test_a_run_older_than_the_bound_reports_stale(
     failed = api.get(f"/api/student/uploads/{paper_id}").json()
     assert failed["status"] == "failed"
     assert failed["stale"] is False
+
+
+def test_a_live_run_past_the_window_is_neither_reported_stale_nor_claimable(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    """Issue #296: the card and the claim measure silence, not how long ago the run began.
+
+    A run that keeps confirming its claim can legitimately outlive the window (it waited a
+    long time for the one marking slot). Its card must not say "stopped, start again" while
+    a retry is refused with a 409, so both read the last confirmation. Once the run has
+    been silent for the whole window, both say it was lost.
+    """
+    from lemely.db.models.attempts import Upload
+
+    api, _student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    upload_id = uuid.UUID(paper_id)
+    claimed_long_ago = datetime.now(UTC) - 3 * student.MARKING_RUN_STALE_AFTER
+
+    def last_confirmed(age: timedelta) -> None:
+        with pg_sessionmaker.begin() as session:
+            session.execute(
+                sa.update(Upload)
+                .where(Upload.id == upload_id)
+                .values(
+                    status=UploadStatus.processing,
+                    run_started_at=claimed_long_ago,
+                    updated_at=datetime.now(UTC) - age,
+                )
+            )
+
+    last_confirmed(timedelta(minutes=1))
+    live = api.get(f"/api/student/uploads/{paper_id}").json()
+    assert (live["status"], live["stale"]) == ("processing", False)
+    assert upload_repo.claim_run(upload_id, stale_after=student.MARKING_RUN_STALE_AFTER) is None
+
+    last_confirmed(student.MARKING_RUN_STALE_AFTER + timedelta(minutes=1))
+    lost = api.get(f"/api/student/uploads/{paper_id}").json()
+    assert (lost["status"], lost["stale"]) == ("processing", True)
+    assert upload_repo.claim_run(upload_id, stale_after=student.MARKING_RUN_STALE_AFTER) is not None
+
+
+def test_a_run_confirms_its_claim_after_each_processing_step(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #296: a step that makes no paid call still keeps the row fresh.
+
+    The paid-call guard confirms the claim before each billed request, but a step answered
+    from a cache, or one that is the extraction worker's own time, makes none. The route
+    confirms between steps as well, so the longest a healthy run is silent is one step's
+    own work (the window is sized to that, see ``tests/test_marking_run_window.py``).
+    """
+    api, _student_id, upload_repo = client
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    paper_id = up.json()["paperId"]
+    events: list[str] = []
+    real_require_run = upload_repo.require_run
+    real_grade = student.grade_paper
+
+    def confirm(upload_id: uuid.UUID, token: datetime) -> None:
+        events.append("confirm")
+        real_require_run(upload_id, token)
+
+    def scheme(*_args: object, **_kwargs: object) -> MarkScheme:
+        events.append("scheme")
+        return _mcq_scheme()
+
+    def read(*_args: object, **_kwargs: object) -> ExtractedAnswers:
+        events.append("extract")
+        return _extracted()
+
+    def grade(*args: Any, **kwargs: Any) -> Any:
+        events.append("grade")
+        return real_grade(*args, **kwargs)
+
+    monkeypatch.setattr(upload_repo, "require_run", confirm)
+    monkeypatch.setattr(student, "resolve_mark_scheme", scheme)
+    monkeypatch.setattr(student, "extract_answers", read)
+    monkeypatch.setattr(student, "grade_paper", grade)
+
+    assert api.post("/api/student/correct", json={"paperId": paper_id}).status_code == 200
+
+    steps = ["scheme", "extract", "grade"]
+    assert [e for e in events if e != "confirm"] == steps
+    bounds = [0, *(events.index(step) for step in steps), len(events)]
+    confirms = [events[a:b].count("confirm") for a, b in itertools.pairwise(bounds)]
+    # Before the scheme, after it, after the read, and after grading (before the answers are
+    # stored): at least one confirmation in each.
+    assert all(n >= 1 for n in confirms), f"confirmations around the steps: {confirms}; {events}"
 
 
 def test_foreign_and_unknown_runs_are_404(
@@ -1518,9 +2172,14 @@ def test_a_paper_deleted_mid_marking_ends_the_run_without_persisting(
     statuses: list[UploadStatus] = []
     real_set_status = upload_repo.set_status
 
-    def record_status(upload_id: uuid.UUID, status: UploadStatus) -> None:
+    def record_status(
+        upload_id: uuid.UUID,
+        status: UploadStatus | None,
+        token: datetime | None = None,
+        **kwargs: Any,
+    ) -> bool:
         statuses.append(status)
-        real_set_status(upload_id, status)
+        return real_set_status(upload_id, status, token, **kwargs)
 
     award, notify, alert = MagicMock(), MagicMock(), MagicMock()
     monkeypatch.setattr(student, "extract_answers", delete_mid_marking)
@@ -1549,8 +2208,10 @@ def test_a_paper_deleted_mid_marking_ends_the_run_without_persisting(
         ).all()
     assert [a.id for a in attempts] == [first_attempt]
     assert attempts[0].deleted_at is not None
-    # `processing` was written before the delete; nothing after it.
-    assert statuses == [UploadStatus.processing]
+    # `processing` was written by the claim, before the stream opened and so before the
+    # delete. The run ends without writing any status to the deleted paper (`None`): it
+    # only gives its hold back.
+    assert statuses == [None]
     award.assert_not_called()
     notify.assert_not_called()
     alert.assert_not_called()
@@ -1894,6 +2555,9 @@ def label_client(
         pg_sessionmaker, NotificationPreferencesService(pg_sessionmaker)
     )
     app.dependency_overrides[get_push_transport] = RecordingPushTransport
+    app.dependency_overrides[get_marking_progress_repo] = lambda: MarkingProgressRepository(
+        pg_sessionmaker
+    )
     api = TestClient(app)
     api.model = holder  # type: ignore[attr-defined]
     api.marker = marker  # type: ignore[attr-defined]
@@ -2059,3 +2723,862 @@ def test_a_bare_string_item_in_both_reads_holds_the_paper_and_persists_nothing(
 
         row = session.get(Upload, owned.id)
         assert row is not None and row.status == UploadStatus.failed
+
+
+# ---------------------------------------------------------------------------
+# Live marking progress (redesign L6, Task 3).
+# ---------------------------------------------------------------------------
+
+
+def _upload_scan(api: TestClient) -> str:
+    up = api.post(
+        "/api/student/uploads",
+        files={"scan": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},
+    )
+    assert up.status_code == 200, up.text
+    return str(up.json()["paperId"])
+
+
+def _lose_the_run(sm: sessionmaker[Session], paper_id: str) -> None:
+    """Age the live run's clock past the stale window, the one way a second run gets in.
+
+    A paper has one live run. Two runs overlap only when the first is judged lost (no
+    word from it for :data:`student.MARKING_RUN_STALE_AFTER`) while its worker is in
+    fact still marking, and a retry takes over.
+    """
+    from lemely.db.models.attempts import Upload
+
+    lost_at = datetime.now(UTC) - student.MARKING_RUN_STALE_AFTER - timedelta(minutes=1)
+    with sm.begin() as session:
+        session.execute(
+            sa.update(Upload).where(Upload.id == uuid.UUID(paper_id)).values(updated_at=lost_at)
+        )
+
+
+def test_correct_records_progress_and_reuses_stored_metadata(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    api, _, upload_repo = client
+    paper_id = _upload_scan(api)
+    stored = ExamMetadata(
+        subject_code="0625",
+        paper_number=1,
+        paper_variant=2,
+        session_month="May/June",
+        session_year=2020,
+    )
+    upload_repo.set_metadata(uuid.UUID(paper_id), stored)
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    assert resp.headers["x-accel-buffering"] == "no"
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert snap.stage == "done"
+    assert [q.id for q in snap.questions] == ["1", "2"]
+    assert snap.done == 2
+    assert upload_repo.get_metadata(uuid.UUID(paper_id)) == stored
+
+
+def test_progress_is_seeded_with_the_leaf_ids_the_marker_emits(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A parent question is not marked; its parts are, so the board waits for the parts.
+
+    Seeded with the parent ``1``, both parts would be appended beside it and ``1`` would wait
+    forever, so the board read two of three after every question had finished.
+    """
+    nested = MarkScheme.model_validate(
+        {
+            "metadata": _mcq_scheme().metadata.model_dump(mode="json") | {"maximum_mark": 3},
+            "questions": [
+                {
+                    "id": "1",
+                    "marks": 2,
+                    "type": "recall",
+                    "parts": [
+                        {"id": "1(a)", "marks": 1, "type": "mcq", "mcq_answer": "A"},
+                        {"id": "1(b)", "marks": 1, "type": "mcq", "mcq_answer": "B"},
+                    ],
+                },
+                {"id": "2", "marks": 1, "type": "mcq", "mcq_answer": "C"},
+            ],
+        }
+    )
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: nested)
+
+    def _stop(*_a: object, **_k: object) -> None:
+        raise RuntimeError("stop once the board is seeded")
+
+    monkeypatch.setattr(student, "grade_paper", _stop)
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    api.post("/api/student/correct", json={"paperId": paper_id})
+
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert [q.id for q in snap.questions] == ["1(a)", "1(b)", "2"]
+
+
+def test_an_older_run_cannot_write_progress_into_a_newer_one(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every progress write carries the run's attempt, so a run reset off the board is fenced out.
+
+    The progress board has its own fence, apart from the claim: a run whose attempt was
+    raised by a newer ``reset`` can no longer move the board, but it still owns the paper
+    (its claim token is untouched), so it marks and stores its result as usual.
+    """
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+    real_extract = student.extract_answers
+
+    def superseded_mid_run(*args: object, **kwargs: object) -> ExtractedAnswers:
+        repo.reset(uuid.UUID(paper_id), owner_kind="student")
+        return cast("ExtractedAnswers", real_extract(*args, **kwargs))
+
+    monkeypatch.setattr(student, "extract_answers", superseded_mid_run)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    # The run still owns the paper, so it completes; the board belongs to the newer attempt.
+    assert len(_complete_frames(resp.text)) == 1
+    assert _error_messages(resp.text) == []
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert snap.attempt == 2
+    assert snap.stage is None
+    assert snap.questions == ()
+    assert snap.error is None
+
+
+@pytest.mark.parametrize("stale_outcome", ["completes", "fails"])
+def test_a_superseded_run_cannot_overwrite_the_current_runs_result(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    stale_outcome: str,
+) -> None:
+    """Run A is dropped by its browser and keeps marking; run B starts and finishes first.
+
+    When A then ends, whichever way, B's result stays the paper's result: no second
+    attempt is saved and the upload does not flip to ``failed``.
+    """
+    import threading
+
+    from lemely.db.models.attempts import Upload
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+    real_grade = student.grade_paper
+    lock = threading.Lock()
+    started: list[str] = []
+    a_in_grade, release_a = threading.Event(), threading.Event()
+
+    def gated_grade(*args: object, **kwargs: object) -> object:
+        with lock:
+            name = "a" if not started else "b"
+            started.append(name)
+        if name == "a":
+            a_in_grade.set()
+            assert release_a.wait(15), "run A was never released"
+            if stale_outcome == "fails":
+                raise RuntimeError("the stale run blew up")
+        return real_grade(*args, **kwargs)
+
+    monkeypatch.setattr(student, "grade_paper", gated_grade)
+    texts: dict[str, str] = {}
+
+    def post_a() -> None:
+        resp = TestClient(api.app).post("/api/student/correct", json={"paperId": paper_id})
+        texts["a"] = resp.text
+
+    run_a = threading.Thread(target=post_a, daemon=True)
+    try:
+        run_a.start()
+        assert a_in_grade.wait(15), "run A never reached grading"
+        _lose_the_run(pg_sessionmaker, paper_id)
+        texts["b"] = api.post("/api/student/correct", json={"paperId": paper_id}).text
+    finally:
+        release_a.set()
+        run_a.join(15)
+    assert not run_a.is_alive()
+
+    assert len(_complete_frames(texts["b"])) == 1
+    assert _complete_frames(texts["a"]) == []
+    with pg_sessionmaker() as session:
+        assert len(session.scalars(select(Attempt)).all()) == 1
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert row.status == UploadStatus.complete
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert (snap.attempt, snap.stage, snap.error) == (2, "done", None)
+
+
+def test_a_stuck_first_progress_write_cannot_advance_a_failed_run(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A recorder that outlives its ``stop`` timeout must not move a failed run to ``mark``.
+
+    The first question's write is gated inside the recorder thread, so ``stop`` times out
+    and the run finishes failing (error stored, upload ``failed``, stream ended). Only then
+    is the write released: it lands on the run's own attempt but finds the failure.
+    """
+    import functools
+    import threading
+
+    from lemely.db.models.attempts import Upload
+    from lemely.runtime.events import EventType, bus
+    from lemely.web.services.marking_progress import ProgressRecorder
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+    entered, release = threading.Event(), threading.Event()
+    real_mark_question = MarkingProgressRepository.mark_question
+
+    def gated_mark_question(
+        self: MarkingProgressRepository, pid: uuid.UUID, question_id: str, **kwargs: object
+    ) -> None:
+        entered.set()
+        assert release.wait(15), "the first write was never released"
+        real_mark_question(self, pid, question_id, **kwargs)  # type: ignore[arg-type]
+
+    def fail_once_the_first_write_is_in_flight(*_a: object, **_k: object) -> None:
+        bus.publish(EventType.MARKING_PROGRESS, question_id="1", index=0, total=2)
+        assert entered.wait(15), "the recorder never started the first write"
+        raise RuntimeError("marking blew up")
+
+    monkeypatch.setattr(student, "grade_paper", fail_once_the_first_write_is_in_flight)
+    monkeypatch.setattr(MarkingProgressRepository, "mark_question", gated_mark_question)
+    monkeypatch.setattr(
+        student, "ProgressRecorder", functools.partial(ProgressRecorder, stop_timeout_seconds=0.2)
+    )
+
+    try:
+        resp = api.post("/api/student/correct", json={"paperId": paper_id})
+    finally:
+        release.set()
+    assert _error_messages(resp.text) == [student.MARKING_FAILED_MESSAGE]
+
+    recorder_name = f"lemely-progress-{paper_id}"
+    deadline = time.monotonic() + 10
+    while any(t.name == recorder_name for t in threading.enumerate()):
+        assert time.monotonic() < deadline, "the stuck recorder write never finished"
+        time.sleep(0.01)
+
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert snap.stage == "extract"
+    assert [(q.id, q.state) for q in snap.questions] == [("1", "waiting"), ("2", "waiting")]
+    assert snap.error == student.MARKING_FAILED_MESSAGE
+    with pg_sessionmaker() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert row.status == UploadStatus.failed
+
+
+def test_a_failed_run_stops_a_tile_only_after_the_recorder_has_drained(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A queued MARKING_PROGRESS must land before ``stop_current``, never after it.
+
+    Question 2's write is slow, so it is still in flight when marking raises. If the run
+    stopped the tile first, the late write would flip the stopped tile back to done and
+    the tile that was really being marked (question 3) would stay "waiting".
+    """
+    from lemely.runtime.events import EventType, bus
+
+    api, _, _ = client
+    three = MarkScheme.model_validate(
+        {
+            "metadata": {
+                "subject": "Physics",
+                "subject_code": "0625",
+                "paper_number": 2,
+                "paper_variant": 2,
+                "session_month": "May/June",
+                "session_year": 2020,
+                "paper_type": "mcq",
+                "maximum_mark": 3,
+                "scheme_format": "mcq",
+            },
+            "questions": [
+                {"id": str(n), "marks": 1, "type": "mcq", "mcq_answer": "A"} for n in (1, 2, 3)
+            ],
+        }
+    )
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: three)
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+
+    def fail_mid_marking(*args: object, **kwargs: object) -> None:
+        bus.publish(EventType.MARKING_PROGRESS, question_id="1", index=0, total=3)
+        deadline = time.monotonic() + 5
+        while (snap := repo.get(uuid.UUID(paper_id))) is None or snap.stage != "mark":
+            if time.monotonic() > deadline:
+                raise TimeoutError("question 1 was never recorded")
+            time.sleep(0.01)
+        bus.publish(EventType.MARKING_PROGRESS, question_id="2", index=1, total=3)
+        raise RuntimeError("marking blew up")
+
+    real_mark_question = MarkingProgressRepository.mark_question
+
+    def slow_mark_question(
+        self: MarkingProgressRepository, pid: uuid.UUID, question_id: str, **kwargs: object
+    ) -> None:
+        if question_id == "2":
+            time.sleep(0.3)
+        real_mark_question(self, pid, question_id, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(student, "grade_paper", fail_mid_marking)
+    monkeypatch.setattr(MarkingProgressRepository, "mark_question", slow_mark_question)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    # The exception's own text is for the log; the student gets the fixed sentence.
+    assert _error_messages(resp.text) == [student.MARKING_FAILED_MESSAGE]
+    assert "marking blew up" not in resp.text
+    assert "[DONE]" in resp.text
+    snap = repo.get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert [(q.id, q.state) for q in snap.questions] == [
+        ("1", "done"),
+        ("2", "done"),
+        ("3", "stopped"),
+    ]
+
+
+def _complete_frames(text: str) -> list[dict[str, object]]:
+    return [
+        f for f in _frames(text) if f["type"] == "marking_progress" and f.get("phase") == "complete"
+    ]
+
+
+def _error_messages(text: str) -> list[object]:
+    return [f["message"] for f in _frames(text) if f["type"] == "error"]
+
+
+def test_overlapping_runs_on_one_paper_never_hear_each_others_events(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A run the browser dropped keeps marking; a second run on the same paper must not hear it.
+
+    Both runs hold at ``grade_paper``. Run A is then released and publishes an event of
+    its own and its ``complete`` frame while run B is still waiting: none of that may
+    reach B's progress row or B's stream.
+    """
+    import threading
+
+    from lemely.runtime.events import EventType, bus
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    repo = MarkingProgressRepository(pg_sessionmaker)
+    real_grade = student.grade_paper
+    lock = threading.Lock()
+    started: list[str] = []
+    in_grade = {"a": threading.Event(), "b": threading.Event()}
+    release = {"a": threading.Event(), "b": threading.Event()}
+
+    def gated_grade(*args: object, **kwargs: object) -> object:
+        with lock:
+            name = "a" if not started else "b"
+            started.append(name)
+        in_grade[name].set()
+        assert release[name].wait(15), f"run {name} was never released"
+        if name == "a":
+            bus.publish(EventType.MARKING_PROGRESS, question_id="A-ONLY", index=0, total=1)
+        return real_grade(*args, **kwargs)
+
+    monkeypatch.setattr(student, "grade_paper", gated_grade)
+
+    texts: dict[str, str] = {}
+
+    def post(name: str) -> None:
+        texts[name] = (
+            TestClient(api.app).post("/api/student/correct", json={"paperId": paper_id}).text
+        )
+
+    runs = {n: threading.Thread(target=post, args=(n,), daemon=True) for n in ("a", "b")}
+    try:
+        runs["a"].start()
+        assert in_grade["a"].wait(15), "run A never reached grading"
+        _lose_the_run(pg_sessionmaker, paper_id)
+        runs["b"].start()
+        assert in_grade["b"].wait(15), "run B never reached grading"
+
+        release["a"].set()
+        runs["a"].join(15)
+        assert not runs["a"].is_alive()
+        # Give B's recorder (it polls every 0.2 s) time to apply anything it was wrongly sent.
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            snap = repo.get(uuid.UUID(paper_id))
+            if snap is not None and snap.stage in ("mark", "done"):
+                break
+            time.sleep(0.02)
+        mid = repo.get(uuid.UUID(paper_id))
+    finally:
+        release["a"].set()
+        release["b"].set()
+        runs["b"].join(15)
+
+    assert mid is not None
+    assert mid.attempt == 2
+    assert mid.stage == "extract"
+    assert [(q.id, q.state) for q in mid.questions] == [("1", "waiting"), ("2", "waiting")]
+
+    # B claimed the paper second, so B owns it: A's claim was taken over and it saves nothing,
+    # while B completes (the result and status of the run claimed over are covered separately
+    # by ``test_a_superseded_run_cannot_overwrite_the_current_runs_result``).
+    assert _complete_frames(texts["a"]) == []
+    assert _error_messages(texts["a"]) == [student._ALREADY_MARKING_DETAIL]
+    assert len(_complete_frames(texts["b"])) == 1
+    assert "A-ONLY" in texts["a"]
+    assert "A-ONLY" not in texts["b"]
+    final = repo.get(uuid.UUID(paper_id))
+    assert final is not None
+    assert [q.id for q in final.questions] == ["1", "2"]
+
+
+def test_failing_progress_writes_never_fail_a_paid_run(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+
+    def lock_timeout(*_a: object, **_k: object) -> None:
+        raise OperationalError("UPDATE marking_progress", {}, Exception("lock timeout"))
+
+    monkeypatch.setattr(MarkingProgressRepository, "set_stage", lock_timeout)
+    monkeypatch.setattr(MarkingProgressRepository, "seed_questions", lock_timeout)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert _error_messages(resp.text) == []
+    assert len(_complete_frames(resp.text)) == 1
+    assert "[DONE]" in resp.text
+    with pg_sessionmaker() as session:
+        from lemely.db.models.attempts import Upload
+
+        assert len(session.scalars(select(Attempt)).all()) == 1
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert row.status == UploadStatus.complete
+
+
+def test_a_failing_stage_write_still_reports_a_missing_mark_scheme(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: None)
+
+    def lock_timeout(*_a: object, **_k: object) -> None:
+        raise OperationalError("UPDATE marking_progress", {}, Exception("lock timeout"))
+
+    monkeypatch.setattr(MarkingProgressRepository, "set_stage", lock_timeout)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert _error_messages(resp.text) == []
+    assert "No mark scheme available for this paper" in resp.text
+    assert "[DONE]" in resp.text
+    with pg_sessionmaker() as session:
+        from lemely.db.models.attempts import Upload
+
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert row.status == UploadStatus.failed
+
+
+def test_a_database_error_never_reaches_the_students_error_frame(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api, _, _ = client
+
+    def db_down(*_a: object, **_k: object) -> None:
+        raise OperationalError(
+            "SELECT secret_column FROM payments WHERE card = :card",
+            {"card": "4242-DISTINCTIVE"},
+            Exception("connection refused"),
+        )
+
+    monkeypatch.setattr(student, "grade_paper", db_down)
+    paper_id = _upload_scan(api)
+
+    with structlog.testing.capture_logs() as logs:
+        resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert _error_messages(resp.text) == [student.MARKING_FAILED_MESSAGE]
+    assert "secret_column" not in resp.text
+    assert "DISTINCTIVE" not in resp.text
+    assert "connection refused" not in resp.text
+    assert [e["upload_id"] for e in logs if e["event"] == "marking_run_failed"] == [paper_id]
+    with pg_sessionmaker() as session:
+        from lemely.db.models.attempts import Upload
+
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        assert row.status == UploadStatus.failed
+
+
+def test_a_scan_metadata_failure_warning_never_carries_the_error_text(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import SecretStr
+
+    api, _, _ = client
+
+    class _Detector:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> None:
+            raise OperationalError(
+                "SELECT secret_column FROM scans WHERE id = :id",
+                {"id": "DISTINCTIVE"},
+                Exception("connection refused"),
+            )
+
+    monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
+    base = cast("FastAPI", api.app).dependency_overrides[get_settings]()
+    keyed = base.model_copy(update={"anthropic_api_key": SecretStr("k")})
+    cast("FastAPI", api.app).dependency_overrides[get_settings] = lambda: keyed
+    paper_id = _upload_scan(api)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    warnings = [f["message"] for f in _frames(resp.text) if f["type"] == "warning"]
+    assert warnings == [student.METADATA_DETECTION_FAILED_MESSAGE]
+    assert "secret_column" not in resp.text
+    assert "DISTINCTIVE" not in resp.text
+    assert len(_complete_frames(resp.text)) == 1
+
+
+# ---------------------------------------------------------------------------
+# One live run per upload (fix round 4)
+# ---------------------------------------------------------------------------
+
+
+def _count_paid_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record every call to the two paid marking steps; a run that marks makes one of each."""
+    calls: list[str] = []
+    real_extract, real_grade = student.extract_answers, student.grade_paper
+
+    def counted_extract(*args: object, **kwargs: object) -> object:
+        calls.append("extract")
+        return real_extract(*args, **kwargs)  # type: ignore[arg-type]
+
+    def counted_grade(*args: object, **kwargs: object) -> object:
+        calls.append("grade")
+        return real_grade(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(student, "extract_answers", counted_extract)
+    monkeypatch.setattr(student, "grade_paper", counted_grade)
+    return calls
+
+
+def _upload_row(sm: sessionmaker[Session], paper_id: str) -> tuple[UploadStatus, int]:
+    """The upload's status and how many results were saved for it."""
+    from lemely.db.models.attempts import Upload
+
+    with sm() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        return row.status, len(session.scalars(select(Attempt)).all())
+
+
+def test_two_concurrent_runs_on_one_paper_mark_it_once(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two ``/correct`` requests race for one paper (a double tap, two tabs).
+
+    Both are queued on the paper's row and let go together. Exactly one claims the run
+    and marks; the other is refused with a 409 before any paid call and leaves the paper
+    and its progress alone.
+    """
+    import threading
+
+    from tests.marking_fixtures import holding_upload_row, wait_for_lock_waiters
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    paid = _count_paid_calls(monkeypatch)
+    answers: list[tuple[int, str]] = []
+
+    def post() -> None:
+        resp = TestClient(api.app).post("/api/student/correct", json={"paperId": paper_id})
+        answers.append((resp.status_code, resp.text))
+
+    runs = [threading.Thread(target=post, daemon=True) for _ in range(2)]
+    with holding_upload_row(pg_sessionmaker, uuid.UUID(paper_id)):
+        for run in runs:
+            run.start()
+        assert wait_for_lock_waiters(pg_sessionmaker, 2), "the two runs never queued on the paper"
+    for run in runs:
+        run.join(15)
+    assert not any(run.is_alive() for run in runs)
+
+    assert sorted(paid) == ["extract", "grade"]
+    assert sorted(status for status, _text in answers) == [200, 409]
+    (marked,) = [text for status, text in answers if status == 200]
+    (refused,) = [text for status, text in answers if status == 409]
+    assert len(_complete_frames(marked)) == 1
+    assert student._ALREADY_MARKING_DETAIL in refused
+    assert _upload_row(pg_sessionmaker, paper_id) == (UploadStatus.complete, 1)
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert (snap.attempt, snap.stage) == (1, "done")
+
+
+def test_a_retry_while_the_run_is_live_is_refused_before_any_paid_call(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Run A is reading the answers when the student taps "Mark" again.
+
+    The second request is refused at once with a 409; A keeps the paper, completes, and is
+    the only run that paid for marking. The refused request never touches A's progress.
+    """
+    import threading
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    real_extract = student.extract_answers
+    calls: list[str] = []
+    a_in_extract, release_a = threading.Event(), threading.Event()
+
+    def gated_extract(*args: object, **kwargs: object) -> object:
+        calls.append("extract")
+        if len(calls) == 1:
+            a_in_extract.set()
+            assert release_a.wait(15), "run A was never released"
+        return real_extract(*args, **kwargs)
+
+    monkeypatch.setattr(student, "extract_answers", gated_extract)
+    texts: dict[str, str] = {}
+    refused: list[Any] = []
+
+    def post_a() -> None:
+        texts["a"] = (
+            TestClient(api.app).post("/api/student/correct", json={"paperId": paper_id}).text
+        )
+
+    run_a = threading.Thread(target=post_a, daemon=True)
+    try:
+        run_a.start()
+        assert a_in_extract.wait(15), "run A never reached extraction"
+        refused.append(api.post("/api/student/correct", json={"paperId": paper_id}))
+        assert calls == ["extract"]
+    finally:
+        release_a.set()
+        run_a.join(15)
+    assert not run_a.is_alive()
+
+    assert refused[0].status_code == 409
+    assert refused[0].json()["detail"] == student._ALREADY_MARKING_DETAIL
+    assert len(_complete_frames(texts["a"])) == 1
+    assert _upload_row(pg_sessionmaker, paper_id) == (UploadStatus.complete, 1)
+    snap = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id))
+    assert snap is not None
+    assert (snap.attempt, snap.stage) == (1, "done")
+
+
+def test_a_run_whose_progress_cannot_be_started_still_marks_the_paper(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Progress is a display: when its first write fails the paid run goes on without it.
+
+    The run owns the paper through its claim, so nothing is unfenced; it owns no progress
+    attempt, so it writes no progress, and the student gets the marks, not a database error.
+    """
+    from tests.marking_fixtures import refuse_progress_writes
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    refuse_progress_writes(pg_sessionmaker)
+
+    with structlog.testing.capture_logs() as logs:
+        resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert _error_messages(resp.text) == []
+    assert len(_complete_frames(resp.text)) == 1
+    assert "marking_progress is unavailable" not in resp.text
+    assert "[DONE]" in resp.text
+    assert _upload_row(pg_sessionmaker, paper_id) == (UploadStatus.complete, 1)
+    assert MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(paper_id)) is None
+    assert [e["upload_id"] for e in logs if e["event"] == "marking_progress_write_failed"] == [
+        paper_id
+    ]
+
+
+def _keyed_for_detection(api: TestClient) -> None:
+    """Give the app a scan-metadata key, so a run with no exam stored detects one."""
+    from pydantic import SecretStr
+
+    base = cast("FastAPI", api.app).dependency_overrides[get_settings]()
+    keyed = base.model_copy(update={"anthropic_api_key": SecretStr("k")})
+    cast("FastAPI", api.app).dependency_overrides[get_settings] = lambda: keyed
+
+
+_CHOSEN = ExamMetadata(
+    subject_code="0625",
+    paper_number=2,
+    paper_variant=2,
+    session_month="May/June",
+    session_year=2020,
+)
+_DETECTED = _CHOSEN.model_copy(update={"paper_variant": 1})
+
+
+def test_a_runs_late_detection_never_overwrites_the_students_choice(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The student picks the exam while the run's detection is still reading the scan.
+
+    The choice stays, and the run marks against it rather than its own late guess.
+    """
+    api, _, upload_repo = client
+    _keyed_for_detection(api)
+    paper_id = _upload_scan(api)
+
+    class _Detector:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> ExamMetadata:
+            upload_repo.set_metadata(uuid.UUID(paper_id), _CHOSEN)
+            return _DETECTED
+
+    real_resolve = student.resolve_mark_scheme
+    marked_against: list[object] = []
+
+    def recording_resolve(*args: object, **kwargs: object) -> object:
+        marked_against.append(kwargs.get("metadata"))
+        return real_resolve(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
+    monkeypatch.setattr(student, "resolve_mark_scheme", recording_resolve)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert upload_repo.get_metadata(uuid.UUID(paper_id)) == _CHOSEN
+    assert marked_against == [_CHOSEN]
+    assert len(_complete_frames(resp.text)) == 1
+
+
+def test_a_run_claimed_over_drops_its_late_detection(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A newer run claims the paper while this run's detection is still reading.
+
+    The older run's guess must not land on the newer run's paper: nothing is stored, and
+    the older run ends with the claimed-over sentence and no result.
+    """
+    api, _, upload_repo = client
+    _keyed_for_detection(api)
+    paper_id = _upload_scan(api)
+
+    class _Detector:
+        def __init__(self, _client: object) -> None: ...
+
+        def __call__(self, _scan_path: object) -> ExamMetadata:
+            _lose_the_run(pg_sessionmaker, paper_id)
+            claim = upload_repo.claim_run(
+                uuid.UUID(paper_id), stale_after=student.MARKING_RUN_STALE_AFTER
+            )
+            assert claim is not None
+            return _DETECTED
+
+    monkeypatch.setattr(student, "ScanMetadataExtractor", _Detector)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert upload_repo.get_metadata(uuid.UUID(paper_id)) is None
+    assert _complete_frames(resp.text) == []
+    assert _error_messages(resp.text) == [student._ALREADY_MARKING_DETAIL]
+    assert _upload_row(pg_sessionmaker, paper_id) == (UploadStatus.processing, 0)
+
+
+def test_a_recorder_that_fails_to_start_is_still_unsubscribed(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lemely.runtime.events import bus
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    subscribed: list[object] = []
+    unsubscribed: list[object] = []
+    real_subscribe, real_unsubscribe = bus.subscribe_queue, bus.unsubscribe_queue
+
+    def spy_subscribe(*args: object, **kwargs: object) -> object:
+        q = real_subscribe(*args, **kwargs)  # type: ignore[arg-type]
+        subscribed.append(q)
+        return q
+
+    def spy_unsubscribe(q: object) -> None:
+        unsubscribed.append(q)
+        real_unsubscribe(q)  # type: ignore[arg-type]
+
+    def cannot_start(_self: object) -> None:
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(bus, "subscribe_queue", spy_subscribe)
+    monkeypatch.setattr(bus, "unsubscribe_queue", spy_unsubscribe)
+    monkeypatch.setattr(student.ProgressRecorder, "start", cannot_start)
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    # Progress is a display: the paid run goes on without a recorder.
+    assert _error_messages(resp.text) == []
+    assert len(_complete_frames(resp.text)) == 1
+    assert len(subscribed) == 2  # the stream's own queue and the recorder's
+    assert all(any(q is u for u in unsubscribed) for q in subscribed)
+
+
+def test_a_malformed_stored_scan_metadata_row_does_not_fail_the_run(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+) -> None:
+    from lemely.db.models.attempts import Upload
+
+    api, _, _ = client
+    paper_id = _upload_scan(api)
+    with pg_sessionmaker.begin() as session:
+        row = session.get(Upload, uuid.UUID(paper_id))
+        assert row is not None
+        row.metadata_json = {"subject_code": "not-a-code", "paper_number": 99}
+
+    resp = api.post("/api/student/correct", json={"paperId": paper_id})
+
+    assert _error_messages(resp.text) == []
+    assert len(_complete_frames(resp.text)) == 1
+    assert "validation error" not in resp.text.lower()

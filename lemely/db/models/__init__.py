@@ -12,10 +12,11 @@ from __future__ import annotations
 # These imports must come before import_all_models so they are always available
 # regardless of whether the caller has already triggered the lazy imports.
 from lemely.db.models.academic import ExamDate, MarkScheme, Paper, Subject
+from lemely.db.models.admin_audit import AdminAuditLog
 from lemely.db.models.attempts import Attempt, QuestionResult, Upload, WeaknessRecord
 from lemely.db.models.auth_cooldowns import AuthCooldown
 from lemely.db.models.auth_tokens import AuthToken
-from lemely.db.models.billing import PlanTier, Subscription
+from lemely.db.models.billing import PlanTier, Subscription, SubscriptionPeriod
 from lemely.db.models.catalogue import SubjectTopic, SyllabusPaper
 from lemely.db.models.deletion import ClassPaperExclusion
 from lemely.db.models.engagement import Streak, XpEvent
@@ -59,6 +60,7 @@ from lemely.db.models.flashcards import (
 )
 from lemely.db.models.flashcards import ReviewGrade as FlashcardReviewGrade
 from lemely.db.models.invites import Invite
+from lemely.db.models.marking import MarkingProgress
 from lemely.db.models.ops import (
     Announcement,
     AnnouncementRead,
@@ -69,6 +71,8 @@ from lemely.db.models.ops import (
     ReviewQueueItem,
 )
 from lemely.db.models.orgs import ClassEnrollment, School, SchoolClass, SchoolMembership, Seat
+from lemely.db.models.parent_prefs import ParentInstantEmailPref, ParentWeeklyEmailPref
+from lemely.db.models.practice_runs import PracticeCheckStatus, PracticeQuestionState
 from lemely.db.models.profiles import (
     StudentConfidenceRating,
     StudentEnrolmentPaper,
@@ -83,10 +87,32 @@ from lemely.db.models.quizzes import (
     QuizQuestion,
     QuizSubmission,
 )
+from lemely.db.models.reference_admin import (
+    CorpusFile,
+    CorpusUpload,
+    ReferenceChangeRow,
+    ReferenceChangeset,
+    ReferenceDraft,
+    ReferenceVersion,
+)
+from lemely.db.models.reference_automation import (
+    AdminAlert,
+    AdminAlertEmail,
+    AnomalyScanFingerprint,
+    AutomationJob,
+    AutomationRun,
+    AutomationRunStep,
+    CorpusObjectCheck,
+    ReferenceAnomalyAck,
+    SourceLinkCheck,
+)
+from lemely.db.models.reference_release import ReleaseChunk, ReleaseFile, ReleaseTransfer
 from lemely.db.models.study_plan import StudyPlan as StudyPlanTable
 from lemely.db.models.study_plan import StudyPlanActivityType
 from lemely.db.models.study_plan import StudyPlanSession as StudyPlanSessionTable
 from lemely.db.models.teacher_papers import TeacherPaper
+from lemely.db.models.teacher_upload_batches import TeacherUploadBatch
+from lemely.db.models.team import TeacherMember
 from lemely.db.models.thresholds import ComponentThreshold, OptionThreshold
 from lemely.db.models.users import Device, Friendship, ParentChildLink, User
 
@@ -101,24 +127,36 @@ def import_all_models() -> None:
     """
     from lemely.db.models import (  # noqa: F401
         academic,
+        admin_audit,
         attempts,
         auth_cooldowns,
         auth_tokens,
         billing,
+        billing_ops,
         catalogue,
+        challenges,
         deletion,
         engagement,
         flashcards,
         invites,
+        marking,
         ops,
         orgs,
         otp_challenges,
+        parent_prefs,
+        practice_runs,
         profiles,
         quizzes,
+        reference_admin,
+        reference_automation,
+        reference_release,
         study_plan,
         teacher_papers,
+        teacher_upload_batches,
+        team,
         thresholds,
         tutoring,
+        usage,
         users,
         waitlist,
     )
@@ -142,8 +180,12 @@ from lemely.db.models.otp_challenges import OtpChallenge  # noqa: E402
 __all__ = [
     "SESSION_MONTH_LABELS",
     # Models
+    "AdminAlert",
+    "AdminAlertEmail",
+    "AdminAuditLog",
     "Announcement",
     "AnnouncementRead",
+    "AnomalyScanFingerprint",
     "AtRiskAcknowledgement",
     "Attempt",
     # Enums and mixins
@@ -151,12 +193,18 @@ __all__ = [
     "AuthCooldown",
     "AuthToken",
     "AuthTokenPurpose",
+    "AutomationJob",
+    "AutomationRun",
+    "AutomationRunStep",
     "BoundarySource",
     "CardSource",
     "ClassEnrollment",
     "ClassPaperExclusion",
     "ComponentThreshold",
     "ConfidenceBand",
+    "CorpusFile",
+    "CorpusObjectCheck",
+    "CorpusUpload",
     "DeckOrigin",
     "Device",
     "DifficultySource",
@@ -172,6 +220,7 @@ __all__ = [
     "InviteRole",
     "MarkScheme",
     "MarkerSource",
+    "MarkingProgress",
     "MembershipRole",
     "Notification",
     "NotificationPreference",
@@ -181,8 +230,12 @@ __all__ = [
     "Paper",
     "PaperTier",
     "ParentChildLink",
+    "ParentInstantEmailPref",
+    "ParentWeeklyEmailPref",
     "PlanInterval",
     "PlanTier",
+    "PracticeCheckStatus",
+    "PracticeQuestionState",
     "PushSubscription",
     "QualificationLevel",
     "QuestionBank",
@@ -197,6 +250,14 @@ __all__ = [
     "QuizStatus",
     "QuizSubmission",
     "QuizSubmissionStatus",
+    "ReferenceAnomalyAck",
+    "ReferenceChangeRow",
+    "ReferenceChangeset",
+    "ReferenceDraft",
+    "ReferenceVersion",
+    "ReleaseChunk",
+    "ReleaseFile",
+    "ReleaseTransfer",
     "ReviewQueueItem",
     "ReviewReason",
     "ReviewStatus",
@@ -207,6 +268,7 @@ __all__ = [
     "Seat",
     "SeatStatus",
     "SessionMonth",
+    "SourceLinkCheck",
     "Streak",
     "StudentConfidenceRating",
     "StudentEnrolmentPaper",
@@ -218,9 +280,12 @@ __all__ = [
     "Subject",
     "SubjectTopic",
     "Subscription",
+    "SubscriptionPeriod",
     "SubscriptionStatus",
     "SyllabusPaper",
+    "TeacherMember",
     "TeacherPaper",
+    "TeacherUploadBatch",
     "TimestampMixin",
     "Upload",
     "UploadStatus",

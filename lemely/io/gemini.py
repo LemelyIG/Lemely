@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import structlog
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from tenacity import (
     RetryCallState,
     Retrying,
@@ -30,10 +30,20 @@ from tenacity import (
 )
 
 from lemely.io.cost_ledger import CostLedger
+from lemely.io.llm import price_overrides
+from lemely.io.llm.cost_meter import record_llm_cost, usd_decimal
 from lemely.io.llm.errors import CapTruncatedError as _CapTruncatedError
 from lemely.io.llm.errors import TransientCallError as _TransientError
 from lemely.io.llm.gemini_provider import GeminiProvider
-from lemely.io.llm.pricing import PriceRow, claude_row, row_cost
+from lemely.io.llm.model_costs import record_model_cost
+from lemely.io.llm.pricing import (
+    CLAUDE_PRICING,
+    CODE_EXECUTION_USD_PER_CONTAINER_HOUR,
+    PriceRow,
+    claude_row,
+    code_claude_row,
+    row_cost,
+)
 from lemely.io.llm.request import (
     LEGACY_CLAUDE_CACHE_PLAN,
     CachePlan,
@@ -45,7 +55,13 @@ from lemely.io.llm.request import (
 )
 from lemely.io.providers import ProviderError, is_anthropic_model
 from lemely.runtime.config import Settings
-from lemely.runtime.errors import CostCeilingError, ExternalServiceError, ParseError
+from lemely.runtime.errors import (
+    CostCeilingError,
+    ExternalServiceError,
+    PaidCallGuardError,
+    ParseError,
+    RunStopError,
+)
 from lemely.runtime.events import EventType, bus
 
 if TYPE_CHECKING:
@@ -327,6 +343,81 @@ _call_labels: contextvars.ContextVar[tuple[_Attempt | None, str | None]] = conte
 _call_leaf_kind: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "lemely_call_leaf_kind", default=None
 )
+#: Monotonic deadline shared by every request, retry and correction in a structured call.
+_call_deadline: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "lemely_call_deadline", default=None
+)
+
+
+#: A check run before every billed provider request (``_call_once``,
+#: ``_call_code_execution_once``); None outside :func:`paid_call_guard`. Quiz marking sets one
+#: that raises once its claim was taken over, so a superseded run stops before paying again.
+#: A ContextVar, so it follows the run into threads started under ``copy_context().run``.
+_paid_call_guard: contextvars.ContextVar[Callable[[], None] | None] = contextvars.ContextVar(
+    "lemely_paid_call_guard", default=None
+)
+
+
+@contextlib.contextmanager
+def paid_call_guard(check: Callable[[], None]) -> Iterator[None]:
+    """Run ``check`` before each billed request made inside the block; its failure ends the block.
+
+    The check runs after the response cache is consulted (a cache hit costs nothing) and before
+    the provider is called, once per request, retries included. A request that makes an explicit
+    prefix cache first checks again before the cache is created and before the generation after
+    it. It is not a transient error, so the retry policy never swallows it.
+
+    A failure always leaves as a :class:`~lemely.runtime.errors.RunStopError`: the check's own,
+    or :class:`~lemely.runtime.errors.PaidCallGuardError` in place of anything else (a database
+    error, whose text must not reach a review reason or an event). The first failure is kept:
+    later requests re-raise it without running the check again, and the block raises it on exit
+    even if code inside absorbed or replaced it, so no result computed around it can be used.
+    """
+    stop: RunStopError | None = None
+
+    def guarded() -> None:
+        nonlocal stop
+        if stop is None:
+            try:
+                check()
+            except RunStopError as exc:
+                stop = exc
+            except Exception as exc:
+                stop = PaidCallGuardError("The check before a paid model call failed")
+                stop.__cause__ = exc
+        if stop is not None:
+            raise stop
+
+    token = _paid_call_guard.set(guarded)
+    try:
+        yield
+    except Exception:
+        if stop is not None:
+            raise stop from stop.__cause__
+        raise
+    finally:
+        _paid_call_guard.reset(token)
+    if stop is not None:
+        raise stop
+
+
+def run_paid_call_guard() -> None:
+    """Run the active :func:`paid_call_guard` check, if any (a no-op outside one)."""
+    check = _paid_call_guard.get()
+    if check is not None:
+        check()
+
+
+def _remaining_call_seconds() -> float | None:
+    deadline = _call_deadline.get()
+    if deadline is None:
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Structured generation deadline exceeded")
+    return remaining
+
+
 #: The pixel-box version of the structured call in progress (a Claude request that asks
 #: for pixel boxes and has them converted); None outside one, and on every Gemini call.
 _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -335,6 +426,11 @@ _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVa
 #: The per-script cost accumulator `script_cost_scope` opens; None outside one.
 _script_cost: contextvars.ContextVar[dict[str, float] | None] = contextvars.ContextVar(
     "lemely_script_cost", default=None
+)
+#: The key of the open `script_cost_scope`, stamped on every `gemini_call` line so the
+#: calls of one script (even from separate scopes with the same key) add up by key.
+_script_key: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "lemely_script_key", default=None
 )
 
 
@@ -352,9 +448,11 @@ def script_cost_scope(settings: Settings, *, script_key: str) -> Iterator[dict[s
     """
     costs: dict[str, float] = {}
     token = _script_cost.set(costs)
+    key_token = _script_key.set(script_key)
     try:
         yield costs
     finally:
+        _script_key.reset(key_token)
         _script_cost.reset(token)
         total = sum(costs.values())
         target = settings.gemini.paper_cost_target_usd
@@ -508,30 +606,54 @@ def _dated_cached_table(today: date) -> dict[str, float]:
     return {**_CACHED_INPUT_PRICING, **dict.fromkeys(_FLASH_3X_PROMO_MODELS, cached)}
 
 
-def price_row(model: str, settings: Settings, *, on: date) -> PriceRow:
+def price_row(
+    model: str,
+    settings: Settings,
+    *,
+    on: date,
+    snapshot: price_overrides.Snapshot | None = None,
+) -> PriceRow:
     """The USD-per-1k price row for ``model`` as of ``on``.
 
     The same user-override-then-longest-substring match as `_resolve_pricing`,
     but an unknown model raises :class:`UnpricedModelError` instead of
     silently borrowing another model's rate. A user override carries no cached
-    rate, so its cached tokens bill at its input rate.
+    rate, so its cached tokens bill at its input rate. An admin price override
+    (UD13-D) wins over both; it comes from ``snapshot`` when given, else from the
+    installed registry.
     """
     user = settings.gemini.pricing
+    config_row: PriceRow | None = None
     if model in user:
         p = user[model]
-        return PriceRow(float(p[0]), float(p[0]), float(p[1]))
+        config_row = PriceRow(float(p[0]), float(p[0]), float(p[1]))
+    row = price_overrides.resolve_in(
+        snapshot if snapshot is not None else price_overrides.current(),
+        model,
+        code_price_row(model, on),
+        config_row,
+    )
+    if row is None:
+        raise UnpricedModelError(model)
+    return row
+
+
+def code_price_models(on: date) -> list[str]:
+    """Every model id the built-in tables price as of ``on`` (Claude rows, Gemini rows)."""
+    return sorted({*CLAUDE_PRICING, *_dated_pricing_table(on)})
+
+
+def code_price_row(model: str, on: date) -> PriceRow | None:
+    """The built-in table's row for ``model`` as of ``on`` (no override, no config), or None."""
     if is_anthropic_model(model):
-        row = claude_row(model)
-        if row is None:
-            raise UnpricedModelError(model)
-        return row
+        return code_claude_row(model)
     table = _dated_pricing_table(on)
     cached_table = _dated_cached_table(on)
     for key in sorted(table, key=len, reverse=True):
         if key in model:
             in_price, out_price = table[key]
             return PriceRow(in_price, cached_table.get(key, in_price), out_price)
-    raise UnpricedModelError(model)
+    return None
 
 
 def _row_cost(row: PriceRow, *, input_tokens: int, cached_tokens: int, output_tokens: int) -> float:
@@ -566,14 +688,18 @@ def price_call(
     input is at the cached rate, and ``output_tokens`` must already include
     thinking tokens (they bill as output).
     """
+    # One snapshot prices the whole call: the token row and the container hour never mix two.
+    snapshot = price_overrides.current()
+    hour = price_overrides.code_execution_hour_in(snapshot)
     return row_cost(
-        price_row(model, settings, on=on),
+        price_row(model, settings, on=on, snapshot=snapshot),
         input_tokens=input_tokens,
         cached_tokens=cached_tokens,
         output_tokens=output_tokens,
         cache_write_5m_tokens=cache_write_5m_tokens,
         cache_write_1h_tokens=cache_write_1h_tokens,
         container_seconds=container_seconds,
+        container_usd_per_hour=CODE_EXECUTION_USD_PER_CONTAINER_HOUR if hour is None else hour,
     )
 
 
@@ -772,6 +898,7 @@ def fallback_pricing_status(
         f"{tag}={model}"
         for tag, model in configured_models.items()
         if model not in user_pricing
+        and not price_overrides.has_override(model)
         and not any(key in model for key in pricing_table)
         and claude_row(model) is None
     )
@@ -1132,6 +1259,25 @@ class ImageUploads:
             ]
             for future in futures:
                 future.result()
+
+
+def _raw_log_fields(log_raw: bool, exc: Exception, raw_text: str) -> dict[str, str]:
+    """Debug-log fields for a failed validation; empty when the reply must not be logged."""
+    if not log_raw:
+        return {}
+    return {
+        "validation_error": str(exc)[:500],
+        "raw_response": raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+    }
+
+
+def _validation_error_text(log_raw: bool, exc: Exception) -> str:
+    """The error text sent back in the correction prompt; no quoted input when ``log_raw`` is off."""
+    if log_raw or not isinstance(exc, ValidationError):
+        return str(exc) if log_raw else "the reply was not valid JSON for the schema"
+    return "; ".join(
+        f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in exc.errors()
+    )
 
 
 class GeminiClient:
@@ -1703,10 +1849,14 @@ class GeminiClient:
         shared_prefix: SharedPrefix | None = None,
         leaf_kind: str | None = None,
         box_convention: str | None = None,
+        timeout_seconds: float | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
 
-        See :meth:`_generate_structured` for the arguments. ``leaf_kind`` (B3) picks a
+        See :meth:`_generate_structured` for the arguments. ``timeout_seconds`` bounds the
+        entire call; each HTTP request and retry backoff uses the remaining budget.
+        ``leaf_kind`` (B3) picks a
         ``claude_effort_for["tag:kind"]`` effort on a claude- model; Gemini ignores
         it. It reaches the cache key only through the effort it selects.
         ``box_convention`` is the version of the pixel-box contract the caller put in a
@@ -1716,8 +1866,12 @@ class GeminiClient:
         """
         token = _call_leaf_kind.set(leaf_kind)
         box_token = _call_box_convention.set(box_convention)
+        deadline_token = _call_deadline.set(
+            None if timeout_seconds is None else time.monotonic() + timeout_seconds
+        )
         try:
-            return self._generate_structured(
+            _remaining_call_seconds()
+            result = self._generate_structured(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 file_paths=file_paths,
@@ -1734,8 +1888,12 @@ class GeminiClient:
                 attempt=attempt,
                 question_id=question_id,
                 shared_prefix=shared_prefix,
+                log_raw=log_raw,
             )
+            _remaining_call_seconds()
+            return result
         finally:
+            _call_deadline.reset(deadline_token)
             _call_box_convention.reset(box_token)
             _call_leaf_kind.reset(token)
 
@@ -1758,8 +1916,12 @@ class GeminiClient:
         attempt: _Attempt | None = None,
         question_id: str | None = None,
         shared_prefix: SharedPrefix | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
+
+        ``log_raw=False`` keeps the reply text and the validation error out of the debug
+        logs (a reply that holds a person's name).
 
         ``image_parts`` is in-memory PNG bytes, one per rasterised page, sent
         as individual ``types.Part`` objects instead of uploading ``file_paths``
@@ -1898,22 +2060,30 @@ class GeminiClient:
         latency_ms = int((time.monotonic() - t0) * 1000)
         log.debug("gemini_latency_ms", latency_ms=latency_ms)
 
+        # The failures are handled outside the ``except`` blocks: a ``ParseError`` raised
+        # inside one would carry the ValidationError as ``__context__``, whose text quotes
+        # the reply. With ``log_raw=False`` that must never reach an exception chain.
+        result: _T | None = None
+        first_error: Exception | None = None
         try:
-            result: _T = response_schema.model_validate_json(raw_text)
+            result = response_schema.model_validate_json(raw_text)
         except Exception as exc:
+            first_error = exc
+        if first_error is not None:
             _mark_last_record_unparsed()
             log.debug(
                 "gemini_validation_failure",
                 schema=response_schema.__name__,
-                validation_error=str(exc)[:500],
-                raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                **_raw_log_fields(log_raw, first_error, raw_text),
             )
             corrected = (
                 user_prompt + f"\n\nYour previous response failed validation for "
-                f"{response_schema.__name__} with the following error:\n{exc}\n\n"
+                f"{response_schema.__name__} with the following error:\n"
+                f"{_validation_error_text(log_raw, first_error)}\n\n"
                 "Fix only the fields mentioned in the error above and return valid JSON "
                 "matching the schema exactly. Do not change any other fields."
             )
+            first_error = None
             with _call_labelled(attempt, question_id):
                 raw_text = self._call_with_retry(
                     active_model,
@@ -1929,21 +2099,28 @@ class GeminiClient:
                     image_uploads=claude_uploads if on_claude else image_uploads,
                     shared_prefix=shared_prefix,
                 )
+            retry_error: Exception | None = None
             try:
                 result = response_schema.model_validate_json(raw_text)
             except Exception as exc:
+                retry_error = exc
+            if retry_error is not None:
                 _mark_last_record_unparsed()
                 log.debug(
                     "gemini_validation_failure_retry",
                     schema=response_schema.__name__,
-                    validation_error=str(exc)[:500],
-                    raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                    **_raw_log_fields(log_raw, retry_error, raw_text),
                 )
-                raise ParseError(
+                message = (
                     f"Gemini response did not validate against {response_schema.__name__} "
                     "even after schema-correction retry."
-                ) from exc
+                )
+                if not log_raw:
+                    raise ParseError(message) from None
+                raise ParseError(message) from retry_error
 
+        if result is None:  # unreachable: both failures above raise
+            raise ParseError(f"No {response_schema.__name__} was produced.")
         if cache_mode in ("read_write", "refresh"):
             cache_path.write_text(raw_text, encoding="utf-8")
         return result
@@ -2211,6 +2388,19 @@ class GeminiClient:
                 _thread_state.last_record = record
             else:
                 _thread_state.last_record = None
+        # Billing spec §5.7 step 4: the open usage job (if any) is charged this call. `usd`
+        # is today's price, including an explicit cache's storage, and the warn-and-fall-back
+        # price for an unpriced model, never the NaN record value. This runs after the
+        # counters, the ledger and the call record so that a price the accumulator refuses
+        # (a NaN or negative override that slipped past config) skips only this feed: the
+        # money is already spent, so the call must not fail (spec §2.4). The per-model split
+        # takes the same rounded figure, so it always sums to the job total.
+        try:
+            charged = usd_decimal(usd)
+            record_llm_cost(charged)
+            record_model_cost(model, charged)
+        except ValueError:
+            log.error("usage_cost_unrecordable", model=model, task_tag=task_tag, usd=usd)
         if new_total is not None:
             for threshold in crossed:
                 bus.publish(
@@ -2239,6 +2429,9 @@ class GeminiClient:
             # M0.4 reads this off the log to record which generation parameters
             # a sweep actually ran under.
             params_fingerprint=params_fingerprint,
+            # The open script_cost_scope's key (None outside one), so the detection
+            # and marking lines of one upload sum by key.
+            script_key=_script_key.get(),
             **extra_usage,
             **(extra_log_fields or {}),
         )
@@ -2297,6 +2490,10 @@ class GeminiClient:
             from google.genai import types
 
             self._check_cost_ceiling()
+            # A cache is billed on creation and may be made well after the request's own check
+            # (another call can hold this lock for the length of its creation). Outside the try
+            # below on purpose: a stop is the run's, never "the creation failed".
+            run_paid_call_guard()
             try:
                 cache = self._client.caches.create(
                     model=model,
@@ -2364,6 +2561,9 @@ class GeminiClient:
         def _before_sleep(state: RetryCallState) -> None:
             exc = state.outcome.exception() if state.outcome else None
             err = str(exc) if exc else ""
+            remaining = _remaining_call_seconds()
+            if remaining is not None and state.upcoming_sleep >= remaining:
+                raise TimeoutError("Structured generation deadline leaves no time to retry")
             log.warning("gemini_retry", attempt=state.attempt_number, error=err)
             bus.publish(
                 EventType.GEMINI_RETRY,
@@ -2457,6 +2657,7 @@ class GeminiClient:
             uploads=image_uploads,
             shared_prefix=None if on_claude else shared_prefix,
             box_convention=_call_box_convention.get() if on_claude else None,
+            timeout_seconds=_remaining_call_seconds(),
         )
 
     def _check_stop(self, reply: ProviderReply, req: LLMRequest) -> None:
@@ -2565,6 +2766,7 @@ class GeminiClient:
             image_uploads=image_uploads,
             shared_prefix=shared_prefix,
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,
@@ -2613,6 +2815,7 @@ class GeminiClient:
             response_schema=None,
             tool=CodeExecution(),
         )
+        run_paid_call_guard()
         reply = self._provider_for_model(model).complete(req, log=log)
         self._record_spend(
             response=reply.usage_response,

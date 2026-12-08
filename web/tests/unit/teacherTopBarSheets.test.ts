@@ -8,8 +8,9 @@ import { describe, expect, it } from "vitest"
 import { backgroundState, underlyingPathname } from "@/lib/nav/backgroundLocation"
 import { useOverlayState } from "@/lib/nav/useOverlayState"
 import { resolveTrail } from "@/portals/teacher/data"
+import { HelpFeedbackDialog } from "@/portals/teacher/components/HelpFeedbackDialog"
 
-import { teacherRoute } from "@/portals/teacher"
+import { TEACHER_ACCOUNT_LINKS, teacherRoute } from "@/portals/teacher"
 import {
   ANNOUNCEMENTS_TO,
   INBOX_TO,
@@ -85,6 +86,12 @@ describe("teacher Create sheet", () => {
 describe("teacher profile sheet", () => {
   it.each([PROFILE_EDIT_TO, SETTINGS_TO])("%s is a mounted settings route", (to) => {
     expect(mountedRoute(to)).toBe("/teacher/settings")
+  })
+
+  it("opens help and feedback in place, as the message dialog", () => {
+    const help = TEACHER_ACCOUNT_LINKS.find((link) => link.id === "help")
+    expect(help?.dialog).toBe(HelpFeedbackDialog)
+    expect(help?.href).toBeUndefined()
   })
 
   it.each([

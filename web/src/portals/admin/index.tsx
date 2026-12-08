@@ -14,7 +14,12 @@ import {
   GraduationCap,
   ChatText,
   Flag,
+  Receipt,
   ListChecks,
+  Books,
+  ClockCounterClockwise,
+  RocketLaunch,
+  Robot,
   type Icon,
 } from "@phosphor-icons/react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -26,12 +31,18 @@ import { NavDrawer, NavDrawerTrigger } from "@/components/ui/nav-drawer"
 import { SidebarNav, type NavShellItem } from "@/components/ui/nav-shells"
 import { OfflineBanner } from "@/components/ui/offline-banner"
 import { VerifyEmailBanner } from "@/components/ui/verify-email-banner"
+import { PhoneBannerSlot } from "@/components/ui/phone-banner-slot"
 import { SkipLink, MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { RouteSkeleton } from "@/components/ui/route-skeleton"
 import { ScreenOutlet } from "@/components/ui/screen-outlet"
 import { PortalNotFound } from "@/portals/misc/NotFound"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
+import { isAdminHost } from "@/lib/adminEnv"
 import { useProfile } from "@/lib/hooks/useMeApi"
+import { cn } from "@/lib/utils"
+import { EnvPill } from "@/components/ui/env-pill"
+import { AdminSignOut } from "./AdminSignOut"
+import { DangerBar } from "./environment/DangerBar"
 import {
   platformNavItems,
   resolveAdminTrail,
@@ -68,8 +79,23 @@ const PlatformConsole = lazy(() =>
 const Activations = lazy(() =>
   import("./screens/Activations").then((m) => ({ default: m.Activations })),
 )
+// Lazy like every screen here: the index bundle sits close to its budget.
+const ReferenceData = lazy(() =>
+  import("./screens/reference/ReferenceData").then((m) => ({ default: m.ReferenceData })),
+)
+// Production writes and the confirmation kit load only on this screen.
+const Releases = lazy(() =>
+  import("./screens/releases/Releases").then((m) => ({ default: m.Releases })),
+)
+// Automations and their run reports load only on their own screen.
+const Automations = lazy(() =>
+  import("./screens/automations/Automations").then((m) => ({ default: m.Automations })),
+)
 const PipelineHealth = lazy(() =>
   import("./screens/PipelineHealth").then((m) => ({ default: m.PipelineHealth })),
+)
+const MarkingRetries = lazy(() =>
+  import("./screens/MarkingRetries").then((m) => ({ default: m.MarkingRetries })),
 )
 const Waitlist = lazy(() => import("./screens/Waitlist").then((m) => ({ default: m.Waitlist })))
 const Schools = lazy(() => import("./screens/Schools").then((m) => ({ default: m.Schools })))
@@ -89,6 +115,28 @@ const TutoringReportDetail = lazy(() =>
   import("./screens/tutoring/ReportDetail").then((m) => ({ default: m.ReportDetail })),
 )
 
+const BillingLayout = lazy(() =>
+  import("./screens/billing/BillingLayout").then((m) => ({ default: m.BillingLayout })),
+)
+const BillingCustomers = lazy(() =>
+  import("./screens/billing/Customers").then((m) => ({ default: m.Customers })),
+)
+const BillingCustomerDetail = lazy(() =>
+  import("./screens/billing/CustomerDetail").then((m) => ({ default: m.CustomerDetail })),
+)
+const BillingCatalogue = lazy(() =>
+  import("./screens/billing/Catalogue").then((m) => ({ default: m.Catalogue })),
+)
+const BillingPayments = lazy(() =>
+  import("./screens/billing/Payments").then((m) => ({ default: m.Payments })),
+)
+const BillingMargin = lazy(() =>
+  import("./screens/billing/Margin").then((m) => ({ default: m.Margin })),
+)
+const BillingHealth = lazy(() =>
+  import("./screens/billing/Health").then((m) => ({ default: m.Health })),
+)
+
 const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   dashboard: SquaresFour,
   // A seat is a chair. The glyph is the literal object the quota counts, which
@@ -102,7 +150,13 @@ const NAV_ICON: Record<AdminNavItem["icon"], Icon> = {
   tutors: GraduationCap,
   moderation: ChatText,
   reports: Flag,
+  billing: Receipt,
   waitlist: ListChecks,
+  reference: Books,
+  // A run being wound back and tried again: the retry is the whole screen.
+  marking: ClockCounterClockwise,
+  releases: RocketLaunch,
+  automations: Robot,
 }
 
 /*
@@ -248,15 +302,39 @@ function SidebarFooter({ lane }: { lane: AdminLane }) {
         <span className="text-body-sm text-on-surface-variant">Devices and notifications</span>
       </Link>
       <UserBlock />
+      <AdminSignOut />
     </div>
   )
 }
 
+const LazyEnvSwitch = lazy(() =>
+  import("./environment/EnvSwitch").then((m) => ({ default: m.EnvSwitch })),
+)
+
+function EnvSwitch() {
+  return (
+    <Suspense fallback={null}>
+      <LazyEnvSwitch />
+    </Suspense>
+  )
+}
+
+/** The environment switch and its production warnings: the platform lane on the admin host, nowhere else. */
+function hasEnvChrome(lane: AdminLane): boolean {
+  return lane === "platform" && isAdminHost()
+}
+
 function Sidebar({ lane }: { lane: AdminLane }) {
+  const envChrome = hasEnvChrome(lane)
   return (
     // A well, per DESIGN.md §3.1: `--paper-sunk`'s stated use is "sidebars,
     // table headers, code blocks, inset areas".
-    <aside className="hidden sidebar:flex w-sidebar flex-none bg-surface-container-low border-e border-outline-variant px-4 py-[22px] flex-col gap-[26px] sticky top-0 h-screen">
+    <aside
+      className={cn(
+        "hidden sidebar:flex w-sidebar flex-none bg-surface-container-low border-e border-outline-variant px-4 py-[22px] flex-col gap-[26px] sticky top-0 h-screen",
+        envChrome && "lm-admin-tint",
+      )}
+    >
       {/* The lane name sits under the wordmark rather than replacing it. An
           administrator needs to know which console they are in — the two
           look alike and the nav lists are short — but they are still in
@@ -267,6 +345,8 @@ function Sidebar({ lane }: { lane: AdminLane }) {
           {lane === "school" ? "School admin" : "Platform admin"}
         </div>
       </BrandLockup>
+
+      {envChrome ? <EnvSwitch /> : null}
 
       <div className="lm-scroll min-h-0 flex-1 overflow-y-auto">
         <AdminNav lane={lane} />
@@ -300,6 +380,7 @@ function AdminTopBar({ lane, onOpenNav }: { lane: AdminLane; onOpenNav: () => vo
       {/* One crumb means the trail is just the page's own name, which the page
           heading already says. Rendering nothing beats repeating the <h1>. */}
       {trail.length > 1 ? <Breadcrumbs items={trail} /> : null}
+      {hasEnvChrome(lane) ? <EnvPill className="ms-auto sidebar:hidden" /> : null}
     </div>
   )
 }
@@ -310,6 +391,8 @@ function AdminLayout({ lane }: { lane: AdminLane }) {
   // calls `useLocation()` independently for its own breadcrumb trail.
   const location = useLocation()
   const queryClient = useQueryClient()
+  const envChrome = hasEnvChrome(lane)
+  const topBar = <AdminTopBar lane={lane} onOpenNav={() => setNavOpen(true)} />
 
   return (
     // `bg-surface`: the shell owns its own ground rather than depending on
@@ -324,11 +407,26 @@ function AdminLayout({ lane }: { lane: AdminLane }) {
         title="Lemely"
         footer={<SidebarFooter lane={lane} />}
       >
-        <AdminNav lane={lane} />
+        {envChrome ? (
+          <div className="flex flex-col gap-5">
+            <EnvSwitch />
+            <AdminNav lane={lane} />
+          </div>
+        ) : (
+          <AdminNav lane={lane} />
+        )}
       </NavDrawer>
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <AdminTopBar lane={lane} onOpenNav={() => setNavOpen(true)} />
+      <div className={cn("flex-1 min-w-0 flex flex-col", envChrome && "lm-admin-tint lm-admin-frame")}>
+        {envChrome ? (
+          // One sticky block, so the bar and the top bar never cover each other.
+          <div className="sticky top-0 z-nav flex flex-col">
+            {topBar}
+            <DangerBar className="sidebar:order-first" />
+          </div>
+        ) : (
+          topBar
+        )}
         {/* `<main>` is the content area only, not the whole column: the skip
             link's target must not contain the navigation it skips. */}
         <main
@@ -352,6 +450,8 @@ function AdminLayout({ lane }: { lane: AdminLane }) {
               about the account. Renders nothing, and no margin either, unless the
               profile has resolved and says the address is unverified. */}
           <VerifyEmailBanner />
+          {/* UD-11: renders nothing unless the profile says there is no phone number on file. */}
+          <PhoneBannerSlot />
           <Suspense fallback={<RouteSkeleton />}>
             {/* PR 1B fulfils `routes.tsx`'s note ("Phase 4 places those as it
                 rebuilds each surface") for both admin lanes: a render crash
@@ -440,6 +540,20 @@ export const platformAdminRoute: RouteObject = {
       element: <Schools />,
       handle: { title: "Platform schools", skeleton: "page-header" },
     },
+    // Billing (Paymob phase 08, spec §8). Inherits the platform_admin guard.
+    {
+      path: "billing",
+      element: <BillingLayout />,
+      handle: { title: "Platform billing", skeleton: "page-header" },
+      children: [
+        { index: true, element: <BillingCustomers />, handle: { title: "Billing customers", skeleton: "list" } },
+        { path: "customers/:userId", element: <BillingCustomerDetail />, handle: { title: "Billing customer", skeleton: "page-header" } },
+        { path: "payments", element: <BillingPayments />, handle: { title: "Billing payments", skeleton: "list" } },
+        { path: "catalogue", element: <BillingCatalogue />, handle: { title: "Billing catalogue", skeleton: "page-header" } },
+        { path: "margin", element: <BillingMargin />, handle: { title: "Billing money and margin", skeleton: "page-header" } },
+        { path: "health", element: <BillingHealth />, handle: { title: "Billing health", skeleton: "page-header" } },
+      ],
+    },
     {
       path: "activations",
       element: <Activations />,
@@ -449,6 +563,26 @@ export const platformAdminRoute: RouteObject = {
       path: "waitlist",
       element: <Waitlist />,
       handle: { title: "Platform waitlist", skeleton: "list" },
+    },
+    {
+      path: "reference",
+      element: <ReferenceData />,
+      handle: { title: "Reference data", skeleton: "list" },
+    },
+    {
+      path: "marking",
+      element: <MarkingRetries />,
+      handle: { title: "Platform marking", skeleton: "list" },
+    },
+    {
+      path: "releases",
+      element: <Releases />,
+      handle: { title: "Releases", skeleton: "list" },
+    },
+    {
+      path: "automations",
+      element: <Automations />,
+      handle: { title: "Automations", skeleton: "list" },
     },
     {
       path: "pipeline",

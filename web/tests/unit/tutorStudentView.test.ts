@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { createElement as h, isValidElement, type ReactElement, type ReactNode } from "react"
+import { Fragment, createElement as h, isValidElement, type ReactElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -8,7 +8,9 @@ import { ApiError } from "@/lib/api"
 import { MyStudents } from "@/portals/teacher/screens/tutoring/MyStudents"
 import { TutorStudentDetail } from "@/portals/teacher/screens/tutoring/TutorStudentDetail"
 import { StudentDetail as TeacherStudentDetail, StudentDetailView } from "@/portals/teacher/screens/StudentDetail"
+import { teacherDates } from "@/portals/teacher/screens/student/teacherDates"
 import { TBody, TR } from "@/components/ui/table"
+import { TableOrList } from "@/components/ui/table-or-list"
 import {
   MY_STUDENTS_INTRO,
   NO_STUDENTS_LINE,
@@ -77,8 +79,13 @@ vi.mock("@/lib/hooks/useTutoringApi", () => ({
   useOwnTutorProfile: () => harness.profile,
 }))
 
-vi.mock("@/lib/hooks/useTeacherApi", () => ({ useStudentDetail: () => harness.teacher }))
+vi.mock("@/lib/hooks/useTeacherApi", () => ({
+  useStudentDetail: () => harness.teacher,
+  useAcknowledgeAtRisk: () => ({ isPending: false, variables: undefined, mutate: vi.fn() }),
+}))
 vi.mock("@/components/ui/lazy-chart", () => ({ LineChart: () => null }))
+// The teacher page reads the served grade vocabularies; this suite renders it without a query client.
+vi.mock("@/lib/hooks/useReferenceApi", () => ({ useReference: () => ({ data: undefined }) }))
 
 const WEB = join(import.meta.dirname, "..", "..")
 const SPEC = readFileSync(join(WEB, "..", "docs", "tutoring", "SPEC.md"), "utf8")
@@ -203,6 +210,33 @@ const detailPage = (state?: unknown) =>
 const listPage = () => renderAt(h(MyStudents), "/teacher/tutoring/students", "/teacher/tutoring/students")
 const teacherPage = () => renderAt(h(TeacherStudentDetail), "/teacher/students/s1", "/teacher/students/:studentId")
 
+/**
+ * The old teacher page's slots, rebuilt here. L8 replaced that page with a screen that carries none of them (no
+ * "Coming soon" tag, no disabled remark control, no Actions column), so the checks below that must be able to
+ * fail need a composition of the shared view that still does: the same view, the teacher's dates, and slots shaped
+ * like the ones the tutor's page leaves empty.
+ */
+const teacherStyleSlots = {
+  back: h("button", { type: "button" }, "Back"),
+  attemptAction: () =>
+    h(
+      Fragment,
+      null,
+      h("button", { type: "button", disabled: true, "aria-disabled": "true" }, "View / remark"),
+      h("span", null, "Coming soon"),
+    ),
+  footer: h(
+    "div",
+    null,
+    h("button", { type: "button", disabled: true, "aria-disabled": "true" }, "Assign practice"),
+    h("span", null, "Coming soon"),
+  ),
+}
+const teacherStylePage = () =>
+  renderToStaticMarkup(
+    h(MemoryRouter, null, h(StudentDetailView, { student: teacherDetail(), dates: teacherDates, ...teacherStyleSlots })),
+  )
+
 /** The text of a markup string, tags removed and entities decoded enough to read. */
 function text(markup: string): string {
   return markup
@@ -249,8 +283,8 @@ describe("T-20 removes five things from T-05", () => {
     }
   })
 
-  it("finds every one of them in the teacher's page (the check can fail)", () => {
-    const markup = teacherPage()
+  it("finds every one of them where a teacher-style composition supplies them (the check can fail)", () => {
+    const markup = teacherStylePage()
     const found = REMOVED.filter(([what, pattern]) => pattern.test(markup) && what !== "integrity signals")
     // Integrity signals have no teacher control either (T-05 renders none); the other seven exist.
     expect(found.map(([what]) => what)).toEqual([
@@ -294,7 +328,7 @@ describe("T-20 removes five things from T-05", () => {
   })
 })
 
-/** The row keys of each `TBody` under `node`, expanding the one inner component that holds a table. */
+/** The row keys of each `TBody` under `node`, expanding the inner component that holds a table and the `table` slot of `TableOrList`. */
 function rowKeysOfTables(node: ReactNode): Array<Array<string | null>> {
   const tables: Array<Array<string | null>> = []
   const rowsOf = (children: ReactNode): ReactElement[] => {
@@ -316,13 +350,18 @@ function rowKeysOfTables(node: ReactNode): Array<Array<string | null>> {
       visit((element.type as (props: unknown) => ReactNode)(element.props))
       return
     }
+    // The attempt table sits in `TableOrList`'s `table` prop (Task 15), not in its children; the sibling `list` prop is the phone view of the same rows and is not a table.
+    if (element.type === TableOrList) {
+      visit((element.props as { table?: ReactNode }).table)
+      return
+    }
     visit(element.props.children)
   }
   visit(node)
   return tables
 }
 
-describe("the teacher's T-05 page is the page it was before T-20 shared its composition", () => {
+describe("the shared view keeps its attempt table when a teacher-style composition fills its slots", () => {
   const HEADERS = /<th\b[^>]*>(.*?)<\/th>/g
   const attemptTable = (markup: string) => {
     const from = markup.indexOf("Full attempt history, newest first")
@@ -332,7 +371,7 @@ describe("the teacher's T-05 page is the page it was before T-20 shared its comp
   const headersOf = (table: string) => [...table.matchAll(HEADERS)].map((m) => text(m[1]).trim())
 
   it("keeps the seven teacher-only markers, counted", () => {
-    const markup = teacherPage()
+    const markup = teacherStylePage()
     const count = (pattern: RegExp) => markup.match(pattern)?.length ?? 0
     expect(count(/View \/ remark/g), "remark control per attempt").toBe(2)
     expect(count(/Coming soon/g), "two attempt tags and the practice tag").toBe(3)
@@ -346,13 +385,13 @@ describe("the teacher's T-05 page is the page it was before T-20 shared its comp
   })
 
   it("keeps the attempt table's column headers and their order", () => {
-    expect(headersOf(attemptTable(teacherPage()))).toEqual(["Paper", "Marks", "Percentage", "Grade", "Recorded", "Actions"])
+    expect(headersOf(attemptTable(teacherStylePage()))).toEqual(["Paper", "Marks", "Percentage", "Grade", "Recorded", "Actions"])
     // The tutor's table is the same table without the last column.
     expect(headersOf(attemptTable(detailPage()))).toEqual(["Paper", "Marks", "Percentage", "Grade", "Recorded"])
   })
 
   it("keeps the teacher's row cells in the same order as the headers", () => {
-    const rows = attemptTable(teacherPage()).split("<tr").slice(2)
+    const rows = attemptTable(teacherStylePage()).split("<tr").slice(2)
     expect(rows.length).toBe(2)
     for (const row of rows) {
       const cells = [...row.matchAll(/<td\b[^>]*>(.*?)<\/td>/g)].map((m) => text(m[1]).trim())
@@ -865,7 +904,7 @@ describe("the source of the tutor's screens", () => {
 
   it("both screens put a title in an h1 and use no raw colour", () => {
     for (const file of [DETAIL_SCREEN, LIST_SCREEN]) {
-      expect(sources[file], file).toContain("<h1")
+      expect(sources[file], file).toMatch(/<h1\b|<PageHeading\b/)
       expect(sources[file], file).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|oklch\(/)
     }
   })

@@ -7,7 +7,7 @@ import {
   PARENT_SERVICE_FAILURE,
   parentLoadFailureMessage,
 } from "@/lib/parentOutcome"
-import { gradeArticle } from "@/portals/parent/screens/SubjectDetail"
+import { gradeArticle } from "@/portals/parent/screens/model/subjectModel"
 
 /*
  * P4.6 · the parent portal's failure copy, and the one copy defect the capture

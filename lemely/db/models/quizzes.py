@@ -413,6 +413,14 @@ class QuizSubmission(TimestampMixin, Base):
     __table_args__ = (
         sa.Index("uq_quiz_submissions", "assignment_id", "student_id", unique=True),
         sa.Index("ix_quiz_submissions_status", "assignment_id", "status"),
+        # Marking's own reads (the attention list, the stuck sweep): only rows still being
+        # marked, oldest submit first. Built concurrently by migration 0066.
+        sa.Index(
+            "ix_quiz_submissions_submitted",
+            "submitted_at",
+            "id",
+            postgresql_where=sa.text("status = 'submitted'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -444,6 +452,14 @@ class QuizSubmission(TimestampMixin, Base):
         nullable=True,
     )
     marking_error: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    marking_claimed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
+    #: The ``admin_audit_log`` row of the admin retry that holds the current claim, else NULL.
+    #: Written with every claim (``quiz_marking_repo._claim_stmt``); no foreign key, see 0067.
+    marking_retry_audit_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
 
     assignment: Mapped[QuizAssignment] = relationship(
         "QuizAssignment", back_populates="submissions"

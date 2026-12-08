@@ -14,16 +14,21 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Protocol
 
+import structlog
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from lemely.db.models import User
 from lemely.db.models.enums import Role
 from lemely.db.session import session_scope
+from lemely.db.usage_catalogue_repo import grant_signup_allowance
 
 if TYPE_CHECKING:
     from datetime import datetime
 
     from lemely.runtime.config import Settings
+
+log = structlog.get_logger(__name__)
 
 
 class UserMirror(Protocol):
@@ -46,19 +51,22 @@ class UserMirror(Protocol):
         ``terms_accepted_at`` (D7.11) is written only when the caller supplies
         one; ``None`` leaves an existing row's value untouched rather than
         clearing it, the same rule ``phone``/``display_name`` already follow.
-        That is what lets :meth:`~lemely.auth.service.AuthService.login`
-        re-mirror an already-consented user (it never passes this argument at
-        all) without ever erasing the consent timestamp
-        :meth:`~lemely.auth.service.AuthService.signup` recorded.
+
+        This writes ``role`` on an existing row, so a login must use :meth:`sync_login` instead.
+        """
+        ...
+
+    def sync_login(self, user_id: uuid.UUID, email: str) -> None:
+        """Mirror a login: sync the email, inserting a never-mirrored user as a ``student``.
+
+        **Never writes ``role`` on an existing row.** A login learns nothing about the role, and
+        writing back one it read earlier would undo a promotion or demotion committed since. Only
+        the email is touched (with the same ``email_verified_at`` reset as :meth:`upsert`).
         """
         ...
 
     def get_by_id(self, user_id: uuid.UUID) -> User | None:
         """Return the mirrored user for ``user_id``, or ``None``."""
-        ...
-
-    def get_by_phone(self, phone: str) -> User | None:
-        """Return the mirrored user with ``phone``, or ``None``."""
         ...
 
     def get_by_email(self, email: str) -> User | None:
@@ -94,6 +102,9 @@ class UserMirror(Protocol):
         :meth:`~lemely.auth.service.AuthService.signup` itself just mirrored),
         and this is not the place to invent a new failure mode for the token
         store and the mirror having disagreed about who exists.
+
+        The first call also issues the role's billing signup grant (spec §2.1);
+        a grant failure is logged and never fails the verification.
         """
         ...
 
@@ -122,6 +133,23 @@ class UserMirror(Protocol):
         mirrored row is a silent no-op, matching :meth:`set_avatar_path`.
         """
         ...
+
+    def set_phone(self, user_id: uuid.UUID, phone: str) -> None:
+        """Replace ``users.phone`` with ``phone`` (UD-11).
+
+        ``phone`` is already validated and in E.164 form: the route runs
+        :func:`lemely.core.phone.validate_phone` and this writes what it is given. Unlike
+        :meth:`upsert`, an existing value is overwritten, because this is the user changing it.
+        A ``user_id`` with no mirrored row is a silent no-op, matching :meth:`set_timezone`.
+        """
+        ...
+
+
+def _sync_email(user: User, email: str) -> None:
+    if user.email.lower() != email.lower():
+        # The stored verification proved the previous address.
+        user.email_verified_at = None
+    user.email = email
 
 
 class DbUserMirror:
@@ -155,11 +183,7 @@ class DbUserMirror:
                     )
                 )
             else:
-                if user.email.lower() != email.lower():
-                    # GoTrue now says a different address than the one that was verified: the new
-                    # inbox is unproven, so the access gate must not carry the old proof over.
-                    user.email_verified_at = None
-                user.email = email
+                _sync_email(user, email)
                 user.role = role
                 if phone is not None:
                     user.phone = phone
@@ -167,6 +191,23 @@ class DbUserMirror:
                     user.display_name = display_name
                 if terms_accepted_at is not None:
                     user.terms_accepted_at = terms_accepted_at
+
+    def sync_login(self, user_id: uuid.UUID, email: str) -> None:
+        """Sync the login's email, or insert the row with the initial student role."""
+        with session_scope(self._settings) as session:
+            user = session.get(User, user_id, with_for_update=True)
+            if user is None:
+                # Two first logins can both find no row. Only the insert winner sets the role.
+                new = (
+                    insert(User)
+                    .values(id=user_id, email=email, role=Role.student)
+                    .on_conflict_do_nothing(index_elements=[User.id])
+                    .returning(User.id)
+                )
+                if session.scalar(new) is not None:
+                    return
+                user = session.get_one(User, user_id, with_for_update=True)
+            _sync_email(user, email)
 
     def get_by_id(self, user_id: uuid.UUID) -> User | None:
         """Return the mirrored user for ``user_id``, detached from the session."""
@@ -176,21 +217,12 @@ class DbUserMirror:
                 session.expunge(user)
             return user
 
-    def get_by_phone(self, phone: str) -> User | None:
-        """Return the most-recently-created user with ``phone``, or ``None``."""
-        with session_scope(self._settings) as session:
-            stmt = select(User).where(User.phone == phone).order_by(User.created_at.desc()).limit(1)
-            user = session.scalars(stmt).first()
-            if user is not None:
-                session.expunge(user)
-            return user
-
     def get_by_email(self, email: str) -> User | None:
         """Return the user with ``email``, detached from the session, or ``None``.
 
         ``users.email`` is unique (migration ``0002``), so — unlike
-        :meth:`get_by_phone`, which orders by recency because phone is not
-        unique — this is a single unambiguous lookup.
+        a phone, which is not unique and is
+        deliberately never a lookup key — this is a single unambiguous lookup.
         """
         with session_scope(self._settings) as session:
             user = session.scalars(select(User).where(User.email == email)).first()
@@ -203,13 +235,31 @@ class DbUserMirror:
 
         One conditional ``UPDATE … WHERE email_verified_at IS NULL``: two
         verifications racing cannot both write, and the first instant is kept.
+
+        Billing spec §2.1 (free start): the call that wins the stamp also issues the
+        role's signup grant, in the same transaction. The grant is idempotent per
+        account, and it runs in a savepoint so a ledger failure is logged and the
+        verification still commits.
         """
         with session_scope(self._settings) as session:
-            session.execute(
+            role = session.execute(
                 update(User)
                 .where(User.id == user_id, User.email_verified_at.is_(None))
                 .values(email_verified_at=verified_at)
-            )
+                .returning(User.role)
+            ).scalar_one_or_none()
+            if role is None:
+                return
+            # Lock order: the UPDATE above holds the ``users`` row lock, then the
+            # ledger takes its advisory lock inside ``issue_grant``. Keep that order
+            # everywhere: users row first, ledger advisory lock second.
+            # The teacher's 30-day expiry counts from this verification instant
+            # (``verified_at``), not from signup.
+            try:
+                with session.begin_nested():
+                    grant_signup_allowance(session, user_id=user_id, role=role, now=verified_at)
+            except Exception:
+                log.exception("signup_grant_failed", user_id=str(user_id))
 
     def set_avatar_path(self, user_id: uuid.UUID, path: str | None) -> None:
         """Set or clear ``users.avatar_path`` for ``user_id``, if the row exists."""
@@ -232,6 +282,13 @@ class DbUserMirror:
                 user.timezone_is_explicit = False
             elif not user.timezone_is_explicit:
                 user.timezone = zone
+
+    def set_phone(self, user_id: uuid.UUID, phone: str) -> None:
+        """Replace ``users.phone``, if the row exists."""
+        with session_scope(self._settings) as session:
+            user = session.get(User, user_id)
+            if user is not None:
+                user.phone = phone
 
 
 __all__ = ["DbUserMirror", "UserMirror"]

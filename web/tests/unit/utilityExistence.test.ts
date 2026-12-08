@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { globSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
@@ -50,6 +50,24 @@ import { relativeTo, sourceFiles, stripComments } from "./support/jsxSource"
 const SCANNED_FILES_CURATED = [
   // Phase 4, surface 10 — 404 / misc, and the settings lane no surface owned.
   "src/portals/student/screens/Subject.tsx",
+  "src/portals/student/screens/subject/SubjectSteps.tsx",
+  "src/portals/student/screens/subject/PathSection.tsx",
+  "src/portals/student/screens/subject/TipSection.tsx",
+  "src/portals/student/screens/subject/WinList.tsx",
+  "src/portals/student/screens/subject/TopicsSection.tsx",
+  "src/portals/student/screens/subject/PapersList.tsx",
+  "src/portals/student/screens/subject/SubjectHeader.tsx",
+  "src/portals/student/screens/subject/SubjectBody.tsx",
+  "src/portals/student/screens/subject/SubjectFirstRun.tsx",
+  "src/portals/student/screens/subject/SubjectLoading.tsx",
+  "src/portals/student/screens/subject/SubjectError.tsx",
+  "src/portals/student/screens/subject/SubjectRefreshNotice.tsx",
+  "src/portals/student/screens/AllPapers.tsx",
+  "src/portals/student/screens/papers/AllPapersList.tsx",
+  "src/portals/student/screens/papers/ComparePanel.tsx",
+  "src/portals/student/screens/papers/PapersBody.tsx",
+  "src/portals/student/screens/papers/PapersControls.tsx",
+  "src/portals/student/screens/papers/PapersLoading.tsx",
   "src/portals/student/screens/Parents.tsx",
   "src/portals/student/screens/Notifications.tsx",
   "src/portals/student/screens/Announcements.tsx",
@@ -73,6 +91,28 @@ const SCANNED_FILES_CURATED = [
   "src/portals/admin/screens/PlatformConsole.tsx",
   "src/portals/admin/screens/Activations.tsx",
   "src/portals/admin/screens/PipelineHealth.tsx",
+  // Admin reference data (Task 11).
+  "src/portals/admin/screens/reference/ReferenceData.tsx",
+  "src/portals/admin/screens/reference/DatasetTabs.tsx",
+  "src/portals/admin/screens/reference/RowsTable.tsx",
+  "src/portals/admin/screens/reference/CoverageGrid.tsx",
+  "src/portals/admin/screens/reference/HistoryList.tsx",
+  "src/portals/admin/screens/reference/ChangesetSheet.tsx",
+  "src/portals/admin/screens/reference/ReferenceMenu.tsx",
+  "src/portals/admin/screens/reference/ReferenceFilterMenu.tsx",
+  "src/portals/admin/screens/reference/ReferenceSortMenu.tsx",
+  "src/portals/admin/screens/reference/SavedViewsMenu.tsx",
+  "src/portals/admin/screens/reference/ExportMenu.tsx",
+  "src/portals/admin/screens/reference/Pager.tsx",
+  "src/portals/admin/screens/reference/SheetFrame.tsx",
+  "src/portals/admin/screens/reference/ArmButton.tsx",
+  "src/portals/admin/screens/reference/RollbackPanel.tsx",
+  "src/portals/admin/screens/reference/ConflictNotice.tsx",
+  "src/portals/admin/screens/reference/RowEditor.tsx",
+  "src/portals/admin/screens/reference/ReviewSheet.tsx",
+  "src/portals/admin/screens/reference/ImportDialog.tsx",
+  "src/portals/admin/screens/reference/UploadPanel.tsx",
+  "src/portals/admin/screens/reference/UnsavedConfirm.tsx",
   "src/lib/settingsOutcome.ts",
   "src/portals/misc/NotFound.tsx",
   // Phase 4, surface 9 — the Reveal component the marketing lane needed.
@@ -86,24 +126,89 @@ const SCANNED_FILES_CURATED = [
   // Phase 4, surface 2 — the correct-a-paper flow.
   "src/portals/student/screens/CorrectPaper.tsx",
   "src/portals/student/screens/PaperResult.tsx",
+  // Lane L7: S1 result
+  "src/portals/student/screens/result/AnswerCrop.tsx",
+  "src/portals/student/screens/result/ChallengeConfirm.tsx",
+  "src/portals/student/screens/result/ChallengeSheet.tsx",
+  "src/portals/student/screens/result/DeletePaperButton.tsx",
+  "src/portals/student/screens/result/FirstPaperNote.tsx",
+  "src/portals/student/screens/result/FullMarksNote.tsx",
+  "src/portals/student/screens/result/HoldButton.tsx",
+  "src/portals/student/screens/result/NextStepCard.tsx",
+  "src/portals/student/screens/result/NoDetailNote.tsx",
+  "src/portals/student/screens/result/PaperResultBody.tsx",
+  "src/portals/student/screens/result/ResultHero.tsx",
+  "src/portals/student/screens/result/ResultStates.tsx",
+  "src/portals/student/screens/result/ResultTitleRow.tsx",
+  "src/portals/student/screens/result/RevealFlight.tsx",
+  "src/portals/student/screens/result/RevealOverlay.tsx",
+  "src/portals/student/screens/result/SelfReviewSheet.tsx",
+  "src/portals/student/screens/result/WinRow.tsx",
+  "src/portals/student/screens/result/WinRows.tsx",
+  "src/portals/parent/screens/ChildPaperResult.tsx",
   // Phase 4, surface 3 — the study surfaces.
   "src/components/quiz/QuizTaker.tsx",
-  // P6.2: in neither gate list until now, which is the recurring mechanism —
-  // a file no gate reads. It is the camera half of the product's flagship flow.
-  "src/components/CameraCapture.tsx",
-  "src/portals/student/screens/flashcards/FlashcardDecks.tsx",
-  "src/portals/student/screens/flashcards/FlashcardReview.tsx",
-  "src/portals/student/screens/practice/PracticeGenerator.tsx",
+  "src/portals/student/screens/practice/builder/SetBuilderSheet.tsx",
+  "src/portals/student/screens/practice/PracticeHub.tsx",
+  "src/portals/student/screens/practice/builder/AvailabilityLine.tsx",
+  "src/portals/student/screens/practice/builder/CountStepper.tsx",
+  "src/portals/student/screens/practice/builder/MoreFilters.tsx",
+  "src/portals/student/screens/practice/builder/SubjectChoice.tsx",
+  "src/portals/student/screens/practice/builder/TopicChips.tsx",
+  "src/portals/student/screens/practice/hub/HubLayout.tsx",
+  "src/portals/student/screens/practice/hub/HubStates.tsx",
+  "src/portals/student/screens/practice/hub/HubTiles.tsx",
+  "src/portals/student/screens/practice/hub/MonoNumbers.tsx",
+  "src/portals/student/screens/practice/hub/RecentRuns.tsx",
+  "src/portals/student/screens/practice/hub/WinBackList.tsx",
+  "src/portals/student/screens/practice/papers/PastPaperSheet.tsx",
+  "src/portals/student/screens/practice/papers/PastPapers.tsx",
+  "src/portals/student/screens/practice/practiceIcons.tsx",
   "src/portals/student/screens/practice/PracticePrint.tsx",
   "src/portals/student/screens/practice/PracticeResult.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanSession.tsx",
-  "src/portals/student/screens/studyplan/StudyPlanWeek.tsx",
+  "src/portals/student/screens/studyplan/PlanHeader.tsx",
+  "src/portals/student/screens/studyplan/PlanList.tsx",
+  "src/portals/student/screens/studyplan/PlanStates.tsx",
+  "src/portals/student/screens/studyplan/SessionDetail.tsx",
+  "src/portals/student/screens/studyplan/SessionRow.tsx",
+  "src/portals/student/screens/studyplan/StudyPlanScreen.tsx",
+  "src/portals/student/screens/studyplan/WeekStrip.tsx",
+  "src/portals/student/screens/studyplan/MissedGroup.tsx",
+  "src/portals/student/screens/studyplan/BasedOn.tsx",
+  "src/portals/student/screens/studyplan/icons.tsx",
+  "src/portals/student/screens/studyplan/planStyles.ts",
   // Phase 4, surface 4 — gamification.
   "src/components/ui/celebration.tsx",
   "src/components/ui/xp-streak.tsx",
   "src/portals/student/index.tsx",
   "src/portals/student/screens/Friends.tsx",
   "src/portals/student/screens/Profile.tsx",
+  // Lane L1 · Home hub and Me.
+  "src/portals/student/home/HomeScreen.tsx",
+  "src/portals/student/home/HomeTopRow.tsx",
+  "src/portals/student/home/HomeStage.tsx",
+  "src/portals/student/home/TodayBlock.tsx",
+  "src/portals/student/home/WeekStrip.tsx",
+  "src/portals/student/home/GradeFloor.tsx",
+  "src/portals/student/home/LastPaperRow.tsx",
+  "src/portals/student/home/WinBack.tsx",
+  "src/portals/student/home/MomentRows.tsx",
+  "src/portals/student/home/HomeBand.tsx",
+  "src/portals/student/home/HomeFirstRun.tsx",
+  "src/portals/student/home/HomeSkeleton.tsx",
+  "src/portals/student/home/SectionLink.tsx",
+  "src/portals/student/home/me/MeScreen.tsx",
+  "src/portals/student/home/me/MeHero.tsx",
+  "src/portals/student/home/me/StreakStrip.tsx",
+  "src/portals/student/home/me/StatsRow.tsx",
+  "src/portals/student/home/me/PeopleDoors.tsx",
+  "src/portals/student/home/me/BadgeRow.tsx",
+  "src/portals/student/home/me/YourSubjects.tsx",
+  "src/portals/student/home/me/RecentActivity.tsx",
+  "src/portals/student/home/me/AccountRows.tsx",
+  "src/portals/student/home/me/ProgressSheet.tsx",
+  "src/portals/student/home/me/BadgesSheet.tsx",
+  "src/portals/student/home/me/MeSkeleton.tsx",
   "src/portals/student/screens/Standings.tsx",
   // Phase 4, surface 5 — the teacher portal.
   "src/portals/teacher/index.tsx",
@@ -117,14 +222,22 @@ const SCANNED_FILES_CURATED = [
   "src/portals/teacher/screens/QuizBuilder.tsx",
   "src/portals/teacher/screens/QuizResults.tsx",
   "src/components/ui/confirm-modal.tsx",
-  "src/portals/teacher/screens/Grading.tsx",
-  "src/portals/teacher/screens/Review.tsx",
-  "src/portals/teacher/screens/ReviewItem.tsx",
+  "src/portals/teacher/screens/review/ReviewQueue.tsx",
+  "src/portals/teacher/screens/review/AnswerPanel.tsx",
+  "src/portals/teacher/screens/review/QueueColumn.tsx",
+  "src/portals/teacher/screens/review/MarkControls.tsx",
   "src/portals/teacher/screens/MarkSchemes.tsx",
   "src/portals/teacher/screens/Classes.tsx",
   "src/portals/teacher/screens/ClassDetail.tsx",
   "src/portals/teacher/screens/ClassRoster.tsx",
   "src/portals/teacher/screens/StudentDetail.tsx",
+  "src/portals/teacher/screens/student/StudentDetailView.tsx",
+  "src/portals/teacher/screens/student/StudentHeader.tsx",
+  "src/portals/teacher/screens/student/RiskBanner.tsx",
+  "src/portals/teacher/screens/student/TrendCard.tsx",
+  "src/portals/teacher/screens/student/WeakTopics.tsx",
+  "src/portals/teacher/screens/student/PaperRows.tsx",
+  "src/portals/teacher/screens/student/StudentFirstRun.tsx",
   "src/portals/teacher/screens/Announcements.tsx",
   // Phase 4, surface 6 — the parent portal.
   "src/lib/parentOutcome.ts",
@@ -159,7 +272,23 @@ const MARKETING_FILES = sourceFiles(join(process.cwd(), "src/portals/marketing")
   relativeTo(process.cwd(), f),
 )
 
-const SCANNED_FILES = [...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES])]
+/*
+ * L8 review finding I2: the teacher Papers screens (and the mark-papers console that lives beside them) are
+ * globbed, not hand-listed, so a new file is gated the moment it exists. Hand-listing missed ~35 files and
+ * let `sticky left-0` ship in the heatmap.
+ */
+const PAPERS_DIR = join(process.cwd(), "src/portals/teacher/papers")
+const PAPERS_FILES = [...sourceFiles(PAPERS_DIR), ...sourceFiles(PAPERS_DIR, ".ts")].map((f) =>
+  relativeTo(process.cwd(), f),
+)
+
+const FLASHCARD_FILES = globSync("src/portals/student/screens/flashcards/**/*.{ts,tsx,css}").sort()
+
+const ADMIN_ENV_FILES = globSync("src/portals/admin/environment/*.{ts,tsx}").sort()
+
+const SCANNED_FILES = [
+  ...new Set([...SCANNED_FILES_CURATED, ...MARKETING_FILES, ...FLASHCARD_FILES, ...PAPERS_FILES, ...ADMIN_ENV_FILES]),
+]
 
 const CSS_PATH = "src/index.css"
 
@@ -293,7 +422,11 @@ function classTokens(source: string): string[] {
 
 describe("design-system utilities resolve", () => {
   const css = read(CSS_PATH)
-  const classes = literalClasses(css)
+  // The admin host keeps its `lm-admin-` classes in its own stylesheet.
+  const adminCss = read("src/portals/admin/environment/admin-env.css")
+  // So does its reference data screen, in `lm-ref-` classes.
+  const referenceCss = read("src/portals/admin/screens/reference/reference.css")
+  const classes = new Set([...literalClasses(css), ...literalClasses(adminCss), ...literalClasses(referenceCss)])
   const vars = declaredVars(css)
 
   /**

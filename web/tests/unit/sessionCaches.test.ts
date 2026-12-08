@@ -54,7 +54,7 @@ describe("endSession", () => {
 
     endSession(caches)
 
-    expect(caches.clearQueries).toHaveBeenCalledTimes(1)
+    expect(caches.clearQueries).toHaveBeenCalledExactlyOnceWith(null)
   })
 
   it("removes the persisted IndexedDB query cache (H1)", () => {
@@ -65,12 +65,12 @@ describe("endSession", () => {
     expect(caches.removePersistedQueries).toHaveBeenCalledTimes(1)
   })
 
-  it("clears the offline upload queue's raw scan bytes (H2)", () => {
+  it("leaves the offline upload queue alone: papers are owner-bound and outlive the session", () => {
     const caches = fakeCaches()
 
     endSession(caches)
 
-    expect(caches.clearUploadQueue).toHaveBeenCalledTimes(1)
+    expect(caches.clearUploadQueue).not.toHaveBeenCalled()
   })
 
   it("does not wait on the async cache clears — fire-and-forget, like the pre-existing clearUploadQueue call", () => {

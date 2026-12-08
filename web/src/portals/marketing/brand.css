@@ -17,7 +17,7 @@
 .brand-label { display:block; }
 .brand-header { position:sticky; top:0; z-index:var(--z-index-nav); background:color-mix(in oklch,var(--brand-paper) 86%,transparent); backdrop-filter:blur(14px); border-bottom:1px solid var(--brand-line); }
 .brand-nav { height:64px; display:flex; align-items:center; justify-content:space-between; gap:28px; }
-.marketing-brand .clip-wordmark { display:inline-flex; align-items:flex-end; color:var(--brand-abyss); }
+.marketing-brand .clip-wordmark { direction:ltr; display:inline-flex; align-items:flex-end; color:var(--brand-abyss); }
 .marketing-brand .clip-wordmark span { font:800 26px/.82 var(--brand-display); letter-spacing:-.04em; color:var(--brand-ink); }
 /* Header logo: sized in em so the clip keeps the base 12:29 box ratio against the 26px text. */
 /* Lift so the letter bodies (not the clip tops or the y descender) line up with the nav text. */
@@ -26,7 +26,7 @@
 .brand-nav .clip-wordmark svg { width:.4615em; height:1.115em; }
 @media(max-width:759px) { .brand-nav .clip-wordmark { font-size:34px; } }
 /* Desktop header wrap is 1240px, hero wrap 1304px: slide only the logo out by the difference so it lines up with the hero headline. */
-@media(min-width:1051px) { .brand-nav > a:first-child { transform:translateX(calc((min(100vw, 1240px) - min(100vw, 1304px)) / 2)); } }
+@media(min-width:1051px) { .brand-nav > a:first-child { transform:translateX(calc((min(100vw, 1240px) - min(100vw, 1304px)) / 2 * var(--lm-dir, 1))); } }
 .brand-desktop-nav,.brand-nav-actions { display:flex; align-items:center; gap:28px; font-size:14px; font-weight:600; }
 .marketing-brand .brand-nav-actions>a:last-of-type { border-radius:10px; font-family:var(--brand-body); }
 .marketing-brand .brand-menu-trigger { display:none; }
@@ -273,6 +273,9 @@ body[data-scroll-locked] .brand-mobile-upload { display:none; }
 @media(prefers-reduced-motion:reduce) {
   .marketing-brand *, .marketing-brand *::before, .marketing-brand *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
+/* /pricing section titles. `.marketing-brand h2` is the landing page's 40-68px section title with a 48px
+   bottom margin; on a page whose h1 is "Pricing" that makes "Plans" louder than the page. Two classes beat it. */
+.marketing-brand .pricing-section-title { font-size:32px; line-height:1.1; letter-spacing:-.03em; margin:0; }
 
 /* Waitlist CTAs: header "Join the waitlist" (hidden on phones; the sticky bar covers them) and the menu's primary. */
 .marketing-brand .brand-join { display:none; }

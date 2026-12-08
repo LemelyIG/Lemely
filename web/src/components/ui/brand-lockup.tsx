@@ -46,7 +46,9 @@ export function BrandLockup({
     <svg
       aria-hidden="true"
       viewBox="28 4 46 94"
-      preserveAspectRatio="xMidYMax meet"
+      // Centred, as design A's `<symbol>` draws it. Only matters where a caller
+      // narrows the box (the shell sidebar's 0.451em); `w-auto` fits it exactly.
+      preserveAspectRatio="xMidYMid meet"
       className="h-[1.1em] w-auto shrink-0"
     >
       <path
@@ -65,19 +67,21 @@ export function BrandLockup({
         size === "sm" ? "wordmark-sm" : "wordmark-md",
         className,
       )}
-      // `aria-label` is not allowed on a bare div/span (axe `aria-prohibited-attr`): an image when it is
-      // only the mark, a group when a caller adds content after the wordmark.
-      role={children ? "group" : "img"}
-      aria-label={casing === "lower" ? "lemely" : "Lemely"}
     >
-      <span className="inline-flex items-end">
-        {clip}
-        <span aria-hidden="true" className="wordmark-letters text-on-surface">
-          eme
-        </span>
-        {clip}
-        <span aria-hidden="true" className="wordmark-letters text-on-surface">
-          y
+      {/* The name lives on the drawn word as an image: `aria-label` is prohibited on a role-less
+          div or span (axe aria-prohibited-attr), and on the wrapper it would hide `children`.
+          The logo never reorders or mirrors: a flex row follows the inline direction, so under
+          `dir="rtl"` it would read y, clip, eme, clip. */}
+      <span dir="ltr" className="inline-flex items-end">
+        <span role="img" aria-label={casing === "lower" ? "lemely" : "Lemely"} className="inline-flex items-end">
+          {clip}
+          <span aria-hidden="true" className="wordmark-letters text-on-surface">
+            eme
+          </span>
+          {clip}
+          <span aria-hidden="true" className="wordmark-letters text-on-surface">
+            y
+          </span>
         </span>
       </span>
       {children}

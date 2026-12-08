@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 */
 import { Button } from "@/components/ui/button"
 
-export function ClassesEmptyState({ onCreate }: { onCreate: () => void }) {
+export function ClassesEmptyState({ onCreate }: { onCreate?: () => void }) {
   return (
     <div className="grid justify-items-start gap-4 rounded-card bg-surface-container-lowest p-5 shadow-[inset_0_0_0_1px_var(--color-outline-variant)] sm:p-6">
       <div>
@@ -12,7 +12,7 @@ export function ClassesEmptyState({ onCreate }: { onCreate: () => void }) {
           Create a class to invite students and see their progress in one place.
         </p>
       </div>
-      <Button variant="primary" onClick={onCreate}>Create a class</Button>
+      {onCreate ? <Button variant="primary" onClick={onCreate}>Create a class</Button> : null}
     </div>
   )
 }

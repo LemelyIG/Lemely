@@ -460,3 +460,55 @@ def pdf_path_digests(path: str, mode: str) -> dict[str, object]:
         "vm_hwm": _status_bytes("VmHWM")["VmHWM"],
         "rlimit_data": resource.getrlimit(resource.RLIMIT_DATA)[0],
     }
+
+
+def hang(*ignored: object) -> None:
+    """Outlive any test's timeout, whatever it is called with."""
+    time.sleep(60)
+
+
+def avatar_check_probe(data: bytes, image_format: str, naive: bool = False) -> dict[str, object]:
+    """What the avatar check does to ``data`` in this child (#303), seen from inside it.
+
+    Runs :func:`lemely.io.scan_limits.check_avatar_bytes` (or, with ``naive``,
+    the bare ``Image.open`` the route used to run in the web process) and
+    returns: this process's id; how many times Pillow's ICO opener (the plugin
+    that decodes an image it wraps while opening) ran; the refusal's class name
+    and reason, or ``None``; and the peak resident growth over the call
+    (``VmHWM``, reset first, the target imported before).
+    """
+    import io
+    from unittest.mock import patch
+
+    from PIL import IcoImagePlugin, Image
+
+    from lemely.io.scan_limits import ScanRejectedError, check_avatar_bytes
+
+    runs = 0
+    real_open = IcoImagePlugin.IcoImageFile._open
+
+    def spy(self: IcoImagePlugin.IcoImageFile) -> None:
+        nonlocal runs
+        runs += 1
+        real_open(self)
+
+    refusal: str | None = None
+    reason: str | None = None
+    with open("/proc/self/clear_refs", "w", encoding="ascii") as clear:
+        clear.write("5")
+    before = _vm_hwm_bytes()
+    with patch.object(IcoImagePlugin.IcoImageFile, "_open", spy):
+        try:
+            if naive:
+                Image.open(io.BytesIO(data))
+            else:
+                check_avatar_bytes(data, image_format)
+        except ScanRejectedError as exc:
+            refusal, reason = type(exc).__name__, exc.reason
+    return {
+        "pid": os.getpid(),
+        "ico_opener_runs": runs,
+        "refusal": refusal,
+        "reason": reason,
+        "rss_growth": _vm_hwm_bytes() - before,
+    }

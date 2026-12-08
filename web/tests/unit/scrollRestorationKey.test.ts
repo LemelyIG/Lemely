@@ -38,7 +38,8 @@ describe("scrollRestorationKey", () => {
         "/student/classes",
         "/student/profile",
         "/teacher",
-        "/teacher/grading",
+        "/teacher/papers",
+        "/teacher/upload",
         "/teacher/review",
         "/teacher/classes",
       ].sort(),
@@ -62,6 +63,13 @@ describe("createScrollKeyer", () => {
     expect(key(loc("/teacher/settings/notifications", "s2"))).toBe("/teacher")
     key(loc("/teacher/classes/7", "c1"))
     expect(key(loc("/teacher/settings/", "s3"))).toBe("c1")
+  })
+
+  it("keys the student settings dialog as the page it opened over", () => {
+    const key = createScrollKeyer()
+    key(loc("/student/friends", "f1"))
+    expect(key(loc("/student/settings", "s1"))).toBe("f1")
+    expect(key(loc("/student/settings/appearance", "s2"))).toBe("f1")
   })
 
   it("keys an overlay normally when no page was seen (deep link, refresh)", () => {

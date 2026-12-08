@@ -3,14 +3,17 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { request } from "@/lib/api"
+import { LEADERBOARD_KEY } from "@/lib/hooks/useLeaderboardApi"
 import type {
   ConfidenceRating,
   ConfidenceRatingsUpdate,
   EnrolmentListRequest,
+  PhoneState,
   Profile,
   StudentProfile,
   StudentProfileUpdate,
@@ -57,6 +60,29 @@ export function usePutTimezone(): UseMutationResult<TimezoneState, Error, Timezo
       }),
     onSuccess: (state) => {
       queryClient.setQueryData<Profile>(PROFILE_KEY, (old) => (old ? { ...old, ...state } : old))
+    },
+  })
+}
+
+/**
+ * `PUT /me/phone` (UD-11): save or change the caller's number. The body is whatever the person
+ * typed; the response is the stored E.164 value. A 422 carries `phone_required` or `phone_invalid`
+ * (`lib/phone.ts`) and the old number is kept. The result is merged into the cached profile, so
+ * the phone banner and the profile card react without waiting on a refetch, then the profile is
+ * refetched to stay the source of truth.
+ */
+export function usePutPhone(): UseMutationResult<PhoneState, Error, string> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (phone: string) =>
+      request<PhoneState>("/me/phone", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      }),
+    onSuccess: (state) => {
+      queryClient.setQueryData<Profile>(PROFILE_KEY, (old) => (old ? { ...old, ...state } : old))
+      queryClient.invalidateQueries({ queryKey: PROFILE_KEY })
     },
   })
 }
@@ -111,6 +137,16 @@ export function useStudentProfile(): UseQueryResult<StudentProfileWithEnrolments
   })
 }
 
+/**
+ * After a student-profile change: refetch the profile, and every cached board. The ranking opt-out is part of
+ * this profile, and a class board holds no rank for an opted-out student (`viewer.rank: null`), so a cached board
+ * is stale the moment the setting flips. Without this, Me's Standings door reads a wrong line until the board refetches.
+ */
+export function invalidateAfterStudentProfileChange(queryClient: QueryClient): void {
+  queryClient.invalidateQueries({ queryKey: STUDENT_PROFILE_KEY })
+  queryClient.invalidateQueries({ queryKey: LEADERBOARD_KEY })
+}
+
 export function usePatchStudentProfile(): UseMutationResult<
   StudentProfile,
   Error,
@@ -123,8 +159,14 @@ export function usePatchStudentProfile(): UseMutationResult<
         method: "PATCH",
         body: JSON.stringify(body satisfies StudentProfileUpdate),
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: STUDENT_PROFILE_KEY })
+    onSuccess: (profile, update) => {
+      queryClient.setQueryData<StudentProfileWithEnrolments>(STUDENT_PROFILE_KEY, (old) =>
+        old ? { ...old, profile } : old,
+      )
+      invalidateAfterStudentProfileChange(queryClient)
+      if ("examLocation" in update) {
+        queryClient.invalidateQueries({ queryKey: ["student", "exam-calendar"] })
+      }
     },
   })
 }

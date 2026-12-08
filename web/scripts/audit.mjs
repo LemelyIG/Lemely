@@ -496,49 +496,37 @@ async function pressToggleOnce(page, pattern, timeout = 15_000) {
 }
 
 /**
- * Check a native `<input type="checkbox">` (C-14, `components/ui/checkbox.tsx`)
- * ONLY if it is not already checked, keyed on the visible `<label>` text
- * beside it — same idempotent shape as `pressToggleOnce`, for the one
- * control that renders as a real checkbox input rather than an
- * `aria-pressed` button (S-20's "Weak topics only").
+ * Turn a `role="switch"` on ONLY if it is off (the set builder's "Weak topics
+ * only", L4). Same idempotent shape as `pressToggleOnce`; the switch is
+ * named by its `<label for>`, `aria-labelledby` or `aria-label`.
  *
  * `visitRoute` re-navigates for every breakpoint plus axe, so any drive
- * written into `ready` runs repeatedly. The state this checkbox controls is
- * local React state (`useState`, `PracticeGenerator.tsx`) rather than
- * anything the server persists, and every `page.goto` is a real full
- * navigation that remounts the app from scratch — so in practice a plain
- * click would be idempotent-safe here too, but this mirrors
- * `pressToggleOnce`'s defensive check-before-click shape rather than relying
- * on that distinction staying true.
+ * written into `ready` runs repeatedly; checking `aria-checked` before the
+ * click keeps a repeat from toggling it back off.
  */
-async function pressCheckboxOnce(page, labelPattern, timeout = 15_000) {
+async function pressSwitchOnce(page, labelPattern, timeout = 15_000) {
   const handle = await page.waitForFunction(
     (source) => {
       const re = new RegExp(source, "i")
-      const label = Array.from(document.querySelectorAll("label")).find((l) =>
-        re.test(l.textContent || ""),
+      return (
+        Array.from(document.querySelectorAll('[role="switch"]')).find((el) => {
+          const byFor = el.id ? document.querySelector(`label[for="${el.id}"]`)?.textContent : null
+          const byIds = (el.getAttribute("aria-labelledby") || "")
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent || "")
+            .join(" ")
+          const text = byFor || byIds || el.getAttribute("aria-label") || el.closest("label")?.textContent || ""
+          return re.test(text)
+        }) ?? null
       )
-      return label ? label.querySelector('input[type="checkbox"]') : null
     },
     { timeout },
     labelPattern,
   )
   const element = handle.asElement()
-  if (!element) throw new Error(`No checkbox found under a label matching ${labelPattern}`)
-  const alreadyChecked = await element.evaluate((el) => el.checked)
-  if (!alreadyChecked) await element.click()
-  await page.waitForFunction(
-    (source) => {
-      const re = new RegExp(source, "i")
-      const label = Array.from(document.querySelectorAll("label")).find((l) =>
-        re.test(l.textContent || ""),
-      )
-      const input = label ? label.querySelector('input[type="checkbox"]') : null
-      return Boolean(input) && input.checked
-    },
-    { timeout },
-    labelPattern,
-  )
+  if (!element) throw new Error(`No switch found labelled ${labelPattern}`)
+  if ((await element.evaluate((el) => el.getAttribute("aria-checked"))) !== "true") await element.click()
+  await page.waitForFunction((el) => el.getAttribute("aria-checked") === "true", { timeout }, element)
 }
 
 /** Full-page capture at `$LEMELY_REPORT_DIR/screens/<screenId>/<state>--<bp>[--dark].png`
@@ -1348,12 +1336,16 @@ function buildRouteRegistry(seed) {
 
   // ── P4.10 chunk C · the S-24/S-25 sessions ───────────────────────────────
   // S-24 has four states and two of them provably cannot share an account:
-  // `generated: false` (no plan row this ISO week) and `available: false /
-  // no_signal` (a plan row that IS a persisted refusal) are mutually exclusive
-  // per account per week. The three practice accounts above already split that
-  // way, so no new account is created. The fourth state — a week with every
-  // session complete — goes on `placement.students.completed`, because
-  // completing `active`'s sessions would destroy the populated-week capture.
+  // `generated: false` (no plan row this ISO week, "Let’s plan your week") and
+  // `available: false / no_signal` (a plan row that IS a persisted refusal,
+  // "I need a paper first") are mutually exclusive per account per week. The
+  // three practice accounts above already split that way, so no new account is
+  // created. The fourth state — a week with every session complete ("Week
+  // done.") — goes on `placement.students.completed`, because completing
+  // `active`'s sessions would destroy the populated-week capture. The
+  // populated week is identified by its filtered header, `Physics · N sessions
+  // · …`. S-25 reads "has cost you" for the session sheet and "isn’t in this
+  // week’s plan" for an id the week does not hold.
   const planCompleteSession = {
     accessToken: seed.placement.students.completed.accessToken,
     userId: seed.placement.students.completed.userId,
@@ -1842,7 +1834,7 @@ function buildRouteRegistry(seed) {
       slug: "parent-weaknesses",
       path: `/parent/children/${childId}/weaknesses`,
       session: parentSession,
-      ready: (page) => waitForText(page, "What to work on next"),
+      ready: (page) => waitForText(page, "Topics to work on"),
       authed: true,
     },
     // ── Student — parent-link management (P3.9 chunk d, no spec id yet) ───
@@ -2004,11 +1996,21 @@ function buildRouteRegistry(seed) {
     // different routes so there is no route-collision risk, only shared
     // vocabulary.
     {
-      // S-20 · practice generator, `active` session, DEFAULT route state.
+      // L4 · Practice tab root (mock C), `active` session: tiles, win marks back, Recent.
+      screenId: "S-20",
+      slug: "student-practice-hub",
+      state: "hub",
+      path: "/student/practice",
+      session: practiceActiveSession,
+      ready: (page) => waitForText(page, "Win marks back"),
+      authed: true,
+    },
+    {
+      // S-20 · set builder sheet, `active` session, DEFAULT route state.
       // `insufficient_pool` is not a corner case here — it is the state this
       // seed's small hermetic bank reaches at S-20's own frontend default
       // count (10), reachable by URL alone with no created set required
-      // (`PracticeGenerator.tsx`'s shortfall panel renders off the live
+      // (`builder/SetBuilderSheet.tsx`'s shortfall line renders off the live
       // preview query). Topic chips nested by syllabus group and the
       // weak-topic prefill (from set A's one deliberate wrong answer) are
       // both on this same render — see scripts/seed_e2e.py's `practice`
@@ -2017,7 +2019,7 @@ function buildRouteRegistry(seed) {
       slug: "student-practice-generator",
       path: `/student/practice/${practiceSubject}`,
       session: practiceActiveSession,
-      ready: (page) => waitForText(page, "Only \\d+ of \\d+ requested questions match"),
+      ready: (page) => waitForText(page, "Only \\d+ questions? match"),
       authed: true,
     },
     {
@@ -2033,14 +2035,14 @@ function buildRouteRegistry(seed) {
           state: "no-questions",
           slug: "student-practice-generator-no-questions",
           lighthouse: false,
-          ready: (page) => waitForText(page, "No practice material for this filter set"),
+          ready: (page) => waitForText(page, "No .+ questions yet"),
         },
       ],
     },
     {
       // S-20 · the honest `no_weaknesses` refusal, on the `bare` account
       // that has none. Driven live through the real "Weak topics only"
-      // checkbox (`pressCheckboxOnce` — tolerant of already being checked,
+      // switch (`pressSwitchOnce` — tolerant of already being on,
       // since `visitRoute` re-navigates this same drive four times) rather
       // than deep-linked, because the refusal only renders once that filter
       // is actually applied.
@@ -2054,8 +2056,8 @@ function buildRouteRegistry(seed) {
           slug: "student-practice-generator-no-weaknesses",
           lighthouse: false,
           ready: async (page) => {
-            await pressCheckboxOnce(page, "Weak topics only")
-            await waitForText(page, "No weak topics recorded yet")
+            await pressSwitchOnce(page, "Weak topics only")
+            await waitForText(page, "No weak topics yet")
           },
         },
       ],
@@ -2169,13 +2171,13 @@ function buildRouteRegistry(seed) {
       slug: "student-flashcards-due",
       path: `/student/flashcards/${practiceSubject}`,
       session: practiceActiveSession,
-      // P6.4: `\s+`, not a space — see S-21 above. `FlashcardDecks.tsx` renders
+      // P6.4: `\s+`, not a space — see S-21 above. the decks screen renders
       // the count and its noun as two spans in a `flex items-baseline` row, so
-      // `innerText` reads `"7\ncards due today"`. Not a data problem: the
+      // `innerText` may read `"7\ncards due"`. Not a data problem: the
       // `settled` and `empty` states of this same screen pass on their own
       // sessions, and S-23 rides the same `active` session and needs cards to
       // be due at all.
-      ready: (page) => waitForText(page, "\\d+\\s+cards? due today"),
+      ready: (page) => waitForText(page, "\\d+\\s+cards? due"),
       authed: true,
     },
     {
@@ -2183,8 +2185,7 @@ function buildRouteRegistry(seed) {
       // carrying the real next-due date a genuine SM-2 `good` review
       // produced (scripts/seed_e2e.py asserts this against `due_session`
       // itself before ever handing the seed payload to this harness).
-      // Combined with "Decks grouped by topic" (FlashcardDecks' own fixed
-      // intro copy) so this ready string cannot be satisfied by S-23's
+      // Combined with "Flashcards" (the decks screen header) so this ready string cannot be satisfied by S-23's
       // identical "Nothing due today" heading on a different route.
       screenId: "S-22",
       path: `/student/flashcards/${practiceSubject}`,
@@ -2196,7 +2197,7 @@ function buildRouteRegistry(seed) {
           slug: "student-flashcards-settled",
           lighthouse: false,
           ready: (page) =>
-            waitForText(page, "(?=[\\s\\S]*Nothing due today)(?=[\\s\\S]*Decks grouped by topic)"),
+            waitForText(page, "(?=[\\s\\S]*Nothing due)(?=[\\s\\S]*Flashcards)"),
         },
       ],
     },
@@ -2220,16 +2221,15 @@ function buildRouteRegistry(seed) {
           state: "empty",
           slug: "student-flashcards-empty",
           lighthouse: false,
-          ready: (page) => waitForText(page, "No decks yet for"),
+          ready: (page) => waitForText(page, "Your shelf is empty"),
         },
         {
           state: "no-weaknesses",
           slug: "student-flashcards-no-weaknesses",
           lighthouse: false,
           ready: async (page) => {
-            await pressToggleOnce(page, "Generate from a weakness")
-            await clickButtonByText(page, "^Generate deck$")
-            await waitForText(page, "No weak topics recorded yet")
+            await clickButtonByText(page, "^From a weakness")
+            await waitForText(page, "Needs a marked paper first")
           },
         },
       ],
@@ -2249,8 +2249,8 @@ function buildRouteRegistry(seed) {
       path: `/student/flashcards/review/${practiceSubject}`,
       session: practiceActiveSession,
       ready: async (page) => {
-        await waitForText(page, "Reveal answer")
-        await clickButtonByText(page, "^Reveal answer")
+        await waitForText(page, "Show answer")
+        await clickButtonByText(page, "^Show answer")
         await waitForText(page, "Again")
       },
       authed: true,
@@ -2271,7 +2271,7 @@ function buildRouteRegistry(seed) {
           slug: "student-flashcard-review-settled",
           lighthouse: false,
           ready: (page) =>
-            waitForText(page, "(?=[\\s\\S]*Nothing due today)(?=[\\s\\S]*Back to decks)"),
+            waitForText(page, "(?=[\\s\\S]*Nothing due)(?=[\\s\\S]*Back to decks)"),
         },
       ],
     },
@@ -2281,15 +2281,17 @@ function buildRouteRegistry(seed) {
       // WeaknessRecord (the seed's deliberately-wrong marked set), which is
       // the signal `generate` needs.
       //
-      // The ready predicate reads the seeded session count rather than a
-      // loose `\d+ of \d+`, so a week that came back short or partly complete
+      // The route is filtered to the subject, so the header reads
+      // `Physics · N sessions · 30 min` (`planModel.ts`), not the unfiltered
+      // `0 of N done`. The ready predicate reads the seeded session count
+      // rather than a loose `\d+ sessions?`, so a week that came back short
       // fails the gate instead of screenshotting cleanly under this name.
       screenId: "S-24",
       slug: "student-study-plan-week",
       path: studyPlanWeekUrl,
       session: practiceActiveSession,
       ready: (page) =>
-        waitForText(page, `0 of ${seed.studyPlan.activeSessionCount} sessions? done`),
+        waitForText(page, `· ${seed.studyPlan.activeSessionCount} sessions? ·`),
       authed: true,
     },
     {
@@ -2307,7 +2309,7 @@ function buildRouteRegistry(seed) {
           state: "refused",
           slug: "student-study-plan-week-refused",
           lighthouse: false,
-          ready: (page) => waitForText(page, "Not enough to plan from yet"),
+          ready: (page) => waitForText(page, "I need a paper first"),
         },
       ],
     },
@@ -2324,15 +2326,15 @@ function buildRouteRegistry(seed) {
           state: "not-generated",
           slug: "student-study-plan-week-not-generated",
           lighthouse: false,
-          ready: (page) => waitForText(page, "No plan for this week yet"),
+          ready: (page) => waitForText(page, "Let’s plan your week"),
         },
       ],
     },
     {
-      // S-24 · every session in the week complete. Asserted as N of N off the
-      // seeded count: a partially-completed week is the one failure mode here
-      // that would still render — and screenshot — as a perfectly good
-      // populated week.
+      // S-24 · every session in the week complete. The screen names this state
+      // itself ("Week done."): a partly complete week renders the plan list
+      // instead, so the one failure mode that would otherwise screenshot as a
+      // perfectly good populated week cannot satisfy this predicate.
       screenId: "S-24",
       path: studyPlanWeekUrl,
       session: planCompleteSession,
@@ -2342,11 +2344,7 @@ function buildRouteRegistry(seed) {
           state: "week-complete",
           slug: "student-study-plan-week-complete",
           lighthouse: false,
-          ready: (page) =>
-            waitForText(
-              page,
-              `${seed.studyPlan.completedSessionCount} of ${seed.studyPlan.completedSessionCount} sessions? done`,
-            ),
+          ready: (page) => waitForText(page, "Week done\\."),
         },
       ],
     },
@@ -2355,14 +2353,16 @@ function buildRouteRegistry(seed) {
       // whose topic really is in `active`'s recorded weak topics, so the arm
       // that renders here is the *provable* one. Asserting the weak-topic
       // sentence rather than the shared "Why this is in your plan" heading is
-      // the point: all three rationale arms carry that heading, so matching it
-      // would pass on the honest-absence arm too and name the capture for a
-      // state it is not.
+      // the point: the rationale has three arms (marks lost, cards due, last
+      // paper) and a fourth line for no recorded reason, and only the first
+      // says "has cost you", so matching a shared "Why this?" label would pass
+      // on the honest-absence arm too and name the capture for a state it is
+      // not.
       screenId: "S-25",
       slug: "student-study-plan-session",
       path: studyPlanSessionUrl,
       session: practiceActiveSession,
-      ready: (page) => waitForText(page, "is one of your recorded weak topics for this subject"),
+      ready: (page) => waitForText(page, "has cost you"),
       authed: true,
     },
     {
@@ -2378,7 +2378,7 @@ function buildRouteRegistry(seed) {
           state: "not-in-current-week",
           slug: "student-study-plan-session-not-in-week",
           lighthouse: false,
-          ready: (page) => waitForText(page, "has been rebuilt since this link was made"),
+          ready: (page) => waitForText(page, "isn’t in this week’s plan"),
         },
       ],
     },
@@ -2491,14 +2491,15 @@ function buildRouteRegistry(seed) {
     // `useSubject` hook. It was excluded by a header note claiming it was
     // "still on mock data", which was never true. Audited under the declining
     // student because that account has three real 0625 attempts, so the
-    // populated state renders; the probe targets the "Forecast grade" label
-    // rather than a number, which would move with the fixture.
+    // populated state renders; the probe targets the "Your path" heading
+    // rather than a number, which would move with the fixture. (Redesign L2
+    // replaced the stat-card screen; the heading is on every populated state.)
     {
       screenId: "S-08",
       slug: "student-subject",
       path: `/student/subject/${subjectCode}`,
       session: decliningStudentSession,
-      ready: (page) => waitForText(page, "Forecast grade"),
+      ready: (page) => waitForText(page, "Your path"),
       authed: true,
     },
     // ── G-01 · Landing / marketing (added P5.11) ──────────────────────────

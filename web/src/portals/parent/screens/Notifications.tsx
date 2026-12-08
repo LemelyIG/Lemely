@@ -1,4 +1,5 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 */
+import { NoBreakTitle } from "@/components/shell/NoBreakTitle"
 import { Link, useNavigate } from "react-router-dom"
 import { Card, CardBody } from "@/components/ui/card"
 import { Chip } from "@/components/ui/chip"
@@ -25,10 +26,12 @@ import { formatAge } from "@/portals/student/screens/Notifications"
 import { cn } from "@/lib/utils"
 
 /*
- * The parent's inbox (push-delivery spec §6). Only `at_risk_alert` reaches a
- * parent, raised by `_alert_teachers_and_parents` for their own child, so a
- * row links to that child's overview. The API is the same role-agnostic
- * `/api/notifications` the other two inboxes read.
+ * The parent's inbox (push-delivery spec §6). `at_risk_alert` (raised by
+ * `_alert_teachers_and_parents` for their own child) links to that child's
+ * overview, and the family-side tutoring notices link to their screens. The
+ * teacher-message notice (`announcement`) has nowhere to open, because a parent
+ * cannot read the post, so it renders as a plain row with its title.
+ * The API is the same role-agnostic `/api/notifications` the other two inboxes read.
  *
  * A per-portal screen, not a shared one: "a student you teach" and "your
  * child" are different sentences about the same row, and P-01's parent has
@@ -59,7 +62,7 @@ function NotificationRow({ notification }: { notification: Notification }) {
       <CardBody className="flex flex-col gap-2">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-body-lg font-medium text-on-surface">{notification.title}</h2>
+            <h2 className="text-body-lg font-medium text-on-surface"><NoBreakTitle title={notification.title} /></h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-body-sm text-on-surface-variant">
               <Chip tone={notification.type === "at_risk_alert" ? "warn" : "neutral"}>
                 {staffTypeLabel(notification.type)}
@@ -115,7 +118,7 @@ export function ParentNotifications() {
           looking for the setting. Playwright caught this. */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Eyebrow>Inbox</Eyebrow>
+          <Eyebrow className="native:hidden">Inbox</Eyebrow>
           <h1 className="text-display-md text-on-surface">Notifications</h1>
         </div>
         <Link

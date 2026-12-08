@@ -1,0 +1,7 @@
+/* Exact values from .impeccable/mocks/student-r2/pr.css. Motion only when allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  .pr-fill { animation: pr-fill 1s var(--ease-out) 0.2s both; }
+  .pr-tile { transition: transform 0.15s var(--ease-out); }
+  .pr-tile:active { transform: scale(0.97); }
+}
+@keyframes pr-fill { from { width: var(--from); } }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -7,6 +8,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query"
 import { fetchBlobUrl, request } from "@/lib/api"
+import { filterKey, reviewQueuePath, type ReviewQueueFilters } from "@/lib/reviewQueueQuery"
 import type {
   AcknowledgeAtRiskRequest,
   AnnouncementCreateRequest,
@@ -18,7 +20,6 @@ import type {
   ClassAnalytics,
   ClassDetail,
   ClassInviteCode,
-  ClassList,
   ClassPapers,
   ClassSummary,
   CreateClassRequest,
@@ -53,6 +54,7 @@ import type {
   UploadResponse,
 } from "@/lib/teacherTypes"
 
+export { useReviewQueue, useTeacherClasses } from "@/lib/hooks/useShellQueries"
 /*
  * React-query hooks + plain async helpers wrapping the teacher-portal API
  * (`lemely/web/routers/teacher.py`, `lemely/web/routers/classes.py`). Follows
@@ -91,12 +93,8 @@ export function useTeacherOverview(): UseQueryResult<Overview, Error> {
 
 // ── Classes (T-01 class cards, T-02 classes list) ───────────────────────────
 
-export function useTeacherClasses(): UseQueryResult<ClassList, Error> {
-  return useQuery({
-    queryKey: ["teacher", "classes"],
-    queryFn: () => request<ClassList>("/teacher/classes"),
-  })
-}
+// `useTeacherClasses` and `useReviewQueue` live in `useShellQueries.ts` (the portal shell reads them
+// and ships in the entry chunk); they are re-exported below so every caller is unchanged.
 
 /** `POST /classes` (T-02 create-class action). Invalidates the classes list. */
 export function useCreateClass(): UseMutationResult<ClassSummary, Error, CreateClassRequest> {
@@ -295,11 +293,14 @@ export function useAcknowledgeAtRisk(
         method: "POST",
         body: JSON.stringify(body satisfies AcknowledgeAtRiskRequest),
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["teacher", "at-risk"] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "student", studentId] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "overview"] })
-    },
+    // Returned, so the mutation settles only after the active lists have refetched: a caller that closes its
+    // sheet in `mutate`'s onSuccess then does so with fresh rows, and focus lands on a row that still exists.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["teacher", "at-risk"] }),
+        queryClient.invalidateQueries({ queryKey: ["teacher", "student", studentId] }),
+        queryClient.invalidateQueries({ queryKey: ["teacher", "overview"] }),
+      ]),
   })
 }
 
@@ -328,60 +329,6 @@ export function useUnacknowledgeAtRisk(
 
 // ── Review queue (T-07 queue list, T-08 remark) ──────────────────────────────
 
-/**
- * `GET /teacher/review?class_id=&reason=&min_age_hours=&limit=&cursor=`
- * (T-07/T-09). `classId`/`reason`/`minAgeHours` are real server-side filters
- * (`ReviewService.list_queue`) — never applied client-side against an
- * unfiltered fetch. A malformed `classId` 422s on the backend; the screen
- * renders that as a normal query error rather than hiding it.
- *
- * `limit` (server default 50, 1..200) bounds the page size; `cursor`, when
- * given, continues a previous page — both are Task 9's keyset pagination,
- * consumed by Task 11's "Load more" (`Review.tsx`). Both are part of the
- * query key so a page fetched under one cursor is cached separately from
- * every other page, the same as the three filters already are.
- *
- * `staleTime` (C3d) defaults to react-query's own default (effectively
- * "always stale") when omitted, matching every existing caller's behaviour
- * unchanged; `useReviewQueueCount` passes `60_000` so the sidebar/bottom-nav
- * badge doesn't refetch on every mount or focus for a number that is a hint,
- * not a live counter.
- */
-export function useReviewQueue(params?: {
-  classId?: string
-  reason?: string
-  minAgeHours?: number
-  limit?: number
-  cursor?: string
-  staleTime?: number
-}): UseQueryResult<ReviewQueueList, Error> {
-  const classId = params?.classId
-  const reason = params?.reason
-  const minAgeHours = params?.minAgeHours
-  const limit = params?.limit
-  const cursor = params?.cursor
-  const query = new URLSearchParams()
-  if (classId) query.set("class_id", classId)
-  if (reason) query.set("reason", reason)
-  if (minAgeHours !== undefined) query.set("min_age_hours", String(minAgeHours))
-  if (limit !== undefined) query.set("limit", String(limit))
-  if (cursor) query.set("cursor", cursor)
-  const qs = query.toString()
-  return useQuery({
-    queryKey: [
-      "teacher",
-      "review",
-      "queue",
-      classId ?? null,
-      reason ?? null,
-      minAgeHours ?? null,
-      limit ?? null,
-      cursor ?? null,
-    ],
-    queryFn: () => request<ReviewQueueList>(`/teacher/review${qs ? `?${qs}` : ""}`),
-    staleTime: params?.staleTime,
-  })
-}
 
 /** `GET /teacher/review/{itemId}` (T-08 full detail). 403 out-of-scope / 404
  * unknown / 422 malformed id all surface as a normal query error. */
@@ -415,18 +362,36 @@ export function cropUrlFor(itemId: string | undefined, fetched: FetchedCrop | nu
 }
 
 /** `useReviewItemCrop`'s return value. `url` is the object URL to render, or
- * `null` for absence (never rendered, still loading, 404'd, or the decoded
- * image turned out to be broken). `onDecodeError` must be wired to the
- * rendered `<img>`'s own `onError` — see the hook's doc for why a 2xx
- * response is not the end of the failure surface. */
+ * `null` when there is nothing to render (not enabled, still loading, 404'd,
+ * or the decoded image turned out to be broken); `failed` tells the last two
+ * apart from the first two. `onDecodeError` must be wired to the rendered
+ * `<img>`'s own `onError` — see the hook's doc for why a 2xx response is not
+ * the end of the failure surface. */
 export interface ReviewItemCrop {
   url: string | null
   onDecodeError: () => void
+  /** True once the fetch or the decode failed for the CURRENT `itemId`.
+   * `url === null && !failed` is "not loaded yet"; without this the two are
+   * indistinguishable and a caller that shows a loading state for `null`
+   * never leaves it. */
+  failed: boolean
+}
+
+/** Same render-time identity rule as `cropUrlFor`: a failure recorded for one
+ * item never marks another item's image as failed. */
+export function imageFailedFor(itemId: string | undefined, failedFor: string | null): boolean {
+  return failedFor !== null && failedFor === itemId
+}
+
+function reviewImagePath(itemId: string, kind: "crop" | "page"): string {
+  return kind === "page" ? `/teacher/review/${itemId}/page` : `/teacher/review/${itemId}/crop`
 }
 
 /**
- * `GET /teacher/review/{itemId}/crop` (task #71/#72) — the boxed region of
- * the student's scan the question's answer was read from, fetched as a blob
+ * The crop's object-URL lifecycle, for either image the review item serves:
+ * `crop` (`GET /teacher/review/{itemId}/crop`, task #71/#72, the boxed region
+ * of the student's scan) or `page` (`GET /teacher/review/{itemId}/page`, L5,
+ * the whole page with the region outlined), fetched as a blob
  * and handed to `<img src>` as an object URL. Same reason and the same
  * ownership pattern as `useScanPreview` below: the route sits behind
  * `require_role`, and `<img src>` cannot send an `Authorization` header on
@@ -438,16 +403,17 @@ export interface ReviewItemCrop {
  * exist, but it does not guarantee one: the route can still fail (404 when
  * the stored object has expired, 422 when the scan cannot be rendered).
  * `fetchBlobUrl` rejects on any non-2xx response, and that rejection resolves
- * `url` to `null` exactly like a network failure would — the caller must
- * render that as absence, never as a broken-image icon or an error toast.
+ * `url` to `null` and sets `failed`, exactly like a network failure would —
+ * the caller must say so in place ("Couldn't show the scan."), never with a
+ * broken-image icon or an error toast.
  *
  * A 2xx response is still not the end of the failure surface: the bytes
  * could fail to DECODE (a truncated stream, a body that claims `image/png`
  * and isn't) after this hook has already committed a `url`. `onDecodeError`
  * exists for exactly that — wire it to the rendered `<img>`'s own `onError`,
- * and this hook clears the stored URL the same way a 404 would, so a decode
- * failure degrades to the same absence rather than sitting in a bordered
- * card as a broken-image icon.
+ * and this hook clears the stored URL and sets `failed` the same way a 404
+ * would, so a decode failure reaches the same in-place message rather than
+ * sitting in a bordered card as a broken-image icon.
  *
  * **C1 (review of task #72).** The returned URL is tagged with the `itemId`
  * it was fetched for (`cropUrlFor`), and the identity check — does the tag
@@ -470,8 +436,13 @@ export interface ReviewItemCrop {
  * The effect-time reset is kept anyway, harmless and no longer load-bearing:
  * see its own comment.
  */
-export function useReviewItemCrop(itemId: string | undefined, enabled: boolean): ReviewItemCrop {
+export function useReviewItemImage(
+  itemId: string | undefined,
+  kind: "crop" | "page",
+  enabled: boolean,
+): ReviewItemCrop {
   const [fetched, setFetched] = useState<FetchedCrop | null>(null)
+  const [failedFor, setFailedFor] = useState<string | null>(null)
 
   useEffect(() => {
     // Reset before the new fetch even starts, not only in the catch below —
@@ -483,12 +454,13 @@ export function useReviewItemCrop(itemId: string | undefined, enabled: boolean):
     // `cropUrlFor`'s `itemId` tag comparison instead), but tidying the state
     // promptly is still worth doing on its own.
     setFetched(null)
+    setFailedFor(null)
     if (!enabled || !itemId) return
 
     let cancelled = false
     let objectUrl: string | null = null
 
-    fetchBlobUrl(`/teacher/review/${itemId}/crop`)
+    fetchBlobUrl(reviewImagePath(itemId, kind))
       .then((fetchedUrl) => {
         if (cancelled) {
           // Unmounted, or `itemId`/`enabled` changed, while in flight —
@@ -502,29 +474,80 @@ export function useReviewItemCrop(itemId: string | undefined, enabled: boolean):
       })
       .catch(() => {
         // 404 (no upload, no box, an expired object) or any other failure —
-        // see this hook's own doc for why every one of these renders as
-        // absence, not as an error.
-        if (!cancelled) setFetched(null)
+        // all reported as `failed`, so the caller can leave its loading state
+        // and say the image couldn't be shown (see this hook's own doc).
+        if (!cancelled) {
+          setFetched(null)
+          setFailedFor(itemId)
+        }
       })
 
     return () => {
       cancelled = true
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
-  }, [itemId, enabled])
+  }, [itemId, kind, enabled])
 
   // A decoded 2xx blob can still fail to render (see this hook's own doc).
   // The functional updater reads the CURRENT `fetched` without needing it in
   // a dependency array, so this stays a stable callback across renders while
   // still revoking whichever URL was actually live at the moment it broke.
+  // The rendered `<img>` only ever carries the current item's URL (`cropUrlFor`),
+  // so a decode failure belongs to the current `itemId`.
   const onDecodeError = useCallback(() => {
     setFetched((current) => {
       if (current !== null) URL.revokeObjectURL(current.url)
       return null
     })
-  }, [])
+    setFailedFor(itemId ?? null)
+  }, [itemId])
 
-  return { url: cropUrlFor(itemId, fetched), onDecodeError }
+  return { url: cropUrlFor(itemId, fetched), onDecodeError, failed: imageFailedFor(itemId, failedFor) }
+}
+
+/** The boxed-region crop; a thin wrapper over `useReviewItemImage`. */
+export function useReviewItemCrop(itemId: string | undefined, enabled: boolean): ReviewItemCrop {
+  return useReviewItemImage(itemId, "crop", enabled)
+}
+
+/**
+ * L5: one page of the redesigned queue (`GET /teacher/review` with repeatable
+ * `class_id`/`reason`/`subject`, `q`, `sort`, `limit`, `cursor`). The key starts
+ * `["teacher", "review", ...]` so every resolve/dismiss/bulk invalidation that
+ * already targets `["teacher", "review"]` refreshes it too.
+ *
+ * `placeholderData: previous` keeps the last page on screen while the next one
+ * loads, but a page that then fails has no data of its own, so the screen holds
+ * the merged rows itself (see `queueLoad`).
+ */
+export function reviewQueuePageOptions(filters: ReviewQueueFilters, cursor: string | undefined) {
+  return queryOptions({
+    queryKey: ["teacher", "review", "queue-page", filterKey(filters), cursor ?? null],
+    queryFn: () => request<ReviewQueueList>(reviewQueuePath(filters, { limit: 50, cursor })),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useReviewQueuePage(
+  filters: ReviewQueueFilters,
+  cursor: string | undefined,
+): UseQueryResult<ReviewQueueList, Error> {
+  return useQuery(reviewQueuePageOptions(filters, cursor))
+}
+
+/** Everything a resolved mark can change (B6). Shared by `useResolveReviewItem`
+ * and the review queue's deferred commit. */
+export function invalidateAfterResolve(
+  queryClient: ReturnType<typeof useQueryClient>,
+  row: Pick<ReviewQueueItem, "studentId" | "classId">,
+): void {
+  queryClient.invalidateQueries({ queryKey: ["teacher", "review"] })
+  queryClient.invalidateQueries({ queryKey: ["teacher", "student", row.studentId] })
+  // The whole class prefix: a student in two of the teacher's classes changes both classes' exam data.
+  queryClient.invalidateQueries({ queryKey: ["teacher", "class"] })
+  queryClient.invalidateQueries({ queryKey: ["teacher", "classes"] })
+  queryClient.invalidateQueries({ queryKey: ["teacher", "at-risk"] })
+  queryClient.invalidateQueries({ queryKey: ["teacher", "overview"] })
 }
 
 /**
@@ -570,14 +593,7 @@ export function useResolveReviewItem(
         method: "POST",
         body: JSON.stringify(body satisfies ResolveReviewRequest),
       }),
-    onSuccess: (row) => {
-      queryClient.invalidateQueries({ queryKey: ["teacher", "review"] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "student", row.studentId] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "class", row.classId] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "classes"] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "at-risk"] })
-      queryClient.invalidateQueries({ queryKey: ["teacher", "overview"] })
-    },
+    onSuccess: (row) => invalidateAfterResolve(queryClient, row),
   })
 }
 

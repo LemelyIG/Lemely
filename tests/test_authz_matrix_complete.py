@@ -67,6 +67,9 @@ SCHOOL_ADMIN = frozenset({"school_admin"})
 PLATFORM_ADMIN = frozenset({"platform_admin"})
 TEACHER_OR_SCHOOL_ADMIN = frozenset({"teacher", "school_admin"})
 STAFF = frozenset({"teacher", "school_admin", "platform_admin"})
+# Marking progress (redesign L6): the student who owns the upload, or staff who can see
+# the teacher paper. Ownership and DS11 visibility are object-level (a foreign id is a 404).
+STUDENT_OR_STAFF = frozenset({"student", "teacher", "school_admin", "platform_admin"})
 # Tutoring (docs/tutoring/SPEC.md §c.1): decision-log row 10, parents browse and
 # book for a linked child.
 STUDENT_OR_PARENT = frozenset({"student", "parent"})
@@ -81,10 +84,33 @@ ALL_ROLES = frozenset(role.value for role in Role)
 
 # (method, path) → the guard that route must carry. Reviewed, not inferred.
 EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
-    # ── TEACHER (24) ────────────────────
+    # ── TEACHER (40) ────────────────────
+    # Billing phase 06: only a teacher holds seats, and only the paying teacher acts on them
+    # (404 for any other teacher; the acting-teacher header is never read).
+    ("POST", "/api/billing/subscriptions/{subscription_id}/seats/quote"): TEACHER,
+    ("POST", "/api/billing/subscriptions/{subscription_id}/seats"): TEACHER,
+    ("PUT", "/api/billing/subscriptions/{subscription_id}/seats/pending"): TEACHER,
     ("POST", "/api/classes"): TEACHER,
     ("DELETE", "/api/classes/{class_id}"): TEACHER,
     ("PATCH", "/api/classes/{class_id}"): TEACHER,
+    # Paymob billing Phase 03 (spec §2.2, §2.3, §7): the teacher-team router. Lead
+    # teacher only, acting on the caller's own team; an assistant never reaches
+    # another teacher's seats, caps or assistants through it (row-level proof:
+    # tests/test_web_teacher_team.py). Redeeming an assistant invite needs a
+    # teacher account, hence TEACHER on that route too.
+    ("GET", "/api/teacher/team/seats"): TEACHER,
+    ("GET", "/api/teacher/team/capacity"): TEACHER,
+    ("PUT", "/api/teacher/team/seats/{member_id}/scope"): TEACHER,
+    ("DELETE", "/api/teacher/team/seats/{member_id}"): TEACHER,
+    ("PUT", "/api/teacher/team/members/{member_id}/cap"): TEACHER,
+    ("GET", "/api/teacher/team/assistants"): TEACHER,
+    ("POST", "/api/teacher/team/assistants/invites"): TEACHER,
+    ("GET", "/api/teacher/team/invites"): TEACHER,
+    ("DELETE", "/api/teacher/team/invites/{invite_id}"): TEACHER,
+    ("POST", "/api/teacher/team/assistants/redeem"): TEACHER,
+    ("PATCH", "/api/teacher/team/assistants/{member_id}"): TEACHER,
+    ("DELETE", "/api/teacher/team/assistants/{member_id}"): TEACHER,
+    ("GET", "/api/teacher/team/memberships"): TEACHER,
     # Tutoring T1-T5 (SPEC §c.1). ADR-T01: role half only; "owns a tutor
     # profile" is object-level (tests/test_web_tutor.py,
     # tests/test_web_tutoring_authz_profiles.py), invisible to this sweep.
@@ -138,16 +164,21 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/school/teachers"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/invite"): SCHOOL_ADMIN,
     ("POST", "/api/school/teachers/{teacher_id}/remove"): SCHOOL_ADMIN,
-    # ── PLATFORM_ADMIN (25) ────────────────────
+    # ── PLATFORM_ADMIN ────────────────────
     # P4.7 (UI spec X-01/X-02/X-03), and the first routes in the product gated
     # to this role. Note what the 403 sweep below therefore proves here: a
     # `school_admin` is denied every one of them. There is no super-role, and
     # the platform console is a different door rather than a wider one
     # (D1.6/D1.10).
     ("GET", "/api/admin/overview"): PLATFORM_ADMIN,
+    # Admin console re-auth. Also needs the stored role, which is row-level
+    # (tests/test_reauth.py) and invisible to this sweep.
+    ("POST", "/api/auth/reauth"): PLATFORM_ADMIN,
     ("GET", "/api/admin/activations"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/activate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/activations/{subscription_id}/reject"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/quiz-submissions/attention"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/quiz-submissions/{submission_id}/retry-marking"): PLATFORM_ADMIN,
     ("GET", "/api/admin/pipeline"): PLATFORM_ADMIN,
     # D7.8 / spec §1.1: the account graph's missing first link — before these,
     # no production path created a `School` row or a `school_admin` account.
@@ -182,6 +213,89 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/admin/tutoring/moderation"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/reviews/{review_id}/moderate"): PLATFORM_ADMIN,
     ("POST", "/api/admin/tutoring/replies/{reply_id}/moderate"): PLATFORM_ADMIN,
+    # Admin billing (Phase 07, spec §8): one router gated to platform_admin; every write is
+    # audited in the same transaction (tests/test_admin_billing_*.py).
+    ("GET", "/api/admin/billing/catalogue"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/tiers"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/tiers/{plan_tier_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/tiers/{plan_tier_id}/sync"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/packs"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/packs/{credit_pack_id}"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/packs/{credit_pack_id}/price-impact"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/rates"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/estimators"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/free-allowances"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/customers"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/customers/{user_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/customers/{user_id}/grant"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/customers/{user_id}/adjust"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/customers/{user_id}/forgive-debt"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/customers/{user_id}/manual-activation"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/subscriptions/{subscription_id}/extend"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/subscriptions/{subscription_id}/cancel"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/payments/{payment_id}/refund"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/payments/{payment_id}/void"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/payments"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/problems"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/payments/{payment_id}/reconcile"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/health"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/margin"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/settings"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/settings"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/credit-rates"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/credit-rates/{currency}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/credit-rates/{currency}/clear"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/billing/llm-prices"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/billing/llm-prices/{model}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/billing/llm-prices/{model}/clear"): PLATFORM_ADMIN,
+    # Corpus files (writes also need staging: require_reference_writes).
+    ("GET", "/api/admin/reference/corpus_files/{sha256}/link"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/corpus_files/uploads/{upload_id}/finalize"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/reference/corpus_files/uploads/{upload_id}/content"): PLATFORM_ADMIN,
+    # Reference console (writes and the draft list also need staging).
+    ("GET", "/api/admin/reference/summary"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/drafts"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/drafts/{draft_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/publish"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/changesets/{changeset_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/changesets/{changeset_id}/rollback/preview"): PLATFORM_ADMIN,
+    # Releases (phase 3): staging serves the bundle, production the transfer; commit and
+    # production rollback also need elevation, which tests/test_web_admin_release.py proves.
+    ("POST", "/api/admin/reference/release/bundles"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/bundles/{bundle_id}/chunks/{dataset}/{seq}"): (
+        PLATFORM_ADMIN
+    ),
+    ("POST", "/api/admin/reference/release/bundles/{bundle_id}/links"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/transfers/{transfer_id}"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/release/transfers/{transfer_id}"): PLATFORM_ADMIN,
+    ("PUT", "/api/admin/reference/release/transfers/{transfer_id}/chunks/{dataset}/{seq}"): (
+        PLATFORM_ADMIN
+    ),
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/files"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/preview"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/release/transfers/{transfer_id}/rows"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/release/transfers/{transfer_id}/commit"): PLATFORM_ADMIN,
+    # Anomalies (phase 4): read on both sides; marking expected also needs staging.
+    ("GET", "/api/admin/reference/anomalies"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/anomalies/ack"): PLATFORM_ADMIN,
+    ("DELETE", "/api/admin/reference/anomalies/ack/{ack_id}"): PLATFORM_ADMIN,
+    # Automations and alerts (phase 4): every route also needs staging (require_reference_writes).
+    ("GET", "/api/admin/automations"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/automations/runs/{run_id}"): PLATFORM_ADMIN,
+    ("PATCH", "/api/admin/automations/{job_id}"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/automations/{job_id}/run"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/alerts"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/alerts/{alert_id}/resolve"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/rows"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/row"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/coverage"): PLATFORM_ADMIN,
+    ("GET", "/api/admin/reference/{dataset}/export"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/drafts"): PLATFORM_ADMIN,
+    ("POST", "/api/admin/reference/{dataset}/import"): PLATFORM_ADMIN,
     # ── TEACHER_OR_SCHOOL_ADMIN (7) ────────────────────
     ("GET", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
     ("POST", "/api/teacher/announcements"): TEACHER_OR_SCHOOL_ADMIN,
@@ -219,7 +333,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # tests/test_web_tutoring_authz_parent_sharing.py).
     ("GET", "/api/parent/children/{child_id}/tutor-grants"): PARENT,
     ("GET", "/api/parent/children/{child_id}/tutor-access-log"): PARENT,
-    # ── PUBLIC (22) ────────────────────
+    # ── PUBLIC (29) ────────────────────
     ("POST", "/api/auth/login"): PUBLIC,
     # Whether sign-in is restricted (a boolean, never the domains): read before any account exists.
     ("GET", "/api/access/config"): PUBLIC,
@@ -264,6 +378,18 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("PATCH", "/api/waitlist"): PUBLIC,
     ("POST", "/api/waitlist/confirm"): PUBLIC,
     ("POST", "/api/internal/waitlist/digest"): PUBLIC,
+    # Cloud Scheduler's sweeper trigger: no user either, guarded by the same X-Cron-Secret
+    # scheme (503 when no secret is configured), see lemely/web/routers/internal_jobs.py.
+    ("POST", "/api/internal/jobs/sweep"): PUBLIC,
+    ("POST", "/api/internal/flashcards/generate"): PUBLIC,
+    # L11: the one-click opt-out of a parent instant email. Anonymous by design (the reader of
+    # an email may be signed out); the signed token is the credential. POST only, throttled
+    # per caller, one 400 for every invalid token (lemely/web/routers/email_unsubscribe.py).
+    ("POST", "/api/email/unsubscribe"): PUBLIC,
+    # Reference-data automations (phase 4): not a user route. The X-Cron-Secret header (404
+    # when unset, the production default), then the staging gate (409 edit_in_staging), both
+    # before any read; see lemely/web/routers/internal_automations.py.
+    ("POST", "/api/internal/automations/tick"): PUBLIC,
     # D7.3/spec §1.2: G-08's pre-account preview. Public and unauthenticated
     # by design - a visitor sees what a code joins *before* creating an
     # account, and `InviteService.preview` is written to be paranoid about
@@ -275,7 +401,18 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/public/tutors"): PUBLIC,
     ("GET", "/api/public/tutors/{tutor_id}"): PUBLIC,
     ("GET", "/api/public/tutoring-areas"): PUBLIC,
-    # ── STUDENT_OR_PARENT (6) ────────────────────
+    # Billing pricing page: active tiers and sellable packs, public fields only (no
+    # ids, Paymob plan or allowances), IP rate-limited (tests/test_web_billing.py).
+    ("GET", "/api/billing/public-catalogue"): PUBLIC,
+    # Billing spec 2026-11-02 §5.1/§6: Paymob's server-to-server callbacks hold
+    # no Lemely token; the HMAC in the query string is the only authenticity
+    # check (401 on mismatch, inside the handler). tests/test_web_paymob_webhooks.py.
+    ("POST", "/api/webhooks/paymob/transaction"): PUBLIC,
+    # Billing phase 05: the subscription callback is public for the same reason. The HMAC is in
+    # the body and signs the trigger and subscription id; 401 on mismatch, 503 while the secret
+    # is unset, checked before any database work (tests/test_web_subscriptions.py).
+    ("POST", "/api/webhooks/paymob/subscription"): PUBLIC,
+    # ── STUDENT_OR_PARENT (8) ────────────────────
     # Tutoring SP1-SP2 (SPEC §c.1, row 10). SP2 also needs a verified email.
     ("GET", "/api/tutors"): STUDENT_OR_PARENT,
     ("GET", "/api/tutors/{tutor_id}"): STUDENT_OR_PARENT,
@@ -293,15 +430,47 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/tutoring/blocks"): STUDENT_OR_TEACHER,
     ("POST", "/api/tutoring/blocks"): STUDENT_OR_TEACHER,
     ("DELETE", "/api/tutoring/blocks/{counterpart_id}"): STUDENT_OR_TEACHER,
-    # ── TUTORING_PARTY (1) ────────────────────
+    # ── TUTORING_PARTY (15) ────────────────────
     # Tutoring R1 (SPEC §c.1): target visibility (O12, O19) is object-level.
     ("POST", "/api/tutoring/reports"): TUTORING_PARTY,
-    # ── AUTH_ANY (19) ────────────────────
+    # Billing (spec 2026-11-02 §5.5, §7): the same three roles buy and pay.
+    # Role half only. Object-level rules: a parent buys only for a linked child,
+    # a payment is visible to its payer or beneficiary, receipts are the
+    # caller's own payments (tests/test_web_billing.py IDOR cases).
+    ("GET", "/api/billing/catalogue"): TUTORING_PARTY,
+    ("POST", "/api/billing/checkout/pack"): TUTORING_PARTY,
+    ("GET", "/api/billing/payments/{payment_id}"): TUTORING_PARTY,
+    ("GET", "/api/billing/receipts"): TUTORING_PARTY,
+    # Index R3: the caller's own saved cards, masked only.
+    ("GET", "/api/billing/cards"): TUTORING_PARTY,
+    # Index R3: object-level; a parent sees only a linked child (tests/test_web_billing_summary.py).
+    ("GET", "/api/billing/summary"): TUTORING_PARTY,
+    # Billing phase 05: role half only. Checkout is capped per user and priced on the server, a
+    # parent buys only for a linked child, and change/cancel are payer-only with one 404 for a
+    # beneficiary, a stranger and an assistant (tests/test_web_subscriptions.py IDOR cases).
+    ("POST", "/api/billing/subscriptions/checkout"): TUTORING_PARTY,
+    ("GET", "/api/billing/subscriptions"): TUTORING_PARTY,
+    ("POST", "/api/billing/subscriptions/{subscription_id}/downgrade"): TUTORING_PARTY,
+    ("POST", "/api/billing/subscriptions/{subscription_id}/cancel"): TUTORING_PARTY,
+    # Billing phase 06: role half only. Upgrade and auto top-up are payer-only (one identical 404
+    # for a beneficiary, a stranger, an unlinked parent), a parent manages auto top-up only for a
+    # linked student, and both checkout POSTs share the payer's checkout budget
+    # (tests/test_web_billing_charges.py).
+    ("POST", "/api/billing/subscriptions/{subscription_id}/upgrade/quote"): TUTORING_PARTY,
+    ("POST", "/api/billing/subscriptions/{subscription_id}/upgrade"): TUTORING_PARTY,
+    ("GET", "/api/billing/auto-topup"): TUTORING_PARTY,
+    ("PUT", "/api/billing/auto-topup"): TUTORING_PARTY,
+    # ── AUTH_ANY (23) ────────────────────
+    # Billing phase 04: usage estimate, meter and history answer only about the caller.
+    ("POST", "/api/usage/estimate"): AUTH_ANY,
+    ("GET", "/api/usage/meter"): AUTH_ANY,
+    ("GET", "/api/usage/history"): AUTH_ANY,
     ("GET", "/api/me/devices"): AUTH_ANY,
     ("DELETE", "/api/me/devices/{device_id}"): AUTH_ANY,
     ("GET", "/api/me/notification-preferences"): AUTH_ANY,
     ("PUT", "/api/me/notification-preferences"): AUTH_ANY,
     ("GET", "/api/me/profile"): AUTH_ANY,
+    ("PUT", "/api/me/phone"): AUTH_ANY,
     ("PUT", "/api/me/timezone"): AUTH_ANY,
     # Profile picture set/clear: any authenticated role, same as the profile
     # GET above -- a student and a teacher both have exactly one avatar to
@@ -339,9 +508,13 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (44) ────────────────────
+    # ── STAFF (58) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/marks.csv"): STAFF,
+    ("GET", "/api/classes/{class_id}/analytics/exams/{exam_key}/questions/{question_id}"): STAFF,
     # Console paper deletion (Task 17, R2). Row-level: only the uploader may
     # delete/restore their own paper — another teacher's, or a school_admin
     # looking at it, gets the same fixed 404
@@ -366,6 +539,18 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # background against the repository, so there is no separate SSE
     # extract/grade step to gate here.
     ("POST", "/api/papers/{paper_id}/regrade"): STAFF,
+    # Bulk upload and cover linking (redesign L6, cover-linking Task 7). Role half
+    # only. Ownership is object-level (tests/test_bulk_upload_authz.py): another
+    # teacher's batch or paper is a 404, a school_admin of the uploader's school
+    # may read a batch but never change one, and a platform_admin is refused (403)
+    # on every one except creating a batch of their own.
+    ("POST", "/api/papers/batches"): STAFF,
+    ("GET", "/api/papers/batches/{batch_id}"): STAFF,
+    ("POST", "/api/papers/batches/{batch_id}/release"): STAFF,
+    ("GET", "/api/papers/{paper_id}/student-options"): STAFF,
+    ("PUT", "/api/papers/{paper_id}/student"): STAFF,
+    ("POST", "/api/papers/{paper_id}/cover/retry"): STAFF,
+    ("POST", "/api/papers/{paper_id}/show"): STAFF,
     ("POST", "/api/quizzes/generate"): STAFF,
     ("GET", "/api/quizzes/pools"): STAFF,
     ("POST", "/api/quizzes/preview"): STAFF,
@@ -401,10 +586,26 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # which this table's role sweep cannot reach (it never gets past
     # `require_role`).
     ("GET", "/api/teacher/review/{item_id}/crop"): STAFF,
+    # L5 "Whole page": the same image-of-a-script surface as `/crop`, behind the
+    # same router-level staff triple. The row-level guard is shared too: both
+    # routes go through `_render_item_scan` and
+    # `ReviewService.get_item_crop_source`, so a caller who cannot see the
+    # student gets no page either. Proven in
+    # `tests/test_web_review.py` (the `/page` ownership cases), which this
+    # table's role sweep cannot reach.
+    ("GET", "/api/teacher/review/{item_id}/page"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/dismiss"): STAFF,
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
-    # ── STUDENT (80) ────────────────────
+    ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
+    # The teacher's latest uploads with their marking state (redesign L6).
+    ("GET", "/api/teacher/uploads/recent"): STAFF,
+    # ── STUDENT_OR_STAFF (3) ────────────────────
+    # Marking progress, polled and streamed, and the stored scan as a PDF (redesign L6).
+    ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
+    # ── STUDENT (98) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -451,15 +652,23 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("GET", "/api/student/flashcards/decks"): STUDENT,
     ("POST", "/api/student/flashcards/decks"): STUDENT,
     ("POST", "/api/student/flashcards/decks/generate"): STUDENT,
+    ("DELETE", "/api/student/flashcards/decks/{deck_id}/generation"): STUDENT,
     ("DELETE", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
     ("GET", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
+    ("PATCH", "/api/student/flashcards/decks/{deck_id}"): STUDENT,
+    ("GET", "/api/student/flashcards/decks/{deck_id}/generation"): STUDENT,
+    ("POST", "/api/student/flashcards/decks/{deck_id}/generation/retry"): STUDENT,
     ("POST", "/api/student/flashcards/decks/{deck_id}/cards"): STUDENT,
     ("GET", "/api/student/flashcards/due"): STUDENT,
+    ("GET", "/api/student/flashcards/weak-topics"): STUDENT,
     ("GET", "/api/student/friends"): STUDENT,
     ("POST", "/api/student/friends/requests"): STUDENT,
     ("DELETE", "/api/student/friends/{friendship_id}"): STUDENT,
     ("POST", "/api/student/friends/{friendship_id}/accept"): STUDENT,
     ("GET", "/api/student/leaderboard"): STUDENT,
+    ("GET", "/api/attempts/{attempt_id}/result"): STUDENT_OR_PARENT,
+    ("GET", "/api/attempts/{attempt_id}/questions/{question_result_id}/crop"): STUDENT_OR_PARENT,
+    ("POST", "/api/attempts/{attempt_id}/questions/{question_result_id}/challenge"): STUDENT,
     # Student self-review (spec 2026-09-17): both verbs on the one path.
     (
         "GET",
@@ -475,6 +684,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/attempts/{attempt_id}/restore"): STUDENT,
     ("GET", "/api/student/attempts/deleted"): STUDENT,
     ("GET", "/api/student/overview"): STUDENT,
+    ("GET", "/api/student/home"): STUDENT,
     ("GET", "/api/student/parent-links"): STUDENT,
     ("DELETE", "/api/student/parent-links/{parent_id}"): STUDENT,
     # spec §4: the child-issued parent-invite surface (P3.6a's "Your parent
@@ -490,23 +700,53 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/practice"): STUDENT,
     ("GET", "/api/student/practice/{assignment_id}/export"): STUDENT,
     ("GET", "/api/student/practice/{assignment_id}/result"): STUDENT,
+    ("GET", "/api/student/practice/{assignment_id}/run"): STUDENT,
+    ("GET", "/api/student/practice/{assignment_id}/summary"): STUDENT,
+    ("PUT", "/api/student/practice/{assignment_id}/questions/{question_ref}/flag"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/preview"): STUDENT,
     ("GET", "/api/student/practice/{subject_code}/topics"): STUDENT,
+    ("GET", "/api/student/practice/papers/{subject_code}"): STUDENT,
+    ("POST", "/api/student/practice/papers/{paper_id}"): STUDENT,
+    ("GET", "/api/student/practice/runs"): STUDENT,
     ("GET", "/api/student/quizzes"): STUDENT,
     ("GET", "/api/student/quizzes/{assignment_id}"): STUDENT,
     ("PUT", "/api/student/quizzes/{assignment_id}/answers/{question_ref}"): STUDENT,
     ("POST", "/api/student/quizzes/{assignment_id}/submit"): STUDENT,
     ("GET", "/api/student/result/{paper_id}"): STUDENT,
     ("GET", "/api/student/standings"): STUDENT,
+    ("GET", "/api/student/study-plan"): STUDENT,
     ("POST", "/api/student/study-plan"): STUDENT,
     ("POST", "/api/student/study-plan/sessions/{session_id}/complete"): STUDENT,
+    ("POST", "/api/student/study-plan/sessions/{session_id}/move"): STUDENT,
     ("GET", "/api/student/study-plan/{subject_code}"): STUDENT,
     ("GET", "/api/student/subject/{code}"): STUDENT,
     ("POST", "/api/student/uploads"): STUDENT,
     ("GET", "/api/student/uploads/active"): STUDENT,
     ("GET", "/api/student/uploads/{paper_id}"): STUDENT,
+    # The paper check: detect once, or let the student name the paper (redesign L6).
+    ("POST", "/api/student/uploads/{paper_id}/detect"): STUDENT,
+    ("PUT", "/api/student/uploads/{paper_id}/paper"): STUDENT,
+    ("PUT", "/api/student/uploads/{paper_id}/mark-scheme"): STUDENT,
     ("GET", "/api/student/widget"): STUDENT,
     ("GET", "/api/student/xp"): STUDENT,
+}
+
+WORKER_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Marking worker (lemely/web/routers/internal_tasks.py ``worker_router``): mounted only on
+    # the lemely-worker service (tasks.serve_worker_routes), behind Cloud Run IAM (OIDC) and the
+    # X-Cron-Secret header. Not user routes.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/quiz-marking"): PUBLIC,
+}
+
+BACKEND_TASK_EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
+    # Backend task routes (``backend_router``, tasks.serve_task_routes): flashcard decks and the
+    # sweep chain. The backend is public, so the guard is in the app: the X-Cron-Secret header and a
+    # verified Google ID token (audience tasks.backend_url, caller tasks.invoker_service_account);
+    # marking is deliberately not served on it.
+    ("POST", "/api/internal/tasks/ping"): PUBLIC,
+    ("POST", "/api/internal/tasks/flashcards/generate"): PUBLIC,
+    ("POST", "/api/internal/tasks/sweep"): PUBLIC,
 }
 
 
@@ -567,6 +807,8 @@ _PLACEHOLDERS = {
     "question_ref": "1a",
     "reason": "declining_trend",
     "paper_id": "0",
+    "dataset": "grade_boundaries",
+    "seq": "0",
 }
 
 
@@ -616,6 +858,29 @@ def test_every_route_is_declared() -> None:
     declared = set(EXPECTED)
     assert actual - declared == set(), "route(s) added with no authz declaration"
     assert declared - actual == set(), "stale authz declaration(s) for deleted route(s)"
+
+
+@pytest.mark.parametrize(
+    ("worker", "extra"), [(True, WORKER_EXPECTED), (False, BACKEND_TASK_EXPECTED)]
+)
+def test_task_service_routes_are_declared(
+    worker_app_factory, worker: bool, extra: dict[tuple[str, str], str | frozenset[str]]
+) -> None:
+    """Each task service adds exactly its own routes to the API's, with that guard."""
+    app = worker_app_factory(worker=worker, secret="s", backend_routes=not worker).app
+    routes = _flatten(app.router)
+    actual = {
+        (method, route.path)
+        for route in routes
+        for method in route.methods
+        if method not in {"HEAD", "OPTIONS"}
+    }
+    assert actual == set(EXPECTED) | set(extra)
+    for route in routes:
+        for method in route.methods:
+            key = (method, route.path)
+            if key in extra:
+                assert extra[key] == _wired_guard(route)
 
 
 # ── 2. The declared guard is the wired guard ──────────────────────────────────
@@ -718,9 +983,13 @@ def test_the_sweeps_actually_cover_the_surface() -> None:
     # routes, plus issue #10's verify-email, password-reset/request,
     # password-reset/confirm) + /api/health + invite preview + PR 1 chunk C's
     # client-error sink + the three public tutoring routes (P1 directory, P2
-    # card, P3 areas) + the landing page contact form + the five waitlist routes
-    # (config, step 1, step 2, email confirmation, secret-guarded digest trigger).
-    assert len(_NON_PUBLIC) == len(ROUTES) - 22
+    # card, P3 areas) + the landing page contact form + the public pricing catalogue
+    # + the two Paymob webhooks (transaction, subscription) + the five waitlist routes
+    # (config, step 1, step 2, email confirmation, secret-guarded digest trigger)
+    # + the access config read + the secret-guarded sweeper trigger
+    # + the secret-guarded flashcard generation scheduler trigger + the L11 unsubscribe route
+    # + the secret-guarded automations tick (phase 4).
+    assert len(_NON_PUBLIC) == len(ROUTES) - 29
     assert len(_ROLE_GATED) > 300
     assert len(_REPRESENTATIVE) == 9
     assert len(_REAL_TOKEN_CASES) >= 20

@@ -249,9 +249,16 @@ avatar_max_bytes = 5242880  # 5 MiB
 # bucket, opened only by an admin through a short-lived signed URL.
 tutor_evidence_bucket = "lemely-tutor-evidence"
 tutor_evidence_signed_url_ttl_seconds = 300
+# Admin corpus files: verified files, and uploads nobody has verified yet. Two
+# private buckets; on gcs both defaults are refused, like the evidence bucket's.
+corpus_bucket = "lemely-corpus"
+corpus_uploads_bucket = "lemely-corpus-uploads"
+# Production only: the staging corpus bucket releases copy files from.
+# Unset refuses every copy link.
+# release_source_bucket = "my-project-corpus-staging"
 # gcs_project = "my-gcp-project"  # only if ADC can't infer one
-# The project NUMBER (not its id) that must own tutor_evidence_bucket. Required
-# for evidence storage on gcs: unset, every evidence operation is refused.
+# The project NUMBER (not its id) that must own the evidence and corpus
+# buckets. Required on gcs: unset, evidence and corpus operations are refused.
 # gcs_project_number = 123456789012
 
 [push]
@@ -428,6 +435,8 @@ from_name = "Lemely"
 # Inbox that receives questions sent from the landing page FAQ composer
 # (POST /api/contact). The visitor's address is the Reply-To on that mail.
 contact_address = "contact@lemelyig.com"
+# Inbox that receives automation alerts, kept apart from visitor questions.
+alert_address = "alerts@lemelyig.com"
 # Short on purpose: verification mail is a best-effort side effect of an
 # already-created account and must never make a signup hang.
 timeout_seconds = 10.0
@@ -437,20 +446,36 @@ timeout_seconds = 10.0
 # two daily engagement notifications (streak_warning at streak_warning_hour,
 # study_plan_reminder at study_plan_reminder_hour) in each recipient's OWN
 # time zone. It runs inside the API process, started by create_app's lifespan;
-# there is no separate worker to deploy. On Cloud Run, timely delivery needs
-# --min-instances=1: at zero instances nothing is running to sweep, and a
-# 19:00 warning may be missed for that day entirely. See docs/deployment.md.
+# there is no separate worker to deploy. On Cloud Run at zero instances that
+# loop is asleep, so Cloud Scheduler also calls POST /api/internal/jobs/sweep
+# every minute (see jobs_secret below and docs/deployment.md).
 # The test suite sets LEMELY_NOTIFICATIONS__SWEEPER_ENABLED=0.
 sweeper_enabled = true
 sweep_poll_seconds = 60
 streak_warning_hour = 19
 study_plan_reminder_hour = 8
+# Shared secret Cloud Scheduler sends in X-Cron-Secret to POST
+# /api/internal/jobs/sweep (one full sweeper pass). Unset, that route answers 503.
+# Deployed it is LEMELY_NOTIFICATIONS__JOBS_SECRET: never in lemely.toml.
+# jobs_secret = "..."
+# Only during a staged rotation of jobs_secret: the old value, still accepted
+# beside the new one (LEMELY_NOTIFICATIONS__JOBS_SECRET_PREVIOUS).
+# See docs/deployment.md.
+# jobs_secret_previous = "..."
+# Wall-clock seconds one sweep pass may run before the jobs not yet started are
+# skipped until the next tick. Keep it 30 s or more under Cloud Scheduler's 90 s deadline.
+sweep_pass_budget_seconds = 60
 
 [tutoring]
 # Tutoring-marketplace mail is sent by one sweeper job. Once this many
 # tutoring mails went out in the last 24 hours, further ones are skipped, not
-# sent. 60 sits below Resend's 100/day free quota, which account mail shares.
-email_daily_cap = 60
+# sent, and never retried. Together with the parents' cap below this is 70 of
+# Resend's 100/day free quota, which account mail and the contact form share:
+# a reserve of 30, not a guarantee.
+email_daily_cap = 35
+# Parents' instant emails (new marked paper, teacher message, something to look
+# at) have their own budget of the same kind; the two never use each other up.
+parent_instant_email_daily_cap = 35
 
 [access]
 # Who may sign up, log in or call an authenticated route while Lemely is not
@@ -472,6 +497,20 @@ allowed_email_domains = []
 # the site key is public and is served to the page by GET /api/waitlist/config.
 # turnstile_secret_key = "..."
 # turnstile_site_key = "0x4AAAA..."
+
+[tasks]
+# Background work as Cloud Tasks requests on the lemely-worker service. "inline"
+# (default) runs jobs on a thread in this process; "cloud" enqueues HTTP tasks.
+# The shared secret is the LEMELY_TASKS__SECRET environment variable; NEVER put it
+# in this file.
+# backend = "inline"
+
+[automation]
+# Shared secret for POST /api/internal/automations/tick, the reference-data
+# automations Cloud Scheduler triggers every minute in staging only (sent in an
+# X-Cron-Secret header). Unset, the endpoint answers 404. NEVER put it in this
+# file: deployed it is the LEMELY_AUTOMATION__SECRET environment variable.
+# secret = "..."
 
 [edge]
 # Shared secret the Cloudflare Worker sends as X-Lemely-Edge-Secret. Where a route

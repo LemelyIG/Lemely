@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { List, X } from '@phosphor-icons/react'
 import { BrandLockup } from '@/components/ui/brand-lockup'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Sheet,
   SheetTrigger,
@@ -14,7 +14,8 @@ import {
   SheetClose,
 } from '@/components/ui/sheet'
 import { marketingLinks } from './content'
-import { useWaitlist } from './waitlist/WaitlistDialog'
+// Waitlist paused: sign-up is open. Restore the commented blocks below to bring it back.
+// import { useWaitlist } from './waitlist/WaitlistDialog'
 
 export const sectionLinks = [
   { id: 'how', href: '/landing#how', label: 'How it works' },
@@ -40,7 +41,8 @@ export function MarketingHeader() {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState('')
   const sectionTo = useSectionTo()
-  const waitlist = useWaitlist()
+  const onPricing = useLocation().pathname === '/pricing'
+  // const waitlist = useWaitlist()
   const menuTrigger = useRef<HTMLButtonElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -99,29 +101,28 @@ export function MarketingHeader() {
               {x.label}
             </Link>
           ))}
+          <Link to="/pricing" aria-current={onPricing ? 'page' : undefined}>
+            Pricing
+          </Link>
         </nav>
         <div className="brand-nav-actions">
-          <a
-            className="brand-demo"
-            href={marketingLinks.demo}
-            aria-label={DEMO_LABEL}
-          >
-            Book a Demo
-          </a>
           <Link className="brand-signin" to={marketingLinks.login}>
             Sign in
           </Link>
-          <Link className="brand-signin" to={marketingLinks.signup}>
-            Sign up
+          <Link
+            className={buttonVariants({ variant: 'primary', size: 'sm', className: 'brand-join' })}
+            to={marketingLinks.signup}
+          >
+            Get started
           </Link>
-          <Button
+          {/* <Button
             className="brand-join"
             variant="primary"
             size="sm"
             onClick={(e) => waitlist.open(e.currentTarget)}
           >
             Join the waitlist
-          </Button>
+          </Button> */}
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
               <Button
@@ -146,7 +147,7 @@ export function MarketingHeader() {
                   <X aria-hidden="true" size={22} />
                 </button>
               </SheetClose>
-              <SheetHeader>
+              <SheetHeader className="p-4">
                 <SheetTitle>Explore Lemely</SheetTitle>
                 <SheetDescription>Every mark, explained.</SheetDescription>
               </SheetHeader>
@@ -162,17 +163,22 @@ export function MarketingHeader() {
                   </SheetClose>
                 ))}
                 <SheetClose asChild>
-                  <a href={marketingLinks.demo} aria-label={DEMO_LABEL}>
-                    Book a Demo
-                  </a>
+                  <Link to="/pricing" aria-current={onPricing ? 'page' : undefined}>
+                    Pricing
+                  </Link>
                 </SheetClose>
                 <SheetClose asChild>
                   <Link to={marketingLinks.login}>Sign in</Link>
                 </SheetClose>
                 <SheetClose asChild>
-                  <Link to={marketingLinks.signup}>Sign up</Link>
+                  <Link
+                    to={marketingLinks.signup}
+                    className={buttonVariants({ variant: 'primary', size: 'lg', className: 'brand-menu-signup' })}
+                  >
+                    Get started
+                  </Link>
                 </SheetClose>
-                <Button
+                {/* <Button
                   variant="primary"
                   size="lg"
                   className="brand-menu-signup"
@@ -182,7 +188,7 @@ export function MarketingHeader() {
                   }}
                 >
                   Join the waitlist
-                </Button>
+                </Button> */}
               </nav>
             </SheetContent>
           </Sheet>

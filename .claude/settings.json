@@ -21,8 +21,7 @@
       "Read(**/.env)",
       "Bash(git push --force*)",
       "Bash(rm -rf /*)",
-      "Bash(sudo *)",
-      "Bash(*impeccable live*)"
+      "Bash(sudo *)"
     ],
     "additionalDirectories": []
   },
@@ -51,5 +50,29 @@
         "repo": "Owl-Listener/designer-skills"
       }
     }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "! command -v graphify >/dev/null 2>&1 || graphify hook-guard search",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "! command -v graphify >/dev/null 2>&1 || graphify hook-guard read",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

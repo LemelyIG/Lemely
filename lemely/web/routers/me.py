@@ -12,15 +12,17 @@ they are still ``/api/me/*`` settings — but they are gated
 from __future__ import annotations
 
 import uuid
-from io import BytesIO
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
+from anyio import to_thread
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from PIL import Image
 
 from lemely.auth.mirror import UserMirror
+from lemely.core.history import HistoryStoreProtocol
+from lemely.core.phone import normalise_phone
+from lemely.db.class_repo import ClassService
 from lemely.db.device_repo import MAX_DEVICES, DeviceRegistry
 from lemely.db.models.enums import Role, SessionMonth
 from lemely.db.models.users import User
@@ -30,6 +32,13 @@ from lemely.db.notification_prefs_repo import (
     NotificationPreferencesService,
     _UnsetType,
 )
+from lemely.db.parent_instant_email_repo import (
+    DEFAULT_INSTANT_ENABLED,
+    INSTANT_KINDS,
+    ParentInstantEmailService,
+)
+from lemely.db.parent_repo import ParentLinkService
+from lemely.db.parent_weekly_email_repo import ParentWeeklyEmailService
 from lemely.db.student_profile_repo import (
     ConfidenceRatingRow,
     StudentProfileNotFoundError,
@@ -44,8 +53,13 @@ from lemely.runtime.config import Settings
 from lemely.web.deps import (
     AuthContext,
     get_auth_context,
+    get_class_service,
     get_device_registry,
+    get_history_store,
     get_notification_prefs_service,
+    get_parent_instant_email_service,
+    get_parent_link_service,
+    get_parent_weekly_email_service,
     get_settings,
     get_storage_backend,
     get_student_profile_service,
@@ -54,16 +68,23 @@ from lemely.web.deps import (
     require_role,
 )
 from lemely.web.devices import to_device_dto
+from lemely.web.phone_http import require_valid_phone
 from lemely.web.schemas_devices import (
     DeviceListDTO,
     DeviceRevokedDTO,
 )
 from lemely.web.schemas_me import (
+    InstantEmailDTO,
+    InstantEmailUpdateDTO,
     NotificationPreferencesDTO,
     NotificationPreferencesUpdateDTO,
+    PhoneDTO,
+    PhoneUpdateDTO,
     ProfileDTO,
     TimezoneDTO,
     TimezoneUpdateDTO,
+    WeeklySummaryDTO,
+    WeeklySummaryUpdateDTO,
 )
 from lemely.web.schemas_student_profile import (
     ConfidenceRatingDTO,
@@ -74,7 +95,11 @@ from lemely.web.schemas_student_profile import (
     StudentProfileWithEnrolmentsDTO,
     SubjectEnrolmentDTO,
 )
-from lemely.web.upload_utils import check_upload_cap
+from lemely.web.upload_utils import check_upload_cap, sanitise_avatar_image
+from lemely.web.weekly_summaries import validate_weekly_updates, weekly_summary_dtos
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/me")
 log = structlog.get_logger(__name__)
@@ -136,6 +161,105 @@ _TUTORING_TOGGLE_ROLES: tuple[tuple[str, frozenset[str]], ...] = (
     ("tutoringReport", _TUTORING_REPORT_ROLES),
 )
 
+# Lane L11: weekly summary emails belong to the parent alone. Every other
+# role's GET has the field null, and a PUT that supplies it is a 422.
+_WEEKLY_SUMMARY_ROLES = frozenset({Role.parent.value})
+
+
+class _WeeklyDeps:
+    """The services the weekly-summary helpers need, resolved once per request."""
+
+    def __init__(
+        self,
+        links: Annotated[ParentLinkService, Depends(get_parent_link_service)],
+        classes: Annotated[ClassService, Depends(get_class_service)],
+        profiles: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+        history: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
+        flags: Annotated[ParentWeeklyEmailService, Depends(get_parent_weekly_email_service)],
+    ) -> None:
+        self._links = links
+        self._classes = classes
+        self._profiles = profiles
+        self._history = history
+        self._flags = flags
+
+    def rows(self, parent_id: str) -> list[WeeklySummaryDTO]:
+        return weekly_summary_dtos(
+            parent_id,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+            flags=self._flags,
+        )
+
+    def validate(
+        self, parent_id: str, updates: list[WeeklySummaryUpdateDTO]
+    ) -> list[tuple[uuid.UUID, str, bool]]:
+        """Check the updates (422/403) without writing anything."""
+        return validate_weekly_updates(
+            parent_id,
+            updates,
+            links=self._links,
+            classes=self._classes,
+            profiles=self._profiles,
+            history=self._history,
+        )
+
+    def store(
+        self,
+        parent_id: str,
+        checked: list[tuple[uuid.UUID, str, bool]],
+        *,
+        session: Session,
+    ) -> None:
+        self._flags.set_flags(parent_id, checked, session=session)
+
+
+_INSTANT_EMAIL_ROLES = frozenset({Role.parent.value})
+_INSTANT_LABELS = {
+    "paper_marked": "A new paper is marked",
+    "teacher_message": "A message from a teacher",
+    "look_at": "Something to look at",
+}
+
+
+def _instant_rows(parent_id: str, flags: ParentInstantEmailService) -> list[InstantEmailDTO]:
+    stored = flags.flags_for(parent_id)
+    return [
+        InstantEmailDTO(
+            kind=kind,
+            label=_INSTANT_LABELS[kind],
+            enabled=stored.get(kind, DEFAULT_INSTANT_ENABLED),
+        )
+        for kind in INSTANT_KINDS
+    ]
+
+
+def _checked_instant(updates: list[InstantEmailUpdateDTO]) -> list[tuple[str, bool]]:
+    """Validate every kind before any write; an unknown kind is a 422."""
+    for item in updates:
+        if item.kind not in INSTANT_KINDS:
+            raise HTTPException(status_code=422, detail=f"Unknown instant email kind: {item.kind}.")
+    return [(item.kind, item.enabled) for item in updates]
+
+
+def _with_weekly(
+    dto: NotificationPreferencesDTO,
+    auth: AuthContext,
+    deps: _WeeklyDeps,
+    instant: ParentInstantEmailService,
+) -> NotificationPreferencesDTO:
+    """Fill the parent-only fields; every other role keeps ``null``."""
+    if auth.role not in _WEEKLY_SUMMARY_ROLES:
+        return dto
+    return dto.model_copy(
+        update={
+            "weeklySummaries": deps.rows(auth.user_id),
+            "instantEmails": _instant_rows(auth.user_id, instant),
+        }
+    )
+
 
 def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPreferencesDTO:
     """Convert a preferences row to its DTO, nulling every role-gated toggle by role."""
@@ -163,6 +287,8 @@ def _to_dto(row: NotificationPreferencesRow, *, role: str) -> NotificationPrefer
 def get_notification_preferences(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Return the authenticated caller's notification preferences.
 
@@ -173,7 +299,7 @@ def get_notification_preferences(
     all-defaults; this never creates one.
     """
     row = service.get(auth.user_id)
-    return _to_dto(row, role=auth.role)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _required_bool(value: bool | None, *, field: str) -> bool:
@@ -195,6 +321,8 @@ def put_notification_preferences(
     payload: NotificationPreferencesUpdateDTO,
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     service: Annotated[NotificationPreferencesService, Depends(get_notification_prefs_service)],
+    weekly: Annotated[_WeeklyDeps, Depends()],
+    instant: Annotated[ParentInstantEmailService, Depends(get_parent_instant_email_service)],
 ) -> NotificationPreferencesDTO:
     """Partially update the authenticated caller's notification preferences.
 
@@ -206,7 +334,8 @@ def put_notification_preferences(
     limited to its SPEC §a.1 roles: a role supplying a field it may not set at
     all — ``true`` or ``false`` — is a 422, never silently dropped. Setting
     exactly one of the quiet-hours pair is also a 422 (enforced by the
-    service).
+    service). ``weeklySummaries`` (parent only, lane L11) is validated in full
+    before any write and stored only once the toggle row is accepted.
     """
     provided = payload.model_fields_set
     if "atRiskAlert" in provided and auth.role not in _AT_RISK_ALERT_ROLES:
@@ -225,86 +354,115 @@ def put_notification_preferences(
                 status_code=422,
                 detail=f"{field} is not settable for the {auth.role} role.",
             )
-
-    try:
-        row = service.set(
-            auth.user_id,
-            grade_ready=(
-                _required_bool(payload.gradeReady, field="gradeReady")
-                if "gradeReady" in provided
-                else UNSET
-            ),
-            announcement=(
-                _required_bool(payload.announcement, field="announcement")
-                if "announcement" in provided
-                else UNSET
-            ),
-            streak_warning=(
-                _required_bool(payload.streakWarning, field="streakWarning")
-                if "streakWarning" in provided
-                else UNSET
-            ),
-            study_plan_reminder=(
-                _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
-                if "studyPlanReminder" in provided
-                else UNSET
-            ),
-            at_risk_alert=(
-                _required_bool(payload.atRiskAlert, field="atRiskAlert")
-                if "atRiskAlert" in provided
-                else UNSET
-            ),
-            review_withdrawn=(
-                _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
-                if "reviewWithdrawn" in provided
-                else UNSET
-            ),
-            booking_request=(
-                _required_bool(payload.bookingRequest, field="bookingRequest")
-                if "bookingRequest" in provided
-                else UNSET
-            ),
-            booking_update=(
-                _required_bool(payload.bookingUpdate, field="bookingUpdate")
-                if "bookingUpdate" in provided
-                else UNSET
-            ),
-            booking_note=(
-                _required_bool(payload.bookingNote, field="bookingNote")
-                if "bookingNote" in provided
-                else UNSET
-            ),
-            tutor_access=(
-                _required_bool(payload.tutorAccess, field="tutorAccess")
-                if "tutorAccess" in provided
-                else UNSET
-            ),
-            tutor_review=(
-                _required_bool(payload.tutorReview, field="tutorReview")
-                if "tutorReview" in provided
-                else UNSET
-            ),
-            tutor_listing=(
-                _required_bool(payload.tutorListing, field="tutorListing")
-                if "tutorListing" in provided
-                else UNSET
-            ),
-            parent_link=(
-                _required_bool(payload.parentLink, field="parentLink")
-                if "parentLink" in provided
-                else UNSET
-            ),
-            tutoring_report=(
-                _required_bool(payload.tutoringReport, field="tutoringReport")
-                if "tutoringReport" in provided
-                else UNSET
-            ),
-            quiet_hours_start=payload.quietHoursStart if "quietHoursStart" in provided else UNSET,
-            quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
+    if "weeklySummaries" in provided and auth.role not in _WEEKLY_SUMMARY_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="weeklySummaries is only settable for the parent role.",
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _to_dto(row, role=auth.role)
+    if "instantEmails" in provided and auth.role not in _INSTANT_EMAIL_ROLES:
+        raise HTTPException(
+            status_code=422,
+            detail="instantEmails is only settable for the parent role.",
+        )
+    checked_instant = (
+        _checked_instant(payload.instantEmails or []) if "instantEmails" in provided else None
+    )
+    # Atomic: every flag is validated before any write, and the preference row, the weekly flags
+    # and the instant flags are written in ONE transaction, so a 422 from ``service.set`` or a
+    # failure in any later write leaves nothing behind.
+    checked_weekly = (
+        weekly.validate(auth.user_id, payload.weeklySummaries or [])
+        if "weeklySummaries" in provided
+        else None
+    )
+
+    with service.transaction() as session:
+        try:
+            row = service.set(
+                auth.user_id,
+                grade_ready=(
+                    _required_bool(payload.gradeReady, field="gradeReady")
+                    if "gradeReady" in provided
+                    else UNSET
+                ),
+                announcement=(
+                    _required_bool(payload.announcement, field="announcement")
+                    if "announcement" in provided
+                    else UNSET
+                ),
+                streak_warning=(
+                    _required_bool(payload.streakWarning, field="streakWarning")
+                    if "streakWarning" in provided
+                    else UNSET
+                ),
+                study_plan_reminder=(
+                    _required_bool(payload.studyPlanReminder, field="studyPlanReminder")
+                    if "studyPlanReminder" in provided
+                    else UNSET
+                ),
+                at_risk_alert=(
+                    _required_bool(payload.atRiskAlert, field="atRiskAlert")
+                    if "atRiskAlert" in provided
+                    else UNSET
+                ),
+                review_withdrawn=(
+                    _required_bool(payload.reviewWithdrawn, field="reviewWithdrawn")
+                    if "reviewWithdrawn" in provided
+                    else UNSET
+                ),
+                booking_request=(
+                    _required_bool(payload.bookingRequest, field="bookingRequest")
+                    if "bookingRequest" in provided
+                    else UNSET
+                ),
+                booking_update=(
+                    _required_bool(payload.bookingUpdate, field="bookingUpdate")
+                    if "bookingUpdate" in provided
+                    else UNSET
+                ),
+                booking_note=(
+                    _required_bool(payload.bookingNote, field="bookingNote")
+                    if "bookingNote" in provided
+                    else UNSET
+                ),
+                tutor_access=(
+                    _required_bool(payload.tutorAccess, field="tutorAccess")
+                    if "tutorAccess" in provided
+                    else UNSET
+                ),
+                tutor_review=(
+                    _required_bool(payload.tutorReview, field="tutorReview")
+                    if "tutorReview" in provided
+                    else UNSET
+                ),
+                tutor_listing=(
+                    _required_bool(payload.tutorListing, field="tutorListing")
+                    if "tutorListing" in provided
+                    else UNSET
+                ),
+                parent_link=(
+                    _required_bool(payload.parentLink, field="parentLink")
+                    if "parentLink" in provided
+                    else UNSET
+                ),
+                tutoring_report=(
+                    _required_bool(payload.tutoringReport, field="tutoringReport")
+                    if "tutoringReport" in provided
+                    else UNSET
+                ),
+                quiet_hours_start=payload.quietHoursStart
+                if "quietHoursStart" in provided
+                else UNSET,
+                quiet_hours_end=payload.quietHoursEnd if "quietHoursEnd" in provided else UNSET,
+                session=session,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if checked_weekly is not None:
+            weekly.store(auth.user_id, checked_weekly, session=session)
+        for kind, enabled in checked_instant or []:
+            instant.set_flag(auth.user_id, kind, enabled, session=session)
+    return _with_weekly(_to_dto(row, role=auth.role), auth, weekly, instant)
 
 
 def _require_user_id(auth: AuthContext) -> uuid.UUID:
@@ -373,6 +531,7 @@ def _delete_avatar_object(storage: StorageBackend, settings: Settings, object_pa
 
 def _profile_dto(user: User, settings: Settings, storage: StorageBackend) -> ProfileDTO:
     """Build the ``ProfileDTO`` every ``/api/me/profile``-family route returns."""
+    phone = normalise_phone(user.phone)
     return ProfileDTO(
         displayName=user.display_name,
         email=user.email,
@@ -381,6 +540,8 @@ def _profile_dto(user: User, settings: Settings, storage: StorageBackend) -> Pro
         avatarUrl=_avatar_url_for(user, settings, storage),
         timezone=user.timezone,
         timezoneIsExplicit=user.timezone_is_explicit,
+        phone=phone,
+        phoneMissing=phone is None,
     )
 
 
@@ -437,19 +598,17 @@ async def upload_avatar(
     """Set the authenticated caller's profile picture (every role, like ``get_profile``).
 
     Accepts only ``image/png``, ``image/jpeg``, or ``image/webp`` by the
-    upload's declared content type (415 otherwise), caps the body at
-    ``settings.storage.avatar_max_bytes`` (413 over), and confirms the bytes
-    actually decode as an image with Pillow (422 on failure) — a client that
-    lies about the content type does not get to write an arbitrary blob into
-    the avatars bucket under an image content type. An image that decodes
-    cleanly but sniffs as a *different* format than the declared content type
-    (e.g. real GIF bytes declared ``image/png``) is also rejected (415),
-    rather than stored under an extension that lies about the bytes. An
-    image whose declared dimensions are absurdly large for its byte size —
-    Pillow's decompression-bomb guard — is a 422, not an unhandled 500: unlike
-    a plain corrupt/truncated file (``OSError``/``ValueError``), Pillow raises
-    :class:`PIL.Image.DecompressionBombError` for that case, which subclasses
-    ``Exception`` directly rather than either of those. The object path is
+    upload's declared content type (415 otherwise) and caps the body at
+    ``settings.storage.avatar_max_bytes`` (413 over). The declared type is
+    never trusted on its own: :func:`~lemely.web.upload_utils.sanitise_avatar_image`
+    judges the bytes by content, in a sandbox worker, so this process never
+    opens them (#303; an ICO that wraps a PNG once decoded inside the
+    request). Real bytes of another format than declared (a GIF declared
+    ``image/png``) are a 415, rather than stored under an extension that lies
+    about them; bytes that are not an image, or whose header declares more
+    than ``MAX_AVATAR_PX`` pixels (a decompression bomb included), are a 422.
+    What is stored is the worker's re-encode of the image, not the upload:
+    it carries no EXIF (GPS included), text, XMP or ICC data. The object path is
     server-generated (``{user_id}/{uuid4().hex}.{ext}``, inside the avatars
     bucket), never derived from the client's filename, and namespaced by the
     caller's own id so one account can never overwrite another's avatar.
@@ -468,24 +627,15 @@ async def upload_avatar(
     data = await image.read()
     check_upload_cap(data, max_bytes=settings.storage.avatar_max_bytes, content_type=content_type)
 
-    try:
-        with Image.open(BytesIO(data)) as img:
-            sniffed_format = img.format
-            img.verify()
-    except Image.DecompressionBombError as exc:
-        raise HTTPException(status_code=422, detail="Image dimensions are too large.") from exc
-    except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail="Upload is not a valid image.") from exc
-
-    if sniffed_format != _AVATAR_PIL_FORMATS[content_type]:
-        raise HTTPException(
-            status_code=415,
-            detail="Image content does not match its declared content type.",
-        )
+    # Judged by content and stripped of metadata in a sandbox worker: this
+    # process never opens the bytes, and stores only what the worker returns.
+    clean = await to_thread.run_sync(
+        sanitise_avatar_image, data, _AVATAR_PIL_FORMATS[content_type], content_type
+    )
 
     user_id = _require_user_id(auth)
     object_path = f"{user_id}/{uuid.uuid4().hex}.{ext}"
-    storage.upload(settings.storage.avatar_bucket, object_path, data, image.content_type)
+    storage.upload(settings.storage.avatar_bucket, object_path, clean, image.content_type)
     mirror.set_avatar_path(user_id, object_path)
 
     user = mirror.get_by_id(user_id)
@@ -601,6 +751,38 @@ def put_timezone(
 
 
 # ---------------------------------------------------------------------------
+# Phone: any authenticated role (UD-11).
+# ---------------------------------------------------------------------------
+
+
+@router.put("/phone", response_model=PhoneDTO)
+def put_phone(
+    payload: PhoneUpdateDTO,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    mirror: Annotated[UserMirror, Depends(get_user_mirror)],
+) -> PhoneDTO:
+    """Add or change the caller's phone number (every role, UD-11).
+
+    Sign-up now requires a phone, but accounts made before that, and the ones an admin
+    provisions (seat invites, school admins), have none: ``GET /api/me/profile`` reports
+    ``phoneMissing`` for them and the client prompts, saving here. The same route changes a
+    number later.
+
+    The value goes through :func:`lemely.core.phone.validate_phone`, the one validator
+    sign-up and checkout use: format only, no OTP, international numbers accepted, a number
+    without ``+`` read as Egyptian, stored as E.164. A missing or malformed value is a **422**
+    ``{"code": "phone_required" | "phone_invalid", "message": ...}``. Identity is always the
+    token ``sub``. The response is the stored number.
+    """
+    phone = require_valid_phone(payload.phone)
+    user_id = _require_user_id(auth)
+    if mirror.get_by_id(user_id) is None:
+        raise HTTPException(status_code=404, detail="No profile found for this account.")
+    mirror.set_phone(user_id, phone)
+    return PhoneDTO(phone=phone)
+
+
+# ---------------------------------------------------------------------------
 # Student onboarding profile (P4.3 chunk B, D4.5)
 # ---------------------------------------------------------------------------
 
@@ -612,6 +794,8 @@ def _profile_to_dto(row: StudentProfileRow) -> StudentProfileDTO:
         schoolName=row.school_name,
         hasExternalLessons=row.has_external_lessons,
         weeklyStudyHours=row.weekly_study_hours,
+        examLocation=row.exam_location,
+        examZone=row.exam_zone,
         onboardingCompletedAt=row.onboarding_completed_at,
         leaderboardOptOut=row.leaderboard_opt_out,
     )
@@ -685,7 +869,9 @@ def patch_student_profile(
     field is left as-is, an explicit ``null`` clears it (every field here is
     skippable per S-02) -- except ``leaderboardOptOut``, which is not
     nullable on the model (D5.1 §9): an explicit ``null`` for it is a 422,
-    not a silent no-op or a coerced ``False``.
+    not a silent no-op or a coerced ``False``. ``examLocation`` is the same:
+    never null, and an unknown location is a 422. It sets the zone too;
+    ``examZone`` is derived and is not accepted as input.
     """
     provided = payload.model_fields_set
     leaderboard_opt_out: bool | _UnsetType = UNSET
@@ -696,6 +882,14 @@ def patch_student_profile(
                 detail="leaderboardOptOut cannot be null; omit it to leave unchanged",
             )
         leaderboard_opt_out = payload.leaderboardOptOut
+    exam_location: str | _UnsetType = UNSET
+    if "examLocation" in provided:
+        if payload.examLocation is None:
+            raise HTTPException(
+                status_code=422,
+                detail="examLocation cannot be null; omit it to leave unchanged",
+            )
+        exam_location = payload.examLocation
     try:
         row = service.update_profile(
             auth.user_id,
@@ -711,6 +905,7 @@ def patch_student_profile(
                 payload.weeklyStudyHours if "weeklyStudyHours" in provided else UNSET
             ),
             leaderboard_opt_out=leaderboard_opt_out,
+            exam_location=exam_location,
         )
     except StudentProfileValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

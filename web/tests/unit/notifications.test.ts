@@ -102,6 +102,15 @@ describe("pushDestinationFor (the worker's click target)", () => {
     )
   })
 
+  it("sends a parent's announcement push to their inbox, and every other role as before", () => {
+    const announcement = { type: "announcement", payload: { announcementId: "a-1" } }
+    expect(pushDestinationFor(announcement, "parent")).toBe("/parent/notifications")
+    expect(pushDestinationFor(announcement, "student")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, "teacher")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, "school_admin")).toBe("/student/announcements")
+    expect(pushDestinationFor(announcement, undefined)).toBe("/student/announcements")
+  })
+
   it("falls back to the root when the viewer's role is unknown or the payload is short", () => {
     // `/` routes by role, so it cannot 404 for whoever received the push.
     expect(pushDestinationFor({ type: "at_risk_alert", payload: {} }, undefined)).toBe("/")
@@ -223,11 +232,11 @@ describe("NOTIFICATION_TYPES", () => {
 
   it("lists every backend notification type, in the enum's order", () => {
     const backend = backendTypes()
-    expect(backend).toHaveLength(14) // non-vacuity: 6 original + 8 tutoring
+    expect(backend).toHaveLength(15) // non-vacuity: 6 original + 8 tutoring + billing
     expect([...NOTIFICATION_TYPES]).toEqual(backend)
   })
 
-  it("names the eight tutoring types as the tail of that list", () => {
+  it("names the eight tutoring types as the eight before `billing`, the last type", () => {
     expect([...TUTORING_NOTIFICATION_TYPES]).toEqual([
       "booking_request",
       "booking_update",
@@ -238,7 +247,8 @@ describe("NOTIFICATION_TYPES", () => {
       "parent_link",
       "tutoring_report",
     ])
-    expect(NOTIFICATION_TYPES.slice(-8)).toEqual(TUTORING_NOTIFICATION_TYPES)
+    expect(NOTIFICATION_TYPES.slice(-9, -1)).toEqual(TUTORING_NOTIFICATION_TYPES)
+    expect(NOTIFICATION_TYPES.at(-1)).toBe("billing")
   })
 
   it("still lets an unknown type from a newer backend through as a plain notification", () => {

@@ -44,6 +44,7 @@ class GeminiProvider:
             _is_3x,
             _is_transient,
             _strip_schema,
+            run_paid_call_guard,
         )
 
         client = self._client
@@ -114,6 +115,16 @@ class GeminiProvider:
                 # The cache carries the system instruction; the API refuses both.
                 del config_kwargs["system_instruction"]
                 config_kwargs["cached_content"] = cache_name
+            # Making the cache is a slow network call after the request's own check, and the
+            # generation below is a second paid call: a run superseded meanwhile must not start it.
+            run_paid_call_guard()
+        if req.timeout_seconds is not None:
+            # A real per-request HTTP timeout (milliseconds in the SDK), so a hung call
+            # ends here instead of running on after the caller gave up.
+            config_kwargs["http_options"] = types.HttpOptions(
+                timeout=max(1, round(req.timeout_seconds * 1000)),
+                retry_options=types.HttpRetryOptions(attempts=1),
+            )
         try:
             response = client._client.models.generate_content(
                 model=model,

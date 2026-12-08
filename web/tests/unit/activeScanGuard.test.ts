@@ -36,7 +36,7 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
     "utf8",
   )
   const gradingSource = readFileSync(
-    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "screens", "Grading.tsx"),
+    join(import.meta.dirname, "..", "..", "src", "portals", "teacher", "papers", "MarkPapersConsole.tsx"),
     "utf8",
   )
   const updateToastSource = readFileSync(
@@ -49,7 +49,8 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
   })
 
   it("CorrectPaper releases the guard once the scan reaches the server (paperId set) — it never clears scanFile itself on success (retry-in-place depends on it), so scanFile alone would latch the guard true forever after a successful correction", () => {
-    expect(correctPaperSource).toMatch(/setHasUnsubmittedScan\(\s*scanFile !== null && paperId === null\s*\)/)
+    expect(correctPaperSource).toMatch(/const unsent = .*&& !flow\.paperId/)
+    expect(correctPaperSource).toMatch(/setHasUnsubmittedScan\(unsent\)/)
   })
 
   it("Grading reports its scan to the guard", () => {

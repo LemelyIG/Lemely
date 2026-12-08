@@ -14,6 +14,100 @@ import { describe, expect, it } from "vitest"
 const ROOT = fileURLToPath(new URL("../../", import.meta.url))
 const headers = readFileSync(join(ROOT, "public/_headers"), "utf8")
 
+interface Rule {
+  pattern: string
+  unset: string[]
+  set: [name: string, value: string][]
+}
+
+/** The file as Cloudflare reads it: an unindented pattern, then its indented lines. */
+function parseRules(source: string): Rule[] {
+  const rules: Rule[] = []
+  for (const line of source.split("\n")) {
+    if (line.trim() === "" || line.startsWith("#")) continue
+    if (!/^\s/.test(line)) {
+      rules.push({ pattern: line.trim(), unset: [], set: [] })
+      continue
+    }
+    const text = line.trim()
+    const rule = rules[rules.length - 1]
+    if (text.startsWith("! ")) rule.unset.push(text.slice(2))
+    else rule.set.push([text.slice(0, text.indexOf(":")), text.slice(text.indexOf(":") + 1).trim()])
+  }
+  return rules
+}
+
+const CSP = "Content-Security-Policy"
+const ADMIN_PATTERN = "https://admin.lemelyig.com/*"
+const GCS_UPLOAD = "https://storage.googleapis.com/upload/"
+
+/**
+ * Directive name to its sources. Names are case-insensitive, and a browser keeps
+ * the first of a repeated directive and ignores the rest, so a repeat fails here.
+ */
+function directiveEntries(policy: string): (readonly [string, string])[] {
+  return policy.split(";").map((part) => {
+    const text = part.trim()
+    const space = text.indexOf(" ")
+    return [text.slice(0, space).toLowerCase(), text.slice(space + 1)] as const
+  })
+}
+
+function directives(policy: string): Map<string, string> {
+  const entries = directiveEntries(policy)
+  expect(new Set(entries.map(([name]) => name)).size).toBe(entries.length)
+  return new Map(entries)
+}
+
+describe("reading a policy", () => {
+  it("treats directive names as the browser does, whatever their case", () => {
+    const entries = directiveEntries("CONNECT-SRC 'self'; connect-src 'self' https://storage.googleapis.com/upload/")
+    expect(new Set(entries.map(([name]) => name)).size).toBe(1)
+  })
+})
+
+/*
+ * Admins upload exam files straight from the browser to Google Cloud Storage,
+ * so the admin document alone may connect there, and only to the upload path.
+ */
+describe("the admin host's Content-Security-Policy", () => {
+  const rules = parseRules(headers)
+  const ruleFor = (pattern: string) => rules.find((rule) => rule.pattern === pattern)
+  const policyOf = (pattern: string) => ruleFor(pattern)?.set.find(([name]) => name === CSP)?.[1] ?? ""
+
+  it("has exactly two rules: every host, then the admin host", () => {
+    expect(rules.map((rule) => rule.pattern)).toEqual(["/*", ADMIN_PATTERN])
+  })
+
+  it("replaces the public policy instead of sending two, and changes no other header", () => {
+    const admin = ruleFor(ADMIN_PATTERN)
+    expect(admin?.unset).toEqual([CSP])
+    expect(admin?.set.map(([name]) => name)).toEqual([CSP])
+    // Cloudflare joins repeated headers, and a browser then enforces both policies.
+    expect(ruleFor("/*")?.unset).toEqual([])
+  })
+
+  it("differs from the public policy in connect-src and nothing else", () => {
+    const pub = directives(policyOf("/*"))
+    const admin = directives(policyOf(ADMIN_PATTERN))
+    expect(pub.get("connect-src")).toBe("'self'")
+    expect(admin.get("connect-src")).toBe(`'self' ${GCS_UPLOAD}`)
+    expect([...admin.keys()]).toEqual([...pub.keys()])
+    for (const [name, sources] of pub) {
+      if (name !== "connect-src") expect(admin.get(name), name).toBe(sources)
+    }
+  })
+
+  it("names the upload path in no other rule", () => {
+    const others = rules.filter((rule) => rule.pattern !== ADMIN_PATTERN)
+    expect(JSON.stringify(others)).not.toContain(GCS_UPLOAD)
+  })
+
+  it("keeps every line within Cloudflare's 2,000 characters, or the line is dropped", () => {
+    for (const line of headers.split("\n")) expect(line.length).toBeLessThanOrEqual(2000)
+  })
+})
+
 describe("public/_headers", () => {
   it("applies to every path via the /* block", () => {
     expect(headers).toMatch(/^\/\*\s*$/m)

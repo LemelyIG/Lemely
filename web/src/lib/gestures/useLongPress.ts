@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react"
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react"
-import { longPressDecision, shouldStartLongPress, shouldSuppressContextMenu } from "./longPressMath"
+import { longPressDecision, pressStartedOnInteractive, shouldStartLongPress, shouldSuppressContextMenu } from "./longPressMath"
 import { GESTURE_INTERACTIVE_SELECTOR } from "./interactiveSelector"
+import { nativeHaptic } from "@/lib/haptics"
 
 /*
  * Task 5 (B4a) · long-press for a row's secondary-actions menu (question,
@@ -69,7 +70,9 @@ export function useLongPress(handlers: UseLongPressHandlers): UseLongPressResult
   function onPointerDown(event: ReactPointerEvent) {
     suppressClickRef.current = false
     const target = event.target
-    const startedOnInteractive = target instanceof Element && target.closest(GESTURE_INTERACTIVE_SELECTOR) !== null
+    // The handlers' own element is not a reason to refuse: only an interactive element inside it is.
+    const match = target instanceof Element ? target.closest(GESTURE_INTERACTIVE_SELECTOR) : null
+    const startedOnInteractive = pressStartedOnInteractive(match, event.currentTarget)
     if (!shouldStartLongPress({ button: event.button, startedOnInteractive })) return
 
     const nativeEvent = event.nativeEvent
@@ -79,6 +82,7 @@ export function useLongPress(handlers: UseLongPressHandlers): UseLongPressResult
       if (!state) return
       state.fired = true
       suppressClickRef.current = true
+      nativeHaptic("tap")
       handlersRef.current.onLongPress(nativeEvent)
     }, holdMs)
 

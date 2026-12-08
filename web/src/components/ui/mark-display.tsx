@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { HTMLAttributes } from "react"
+import { percentOf } from "@/lib/percent"
 import { cn } from "@/lib/utils"
 import { CountUp } from "./celebration"
 
@@ -60,7 +61,7 @@ export function MarkDisplay({
   className,
   ...props
 }: MarkDisplayProps) {
-  const pct = available > 0 ? Math.round((awarded / available) * 100) : 0
+  const pct = available > 0 ? percentOf(awarded, available) : 0
 
   if (size === "hero") {
     return (
@@ -69,10 +70,12 @@ export function MarkDisplay({
         aria-label={`${awarded} out of ${available} marks, ${pct} percent`}
         {...props}
       >
-        <span className="text-data-lg text-on-surface">
-          {reveal ? <CountUp value={awarded} from={0} /> : awarded}
+        <span dir="ltr" className="inline-flex items-baseline gap-2.5">
+          <span className="text-data-lg text-on-surface">
+            {reveal ? <CountUp value={awarded} from={0} /> : awarded}
+          </span>
+          <span className="text-data-md text-on-surface-variant">/ {available}</span>
         </span>
-        <span className="text-data-md text-on-surface-variant">/ {available}</span>
         {showPercent && (
           // `ms-1`, not `ml-1`: the percentage trails the mark and must stay
           // trailing under `dir="rtl"` (P3.4).

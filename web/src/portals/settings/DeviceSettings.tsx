@@ -99,13 +99,12 @@ export function DeviceSettingsSection() {
     setRowNotice(null)
     revoke.mutate(deviceId, {
       onSuccess: (result) => {
-        // Signing out the device you are using invalidates this very token — the
-        // next request would 401. Clearing the session here turns that into an
-        // ordinary sign-out instead of a screen that mysteriously stops working.
-        if (result.wasCurrent) {
-          logout()
-          return
-        }
+        // Only a row the list showed as another device reaches here (this device's own
+        // row asks first, below). If the server says it was this one after all, its
+        // token is dead and the hook ends the session, since this callback is dropped
+        // once the screen unmounts. That end keeps the student's queued papers: only
+        // the confirmed sign-out below may delete them.
+        if (result.wasCurrent) return
         // A 200 that removed nothing. Not an error, and not a success worth
         // staying silent about — see the module note and `DEVICE_ALREADY_GONE`.
         if (!result.removed) setRowNotice({ id: deviceId, message: DEVICE_ALREADY_GONE })
@@ -211,6 +210,7 @@ export function DeviceSettingsSection() {
       </SettingsSection>
 
       <ConfirmModal
+        destructive={false}
         open={confirmingCurrent !== null}
         title="Sign out this device?"
         description="You are reading this on the device you are about to sign out."
@@ -223,7 +223,19 @@ export function DeviceSettingsSection() {
         cancelLabel="Stay signed in"
         pending={pendingId !== null}
         onConfirm={() => {
-          if (confirmingCurrent !== null) signOut(confirmingCurrent)
+          if (confirmingCurrent === null) return
+          const id = confirmingCurrent
+          setPendingId(id)
+          setRowNotice(null)
+          // The device is revoked only once a student with papers not sent yet has agreed to lose them.
+          void logout(async () => {
+            await revoke.mutateAsync(id)
+          })
+            .catch((error: unknown) => setRowNotice({ id, message: settingsSaveFailureMessage(error) }))
+            .finally(() => {
+              setPendingId(null)
+              setConfirmingCurrent(null)
+            })
         }}
         onCancel={() => setConfirmingCurrent(null)}
       />

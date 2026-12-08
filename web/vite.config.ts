@@ -158,6 +158,18 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     proxy: {
+      // The admin console's two environments (`src/lib/adminEnv.ts`), served
+      // by the one local backend. Before `/api`: Vite takes the first match.
+      "/api/staging": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/api\/staging/, "/api"),
+      },
+      "/api/production": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: true,
+        rewrite: (url) => url.replace(/^\/api\/production/, "/api"),
+      },
       // FastAPI backend (see plan). Frontend-first this run: falls back to the
       // stubbed API layer in src/lib/api when the backend is not running.
       "/api": {

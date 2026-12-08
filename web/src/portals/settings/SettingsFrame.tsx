@@ -1,6 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V4 */
 import type { ReactNode } from "react"
 import { Link, NavLink } from "react-router-dom"
+import { isAdminHost } from "@/lib/adminEnv"
 import { useAuth } from "@/lib/auth/AuthContext"
 import { portalPathForRole } from "@/lib/auth/RequireAuth"
 import { BrandLockup } from "@/components/ui/brand-lockup"
@@ -8,6 +9,8 @@ import { Breadcrumbs } from "@/components/ui/breadcrumbs"
 import { ScreenFrame } from "@/components/ui/screen-outlet"
 import { SkipLink, MAIN_CONTENT_ID } from "@/components/ui/skip-link"
 import { cn } from "@/lib/utils"
+import { EnvPill } from "@/components/ui/env-pill"
+import { DangerBar } from "@/portals/admin/environment/DangerBar"
 
 /*
  * P4.10 · The frame both settings screens sit in.
@@ -137,6 +140,7 @@ const SETTINGS_NAV = [
 function portalLabelForRole(role: string): string {
   if (role === "student") return "Your dashboard"
   if (role === "parent") return "Your children"
+  if (role === "platform_admin") return "Admin console"
   return "Your classes"
 }
 
@@ -144,12 +148,19 @@ export function SettingsFrame({ title, intro, children }: SettingsFrameProps) {
   const { session } = useAuth()
   const home = session ? portalPathForRole(session.role) : "/login"
   const homeLabel = session ? portalLabelForRole(session.role) : "Sign in"
+  const showEnvironment = session?.role === "platform_admin" && isAdminHost()
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface">
       <SkipLink />
 
-      <header className="border-b border-outline-variant bg-surface-container-lowest">
+      <header
+        className={cn(
+          "lm-standalone-top border-b border-outline-variant bg-surface-container-lowest",
+          showEnvironment && "sticky top-0 z-nav",
+        )}
+      >
+        {showEnvironment ? <DangerBar /> : null}
         <div className="mx-auto flex w-full max-w-200 items-center gap-4 px-4 py-4 md:px-8">
           <Link
             to={home}
@@ -157,6 +168,7 @@ export function SettingsFrame({ title, intro, children }: SettingsFrameProps) {
           >
             <BrandLockup as="span" className="contents" />
           </Link>
+          {showEnvironment ? <EnvPill className="ms-auto" /> : null}
         </div>
       </header>
 

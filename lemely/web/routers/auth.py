@@ -23,7 +23,13 @@ from lemely.auth.cooldown import CooldownError, CooldownStoreProtocol
 from lemely.auth.mirror import UserMirror
 from lemely.auth.otp import OtpRateLimitError
 from lemely.auth.service import AuthResult, AuthService, DeviceContext
-from lemely.auth.tokens import TokenError, decode_email_proof_token, mint_email_proof_token
+from lemely.auth.tokens import (
+    ELEVATED_TTL_SECONDS,
+    TokenError,
+    decode_email_proof_token,
+    mint_elevated_token,
+    mint_email_proof_token,
+)
 from lemely.db.device_repo import MAX_DEVICES, DeviceLimitReachedError
 from lemely.db.invite_repo import (
     InviteError,
@@ -34,7 +40,7 @@ from lemely.db.invite_repo import (
 from lemely.db.models.enums import InviteRole, Role
 from lemely.db.notification_repo import NotificationService
 from lemely.runtime.config import Settings
-from lemely.runtime.errors import AuthError
+from lemely.runtime.errors import AuthError, AuthUnavailableError, ExternalServiceError
 from lemely.web.deps import (
     ALLOW_UNVERIFIED_SCOPE,
     AuthContext,
@@ -43,12 +49,15 @@ from lemely.web.deps import (
     get_invite_service,
     get_notification_service,
     get_push_transport,
+    get_reauth_cooldown_store,
     get_resend_verification_cooldown_store,
     get_settings,
     get_signup_and_reset_cooldown_store,
     get_user_mirror,
+    require_stored_platform_admin,
 )
 from lemely.web.devices import to_device_dto
+from lemely.web.phone_http import require_valid_phone
 from lemely.web.push import NotificationTransport
 from lemely.web.routers.invites import PARENT_LIMIT_MESSAGE, parent_link_change_notices
 from lemely.web.schemas_auth import (
@@ -62,6 +71,8 @@ from lemely.web.schemas_auth import (
     PasswordResetConfirmResponseDTO,
     PasswordResetRequestDTO,
     PasswordResetRequestResponseDTO,
+    ReauthRequestDTO,
+    ReauthResponseDTO,
     RefreshRequestDTO,
     ResendVerificationResponseDTO,
     SignupRequestDTO,
@@ -258,6 +269,12 @@ def signup(
     email-verification token (D7.4/D7.7) whose dev link (only when the
     configured provider does not deliver out of band) rides back on
     :attr:`~lemely.web.schemas_auth.TokenResponseDTO.devLink`.
+
+    **A phone is required (UD-11).** ``phone`` is validated by
+    :func:`~lemely.web.phone_http.require_valid_phone` (format only, no OTP) and stored
+    as E.164. A missing or malformed one is a **422** ``{"code": "phone_required" |
+    "phone_invalid", "message": ...}``, raised after the role check and before the cooldown
+    is stamped, so a typo never spends the address's one attempt.
     """
     requested_role = Role(body.role)
     if requested_role not in _SELF_SERVICE_SIGNUP_ROLES:
@@ -268,6 +285,7 @@ def signup(
     # Before the cooldown: a refused address must keep answering 403 access_restricted on every
     # retry, never a 429 that hides the refusal.
     service.require_access(body.email)
+    phone = require_valid_phone(body.phone)
     if mirror.get_by_email(body.email) is None:
         try:
             cooldown.check_and_stamp(body.email)
@@ -279,7 +297,7 @@ def signup(
             body.password,
             requested_role,
             display_name=body.displayName,
-            phone=body.phone,
+            phone=phone,
             device=_device_context(body.deviceId, user_agent),
             accepted_terms=body.acceptedTerms,
         )
@@ -343,6 +361,50 @@ def refresh(
     except AuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     return _to_token_dto(result)
+
+
+@router.post("/auth/reauth", response_model=ReauthResponseDTO)
+def reauth(
+    body: ReauthRequestDTO,
+    auth: Annotated[AuthContext, Depends(require_stored_platform_admin)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+    cooldown: Annotated[CooldownStoreProtocol, Depends(get_reauth_cooldown_store)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ReauthResponseDTO:
+    """Re-check a platform admin's password and return a ten-minute elevated token.
+
+    The token is bound to this user and this session, so a bearer with no session is a **403**
+    ``session_required``. Attempts are throttled per user, wrong ones included (**429**), before
+    GoTrue is asked. A wrong password is a **403** ``wrong_password``: 401 keeps meaning that the
+    session itself is stale. A password that could not be checked is a **503**
+    ``auth_unavailable``.
+    """
+    if auth.session_id is None:
+        raise HTTPException(status_code=403, detail={"code": "session_required"})
+    try:
+        cooldown.check_and_stamp(auth.user_id)
+    except CooldownError as exc:
+        raise HTTPException(status_code=429, detail=_cooldown_detail(exc)) from exc
+    user_id = uuid.UUID(auth.user_id)
+    try:
+        ok = service.verify_password(user_id, body.password)
+    except (AuthUnavailableError, ExternalServiceError):
+        # Neither exception is logged or chained: both can carry GoTrue's response text.
+        log.info("auth.reauth", user_id=auth.user_id, ok=False, code="auth_unavailable")
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "auth_unavailable"},
+            headers={"Cache-Control": "private, no-store"},
+        ) from None
+    log.info("auth.reauth", user_id=auth.user_id, ok=ok)
+    if not ok:
+        raise HTTPException(status_code=403, detail={"code": "wrong_password"})
+    return ReauthResponseDTO(
+        elevatedToken=mint_elevated_token(
+            user_id=user_id, session_id=auth.session_id, settings=settings
+        ),
+        expiresInSeconds=ELEVATED_TTL_SECONDS,
+    )
 
 
 @router.post("/auth/parent/request-code", response_model=ParentCodeRequestResponseDTO)
@@ -495,18 +557,25 @@ def parent_signup(
     and swallowed exactly like the race above. A successful link tells every
     parent already linked: the email is queued in the redemption's
     transaction, the inbox notice is sent here after it.
+
+    **A phone is required (UD-11)**, validated and stored exactly as in
+    :func:`signup` (422 ``phone_required`` / ``phone_invalid``). It is checked after the
+    proof token and the invite, so a bad token is still a 401 and a dead invite a 404, and
+    before any account exists.
     """
     try:
         claims = decode_email_proof_token(body.proofToken, settings)
     except TokenError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     _require_live_parent_invite(invite_service, claims.invite_code, refuse_at_parent_limit=True)
+    phone = require_valid_phone(body.phone)
     try:
         result = service.signup(
             claims.email,
             body.password,
             Role.parent,
             display_name=body.displayName,
+            phone=phone,
             device=_device_context(body.deviceId, user_agent),
             accepted_terms=body.acceptedTerms,
             email_verified=True,

@@ -41,6 +41,13 @@
 .brand-closing-binny { display:block; overflow:visible; }
 .brand-closing-bubble { position:absolute; right:150px; bottom:150px; padding:10px 14px; border-radius:14px 14px 4px 14px; background:var(--brand-white); color:var(--brand-abyss); font:700 15px/normal var(--brand-body); white-space:nowrap; box-shadow:0 12px 24px -12px var(--brand-art-21); }
 .brand-closing[data-motion=active] .brand-closing-peek { animation:brand-peek-rise 900ms cubic-bezier(.3,1.5,.5,1) 300ms both; }
+/* Blink: the eye group squashes to a slit for a few frames every 4.2s. fill-box keeps the origin on the eyes, not the SVG viewport. */
+@keyframes brand-binny-blink { 0%,44%,48%,100% { transform:scaleY(1); } 46% { transform:scaleY(.1); } }
+.brand-binny-eyes { transform-box:fill-box; transform-origin:center; }
+@media (prefers-reduced-motion:no-preference) {
+  .brand-faq-binny .brand-binny-eyes { animation:brand-binny-blink 4.2s linear infinite; }
+  .brand-closing[data-motion=active] .brand-binny-eyes { animation:brand-binny-blink 4.2s linear 2s infinite; }
+}
 .brand-closing-binny .brand-binny-ear { transform-box:fill-box; transform-origin:50% 100%; }
 .brand-closing[data-motion=active] .brand-closing-binny .brand-binny-ear-left { animation:brand-ear-left 1.4s ease-in-out 1.2s infinite; }
 .brand-closing[data-motion=active] .brand-closing-binny .brand-binny-ear-right { animation:brand-ear-right 1.4s ease-in-out 1.2s infinite; }

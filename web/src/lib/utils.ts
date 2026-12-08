@@ -45,14 +45,19 @@ const CUSTOM_FONT_SIZE_CLASSES = [
   "field",
   // ── Build-era names, still live until Phase 4 migrates the last call site ──
   "display-xs",
+  "title-bar",
   "label-sm",
   "metadata",
   "dense-lg",
   "dense",
   "dense-sm",
   "md",
+  "ring-num",
   "2xs",
   "3xs",
+  // ── Hero numerals sized to the teacher Papers mock ──
+  "numeral-lg",
+  "numeral-xl",
 ] as const
 
 const twMerge = extendTailwindMerge({

@@ -76,6 +76,7 @@ STUDENT_PUT_ROUTES = [
     ("/api/me/student-profile/enrolments", {"enrolments": []}),
     ("/api/me/student-profile/enrolments/0625/confidence-ratings", {"ratings": {}}),
 ]
+_BATCH_ID = "00000000-0000-0000-0000-0000000000b1"
 # Teacher routes are gated at the router level, so proving the guard on a
 # representative spread of GETs proves it for the whole router.
 TEACHER_GET_ROUTES = [
@@ -88,6 +89,17 @@ TEACHER_GET_ROUTES = [
     "/api/teacher/overview",
     "/api/quizzes/topics",
     "/api/quizzes/pools",
+    # Bulk upload (cover-linking Task 7): the router guard covers the new reads too.
+    f"/api/papers/batches/{_BATCH_ID}",
+    f"/api/papers/{_BATCH_ID}/student-options",
+]
+# The new batch / student-picker writes (cover-linking Task 7), as (method, path, body).
+TEACHER_WRITE_ROUTES = [
+    ("POST", "/api/papers/batches", None),
+    ("POST", f"/api/papers/batches/{_BATCH_ID}/release", None),
+    ("PUT", f"/api/papers/{_BATCH_ID}/student", {"studentId": None}),
+    ("POST", f"/api/papers/{_BATCH_ID}/cover/retry", None),
+    ("POST", f"/api/papers/{_BATCH_ID}/show", None),
 ]
 # School-admin seat surface. Gated at the router level to school_admin alone; a
 # representative spread proves the guard for the whole router.
@@ -236,6 +248,35 @@ def test_teacher_route_rejects_student(
     )
     resp = _client(app).get(path)
     assert resp.status_code == 403, path
+
+
+@pytest.mark.parametrize(("method", "path", "body"), TEACHER_WRITE_ROUTES)
+def test_teacher_write_without_token_is_401(
+    app_and_store: tuple[object, HistoryStore],
+    method: str,
+    path: str,
+    body: dict[str, object] | None,
+) -> None:
+    app, _ = app_and_store
+    resp = _client(app).request(method, path, json=body)
+    assert resp.status_code == 401, (method, path)
+
+
+@pytest.mark.parametrize("role", [Role.student, Role.parent])
+@pytest.mark.parametrize(("method", "path", "body"), TEACHER_WRITE_ROUTES)
+def test_teacher_write_rejects_student_and_parent(
+    app_and_store: tuple[object, HistoryStore],
+    method: str,
+    path: str,
+    body: dict[str, object] | None,
+    role: Role,
+) -> None:
+    app, _ = app_and_store
+    app.dependency_overrides[get_auth_context] = lambda: AuthContext(  # type: ignore[attr-defined]
+        user_id="00000000-0000-0000-0000-0000000000cc", role=role.value
+    )
+    resp = _client(app).request(method, path, json=body)
+    assert resp.status_code == 403, (method, path, role)
 
 
 def test_teacher_route_accepts_school_admin_and_platform_admin(

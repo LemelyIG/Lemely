@@ -1,3 +1,5 @@
+import type { ExamZone } from "./referenceTypes"
+
 /*
  * TS interfaces mirroring lemely/web/schemas_me.py field-for-field (camelCase).
  * `/api/me/*` is reachable by every authenticated role (teacher, student,
@@ -38,6 +40,19 @@ export interface Profile {
    */
   timezone: string | null
   timezoneIsExplicit: boolean
+  /**
+   * The stored number in E.164, or `null` when none is on file or the stored value is not valid
+   * (UD-11). `phoneMissing` is exactly `phone === null`; read by the phone banner and the
+   * profile card. Required for the reason `emailVerified` is: the backend deploys first.
+   */
+  phone: string | null
+  phoneMissing: boolean
+}
+
+/** Response for `PUT /api/me/phone`: the stored (normalised) number. */
+export interface PhoneState {
+  phone: string
+  phoneMissing: boolean
 }
 
 /** Body for `PUT /api/me/timezone` (mirrors `TimezoneUpdateDTO`). See
@@ -95,6 +110,10 @@ export interface StudentProfile {
   hasExternalLessons: boolean | null
   weeklyStudyHours: number | null
   onboardingCompletedAt: string | null
+  /** Where the student sits exams: an `ExamLocation.value`. Egypt until changed. */
+  examLocation: string
+  /** The zone `examLocation` maps to, set by the server. */
+  examZone: ExamZone
   /**
    * Whether this student is hidden from public leaderboards (P5.3 chunk A).
    *
@@ -116,6 +135,8 @@ export interface StudentProfileWithEnrolments {
  * omitted key must never be sent as `undefined`, since a defaulted/sent
  * sentinel is exactly what D4.5 forbids. */
 export interface StudentProfileUpdate {
+  /** Never null; the server derives the zone from it. */
+  examLocation?: string
   qualificationLevel?: string | null
   gradeLevel?: string | null
   schoolName?: string | null

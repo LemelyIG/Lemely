@@ -56,6 +56,15 @@ describe("staffDestinationFor", () => {
     expect(staffDestinationFor("parent", notification({ type: "announcement" }))).toBeNull()
   })
 
+  it("labels the parent's teacher-message notice, which has nowhere to open", () => {
+    const notice = notification({
+      type: "announcement",
+      payload: { announcementId: "a-1", studentId: "stu-1" },
+    })
+    expect(staffTypeLabel("announcement")).toBe("Announcement")
+    expect(staffDestinationFor("parent", notice)).toBeNull()
+  })
+
   it("encodes the id", () => {
     expect(staffDestinationFor("teacher", notification({ payload: { studentId: "a b" } }))).toBe(
       "/teacher/students/a%20b",
@@ -84,6 +93,12 @@ describe("the four states", () => {
   it("words the empty state for each role, and the error state once for both", () => {
     expect(TEACHER_INBOX_EMPTY.body).toContain("a student you teach")
     expect(PARENT_INBOX_EMPTY.body).toContain("your child")
+    // A teacher's post reaches a parent's inbox only after they switch that email on (it is off
+    // by default), so the empty state must make the posts conditional, never promise them.
+    expect(PARENT_INBOX_EMPTY.body).toContain("If you turn on")
+    expect(PARENT_INBOX_EMPTY.body).toContain("in Emails")
+    expect(PARENT_INBOX_EMPTY.body).toContain("class or school")
+    expect(PARENT_INBOX_EMPTY.body).not.toContain("or a teacher posts")
     expect(STAFF_INBOX_ERROR.heading).toBe("Notifications could not be loaded")
   })
 })

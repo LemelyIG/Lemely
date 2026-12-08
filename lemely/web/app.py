@@ -9,6 +9,7 @@ endpoints are added.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
@@ -19,14 +20,36 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from lemely import __version__
+from lemely.db.session import get_sessionmaker
 from lemely.io.model_table import configured_models
-from lemely.runtime.config import anthropic_key_missing_tags, log_marking_flags
+from lemely.reference_admin.limits import CHUNK_MAX_BYTES
+from lemely.runtime.config import (
+    anthropic_key_missing_tags,
+    jwt_secret_problem,
+    log_marking_flags,
+)
 from lemely.runtime.errors import AccessRestrictedError, EmptyGradeBoundaryStoreError
 from lemely.web.deps import access_restricted_detail, get_settings, get_sweeper
 from lemely.web.edge import BodyLimitMiddleware
+from lemely.web.llm_price_refresh import (
+    install_stale_refresh,
+    refresh_prices,
+    uninstall_stale_refresh,
+)
 from lemely.web.routers import (
     access,
     admin,
+    admin_automations,
+    admin_billing,
+    admin_billing_customers,
+    admin_billing_health,
+    admin_billing_margin,
+    admin_billing_payments,
+    admin_billing_settings,
+    admin_corpus,
+    admin_marking,
+    admin_reference,
+    admin_release,
     admin_tutor_sanctions,
     admin_tutoring_moderation,
     admin_tutoring_reports,
@@ -34,22 +57,33 @@ from lemely.web.routers import (
     admin_waitlist,
     announcements,
     auth,
+    billing,
+    class_exams,
     classes,
     client_errors,
     contact,
+    email_unsubscribe,
     exam_calendar,
     flashcards,
     friends,
+    internal_automations,
+    internal_jobs,
+    internal_tasks,
     invites,
     leaderboard,
+    marking,
     me,
     meta,
     notifications,
+    paper_result,
     parent,
     parent_bookings,
     parent_tutor_access,
+    paymob_webhooks,
     placement,
     practice,
+    practice_hub,
+    practice_run,
     quiz,
     reference,
     review,
@@ -59,12 +93,14 @@ from lemely.web.routers import (
     student_bookings,
     student_classes,
     student_deletion,
+    student_home,
     student_reviews,
     student_self_review,
     student_tutor_access,
     student_tutoring_settings,
     study_plan,
     teacher,
+    teacher_team,
     tutor_bookings,
     tutor_evidence,
     tutor_preview,
@@ -78,12 +114,21 @@ from lemely.web.routers import (
     tutoring_public,
     tutoring_reports,
     tutoring_reviews,
+    usage,
     waitlist,
     widget,
     xp,
 )
 from lemely.web.scheduled_notifications import run_sweeper
+from lemely.web.settings_errors import SETTINGS_ERROR_CODES, settings_unavailable_handler
+from lemely.web.tasks import missing_cloud_settings
 from lemely.web.tutoring_email import MOCK_WARNING, email_delivery_mode
+from lemely.web.usage import (
+    UsageBlocked,
+    UsageUnavailable,
+    usage_blocked_handler,
+    usage_unavailable_handler,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator, Sequence
@@ -128,6 +173,14 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     ``TestClient(app)``, which is why every pre-existing test is unaffected.
     """
     settings = get_settings()
+    # A test-mode Paymob key under ``expect_live`` stops the app here (a plain error, no
+    # credentials in it); a public/secret mode mismatch only alerts, and checkout answers 503.
+    settings.paymob.require_live_keys()
+    settings.paymob.log_key_mode_mismatch()
+    if os.environ.get("K_SERVICE"):
+        problem = jwt_secret_problem(settings.supabase.jwt_secret.get_secret_value())
+        if problem is not None:
+            raise RuntimeError(f"LEMELY_SUPABASE__JWT_SECRET: {problem}; refusing to start.")
     log_marking_flags(settings.grading.marking_options())
     if (
         settings.access.restricted
@@ -150,9 +203,41 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "those calls will fail until it is configured",
             ", ".join(missing_claude),
         )
+    # UD13-D: the admin AI price overrides are installed before the first call is priced; a failure
+    # is logged and the code and config prices apply until a later refresh succeeds. From here on
+    # a price read that finds them a minute old refreshes them, so this instance follows admin
+    # writes even when Cloud Scheduler sends its sweeps to another one.
+    install_stale_refresh(get_sessionmaker(settings))
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(refresh_prices, get_sessionmaker(settings))
+    if (
+        os.environ.get("K_SERVICE")
+        and settings.tasks.backend == "inline"
+        and settings.tasks.marking_via_tasks
+    ):
+        raise RuntimeError(
+            "[tasks] marking_via_tasks needs backend=cloud on a deployed service: "
+            "refusing to start."
+        )
+    if settings.tasks.backend == "cloud":
+        # Fail at boot, not on the first marking request, when the deploy is misconfigured.
+        missing_tasks = missing_cloud_settings(settings.tasks)
+        if missing_tasks:
+            raise RuntimeError(
+                f"[tasks] backend=cloud needs: {', '.join(missing_tasks)}: refusing to start."
+            )
+    if settings.tasks.serve_worker_routes or settings.tasks.serve_task_routes:
+        log.info("worker routes mounted: serving /api/internal/tasks/*")
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
-    if settings.notifications.sweeper_enabled:
+    # The worker never sweeps: the API service already does, and two would race. With
+    # backend=cloud and the task routes served, the sweep is a self-rescheduling Cloud Task
+    # (POST /sweep), not this loop; a cloud backend without the route keeps the loop.
+    if (
+        settings.notifications.sweeper_enabled
+        and not settings.tasks.serve_worker_routes
+        and not (settings.tasks.backend == "cloud" and settings.tasks.serve_task_routes)
+    ):
         task = asyncio.create_task(
             run_sweeper(
                 get_sweeper(),
@@ -167,6 +252,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        uninstall_stale_refresh()
         if task is not None:
             stop.set()
             await task
@@ -192,8 +278,15 @@ def create_app() -> FastAPI:
     app.add_middleware(
         BodyLimitMiddleware,
         limit=waitlist.MAX_BODY_BYTES,
-        paths=waitlist.BODY_LIMITED_PATHS,
+        paths=waitlist.BODY_LIMITED_PATHS | email_unsubscribe.BODY_LIMITED_PATHS,
         methods=frozenset({"POST", "PATCH"}),
+    )
+    # A release chunk is capped before FastAPI or the route reads it (the route caps it too).
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limit=CHUNK_MAX_BYTES,
+        path_pattern=admin_release.CHUNK_PATH,
+        methods=frozenset({"PUT"}),
     )
     app.include_router(meta.router)
     app.include_router(access.router)
@@ -201,16 +294,22 @@ def create_app() -> FastAPI:
     app.include_router(client_errors.router)
     app.include_router(contact.router)
     app.include_router(waitlist.router)
+    app.include_router(email_unsubscribe.router)
     app.include_router(admin_waitlist.router)
+    app.include_router(internal_jobs.router)
     app.include_router(auth.router)
     app.include_router(teacher.router)
     app.include_router(classes.router)
+    app.include_router(class_exams.router)
     app.include_router(review.router)
     app.include_router(quiz.router)
     app.include_router(quiz.student_router)
     app.include_router(placement.router)
     app.include_router(practice.router)
+    app.include_router(practice_run.router)
+    app.include_router(practice_hub.router)
     app.include_router(flashcards.router)
+    app.include_router(flashcards.worker_router)
     app.include_router(study_plan.router)
     app.include_router(leaderboard.router)
     app.include_router(xp.router)
@@ -222,9 +321,19 @@ def create_app() -> FastAPI:
     app.include_router(exam_calendar.router)
     app.include_router(notifications.router)
     app.include_router(student.router)
+    app.include_router(marking.router)
+    app.include_router(student_home.router)
     app.include_router(school.router)
     app.include_router(admin.router)
+    app.include_router(admin_billing.router)
+    app.include_router(admin_billing_customers.router)
+    app.include_router(admin_billing_health.router)
+    app.include_router(admin_billing_margin.router)
+    app.include_router(admin_billing_payments.router)
+    app.include_router(admin_billing_settings.router)
+    app.include_router(admin_marking.router)
     app.include_router(invites.router)
+    app.include_router(teacher_team.router)
     app.include_router(parent.router)
     app.include_router(me.router)
     app.include_router(announcements.router)
@@ -252,6 +361,34 @@ def create_app() -> FastAPI:
     app.include_router(admin_tutor_sanctions.router)
     app.include_router(tutoring_reports.router)
     app.include_router(admin_tutoring_reports.router)
+    app.include_router(billing.router)
+    app.include_router(paymob_webhooks.router)
+    app.include_router(usage.router)
+    # Paymob billing Phase 06: a settled metered job may queue an auto top-up, and a settled
+    # upgrade or seat purchase pushes the new renewal amount (both idempotent across apps).
+    from lemely.web.deps_billing import auto_topup_post_settle, register_billing_amount_pusher
+    from lemely.web.usage import register_post_settle_hook
+
+    register_post_settle_hook(auto_topup_post_settle)
+    register_billing_amount_pusher()
+    # Billing spec §5.7: a blocked metered action is a top-level 402 body, not `detail`.
+    app.add_exception_handler(UsageBlocked, usage_blocked_handler)
+    # A ledger outage that stopped metered work before it started: 503 + Retry-After.
+    app.add_exception_handler(UsageUnavailable, usage_unavailable_handler)
+    # UD-13: a missing ``billing_settings`` row is a retryable 503 with a code, never a bare 500.
+    for settings_error in SETTINGS_ERROR_CODES:
+        app.add_exception_handler(settings_error, settings_unavailable_handler)
+    tasks_settings = get_settings().tasks
+    if tasks_settings.serve_worker_routes:
+        app.include_router(internal_tasks.worker_router)
+    if tasks_settings.serve_task_routes:
+        app.include_router(internal_tasks.backend_router)
+    app.include_router(internal_automations.router)
+    app.include_router(paper_result.router)
+    app.include_router(admin_corpus.router)
+    app.include_router(admin_release.router)
+    app.include_router(admin_reference.router)
+    app.include_router(admin_automations.router)
 
     @app.exception_handler(AccessRestrictedError)
     async def _access_restricted(_request: Request, exc: AccessRestrictedError) -> JSONResponse:

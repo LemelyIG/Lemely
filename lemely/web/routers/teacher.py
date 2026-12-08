@@ -30,11 +30,21 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, NoReturn
+from typing import TYPE_CHECKING, Annotated, Literal, NoReturn, Protocol
 
 import anyio
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 
 from lemely.core.analytics import (
     aggregate_weaknesses_from_history,
@@ -61,6 +71,10 @@ from lemely.core.history import (
     is_paper,
     latest_grade_bearing,
 )
+from lemely.core.metered_actions import MAX_ESTIMATE_INPUTS, MeteredAction, UsageTarget
+from lemely.core.object_keys import SCHEME_OBJECT_NAME
+from lemely.core.payer_chain import UsageBlockReason
+from lemely.core.rounding import round_half_up
 from lemely.core.schemas import (
     REVIEW_CONFIDENCE_THRESHOLD,
     AccuracyReport,
@@ -68,6 +82,7 @@ from lemely.core.schemas import (
     WeaknessReport,
     marker_scored,
 )
+from lemely.core.team_permissions import TeamPermission
 from lemely.db.at_risk_repo import (
     AtRiskAcknowledgementRow,
     AtRiskAckOwnershipError,
@@ -81,6 +96,7 @@ from lemely.db.deletion_repo import (
     PaperNotRestorableError,
     TeacherPaperDeletionService,
 )
+from lemely.db.exam_cells_repo import ExamCellsRepository
 from lemely.db.history_repo import parse_user_id
 from lemely.db.models.enums import SESSION_MONTH_LABELS, QuestionSource, Role, UploadStatus
 from lemely.db.question_bank_repo import (
@@ -88,19 +104,34 @@ from lemely.db.question_bank_repo import (
     QuestionBankService,
     generated_questions_to_bank_rows,
 )
+from lemely.db.released_attempt import SYNC_FAILED, ReleasedAttemptSyncError
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository, SchemeCorpusRow
 from lemely.db.teacher_paper_repo import (
+    BatchStudentTakenError,
+    ResultsLinkError,
+    RosterStudent,
+    StudentNotInClassesError,
     TeacherPaperDeletedError,
     TeacherPaperRepository,
     TeacherPaperRow,
+    TeacherRunSupersededError,
+)
+from lemely.db.upload_batch_repo import (
+    BatchNotFoundError,
+    BatchReleasedError,
+    BatchRow,
+    NothingToReleaseError,
+    UploadBatchRepository,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 from lemely.db.review_queue_rules import review_reasons_for
 from lemely.db.review_repo import ReviewService
 from lemely.db.student_profile_repo import StudentProfileService
+from lemely.io.det.profiles import get_profile
 from lemely.io.gemini import GeminiClient, script_cost_scope
+from lemely.io.grade_boundaries import GradeBoundaryStore
 from lemely.io.question_generation import QuestionGenerator
 from lemely.io.scan_limits import ScanRejectedError
 from lemely.io.scan_metadata import ScanMetadataExtractor
@@ -110,12 +141,16 @@ from lemely.io.storage import StorageBackend, StorageObjectNotFoundError
 from lemely.io.teacher_quiz import TeacherQuizBuilder
 from lemely.runtime import sandbox
 from lemely.runtime.config import Settings, llm_key_configured
+from lemely.runtime.errors import ExternalServiceError
 from lemely.runtime.events import Event, EventType, bus, current_run_id
 from lemely.web.deps import (
     AuthContext,
+    TeamActor,
     get_at_risk_ack_service,
     get_auth_context,
+    get_boundary_store,
     get_class_service,
+    get_exam_cells_repo,
     get_gemini_client,
     get_history_store,
     get_question_bank_service,
@@ -126,7 +161,9 @@ from lemely.web.deps import (
     get_student_profile_service,
     get_teacher_paper_deletion_service,
     get_teacher_paper_repo,
+    get_upload_batch_repo,
     require_role,
+    require_team_permission,
 )
 from lemely.web.schemas import (
     question_to_dto,
@@ -141,6 +178,14 @@ from lemely.web.schemas_analytics import (
     StudentTrendPointDTO,
     StudentWeaknessDTO,
     SubjectPredictionDTO,
+)
+from lemely.web.schemas_marking import (
+    BatchCreatedDTO,
+    BatchDTO,
+    BatchPaperDTO,
+    LinkDTO,
+    SetStudentBody,
+    StudentOptionsDTO,
 )
 from lemely.web.schemas_teacher import (
     AcknowledgeAtRiskRequestDTO,
@@ -172,6 +217,20 @@ from lemely.web.schemas_teacher import (
     StudentRowDTO,
     UploadResponseDTO,
 )
+from lemely.web.services.cover_link import (
+    batch_class_results,
+    fail_cover_read,
+    read_and_match,
+    record_unread,
+)
+from lemely.web.services.marking_progress import parse_page_crops
+from lemely.web.services.upload_batches import (
+    batch_dto,
+    batch_paper_dto,
+    effective_link,
+    ready_to_release,
+    student_options,
+)
 from lemely.web.upload_utils import (
     SANDBOX_FAILED_DETAIL,
     SCHEME_PARSE_UNAVAILABLE_DETAIL,
@@ -179,6 +238,18 @@ from lemely.web.upload_utils import (
     check_upload_cap,
     safe_upload_name,
     sandbox_failure_to_http,
+    scan_object_name,
+)
+from lemely.web.usage import (
+    USAGE_UNAVAILABLE_MESSAGE,
+    MeteredJob,
+    UsageBlocked,
+    UsageGrantContext,
+    UsageMeter,
+    UsageUnavailable,
+    get_usage_meter,
+    request_from_team,
+    require_usage,
 )
 
 log = structlog.get_logger(__name__)
@@ -287,6 +358,15 @@ _AT_RISK_GRADES = {"D", "E", "F", "G", "U"}
 # cycle (``classes.py`` already imports from this module).
 _STAFF_ROLES = (Role.teacher, Role.school_admin, Role.platform_admin)
 
+# Paymob billing Phase 03 (spec §2.3): routes an assistant may use for their lead
+# teacher. All pass the router's STAFF triple, so the wired role guard is unchanged.
+_TEAM_VIEW = require_team_permission(TeamPermission.VIEW_RESULTS, *_STAFF_ROLES)
+_TEAM_MARK = require_team_permission(TeamPermission.MARK, *_STAFF_ROLES)
+_TEAM_REGRADE = require_team_permission(TeamPermission.REGRADE, *_STAFF_ROLES)
+_TEAM_QUIZ = require_team_permission(TeamPermission.GENERATE_QUIZ, *_STAFF_ROLES)
+_TEAM_MANAGE_CLASSES = require_team_permission(TeamPermission.MANAGE_CLASSES, *_STAFF_ROLES)
+_TEAM_MANAGE_STUDENTS = require_team_permission(TeamPermission.MANAGE_STUDENTS, *_STAFF_ROLES)
+
 #: Per-band ceiling on how many previously generated bank questions
 #: :func:`_existing_questions` pulls in as reuse material. A bound, not a
 #: page size: the builder only ever needs a few candidates per band, and an
@@ -351,6 +431,62 @@ _TRACKER_POLL_SECONDS = 0.2
 #: has not moved in ``stale_after`` — the worker that owned it died (a crash, a
 #: deploy) without a chance to call :meth:`~TeacherPaperRepository.fail`.
 _LOST_RUN_ERROR = "This run was lost when its server instance stopped. Re-run marking to try again."
+
+#: Shown when a paper's usage hold expired while it waited in the queue and the
+#: balance no longer covers it (``job.run()`` raises :class:`UsageBlocked` on entry).
+CREDITS_RAN_OUT_MESSAGE = (
+    "Credits ran out while this paper was waiting. Top up, then re-run marking."
+)
+
+#: The sentence a queued paper fails with when it is blocked on entry, by reason and by
+#: whether the run is an assistant's. An assistant's work is billed to the lead (R4), so
+#: where only the lead can act (credits, plan, debt) the assistant is pointed at them.
+_USAGE_BLOCKED_MESSAGES: dict[tuple[UsageBlockReason, bool], str] = {
+    (UsageBlockReason.INSUFFICIENT_CREDITS, False): CREDITS_RAN_OUT_MESSAGE,
+    (UsageBlockReason.INSUFFICIENT_CREDITS, True): (
+        "Credits ran out while this paper was waiting. Ask the lead teacher to top up "
+        "or raise your limit, then re-run marking."
+    ),
+    (UsageBlockReason.USAGE_LIMIT_REACHED, False): (
+        "A usage limit was reached while this paper was waiting, so it was not marked. "
+        "Re-run marking once the limit allows."
+    ),
+    (UsageBlockReason.USAGE_LIMIT_REACHED, True): (
+        "Your usage limit was reached while this paper was waiting, so it was not marked. "
+        "Ask the lead teacher to raise it, then re-run marking."
+    ),
+    (UsageBlockReason.NO_ACTIVE_PLAN, False): (
+        "There is no active plan or credit to mark this paper, so it was not marked. "
+        "Add credits, then re-run marking."
+    ),
+    (UsageBlockReason.NO_ACTIVE_PLAN, True): (
+        "The lead teacher has no active plan or credit to mark this paper, so it was not "
+        "marked. Ask them to add credits, then re-run marking."
+    ),
+    (UsageBlockReason.OUTSTANDING_DEBT, False): (
+        "An unpaid balance is blocking marking, so this paper was not marked. "
+        "Settle it, then re-run marking."
+    ),
+    (UsageBlockReason.OUTSTANDING_DEBT, True): (
+        "An unpaid balance on the lead teacher's account is blocking marking, so this "
+        "paper was not marked. Ask them to settle it, then re-run marking."
+    ),
+    (UsageBlockReason.OUT_OF_SEAT_SCOPE, False): (
+        "This paper is not covered by your plan, so it was not marked."
+    ),
+    (UsageBlockReason.OUT_OF_SEAT_SCOPE, True): (
+        "This paper is not covered by the lead teacher's plan, so it was not marked."
+    ),
+}
+
+
+def usage_blocked_message(reason: UsageBlockReason, *, assistant: bool) -> str:
+    """The sentence a paper blocked on entry fails with ("credits ran out" only for credits).
+
+    ``assistant`` is whether the run bills a lead teacher on an assistant's behalf: the
+    sentence then names the lead wherever only the lead can act.
+    """
+    return _USAGE_BLOCKED_MESSAGES[(reason, assistant)]
 
 
 def _viewer(auth: AuthContext) -> tuple[uuid.UUID, Role]:
@@ -507,6 +643,21 @@ def _track_progress(
             repo.set_progress(paper_id, index, total)
 
 
+#: The failure text for a paper with no resolvable mark scheme. The recent-uploads row
+#: and the progress route compare against it to show "No mark scheme" rather than
+#: "Marking stopped", so change the wording here, never at a call site.
+NO_SCHEME_MESSAGE = (
+    "No mark scheme could be resolved for this paper — nothing was marked. "
+    "Attach one on upload, or add it under Mark schemes and re-run."
+)
+
+#: The only failure text a crashed marking run stores on its paper, and the only text a failed
+#: exam-only read puts on the bus. Fixed on purpose: the text of an exception can carry the
+#: parameters of the statement that failed, and those hold the student's answers.
+GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
+DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -515,6 +666,9 @@ def _run_grading_job(
     history_store: HistoryStoreProtocol,
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
+    *,
+    job: MeteredJob,
+    claim_token: datetime | None,
 ) -> None:
     """Detect, resolve, extract and mark one paper on this instance's pool. Never raises.
 
@@ -539,6 +693,37 @@ def _run_grading_job(
     to the same id, so a second run on this instance (or, once
     :data:`_grading_pool` grows past one worker, a concurrent one on another)
     cannot mix progress counters with this one.
+
+    ``job`` was reserved by the request that claimed the run (billing spec §5.7).
+    Its cost scope opens here, on the pool thread, because a pool task does not
+    inherit the request's context; ``with job.run():`` encloses every paid call
+    (and ``script_cost_scope``), and the work joins nothing it started before the
+    block exits, so the total it reads is complete. A run that fails, finds no
+    paper, finds the paper deleted mid-run, or resolves no scheme is released,
+    never charged (billing spec §2.4). The progress tracker thread makes no paid
+    call, so it stays outside the scope. A failure in the setup before the scope
+    opens releases the hold too.
+
+    ``claim_token`` is the ``run_started_at`` the winning ``claim_run`` stamped.
+    Nothing writes to a row while its job waits in the pool's queue, so after
+    the stale window the console offers a re-run, and that re-run reclaims the
+    row with a new token and queues its own job. Every write that ends the run
+    is conditional on the token, in the repository: ``confirm_run`` before
+    ``job.run()`` opens (a superseded job is released without touching the
+    ledger, and a job that waited past the stale window refreshes its row in the
+    same statement, so it cannot be reclaimed before its first write); ``finish``
+    under its row lock (a superseded run abandons, charged 0); and every
+    ``fail``, so a superseded run never marks the newer run's paper failed. One
+    paper is never marked or charged twice. The token is the row's, not the
+    job's: ``job.run()`` may replace the job id when it re-reserves.
+
+    ``job.run()`` raises :class:`UsageBlocked` on entry when the hold expired
+    while the job was queued and the chain can no longer cover it. Nothing is
+    held then and no model call has been made; the paper fails with the sentence
+    :func:`usage_blocked_message` gives for the reason, unless a newer run owns the
+    row. A ledger that cannot restart the hold raises :class:`UsageUnavailable`
+    instead: the same guard,
+    and the paper fails with :data:`USAGE_UNAVAILABLE_MESSAGE` (charged 0, no model call).
     """
     from lemely.web.routers.student import resolve_mark_scheme
     from lemely.web.services.grading import (
@@ -550,86 +735,154 @@ def _run_grading_job(
     )
 
     run_id_token = current_run_id.set(f"teacher:{paper_id}")
-    progress_queue = bus.subscribe_queue(f"teacher:{paper_id}")
-    stop = threading.Event()
-    tracker = threading.Thread(
-        target=_track_progress,
-        args=(repo, paper_id, progress_queue, stop),
-        daemon=True,
-    )
-    tracker.start()
+    progress_queue: queue.SimpleQueue[Event | None] | None = None
     try:
-        row = repo.get(paper_id)
-        if row is None:
+        progress_queue = bus.subscribe_queue(f"teacher:{paper_id}")
+        stop = threading.Event()
+        tracker = threading.Thread(
+            target=_track_progress,
+            args=(repo, paper_id, progress_queue, stop),
+            daemon=True,
+        )
+        tracker.start()
+    except BaseException:
+        # `job.run()` has not opened yet, so nothing else would release the hold.
+        if progress_queue is not None:
+            bus.unsubscribe_queue(progress_queue)
+        current_run_id.reset(run_id_token)
+        job.release()
+        raise
+    try:
+        # Before `job.run()`: a superseded job is released without a ledger extend
+        # or re-reserve, and a confirmed one has just refreshed its row's liveness.
+        try:
+            confirmed = claim_token is not None and repo.confirm_run(paper_id, claim_token)
+        except BaseException:
+            # `job.run()` has not opened, so nothing else would release the hold.
+            job.release()
+            raise
+        if not confirmed:
+            log.info("teacher_grade_superseded", paper_id=str(paper_id), at="start")
+            job.release()
             return
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
-            scan_dest = tmp_dir / Path(row.storage_path).name
-            scan_path = _download_to(storage, settings.storage.bucket, row.storage_path, scan_dest)
-            sibling: Path | None = None
-            if row.scheme_storage_path is not None:
-                # A scheme attached alongside the scan on upload — always
-                # preferred by `resolve_mark_scheme` over a corpus lookup.
-                sibling = _download_to(
-                    storage,
-                    settings.storage.bucket,
-                    row.scheme_storage_path,
-                    tmp_dir / "mark_scheme.pdf",
+        with job.run():
+            row = repo.get(paper_id)
+            if row is None:
+                job.abandon()
+                return
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_dir = Path(tmp)
+                scan_dest = tmp_dir / Path(row.storage_path).name
+                scan_path = _download_to(
+                    storage, settings.storage.bucket, row.storage_path, scan_dest
                 )
-            metadata = row.metadata
-
-            with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
-                # Detection is advisory: it names the card and helps the resolver
-                # match the parsed-scheme corpus, but a paper with an attached
-                # scheme marks fine without it. A failure here must not cost the
-                # teacher their marks, so it is warned about and stepped over.
-                if metadata is None and _detection_available(settings):
-                    try:
-                        metadata = ScanMetadataExtractor(gemini_client)(scan_path)
-                        repo.set_metadata(paper_id, metadata)
-                    except Exception as exc:
-                        log.exception("teacher_detection_failed", paper_id=str(paper_id))
-                        bus.publish(
-                            EventType.WARNING,
-                            paper_id=str(paper_id),
-                            message=f"Could not read this scan's exam details: {exc}",
-                        )
-
-                repo.set_stage(paper_id, "scheme")
-                scheme = row.mark_scheme or resolve_mark_scheme(
-                    sibling, corpus, settings, gemini_client, metadata=metadata
-                )
-                if scheme is None:
-                    repo.fail(
-                        paper_id,
-                        "No mark scheme could be resolved for this paper — nothing was marked. "
-                        "Attach one on upload, or add it under Mark schemes and re-run.",
+                sibling: Path | None = None
+                if row.scheme_storage_path is not None:
+                    # A scheme attached alongside the scan on upload — always
+                    # preferred by `resolve_mark_scheme` over a corpus lookup.
+                    sibling = _download_to(
+                        storage,
+                        settings.storage.bucket,
+                        row.scheme_storage_path,
+                        tmp_dir / "mark_scheme.pdf",
                     )
-                    return
-                repo.set_mark_scheme(paper_id, scheme)
+                metadata = row.metadata
 
-                repo.set_stage(paper_id, "extract")
-                extracted = extract_answers(scan_path, scheme, gemini_client=gemini_client)
-                ensure_binding_allows_marking(extracted)
+                with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
+                    # Detection is advisory: it names the card and helps the resolver
+                    # match the parsed-scheme corpus, but a paper with an attached
+                    # scheme marks fine without it. A failure here must not cost the
+                    # teacher their marks, so it is warned about and stepped over.
+                    #
+                    # A batch paper whose cover has not been read yet is linked to a
+                    # student in the same single call that detects its exam
+                    # (`read_and_match`); that call never raises and logs no name, so
+                    # its failures are recorded on the paper (`read_failed`), not here.
+                    linking = row.batch_id is not None and row.link_state is None
+                    detection = _detection_available(settings)
+                    if linking and not detection:
+                        record_unread(paper_id, repo)
+                    elif detection and (linking or metadata is None):
+                        try:
+                            extractor = ScanMetadataExtractor(gemini_client)
+                            if linking:
+                                metadata = read_and_match(
+                                    paper_id,
+                                    scan_path,
+                                    repo=repo,
+                                    extractor=extractor,
+                                    known=metadata,
+                                )
+                            else:
+                                metadata = extractor(scan_path)
+                                repo.set_metadata(paper_id, metadata)
+                        except Exception as exc:
+                            if linking:
+                                fail_cover_read(paper_id, repo, exc)
+                            else:
+                                log.error(
+                                    "teacher_detection_failed",
+                                    paper_id=str(paper_id),
+                                    error_type=type(exc).__name__,
+                                )
+                                bus.publish(
+                                    EventType.WARNING,
+                                    paper_id=str(paper_id),
+                                    message=DETECTION_FAILED_MESSAGE,
+                                )
 
-                repo.set_stage(paper_id, "mark")
-                # `student_id=None`/`history_store=None`: a console upload is never
-                # attributed to a student account (D1.12 — `TeacherPaper.student_id`
-                # is always null today), so there is nobody to record a history
-                # entry for. The marks live on this row and are served from it.
-                # integrity_settings: the operator's [integrity], as the student
-                # upload already passes (#259).
-                report = grade_paper(
-                    scheme,
-                    extracted,
-                    gemini_client=gemini_client,
-                    student_id=None,
-                    history_store=None,
-                    integrity_settings=settings.integrity,
-                    options=settings.grading.marking_options(),
-                    scan_path=scan_path,
-                )
-            repo.finish(paper_id, report)
+                    repo.set_stage(paper_id, "scheme")
+                    scheme = row.mark_scheme or resolve_mark_scheme(
+                        sibling, corpus, settings, gemini_client, metadata=metadata
+                    )
+                    if scheme is None:
+                        repo.fail(paper_id, NO_SCHEME_MESSAGE, run_token=claim_token)
+                        job.abandon()
+                        return
+                    repo.set_mark_scheme(paper_id, scheme)
+
+                    repo.set_stage(paper_id, "extract")
+                    extracted = extract_answers(scan_path, scheme, gemini_client=gemini_client)
+                    ensure_binding_allows_marking(extracted)
+
+                    repo.set_stage(paper_id, "mark")
+                    # `student_id=None`/`history_store=None`: grading never writes a
+                    # history entry itself. The marks live on this row. A paper in a
+                    # released batch with a linked student gets its student-visible
+                    # attempt from `finish` (`sync_released_attempt_in`), in the same
+                    # transaction.
+                    # integrity_settings: the operator's [integrity], as the student
+                    # upload already passes (#259).
+                    report = grade_paper(
+                        scheme,
+                        extracted,
+                        gemini_client=gemini_client,
+                        student_id=None,
+                        history_store=None,
+                        integrity_settings=settings.integrity,
+                        options=settings.grading.marking_options(),
+                        scan_path=scan_path,
+                    )
+                # Checks the token under the row lock: a superseded run raises and
+                # writes nothing, and `job.run()` releases it (charged 0).
+                repo.finish(paper_id, report, run_token=claim_token)
+    except UsageBlocked as exc:
+        # From `job.run()` entry, before any work: see the docstring.
+        log.warning("teacher_grade_usage_blocked", paper_id=str(paper_id), reason=exc.reason.value)
+        message = usage_blocked_message(
+            exc.reason, assistant=job.ctx.request.assistant_member_id is not None
+        )
+        repo.fail(paper_id, message, run_token=claim_token)
+    except UsageUnavailable:
+        # From `job.run()` entry too: the ledger could not restart the queued hold, so the
+        # run failed closed before any model call and charged nothing. A plain sentence, not
+        # "Grading failed: ...", and the same superseded-run guard as the block above.
+        log.warning("teacher_grade_usage_unavailable", paper_id=str(paper_id))
+        repo.fail(paper_id, USAGE_UNAVAILABLE_MESSAGE, run_token=claim_token)
+    except TeacherRunSupersededError:
+        # A re-run took the paper while this run graded it: its report was not saved,
+        # and the row belongs to the newer run.
+        log.info("teacher_grade_superseded", paper_id=str(paper_id), at="finish")
     except TeacherPaperDeletedError:
         # The teacher deleted the paper mid-run. Delete already ended the run
         # on the row, and `fail` would be a no-op on it anyway: this is an
@@ -647,14 +900,17 @@ def _run_grading_job(
             failed_checks=exc.failed_check_ids,
             reasons=exc.reasons,
         )
-        repo.fail(paper_id, TEACHER_BINDING_HELD_MESSAGE)
+        repo.fail(paper_id, TEACHER_BINDING_HELD_MESSAGE, run_token=claim_token)
     except Exception as exc:
         # Marking is a long Gemini/parser call chain and can genuinely fail.
-        # Recording it as a terminal state with the reason attached is the
-        # whole difference between a console that explains itself and one
-        # that shows "Queued" until someone reads the server log.
-        log.exception("teacher_grade_failed", paper_id=str(paper_id))
-        repo.fail(paper_id, f"Grading failed: {exc}")
+        # Recording it as a terminal state is the whole difference between a
+        # console that says so and one that shows "Queued" until someone reads
+        # the server log. Only the exception's type is logged and a fixed
+        # sentence stored: `str(exc)` and a traceback both print the
+        # parameters of a failed `report_json` write, which hold the student's
+        # answers (a dropped connection or a bad value reaches here).
+        log.error("teacher_grade_failed", paper_id=str(paper_id), error_type=type(exc).__name__)
+        repo.fail(paper_id, GRADING_FAILED_MESSAGE, run_token=claim_token)
     finally:
         # Unsubscribe first, so nothing else can be queued behind the stop flag.
         bus.unsubscribe_queue(progress_queue)
@@ -670,6 +926,8 @@ def _start_run_if_claimed(
     history_store: HistoryStoreProtocol,
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
+    *,
+    job: MeteredJob,
 ) -> bool:
     """Claim the run on the row; if this instance won, submit it to the local pool.
 
@@ -678,11 +936,31 @@ def _start_run_if_claimed(
     instance or another — ever wins the race for a given paper, so a regrade
     fired from two browser tabs, or two Cloud Run instances answering the same
     request, cannot double-mark the same scan.
+
+    A lost claim releases ``job``'s hold: the request that won holds its own. A
+    won claim hands ``job`` and the claim's ``run_started_at`` token to the pool,
+    whose run settles or releases it (a superseded run releases). A job
+    queued behind the pool's one worker that never runs (the instance stops
+    first) keeps its hold until the usage sweeper expires it at the job's
+    ``expires_at`` (the action's timeout plus slack), which releases it uncharged.
     """
     if not repo.claim_run(paper_id):
+        job.release()
         return False
+    # The token the claim just stamped. Read straight after winning: another claim
+    # can only take the row once its `updated_at` is a stale window old.
+    claim_token = repo.run_token(paper_id)
     _grading_pool.submit(
-        _run_grading_job, paper_id, settings, repo, storage, history_store, gemini_client, corpus
+        _run_grading_job,
+        paper_id,
+        settings,
+        repo,
+        storage,
+        history_store,
+        gemini_client,
+        corpus,
+        job=job,
+        claim_token=claim_token,
     )
     return True
 
@@ -878,17 +1156,25 @@ def _student_delta(history: StudentHistory) -> float | None:
 
 @router.post("/papers/upload", response_model=UploadResponseDTO)
 async def upload_paper(
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
     settings: Annotated[Settings, Depends(get_settings)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
+    crops: Annotated[str | None, Form()] = None,
+    batch_id: Annotated[uuid.UUID | None, Form()] = None,
 ) -> UploadResponseDTO:
     """Store the scan (+ optional scheme) in object storage, insert the row, start marking.
+
+    The paper joins the upload batch ``batch_id`` (the uploader's own and still open, else a
+    404 or 409 before anything is stored), or a batch of one made with it. A paper with no
+    scheme of its own takes the batch's.
 
     Keys: ``teacher/{uploaded_by}/{paper_id}/{safe_name}`` and a fixed
     ``mark_scheme.pdf`` sibling (spec §4.1). ``jobId`` equals ``paperId`` — the
@@ -902,30 +1188,202 @@ async def upload_paper(
     blocking network call made inline here would freeze every other request
     in the process — health checks included — for as long as it took, exactly
     the shape decision D6.13 removed from this route once already.
+
+    Metered as ``mark_paper`` (billing spec §5.7): the estimate is held after the
+    scan is validated (a rejected scan costs nothing) and before anything is
+    stored, so a 402 leaves no object, no row and no pool job. Any failure
+    between the hold and the pool submit releases it. Under the acting-teacher
+    header the lead pays, within the assistant's cap (R4).
     """
+    auth = actor.auth
     uploaded_by, _ = _viewer(auth)
+    try:
+        page_crops = parse_page_crops(crops)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    batch: BatchRow | None = None
+    if batch_id is not None:
+        try:
+            batch = await anyio.to_thread.run_sync(
+                functools.partial(batches.get_for_upload, batch_id, actor_id=uploaded_by)
+            )
+        except (BatchNotFoundError, BatchReleasedError) as exc:
+            raise _batch_unavailable(exc, str(batch_id)) from None
     paper_id = uuid.uuid4()
     prefix = f"teacher/{uploaded_by}/{paper_id.hex}"
 
     scan_bytes = await scan.read()
     check_upload_cap(scan_bytes, max_bytes=_MAX_UPLOAD_BYTES, content_type=scan.content_type)
     await anyio.to_thread.run_sync(check_scan_geometry, scan_bytes, scan.content_type)
-    scan_key = f"{prefix}/{_safe_upload_name(scan.filename, 'scan.pdf')}"
-    await anyio.to_thread.run_sync(
-        storage.upload, settings.storage.bucket, scan_key, scan_bytes, scan.content_type
+    # Billing spec §5.7: validated inputs first (rejects cost nothing), then hold the
+    # estimate before storing anything. Off the event loop: both calls hit Postgres.
+    usage = await anyio.to_thread.run_sync(
+        meter.authorize, request_from_team(actor, MeteredAction.MARK_PAPER)
     )
+    job = await anyio.to_thread.run_sync(meter.reserve, usage)
+    try:
+        scan_key = f"{prefix}/{scan_object_name(scan.filename)}"
+        await anyio.to_thread.run_sync(
+            storage.upload, settings.storage.bucket, scan_key, scan_bytes, scan.content_type
+        )
 
+        scheme_key: str | None = None
+        own_scheme_key: str | None = None
+        if mark_scheme is not None:
+            # Fixed server-side name, deliberately NOT the sanitised client
+            # basename: today's `resolve_mark_scheme` locates an attached scheme
+            # by looking for a sibling called exactly `mark_scheme.pdf` next to
+            # the scan — the same contract `routers/student.py` writes to.
+            scheme_bytes = await mark_scheme.read()
+            check_upload_cap(
+                scheme_bytes, max_bytes=_MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type
+            )
+            scheme_key = f"{prefix}/{SCHEME_OBJECT_NAME}"
+            await anyio.to_thread.run_sync(
+                storage.upload,
+                settings.storage.bucket,
+                scheme_key,
+                scheme_bytes,
+                mark_scheme.content_type,
+            )
+            own_scheme_key = scheme_key
+        elif batch is not None:
+            scheme_key = batch.scheme_storage_path
+
+        try:
+            await anyio.to_thread.run_sync(
+                functools.partial(
+                    repo.create,
+                    paper_id=paper_id,
+                    uploaded_by=uploaded_by,
+                    storage_path=scan_key,
+                    scheme_storage_path=scheme_key,
+                    original_filename=_safe_upload_name(scan.filename, "scan.pdf"),
+                    content_type=scan.content_type,
+                    byte_size=len(scan_bytes),
+                    batch_id=batch_id,
+                    own_batch=batch_id is None,
+                    page_crops=[c.model_dump(mode="json") for c in page_crops],
+                )
+            )
+        except (BatchNotFoundError, BatchReleasedError) as exc:
+            # The batch was released (or removed) after the check above: drop what this
+            # request stored. The batch's own scheme is not this request's to delete.
+            await _discard_objects(storage, settings.storage.bucket, scan_key, own_scheme_key)
+            raise _batch_unavailable(exc, str(batch_id)) from None
+        # Marking starts here, not when a browser asks for it. A teacher who
+        # uploads and immediately closes the tab still gets a graded paper.
+        _start_run_if_claimed(
+            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+        )
+    except BaseException:
+        # A ledger transaction: off the event loop (D6.13), and shielded so a
+        # cancelled request still releases its hold.
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(job.release)
+        raise
+    return UploadResponseDTO(jobId=str(paper_id), paperId=str(paper_id), detected=[])
+
+
+# ---------------------------------------------------------------------------
+# Bulk upload: batches, the student picker, release (cover linking).
+# ---------------------------------------------------------------------------
+
+_NOT_UPLOADER = "Only the person who uploaded this can do that."
+_NOT_YOUR_STUDENT = "That student is not in your classes."
+_BATCH_RELEASED = "This batch has been released, so it takes no more papers."
+_STUDENT_TAKEN = "Another paper in this batch is already linked to that student."
+_PAPER_GONE = "This paper was deleted."
+_NOT_IN_BATCH = "This paper is not part of an upload batch."
+_COVER_NOT_FAILED = "This cover is not waiting for another try."
+_NOTHING_TO_RELEASE = "No paper in this batch is ready to release yet."
+
+
+def _batch_unavailable(exc: Exception, batch_id: str) -> HTTPException:
+    """The refusal for a batch the caller cannot add to: unknown or not theirs, or released."""
+    if isinstance(exc, BatchReleasedError):
+        return HTTPException(status_code=409, detail=_BATCH_RELEASED)
+    return HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}")
+
+
+async def _discard_objects(storage: StorageBackend, bucket: str, *keys: str | None) -> None:
+    """Remove the objects a refused upload stored. A failure is logged, never raised."""
+    for key in keys:
+        if key is None:
+            continue
+        try:
+            await anyio.to_thread.run_sync(storage.delete, bucket, key)
+        except ExternalServiceError as exc:
+            log.warning("upload_discard_failed", error_type=type(exc).__name__)
+
+
+def _require_own_paper(
+    repo: TeacherPaperRepository, auth: AuthContext, paper_id: str
+) -> TeacherPaperRow:
+    """The caller's own paper. A platform admin or a school admin gets 403; a stranger, 404."""
+    viewer_id, viewer_role = _viewer(auth)
+    if viewer_role is Role.platform_admin:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    row = _require_paper(repo, auth, paper_id)
+    if row.uploaded_by != viewer_id:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    return row
+
+
+def _readable_batch(batches: UploadBatchRepository, auth: AuthContext, batch_id: str) -> BatchRow:
+    """The batch the caller may read: its uploader, or a school admin of their school.
+
+    A platform admin has no access (403); an unknown, malformed or hidden id is one 404.
+    """
+    viewer_id, viewer_role = _viewer(auth)
+    if viewer_role is Role.platform_admin:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    unknown = HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}")
+    try:
+        target = uuid.UUID(batch_id)
+    except ValueError:
+        raise unknown from None
+    batch = batches.get_visible(target, viewer_id, viewer_role)
+    if batch is None:
+        raise unknown
+    return batch
+
+
+def _roster_by_id(
+    repo: TeacherPaperRepository, teacher_id: uuid.UUID
+) -> dict[uuid.UUID, RosterStudent]:
+    return {s.student_id: s for s in repo.roster_with_classes(teacher_id)}
+
+
+def _options_for(repo: TeacherPaperRepository, row: TeacherPaperRow) -> StudentOptionsDTO:
+    """The picker for ``row``: its link now, and the uploader's roster to choose from."""
+    roster = repo.roster_with_classes(row.uploaded_by)
+    link = effective_link(row, {s.student_id: s for s in roster})
+    return student_options(row, roster, link)
+
+
+@router.post("/papers/batches", status_code=201, response_model=BatchCreatedDTO)
+async def create_batch(
+    actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    mark_scheme: Annotated[UploadFile | None, File()] = None,
+) -> BatchCreatedDTO:
+    """Open a batch for a bulk upload, with an optional mark scheme its papers share.
+
+    The scheme goes to ``teacher/{uploader}/batches/{batch_id}/mark_scheme.pdf`` before the row
+    that names it, so a row never points at a missing object; a failed insert removes it again.
+    """
+    uploaded_by, _ = _viewer(actor.auth)
+    batch_id = uuid.uuid4()
     scheme_key: str | None = None
     if mark_scheme is not None:
-        # Fixed server-side name, deliberately NOT the sanitised client
-        # basename: today's `resolve_mark_scheme` locates an attached scheme
-        # by looking for a sibling called exactly `mark_scheme.pdf` next to
-        # the scan — the same contract `routers/student.py` writes to.
         scheme_bytes = await mark_scheme.read()
         check_upload_cap(
             scheme_bytes, max_bytes=_MAX_UPLOAD_BYTES, content_type=mark_scheme.content_type
         )
-        scheme_key = f"{prefix}/mark_scheme.pdf"
+        scheme_key = f"teacher/{uploaded_by}/batches/{batch_id.hex}/mark_scheme.pdf"
         await anyio.to_thread.run_sync(
             storage.upload,
             settings.storage.bucket,
@@ -933,20 +1391,260 @@ async def upload_paper(
             scheme_bytes,
             mark_scheme.content_type,
         )
+    try:
+        await anyio.to_thread.run_sync(
+            functools.partial(
+                batches.create,
+                uploaded_by=uploaded_by,
+                scheme_storage_path=scheme_key,
+                batch_id=batch_id,
+            )
+        )
+    except Exception:
+        await _discard_objects(storage, settings.storage.bucket, scheme_key)
+        raise
+    return BatchCreatedDTO(batchId=str(batch_id))
 
-    repo.create(
-        paper_id=paper_id,
-        uploaded_by=uploaded_by,
-        storage_path=scan_key,
-        scheme_storage_path=scheme_key,
-        original_filename=_safe_upload_name(scan.filename, "scan.pdf"),
-        content_type=scan.content_type,
-        byte_size=len(scan_bytes),
+
+@router.get("/papers/batches/{batch_id}", response_model=BatchDTO)
+def read_batch(
+    batch_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchDTO:
+    """A batch and its live papers. A school admin reads it without links or counts."""
+    batch = _readable_batch(batches, auth, batch_id)
+    viewer_id, _ = _viewer(auth)
+    is_uploader = batch.uploaded_by == viewer_id
+    rows = repo.list_batch(batch.id)
+    roster = (
+        _roster_by_id(repo, viewer_id) if is_uploader and any(r.student_id for r in rows) else {}
     )
-    # Marking starts here, not when a browser asks for it. A teacher who
-    # uploads and immediately closes the tab still gets a graded paper.
-    _start_run_if_claimed(paper_id, settings, repo, storage, history_store, gemini_client, corpus)
-    return UploadResponseDTO(jobId=str(paper_id), paperId=str(paper_id), detected=[])
+    return batch_dto(
+        batch,
+        rows,
+        roster,
+        show_links=is_uploader,
+        class_results=batch_class_results(batch, rows, viewer_id, repo=repo),
+    )
+
+
+@router.post("/papers/batches/{batch_id}/release", response_model=BatchDTO)
+def release_batch(
+    batch_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchDTO:
+    """Release the batch's marking to its linked students. Uploader only; repeatable.
+
+    Each paper's student copy is written on its own: one that fails is logged by paper and
+    error type and shown as "not shown yet" (``notShown``), and never stops the rest. A second
+    call changes nothing that already worked and retries what did not.
+
+    The first release of a batch with no paper ready (none finished and linked to a student) is a
+    409 ``nothing_to_release`` and releases nothing, so a stale client cannot close a batch over an
+    empty set. A batch that is released already is never refused: a repeat call is the retry.
+    """
+    batch = _readable_batch(batches, auth, batch_id)
+    viewer_id, _ = _viewer(auth)
+    if batch.uploaded_by != viewer_id:
+        raise HTTPException(status_code=403, detail=_NOT_UPLOADER)
+    roster = _roster_by_id(repo, viewer_id)
+    try:
+        # Readiness is asked under the batch lock that closes it, so a link declined in
+        # another tab cannot slip in between the check and the release.
+        released = batches.release(
+            batch.id,
+            actor_id=viewer_id,
+            ready=lambda: ready_to_release(repo.list_batch(batch.id), roster) > 0,
+        )
+    except BatchNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Unknown batch: {batch_id}") from None
+    except NothingToReleaseError:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "nothing_to_release", "message": _NOTHING_TO_RELEASE},
+        ) from None
+    for row in repo.list_batch(batch.id):
+        try:
+            repo.sync_released_attempt(row.id)
+        except ReleasedAttemptSyncError as exc:
+            log.warning(
+                "release_student_copy_failed", paper_id=str(row.id), error_type=type(exc).__name__
+            )
+    rows = repo.list_batch(batch.id)
+    return batch_dto(
+        released,
+        rows,
+        roster,
+        class_results=batch_class_results(released, rows, viewer_id, repo=repo),
+    )
+
+
+@router.get("/papers/{paper_id}/student-options", response_model=StudentOptionsDTO)
+def get_student_options(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+) -> StudentOptionsDTO:
+    """The students the uploader can link this paper to: suggestions first, then the roster."""
+    row = _require_own_paper(repo, auth, paper_id)
+    if row.batch_id is None:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH)
+    return _options_for(repo, row)
+
+
+@router.put("/papers/{paper_id}/student", response_model=StudentOptionsDTO)
+def set_paper_student(
+    paper_id: str,
+    body: SetStudentBody,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+) -> StudentOptionsDTO:
+    """Confirm the student for a paper, or ``null`` to decline linking. Uploader only.
+
+    A student outside the uploader's classes is 403 with one fixed body whether or not they
+    exist. The link and the student's copy commit together (released batches), so a failed copy
+    is a 503 that leaves the link as it was.
+    """
+    row = _require_own_paper(repo, auth, paper_id)
+    student = None if body.studentId is None else uuid.UUID(body.studentId)
+    try:
+        updated = repo.set_student(row.id, actor_id=row.uploaded_by, student_id=student)
+    except StudentNotInClassesError:
+        raise HTTPException(status_code=403, detail=_NOT_YOUR_STUDENT) from None
+    except BatchStudentTakenError:
+        raise HTTPException(status_code=409, detail=_STUDENT_TAKEN) from None
+    except TeacherPaperDeletedError:
+        raise HTTPException(status_code=409, detail=_PAPER_GONE) from None
+    except ResultsLinkError:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH) from None
+    except ReleasedAttemptSyncError:
+        raise HTTPException(status_code=503, detail=SYNC_FAILED) from None
+    return _options_for(repo, updated)
+
+
+@router.post("/papers/{paper_id}/cover/retry", status_code=202, response_model=LinkDTO)
+def retry_cover_read(
+    paper_id: str,
+    actor: Annotated[TeamActor, Depends(_TEAM_MARK)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    storage: Annotated[StorageBackend, Depends(get_storage_backend)],
+    gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
+) -> LinkDTO:
+    """Read the cover again after a failed read. Uploader only; once per failure.
+
+    One conditional update clears ``read_failed``; only the caller that cleared it reads the
+    cover (a paid model call), so a double click is 202 then 409.
+
+    Metered as ``mark_paper`` (owner decision 33): the hold is taken before the failed read
+    is cleared, so a 402 leaves the paper untouched and still retryable. A 409, or any failure
+    before the pool thread takes the job, releases the hold. The pool thread settles the
+    retry's actual cost. Under the acting-teacher header the lead pays, within the
+    assistant's cap (R4).
+    """
+    row = _require_own_paper(repo, actor.auth, paper_id)
+    job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.MARK_PAPER)))
+    try:
+        retry_token = datetime.now(UTC)
+        if not repo.reset_cover_read(row.id, actor_id=row.uploaded_by, retry_token=retry_token):
+            raise HTTPException(status_code=409, detail=_COVER_NOT_FAILED)
+        _grading_pool.submit(
+            _run_cover_retry, row.id, settings, repo, storage, gemini_client, job, retry_token
+        )
+    except BaseException:
+        job.release()
+        raise
+    return LinkDTO(state="reading")
+
+
+@router.post("/papers/{paper_id}/show", response_model=BatchPaperDTO)
+def show_paper_to_student(
+    paper_id: str,
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
+    batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+) -> BatchPaperDTO:
+    """Write the student's copy of a released paper again ("Show and retry"). Idempotent."""
+    row = _require_own_paper(repo, auth, paper_id)
+    viewer_id, viewer_role = _viewer(auth)
+    if row.batch_id is None:
+        raise HTTPException(status_code=409, detail=_NOT_IN_BATCH)
+    try:
+        repo.sync_released_attempt(row.id)
+    except ReleasedAttemptSyncError:
+        raise HTTPException(status_code=503, detail=SYNC_FAILED) from None
+    fresh = repo.get_visible(row.id, viewer_id=viewer_id, viewer_role=viewer_role)
+    batch = batches.get_visible(row.batch_id, viewer_id, viewer_role)
+    if fresh is None or batch is None:
+        raise HTTPException(status_code=404, detail=f"Unknown paper: {paper_id}")
+    return batch_paper_dto(
+        fresh, _roster_by_id(repo, viewer_id), batch_released=batch.released_at is not None
+    )
+
+
+def _run_cover_retry(
+    paper_id: uuid.UUID,
+    settings: Settings,
+    repo: TeacherPaperRepository,
+    storage: StorageBackend,
+    gemini_client: GeminiClient,
+    job: MeteredJob,
+    retry_token: datetime,
+) -> None:
+    """Read one batch paper's cover again and store the match. Never raises.
+
+    Runs on :data:`_grading_pool`. A failure is recorded on the paper as ``read_failed``
+    again, and logged by exception type only (``cover_link.fail_cover_read``).
+
+    ``job`` is the ``mark_paper`` hold the request reserved (owner decision 33). Its cost
+    scope opens here, on the pool thread, which does not inherit the request's context:
+    ``with job.run():`` encloses the paid read, so it settles at the retry's actual cost, and
+    a failure inside it (or a paper deleted meanwhile) releases the hold, charged nothing.
+    ``job.run()`` raises :class:`UsageBlocked` or :class:`UsageUnavailable` on entry when the
+    hold expired while the job queued and cannot be restarted; no model call has been made
+    then, and the read is recorded as failed so the teacher can retry.
+    """
+    token = current_run_id.set(f"teacher:{paper_id}")
+    try:
+        with job.run():
+            row = repo.get(paper_id)
+            if row is None:
+                job.abandon()
+                return
+            if row.cover_read_started_at != retry_token:
+                # Superseded while it queued (the grading run stored the read, the teacher chose
+                # a student, or a newer retry took over): its writes would be refused, so it must
+                # not pay for the call either.
+                job.abandon()
+                return
+            with tempfile.TemporaryDirectory() as tmp:
+                scan_path = _download_to(
+                    storage,
+                    settings.storage.bucket,
+                    row.storage_path,
+                    Path(tmp) / Path(row.storage_path).name,
+                )
+                with script_cost_scope(settings, script_key=f"teacher_paper:{paper_id}"):
+                    if not _detection_available(settings):
+                        record_unread(paper_id, repo, retry_token=retry_token)
+                    else:
+                        read_and_match(
+                            paper_id,
+                            scan_path,
+                            repo=repo,
+                            extractor=ScanMetadataExtractor(gemini_client),
+                            known=row.metadata,
+                            retry_token=retry_token,
+                        )
+    except Exception as exc:
+        fail_cover_read(paper_id, repo, exc, retry_token=retry_token)
+    finally:
+        current_run_id.reset(token)
 
 
 def _paper_summary(row: TeacherPaperRow, viewer_id: uuid.UUID) -> PaperSummaryDTO:
@@ -1013,10 +1711,11 @@ def _batch_tabs(rows: list[TeacherPaperRow]) -> list[BatchTabDTO]:
 
 @router.get("/papers", response_model=PaperListDTO)
 def list_papers(
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
 ) -> PaperListDTO:
     """Return every paper visible to the caller (DS11) as grid cards plus batch tabs."""
+    auth = actor.auth
     viewer_id, viewer_role = _viewer(auth)
     rows = repo.list_visible(viewer_id=viewer_id, viewer_role=viewer_role)
     return PaperListDTO(
@@ -1028,13 +1727,14 @@ def list_papers(
 @router.post("/papers/{paper_id}/regrade", status_code=202)
 def regrade_paper(
     paper_id: str,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_REGRADE)],
     settings: Annotated[Settings, Depends(get_settings)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Queue a paper for (re-)grading and return immediately.
 
@@ -1046,9 +1746,21 @@ def regrade_paper(
     double-charge the Gemini budget for it. ``202`` regardless of whether this
     call won the claim: either way the row is (or already was) in flight, and
     the console keeps polling for the outcome.
+
+    Metered as ``regrade`` (billing spec §5.7): the hold is taken before the
+    claim, so a 402 never claims the run, and a lost claim releases it. An
+    assistant regrading for the lead draws on the lead's chain (R4).
     """
+    auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
-    _start_run_if_claimed(row.id, settings, repo, storage, history_store, gemini_client, corpus)
+    job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
+    try:
+        _start_run_if_claimed(
+            row.id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+        )
+    except BaseException:
+        job.release()
+        raise
     return {"paperId": paper_id, "status": "processing"}
 
 
@@ -1067,25 +1779,22 @@ def _raise_for_deletion(exc: PaperDeletionError) -> NoReturn:
     The 404 body is fixed at ``"No such paper"`` for not-yours and not-found
     alike, so a foreign teacher's paper answers exactly as an unknown one
     would — the same non-leak rule Task 8's student routes follow. There is
-    no D8 hold here (a console paper carries no student-facing integrity
-    finding), so :class:`PaperNotRestorableError` — the retention window has
-    closed — is the only other outcome, a 410.
+    no D8 hold here. :class:`PaperNotRestorableError` (the retention window
+    has closed) is a 410. :class:`PaperRestoreConflictError` (another paper in
+    the batch has taken the student) falls to the final 409.
     """
     if isinstance(exc, PaperNotFoundError):
         raise HTTPException(status_code=404, detail="No such paper") from exc
     if isinstance(exc, PaperNotRestorableError):
         raise HTTPException(status_code=410, detail=str(exc)) from exc
-    # Defensive only: `TeacherPaperDeletionService` raises no third subclass
-    # today (unlike the student flow, which also has `PaperNotDeletableError`
-    # for D8's hold). Kept so this function stays total over
-    # `PaperDeletionError` rather than falling through unhandled if a future
-    # subclass is added and this mapper is not updated alongside it.
+    # Live: a restore blocked by `PaperRestoreConflictError` lands here. It also
+    # keeps this function total over `PaperDeletionError` if a subclass is added.
     raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/papers/deleted", response_model=DeletedTeacherPapersDTO)
 def list_deleted_papers(
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[TeacherPaperDeletionService, Depends(get_teacher_paper_deletion_service)],
 ) -> DeletedTeacherPapersDTO:
     """The caller's still-restorable console deletions (R2, review amendment R7-R10).
@@ -1095,6 +1804,7 @@ def list_deleted_papers(
     that route — the same ordering concern Task 8's
     ``GET /student/attempts/deleted`` documents for its own router.
     """
+    auth = actor.auth
     rows = service.list_deleted(auth.user_id)
     return DeletedTeacherPapersDTO(
         papers=[_deleted_teacher_paper_dto(r) for r in rows], retentionDays=RETENTION_DAYS
@@ -1104,7 +1814,7 @@ def list_deleted_papers(
 @router.delete("/papers/{paper_id}", status_code=204)
 def delete_paper(
     paper_id: str,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_MANAGE_CLASSES)],
     service: Annotated[TeacherPaperDeletionService, Depends(get_teacher_paper_deletion_service)],
 ) -> Response:
     """Soft-delete this teacher's own console paper and withdraw its open review items (R2).
@@ -1114,6 +1824,7 @@ def delete_paper(
     unknown id (:meth:`TeacherPaperDeletionService.delete`'s own docstring).
     A run still in flight is stopped, not merely hidden.
     """
+    auth = actor.auth
     try:
         service.delete(auth.user_id, paper_id)
     except PaperDeletionError as exc:
@@ -1124,7 +1835,7 @@ def delete_paper(
 @router.post("/papers/{paper_id}/restore", status_code=204)
 def restore_paper(
     paper_id: str,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_MANAGE_CLASSES)],
     service: Annotated[TeacherPaperDeletionService, Depends(get_teacher_paper_deletion_service)],
 ) -> Response:
     """Undo the deletion of this teacher's own console paper within the retention window (R2).
@@ -1132,6 +1843,7 @@ def restore_paper(
     204 on success. 404 if the id is not the caller's own or was never
     deleted; 410 once the restore window has closed.
     """
+    auth = actor.auth
     try:
         service.restore(auth.user_id, paper_id)
     except PaperDeletionError as exc:
@@ -1142,7 +1854,7 @@ def restore_paper(
 @router.get("/papers/{paper_id}", response_model=PaperDetailDTO)
 def get_paper(
     paper_id: str,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
 ) -> PaperDetailDTO:
     """Return the grade detail (questions, weak areas, pipeline) for a visible paper.
@@ -1152,6 +1864,7 @@ def get_paper(
     An unknown *or invisible* id is a 404 (DS11): this never reveals whether a
     paper exists to a caller who may not see it.
     """
+    auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
     kind = _row_kind(row)
     report = row.report if kind in ("graded", "review") else None
@@ -1186,7 +1899,7 @@ def get_paper(
 def get_paper_preview(
     paper_id: str,
     request: Request,
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     settings: Annotated[Settings, Depends(get_settings)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
     storage: Annotated[StorageBackend, Depends(get_storage_backend)],
@@ -1239,6 +1952,7 @@ def get_paper_preview(
     process (the sandbox disabled) gets the same fixed message: the
     exception's text goes to the ``paper_preview_failed`` log line only.
     """
+    auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
     etag = preview_etag(row)
     caching = {"ETag": etag, "Cache-Control": _PREVIEW_CACHE_CONTROL}
@@ -1288,7 +2002,7 @@ def get_paper_preview(
 
 @router.get("/grading/queue", response_model=GradingQueueDTO)
 def grading_queue(
-    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     repo: Annotated[TeacherPaperRepository, Depends(get_teacher_paper_repo)],
 ) -> GradingQueueDTO:
     """Return low-confidence questions flagged for teacher review across visible papers.
@@ -1307,6 +2021,7 @@ def grading_queue(
     product-owner-rejected outcome, on the most visible surface, with no
     ``ReviewQueueItem`` row involved.
     """
+    auth = actor.auth
     viewer_id, viewer_role = _viewer(auth)
     rows: list[QueueRowDTO] = []
     for row in repo.list_visible(viewer_id=viewer_id, viewer_role=viewer_role):
@@ -1319,8 +2034,9 @@ def grading_queue(
             rows.append(
                 QueueRowDTO(
                     paperId=str(row.id),
-                    # `student_id` is always null today (D1.12), so a
-                    # queue row is named for its paper, same as the grid.
+                    # A paper's `student_id` is set only by a cover match or the
+                    # teacher's own choice, and only for a batch paper, so a
+                    # queue row is still named for its paper, same as the grid.
                     name=_paper_label(row),
                     questionId=question.question_id,
                     topic=question.topic,
@@ -1533,7 +2249,7 @@ def _existing_questions(
 
 @router.get("/quizzes/pools", response_model=QuizPoolsDTO)
 def quiz_pools(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
@@ -1552,10 +2268,9 @@ def quiz_pools(
     too: ``POST /quizzes/generate`` (below) is the only path that ever fills
     it (D3.7's "the bank ships empty" consequence).
     """
-    try:
-        caller_uuid = uuid.UUID(auth.user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # The guard has already parsed the token subject (401 otherwise), so this is the
+    # acting teacher's id as a UUID: the caller's own, or the lead's for an assistant.
+    caller_uuid = actor.lead_teacher_user_id
     resolved_subject = subject_code or _infer_subject_code(history_store) or "0000"
     school_ids = class_service.member_school_ids(caller_uuid)
 
@@ -1729,29 +2444,104 @@ def _quiz_to_preview(quiz: GeneratedQuiz) -> QuizPreviewDTO:
     )
 
 
+#: ``count`` on the preview and generate routes: the size of a billed generation request.
+#: Bounded on the wire at the meter's own estimate clamp, so the hold always covers the work
+#: and an out-of-range count is a 422 from schema validation, before any ledger read.
+_QuizCount = Annotated[int, Query(ge=1, le=MAX_ESTIMATE_INPUTS)]
+
+
+def _preview_quiz_target(count: _QuizCount = 4) -> UsageTarget:
+    """``POST /quizzes/preview``'s estimate input: the questions requested (same default).
+
+    Reads no record, so it needs no meter read. ``subject_code`` is deliberately ``None``:
+    the route's ``subject_code`` query is client input, and a teacher chain has no seat to
+    route by subject.
+    """
+    return UsageTarget(subject_code=None, input_count=count)
+
+
+def _generate_quiz_target(count: _QuizCount = 5) -> UsageTarget:
+    """``POST /quizzes/generate``'s estimate input: the questions requested (same default)."""
+    return UsageTarget(subject_code=None, input_count=count)
+
+
+def _build_quiz_metered(
+    meter: UsageMeter,
+    usage: UsageGrantContext,
+    settings: Settings,
+    history_store: HistoryStoreProtocol,
+    gemini_client: GeminiClient,
+    bank_service: QuestionBankService,
+    caller_id: uuid.UUID,
+    school_ids: Sequence[uuid.UUID],
+    *,
+    subject_code: str,
+    count: int,
+    topics: list[str] | None,
+    persist: Callable[[GeneratedQuiz, set[str]], None] | None = None,
+) -> tuple[GeneratedQuiz, set[str]]:
+    """Run :func:`_build_quiz` as the metered job the route reserved the hold for.
+
+    The route is a synchronous ``def``, so FastAPI runs it in one worker thread and
+    ``meter.job`` reserves, runs and settles in that thread (never nested). The 402 for a
+    balance that is gone, or a hold that cannot be renewed (:class:`UsageBlocked`), is
+    raised before any model call. An exception (the clean 503 included) releases the hold.
+    A quiz with no question is work that failed without raising: it is abandoned, so a
+    paid-for nothing charges 0 (billing spec §2.4).
+
+    ``persist`` (the generate route's bank write) runs inside the job, on a non-empty quiz,
+    before the settle: a write that fails releases the hold, so a 500 never bills.
+    """
+    with meter.job(usage) as job:
+        quiz, reused_prompts = _build_quiz(
+            settings,
+            history_store,
+            gemini_client,
+            bank_service,
+            caller_id,
+            school_ids,
+            subject_code=subject_code,
+            count=count,
+            topics=topics,
+        )
+        if not quiz.questions:
+            job.abandon()
+        elif persist is not None:
+            persist(quiz, reused_prompts)
+    return quiz, reused_prompts
+
+
 @router.post("/quizzes/preview", response_model=QuizPreviewDTO)
 def quiz_preview(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
+    usage: Annotated[
+        UsageGrantContext,
+        Depends(
+            require_usage(MeteredAction.PREVIEW_QUIZ, target=_preview_quiz_target, team=_TEAM_QUIZ)
+        ),
+    ],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     settings: Annotated[Settings, Depends(get_settings)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
     subject_code: str = "",
-    count: int = 4,
+    count: _QuizCount = 4,
     topics: list[str] | None = None,
 ) -> QuizPreviewDTO:
     """Preview a quiz assembled from existing questions, topping up via generation.
 
-    Takes ``auth`` explicitly (the router already requires a staff role) so
-    the reuse pool can be scoped to this caller rather than read from a
+    The preview is scoped to the acting teacher (``actor.lead_teacher_user_id``:
+    the caller's own id, or the lead's for an assistant) rather than read from a
     process-global pool — see :func:`_existing_questions`.
     """
-    try:
-        caller_uuid = uuid.UUID(auth.user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    quiz, _reused = _build_quiz(
+    # The guard has already parsed the token subject (401 otherwise), so this is the
+    # acting teacher's id as a UUID: the caller's own, or the lead's for an assistant.
+    caller_uuid = actor.lead_teacher_user_id
+    quiz, _reused = _build_quiz_metered(
+        meter,
+        usage,
         settings,
         history_store,
         gemini_client,
@@ -1767,14 +2557,23 @@ def quiz_preview(
 
 @router.post("/quizzes/generate", response_model=QuizPreviewDTO)
 def quiz_generate(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
+    usage: Annotated[
+        UsageGrantContext,
+        Depends(
+            require_usage(
+                MeteredAction.GENERATE_QUIZ, target=_generate_quiz_target, team=_TEAM_QUIZ
+            )
+        ),
+    ],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     settings: Annotated[Settings, Depends(get_settings)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
     subject_code: str = "",
-    count: int = 5,
+    count: _QuizCount = 5,
     topics: list[str] | None = None,
 ) -> QuizPreviewDTO:
     """Generate a full quiz and persist it to the question bank.
@@ -1788,11 +2587,23 @@ def quiz_generate(
     fills the bank's generated pool (D3.7 consequence): the bank ships
     empty, and stays empty for a subject until a teacher generates here.
     """
-    try:
-        caller_uuid = uuid.UUID(auth.user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    quiz, reused_prompts = _build_quiz(
+    # The guard has already parsed the token subject (401 otherwise), so this is the
+    # acting teacher's id as a UUID: the caller's own, or the lead's for an assistant.
+    caller_uuid = actor.lead_teacher_user_id
+
+    def _persist(quiz: GeneratedQuiz, reused_prompts: set[str]) -> None:
+        # Only genuinely new questions are written back: a question the builder
+        # reused *from* the bank is already a row there, and re-inserting it
+        # would inflate the pool count on every generate (see :func:`_build_quiz`).
+        fresh = GeneratedQuiz(
+            subject_code=quiz.subject_code,
+            questions=[q for q in quiz.questions if q.prompt not in reused_prompts],
+        )
+        bank_service.add_questions(generated_questions_to_bank_rows(fresh, owner_id=caller_uuid))
+
+    quiz, _reused = _build_quiz_metered(
+        meter,
+        usage,
         settings,
         history_store,
         gemini_client,
@@ -1802,15 +2613,8 @@ def quiz_generate(
         subject_code=subject_code,
         count=count,
         topics=topics,
+        persist=_persist,
     )
-    # Only genuinely new questions are written back: a question the builder
-    # reused *from* the bank is already a row there, and re-inserting it
-    # would inflate the pool count on every generate (see :func:`_build_quiz`).
-    fresh = GeneratedQuiz(
-        subject_code=quiz.subject_code,
-        questions=[q for q in quiz.questions if q.prompt not in reused_prompts],
-    )
-    bank_service.add_questions(generated_questions_to_bank_rows(fresh, owner_id=caller_uuid))
     return _quiz_to_preview(quiz)
 
 
@@ -1948,7 +2752,7 @@ def _acknowledgement_index(
 
 @router.get("/teacher/overview", response_model=OverviewDTO)
 def teacher_overview(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     review_service: Annotated[ReviewService, Depends(get_review_service)],
@@ -1972,6 +2776,7 @@ def teacher_overview(
     (declining trend / predicted below target / inactive) — see ``_at_risk``.
     Each flag carries its acknowledged state (D3.5) via ``_acknowledgement_index``.
     """
+    auth = actor.auth
     try:
         visible = _visible_students(service, auth)
     except ValueError as exc:
@@ -2024,7 +2829,7 @@ def teacher_overview(
         ),
         StatCardDTO(
             key="Group mean",
-            value=str(round(average)) if average is not None else "—",
+            value=str(round_half_up(average)) if average is not None else "—",
             unit="%",
             footTone="ok",
         ),
@@ -2271,7 +3076,15 @@ def _parse_recorded_at(value: str) -> datetime | None:
     return parsed
 
 
-def _subject_predictions(history: StudentHistory) -> list[SubjectPredictionDTO]:
+class _BoundaryResolver(Protocol):
+    """Anything that resolves a sitting's percent grade thresholds."""
+
+    def resolve(self, metadata: ExamMetadata) -> tuple[dict[str, float], str]: ...
+
+
+def _subject_predictions(
+    history: StudentHistory, boundaries: _BoundaryResolver | None = None
+) -> list[SubjectPredictionDTO]:
     """Group a student's history by subject and report the latest grade/pct.
 
     ``predictedGrade`` is the student's latest recorded grade for that
@@ -2286,19 +3099,33 @@ def _subject_predictions(history: StudentHistory) -> list[SubjectPredictionDTO]:
     reading quizzes here would make this screen's predicted grade disagree
     with the at-risk badge sitting beside it. A subject with only quiz
     activity produces no row at all rather than a row predicting ``""``.
+
+    ``previousGrade`` is the grade of the paper before the latest in that
+    subject; ``gradeLinePercent`` is the boundary for the predicted grade on
+    the latest paper's own sitting (``None`` without a resolver).
     """
     by_subject: dict[str, list[PaperRecord]] = {}
     for record in grade_bearing(history.records):
         by_subject.setdefault(record.metadata.subject_code, []).append(record)
-    return [
-        SubjectPredictionDTO(
-            subjectCode=code,
-            predictedGrade=records[-1].grade,
-            latestPercentage=records[-1].percentage,
-            paperCount=len(records),
+    out: list[SubjectPredictionDTO] = []
+    for code, records in sorted(by_subject.items()):
+        latest = records[-1]
+        line: float | None = None
+        if boundaries is not None:
+            thresholds, _source = boundaries.resolve(latest.metadata)
+            line = thresholds.get(latest.grade)
+        out.append(
+            SubjectPredictionDTO(
+                subjectCode=code,
+                predictedGrade=latest.grade,
+                latestPercentage=latest.percentage,
+                paperCount=len(records),
+                subjectName=get_profile(code).name or code,
+                previousGrade=records[-2].grade if len(records) > 1 else None,
+                gradeLinePercent=line,
+            )
         )
-        for code, records in sorted(by_subject.items())
-    ]
+    return out
 
 
 def _paper_id(record: PaperRecord) -> str:
@@ -2307,7 +3134,7 @@ def _paper_id(record: PaperRecord) -> str:
     return f"{m.subject_code}/{m.paper_number}{m.paper_variant}"
 
 
-def _attempt_dto(record: PaperRecord) -> AttemptDTO:
+def _attempt_dto(record: PaperRecord, open_reviews: Mapping[str, int] | None = None) -> AttemptDTO:
     """Convert one recorded paper into its T-05 attempt-history row."""
     m = record.metadata
     return AttemptDTO(
@@ -2320,6 +3147,10 @@ def _attempt_dto(record: PaperRecord) -> AttemptDTO:
         percentage=record.percentage,
         grade=record.grade,
         recordedAt=record.recorded_at,
+        attemptId=record.attempt_id,
+        sessionMonth=m.session_month,
+        sessionYear=m.session_year,
+        openReviews=(open_reviews or {}).get(record.attempt_id or "", 0),
     )
 
 
@@ -2352,6 +3183,8 @@ def _student_detail_dto(
     now: datetime,
     acks: dict[tuple[str, AtRiskReason], AtRiskAcknowledgementRow],
     targets: Mapping[str, str] | None = None,
+    boundaries: _BoundaryResolver | None = None,
+    open_reviews: Mapping[str, int] | None = None,
 ) -> StudentDetailDTO:
     """Build the T-05 student-detail DTO from one student's real history.
 
@@ -2378,8 +3211,8 @@ def _student_detail_dto(
     return StudentDetailDTO(
         studentId=student_id,
         displayName=entry.display_name,
-        subjects=_subject_predictions(history),
-        attempts=[_attempt_dto(r) for r in reversed(paper_records)],
+        subjects=_subject_predictions(history, boundaries),
+        attempts=[_attempt_dto(r, open_reviews) for r in reversed(paper_records)],
         weaknesses=[
             StudentWeaknessDTO(
                 topic=w.topic,
@@ -2391,7 +3224,11 @@ def _student_detail_dto(
             for w in aggregate_weaknesses_from_history(history).weak_areas
         ],
         trend=[
-            StudentTrendPointDTO(recordedAt=r.recorded_at, percentage=r.percentage)
+            StudentTrendPointDTO(
+                recordedAt=r.recorded_at,
+                percentage=r.percentage,
+                subjectCode=r.metadata.subject_code,
+            )
             for r in paper_records
         ],
         isAtRisk=assessment.is_at_risk,
@@ -2405,11 +3242,13 @@ def _student_detail_dto(
 @router.get("/teacher/students/{student_id}", response_model=StudentDetailDTO)
 def teacher_student_detail(
     student_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     ack_service: Annotated[AtRiskAckService, Depends(get_at_risk_ack_service)],
     profile_service: Annotated[StudentProfileService, Depends(get_student_profile_service)],
+    boundaries: Annotated[GradeBoundaryStore, Depends(get_boundary_store)],
+    cells: Annotated[ExamCellsRepository, Depends(get_exam_cells_repo)],
 ) -> StudentDetailDTO:
     """Return T-05's full student detail for one student (P3.3).
 
@@ -2446,6 +3285,7 @@ def teacher_student_detail(
     an ephemeral paper id, not yet a verified real-student identity — see
     ``upload_paper``'s docstring). There is nothing honest to compute here.
     """
+    auth = actor.auth
     try:
         visible = _visible_students(service, auth)
     except ValueError as exc:
@@ -2455,8 +3295,17 @@ def teacher_student_detail(
         history = history_store.load(student_id)
         acks = _acknowledgement_index(ack_service, auth, student_ids=[student_id])
         targets = profile_service.target_grades_for(student_id)
+        open_reviews = cells.open_review_counts(
+            [r.attempt_id for r in history.records if r.attempt_id]
+        )
         return _student_detail_dto(
-            entry, history, now=datetime.now(UTC), acks=acks, targets=targets
+            entry,
+            history,
+            now=datetime.now(UTC),
+            acks=acks,
+            targets=targets,
+            boundaries=boundaries,
+            open_reviews=open_reviews,
         )
     try:
         exists = service.user_exists(student_id)
@@ -2498,7 +3347,7 @@ def _at_risk_severity_key(entry: AtRiskListEntryDTO) -> tuple[int, int]:
 
 @router.get("/teacher/at-risk", response_model=AtRiskListDTO)
 def teacher_at_risk_list(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     ack_service: Annotated[AtRiskAckService, Depends(get_at_risk_ack_service)],
@@ -2530,6 +3379,7 @@ def teacher_at_risk_list(
     gathered first so this stays a single bulk query for the whole list
     rather than one per student across potentially many classes.
     """
+    auth = actor.auth
     try:
         rows = service.list_classes(auth.user_id, auth.role)
     except ValueError as exc:
@@ -2593,7 +3443,7 @@ def teacher_at_risk_list(
 def acknowledge_at_risk_flag(
     student_id: str,
     body: AcknowledgeAtRiskRequestDTO,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_MANAGE_STUDENTS)],
     service: Annotated[ClassService, Depends(get_class_service)],
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     ack_service: Annotated[AtRiskAckService, Depends(get_at_risk_ack_service)],
@@ -2618,6 +3468,7 @@ def acknowledge_at_risk_flag(
     ``reason`` string (not one of ``AtRiskReason``'s values) with the same
     422, since by definition it cannot be firing.
     """
+    auth = actor.auth
     try:
         visible = _visible_students(service, auth)
     except ValueError as exc:
@@ -2678,7 +3529,7 @@ def acknowledge_at_risk_flag(
 def unacknowledge_at_risk_flag(
     student_id: str,
     reason: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_MANAGE_STUDENTS)],
     service: Annotated[ClassService, Depends(get_class_service)],
     ack_service: Annotated[AtRiskAckService, Depends(get_at_risk_ack_service)],
 ) -> None:
@@ -2692,6 +3543,7 @@ def unacknowledge_at_risk_flag(
     student is no longer inactive); there is nothing left to protect by
     rejecting it.
     """
+    auth = actor.auth
     try:
         visible = _visible_students(service, auth)
     except ValueError as exc:

@@ -20,7 +20,7 @@ from lemely.db.models.tutoring import EmailOutbox
 from lemely.db.models.users import User
 from lemely.db.notification_prefs_repo import NotificationPreferencesService
 from lemely.io.notify_email import MockTransactionalEmailProvider
-from lemely.runtime.config import EmailSettings, Settings
+from lemely.runtime.config import EmailSettings, Settings, TutoringSettings
 from lemely.web.scheduled_notifications import run_jobs
 from lemely.web.tutoring_email import (
     MOCK_WARNING,
@@ -340,6 +340,17 @@ def test_doctor_lines_warn_on_mock() -> None:
     assert provider_lines
     assert not any("WARNING" in line for line in provider_lines)
     assert not any("re_test" in line for line in provider_lines)  # never prints the key
+
+
+def test_doctor_names_both_daily_caps() -> None:
+    keyed = Settings.model_construct(
+        email=EmailSettings(api_key="re_test"),  # type: ignore[arg-type]
+        tutoring=TutoringSettings(email_daily_cap=11, parent_instant_email_daily_cap=22),
+    )
+    line = " ".join(doctor_lines(keyed))
+    assert "11" in line
+    assert "22" in line
+    assert "parent" in line.lower()
 
 
 def test_the_mock_warning_says_what_is_true() -> None:

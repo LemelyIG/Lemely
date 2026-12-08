@@ -21,16 +21,18 @@ quizzes").
 
 from __future__ import annotations
 
-import threading
+import uuid
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
 
+from lemely.core.metered_actions import MeteredAction
+from lemely.core.team_permissions import TeamPermission
 from lemely.db.class_repo import ClassNotFoundError, ClassOwnershipError
 from lemely.db.models.enums import QuestionSource, QuizStatus, Role, XpSource
-from lemely.db.quiz_marking_repo import QuizMarkingError, QuizMarkingService
 from lemely.db.quiz_repo import (
     PoolCountResult,
     QuestionGenerationResult,
@@ -56,17 +58,21 @@ from lemely.db.quiz_taking_repo import (
     QuizTakingValidationError,
     SubmitResultRow,
 )
+from lemely.db.usage_context_repo import quiz_assignment_target
+from lemely.db.usage_ledger_repo import InsufficientBalance
 from lemely.db.xp_repo import XpService
-from lemely.runtime.events import current_run_id
 from lemely.web.deps import (
     AuthContext,
-    get_quiz_marking_service,
+    TeamActor,
+    get_marking_enqueuer,
     get_quiz_results_service,
     get_quiz_service,
     get_quiz_taking_service,
     get_xp_service,
     require_role,
+    require_team_permission,
 )
+from lemely.web.routers.internal_tasks import QUIZ_MARKING_TASK_PATH
 from lemely.web.schemas_analytics import TopicWeaknessDTO
 from lemely.web.schemas_quiz import (
     CreateQuizAssignmentRequestDTO,
@@ -95,10 +101,20 @@ from lemely.web.schemas_quiz import (
     SubmitQuizResponseDTO,
     UpdateQuizDraftRequestDTO,
 )
+from lemely.web.tasks import InlineEnqueuer, TaskEnqueueError, TaskEnqueuer, TaskSpec
+from lemely.web.usage import (
+    MeteredJob,
+    UsageBlocked,
+    UsageGrantContext,
+    UsageMeter,
+    get_usage_meter,
+    marking_hold_id,
+    request_from_auth,
+)
 from lemely.web.xp_awards import award_xp_safely
 
 if TYPE_CHECKING:
-    import uuid
+    from sqlalchemy.orm import Session
 
     from lemely.core.difficulty import Band
 
@@ -110,6 +126,11 @@ _STAFF_ROLES = (Role.teacher, Role.school_admin, Role.platform_admin)
 router = APIRouter(
     prefix="/api/teacher/quizzes", dependencies=[Depends(require_role(*_STAFF_ROLES))]
 )
+
+# Paymob billing Phase 03 (spec §2.3): an assistant may use these for their lead teacher.
+# Each passes the router's STAFF triple, so the wired role guard is unchanged.
+_TEAM_VIEW = require_team_permission(TeamPermission.VIEW_RESULTS, *_STAFF_ROLES)
+_TEAM_QUIZ = require_team_permission(TeamPermission.GENERATE_QUIZ, *_STAFF_ROLES)
 
 #: Student-side quiz-taking routes (S-26). A second router, not a second
 #: prefix under ``router``: the role gate differs (student vs the staff
@@ -458,52 +479,57 @@ def _submit_to_dto(row: SubmitResultRow) -> SubmitQuizResponseDTO:
     )
 
 
-def _trigger_marking_in_background(
-    marking_service: QuizMarkingService, submission_id: uuid.UUID
+_ENQUEUE_ATTEMPTS = 2
+
+
+def _place_marking_hold(
+    meter: UsageMeter,
+    ctx: UsageGrantContext,
+    placed: list[MeteredJob],
+    session: Session,
+    submission_id: uuid.UUID,
 ) -> None:
-    """Kick off ``QuizMarkingService.mark_submission`` on a background thread.
+    """Reserve the submission's ``mark_quiz`` hold in the submit's own transaction."""
+    placed.append(meter.reserve(ctx, job_id=marking_hold_id(submission_id), session=session))
 
-    Mirrors the ``def run(): ...`` + daemon-thread shape
-    ``lemely.web.sse.bus_event_stream``/``lemely.web.routers.student.student_correct``
-    use for the self-mark pipeline (``docs/quiz-model.md`` §4.2: "a synchronous
-    mark would put a multi-question Gemini round trip inside an HTTP
-    request"). Unlike that SSE case, the submit response is a plain JSON body
-    that must not block on marking at all, so this thread is fire-and-forget
-    — the caller (:func:`submit_student_quiz`) returns immediately after
-    starting it.
 
-    ``mark_submission`` already catches and records its own marking failures
-    (``quiz_submissions.marking_error``, see ``lemely.db.quiz_marking_repo``'s
-    module docstring); the ``except`` clauses here are a last-resort net for
-    state races (``QuizMarkingError``) or a genuine bug, so a daemon thread
-    never fails silently with only a bare stderr traceback.
+def _enqueue_quiz_marking(
+    enqueuer: TaskEnqueuer,
+    submission_id: uuid.UUID,
+    *,
+    hold_id: uuid.UUID | None,
+    accepted_without_target: bool,
+) -> bool:
+    """Hand marking to the task backend; a failure is logged and never fails the submit.
+
+    The submit response must not wait on marking (``docs/quiz-model.md`` §4.2: a synchronous
+    mark would put a multi-question Gemini round trip inside an HTTP request).
+
+    A transient enqueue error is retried in-request (the task name makes a repeat idempotent).
+    A submission whose enqueue still fails, or whose task is lost later, is recovered by the
+    sweep (``internal_tasks.sweep``), not left ``submitted`` forever.
     """
-
-    def run() -> None:
-        # DS10: scope this thread's bus events to the submission being marked.
-        # `mark_submission` reaches `correct_paper`, which publishes
-        # MARKING_PROGRESS/WARNING/ERROR. Without a run id those events carry
-        # `run_id=None`, and `EventBus.publish` passes an unscoped event
-        # through to *every* subscribed queue — so one student's per-question
-        # marks would arrive on any other student's open `/student/correct`
-        # stream and in any teacher's live grading tracker. Nothing consumes
-        # this scope today (no stream subscribes to a submission id); it
-        # exists so these events reach nobody else's queue.
-        token = current_run_id.set(f"quiz:{submission_id}")
+    payload = {"submissionId": str(submission_id)}
+    if hold_id is not None:
+        payload["usageJobId"] = str(hold_id)
+    if accepted_without_target:
+        payload["usageExempt"] = "true"
+    spec = TaskSpec(
+        name=f"quiz-mark-{submission_id}",
+        path=QUIZ_MARKING_TASK_PATH,
+        payload=payload,
+    )
+    for attempt in range(_ENQUEUE_ATTEMPTS):
         try:
-            marking_service.mark_submission(submission_id)
-        except QuizMarkingError as exc:
-            log.warning(
-                "quiz_marking_trigger_rejected",
-                submission_id=str(submission_id),
-                error=str(exc),
-            )
-        except Exception:
-            log.exception("quiz_marking_trigger_unexpected_error", submission_id=str(submission_id))
-        finally:
-            current_run_id.reset(token)
-
-    threading.Thread(target=run, daemon=True).start()
+            enqueuer.enqueue(spec)
+        except TaskEnqueueError:
+            if attempt + 1 < _ENQUEUE_ATTEMPTS:
+                continue
+            # Still ``submitted`` and unclaimed: the sweep re-enqueues it once it is old enough.
+            log.exception("quiz_marking_enqueue_failed", submission_id=str(submission_id))
+            return False
+        return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -514,10 +540,11 @@ def _trigger_marking_in_background(
 @router.post("", response_model=QuizSummaryDTO, status_code=201)
 def create_quiz(
     body: CreateQuizRequestDTO,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizSummaryDTO:
     """Create a draft quiz: entering step 1 of the builder (§1.4)."""
+    auth = actor.auth
     try:
         row = service.create_quiz(auth.user_id, body.subjectCode, body.title)
     except ValueError as exc:
@@ -527,10 +554,11 @@ def create_quiz(
 
 @router.get("", response_model=QuizListDTO)
 def list_quizzes(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizListDTO:
     """Every quiz the caller owns, most recently created first."""
+    auth = actor.auth
     try:
         rows = service.list_quizzes(auth.user_id)
     except ValueError as exc:
@@ -540,7 +568,7 @@ def list_quizzes(
 
 @router.get("/pool-count", response_model=QuizPoolCountDTO)
 def quiz_pool_count(
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
     subject_code: str,
     requested_count: int = 0,
@@ -553,6 +581,7 @@ def quiz_pool_count(
     Registered ahead of ``GET /{quiz_id}`` so ``"pool-count"`` is never
     mistaken for a quiz id.
     """
+    auth = actor.auth
     source_enum = _parse_source(source)
     try:
         result = service.pool_count(
@@ -571,7 +600,7 @@ def quiz_pool_count(
 @router.get("/{quiz_id}", response_model=QuizDetailDTO)
 def get_quiz(
     quiz_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizDetailDTO:
     """One owned quiz plus every materialized question row (§1.5).
@@ -581,6 +610,7 @@ def get_quiz(
     uses (see ``ClassService``'s docstring for the accepted 403-vs-404
     existence-oracle trade-off).
     """
+    auth = actor.auth
     try:
         detail = service.get_quiz(auth.user_id, quiz_id)
     except (QuizNotFoundError, QuizOwnershipError) as exc:
@@ -594,7 +624,7 @@ def get_quiz(
 def patch_quiz_draft(
     quiz_id: str,
     body: UpdateQuizDraftRequestDTO,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizSummaryDTO:
     """Partial-update a draft quiz's step-2/3/4 fields.
@@ -603,6 +633,7 @@ def patch_quiz_draft(
     resource's state, not a conflicting concurrent write) rejects the whole
     patch: §1.4 forbids editing a live quiz under students mid-attempt.
     """
+    auth = actor.auth
     pool_source = _parse_source(body.poolSource)
     try:
         row = service.patch_draft(
@@ -627,10 +658,11 @@ def patch_quiz_draft(
 def set_quiz_status(
     quiz_id: str,
     body: SetQuizStatusRequestDTO,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizSummaryDTO:
     """Transition a quiz's status. Never backwards (§1.4)."""
+    auth = actor.auth
     new_status = _parse_status(body.status)
     try:
         row = service.set_status(auth.user_id, quiz_id, new_status)
@@ -647,7 +679,7 @@ def set_quiz_status(
 )
 def generate_quiz_questions(
     quiz_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> GenerateQuizQuestionsResponseDTO:
     """Materialize the quiz's question set from the bank (§1.5/§3).
@@ -655,6 +687,7 @@ def generate_quiz_questions(
     Additive: calling again after raising ``requestedCount`` tops the set
     up rather than replacing it (see ``QuizService.generate_questions``).
     """
+    auth = actor.auth
     try:
         result = service.generate_questions(auth.user_id, quiz_id)
     except (QuizNotFoundError, QuizOwnershipError, QuizValidationError) as exc:
@@ -668,7 +701,7 @@ def generate_quiz_questions(
 def remove_quiz_question(
     quiz_id: str,
     question_ref: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizSummaryDTO:
     """Curate a question out of a draft. Kept (``status=removed``), not deleted.
@@ -677,6 +710,7 @@ def remove_quiz_question(
     removal) rather than the removed row itself — the caller already has
     the row it just asked to remove.
     """
+    auth = actor.auth
     try:
         service.remove_question(auth.user_id, quiz_id, question_ref)
         row = service.get_quiz(auth.user_id, quiz_id).quiz
@@ -696,7 +730,7 @@ def remove_quiz_question(
 def create_quiz_assignment(
     quiz_id: str,
     body: CreateQuizAssignmentRequestDTO,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizAssignmentDTO:
     """Assign an owned quiz to a class. A ``draft`` quiz becomes ``assigned``.
@@ -706,6 +740,7 @@ def create_quiz_assignment(
     ``included`` question, is ``closed``/``archived``, is already assigned to
     this class, or ``closesAt`` is earlier than ``dueAt``.
     """
+    auth = actor.auth
     due_at = _parse_datetime(body.dueAt, field="dueAt")
     closes_at = _parse_datetime(body.closesAt, field="closesAt")
     try:
@@ -729,7 +764,7 @@ def create_quiz_assignment(
 @router.get("/{quiz_id}/assignments", response_model=QuizAssignmentListDTO)
 def list_quiz_assignments(
     quiz_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> QuizAssignmentListDTO:
     """Every assignment of an owned quiz, with live roster size and submission counts.
@@ -737,6 +772,7 @@ def list_quiz_assignments(
     Counts only (§1.6/chunk-E brief) — no marks, no averages, no per-student
     results. T-10's results aggregation is chunk F.
     """
+    auth = actor.auth
     try:
         rows = service.list_assignments(auth.user_id, auth.role, quiz_id)
     except (QuizNotFoundError, QuizOwnershipError) as exc:
@@ -752,7 +788,7 @@ def list_quiz_assignments(
 def delete_quiz_assignment(
     quiz_id: str,
     assignment_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_QUIZ)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
 ) -> None:
     """Unassign a quiz from a class. Refused (422) once any student has started.
@@ -761,6 +797,7 @@ def delete_quiz_assignment(
     once a submission exists beyond ``not_started`` would silently destroy
     that student's work.
     """
+    auth = actor.auth
     try:
         service.delete_assignment(auth.user_id, quiz_id, assignment_id)
     except (QuizNotFoundError, QuizOwnershipError, QuizValidationError) as exc:
@@ -781,7 +818,7 @@ def delete_quiz_assignment(
 def quiz_assignment_results(
     quiz_id: str,
     assignment_id: str,
-    auth: Annotated[AuthContext, Depends(require_role(*_STAFF_ROLES))],
+    actor: Annotated[TeamActor, Depends(_TEAM_VIEW)],
     service: Annotated[QuizResultsService, Depends(get_quiz_results_service)],
 ) -> QuizAssignmentResultsDTO:
     """Return T-10 class results for one **assignment** (§1.6 — never per quiz).
@@ -796,6 +833,7 @@ def quiz_assignment_results(
     the quiz is not the caller's — quiz ownership stays strictly
     ``teacher_id``-scoped, with no ``school_admin`` view.
     """
+    auth = actor.auth
     try:
         results = service.assignment_results(auth.user_id, auth.role, quiz_id, assignment_id)
     except (QuizNotFoundError, QuizOwnershipError, QuizValidationError) as exc:
@@ -877,16 +915,17 @@ def submit_student_quiz(
     assignment_id: str,
     auth: Annotated[AuthContext, Depends(require_role(Role.student))],
     service: Annotated[QuizTakingService, Depends(get_quiz_taking_service)],
-    marking_service: Annotated[QuizMarkingService, Depends(get_quiz_marking_service)],
+    enqueuer: Annotated[TaskEnqueuer, Depends(get_marking_enqueuer)],
     xp_service: Annotated[XpService, Depends(get_xp_service)],
+    meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> SubmitQuizResponseDTO:
-    """Submit: ``status=submitted``, then trigger marking in the background.
+    """Submit: ``status=submitted``, then enqueue marking as a task.
 
     The response returns as soon as the submission is recorded —
     ``submissionStatus`` is always ``"submitted"`` here, never ``"marked"``.
-    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs on a
-    background thread so a multi-question Gemini round trip never sits inside
-    this request (``docs/quiz-model.md`` §4.2); the student sees "being
+    Marking (``QuizMarkingService.mark_submission``, P3.5 chunk F1) runs as a
+    task (a Cloud Tasks worker call, or a thread in local dev) so a multi-question Gemini
+    round trip never sits inside this request (``docs/quiz-model.md`` §4.2); the student sees "being
     marked" until a later read observes ``marked``.
 
     P5.2 chunk B, D5.1: ``quiz_completed`` XP is awarded here, at *submit*
@@ -895,22 +934,91 @@ def submit_student_quiz(
     Deduped on the assignment id, so a second submit attempt (already
     rejected above as 422) can never double-award even if this route were
     ever retried.
+
+    Billing spec §5.7: the ``mark_quiz`` budget is authorized *before* the
+    submission is recorded, so a blocked student gets the 402 with the
+    submission still open and can keep answering. The subject and question
+    count are read server-side from the caller's own assignment
+    (:func:`~lemely.db.usage_context_repo.quiz_assignment_target`), which also
+    covers placement, practice and teacher-assigned quizzes. An assignment the
+    caller cannot see has no target, so no hold is placed and ``submit`` below
+    gives today's 404/403/422.
+
+    The hold itself is reserved inside the submit's transaction, under the
+    submission's stable :func:`~lemely.web.usage.marking_hold_id`: a refused
+    submit (a re-submit, an unopened or closed quiz) places none, a recorded
+    submit always has one, and every marking delivery (a sweep re-queue too)
+    finds it from the submission. A quiz is charged at most once, by the run
+    that saves its marks.
     """
+    target = meter.resolve_target(
+        lambda session: quiz_assignment_target(
+            session, student_id=auth.user_id, assignment_id=assignment_id
+        )
+    )
+    ctx = (
+        None
+        if target is None
+        else meter.authorize(
+            request_from_auth(
+                auth,
+                MeteredAction.MARK_QUIZ,
+                subject_code=target.subject_code,
+                input_count=target.input_count,
+            )
+        )
+    )
+    placed: list[MeteredJob] = []
     try:
-        result = service.submit(auth.user_id, assignment_id)
+        # Canonical id: the XP dedupe key below must not vary with the spelling of the URL.
+        assignment_uuid = uuid.UUID(assignment_id)
+        if ctx is None or ctx.exempt:
+            result = service.submit(auth.user_id, assignment_uuid)
+        else:
+            result = service.submit(
+                auth.user_id,
+                assignment_uuid,
+                before_commit=partial(_place_marking_hold, meter, ctx, placed),
+            )
     except (QuizTakingNotFoundError, QuizTakingOwnershipError, QuizTakingValidationError) as exc:
         _raise_for_taking(exc)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except InsufficientBalance as exc:
+        # Another job took the balance since authorize; the submit rolled back with it.
+        if ctx is None:  # pragma: no cover - only the hold raises it
+            raise
+        raise UsageBlocked(meter.reason_for(ctx.request), ctx.estimate) from exc
+    job = placed[0] if placed else None
+    if ctx is None:
+        # Enrolment was added between the preflight and submit. The submission is saved;
+        # preserve the existing exception to billing rather than return a late 402.
+        log.warning(
+            "quiz_submit_unmetered",
+            assignment_id=assignment_id,
+            user_id=auth.user_id,
+            submission_id=str(result.submission_id),
+        )
+    # From here the hold belongs to the submission: a lost task is re-queued by the sweep,
+    # which finds the hold again, and an unused hold expires on its own.
     award_xp_safely(
         xp_service,
         user_id=auth.user_id,
         source=XpSource.quiz_completed,
-        dedupe_key=str(assignment_id),
+        dedupe_key=str(assignment_uuid),
         subject_code=result.subject_code,
         seam="quiz_completed",
     )
-    _trigger_marking_in_background(marking_service, result.submission_id)
+    queued = _enqueue_quiz_marking(
+        enqueuer,
+        result.submission_id,
+        hold_id=None if job is None else job.hold_id,
+        accepted_without_target=ctx is None,
+    )
+    if not queued and isinstance(enqueuer, InlineEnqueuer) and job is not None:
+        # Inline errors mean no thread started. A Cloud Tasks error can be ambiguous:
+        # leave a remote delivery's hold alone and let it expire if it never runs.
+        job.release()
     return _submit_to_dto(result)
 
 

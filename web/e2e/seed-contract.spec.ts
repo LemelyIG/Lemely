@@ -79,6 +79,7 @@ const SHAPE: Record<string, "string" | "number"> = {
   ...account("students.control"),
   ...account("students.correctedPaper"),
   ...account("students.selfReview"),
+  ...account("students.s1"),
   ...account("students.belowTarget"),
   "students.belowTarget.targetGrade": "string",
   "students.belowTarget.predictedGrade": "string",
@@ -136,6 +137,7 @@ const SHAPE: Record<string, "string" | "number"> = {
   "practice.subjectCode": "string",
   ...account("practice.students.active"),
   "practice.students.active.unsubmittedAssignmentId": "string",
+  "practice.students.active.resumedAssignmentId": "string",
   "practice.students.active.markingAssignmentId": "string",
   "practice.students.active.markedAssignmentId": "string",
   "practice.students.active.deckId": "string",
@@ -328,6 +330,9 @@ test("the at-risk reason arrays and the corrected-paper id keep their shapes", (
   expect(typeof resolve(seed, "students.selfReview.selfReviewAttemptId")).toBe("string")
   expect(resolve(seed, "students.selfReview.expectedAtRiskReasons")).toEqual([])
 
+  expect(typeof resolve(seed, "students.s1.s1AttemptId")).toBe("string")
+  expect(resolve(seed, "students.s1.expectedAtRiskReasons")).toEqual([])
+
   // The below-target student is in its OWN class, not the seeded roster class —
   // the whole reason a second class exists (see `seed.ts`). If these ever
   // become equal, `teacher-journey.spec.ts`'s roster figures are about to move.
@@ -444,7 +449,7 @@ test("the tutoring group can carry the journeys it was seeded for (T29)", () => 
   expect(suff.changeState).toBe("sufficient")
   expect(suff.nGraded as number).toBeGreaterThanOrEqual(5)
   const buckets = suff.buckets as Record<string, number>
-  expect(Object.keys(buckets)).toEqual(["A*", "A", "B", "C", "D", "E", "U"])
+  expect(Object.keys(buckets)).toEqual(["A*", "A", "B", "C", "D", "E", "F", "G", "U"])
   expect(Object.values(buckets).reduce((a, b) => a + b, 0)).toBe(suff.nGraded)
   expect((suff.higher as number) + (suff.same as number) + (suff.lower as number)).toBe(
     suff.nPaired,

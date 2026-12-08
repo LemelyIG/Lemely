@@ -1,14 +1,7 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { RouteObject } from "react-router-dom"
-import { lazy, Suspense, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { OfflineBanner } from "@/components/ui/offline-banner"
-import { VerifyEmailBanner } from "@/components/ui/verify-email-banner"
-import { InstallBanner } from "@/components/InstallBanner"
-import { BadgeSync } from "@/components/badge-sync"
-import { BrandLockup } from "@/components/ui/brand-lockup"
-import { RouteSkeleton } from "@/components/ui/route-skeleton"
-import { ScreenOutlet } from "@/components/ui/screen-outlet"
+import { LazyUpgradePlanButton } from "@/components/billing/lazy-upgrade-plan-button"
+import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
   SquaresFour,
@@ -18,38 +11,57 @@ import {
   Warning,
   Books,
   Sparkle,
-  Bell,
-  Megaphone,
   Gear,
-  List,
-  Trash,
-  UploadSimple,
   GraduationCap,
+  Lifebuoy,
+  CreditCard,
+  UsersFour,
   type Icon,
 } from "@phosphor-icons/react"
 import { cn } from "@/lib/utils"
 import { gradeChipClass } from "@/lib/grade"
-import { Avatar } from "@/components/ui/avatar"
+import type { NavShellItem } from "@/components/ui/nav-shells"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
-import { portalErrorFallback } from "@/components/route-error"
-import { NavDrawer, NavDrawerTrigger } from "@/components/ui/nav-drawer"
-import { BottomNav, SidebarNav, type NavShellItem } from "@/components/ui/nav-shells"
-import { EdgeSwipeBack } from "@/components/edge-swipe-back"
-import { SkipLink, MAIN_CONTENT_ID } from "@/components/ui/skip-link"
+import { RouteSkeleton } from "@/components/ui/route-skeleton"
+import { useActingTeacher, useCan } from "@/components/acting/acting-state"
 import { PortalNotFound } from "@/portals/misc/NotFound"
-import { Breadcrumbs } from "@/components/ui/breadcrumbs"
-import { useTeacherClasses } from "@/lib/hooks/useTeacherApi"
+// From the shell-only module, not `useTeacherApi`: the shell ships in the entry chunk.
+import { useTeacherClasses } from "@/lib/hooks/useShellQueries"
 import { useProfile } from "@/lib/hooks/useMeApi"
-import { useNotificationCounts } from "@/lib/hooks/useNotificationApi"
 import { useReviewQueueCount } from "@/lib/hooks/useReviewQueueCount"
-import { unreadBadgeLabel } from "@/lib/staffInbox"
-import { navItems, resolveTrail, classesItemActive, type NavItem } from "./data"
+import { STAFF_INBOX_ERROR, TEACHER_INBOX_EMPTY, staffDestinationFor } from "@/lib/staffInbox"
+import {
+  navItems,
+  resolveTrail,
+  classesItemActive,
+  hasSingleClass,
+  isPapersLanding,
+  isPapersSection,
+  teacherBackFallback,
+  teacherTabActive,
+  teacherTitleLevel,
+  type NavItem,
+} from "./data"
 import { ForwardArrow } from "@/components/ui/inline-arrow"
-import { CreateSheet } from "./components/TopBarSheets"
-import { ProfileAvatarPlaceholder } from "./components/ProfileAvatar"
-import { roleLabel } from "./components/topBarActions"
+import { CREATE_LABEL, CreateSheet, createGlyph } from "./components/CreateSheet"
+import { ScrollFab } from "@/components/ui/fab"
+import { PortalShell } from "@/components/shell/PortalShell"
+import { ShellIcon } from "@/components/shell/icons"
+import { ShellUserBlock, type ShellSidebarContent } from "@/components/shell/ShellSidebar"
+import { ShellNavList } from "@/components/shell/ShellNavList"
+import { profileName } from "@/components/shell/ShellAvatar"
+import { SHELL_BUTTON_PRIMARY, SHELL_BUTTON_TONAL, SHELL_ICON_BUTTON } from "@/components/shell/shellStyles"
+import {
+  INBOX_TO,
+  ANNOUNCEMENTS_TO,
+  PROFILE_EDIT_TO,
+  SETTINGS_TO,
+  roleLabel,
+} from "./components/topBarActions"
+import type { AccountLink } from "@/components/shell/AccountPanel"
+import { HelpFeedbackDialog } from "./components/HelpFeedbackDialog"
+import type { NotificationsPanelProps } from "@/components/shell/NotificationsPanel"
 import { underlyingPathname } from "@/lib/nav/backgroundLocation"
-import { useOverlayState } from "@/lib/nav/useOverlayState"
 import { TEACHER_SETTINGS_TABS } from "@/portals/settings/settingsTabs"
 
 const TEACHER_SETTINGS_BASE = "/teacher/settings"
@@ -60,12 +72,16 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // they no longer ride along in the bundle every route pays for. Named
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
-const Grading = lazy(() => import("./screens/Grading").then((m) => ({ default: m.Grading })))
+const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
+const TeacherMarkingBoard = lazy(() => import("./screens/upload/TeacherMarkingBoard").then((m) => ({ default: m.TeacherMarkingBoard })))
+const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
+const MarkPapersConsole = lazy(() =>
+  import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
+)
 const RecentlyDeleted = lazy(() =>
   import("./screens/RecentlyDeleted").then((m) => ({ default: m.RecentlyDeleted })),
 )
-const Review = lazy(() => import("./screens/Review").then((m) => ({ default: m.Review })))
-const ReviewItem = lazy(() => import("./screens/ReviewItem").then((m) => ({ default: m.ReviewItem })))
+const ReviewQueue = lazy(() => import("./screens/review/ReviewQueue").then((m) => ({ default: m.ReviewQueue })))
 const Classes = lazy(() => import("./screens/Classes").then((m) => ({ default: m.Classes })))
 const ClassDetailLayout = lazy(() =>
   import("./screens/ClassDetail").then((m) => ({ default: m.ClassDetailLayout })),
@@ -74,9 +90,9 @@ const ClassRoster = lazy(() => import("./screens/ClassRoster").then((m) => ({ de
 const ClassAnalytics = lazy(() =>
   import("./screens/ClassAnalytics").then((m) => ({ default: m.ClassAnalytics })),
 )
-const ClassPapers = lazy(() =>
-  import("./screens/ClassPapers").then((m) => ({ default: m.ClassPapers })),
-)
+const ClassExams = lazy(() => import("./papers/ClassExams").then((m) => ({ default: m.ClassExams })))
+const ExamScreen = lazy(() => import("./papers/ExamScreen").then((m) => ({ default: m.ExamScreen })))
+const StudentPaper = lazy(() => import("./papers/StudentPaper").then((m) => ({ default: m.StudentPaper })))
 // D7.10 / Task 21 — the create-first-class step the teacher setup screen
 // (`home/TeacherSetup`) links to. Lazy for the same reason as every
 // other screen here (P6.1b): most sessions, most of the time, never mount it.
@@ -103,13 +119,6 @@ const TeacherNotifications = lazy(() =>
 // barrel: importing them all through one barrel module means a chunk
 // containing any one of them pulls in the code for all of them, defeating the
 // per-screen splitting this whole file otherwise does.
-// Loaded on its own so Radix's menu stays out of the entry chunk's budget.
-const NotificationsMenu = lazy(() =>
-  import("./components/NotificationsMenu").then((m) => ({ default: m.NotificationsMenu })),
-)
-const ProfileMenu = lazy(() =>
-  import("./components/ProfileMenu").then((m) => ({ default: m.ProfileMenu })),
-)
 const SettingsModalRoute = lazy(() =>
   import("@/portals/settings/SettingsModal").then((m) => ({
     default: m.SettingsModalRoute,
@@ -137,6 +146,19 @@ const ClassesSettingsSection = lazy(() =>
   import("@/portals/settings/ClassesSettings").then((m) => ({
     default: m.ClassesSettingsSection,
   })),
+)
+const Team = lazy(() => import("./screens/team/Team").then((m) => ({ default: m.Team })))
+const TeacherBilling = lazy(() =>
+  import("@/portals/billing/BillingScreens").then((m) => ({ default: m.TeacherBilling })),
+)
+const TeacherPlans = lazy(() =>
+  import("@/portals/billing/PlansScreen").then((m) => ({ default: m.TeacherPlans })),
+)
+const TeacherUsageHistory = lazy(() =>
+  import("@/portals/billing/UsageHistory").then((m) => ({ default: m.TeacherUsageHistory })),
+)
+const TeacherReceipts = lazy(() =>
+  import("@/portals/billing/Receipts").then((m) => ({ default: m.TeacherReceipts })),
 )
 const InstallSettingsSection = lazy(() =>
   import("@/portals/settings/InstallSettings").then((m) => ({
@@ -168,46 +190,115 @@ const TutorStudentDetail = lazy(() =>
   import("./screens/tutoring/TutorStudentDetail").then((m) => ({ default: m.TutorStudentDetail })),
 )
 
-const SIDEBAR_PRIMARY: NavItem["icon"][] = ["overview", "grading", "review", "classes", "atRisk"]
-const SIDEBAR_TOOLS: NavItem["icon"][] = ["schemes", "quizzes", "tutoring", "announcements", "deleted"]
+// "Working as" is for the teacher who assists a team, which is almost nobody, so the switcher and
+// the banner (and the menu and labels they need) are fetched only when there is something to show.
+// Named exports, hence the `.then` shape, like every screen above.
+const ActingTeacherProvider = lazy(() =>
+  import("@/components/acting/acting-context").then((m) => ({ default: m.ActingTeacherProvider })),
+)
+const ActingSwitcher = lazy(() =>
+  import("@/components/acting/acting-switcher").then((m) => ({ default: m.ActingSwitcher })),
+)
+const ActingGuard = lazy(() =>
+  import("@/components/acting/acting-guard").then((m) => ({ default: m.ActingGuard })),
+)
+const ActingBanner = lazy(() =>
+  import("@/components/acting/acting-banner").then((m) => ({ default: m.ActingBanner })),
+)
 
-const NAV_ICON: Record<NavItem["icon"], Icon> = {
-  overview: SquaresFour,
-  grading: FileText,
+/**
+ * Loads one of the acting pieces without letting a failed fetch take the shell down: they sit
+ * outside the content boundary (in the sidebar, above the page), where a throw would reach the
+ * router's error screen. Missing, they cost the cue and the switcher; the 403s still read right.
+ */
+function ActingPiece({
+  children,
+  resetKey,
+  orElse = null,
+}: {
+  children: ReactNode
+  resetKey?: unknown
+  /** Rendered if the piece fails to load: the page itself, for the guard that wraps it. */
+  orElse?: ReactNode
+}) {
+  return (
+    <ErrorBoundary label="Working as" resetKey={resetKey} fallback={() => orElse}>
+      <Suspense fallback={null}>{children}</Suspense>
+    </ErrorBoundary>
+  )
+}
+
+/** The teacher bell panel's portal facts. */
+export const TEACHER_NOTIFICATIONS_PANEL: Omit<NotificationsPanelProps, "unread" | "triggerClassName"> = {
+  destinationFor: (notification) => staffDestinationFor("teacher", notification),
+  iconFor: (type) => {
+    if (type === "announcement") return <ShellIcon name="mega" />
+    if (type === "at_risk_alert") return <Warning size={18} aria-hidden="true" />
+    return <ShellIcon name="bell" />
+  },
+  inboxTo: INBOX_TO,
+  footerLinks: [
+    { to: INBOX_TO, label: "All notifications" },
+    { to: ANNOUNCEMENTS_TO, label: "Announcements" },
+  ],
+  emptyMessage: `${TEACHER_INBOX_EMPTY.heading}. ${TEACHER_INBOX_EMPTY.body}`,
+  errorHeading: STAFF_INBOX_ERROR.heading,
+}
+
+/** The teacher account panel's links, in order. */
+export const TEACHER_ACCOUNT_LINKS: readonly AccountLink[] = [
+  { id: "profile", label: "Edit profile", to: PROFILE_EDIT_TO, overlay: true, icon: <ShellIcon name="user" /> },
+  { id: "settings", label: "Settings", to: SETTINGS_TO, overlay: true, icon: <Gear size={18} aria-hidden="true" /> },
+  // An account-level page, like Settings: the sidebar carries the work sections and the tools.
+  { id: "billing", label: "Plan and billing", to: "/teacher/billing", icon: <CreditCard size={18} aria-hidden="true" /> },
+  {
+    id: "help",
+    label: "Help and feedback",
+    description: "Message the Lemely team",
+    dialog: HelpFeedbackDialog,
+    icon: <Lifebuoy size={18} aria-hidden="true" />,
+  },
+]
+
+const SIDEBAR_PRIMARY: NavItem["icon"][] = ["overview", "grading", "review", "classes", "atRisk"]
+const SIDEBAR_TOOLS: NavItem["icon"][] = ["schemes", "quizzes", "tutoring", "announcements", "team", "deleted"]
+
+const NAV_ICON: Record<NavItem["icon"], ReactNode> = {
+  overview: <ShellIcon name="home" />,
+  grading: <FileText size={18} aria-hidden="true" />,
   // The review queue holds the marks the system was not confident enough to
   // apply on its own, so the glyph is a seal with a question in it rather than
   // a checklist: what is waiting here is doubt, not tasks.
-  review: SealQuestion,
-  classes: ChartBar,
-  atRisk: Warning,
-  schemes: Books,
-  quizzes: Sparkle,
-  tutoring: GraduationCap,
-  announcements: Megaphone,
-  notifications: Bell,
-  settings: Gear,
-  deleted: Trash,
+  review: <SealQuestion size={18} aria-hidden="true" />,
+  classes: <ShellIcon name="class" />,
+  atRisk: <Warning size={18} aria-hidden="true" />,
+  schemes: <Books size={18} aria-hidden="true" />,
+  quizzes: <Sparkle size={18} aria-hidden="true" />,
+  tutoring: <GraduationCap size={18} aria-hidden="true" />,
+  announcements: <ShellIcon name="mega" />,
+  notifications: <ShellIcon name="bell" />,
+  settings: <Gear size={18} aria-hidden="true" />,
+  team: <UsersFour size={18} aria-hidden="true" />,
+  billing: <CreditCard size={18} aria-hidden="true" />,
+  deleted: <ShellIcon name="trash" />,
 }
 
 /*
- * Packet B3 (Task 4): rows now render through the shared `SidebarNav`
- * primitive (`TeacherNav` below) rather than this file's own copy of the
- * active-row/focus-ring/touch-floor styling — the same retrofit the admin
- * portal took. `unread` is resolved here (not inside `NavShellItem.badge`,
- * which is a plain `string | number`) and passed down as the notifications
- * row's own badge value.
+ * Rows render through the shared shell's `ShellNavList` (`useTeacherSidebar`
+ * below). The review-queue count is resolved there (not inside
+ * `NavShellItem.badge`, which is a plain `string | number`) and passed in as
+ * that row's badge value.
  */
 function toNavShellItem(
   item: NavItem,
   options: { forceActive?: boolean; badge?: string | number; urgent?: boolean } = {},
 ): NavShellItem {
-  const Glyph = NAV_ICON[item.icon]
   return {
     id: item.to,
     to: item.to,
     end: item.end,
     label: item.label,
-    icon: <Glyph size={16} aria-hidden="true" />,
+    icon: NAV_ICON[item.icon],
     active: options.forceActive,
     badge: options.badge,
     urgent: options.urgent,
@@ -215,209 +306,152 @@ function toNavShellItem(
 }
 
 /**
- * Sidebar "Your classes" list. Wired to `GET /teacher/classes`
+ * Sidebar "Your classes" list (the shell renders the group label). Wired to `GET /teacher/classes`
  * (`useTeacherClasses()`) — replaces the mock's 3 hardcoded classes
  * (`recentClasses` in `./data.ts`, one of them fake-flagged "active" with no
  * real "current class" concept anywhere in the app to back it). Capped at 5
  * with a link to the full list rather than an unbounded sidebar.
  */
-export function ClassesNavSection() {
+export function ClassesNavList({ labelledBy }: { labelledBy: string }) {
   const { data, isPending, isError } = useTeacherClasses()
 
   return (
-    <div>
-      <div className="text-eyebrow text-on-surface-variant px-2.5 pb-[9px]">Your classes</div>
-      <div className="flex flex-col gap-px">
-        {isPending ? (
-          <div className="px-2.5 py-[7px] text-body-sm text-on-surface-variant">Loading…</div>
-        ) : isError ? (
-          <div className="px-2.5 py-[7px] text-body-sm text-on-surface-variant">Couldn't load classes.</div>
-        ) : data.classes.length === 0 ? (
-          <Link
-            to="/teacher/classes"
-            className="px-2.5 py-[7px] pointer-coarse:flex pointer-coarse:items-center pointer-coarse:min-h-11 text-body-sm text-on-primary-container hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            Add your first class <ForwardArrow />
-          </Link>
-        ) : (
-          <>
-            {data.classes.slice(0, 5).map((c) => (
-              // A `NavLink`, not a plain `Link`: this row is a navigation
-              // destination like any other in the sidebar, so it tells a
-              // teacher which class they are looking at. No `end` — the
-              // default (non-exact) match is deliberate, since this row must
-              // also read as current on the class's `/analytics` child.
-              //
-              // The grade chip is the server's median latest paper grade
-              // (`ClassSummary.grade`), shown only when it exists. The
-              // trailing figure is the real `studentCount`.
-              <NavLink
-                key={c.id}
-                to={`/teacher/classes/${c.id}`}
-                // §6.1's 44px floor on coarse pointers.
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-2.5 rounded-chip px-2.5 py-1.5 pointer-coarse:min-h-11 text-label transition-colors",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                    isActive
-                      ? "bg-primary-container text-primary"
-                      : "text-on-surface hover:bg-surface-container",
-                  )
-                }
-              >
-                <span className="truncate">{c.label}</span>
-                {c.grade ? (
-                  <span className={cn("ms-auto inline-flex h-4.5 min-w-6 flex-none items-center justify-center rounded-md px-1 pt-0.5 text-data-sm font-bold", gradeChipClass(c.grade, { size: "small" }))}>
-                    <span className="sr-only">Median grade </span>
-                    {c.grade}
-                  </span>
-                ) : null}
-                <span className={cn("inline-flex h-4.5 w-6 flex-none items-center justify-end pt-0.5 text-data-sm tabular-nums text-on-surface-variant", !c.grade && "ms-auto")}>
-                  {c.studentCount}
+    <div role="group" aria-labelledby={labelledBy} className="flex flex-col gap-px">
+      {isPending ? (
+        <div className="px-2.5 py-[7px] text-body-sm text-on-surface-variant">Loading…</div>
+      ) : isError ? (
+        <div className="px-2.5 py-[7px] text-body-sm text-on-surface-variant">Couldn't load classes.</div>
+      ) : data.classes.length === 0 ? (
+        <Link
+          to="/teacher/classes"
+          className="px-2.5 py-[7px] pointer-coarse:flex pointer-coarse:items-center pointer-coarse:min-h-11 text-body-sm text-on-primary-container hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          Add your first class <ForwardArrow />
+        </Link>
+      ) : (
+        <>
+          {data.classes.slice(0, 5).map((c) => (
+            // A `NavLink`, not a plain `Link`: this row is a navigation
+            // destination like any other in the sidebar, so it tells a
+            // teacher which class they are looking at. No `end` — the
+            // default (non-exact) match is deliberate, since this row must
+            // also read as current on the class's `/analytics` child.
+            //
+            // The grade chip is the server's median latest paper grade
+            // (`ClassSummary.grade`), shown only when it exists. The
+            // trailing figure is the real `studentCount`.
+            <NavLink
+              key={c.id}
+              to={`/teacher/classes/${c.id}`}
+              // §6.1's 44px floor on coarse pointers.
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-2.5 rounded-chip px-2.5 py-1.5 pointer-coarse:min-h-11 text-label transition-colors",
+                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+                  isActive
+                    ? "bg-primary-container text-primary"
+                    : "text-on-surface hover:bg-surface-container",
+                )
+              }
+            >
+              <span className="truncate">{c.label}</span>
+              {c.grade ? (
+                <span className={cn("ms-auto inline-flex h-4.5 min-w-6 flex-none items-center justify-center rounded-md px-1 pt-0.5 text-data-sm font-bold", gradeChipClass(c.grade, { size: "small" }))}>
+                  <span className="sr-only">Median grade </span>
+                  {c.grade}
                 </span>
-              </NavLink>
-            ))}
-            {data.classes.length > 5 ? (
-              <Link
-                to="/teacher/classes"
-                className="px-2.5 py-[7px] pointer-coarse:flex pointer-coarse:items-center pointer-coarse:min-h-11 text-body-sm text-on-surface-variant transition-colors hover:text-on-surface rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                See all {data.classes.length} <ForwardArrow />
-              </Link>
-            ) : null}
-          </>
-        )}
-      </div>
+              ) : null}
+              <span className={cn("inline-flex h-4.5 w-6 flex-none items-center justify-end pt-0.5 text-data-sm tabular-nums text-on-surface-variant", !c.grade && "ms-auto")}>
+                {c.studentCount}
+              </span>
+            </NavLink>
+          ))}
+          {data.classes.length > 5 ? (
+            <Link
+              to="/teacher/classes"
+              className="px-2.5 py-[7px] pointer-coarse:flex pointer-coarse:items-center pointer-coarse:min-h-11 text-body-sm text-on-surface-variant transition-colors hover:text-on-surface rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              See all {data.classes.length} <ForwardArrow />
+            </Link>
+          ) : null}
+        </>
+      )}
     </div>
   )
 }
 
 /**
- * Sidebar identity block. Wired to `GET /api/me/profile` (`useProfile()`) —
- * replaces the mock's hardcoded "Mr H. Sabry / Physics dept · CAIE", which no
- * field anywhere supplies. `displayName` is nullable (a caller who never set
- * one); the fallback is the email's local part, never a fabricated name. The
- * subtitle is the caller's real platform role — the only affiliation-like
- * fact this account actually carries, not an invented department/exam board.
- *
- * The squircle comes from the kit's `<Avatar>` rather than a local circle: see
- * the note on the deleted `portals/teacher/components/Avatar.tsx` in the phase
- * report. DESIGN.md §6 reserves circles for status dots so a dot never reads
- * as a person.
+ * The teacher sidebar's content; the shell renders it as the rail and the
+ * drawer. The identity block's name falls back to the email's local part and
+ * its detail is the caller's real platform role, never a fabricated
+ * department. No at-risk badge: summing per-class `atRiskCount` double-counts
+ * a student in several classes, and the layout has no deduplicated student
+ * count. A missing number beats a wrong one. Notifications and Settings live
+ * in the top bar, so the sidebar carries the work sections and the tools.
  */
-function UserBlock() {
-  const { data, isPending, isError } = useProfile()
-
-  if (isPending || isError || !data) {
-    return (
-      <div className="flex items-center gap-2.5 px-0.5 text-body-sm text-on-surface-variant">
-        {isPending ? "Loading…" : "Signed in"}
-      </div>
-    )
-  }
-
-  const name = data.displayName ?? data.email.split("@")[0]
-  return (
-    <div className="flex items-center gap-2.5">
-      <Avatar name={name} src={data.avatarUrl ?? undefined} size="sm" />
-      <div className="min-w-0">
-        <div className="truncate text-body-sm font-medium text-on-surface">{name}</div>
-        <div className="text-body-sm text-on-surface-variant">{roleLabel(data.role)}</div>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Nav list + "Your classes", with no chrome. Shared by the desktop aside and
- * the mobile drawer for the same reason as the student portal's `NavGroups`:
- * the defect P3.1 fixes is navigation that exists at one width and not
- * another, and two copies of the list is how that comes back.
- */
-function TeacherNav() {
+function useTeacherSidebar(): ShellSidebarContent {
   const location = useLocation()
-  // Same query `ClassesNavSection` below subscribes to — react-query dedupes
-  // by queryKey, so this adds no second request, only a second subscriber to
-  // the classes list already in flight (or cached).
+  // Same query `ClassesNavList` subscribes to: react-query dedupes by queryKey.
   const { data } = useTeacherClasses()
   const visibleClassIds = data?.classes.slice(0, 5).map((c) => c.id) ?? []
-  // Task 9 (C3d): the sidebar's own subscriber to `useReviewQueueCount` —
-  // `BottomNav`'s Review tab below subscribes to the same hook, so the two
-  // badges share one deduped `limit: 1` request (see that hook's own doc
-  // comment on why).
+  // `BottomNav`'s Review tab subscribes to the same hook, so the two badges
+  // share one deduped `limit: 1` request.
   const reviewQueueCount = useReviewQueueCount()
   const reviewBadge = reviewQueueCount && reviewQueueCount > 0 ? reviewQueueCount : undefined
-  // No at-risk badge: summing per-class `atRiskCount` double-counts a student
-  // in several classes, and the layout has no deduplicated student count. A
-  // missing number beats a wrong one.
-
+  const profile = useProfile()
+  // Uploading a paper is marking it. An assistant whose role lacks `mark` has no use for the
+  // shortcut, and `Grading` itself explains why (its upload form is gated with the reason).
+  const canMark = useCan("mark")
+  const { memberships } = useActingTeacher()
   const toShell = (item: NavItem) =>
     toNavShellItem(item, {
       forceActive:
         item.to === "/teacher/classes"
           ? classesItemActive(location.pathname, visibleClassIds)
-          : undefined,
+          : item.to === "/teacher/papers"
+            ? isPapersSection(location.pathname)
+            : undefined,
       badge: item.badge === "review-queue" ? reviewBadge : undefined,
       urgent: item.badge === "review-queue",
     })
-
-  // Notifications and Settings live in the top bar (icon buttons), so the
-  // sidebar carries the work sections and the tools.
-  const primaryItems = navItems.filter((i) => SIDEBAR_PRIMARY.includes(i.icon)).map(toShell)
-  const toolItems = navItems.filter((i) => SIDEBAR_TOOLS.includes(i.icon)).map(toShell)
-
-  return (
-    // `gap-8`: the three groups (sections, your classes, tools) read as
-    // separate blocks rather than one long list.
-    <div className="flex flex-col gap-8">
-      <SidebarNav variant="abyss" aria-label="Teacher sections" items={primaryItems} />
-      <ClassesNavSection />
-      <SidebarNav variant="abyss" aria-label="Teacher tools" groups={[{ label: "Tools", items: toolItems }]} />
-    </div>
-  )
-}
-
-/**
- * Account link + identity. Also shared between aside and drawer.
- *
- * P3.1 removed the "Open the student portal →" link that used to sit between
- * these two. It could not work for anyone: `RequireAuth` gates `/student` to
- * the `student` role alone, so a teacher, school_admin or platform_admin
- * following it was redirected straight back to `/teacher`. Its twin in the
- * student sidebar pointed the other way and failed the same way. Both are
- * build-era conveniences from before the guard existed.
- */
-function SidebarFooter() {
-  return (
-    <div className="flex flex-col gap-3">
-      <Link
-        to="/teacher/grading"
-        className="inline-flex h-9 w-full items-center justify-center gap-[7px] rounded-chip bg-primary px-3.5 btn-text text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <UploadSimple size={16} aria-hidden="true" />
+  return {
+    navLabel: "Teacher",
+    homeTo: "/teacher",
+    homeLabel: "Lemely, overview",
+    items: navItems.filter((i) => SIDEBAR_PRIMARY.includes(i.icon)).map(toShell),
+    groups: [
+      { id: "classes", label: "Your classes", render: (labelId) => <ClassesNavList labelledBy={labelId} /> },
+      {
+        id: "tools",
+        label: "Tools",
+        render: (labelId) => (
+          <ShellNavList aria-labelledby={labelId} items={navItems.filter((i) => SIDEBAR_TOOLS.includes(i.icon)).map(toShell)} />
+        ),
+      },
+    ],
+    footerAction: canMark ? (
+      <Link to="/teacher/upload" className={SHELL_BUTTON_PRIMARY}>
+        <ShellIcon name="up" />
         Upload papers
       </Link>
-      <UserBlock />
-    </div>
-  )
-}
-
-function Sidebar() {
-  return (
-    // A well, per DESIGN.md §3.1: `--paper-sunk` is the token whose stated use
-    // is "sidebars, table headers, code blocks, inset areas".
-    <aside className="hidden sidebar:flex w-sidebar flex-none bg-surface-container-lowest border-e border-outline-variant px-3 pb-3 pt-[18px] flex-col gap-4 sticky top-0 h-screen">
-      <BrandLockup className="px-2" />
-
-      <div className="lm-scroll min-h-0 flex-1 overflow-y-auto">
-        <TeacherNav />
-      </div>
-
-      <div className="mt-auto border-t border-outline-variant pt-4">
-        <SidebarFooter />
-      </div>
-    </aside>
-  )
+    ) : undefined,
+    user: (
+      <>
+        {/* Who the teacher is working as sits with who they are signed in as, and renders nothing
+            unless they assist at least one team. */}
+        {memberships.length > 0 ? (
+          <ActingPiece>
+            <ActingSwitcher />
+          </ActingPiece>
+        ) : null}
+        {profile.data ? (
+          <ShellUserBlock name={profileName(profile.data)} avatarUrl={profile.data.avatarUrl} detail={roleLabel(profile.data.role)} />
+        ) : (
+          <p className="px-0.5 text-body-sm text-on-surface-variant">{profile.isPending ? "Loading…" : "Signed in"}</p>
+        )}
+      </>
+    ),
+  }
 }
 
 // One boundary around the Outlet (not per-route): sidebar and chrome stay
@@ -425,83 +459,30 @@ function Sidebar() {
 // `RouteFallback` (C-11 state-view family); see the student portal for the
 // reasoning, and `state-views.tsx` for why it is not a full `StateView`.
 
-/**
- * Mobile chrome (below `md`, where the aside does not exist): the menu trigger
- * and the breadcrumb trail on one sticky row.
- *
- * The trail renders at every width, not just here — it is the D1.5 back
- * affordance, and a drilled-into screen like `/teacher/students/:id` needs a
- * route back on a laptop too. The *bar* is mobile-only because above `md` the
- * sidebar already carries the logo and the menu button has nothing to open.
- */
-export const TOP_BAR_ICON_BUTTON =
-  "relative flex h-9 w-9 flex-none items-center justify-center rounded-chip text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:h-11 pointer-coarse:w-11"
-
-function TeacherTopBar({ onOpenNav }: { onOpenNav: () => void }) {
-  const location = useLocation()
-  const overlayState = useOverlayState()
-  // While Settings is a dialog, the page underneath is still the page: the
-  // title and trail follow the background location, not "/teacher/settings".
-  const trail = resolveTrail(
-    underlyingPathname({
-      pathname: location.pathname,
-      state: location.state,
-      overlayBase: TEACHER_SETTINGS_BASE,
-    }),
-  )
-  const title = trail[trail.length - 1]?.label ?? "Overview"
-  const { data: counts } = useNotificationCounts()
-  const unread = unreadBadgeLabel(counts)
-
+/** The teacher's own bar buttons: Create (tonal) and Upload papers (primary).
+ * Create's sheet is controlled by `TeacherLayout`, so the Android FAB and the iOS large-title plus open
+ * the same one; the bar's own button is hidden on native phones. */
+function TeacherTopBarActions(create: CreateControl, canMark: boolean) {
   return (
     <>
-      {/* `z-nav`: the bar holds the only navigation that exists below the
-          `sidebar` breakpoint, so it belongs on the nav layer with the
-          sidebar (DESIGN.md §7). Side margins are 16px on mobile, 28px from
-          `md`; the page well below carries its own 72px at `lg`. */}
-      <div className="lm-app-header lm-app-header-pt-2.5 lm-nav-chrome sticky top-2 z-nav mx-4 mb-6 mt-2 flex min-h-14 items-center pb-2.5 gap-0.5 rounded-inner sm:gap-2 bg-surface-container-lowest pe-1 ps-2 ring-1 ring-outline-variant shadow-[var(--shadow-float)] md:mx-7 sm:pe-3 sm:ps-3 md:ps-[18px]">
-        <NavDrawerTrigger
-          onClick={onOpenNav}
-          label="Open teacher navigation"
-          className="-ms-2 sidebar:hidden"
+      <LazyUpgradePlanButton role="teacher" />
+      <span data-shell-action="create" className="contents">
+        <CreateSheet
+          open={create.open}
+          onOpenChange={create.onOpenChange}
+          restoreFocusTo={create.opener}
+          triggerClassName={cn(
+            SHELL_BUTTON_TONAL,
+            "max-sm:w-9 max-sm:justify-center max-sm:px-0 max-sm:pointer-coarse:w-11",
+          )}
         />
-        <p className="min-w-0 truncate text-display-sm text-on-surface">
-          {title}
-        </p>
-        <div className="flex-1" />
-        <CreateSheet triggerClassName="inline-flex h-9 flex-none cursor-pointer items-center gap-[7px] rounded-chip bg-secondary-container px-3 btn-text text-on-secondary-container transition-colors hover:bg-secondary-container/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:px-3.5 pointer-coarse:h-11" />
-        <Link
-          to="/teacher/grading"
-          className="me-0 sm:me-2.5 inline-flex h-9 flex-none items-center gap-[7px] rounded-chip bg-primary px-3 btn-text text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-sm:justify-center sm:px-3.5 pointer-coarse:h-11 max-sm:pointer-coarse:w-11 max-sm:pointer-coarse:px-0"
-        >
-          <UploadSimple size={16} aria-hidden="true" />
-          <span className="hidden sm:inline">Upload papers</span>
-          <span className="sr-only sm:hidden">Upload papers</span>
+      </span>
+      {/* Uploading is marking: an assistant whose role lacks `mark` is not offered it. */}
+      {canMark ? (
+        <Link to="/teacher/upload" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
+          <ShellIcon name="up" />
+          Upload papers
         </Link>
-        <Suspense
-          fallback={
-            <Link to="/teacher/notifications" aria-label="Notifications" className={TOP_BAR_ICON_BUTTON}>
-              <Bell size={20} aria-hidden="true" />
-            </Link>
-          }
-        >
-          <NotificationsMenu unread={unread} triggerClassName={TOP_BAR_ICON_BUTTON} />
-        </Suspense>
-        {/* Below `sm` the bar has no room for a title beside six 44px targets, so
-            the gear folds into the profile menu (which carries Settings). */}
-        <Link to="/teacher/settings" state={overlayState} aria-label="Settings" className={cn(TOP_BAR_ICON_BUTTON, "max-sm:hidden")}>
-          <Gear size={20} aria-hidden="true" />
-        </Link>
-        <Suspense fallback={<ProfileAvatarPlaceholder />}>
-          <ProfileMenu triggerClassName="cursor-pointer" />
-        </Suspense>
-      </div>
-      {/* The D1.5 back affordance: one crumb is just the page's own name, which
-          the title already says, so the trail renders only when drilled in. */}
-      {trail.length > 1 ? (
-        <div className="-mt-3 mb-4 px-4 md:px-page-tablet lg:px-[72px]">
-          <Breadcrumbs items={trail} />
-        </div>
       ) : null}
     </>
   )
@@ -509,10 +490,11 @@ function TeacherTopBar({ onOpenNav }: { onOpenNav: () => void }) {
 
 /** The four route-backed BottomNav tabs, exported so `navigation.test.ts` can
  * assert each `to` resolves to a mounted route without rendering the shell.
- * Labels declared in tab order ("Overview", "Grading", "Review", "Classes")
- * ahead of `TeacherLayout`'s own "More" so `navShells.test.ts`'s ordered
- * regex over the stripped source sees all five labels in the same order the
- * bar renders them. */
+ * The shell appends the fifth "More" tab itself; `navShells.test.ts` matches
+ * these four labels in tab order ("Overview", "Papers", "Review", "Classes").
+ * Papers and Classes take their lit state from `isPapersSection` and
+ * `isClassesSection` (see `data.ts`), because a class's papers sit under the
+ * Classes prefix but belong to Papers; Classes therefore sets `end`. */
 export const TEACHER_BOTTOM_TABS: readonly {
   id: string
   label: string
@@ -521,161 +503,154 @@ export const TEACHER_BOTTOM_TABS: readonly {
   icon: Icon
 }[] = [
   { id: "overview", label: "Overview", to: "/teacher", end: true, icon: SquaresFour },
-  { id: "grading", label: "Grading", to: "/teacher/grading", icon: FileText },
+  { id: "papers", label: "Papers", to: "/teacher/papers", icon: FileText },
   { id: "review", label: "Review", to: "/teacher/review", icon: SealQuestion },
-  { id: "classes", label: "Classes", to: "/teacher/classes", icon: ChartBar },
+  { id: "classes", label: "Classes", to: "/teacher/classes", end: true, icon: ChartBar },
 ]
 
+interface CreateControl {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** The opener that was used when it is not the bar button, so focus can go back to it. */
+  opener: RefObject<HTMLElement | null>
+}
+
 function TeacherLayout() {
-  const [navOpen, setNavOpen] = useState(false)
   const location = useLocation()
-  const queryClient = useQueryClient()
-
-  /*
-   * Reads the same query
-   * `ClassesNavSection` already subscribes to (`useTeacherClasses()`,
-   * `GET /teacher/classes`) — react-query dedupes by queryKey
-   * (`["teacher", "classes"]`), so this adds no second network request, only
-   * a second subscriber to the one already in flight.
-   *
-   * A pending query used to render the shared route fallback in place of the
-   * whole shell — sidebar and all — rather than the shell with a fallback
-   * inside it. Packet B1 corrects that the same way it does for the student
-   * portal: the shell renders regardless, with `<RouteSkeleton />` standing
-   * in for the content below. A zero-class teacher is no longer redirected:
-   * the home route shows the setup screen instead.
-   */
+  const [createOpen, setCreateOpen] = useState(false)
+  const createOpener = useRef<HTMLElement | null>(null)
+  const create: CreateControl = {
+    open: createOpen,
+    onOpenChange: (open) => {
+      if (open) createOpener.current = null
+      setCreateOpen(open)
+    },
+    opener: createOpener,
+  }
+  const openCreateFrom = (element: HTMLElement) => {
+    createOpener.current = element
+    setCreateOpen(true)
+  }
+  // Same query the class list subscribes to (deduped by key); a pending list
+  // shows the skeleton inside the shell. A zero-class teacher sees setup on home.
   const classesQuery = useTeacherClasses()
-  // Task 9 (C3d): shares its cache/request with `TeacherNav`'s own
-  // `useReviewQueueCount()` subscriber (same query key) — mounting both the
-  // desktop sidebar and this bottom bar costs one network request, not two.
+  // Shares its request with the sidebar's own subscriber (same query key).
   const reviewQueueCount = useReviewQueueCount()
-
+  const { data: profile } = useProfile()
+  const sidebar = useTeacherSidebar()
+  const { lead, notice: actingNotice, choose } = useActingTeacher()
+  const canMark = useCan("mark")
+  // While Settings is a dialog the page underneath is still the page: title
+  // and trail follow the background location. The trail renders at every
+  // width (the D1.5 back affordance for drilled-into screens).
+  const pagePath = underlyingPathname({ pathname: location.pathname, state: location.state, overlayBase: TEACHER_SETTINGS_BASE })
+  const trail = resolveTrail(pagePath)
+  // The Papers root treatment is the one-class shortcut's alone; a loading or failed list reads as a drill-in.
+  const singleClass = hasSingleClass(classesQuery.data?.classes)
+  const level = teacherTitleLevel(
+    pagePath,
+    TEACHER_BOTTOM_TABS.map((tab) => tab.to),
+    singleClass,
+  )
+  const rootLevel = level === "root"
   return (
-    // `bg-surface`: the shell owns its own ground rather than depending on
-    // `body`'s paint showing through.
-    <div data-portal="teacher" className="flex min-h-dvh bg-surface">
-      <SkipLink />
-      {/* Task 7 (B5a): see student/index.tsx's own comment on this line —
-          same reason, same shape. */}
-      <BadgeSync />
-      <Sidebar />
-
-      <NavDrawer
-        open={navOpen}
-        onClose={() => setNavOpen(false)}
-        title="Lemely"
-        footer={<SidebarFooter />}
-      >
-        <TeacherNav />
-      </NavDrawer>
-
-      {/* Packet B3 (Task 4): standalone-only, renders nothing — see the
-          component's own doc comment. */}
-      <EdgeSwipeBack />
-
-      <div className="flex-1 min-w-0 flex flex-col">
-        <TeacherTopBar onOpenNav={() => setNavOpen(true)} />
-        {/* `<main>` is the content area only, not the whole column: the skip
-            link's target must not contain the navigation it skips.
-            `pb-bottom-nav`/`sidebar:pb-8`: clearance for the fixed
-            `BottomNav` below the `sidebar` breakpoint, an ordinary bottom
-            gutter once it is gone. */}
-        <main
-          id={MAIN_CONTENT_ID}
-          tabIndex={-1}
-          className="flex-1 min-w-0 overflow-x-hidden w-full max-w-[1600px] px-page-mobile pt-2 pb-bottom-nav sidebar:pb-8 md:px-page-tablet lg:px-[72px] focus:outline-none"
-        >
-          {/* PR 2 part C: offline recovery banner, above the Suspense/
-              ErrorBoundary content it sits over — it renders nothing while
-              online, so its own `mb-6` is the only spacing this adds. */}
-          <OfflineBanner
-            onRetry={() =>
-              void queryClient.refetchQueries({
-                type: "active",
-                predicate: (query) => query.state.status === "error",
-              })
-            }
+    <PortalShell
+      portal="teacher"
+      drawerTitle="Lemely"
+      pending={classesQuery.isPending}
+      overlay={{ routes: teacherContentRoutes(), overlayBase: TEACHER_SETTINGS_BASE, fallbackPath: "/teacher" }}
+      // Who the teacher is working as, first and standing: it is the one fact that changes what
+      // every control below does. Renders nothing, and no margin, unless acting for a lead (or a
+      // choice was just dropped, and then it says why).
+      banner={
+        lead || actingNotice ? (
+          <ActingPiece>
+            <ActingBanner classListError={classesQuery.error} pathname={location.pathname} />
+          </ActingPiece>
+        ) : null
+      }
+      // The server refusing the lead's class list (the lead cannot be reached, or this role cannot
+      // see classes) would make every screen below repeat the refusal, so while acting a lazily
+      // loaded guard says it once. Not acting: the page, as before. If the guard cannot load, the
+      // page renders without it.
+      wrapContent={
+        lead
+          ? (content) => (
+              <ActingPiece resetKey={location.pathname} orElse={content}>
+                <ActingGuard
+                  lead={lead}
+                  classListError={classesQuery.error}
+                  pathname={location.pathname}
+                  onSwitchBack={() => choose(null)}
+                >
+                  {content}
+                </ActingGuard>
+              </ActingPiece>
+            )
+          : undefined
+      }
+      sidebar={sidebar}
+      topBar={{
+        title: trail[trail.length - 1]?.label ?? "Overview",
+        trail,
+        titleLevel: level,
+        backFallback: teacherBackFallback(pagePath),
+        navLabel: "Open teacher navigation",
+        actions: TeacherTopBarActions(create, canMark),
+        actingAs: lead?.teacherName,
+        largeTitleAction: (
+          <button
+            type="button"
+            aria-label={CREATE_LABEL}
+            aria-haspopup="dialog"
+            onClick={(event) => openCreateFrom(event.currentTarget)}
+            className={SHELL_ICON_BUTTON}
+          >
+            {createGlyph(22, "bold")}
+          </button>
+        ),
+        notifications: TEACHER_NOTIFICATIONS_PANEL,
+        settingsTo: TEACHER_SETTINGS_BASE,
+        account: { links: TEACHER_ACCOUNT_LINKS, detail: profile ? roleLabel(profile.role) : null },
+      }}
+      fab={
+        rootLevel ? (
+          <ScrollFab
+            label={CREATE_LABEL}
+            icon={createGlyph(24)}
+            aria-haspopup="dialog"
+            onClick={(event) => openCreateFrom(event.currentTarget)}
           />
-          {/* Below the offline strip on purpose: connectivity is the transient,
-              self-healing message and belongs on top, while this is a standing fact
-              about the account. Renders nothing, and no margin either, unless the
-              profile has resolved and says the address is unverified. */}
-          <VerifyEmailBanner />
-          {/* Packet A7: same "renders nothing unless there's something to
-              say" shape as the two banners above. Student and teacher only —
-              see the component's own header for why. */}
-          <InstallBanner />
-          {/* Packet B1: the classes-query pending state renders the same
-              `RouteSkeleton` a chunk-load wait does, in the same content
-              slot, rather than blanking the shell below `TeacherTopBar` —
-              see the comment above `classesQuery` for why this is safe to
-              gate on here rather than bailing out of the whole layout. */}
-          {classesQuery.isPending ? (
-            <RouteSkeleton />
-          ) : (
-            <Suspense fallback={<RouteSkeleton />}>
-              {/* PR 1B fulfils `routes.tsx`'s note ("Phase 4 places those as it
-                  rebuilds each surface") for this portal: a render crash in one
-                  screen stays inside this content slot rather than taking the
-                  sidebar down with it or falling out to the top-level
-                  `errorElement`. Inside `Suspense` so a failed chunk load and a
-                  render throw both land in this boundary.
-                  `resetKey={location.pathname}` clears a caught error on
-                  navigation. */}
-              <ErrorBoundary
-                label="This page"
-                resetKey={location.pathname}
-                fallback={portalErrorFallback}
-              >
-                <ScreenOutlet
-                  overlay={{
-                    routes: teacherContentRoutes(),
-                    overlayBase: TEACHER_SETTINGS_BASE,
-                    fallbackPath: "/teacher",
-                  }}
-                />
-              </ErrorBoundary>
-            </Suspense>
-          )}
-        </main>
-      </div>
-
-      {/* Below the `sidebar` breakpoint, the primary navigation — same
-          shape as the student portal's own BottomNav, see that file's
-          comment on the identical mount. The Review tab's badge (Task 9,
-          C3d) is `reviewQueueCount` above. */}
-      <BottomNav
-        items={[
-          ...TEACHER_BOTTOM_TABS.map(
-            (tab): NavShellItem => ({
-              id: tab.id,
-              to: tab.to,
-              end: tab.end,
-              label: tab.label,
-              icon: <tab.icon size={22} aria-hidden="true" />,
-              badge:
-                tab.id === "review" && reviewQueueCount && reviewQueueCount > 0
-                  ? reviewQueueCount
-                  : undefined,
-            }),
-          ),
-          {
-            id: "more",
-            label: "More",
-            icon: <List size={22} aria-hidden="true" />,
-            onClick: () => setNavOpen(true),
-          },
-        ]}
-        className="sidebar:hidden"
-      />
-    </div>
+        ) : undefined
+      }
+      bottomTabs={TEACHER_BOTTOM_TABS.map(
+        (tab): NavShellItem => ({
+          id: tab.id,
+          to: tab.to,
+          end: tab.end,
+          label: tab.label,
+          icon: <tab.icon size={22} aria-hidden="true" />,
+          activeIcon: <tab.icon size={22} weight="fill" aria-hidden="true" />,
+          active: teacherTabActive(tab.id, location.pathname),
+          // A Papers tap on the one-class landing is already at the tab's root, so it scrolls rather than
+          // navigating; on the console, an exam, or a multi-class teacher's class papers it pops back to Papers.
+          isRoot: tab.id === "papers" ? (path: string) => isPapersLanding(path, singleClass) : undefined,
+          badge: tab.id === "review" && reviewQueueCount && reviewQueueCount > 0 ? reviewQueueCount : undefined,
+        }),
+      )}
+    />
   )
 }
 
 export const teacherRoute: RouteObject = {
   path: "teacher",
-  element: <TeacherLayout />,
+  element: (
+    <Suspense fallback={<RouteSkeleton />}>
+      <ActingTeacherProvider>
+        <TeacherLayout />
+      </ActingTeacherProvider>
+    </Suspense>
+  ),
   children: [
     // P6.5 · `handle.title` on every child. See `lib/meta/documentMeta.ts`.
     {
@@ -684,9 +659,24 @@ export const teacherRoute: RouteObject = {
       handle: { title: "Teacher dashboard", skeleton: "card-grid" },
     },
     {
+      path: "papers",
+      element: <PapersHome />,
+      handle: { title: "Papers", skeleton: "card-grid" },
+    },
+    {
       path: "grading",
-      element: <Grading />,
-      handle: { title: "Grading console", skeleton: "page-header" },
+      element: <MarkPapersConsole />,
+      handle: { title: "Mark papers", skeleton: "page-header" },
+    },
+    {
+      path: "upload",
+      element: <MarkPapers />,
+      handle: { title: "Mark papers", skeleton: "list" },
+    },
+    {
+      path: "upload/:paperId",
+      element: <TeacherMarkingBoard />,
+      handle: { title: "Marking", skeleton: "page-header" },
     },
     {
       path: "deleted",
@@ -694,19 +684,27 @@ export const teacherRoute: RouteObject = {
       handle: { title: "Recently deleted", skeleton: "list" },
     },
     {
+      // One element for the list and the open answer. Two sibling routes would remount the screen on the
+      // first decision (list to answer), dropping the undo toast and flushing the pending decision at once.
       path: "review",
-      element: <Review />,
+      element: <ReviewQueue />,
       handle: { title: "Review queue", skeleton: "list" },
-    },
-    {
-      path: "review/:itemId",
-      element: <ReviewItem />,
-      handle: { title: "Review a mark", skeleton: "page-header" },
+      children: [
+        { index: true, element: <></>, handle: { title: "Review queue", skeleton: "list" } },
+        { path: ":itemId", element: <></>, handle: { title: "Review a mark", skeleton: "list", immersive: true } },
+      ],
     },
     {
       path: "classes",
       element: <Classes />,
       handle: { title: "Classes", skeleton: "card-grid" },
+    },
+    {
+      // A top-level child, ahead of `classes/:classId`, so the exam is its own screen and not an outlet of
+      // the class layout (its header, tabs and h1 would repeat the exam's own).
+      path: "classes/:classId/papers/:examKey",
+      element: <ExamScreen />,
+      handle: { title: "Exam", skeleton: "page-header" },
     },
     {
       path: "classes/:classId",
@@ -728,8 +726,8 @@ export const teacherRoute: RouteObject = {
         },
         {
           path: "papers",
-          element: <ClassPapers />,
-          handle: { title: "Class papers", skeleton: "page-header" },
+          element: <ClassExams />,
+          handle: { title: "Class papers", skeleton: "card-grid" },
         },
       ],
     },
@@ -745,6 +743,11 @@ export const teacherRoute: RouteObject = {
       path: "first-class",
       element: <CreateFirstClass />,
       handle: { title: "Create a class", skeleton: "page-header" },
+    },
+    {
+      path: "students/:studentId/papers/:attemptId",
+      element: <StudentPaper />,
+      handle: { title: "Student paper", skeleton: "page-header" },
     },
     {
       path: "students/:studentId",
@@ -822,6 +825,31 @@ export const teacherRoute: RouteObject = {
       path: "notifications",
       element: <TeacherNotifications />,
       handle: { title: "Notifications", skeleton: "list" },
+    },
+    {
+      path: "team",
+      element: <Team />,
+      handle: { title: "Seats and assistants", skeleton: "page-header" },
+    },
+    {
+      path: "billing",
+      element: <TeacherBilling />,
+      handle: { title: "Plan and billing", skeleton: "page-header" },
+    },
+    {
+      path: "billing/plans",
+      element: <TeacherPlans />,
+      handle: { title: "Plans and credits", skeleton: "page-header" },
+    },
+    {
+      path: "billing/history",
+      element: <TeacherUsageHistory />,
+      handle: { title: "Usage history", skeleton: "list" },
+    },
+    {
+      path: "billing/receipts",
+      element: <TeacherReceipts />,
+      handle: { title: "Receipts", skeleton: "list" },
     },
     {
       // A dialog over the current page: `ScreenOutlet`'s overlay (in the layout)
