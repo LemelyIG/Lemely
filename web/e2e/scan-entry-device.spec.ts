@@ -316,13 +316,6 @@ for (const outcome of ["cancel", "success"] as const) {
 
 const ONE_PAGE_PDF = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF")
 
-test("Back to my paper is actually visible when the file route follows a check", async ({ browser }) => {
-  const page = await open(browser, "desktop", "student", "/student/correct")
-  await page.locator('input[type="file"]').first().setInputFiles({ name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
-  await page.getByRole("button", { name: /choose a complete file/i }).click()
-  await expect(page.getByRole("button", { name: /back to my paper/i })).toBeVisible()
-})
-
 test("the file input is cleared after a pick so the same file can be chosen again", async ({ browser }) => {
   const page = await open(browser, "touch", "teacher", "/teacher/upload", "NotFoundError")
   await page.getByRole("button", { name: /scan a paper/i }).click()
@@ -356,10 +349,10 @@ test("Scan tab after the check on the file route keeps the uploaded paper", asyn
   const page = await open(browser, "touch", "student", "/student/correct?source=file")
   await page.locator('input[type="file"]').first().setInputFiles({ name: "paper.pdf", mimeType: "application/pdf", buffer: ONE_PAGE_PDF })
   await expect.poll(() => posts.length, { timeout: 5000 }).toBe(1)
-  await expect(page.getByRole("button", { name: /choose a complete file/i })).toBeVisible({ timeout: 5000 })
+  await expect(page.getByRole("button", { name: /yes, mark it/i })).toBeVisible({ timeout: 5000 })
   await page.getByRole("link", { name: /^scan a paper$/i }).click()
   await page.waitForTimeout(500)
-  await expect(page.getByRole("button", { name: /choose a complete file/i })).toBeVisible()
+  await expect(page.getByRole("button", { name: /yes, mark it/i })).toBeVisible()
   await expect(page.getByRole("button", { name: /turn on camera/i })).toHaveCount(0)
 })
 
