@@ -76,6 +76,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
 
 from lemely.db.models.missing_pages import UploadSchemeVersion
 
@@ -361,7 +362,7 @@ def translate_erased_scheme() -> Iterator[None]:
     """
     try:
         yield
-    except sa.exc.IntegrityError as exc:
+    except IntegrityError as exc:
         diag = getattr(exc.orig, "diag", None)
         if getattr(diag, "constraint_name", None) != ERASED_SCHEME_CONSTRAINT:
             raise
