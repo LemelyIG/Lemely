@@ -59,15 +59,23 @@ class PaperTier(enum.Enum):
 
 
 class SessionMonth(enum.Enum):
-    """CAIE exam session month codes.
+    """Exam session month codes.
 
-    ``SESSION_MONTH_LABELS`` maps each member to its display string.
+    ``SESSION_MONTH_LABELS`` maps the four CAIE members to their display strings.
+
+    ``january`` (migration ``0081_pearson_january_session``) exists for Pearson
+    Edexcel's January series: 4MA1 sat it up to January 2023, inside the 2019
+    window. CAIE never sits January, so the member is deliberately absent from
+    ``SESSION_MONTH_LABELS``: that map feeds the student session picker and is typed
+    to the four labels ``ExamMetadata`` accepts. Pearson's June series is stored as
+    ``may_june`` and its November series as ``oct_nov``.
     """
 
     may_june = "may_june"
     oct_nov = "oct_nov"
     feb_mar = "feb_mar"
     specimen = "specimen"
+    january = "january"
 
 
 #: Display labels for :class:`SessionMonth` members. Typed onto the exact
