@@ -138,11 +138,12 @@ export function CorrectPaper() {
   useEffect(() => {
     if (!focusAfterPick.current) return
     // The sheet's own focus return and the screen swap land at different moments: retry until focus is somewhere real.
+    // A control inside the sheet is not real: while the sheet slides away it still holds focus, then drops it to BODY.
     let tries = 0
     const id = setInterval(() => {
       const active = document.activeElement
       tries += 1
-      if (!active || active === document.body) (document.getElementById(PAGES_GRID_ID) ?? document.getElementById(MAIN_CONTENT_ID))?.focus({ preventScroll: true })
+      if (!active || active === document.body || active.closest('[role="dialog"]')) (document.getElementById(PAGES_GRID_ID) ?? document.getElementById(MAIN_CONTENT_ID))?.focus({ preventScroll: true })
       else focusAfterPick.current = false
       if (!focusAfterPick.current || tries >= 12) {
         focusAfterPick.current = false
