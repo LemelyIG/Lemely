@@ -83,6 +83,7 @@ from tests.fakes_scheme_pdfs import synthetic_theory_scheme_pdf, whitespace_bomb
 from tests.fakes_worker_bombs import peak_rss_bytes, reset_peak_rss
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
+from tests.test_extraction_binding import _nothing_read_extraction
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -5025,6 +5026,43 @@ def test_teacher_console_held_paper_is_failed_with_the_binding_message_and_no_pr
     assert held["verdict"] == "hold"
     assert held["stage"] == "before_marking"
     assert held["failed_checks"] == ["G1"]
+
+
+def test_teacher_console_paper_nothing_of_which_was_read_is_failed_not_graded_as_zero(
+    client: TestClient,
+    paper_repo: TeacherPaperRepository,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real extraction of a script both readings found no answer on stops at G9.
+
+    The row fails with the sentence that offers a re-run or a new upload, never the
+    generic failure, and holds no report: no grade of 0 is stored or shown.
+    """
+    from lemely.web.routers import student as student_router
+    from lemely.web.services import grading as grading_service
+
+    scheme, extracted = _nothing_read_extraction(tmp_path)
+    assert extracted.binding is not None and extracted.binding.verdict == "hold"
+    marked: list[object] = []
+    monkeypatch.setattr(student_router, "resolve_mark_scheme", lambda *_a, **_k: scheme)
+    monkeypatch.setattr(grading_service, "extract_answers", lambda *_a, **_k: extracted)
+    monkeypatch.setattr(grading_service, "grade_paper", lambda *_a, **_k: marked.append(1))
+
+    with structlog.testing.capture_logs() as logs:
+        row = _settle(paper_repo, _upload(client))
+
+    assert marked == []
+    assert teacher._row_kind(row) == "failed"
+    assert row.error == _HELD_SENTENCE
+    assert "Something went wrong" not in (row.error or "")
+    assert row.report is None
+    (held,) = [e for e in logs if e["event"] == "binding_held"]
+    assert (held["verdict"], held["stage"], held["failed_checks"]) == (
+        "hold",
+        "before_marking",
+        ["G9"],
+    )
 
 
 def test_teacher_console_paper_held_after_marking_is_failed_and_stores_no_report(

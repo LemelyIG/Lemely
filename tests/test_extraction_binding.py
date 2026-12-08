@@ -310,6 +310,24 @@ def _failed(outcome: BindingOutcome) -> list[tuple[str, str]]:
     return [(c.id, c.scope) for c in outcome.report.checks if not c.passed]
 
 
+def _nothing_read_extraction(tmp: Path) -> tuple[MarkScheme, ExtractedAnswers]:
+    """The whole extraction of a script on which both reads list the labels and no writing.
+
+    This is what a reader that finds the printed numbers and no answer gives back. Each
+    read is clean taken alone, and the two agree, so only G9's "nothing read" rule holds
+    the paper. For the routes' tests of what a user gets from such a hold.
+    """
+    path = tmp / "scan.pdf"
+    images = [Image.new("RGB", (100, 140), color="white") for _ in range(_PAGE_COUNT)]
+    images[0].save(path, "PDF", save_all=True, append_images=images[1:])
+    scheme = MarkScheme.model_validate(
+        json.loads((_ROOT / "corpus" / "mark-schemes" / "0625_w24_ms_41.json").read_text("utf-8"))
+    )
+    labels = [item for item in _run(1) if item.get("type") == "label"]
+    model = _Model(first=_items(labels), second=_items(labels))
+    return scheme, _extract(tmp, path, scheme, model)
+
+
 # --------------------------------------------------------------------------------------
 # The two reads
 # --------------------------------------------------------------------------------------

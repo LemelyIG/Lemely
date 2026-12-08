@@ -81,6 +81,7 @@ from lemely.web.upload_utils import check_upload_cap
 from tests.fakes_scheme_pdfs import synthetic_theory_scheme_pdf
 from tests.sandbox_fixtures import in_process_sandbox, sandboxed  # noqa: F401
 from tests.storage_fakes import FakeStorageBackend
+from tests.test_extraction_binding import _nothing_read_extraction
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1797,6 +1798,52 @@ def test_student_upload_held_sets_failed_and_sends_the_binding_message(
     assert [f["message"] for f in frames if f["type"] == "error"] == [_HELD_SENTENCE]
     # The gate's reasons can quote question ids; they never reach the student.
     assert "DISTINCTIVE" not in json.dumps(frames)
+
+
+def test_student_upload_nothing_of_which_was_read_is_held_and_never_shown_as_zero(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """G9 fails a script whose two readings both found no answer, and the student is told so.
+
+    The extraction is the real one, from two readings that list the printed labels and no
+    writing: each is clean alone and the two agree, so only G9's "nothing read" rule stops
+    the paper. Were it marked, every one of its 43 questions would be an unflagged zero.
+    The student gets the fixed upload-again sentence, not the generic failure, and the
+    paper is neither marked nor stored, announced or rewarded. The progress row says the
+    same, so a page that is opened again shows the failure and not a result.
+    """
+    scheme, extracted = _nothing_read_extraction(tmp_path)
+    assert extracted.binding is not None and extracted.binding.verdict == "hold"
+    marked: list[object] = []
+    published = _Published(monkeypatch)
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: scheme)
+    monkeypatch.setattr(student, "extract_answers", lambda *a, **k: extracted)
+    monkeypatch.setattr(student, "grade_paper", lambda *a, **k: marked.append(a))
+
+    with structlog.testing.capture_logs() as logs:
+        frames, status, upload_id = _correct(client)
+
+    assert marked == []
+    assert status == UploadStatus.failed
+    assert [f["message"] for f in frames if f["type"] == "error"] == [_HELD_SENTENCE]
+    assert _HELD_SENTENCE != student.MARKING_FAILED_MESSAGE
+    assert not any(f.get("phase") == "complete" for f in frames)
+    assert _attempt_count(pg_sessionmaker) == 0
+    assert published.calls == []
+    progress = MarkingProgressRepository(pg_sessionmaker).get(uuid.UUID(upload_id))
+    assert progress is not None and progress.error == _HELD_SENTENCE
+    (held,) = [e for e in logs if e["event"] == "binding_held"]
+    assert (held["verdict"], held["stage"], held["failed_checks"]) == (
+        "hold",
+        "before_marking",
+        ["G9"],
+    )
+    assert held["reasons"][0].startswith("Neither reading of the scan holds an answer")
+    # What the log holds is not what the student is shown.
+    assert "Neither reading" not in json.dumps(frames)
 
 
 @pytest.mark.parametrize("stage", ["before_marking", "after_marking"])
