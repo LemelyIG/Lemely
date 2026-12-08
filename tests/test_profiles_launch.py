@@ -52,3 +52,15 @@ def test_o_level_header_skipped() -> None:
 
 def test_skip_token_sets_identical() -> None:
     assert DetParserSettings().skip_line_tokens == _SKIP_LINE_TOKENS
+
+
+def test_pearson_mathematics_never_uses_the_default_profile() -> None:
+    default = get_profile("9999")
+    for code in ("4MA1", "4XMA1"):
+        p = get_profile(code)
+        assert p is not default and p.code == "4MA1" and p.name == "Mathematics A"
+        # The default profile calls paper 1 multiple choice; no Pearson mathematics paper is.
+        assert p.paper_type(1, "") is not MCQ
+        assert p.paper_type(2, "") is not MCQ
+        assert exam_label(code) == "Pearson Edexcel International GCSE"
+    assert default.paper_type(1, "") is MCQ

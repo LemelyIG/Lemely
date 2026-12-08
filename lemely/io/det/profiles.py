@@ -46,7 +46,7 @@ class SubjectProfile:
     code: str
     name: str
     paper_type_by_number: dict[int, PaperType] = field(default_factory=dict)
-    level: Literal["igcse", "o_level"] = "igcse"
+    level: Literal["igcse", "o_level", "pearson"] = "igcse"
 
     def paper_type(self, paper_number: int, cover_text: str = "") -> PaperType:
         """Resolve PaperType from the cover text, falling back to paper number.
@@ -181,6 +181,17 @@ _CHEMISTRY_O_LEVEL_PROFILE = SubjectProfile(
     },
 )
 
+# Pearson Edexcel International GCSE Mathematics A (4MA1) and its modular sibling (4XMA1).
+# This is only a guard, not Pearson support: the default profile below says paper 1 is
+# multiple choice, which is true of no Pearson mathematics paper, so a 4MA1/4XMA1 scheme must
+# never fall through to it. Every component is written; the tier (Foundation or Higher) is
+# not a paper number, so the table stays empty and a paper resolves to the written fallback.
+_PEARSON_MATHEMATICS_A_PROFILE = SubjectProfile(
+    code="4MA1",
+    name="Mathematics A",
+    level="pearson",
+)
+
 _DEFAULT_PROFILE = SubjectProfile(
     code="0000",
     name="",
@@ -196,6 +207,8 @@ _REGISTRY: dict[str, SubjectProfile] = {
     "0606": _ADDITIONAL_MATHEMATICS_PROFILE,
     "0610": _BIOLOGY_PROFILE,
     "5070": _CHEMISTRY_O_LEVEL_PROFILE,
+    "4MA1": _PEARSON_MATHEMATICS_A_PROFILE,
+    "4XMA1": _PEARSON_MATHEMATICS_A_PROFILE,
 }
 
 
@@ -205,9 +218,12 @@ def get_profile(subject_code: str) -> SubjectProfile:
 
 
 def exam_label(subject_code: str | None) -> str:
-    """Qualification name for prompts: O Level for o_level profiles, else IGCSE."""
-    if subject_code is not None and get_profile(subject_code).level == "o_level":
+    """Qualification name for prompts: O Level, Pearson or Cambridge IGCSE (the default)."""
+    level = get_profile(subject_code).level if subject_code is not None else "igcse"
+    if level == "o_level":
         return "Cambridge O Level"
+    if level == "pearson":
+        return "Pearson Edexcel International GCSE"
     return "Cambridge IGCSE"
 
 
