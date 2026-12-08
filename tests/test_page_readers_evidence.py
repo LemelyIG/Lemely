@@ -139,3 +139,24 @@ def test_a_photograph_with_no_page_in_it_asks_for_clearer_photos(sibling_set) ->
     (e,) = read_evidence(stack([blank]), sibling_set, enabled=True)
     assert e.layout.state == "abstains"
     assert _admit([e]).kind is AdmissionKind.CLEARER_PHOTOS_NEEDED
+
+
+def test_a_lone_march_paper_gets_cover_and_sheet_evidence_only(renders) -> None:
+    lone = SiblingSet.from_pdfs({A: make_pdf(A, variant=1)}, expected=[A], lone=True)
+    cover, page = read_evidence(
+        stack(
+            [
+                photograph(renders[A][0], seed=41, out_size=BIG, angle=3.0, tilt=0.02),
+                photograph(renders[A][3], seed=42, out_size=BIG, angle=3.0, tilt=0.02),
+            ]
+        ),
+        lone,
+        enabled=True,
+    )
+    assert cover.cover and not page.cover  # the cover is still recognised from the paper itself
+    for e in (cover, page):
+        assert e.sheet != "sheet"
+        assert e.code.state == e.layout.state == "abstains"  # P and LV name no paper
+        assert e.position.state == e.printed.state == "abstains"  # nothing downstream of a paper
+    sheet = photograph(make_answer_sheet(filled=True, seed=5), seed=9, out_size=BIG)
+    assert read_evidence(stack([sheet]), lone, enabled=True)[0].sheet == "sheet"

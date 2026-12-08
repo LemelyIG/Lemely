@@ -9,6 +9,15 @@ The set is *closed* when it holds every sibling the caller expects and at least 
 A set that is not closed can never prove a paper by layout (v17 §1.3, §3.1): the readers
 abstain, because a missing sibling is a sibling the layout could not be told apart from.
 ``manifest_hash`` pins the exact content and goes into the evidence version.
+
+Which siblings a paper has is not always three. March (F/M) sessions print variant 2 only, so a
+caller that knows what Cambridge published for the session passes ``published`` (see
+``sibling_codes``) and the set is expected to hold exactly those. A paper that is the only one
+printed for its session is a *lone* set: it is closed with one paper, but a lone set has no
+sibling to tell a page from, so layout cannot prove the paper (``layout_decides`` is false), and
+P has no other code to differ from, so it abstains too. A March paper therefore gets only cover and
+answer-sheet evidence: neither names a paper, and the readers that follow a named paper (position,
+printed number) have none to read.
 """
 
 from __future__ import annotations
@@ -82,6 +91,7 @@ class SiblingSet:
     code_templates: Mapping[str, Template]
     expected: frozenset[str]
     manifest_hash: str
+    lone: bool = False  # the one paper Cambridge printed for the session, not a partial set
 
     @property
     def papers(self) -> tuple[str, ...]:
@@ -92,14 +102,29 @@ class SiblingSet:
 
     @property
     def closed(self) -> bool:
-        """Every expected sibling is present and there is at least one to tell it from."""
-        return len(self.pages_by_paper) >= 2 and self.expected == set(self.pages_by_paper)
+        """Every expected sibling is present, with a paper to tell it from or as a lone set."""
+        if self.expected != set(self.pages_by_paper):
+            return False
+        return len(self.pages_by_paper) >= 2 or (self.lone and len(self.pages_by_paper) == 1)
+
+    @property
+    def layout_decides(self) -> bool:
+        """Whether layout can tell papers apart: it needs at least two to choose between."""
+        return len(self.pages_by_paper) >= 2
 
     @classmethod
     def from_pdfs(
-        cls, pdfs: Mapping[str, bytes], *, expected: Collection[str] | None = None
+        cls,
+        pdfs: Mapping[str, bytes],
+        *,
+        expected: Collection[str] | None = None,
+        lone: bool = False,
     ) -> SiblingSet:
-        """Build a set from blank question-paper PDFs keyed by the code each one prints."""
+        """Build a set from blank question-paper PDFs keyed by the code each one prints.
+
+        ``lone`` says the single expected paper is the only one printed for its session. It
+        needs ``expected`` to name exactly one paper, so a partial set cannot pass as lone.
+        """
         if not pdfs:
             raise SiblingSetError("a sibling set needs at least one paper")
         parsed = {paper: _parse(paper, data) for paper, data in sorted(pdfs.items())}
@@ -123,11 +148,14 @@ class SiblingSet:
                 raise SiblingSetError(f"{paper}: no page prints a paper code")
             codes[paper] = code
         wanted = frozenset(expected) if expected is not None else frozenset(pages)
+        if lone and (expected is None or len(wanted) != 1):
+            raise SiblingSetError("a lone set must expect exactly one named paper")
         return cls(
             pages_by_paper=pages,
             code_templates=codes,
             expected=wanted,
-            manifest_hash=_hash(pages, codes, wanted),
+            manifest_hash=_hash(pages, codes, wanted, lone=lone),
+            lone=lone,
         )
 
 
@@ -234,8 +262,12 @@ def _hash(
     pages: Mapping[str, tuple[ReferencePage, ...]],
     codes: Mapping[str, Template],
     expected: frozenset[str],
+    *,
+    lone: bool = False,
 ) -> str:
     digest = hashlib.sha256(SET_VERSION.encode())
+    if lone:  # only a lone set feeds the marker, so every other set keeps its hash
+        digest.update(b"|lone:")
 
     def feed(label: str, array: Ink | None = None, *ints: int) -> None:
         digest.update(f"|{label}:{','.join(map(str, ints))}:".encode())
@@ -255,16 +287,42 @@ def _hash(
     return digest.hexdigest()
 
 
-def sibling_codes(code: str) -> tuple[str, ...]:
-    """The paper's variants (1 to 3 of the same paper number and session), itself included.
+# What Cambridge printed is passed as a mapping from ``"0625/2/F/M/23"`` (subject, paper number
+# without its variant, series, year; see ``published_key``) to the variants printed, e.g. ``{2}``.
+_VARIANTS: tuple[int, ...] = (1, 2, 3)
 
-    Sorted. A code that is not of the printed ``0625/22/M/J/25`` shape has none.
+
+def published_key(code: str) -> str | None:
+    """The catalogue key of a paper code (its variant left out), or ``None`` if malformed."""
+    match = _PAPER.match(code)
+    if match is None:
+        return None
+    subject, paper, _, session, year = match.groups()
+    return f"{subject}/{paper}/{session}/{year}"
+
+
+def sibling_codes(
+    code: str, published: Mapping[str, Collection[int]] | None = None
+) -> tuple[str, ...]:
+    """The paper's variants of the same paper number and session, itself included.
+
+    Sorted. Variants 1 to 3 unless ``published`` lists what Cambridge printed for this paper
+    and session (March prints variant 2 only): then exactly those. A session the catalogue does
+    not list, a listing that is empty or holds a variant outside 1 to 3, and a listing that
+    leaves out the paper itself all fall back to 1 to 3, so an unknown never closes a set.
+    A code that is not of the printed ``0625/22/M/J/25`` shape has none.
     """
     match = _PAPER.match(code)
     if match is None:
         return ()
-    subject, paper, _, session, year = match.groups()
-    return tuple(f"{subject}/{paper}{variant}/{session}/{year}" for variant in (1, 2, 3))
+    subject, paper, own, session, year = match.groups()
+    variants = _VARIANTS
+    listed = published.get(f"{subject}/{paper}/{session}/{year}") if published is not None else None
+    if listed is not None:
+        chosen = sorted({int(v) for v in listed if isinstance(v, int) and not isinstance(v, bool)})
+        if chosen and set(chosen) <= set(_VARIANTS) and int(own) in chosen:
+            variants = tuple(chosen)
+    return tuple(f"{subject}/{paper}{variant}/{session}/{year}" for variant in variants)
 
 
 def blank_pdf_name(code: str) -> str | None:
@@ -276,15 +334,20 @@ def blank_pdf_name(code: str) -> str | None:
     return f"{subject}_{_SESSION_LETTER[session]}{year}_qp_{paper}{variant}.pdf"
 
 
-def load_sibling_set(code: str, folder: Path) -> SiblingSet:
+def load_sibling_set(
+    code: str, folder: Path, *, published: Mapping[str, Collection[int]] | None = None
+) -> SiblingSet:
     """Build the sibling set of ``code`` from the blank papers in ``folder``.
+
+    ``published`` is what Cambridge printed (see ``sibling_codes``). When it says the paper is
+    the only one printed for its session, the set is lone and closes on that one paper.
 
     A sibling whose file is missing leaves the set open, so the layout reader abstains for it
     (v17 §1.3). Names come only from a code that matched the printed shape, so no input can
     reach outside ``folder``. Raises ``SiblingSetError`` for a code without siblings, for a
     folder holding none of them, and for a file that is oversize or not a usable paper.
     """
-    codes = sibling_codes(code)
+    codes = sibling_codes(code, published)
     if not codes:
         raise SiblingSetError("not a paper code with sibling variants")
     pdfs: dict[str, bytes] = {}
@@ -296,4 +359,5 @@ def load_sibling_set(code: str, folder: Path) -> SiblingSet:
         if path.stat().st_size > _MAX_PDF_BYTES:
             raise SiblingSetError(f"{name}: larger than a blank question paper can be")
         pdfs[sibling] = path.read_bytes()
-    return SiblingSet.from_pdfs(pdfs, expected=codes)  # raises for a folder holding none
+    lone = len(codes) == 1  # only a catalogued one-variant session can be this short
+    return SiblingSet.from_pdfs(pdfs, expected=codes, lone=lone)  # raises for a folder holding none

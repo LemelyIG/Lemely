@@ -161,3 +161,11 @@ def test_the_footer_readers_are_deterministic(sibling_set, renders) -> None:
     page = _page(renders[B][3], seed=3, angle=3.0, tilt=0.02)
     assert read_code(page, sibling_set) == read_code(page, sibling_set)
     assert read_number(page, sibling_set, B) == read_number(page, sibling_set, B)
+
+
+def test_p_abstains_on_a_lone_paper_because_one_code_has_nothing_to_differ_from(renders) -> None:
+    lone = SiblingSet.from_pdfs({A: make_pdf(A, variant=1)}, expected=[A], lone=True)
+    assert lone.closed
+    for trial in TRIALS:
+        vote = read_code(_page(renders[A][3], seed=91, **trial), lone)
+        assert vote.state == "abstains"  # never names the one paper it holds

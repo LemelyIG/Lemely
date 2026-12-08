@@ -160,3 +160,25 @@ def test_two_orientations_naming_different_papers_abstain() -> None:
     same = Match("A#5", "A", "named", recall=0.95, margin=0.6)
     assert _best([up, same]).key == "A#5"  # one paper, the stronger read
     assert _best([up, Match(None, None, "weak_match")]).key == "A#3"
+
+
+def test_lv_abstains_on_a_lone_paper_because_layout_has_nothing_to_choose_between(renders) -> None:
+    lone = SiblingSet.from_pdfs({A: make_pdf(A, variant=1)}, expected=[A], lone=True)
+    assert lone.closed
+    page = _page(renders[A][2], 1)
+    read = read_layout(page, lone)
+    assert read.paper.paper is None and read.match.reason == "lone_paper"
+    # the same page against the full three-paper set is named: the abstention is about the set
+    assert (
+        read_layout(
+            page, SiblingSet.from_pdfs({c: make_pdf(c, variant=v) for c, v in CODES.items()})
+        ).paper.paper
+        == A
+    )
+
+
+def test_a_lone_set_still_reads_covers_and_positions_within_its_paper(renders) -> None:
+    lone = SiblingSet.from_pdfs({A: make_pdf(A, variant=1)}, expected=[A], lone=True)
+    assert read_cover(_page(renders[A][0], 2), lone)
+    assert not read_cover(_page(renders[A][3], 3), lone)
+    assert read_position(_page(renders[A][3], 4), lone, A).ordinal == 4

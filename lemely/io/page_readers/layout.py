@@ -69,6 +69,8 @@ def read_layout(
     """LV: the paper whose layout this page shows, or an abstention."""
     if not siblings.closed:
         return LayoutRead(PaperVote("abstains"), Match(None, None, "set_not_closed"))
+    if not siblings.layout_decides:  # a lone paper has no sibling to be told apart from
+        return LayoutRead(PaperVote("abstains"), Match(None, None, "lone_paper"))
     pages = [p for paper in siblings.papers for p in siblings.pages(paper)]
     templates = [Template(_key(p), 0, 0, p.layout) for p in pages]
     groups = {_key(p): p.paper for p in pages}
