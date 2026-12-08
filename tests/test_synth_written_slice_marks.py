@@ -16,7 +16,9 @@ from typing import Any
 import pytest
 
 from scripts.synth_written import assemble, award, bindings, geometry_cli, rubrics
+from scripts.synth_written.hw import render
 from scripts.synth_written.hw.persona import make_persona
+from scripts.synth_written.hw.strokes import UnsupportedCharacterError
 from scripts.synth_written.sources import qp_name
 
 SOURCES = Path.home() / ".cache" / "lemely-synth" / "sources"
@@ -262,3 +264,42 @@ FIVE_A_CASES = [
 )
 def test_5a_special_case_applies_only_after_zero_is_scored(answer, expected):
     assert five_a(**answer) == expected
+
+
+# --- the hand cannot draw every character: a leaf must never be written with one it lacks
+
+CELL_LEAVES = [(b.stem, b.leaf_id) for b in bindings.BINDINGS if b.painter == "cells"]
+
+
+def _drawable(text: str) -> bool:
+    from PIL import Image
+
+    canvas = Image.new("RGB", (600, 120), (255, 255, 255))
+    try:
+        render.render_text(canvas, 100, [text], (10.0, 60.0), 500.0, PERSONA, SEED, wrap=False)
+    except UnsupportedCharacterError:
+        return False
+    return True
+
+
+def test_the_hand_refuses_a_character_it_has_no_glyph_for_and_never_draws_a_blank():
+    # theta has neither a font glyph nor a stroke primitive: a heading "θ / °C" cannot be inked
+    assert _drawable("°C")
+    assert not _drawable("θ / °C")
+    with pytest.raises(UnsupportedCharacterError):
+        table(S61, "2b_i", {(0, 0): "s", (0, 1): "θ / °C"})
+
+
+@pytest.mark.parametrize(
+    ("stem", "leaf_id"), CELL_LEAVES, ids=[f"{s}-{lf}" for s, lf in CELL_LEAVES]
+)
+def test_every_point_of_a_cell_leaf_has_a_form_the_hand_can_draw(stem, leaf_id):
+    _needs(stem)
+    for point in _rubric(stem, leaf_id).points:
+        if not point.evidence_any:  # a criteria point is read off measures, not written
+            continue
+        forms = [f for f in point.evidence_any if "{" not in f]
+        assert forms, f"{stem} {leaf_id} {point.id} has no literal form to write"
+        assert any(_drawable(f) for f in forms), (
+            f"{stem} {leaf_id} {point.id}: no evidence form can be drawn, so none can earn it"
+        )
