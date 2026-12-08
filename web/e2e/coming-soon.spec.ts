@@ -85,7 +85,7 @@ test('restricted: the landing header opens the sign-in form directly', async ({ 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/landing')
   const header = page.getByRole('banner')
-  await expect(header.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup')
+  await expect(header.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup?team=1')
   await header.getByRole('link', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
