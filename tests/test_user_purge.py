@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import click
@@ -1589,6 +1589,137 @@ def test_a_friendship_with_a_purged_user_goes_even_though_its_pair_columns_have_
         execute_purge(conn, plan_purge(conn, KEEP))
     assert _count(engine, "friendships") == 0
     assert world.keep_student in _ids(engine)
+
+
+def _rows_naming_attempt(conn: sa.Connection, attempt_id: uuid.UUID) -> int:
+    """Rows in the attempt table and in every table with a foreign key to it that name it."""
+    refs = conn.execute(
+        sa.text(
+            """
+            SELECT cl.relname AS tbl, a.attname AS col
+            FROM pg_constraint con
+            JOIN pg_class cl ON cl.oid = con.conrelid
+            JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+            WHERE con.contype = 'f' AND con.confrelid = 'public.attempts'::regclass
+            """
+        )
+    ).all()
+    assert refs, "no table has a foreign key to attempts: the scan would prove nothing"
+    total = conn.execute(
+        sa.text("SELECT count(*) FROM attempts WHERE id = :a"), {"a": attempt_id}
+    ).scalar_one()
+    for ref in refs:
+        total += conn.execute(
+            sa.text(f'SELECT count(*) FROM "{ref.tbl}" WHERE "{ref.col}" = :a'),  # noqa: S608
+            {"a": attempt_id},
+        ).scalar_one()
+    return int(total)
+
+
+def _paper_with_a_retired_copy(
+    engine: Engine, teacher: uuid.UUID, student: uuid.UUID
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """A released paper of ``teacher`` linked to ``student`` whose copy was retired and kept.
+
+    The state a restore leaves when it cannot reinstate the copy (migration 0075): the attempt
+    is soft-deleted, carries a withdrawn review item, and ``teacher_papers.retired_attempt_id``
+    names it with the digest of the stored report. Returns ``(paper_id, attempt_id)``.
+    """
+    attempt, paper, batch = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO attempts (id, user_id, awarded_marks, maximum_marks, percentage, "
+                "recorded_at, deleted_at) VALUES (:a, :s, 3, 10, 30, now(), now())"
+            ),
+            {"a": attempt, "s": student},
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO review_queue (attempt_id, reason, status, withdrawn_at) "
+                "VALUES (:a, 'student_challenge', 'withdrawn', now())"
+            ),
+            {"a": attempt},
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO teacher_upload_batches (id, uploaded_by, released_at, released_by) "
+                "VALUES (:b, :t, now(), :t)"
+            ),
+            {"b": batch, "t": teacher},
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO teacher_papers (id, uploaded_by, storage_path, batch_id, "
+                "student_id, link_state, retired_attempt_id, retired_report_digest) "
+                "VALUES (:p, :t, 'tp/retired.pdf', :b, :s, 'auto', :a, :d)"
+            ),
+            {"p": paper, "t": teacher, "b": batch, "s": student, "a": attempt, "d": "0" * 64},
+        )
+    return paper, attempt
+
+
+def test_a_purged_students_retired_copy_leaves_nothing_behind_the_papers_reference(
+    engine: Engine, migrated_sessionmaker: sessionmaker[Session], world: World
+) -> None:
+    """``teacher_papers.retired_attempt_id`` has no foreign key (migration 0075).
+
+    When the student whose copy was retired is purged, the attempt (soft-deleted rows included)
+    and its review items go with them, the paper stays with no student, and the id left behind
+    resolves to nothing. The paper still works: the next sync reads the missing row as "no copy
+    to reinstate" and drops the id.
+    """
+    from lemely.db.teacher_paper_repo import TeacherPaperRepository
+
+    paper, attempt = _paper_with_a_retired_copy(engine, world.keep_teacher, world.stranger)
+    with engine.connect() as conn:
+        assert _rows_naming_attempt(conn, attempt) >= 2  # the attempt and its review item
+
+    with engine.begin() as conn:
+        execute_purge(conn, plan_purge(conn, KEEP))
+
+    with engine.connect() as conn:
+        assert _rows_naming_attempt(conn, attempt) == 0
+        row = conn.execute(
+            sa.text(
+                "SELECT student_id, result_attempt_id, retired_attempt_id "
+                "FROM teacher_papers WHERE id = :p"
+            ),
+            {"p": paper},
+        ).one()
+    assert row.student_id is None  # nothing names the student any more
+    assert row.result_attempt_id is None
+    assert row.retired_attempt_id == attempt  # a bare id: it resolves to no row anywhere
+
+    repo = TeacherPaperRepository(migrated_sessionmaker, stale_after=timedelta(minutes=15))
+    assert repo.get(paper) is not None  # the teacher's paper survives the student
+    assert repo.sync_released_attempt(paper) is None  # and syncs without error or a new copy
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                sa.text("SELECT retired_attempt_id FROM teacher_papers WHERE id = :p"), {"p": paper}
+            ).scalar_one()
+            is None
+        )
+        assert conn.execute(sa.text("SELECT count(*) FROM attempts")).scalar_one() == 0
+
+
+def test_a_kept_students_retired_copy_and_its_reference_survive_the_purge(
+    engine: Engine, migrated_sessionmaker: sessionmaker[Session], world: World
+) -> None:
+    """The counterpart: purging someone else must not touch a kept student's retired copy."""
+    paper, attempt = _paper_with_a_retired_copy(engine, world.keep_teacher, world.keep_student)
+
+    with engine.begin() as conn:
+        execute_purge(conn, plan_purge(conn, KEEP))
+
+    with engine.connect() as conn:
+        assert _rows_naming_attempt(conn, attempt) == 2  # the attempt and its review item
+        row = conn.execute(
+            sa.text("SELECT student_id, retired_attempt_id FROM teacher_papers WHERE id = :p"),
+            {"p": paper},
+        ).one()
+    assert (row.student_id, row.retired_attempt_id) == (world.keep_student, attempt)
 
 
 # ── Regressions from the first staging run (execution lemely-purge-staging-ftlsl) ────────────
