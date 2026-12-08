@@ -8,9 +8,14 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
+
+from lemely.core.scoring_rules import ScoringRule, validate_scoring_rule
 
 # F1 (Gemini 3.x migration): 3.x models reject the JSON-Schema `pattern`
 # keyword outright, so the subject_code shape check moves to a plain Pydantic
@@ -708,6 +713,14 @@ class Question(BaseModel):
         description="Ordered list of mark points. Empty for levels_based and "
         "pure indicative_content questions.",
     )
+    # Kept out of the JSON Schema: that schema is the AI scheme parsers' reply
+    # format and they are not taught this field. A rule a model writes anyway is
+    # removed by the shared parse post-step (lemely/io/scheme_parse_post.py).
+    scoring_rule: SkipJsonSchema[ScoringRule | None] = Field(
+        default=None,
+        description="Explicit scoring tree for capped groups and exclusive routes in a "
+        "point-based leaf. When set it replaces the is_alternative / is_optional arithmetic.",
+    )
     select_count: int | None = Field(
         default=None,
         ge=1,
@@ -937,12 +950,52 @@ class Question(BaseModel):
 
         return self
 
+    @model_serializer(mode="wrap")
+    def _omit_absent_scoring_rule(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """A question with no scoring rule dumps as it did before the field existed.
+
+        Stored schemes and the golden-corpus digest are built from this dump, so a
+        flat question must not gain a ``scoring_rule: null`` key.
+        """
+        data: dict[str, Any] = handler(self)
+        if self.scoring_rule is None:
+            data.pop("scoring_rule", None)
+        return data
+
     @model_validator(mode="after")
     def validate_mark_point_sum(self) -> Question:
         """For point-based questions: the sum of non-alternative, non-optional
         points must not exceed the question's total marks. Optional (list)
         and alternative points are excluded because only N are credited.
         """
+        if self.scoring_rule is not None:
+            if (
+                self.parts
+                or self.marks <= 0
+                or self.drawing_criteria
+                or self.plot_requirements
+                or self.penalty_rules
+                or self.type
+                in (
+                    QuestionType.LEVELS_BASED,
+                    QuestionType.INDICATIVE_CONTENT,
+                    QuestionType.MCQ,
+                    QuestionType.TICKBOX,
+                )
+            ):
+                raise ValueError(f"Question '{self.id}': scoring rule requires a point-based leaf.")
+            point_ids = {point.id for point in self.answer_points}
+            if len(point_ids) != len(self.answer_points):
+                raise ValueError(f"Question '{self.id}': scoring rule requires unique point IDs.")
+            if self.select_count is not None:
+                raise ValueError(
+                    f"Question '{self.id}': select_count cannot be set beside a scoring rule; "
+                    "the rule's caps carry it."
+                )
+            point_marks = {point.id: point.marks for point in self.answer_points}
+            validate_scoring_rule(self.scoring_rule, point_marks, maximum_marks=self.marks)
+            return self
+
         if self.type in (
             QuestionType.LEVELS_BASED,
             QuestionType.INDICATIVE_CONTENT,

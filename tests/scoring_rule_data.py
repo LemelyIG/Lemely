@@ -1,0 +1,36 @@
+"""Builders shared by the scoring-rule tests."""
+
+from __future__ import annotations
+
+from lemely.core.scoring_rules import evaluate_scoring_rule
+
+
+def point(point_id):
+    return {"kind": "point", "point_id": point_id}
+
+
+def subtotal(*children, cap=None):
+    return {"kind": "sum", "children": children, "cap": cap}
+
+
+def best(*children):
+    return {"kind": "best", "children": children}
+
+
+def question_data(ids, marks, root):
+    return {
+        "id": "1e",
+        "type": "recall",
+        "marks": marks,
+        "answer_points": [{"id": pid, "point": pid, "marks": 1} for pid in ids],
+        "scoring_rule": {"version": 1, "root": root},
+    }
+
+
+def score(question, earned):
+    return evaluate_scoring_rule(
+        question.scoring_rule,
+        {p.id: p.marks for p in question.answer_points},
+        set(earned),
+        maximum_marks=question.marks,
+    )
