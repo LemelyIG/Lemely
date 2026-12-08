@@ -99,6 +99,37 @@ describe("sendBatchFiles: holding Release while files go up", () => {
   })
 })
 
+describe("sendBatchFiles: what identifies an upload to the server", () => {
+  it("sends each file's own key as its Idempotency-Key, so a retry of the same file is the same upload", async () => {
+    const seen: unknown[] = []
+    const t = base([item("a"), item("b")], {
+      api: { createBatch: async () => ({ batchId: "b1" }), upload: async (file, opts) => { seen.push([file.name, opts.idempotencyKey]); return { paperId: file.name } } },
+    })
+    await t.run()
+    expect(seen).toEqual([["a.pdf", "k-a"], ["b.pdf", "k-b"]])
+  })
+
+  it("sends the account that began the upload, and keeps it on the failed row for a retry", async () => {
+    const owned = { ...item("a"), ownerId: "teacher-1" }
+    const seen: unknown[] = []
+    const t = base([owned], {
+      api: { createBatch: async () => ({ batchId: "b1" }), upload: async (_file, opts) => { seen.push(opts.ownerId); throw { status: 0 } } },
+    })
+    await t.run()
+    expect(seen).toEqual(["teacher-1"])
+    expect(t.s.failed[0]).toMatchObject({ key: "k-a", ownerId: "teacher-1" })
+  })
+
+  it("sends no owner for a file that has none", async () => {
+    const seen: unknown[] = []
+    const t = base([item("a")], {
+      api: { createBatch: async () => ({ batchId: "b1" }), upload: async (file, opts) => { seen.push(opts.ownerId); return { paperId: file.name } } },
+    })
+    await t.run()
+    expect(seen).toEqual([undefined])
+  })
+})
+
 describe("sendBatchFiles: the failed rows a Retry plans from", () => {
   it("records a file refused by a released batch as closed, with its group and batch, and stops holding", async () => {
     const items = [item("a"), item("b")]

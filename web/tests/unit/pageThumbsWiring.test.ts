@@ -45,9 +45,10 @@ describe("instant first-page previews (teacher)", () => {
 })
 
 describe("teacher Open", () => {
-  it("goes to the row's results page and keeps the review queue as the fallback", () => {
+  it("goes to the row's results page, and does nothing for a row that has none (decision 9: no Open is offered there)", () => {
     const src = read("portals/teacher/screens/upload/MarkPapers.tsx")
-    expect(src).toMatch(/case "open":\s+if \(row\.openTo === "pick-class"\)[^\n]*\n\s+return navigate\(row\.openTo \?\? "\/teacher\/review"\)/)
+    expect(src).toMatch(/case "open":\s+if \(row\.openTo === "pick-class"\)[^\n]*\n\s+return row\.openTo \? navigate\(row\.openTo\) : undefined/)
+    expect(src).not.toContain('row.openTo ?? "/teacher/review"')
   })
 })
 

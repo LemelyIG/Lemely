@@ -1,4 +1,4 @@
-import { fetchBlobUrl, request, streamActivity, uploadWithProgress, type UploadProgress } from "@/lib/api"
+import { fetchBlobDownload, request, streamActivity, uploadWithProgress, type BlobDownload, type UploadProgress } from "@/lib/api"
 import type {
   Batch,
   BatchCreated,
@@ -45,9 +45,9 @@ export function attachMarkScheme(paperId: string, file: File): Promise<DetectRes
   return request<DetectResult>(`/student/uploads/${enc(paperId)}/mark-scheme`, { method: "PUT", body: form })
 }
 
-/** An object URL for the server's PDF of the scan. The caller revokes it. */
-export function fetchMarkingPdf(paperId: string): Promise<string> {
-  return fetchBlobUrl(`/marking/${enc(paperId)}/pdf`)
+/** An object URL for the server's PDF of the scan, with the name the server gave it. The caller revokes the URL. */
+export function fetchMarkingPdf(paperId: string): Promise<BlobDownload> {
+  return fetchBlobDownload(`/marking/${enc(paperId)}/pdf`)
 }
 
 export function getRecentUploads(limit = 10): Promise<RecentUploadList> {
@@ -75,21 +75,25 @@ function scanForm(scan: File, opts: ScanUploadOptions): FormData {
   return form
 }
 
-export function uploadStudentScan(scan: File, opts: ScanUploadOptions): Promise<StudentUploadResponse> {
-  return uploadWithProgress<StudentUploadResponse>("/student/uploads", scanForm(scan, opts), {
+function uploadOptions(opts: ScanUploadOptions) {
+  return {
     onProgress: opts.onProgress,
     signal: opts.signal,
     ownerId: opts.ownerId,
     headers: opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : undefined,
-  })
+  }
 }
 
-/** Teacher upload with real byte progress (the old `uploadPaper` used `fetch`, which cannot report it). */
+export function uploadStudentScan(scan: File, opts: ScanUploadOptions): Promise<StudentUploadResponse> {
+  return uploadWithProgress<StudentUploadResponse>("/student/uploads", scanForm(scan, opts), uploadOptions(opts))
+}
+
+/**
+ * Teacher upload with real byte progress (the old `uploadPaper` used `fetch`, which cannot report it). With an
+ * `idempotencyKey`, a retry of the same upload (a lost response, a second tap) answers with the first paper.
+ */
 export function uploadTeacherScan(scan: File, opts: ScanUploadOptions): Promise<UploadResponse> {
-  return uploadWithProgress<UploadResponse>("/papers/upload", scanForm(scan, opts), {
-    onProgress: opts.onProgress,
-    signal: opts.signal,
-  })
+  return uploadWithProgress<UploadResponse>("/papers/upload", scanForm(scan, opts), uploadOptions(opts))
 }
 
 /** Open an upload batch, with an optional mark scheme its papers share. */

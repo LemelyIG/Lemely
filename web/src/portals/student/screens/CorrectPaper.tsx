@@ -222,7 +222,8 @@ export function CorrectPaper() {
   async function downloadServerPdf() {
     if (!flow.paperId) return
     try {
-      downloadUrl(await fetchMarkingPdf(flow.paperId), "scan.pdf")
+      const pdf = await fetchMarkingPdf(flow.paperId)
+      downloadUrl(pdf.url, pdf.filename ?? "scan.pdf")
     } catch {
       toast({ title: "Couldn’t download the PDF", description: "Check your connection and try again.", variant: "error" })
     }

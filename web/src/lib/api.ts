@@ -3,6 +3,7 @@ import { activeEnv, apiBase, resolveEnv, type AdminEnv } from "./adminEnv"
 import { reportAccessRestricted } from "./accessRestricted"
 import { endSession, getSession, markSessionExpired, sessionGeneration, setSession } from "./auth/storage"
 import { isTokenExpired } from "./auth/jwt"
+import { filenameFromDisposition } from "./contentDisposition"
 import { parseRetryAfter } from "./routeError"
 import {
   actingHeaders,
@@ -450,6 +451,12 @@ export async function request<T>(
   }
 }
 
+/** An object URL for a fetched file, and the name the server proposed for it, if it proposed one. */
+export interface BlobDownload {
+  url: string
+  filename: string | null
+}
+
 /**
  * GET a binary endpoint with the bearer token and return an object URL for it.
  *
@@ -467,10 +474,10 @@ export async function request<T>(
  * the screen still showing a stale-session failure after every other panel had
  * quietly recovered.
  */
-export async function fetchBlobUrl(
+export async function fetchBlobDownload(
   path: string,
   { env: requestedEnv, asSelf, ...init }: ApiRequestInit = {},
-): Promise<string> {
+): Promise<BlobDownload> {
   const bound = bind(requestedEnv)
   const { env } = bound
   // A paper's scan and a review crop are adopted routes: for an assistant they must come from
@@ -492,7 +499,13 @@ export async function fetchBlobUrl(
     reportRefusal(bound, res.status, parsed.detail, parsed.body)
     throw failure(res.status, parsed, undefined, lead)
   }
-  return URL.createObjectURL(await res.blob())
+  const filename = filenameFromDisposition(res.headers.get("Content-Disposition"))
+  return { url: URL.createObjectURL(await res.blob()), filename }
+}
+
+/** `fetchBlobDownload` for a caller that needs only the URL. */
+export async function fetchBlobUrl(path: string, init: ApiRequestInit = {}): Promise<string> {
+  return (await fetchBlobDownload(path, init)).url
 }
 
 /**
