@@ -107,9 +107,17 @@ class DeterministicMarkSchemeParser:
 
         # --- Stage 5: pydantic validation ----------------------------------
         try:
-            return MarkScheme(metadata=metadata, questions=questions)
+            scheme = MarkScheme(metadata=metadata, questions=questions)
         except ValidationError as exc:
             raise ParseError(f"MarkScheme validation failed for {pdf_path.name}: {exc}") from exc
+
+        # --- Stage 6: no point without its answer text ----------------------
+        # A parse-time check, not a model validator: schemes already stored keep loading.
+        if blanks := scheme.blank_answer_point_ids():
+            raise ParseError(
+                f"Answer point without answer text in {pdf_path.name}: {', '.join(blanks)}"
+            )
+        return scheme
 
     # ------------------------------------------------------------------
     # Private helpers

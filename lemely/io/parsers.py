@@ -11,7 +11,11 @@ from lemely.io.prompts.mark_scheme_parsing import (
     PARSER_USER_PROMPT,
     VERSION,
 )
-from lemely.io.scheme_parse_post import SchemeNormalizationError, without_untrusted_fields
+from lemely.io.scheme_parse_post import (
+    SchemeNormalizationError,
+    require_answer_text,
+    without_untrusted_fields,
+)
 from lemely.runtime.errors import ParseError
 
 ParserCallable = Callable[[Path], MarkScheme]
@@ -22,16 +26,17 @@ def trusted_ai_scheme(scheme: MarkScheme) -> MarkScheme:
 
     The shared post-step of every AI scheme parser (Gemini here, fin4 through
     ``normalize_scheme``): a ``scoring_rule`` or ``paper_selection`` a model wrote is
-    removed, and a scheme that does not stand without them is a :class:`ParseError`.
-    See ``without_untrusted_fields``; tests/test_ai_scheme_parser_strip.py lists every
-    scheme parser, so a new AI one cannot skip it.
+    removed, and a scheme that does not stand without them, or has an answer point with
+    no text, is a :class:`ParseError`. See ``without_untrusted_fields`` and
+    ``require_answer_text``; tests/test_ai_scheme_parser_strip.py lists every scheme
+    parser, so a new AI one cannot skip it.
     """
     try:
-        return without_untrusted_fields(scheme)
+        return require_answer_text(without_untrusted_fields(scheme))
     except SchemeNormalizationError as exc:
         raise ParseError(
-            "the AI scheme parser wrote a scoring rule or paper selection it is not taught "
-            "to write, and the scheme does not validate without it"
+            f"the AI scheme parse was refused ({exc.reason}): it wrote a scoring rule or paper "
+            "selection it is not taught to write, or an answer point with no text"
         ) from exc
 
 

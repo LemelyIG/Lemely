@@ -24,6 +24,7 @@ from lemely.io.parsers import ChainedMarkSchemeParser, GeminiMarkSchemeParser
 from lemely.io.scheme_parse_post import (
     SchemeNormalizationError,
     normalize_scheme,
+    require_answer_text,
     without_untrusted_fields,
 )
 from lemely.runtime.errors import ParseError
@@ -171,7 +172,7 @@ def test_the_gemini_parser_fails_a_scheme_that_stands_only_on_its_rule(tmp_path:
     client.generate_structured.return_value = MarkScheme.model_validate(_flags_cannot_carry())
     pdf = tmp_path / "ms.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    with pytest.raises(ParseError, match="does not validate without it"):
+    with pytest.raises(ParseError, match="invalid_without_untrusted_fields"):
         GeminiMarkSchemeParser(client)(pdf)
 
 
@@ -208,3 +209,29 @@ def test_the_chain_leaves_the_deterministic_result_alone(tmp_path: Path) -> None
         raise AssertionError("the fallback must not run")
 
     assert ChainedMarkSchemeParser(primary, fallback)(tmp_path / "x.pdf") is ruled
+
+
+def _blank_point_reply() -> dict[str, Any]:
+    reply = _reply(selection=False)
+    reply["questions"] = [_leaf("1", 10)]
+    reply["questions"][0]["answer_points"][0]["point"] = "  "
+    return reply
+
+
+def test_an_answer_point_with_no_text_is_rejected_when_a_scheme_is_parsed() -> None:
+    scheme = MarkScheme.model_validate(_blank_point_reply())
+    with pytest.raises(SchemeNormalizationError) as caught:
+        require_answer_text(scheme)
+    assert caught.value.reason == "blank_answer_text"
+    assert caught.value.ids == ("1/p1",)
+    with pytest.raises(SchemeNormalizationError):
+        normalize_scheme(scheme)
+
+
+def test_the_gemini_parser_refuses_a_point_with_no_text(tmp_path: Path) -> None:
+    client = MagicMock()
+    client.generate_structured.return_value = MarkScheme.model_validate(_blank_point_reply())
+    pdf = tmp_path / "ms.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    with pytest.raises(ParseError, match="blank_answer_text"):
+        GeminiMarkSchemeParser(client)(pdf)

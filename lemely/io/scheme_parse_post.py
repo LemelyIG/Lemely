@@ -6,8 +6,10 @@ total, picks a retry candidate, runs the verifier or writes the cache. Order, as
 haiku-iter experiment (``scripts/canon.py``) but hardened as the plan asks:
 
 0. :func:`without_untrusted_fields` removes the fields no model may write (a question's
-   ``scoring_rule`` and the scheme's ``paper_selection``). Every AI scheme parser applies it to what
-   it returns, and :func:`normalize_scheme` applies it first, so a fin4 candidate never carries one.
+   ``scoring_rule`` and the scheme's ``paper_selection``), and :func:`require_answer_text` refuses
+   a candidate with an answer point that has no answer text. Every AI scheme parser applies both
+   to what it returns, and :func:`normalize_scheme` applies them first, so a fin4 candidate never
+   carries either.
 1. :func:`normalize_scheme` renames grouped roman children of a bare question number (``1ii`` to
    ``1_ii``), follows the rename through descendant ids and ``parent_id`` references, and drops a
    flat copy of a nested row only when the two are the same row. A flat copy whose marking content
@@ -65,6 +67,7 @@ __all__ = [
     "parse_verifier_reply",
     "printed_maximum_from_text",
     "question_key",
+    "require_answer_text",
     "scheme_total",
     "verifier_user_prompt",
     "without_untrusted_fields",
@@ -93,9 +96,10 @@ class SchemeNormalizationError(LemelyError):
     ``reason`` is a code: ``conflicting_duplicate`` (a flat copy of a nested row with different
     marking content), ``id_collision`` (an id that appears more than once in any other way),
     ``dangling_reference`` (the transform left a ``parent_id`` pointing nowhere that it did not
-    before), ``invalid_after_transform`` or ``invalid_without_untrusted_fields`` (the candidate
-    does not validate once the fields a model may not write are removed). ``ids`` are the question
-    ids involved, as the model wrote them. The text carries the reason only: no marking content,
+    before), ``invalid_after_transform``, ``invalid_without_untrusted_fields`` (the candidate
+    does not validate once the fields a model may not write are removed) or ``blank_answer_text``
+    (an answer point with no text). ``ids`` are the question ids involved, as the model wrote
+    them. The text carries the reason only: no marking content,
     no ids.
     """
 
@@ -141,6 +145,17 @@ def without_untrusted_fields(scheme: MarkScheme) -> MarkScheme:
         return MarkScheme.model_validate(document)
     except ValidationError as exc:
         raise SchemeNormalizationError("invalid_without_untrusted_fields") from exc
+
+
+def require_answer_text(scheme: MarkScheme) -> MarkScheme:
+    """``scheme``, or :class:`SchemeNormalizationError` when an answer point has no text.
+
+    A point with nothing to look for cannot be marked. This is checked when a scheme is
+    parsed, never when one is loaded, so schemes already stored are unaffected.
+    """
+    if blanks := scheme.blank_answer_point_ids():
+        raise SchemeNormalizationError("blank_answer_text", blanks)
+    return scheme
 
 
 # ---------------------------------------------------------------- identity
@@ -429,7 +444,7 @@ def normalize_scheme_detailed(scheme: MarkScheme) -> NormalizationResult:
     still point nowhere afterwards (the model wrote it, and this stage does not repair or reject
     it); the transform itself must not create a new one.
     """
-    document = without_untrusted_fields(scheme).model_dump(mode="json")
+    document = require_answer_text(without_untrusted_fields(scheme)).model_dump(mode="json")
     questions: list[JsonObject] = document["questions"]
     dangling_before = _dangling(_refs(questions))
     renamed, key_map = _canonicalise_ids(questions)

@@ -8,10 +8,13 @@ table to table.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from lemely.core.loose_schemas import (
     AnswerPoint,
+    MarkScheme,
     MarkSchemeMetadata,
     PaperType,
     Question,
@@ -2000,6 +2003,59 @@ def test_maximum_of_two_reasons_is_separate_from_the_species() -> None:
 def test_flat_pool_cannot_spend_multiple_marks_on_one_unproven_idea() -> None:
     with pytest.raises(ParseError, match="multi-mark"):
         _parse_rules(_cell("1", "any two from:\nfirst ;;\nsecond ;\nthird ;", "2"))
+
+
+def _blank_point_scheme(text: str) -> dict[str, object]:
+    return {
+        "metadata": {
+            "subject": "Biology",
+            "subject_code": "0610",
+            "paper_number": 4,
+            "paper_variant": 1,
+            "session_month": "May/June",
+            "session_year": 2021,
+            "paper_type": "theory_extended",
+            "scheme_format": "point_based",
+            "maximum_mark": 1,
+        },
+        "questions": [
+            {
+                "id": "1a",
+                "type": "recall",
+                "marks": 1,
+                "answer_points": [{"id": "p1", "point": text, "marks": 1}],
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize("text", ["", " \n\t"])
+def test_a_stored_scheme_with_a_blank_point_still_loads(text: str) -> None:
+    """The required-text rule is a parse-time check: loading never refuses a stored scheme."""
+    scheme = MarkScheme.model_validate(_blank_point_scheme(text))
+    assert scheme.blank_answer_point_ids() == ["1a/p1"]
+    assert MarkScheme.model_validate_json(scheme.model_dump_json()) == scheme
+
+
+def test_a_parse_that_leaves_a_point_without_text_is_refused(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock, patch
+
+    from lemely.io.det import parser as det_parser
+
+    blank = Question.model_validate(_blank_point_scheme(" ")["questions"][0])  # type: ignore[index]
+    metadata = MarkScheme.model_validate(_blank_point_scheme(" ")).metadata
+    pdf = MagicMock()
+    pdf.__enter__ = MagicMock(return_value=pdf)
+    pdf.__exit__ = MagicMock(return_value=None)
+    parser = DeterministicMarkSchemeParser()
+    with (
+        patch("pdfplumber.open", return_value=pdf),
+        patch.object(det_parser._meta, "extract_metadata", return_value=metadata),
+        patch.object(det_parser._gmp, "extract_gmp"),
+        patch.object(parser, "_extract_questions", return_value=[blank]),
+        pytest.raises(ParseError, match=r"without answer text in 0610_x\.pdf: 1a/p1"),
+    ):
+        parser(tmp_path / "0610_x.pdf")
 
 
 @pytest.mark.parametrize(
