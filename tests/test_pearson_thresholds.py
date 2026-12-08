@@ -15,12 +15,15 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from lemely.reference_admin.datasets.boundaries import ComponentPayload, threshold_findings
+from lemely.db.pearson_paper import paper_code_to_columns, parse_paper_label
+from lemely.reference_admin.datasets.boundaries import ComponentKind, ComponentPayload
 from lemely.reference_admin.sources import pearson_thresholds as pt
 from lemely.reference_admin.sources.pearson_thresholds import Word
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    from sqlalchemy.orm import Session
 
 IMPORTS = Path(__file__).resolve().parents[1] / "reference-imports" / "pearson"
 
@@ -140,10 +143,16 @@ def test_a_foundation_paper_tops_out_at_b_and_never_has_an_f() -> None:
     assert "F" not in foundation
 
 
-def test_the_variant_codes_are_distinct_and_read_as_two_digits_with_the_paper_number() -> None:
-    assert sorted(pt.VARIANT_CODES.values()) == [1, 2, 3, 4]
-    keys = {f"p{paper}{variant}" for paper in (1, 2) for variant in pt.VARIANT_CODES.values()}
-    assert len(keys) == 8
+def test_the_columns_are_the_ones_l9a_defines_for_each_paper_label() -> None:
+    labels = ["1F", "1H", "1FR", "1HR", "2F", "2H", "2FR", "2HR"]
+    columns = set()
+    for label in labels:
+        code = parse_paper_label(label)
+        row = pt.RawBoundaries("4MA1", code, 100, {})
+        assert (row.paper_number, row.paper_variant) == paper_code_to_columns(code)
+        assert row.label == label
+        columns.add((row.paper_number, row.paper_variant))
+    assert len(columns) == 8
 
 
 # --- reading a table ------------------------------------------------------------------------
@@ -153,7 +162,7 @@ def test_a_linear_row_is_read_under_its_own_columns() -> None:
     parsed = read(linear("1F", FOUNDATION, 120), linear("2HR", HIGHER, 140))
     assert parsed.problems == ()
     first, second = parsed.rows
-    assert (first.subject_code, first.paper_number, first.tier, first.reserve) == (
+    assert (first.subject_code, first.paper_number, first.code.tier, first.code.regional) == (
         "4MA1",
         1,
         "F",
@@ -170,9 +179,9 @@ def test_a_modular_unit_takes_its_paper_from_the_unit_label_not_the_code() -> No
         modular("4WM1H", "1HR", HIGHER, 140),
     )
     assert parsed.problems == ()
-    plain, reserve = parsed.rows
-    assert (plain.subject_code, plain.paper_number, plain.paper_variant) == ("4WM", 1, 1)
-    assert (reserve.label, reserve.reserve, reserve.paper_variant) == ("1HR", True, 4)
+    plain, regional = parsed.rows
+    assert (plain.subject_code, plain.paper_number, plain.paper_variant) == ("4XMA1", 1, 1)
+    assert (regional.label, regional.code.regional, regional.paper_variant) == ("1HR", True, 4)
 
 
 def test_a_unit_with_only_a_ums_line_gives_no_row_and_is_listed() -> None:
@@ -345,22 +354,12 @@ def test_a_documents_own_problems_carry_into_its_plan() -> None:
     assert any("U column" in problem for problem in plan.problems)
 
 
-def test_january_rows_are_read_and_listed_but_held_out_of_the_import() -> None:
+def test_january_rows_are_planned_like_any_other_series() -> None:
     parsed = read(linear("1F", FOUNDATION, 120), series="January", year=2021)
     plan = pt.plan_document("january", 2021, URL, parsed)
-    assert plan.rows == ()
-    assert [held.reason for held in plan.held_back] == ["january_not_importable"]
-    assert plan.held_back[0].key["sessionMonth"] == "january"
-
-
-def test_january_rows_go_into_the_import_once_the_flag_is_flipped(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(pt, "JANUARY_IMPORTABLE", True)
-    parsed = read(linear("1F", FOUNDATION, 120), series="January", year=2021)
-    plan = pt.plan_document("january", 2021, URL, parsed)
-    assert len(plan.rows) == 1
-    assert plan.held_back == ()
+    assert plan.problems == ()
+    assert [row["sessionMonth"] for row in plan.rows] == ["january"]
+    assert plan.rows[0]["sessionYear"] == 2021
 
 
 def test_the_ums_only_units_travel_with_the_plan() -> None:
@@ -379,8 +378,12 @@ def _load(name: str) -> Any:
     return json.loads((IMPORTS / name).read_text(encoding="utf-8"))
 
 
-def _import_rows() -> list[dict[str, Any]]:
-    return cast("list[dict[str, Any]]", _load("grade-boundaries-4ma1-4wm.json"))
+def _main_rows() -> list[dict[str, Any]]:
+    return cast("list[dict[str, Any]]", _load("grade-boundaries-4ma1-4xma1.json"))
+
+
+def _january_rows() -> list[dict[str, Any]]:
+    return cast("list[dict[str, Any]]", _load("grade-boundaries-4ma1-january.json"))
 
 
 def _raw_documents() -> list[dict[str, Any]]:
@@ -388,18 +391,16 @@ def _raw_documents() -> list[dict[str, Any]]:
 
 
 def _rows_of(documents: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """What the import file must hold for ``documents``: their rows, mapped to A*-G."""
+    """What an import file must hold for ``documents``: their rows, mapped to A*-G."""
     rows = []
     for doc in documents:
         for paper in doc["papers"]:
-            label = paper["paper"]
-            reserve = label.endswith("R")
-            variant = pt.VARIANT_CODES[(label[1], reserve)]
+            number, variant = paper_code_to_columns(parse_paper_label(paper["paper"]))
             grades = {int(g): v for g, v in paper["grades"].items()}
             rows.append(
                 {
                     **pt.component_key(
-                        doc["series"], doc["year"], paper["subjectCode"], int(label[0]), variant
+                        doc["series"], doc["year"], paper["subjectCode"], number, variant
                     ),
                     "maxMark": paper["maxMark"],
                     "thresholds": pt.map_to_caie(grades),
@@ -411,33 +412,24 @@ def _rows_of(documents: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _order(row: Mapping[str, Any]) -> tuple[Any, ...]:
-    return tuple(
-        row[k]
-        for k in ("sessionYear", "sessionMonth", "subjectCode", "paperNumber", "paperVariant")
-    )
+    keys = ("sessionYear", "sessionMonth", "subjectCode", "paperNumber", "paperVariant")
+    return tuple(row[k] for k in keys)
 
 
-def test_the_import_file_is_the_decision_87_mapping_of_the_raw_boundaries() -> None:
-    expected = _rows_of([d for d in _raw_documents() if d["series"] != "january"])
-    assert sorted(_import_rows(), key=_order) == sorted(expected, key=_order)
+def test_the_import_files_are_the_decision_87_mapping_of_the_raw_boundaries() -> None:
+    documents = _raw_documents()
+    main = _rows_of([d for d in documents if d["series"] != "january"])
+    january = _rows_of([d for d in documents if d["series"] == "january"])
+    assert sorted(_main_rows(), key=_order) == sorted(main, key=_order)
+    assert sorted(_january_rows(), key=_order) == sorted(january, key=_order)
 
 
-def test_no_january_row_is_in_the_import_file_but_all_five_januarys_are_in_the_raw_file() -> None:
-    assert {r["sessionMonth"] for r in _import_rows()} == {"may_june", "oct_nov"}
-    januarys = {d["year"] for d in _raw_documents() if d["series"] == "january"}
-    assert januarys == {2019, 2020, 2021, 2022, 2023}
-    for doc in _raw_documents():
-        if doc["series"] == "january":
-            assert {p["paper"] for p in doc["papers"]} == {
-                "1F",
-                "1FR",
-                "2F",
-                "2FR",
-                "1H",
-                "1HR",
-                "2H",
-                "2HR",
-            }
+def test_january_rows_are_in_their_own_file_and_the_main_file_has_none() -> None:
+    assert {r["sessionMonth"] for r in _main_rows()} == {"may_june", "oct_nov"}
+    assert {r["sessionMonth"] for r in _january_rows()} == {"january"}
+    assert {r["sessionYear"] for r in _january_rows()} == {2019, 2020, 2021, 2022, 2023}
+    assert {r["subjectCode"] for r in _january_rows()} == {"4MA1"}
+    assert len(_january_rows()) == 40
 
 
 def test_the_raw_file_names_each_pdf_by_url_and_hash() -> None:
@@ -451,7 +443,7 @@ def test_the_raw_boundaries_obey_the_reading_rules() -> None:
     for doc in _raw_documents():
         for paper in doc["papers"]:
             grades = {int(g): v for g, v in paper["grades"].items()}
-            tier = paper["paper"][1]
+            tier = parse_paper_label(paper["paper"]).tier
             assert set(grades) == pt.TIER_GRADES[tier]
             marks = [grades[g] for g in sorted(grades)]
             assert marks == sorted(set(marks))
@@ -459,20 +451,20 @@ def test_the_raw_boundaries_obey_the_reading_rules() -> None:
             assert marks[-1] <= paper["maxMark"]
 
 
-def test_every_import_row_is_a_valid_console_component_row() -> None:
-    rows = _import_rows()
-    assert len(rows) == len({_order(r) for r in rows}) == 92
+def test_every_import_row_is_a_valid_console_component_row_with_no_finding_at_all() -> None:
+    rows = [*_main_rows(), *_january_rows()]
+    assert len(rows) == len({_order(r) for r in rows}) == 132
+    kind = ComponentKind()
     for row in rows:
         model = ComponentPayload.model_validate(row)
-        findings = threshold_findings(model.thresholds, model.max_mark, allow_a_star=True)
-        assert [f for f in findings if f.level == "error"] == [], row
+        assert kind.rules(cast("Session", None), model, None) == [], row
         assert row["verified"] is True
         assert row["board"] == "edexcel"
-        assert row["subjectCode"] in {"4MA1", "4WM"}
+        assert row["subjectCode"] in {"4MA1", "4XMA1"}
 
 
 def test_foundation_rows_stop_at_b_and_higher_rows_reach_a_star() -> None:
-    for row in _import_rows():
+    for row in [*_main_rows(), *_january_rows()]:
         letters = set(row["thresholds"])
         assert "F" not in letters
         if row["paperVariant"] in {1, 3}:  # Foundation, Foundation R

@@ -2,8 +2,9 @@
 
 Pearson publishes, per session, a "notional component grade boundaries" PDF: for
 each paper (``4MA1`` Paper 1F, 1FR, 1H, 1HR, 2F, ...) the raw mark at which each
-grade 9 to 1 starts. Since 2025 it also prints raw boundaries per modular unit
-(``4WM1F``, ``4WM1HR``, ...) in the modular document.
+grade 9 to 1 starts. Since June 2025 its modular document prints, for each modular
+unit (``4WM1F``, ``4WM1HR``, ... filed as subject ``4XMA1``), raw boundaries and UMS
+boundaries; only the raw ones are read. The cash-in is UMS only and has no row.
 
 This module reads those tables from PDF words and turns them into grade-boundary
 rows in the console's import format. Like its Cambridge sibling
@@ -23,7 +24,10 @@ Rules, none of them guesses:
   2 is E and 1 is G. Where two Pearson grades share a letter, the letter's
   threshold is the lower mark, so the better grade is the one a student earns.
   Nothing maps to F, so no row has an F threshold.
-* A modular unit with only a UMS line printed (no raw line) yields no row.
+* A modular unit with only a UMS line printed (no raw line) yields no row and is
+  listed in :attr:`SessionPlan.ums_only`.
+* January rows are planned like any other; which file they go in is the caller's
+  (they load only once migration 0081 and the console's January rules are live).
 """
 
 from __future__ import annotations
@@ -33,6 +37,8 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING, Final, Literal
 
+from lemely.db.pearson_paper import PearsonPaperCode, paper_code_to_columns, parse_paper_label
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
@@ -41,8 +47,8 @@ if TYPE_CHECKING:
 DATASET: Final = "grade_boundaries"
 BOARD: Final = "edexcel"
 LINEAR_SUBJECT: Final = "4MA1"
-#: TODO(L9f): follow the catalogue's code for the modular units if it differs.
-MODULAR_SUBJECT: Final = "4WM"
+#: The modular qualification's subject code (L9a's convention); its unit codes are 4WM1F...
+MODULAR_SUBJECT: Final = "4XMA1"
 
 #: Pearson's own series names, as the index and each document title print them.
 Series = Literal["january", "may_june", "oct_nov"]
@@ -50,28 +56,6 @@ SERIES_WORDS: Final[Mapping[str, Series]] = {
     "january": "january",
     "june": "may_june",
     "november": "oct_nov",
-}
-
-#: Held out of the import files until migration 0081 gives ``SessionMonth`` a
-#: ``january``. Every January row is still read and listed, so the day 0081
-#: lands this flag flips and nothing needs re-reading.
-#:
-#: TODO(0081): set True once all three of these know ``january``:
-#: ``lemely.db.models.enums.SessionMonth``, ``Month`` in
-#: ``lemely.reference_admin.datasets.boundaries``, and ``_SESSION_CODE_BY_MONTH`` /
-#: ``_MONTH_ORDER`` in ``lemely.io.grade_boundaries`` (which raises KeyError on a
-#: January row today).
-JANUARY_IMPORTABLE: Final = False
-
-#: ``paper_variant`` (an int column) encodes tier and R paper; the paper number
-#: stays the real paper (1 or 2). The same two digits read as Cambridge's
-#: ``p{paper}{variant}`` key: 1F is p11, 1H is p12, 1FR is p13, 1HR is p14.
-#: TODO(L9a): replace with the convention L9a settles on, if it differs.
-VARIANT_CODES: Final[Mapping[tuple[str, bool], int]] = {
-    ("F", False): 1,
-    ("H", False): 2,
-    ("F", True): 3,
-    ("H", True): 4,
 }
 
 #: Pearson 9 to 1 -> the existing A* to G scale, rounding up (decision 87).
@@ -96,7 +80,6 @@ _COLUMN_LABELS: Final = ("9", "8", "7", "6", "5", "4", "3", "2", "1", "U")
 _LINE_TOLERANCE = 2.5
 _COLUMN_TOLERANCE = 9.0
 _ROW_CODE = re.compile(r"^(4MA1|4WM[12][FH])$")
-_PAPER_LABEL = re.compile(r"^([12])([FH])(R?)$")
 _INT = re.compile(r"^\d+$")
 
 
@@ -120,21 +103,24 @@ class RawBoundaries:
     """One paper's or unit's printed raw boundaries, grade 9 to 1."""
 
     subject_code: str
-    paper_number: int
-    tier: Literal["F", "H"]
-    reserve: bool
+    #: Paper 1 or 2 (a modular unit's number), Foundation or Higher, plain or regional R.
+    code: PearsonPaperCode
     max_mark: int
     #: Pearson grade (1-9) -> minimum raw mark, for the grades the paper prints.
     grades: Mapping[int, int]
 
     @property
+    def paper_number(self) -> int:
+        return paper_code_to_columns(self.code)[0]
+
+    @property
     def paper_variant(self) -> int:
-        return VARIANT_CODES[(self.tier, self.reserve)]
+        return paper_code_to_columns(self.code)[1]
 
     @property
     def label(self) -> str:
         """Pearson's printed paper label: ``1F``, ``2HR``."""
-        return f"{self.paper_number}{self.tier}{'R' if self.reserve else ''}"
+        return self.code.label
 
 
 @dataclass(frozen=True)
@@ -151,21 +137,12 @@ class BoundaryDocument:
 
 
 @dataclass(frozen=True)
-class HeldBack:
-    """A row read and checked, but kept out of the import files."""
-
-    key: JsonDict
-    reason: Literal["january_not_importable"]
-
-
-@dataclass(frozen=True)
 class SessionPlan:
-    """One document's rows (import format), what was held back and why none."""
+    """One document's rows (import format), or why there are none."""
 
     series: Series
     year: int
     rows: tuple[JsonDict, ...]
-    held_back: tuple[HeldBack, ...]
     ums_only: tuple[str, ...]
     problems: tuple[str, ...]
 
@@ -243,8 +220,9 @@ class _Reader:
             return None
         label_text = self._label_text(code, line, next_line)
         label = f"{code} {label_text or '?'}"
-        match = _PAPER_LABEL.match(label_text or "")
-        if match is None:
+        try:
+            paper_code = parse_paper_label(label_text or "")
+        except ValueError:
             self.problems.append(f"{label}: no readable paper label")
             return label, None
         after = line[texts.index(scale) + 1 :]
@@ -261,7 +239,7 @@ class _Reader:
             placed[column] = int(word.text)
         if scale == "UMS":
             return label, None
-        return label, self._checked(code, match, label, max_mark, placed, texts)
+        return label, self._checked(code, paper_code, label, max_mark, placed, texts)
 
     @staticmethod
     def _label_text(
@@ -279,14 +257,13 @@ class _Reader:
     def _checked(
         self,
         code: str,
-        match: re.Match[str],
+        paper_code: PearsonPaperCode,
         label: str,
         max_mark: int,
         placed: Mapping[str, int],
         texts: Sequence[str],
     ) -> RawBoundaries | None:
-        paper, reserve = int(match.group(1)), bool(match.group(3))
-        tier: Literal["F", "H"] = "F" if match.group(2) == "F" else "H"
+        tier = paper_code.tier
         named = {w for w in ("Foundation", "Higher") if any(w in t for t in texts)}
         if named != {"Foundation" if tier == "F" else "Higher"}:
             self.problems.append(f"{label}: the row names {sorted(named)}, its label is a {tier}")
@@ -306,12 +283,10 @@ class _Reader:
             self.problems.append(f"{label}: boundaries do not rise with the grade")
         else:
             subject = LINEAR_SUBJECT if code == LINEAR_SUBJECT else MODULAR_SUBJECT
-            if subject == MODULAR_SUBJECT and code != f"4WM{paper}{tier}":
-                self.problems.append(f"{label}: unit {paper}{tier} filed under {code}")
+            if subject == MODULAR_SUBJECT and code != f"4WM{paper_code.paper}{tier}":
+                self.problems.append(f"{label}: unit {paper_code.paper}{tier} filed under {code}")
                 return None
-            return RawBoundaries(
-                subject, paper, tier, reserve, max_mark, dict(sorted(grades.items()))
-            )
+            return RawBoundaries(subject, paper_code, max_mark, dict(sorted(grades.items())))
         return None
 
 
@@ -341,7 +316,7 @@ def parse_document(words: Iterable[Word]) -> BoundaryDocument:
     columns: dict[str, float] | None = None
     raw_labels: set[str] = set()
     ums_labels: list[str] = []
-    seen: set[tuple[str, int, str, bool]] = set()
+    seen: set[tuple[str, PearsonPaperCode]] = set()
     for i, line in enumerate(lines):
         header = _header_columns(line)
         if header is not None:
@@ -360,7 +335,7 @@ def parse_document(words: Iterable[Word]) -> BoundaryDocument:
         if is_ums:
             ums_labels.append(label)
         elif row is not None:
-            identity = (row.subject_code, row.paper_number, row.tier, row.reserve)
+            identity = (row.subject_code, row.code)
             if identity in seen:
                 reader.problems.append(f"{label}: printed twice")
             seen.add(identity)
@@ -398,8 +373,9 @@ def plan_document(
 
     The document must name ``series`` and ``year`` in its title, exactly. Rows
     are verified (every number is a number Pearson printed; the A*-G letters are
-    the decision-87 mapping of them). January rows are held back while
-    :data:`JANUARY_IMPORTABLE` is False.
+    the decision-87 mapping of them). January rows are planned like the rest; they
+    load only once migration 0081 and the console's January rules are live, so the
+    caller keeps them in a file of their own.
     """
     problems = list(document.problems)
     title = {(SERIES_WORDS[month], y) for month, y in document.title_sessions}
@@ -408,20 +384,17 @@ def plan_document(
     if len(title) > 1:
         problems.append(f"the title names several sessions: {sorted(title)}")
     if problems:
-        return SessionPlan(series, year, (), (), document.ums_only, tuple(problems))
+        return SessionPlan(series, year, (), document.ums_only, tuple(problems))
     rows: list[JsonDict] = []
-    held: list[HeldBack] = []
     for raw in document.rows:
         key = component_key(series, year, raw.subject_code, raw.paper_number, raw.paper_variant)
-        payload: JsonDict = {
-            **key,
-            "maxMark": raw.max_mark,
-            "thresholds": dict(map_to_caie(raw.grades)),
-            "verified": True,
-            "sourceUrl": source_url,
-        }
-        if series == "january" and not JANUARY_IMPORTABLE:
-            held.append(HeldBack(key, "january_not_importable"))
-        else:
-            rows.append(payload)
-    return SessionPlan(series, year, tuple(rows), tuple(held), document.ums_only, ())
+        rows.append(
+            {
+                **key,
+                "maxMark": raw.max_mark,
+                "thresholds": dict(map_to_caie(raw.grades)),
+                "verified": True,
+                "sourceUrl": source_url,
+            }
+        )
+    return SessionPlan(series, year, tuple(rows), document.ums_only, ())

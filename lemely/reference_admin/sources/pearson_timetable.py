@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Final, Literal
 
+from lemely.db.pearson_paper import PearsonPaperCode, parse_paper_label
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -38,8 +40,8 @@ if TYPE_CHECKING:
 
 BOARD: Final = "edexcel"
 LINEAR_SUBJECT: Final = "4MA1"
-#: TODO(L9f): follow the catalogue's code for the modular units if it differs.
-MODULAR_SUBJECT: Final = "4WM"
+#: The modular qualification's subject code (L9a's convention); its unit codes are 4WM1F...
+MODULAR_SUBJECT: Final = "4XMA1"
 
 #: Cambridge zone 3 holds Egypt, and the product's Pearson students sit in Egypt.
 #: The other zone-3 countries (Saudi Arabia, Qatar, Kuwait, Bahrain) share Egypt's
@@ -89,14 +91,20 @@ class TimetablePaper:
     """One Mathematics A paper or unit, as the timetable prints it."""
 
     subject_code: str
-    paper_number: int
-    #: Pearson's printed label: ``1F``, ``2HR``.
-    label: str
-    tier: Literal["F", "H"]
-    reserve: bool
+    #: Paper 1 or 2 (a unit's number), Foundation or Higher, plain or regional R.
+    code: PearsonPaperCode
     exam_date: date
     slot: Slot
     duration_minutes: int
+
+    @property
+    def paper_number(self) -> int:
+        return self.code.paper
+
+    @property
+    def label(self) -> str:
+        """Pearson's printed label: ``1F``, ``2HR``."""
+        return self.code.label
 
 
 @dataclass(frozen=True)
@@ -267,32 +275,27 @@ def _paper(
     if title is None:
         problems.append(Problem(f"unreadable title {row.group('title')!r}", label))
         return None
-    paper_label = title.group(1)
-    tier = paper_label[1]
-    tier_word = "Foundation" if tier == "F" else "Higher"
-    reserve = paper_label.endswith("R")
-    if title.group(2) != tier_word or reserve != r_paper:
+    paper = parse_paper_label(title.group(1))
+    tier_word = "Foundation" if paper.tier == "F" else "Higher"
+    if title.group(2) != tier_word or paper.regional != r_paper:
         problems.append(Problem("title, tier and R-paper flag disagree", label))
         return None
     if code == LINEAR_SUBJECT:
-        ok = comp == paper_label and row.group("kind") == "Linear"
+        ok = comp == paper.label and row.group("kind") == "Linear"
         subject = LINEAR_SUBJECT
     else:
         ok = (
-            comp == ("01R" if reserve else "01")
-            and code == f"4WM{paper_label[0]}{tier}"
+            comp == ("01R" if paper.regional else "01")
+            and code == f"4WM{paper.paper}{paper.tier}"
             and row.group("kind") == "Modular"
         )
         subject = MODULAR_SUBJECT
     if not ok:
-        problems.append(Problem(f"code {code} {comp} does not match {paper_label}", label))
+        problems.append(Problem(f"code {code} {comp} does not match {paper.label}", label))
         return None
     return TimetablePaper(
         subject,
-        int(paper_label[0]),
-        paper_label,
-        "F" if tier == "F" else "H",
-        reserve,
+        paper,
         exam_date,
         "Morning" if row.group("slot") == "Morning" else "Afternoon",
         duration,
