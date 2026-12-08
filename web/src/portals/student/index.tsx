@@ -44,6 +44,9 @@ const PaperResult = lazy(() => import("./screens/PaperResult").then((m) => ({ de
 const loadCorrectPaper = () =>
   import("./screens/CorrectPaper").then((m) => ({ default: m.CorrectPaper }))
 const CorrectPaper = lazy(loadCorrectPaper)
+const loadMarkingPaper = () =>
+  import("./screens/MarkingPaper").then((m) => ({ default: m.MarkingPaper }))
+const MarkingPaper = lazy(loadMarkingPaper)
 // One shared fire-once gate across every call site below (Header CTA,
 // BottomNav's "Correct" tab) — see `prefetchOnIntent`'s own doc comment for
 // why this must be a single call, not one per site.
@@ -291,6 +294,11 @@ export const studentRoute: RouteObject = {
       path: "correct",
       element: <CorrectPaper />,
       handle: { title: "Mark a paper", skeleton: "page-header", immersive: true },
+    },
+    {
+      path: "correct/:paperId",
+      element: <MarkingPaper />,
+      handle: { title: "Marking", skeleton: "page-header", immersive: true },
     },
     // L9: the Plan tab. One screen for all four urls: the filter is `:subjectCode`, an open session `:sessionId`.
     // React Router ranks the static `plan/session/:sessionId` above `plan/:subjectCode`, and the segment counts differ, so none collide.

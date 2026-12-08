@@ -39,9 +39,10 @@ if TYPE_CHECKING:
 #: ``deletion_repo.py`` (delete, restore, and the recently-deleted lists,
 #: student and teacher), ``purge.py``, ``attempt_repo.py`` (``_lock_live_upload``
 #: must see a deleted upload to refuse it), ``admin_repo.py`` (the
-#: purge-backlog metric), and ``teacher_paper_repo.py`` (``finish`` must see a
-#: deleted console paper to refuse it). Anywhere else is a bug. Callers use this constant,
-#: never the bare string.
+#: purge-backlog metric), ``teacher_paper_repo.py`` (``finish`` must see a
+#: deleted console paper to refuse it), and ``released_attempt.py`` (retire and
+#: reinstate the attempt of a deleted or restored paper, read by explicit id).
+#: Anywhere else is a bug. Callers use this constant, never the bare string.
 INCLUDE_DELETED = "include_deleted"
 
 _soft_deleted: tuple[type[Base], ...] | None = None

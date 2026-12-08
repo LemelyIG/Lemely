@@ -38,6 +38,7 @@ from lemely.core.class_exams import (
     summarise_exam,
 )
 from lemely.core.history import HistoryStoreProtocol, grade_bearing
+from lemely.core.schemas import student_safe_review_reason
 from lemely.db.class_exclusion_repo import ClassExclusionRepository
 from lemely.db.class_history import load_roster_histories
 from lemely.db.class_repo import (
@@ -373,7 +374,11 @@ def download_exam_marks(
 def get_student_paper(
     student_id: str, attempt_id: str, auth: Auth, service: Classes, history: History, cells: Cells
 ) -> StudentPaperDTO:
-    """One student's paper for the review-queue layout (frame O1)."""
+    """One student's paper for the review-queue layout (frame O1).
+
+    ``reviewReason`` never carries an integrity finding, for any teacher: the review queue is
+    where those are shown.
+    """
     try:
         visible = _visible_students(service, auth)
     except ValueError as exc:
@@ -415,7 +420,7 @@ def get_student_paper(
                 awarded=q.awarded,
                 maximum=q.maximum,
                 marksLost=q.maximum - (q.awarded or 0),
-                reviewReason=q.review_reason,
+                reviewReason=student_safe_review_reason(q.review_reason),
                 reviewItemId=q.review_item_id,
                 studentAnswer=q.student_answer,
                 expectedAnswer=q.expected_answer,

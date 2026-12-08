@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from lemely.io.storage import StorageObjectNotFoundError
+from lemely.io.storage import StorageObjectNotFoundError, StorageObjectTooLargeError
 from lemely.io.storage_local import LocalFileStorageBackend
 
 
@@ -22,6 +22,15 @@ def test_missing_object_raises_not_found(tmp_path: Path) -> None:
     backend = LocalFileStorageBackend(tmp_path)
     with pytest.raises(StorageObjectNotFoundError):
         backend.download("uploads", "u/p/missing.pdf")
+
+
+def test_download_bound(tmp_path: Path) -> None:
+    """At the bound the bytes come back; one byte past it, the read refuses."""
+    backend = LocalFileStorageBackend(tmp_path)
+    backend.upload("uploads", "u/p/scan.pdf", b"%PDF-1.4", "application/pdf")
+    assert backend.download("uploads", "u/p/scan.pdf", max_bytes=8) == b"%PDF-1.4"
+    with pytest.raises(StorageObjectTooLargeError):
+        backend.download("uploads", "u/p/scan.pdf", max_bytes=7)
 
 
 def test_delete_is_idempotent(tmp_path: Path) -> None:

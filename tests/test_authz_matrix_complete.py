@@ -67,6 +67,9 @@ SCHOOL_ADMIN = frozenset({"school_admin"})
 PLATFORM_ADMIN = frozenset({"platform_admin"})
 TEACHER_OR_SCHOOL_ADMIN = frozenset({"teacher", "school_admin"})
 STAFF = frozenset({"teacher", "school_admin", "platform_admin"})
+# Marking progress (redesign L6): the student who owns the upload, or staff who can see
+# the teacher paper. Ownership and DS11 visibility are object-level (a foreign id is a 404).
+STUDENT_OR_STAFF = frozenset({"student", "teacher", "school_admin", "platform_admin"})
 # Tutoring (docs/tutoring/SPEC.md §c.1): decision-log row 10, parents browse and
 # book for a linked child.
 STUDENT_OR_PARENT = frozenset({"student", "parent"})
@@ -512,7 +515,7 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # bearer credential than the link's opaque token, so it is scoped to the
     # caller's own session rather than redeemable by anyone who has it.
     ("POST", "/api/auth/verify-email/code"): AUTH_ANY,
-    # ── STAFF (50) ────────────────────
+    # ── STAFF (58) ────────────────────
     ("GET", "/api/classes/{class_id}"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics"): STAFF,
     ("GET", "/api/classes/{class_id}/analytics/exams"): STAFF,
@@ -543,6 +546,18 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     # background against the repository, so there is no separate SSE
     # extract/grade step to gate here.
     ("POST", "/api/papers/{paper_id}/regrade"): STAFF,
+    # Bulk upload and cover linking (redesign L6, cover-linking Task 7). Role half
+    # only. Ownership is object-level (tests/test_bulk_upload_authz.py): another
+    # teacher's batch or paper is a 404, a school_admin of the uploader's school
+    # may read a batch but never change one, and a platform_admin is refused (403)
+    # on every one except creating a batch of their own.
+    ("POST", "/api/papers/batches"): STAFF,
+    ("GET", "/api/papers/batches/{batch_id}"): STAFF,
+    ("POST", "/api/papers/batches/{batch_id}/release"): STAFF,
+    ("GET", "/api/papers/{paper_id}/student-options"): STAFF,
+    ("PUT", "/api/papers/{paper_id}/student"): STAFF,
+    ("POST", "/api/papers/{paper_id}/cover/retry"): STAFF,
+    ("POST", "/api/papers/{paper_id}/show"): STAFF,
     ("POST", "/api/quizzes/generate"): STAFF,
     ("GET", "/api/quizzes/pools"): STAFF,
     ("POST", "/api/quizzes/preview"): STAFF,
@@ -590,7 +605,14 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/teacher/review/{item_id}/resolve"): STAFF,
     ("GET", "/api/teacher/students/{student_id}"): STAFF,
     ("GET", "/api/teacher/students/{student_id}/papers/{attempt_id}"): STAFF,
-    # ── STUDENT (95) ────────────────────
+    # The teacher's latest uploads with their marking state (redesign L6).
+    ("GET", "/api/teacher/uploads/recent"): STAFF,
+    # ── STUDENT_OR_STAFF (3) ────────────────────
+    # Marking progress, polled and streamed, and the stored scan as a PDF (redesign L6).
+    ("GET", "/api/marking/{paper_id}/progress"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/events"): STUDENT_OR_STAFF,
+    ("GET", "/api/marking/{paper_id}/pdf"): STUDENT_OR_STAFF,
+    # ── STUDENT (98) ────────────────────
     # Tutoring S1-S5, S14, S15 (SPEC §c.1): the caller's own bookings only (O5); a
     # parent reads them through PA1-PA3. S15 records the safety notice (row 16 ii).
     ("GET", "/api/student/bookings"): STUDENT,
@@ -707,6 +729,10 @@ EXPECTED: dict[tuple[str, str], str | frozenset[str]] = {
     ("POST", "/api/student/uploads"): STUDENT,
     ("GET", "/api/student/uploads/active"): STUDENT,
     ("GET", "/api/student/uploads/{paper_id}"): STUDENT,
+    # The paper check: detect once, or let the student name the paper (redesign L6).
+    ("POST", "/api/student/uploads/{paper_id}/detect"): STUDENT,
+    ("PUT", "/api/student/uploads/{paper_id}/paper"): STUDENT,
+    ("PUT", "/api/student/uploads/{paper_id}/mark-scheme"): STUDENT,
     ("GET", "/api/student/widget"): STUDENT,
     ("GET", "/api/student/xp"): STUDENT,
 }

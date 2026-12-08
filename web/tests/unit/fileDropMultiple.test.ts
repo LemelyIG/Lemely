@@ -17,15 +17,16 @@ describe("Task 8 (B5b) · multi-file picker source wiring", () => {
     expect(source).toContain("onFilesChange")
   })
 
-  it("CorrectPaper.tsx wires onFilesChange and assemblePagesToPdf from lib/pdf", () => {
+  it("CorrectPaper.tsx wires the multi-file DropZone and assemblePagesToPdf from lib/pdf", () => {
     const source = readSource("portals/student/screens/CorrectPaper.tsx")
-    expect(source).toContain("onFilesChange")
+    expect(readSource("components/scan/DropZone.tsx")).toContain("multiple")
+    expect(source).toContain("onFiles")
     expect(source).toContain('await import("@/lib/pdf/assemblePages")')
     expect(source).toContain("assemblePagesToPdf")
   })
 
-  it("CameraCapture.tsx no longer defines its own assemblePagesToPdf and lazy-loads the scanner", () => {
-    const source = readSource("components/CameraCapture.tsx")
+  it("ScannerCamera.tsx does not define its own assemblePagesToPdf and lazy-loads the scanner", () => {
+    const source = readSource("components/scan/ScannerCamera.tsx")
     expect(source).not.toContain("async function assemblePagesToPdf")
     expect(source).toContain('import("@/lib/scanner")')
     expect(source).toContain("torchSupported")

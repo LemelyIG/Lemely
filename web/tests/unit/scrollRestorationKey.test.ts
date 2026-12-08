@@ -39,6 +39,7 @@ describe("scrollRestorationKey", () => {
         "/student/profile",
         "/teacher",
         "/teacher/papers",
+        "/teacher/upload",
         "/teacher/review",
         "/teacher/classes",
       ].sort(),

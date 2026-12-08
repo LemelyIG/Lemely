@@ -1644,6 +1644,7 @@ class SpendLockTests(unittest.TestCase):
                 "usd_cost",
                 "cache_hit",
                 "params_fingerprint",
+                "script_key",
             },
         )
 
@@ -1676,6 +1677,7 @@ class SpendLockTests(unittest.TestCase):
                 "usd_cost",
                 "cache_hit",
                 "params_fingerprint",
+                "script_key",
                 "latency_ms",
                 "tool",
             },

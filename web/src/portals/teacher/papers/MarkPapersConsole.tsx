@@ -4,9 +4,8 @@ import { PermissionGate } from "@/components/acting/permission-gate"
 import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { Camera, Trash } from "@phosphor-icons/react"
+import { Trash } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { CameraCapture } from "@/components/CameraCapture"
 import { ConfirmModal } from "@/components/ui/confirm-modal"
 import { RETENTION_DAYS } from "@/lib/paperDeletion"
 import { ProgressRing } from "@/components/ui/progress-ring"
@@ -358,11 +357,6 @@ export function MarkPapersConsole() {
   const [scanFile, setScanFile] = useState<File | null>(null)
   const [schemeFile, setSchemeFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
-  // Task 8 (C3c) · `teacher-flow-no-camera-capture-on-upload`. A third scan
-  // source beside the plain file input: opening the camera is itself the
-  // tap `CameraCapture`'s `autoStart` requires, so this never acquires
-  // `getUserMedia` on mount without a gesture behind it.
-  const [showCamera, setShowCamera] = useState(false)
   const [stages, setStages] = useState<ProcessingStage[]>(UPLOAD_STAGES)
 
   /*
@@ -708,37 +702,8 @@ export function MarkPapersConsole() {
                         <label htmlFor="grading-scan-file" className="text-body-sm font-medium">
                           Scanned paper
                         </label>
-                        {/* A third source beside drop/browse — opening the camera
-                            is itself the tap `autoStart` requires below, so this
-                            never acquires `getUserMedia` on mount unprompted. */}
-                        {!showCamera && !scanFile ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={uploading}
-                            onClick={() => setShowCamera(true)}
-                          >
-                            <Camera /> Use camera
-                          </Button>
-                        ) : null}
                       </div>
-                      {showCamera ? (
-                        <CameraCapture
-                          autoStart
-                          onComplete={(file) => {
-                            // The captured pages already arrive assembled into
-                            // one PDF (`CameraCapture`'s own lazy
-                            // `assemblePagesToPdf` import) — this is the same
-                            // `File` the native input's `onChange` would have
-                            // produced, so it goes through the identical
-                            // `scanFile` state and upload path.
-                            setScanFile(file)
-                            setShowCamera(false)
-                          }}
-                          onCancel={() => setShowCamera(false)}
-                        />
-                      ) : scanFile ? (
+                      {scanFile ? (
                         <>
                         <p role="status" className={noticeLive && handedOver && handedOver.name === scanFile.name ? "mb-2 rounded-chip bg-secondary-container p-3 text-body-sm text-on-secondary-container" : "sr-only"}>
                           {noticeLive && handedOver && handedOver.name === scanFile.name

@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 
 /*
  * Pre-launch access gate, fully mocked: it needs the vite server only. Covers the coming-soon
- * screen on the sign-in/signup entry points, the team sign-in path, config-failure behaviour and
+ * screen on gated entry points, direct sign-in, the team sign-in path, config-failure behaviour and
  * a 403 `access_restricted` on an app route ending the session.
  */
 const TITLE = 'Almost ready. Say hi.'
@@ -19,7 +19,7 @@ async function config(page: Page, restricted: boolean | 'fail') {
   )
 }
 
-for (const path of ['/login', '/signup', '/signup/student', '/signup/teacher', '/signup/parent', '/join']) {
+for (const path of ['/signup', '/signup/student', '/signup/teacher', '/signup/parent', '/join']) {
   test(`restricted: ${path} shows coming soon, not the form`, async ({ page }) => {
     await config(page, true)
     await page.goto(path)
@@ -45,7 +45,7 @@ test('restricted: coming soon is axe-clean, opens the waitlist and returns focus
 
 test('restricted: tapping Binny reacts; the bubble goes away', async ({ page }) => {
   await config(page, true)
-  await page.goto('/login')
+  await page.goto('/coming-soon')
   await expect(page.getByText('Tap me.')).toBeVisible()
   const binny = page.locator('.cs-binny')
   await expect(binny).toHaveAttribute('data-mood', 'open')
@@ -65,7 +65,7 @@ test('unrestricted: the real forms render', async ({ page }) => {
 
 test('team sign-in: reached from coming soon, shows the real login form while restricted', async ({ page }) => {
   await config(page, true)
-  await page.goto('/login')
+  await page.goto('/coming-soon')
   await page.getByRole('link', { name: 'Team sign-in' }).click()
   await expect(page).toHaveURL(/\/login\?team=1$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
@@ -80,12 +80,16 @@ test('config call fails: signup fails closed, login still shows the form', async
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
-test('the landing header links still point at /login and /signup', async ({ page }) => {
+test('restricted: the landing header opens the sign-in form directly', async ({ page }) => {
   await config(page, true)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/landing')
-  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toHaveAttribute('href', '/login')
-  await expect(page.getByRole('link', { name: 'Sign up' }).first()).toHaveAttribute('href', '/signup')
+  const header = page.getByRole('banner')
+  await expect(header.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup?team=1')
+  await header.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page.locator('input[type="password"]')).toBeVisible()
 })
 
 test('403 access_restricted on an app route ends the session and shows coming soon', async ({ page }) => {
@@ -139,7 +143,7 @@ const REFUSAL = { status: 403, json: { detail: { code: 'access_restricted', reas
 
 test('team sign-up is reachable while restricted, and the team flag follows the links', async ({ page }) => {
   await config(page, true)
-  await page.goto('/login')
+  await page.goto('/coming-soon')
   await page.getByRole('link', { name: 'Team sign-up' }).click()
   await expect(page).toHaveURL(/\/signup\?team=1$/)
   await expect(page.getByText("I'm a student")).toBeVisible()

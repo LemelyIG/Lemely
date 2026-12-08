@@ -143,9 +143,9 @@ export function RequireAuth({
   // below settles onto the plain `!session` case.
   //
   // `endSession`, not the bare `clearSession` this used to call directly
-  // (H1/H2, security review): a stranded session ends just as completely as
-  // a deliberate sign-out, so this must also drop the persisted query cache
-  // and the offline upload queue, not just the session object — see
+  // (H1, security review): a stranded session must also drop the persisted
+  // query cache, not just the session object. It deliberately keeps the
+  // student's queued papers: only a confirmed sign-out deletes those — see
   // `endSession`'s own doc comment (`storage.ts`).
   useEffect(() => {
     if (strandedRole !== null) {

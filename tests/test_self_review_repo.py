@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import sqlalchemy as sa
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -43,6 +43,7 @@ from lemely.core.schemas import (
     ExamMetadata,
     GradePrediction,
     MarkerSourceValue,
+    has_integrity_finding,
 )
 from lemely.core.schemas import PointVerdict as MarkerPointVerdict
 from lemely.core.self_review import JudgeRequest, JudgeVerdict
@@ -69,6 +70,7 @@ from lemely.db.self_review_repo import (
     question_sort_key,
 )
 from lemely.runtime.config import DatabaseSettings
+from tests.marking_fixtures import seed_upload
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -305,9 +307,14 @@ def _seed_attempt(
     *,
     with_scheme: bool = True,
 ) -> uuid.UUID:
+    # A student's own marking always has its upload. One with an integrity finding gets one here:
+    # an upload-less attempt is the shape of a released teacher copy, whose flagged questions are
+    # closed to self-review (see ``released_integrity_flags``).
+    flagged = any(has_integrity_finding(q.review_reason) for q in questions)
     return AttemptRepository(sm).persist_correction(
         user_id=str(student),
         report=_report(questions),
+        upload_id=seed_upload(sm, student) if flagged else None,
         mark_scheme=_scheme() if with_scheme else None,
     )
 
@@ -2410,11 +2417,11 @@ def test_list_questions_cost_does_not_grow_with_the_number_of_questions(
             statements += 1
 
         engine = pg_sessionmaker.kw["bind"]
-        sa.event.listen(engine, "before_cursor_execute", count)
+        event.listen(engine, "before_cursor_execute", count)
         try:
             service.list_questions(student, attempt_id)
         finally:
-            sa.event.remove(engine, "before_cursor_execute", count)
+            event.remove(engine, "before_cursor_execute", count)
         counts.append(statements)
 
     assert counts[0] == counts[1], f"query count grew with question count: {counts}"
@@ -2709,7 +2716,7 @@ class _CompetingSubmitJudge:
             finally:
                 cursor.close()
 
-        sa.event.listen(engine, "checkout", _set_lock_timeout)
+        event.listen(engine, "checkout", _set_lock_timeout)
         try:
             # Full agreement with the marker: no evidence needed, so this
             # competing pass needs no judge of its own and can complete
@@ -2723,7 +2730,7 @@ class _CompetingSubmitJudge:
         except BaseException as exc:
             self.competing_error = exc
         finally:
-            sa.event.remove(engine, "checkout", _set_lock_timeout)
+            event.remove(engine, "checkout", _set_lock_timeout)
         return JudgeVerdict(accepted=True, reason="ok")
 
 

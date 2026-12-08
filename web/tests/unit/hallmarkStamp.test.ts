@@ -63,7 +63,6 @@ const STAMP_LOOSE = /Hallmark[^\n]*pre-emit critique[^\n]*/g
  * critiques nobody performed and make this gate a liar.
  */
 const UNSTAMPED_KIT = [
-  "src/components/CameraCapture.tsx",
   "src/components/quiz/QuizTaker.tsx",
   "src/components/ui/avatar.tsx",
   "src/components/ui/badge.tsx",

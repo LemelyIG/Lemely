@@ -20,6 +20,7 @@ from pathlib import Path
 import structlog
 from fastapi import HTTPException
 
+from lemely.core.object_keys import SCHEME_OBJECT_NAME
 from lemely.io.rasterise import RENDER_FAILED_MESSAGE
 from lemely.io.scan_limits import ScanRejectedError, ScanTooLargeError, ScanUnsupportedFormatError
 from lemely.runtime import sandbox
@@ -54,6 +55,16 @@ def safe_upload_name(filename: str | None, fallback: str) -> str:
     if not base or base in {".", ".."}:
         return fallback
     return base
+
+
+def scan_object_name(filename: str | None) -> str:
+    """The object name a scan is stored under: its sanitised basename, never the scheme's name.
+
+    A scan named like the mark scheme would share its key, and attaching or replacing the scheme
+    deletes the object at that key first, taking the scan with it.
+    """
+    name = safe_upload_name(filename, "scan.pdf")
+    return "scan.pdf" if name == SCHEME_OBJECT_NAME else name
 
 
 def _log_refusal(
@@ -241,4 +252,5 @@ __all__ = [
     "safe_upload_name",
     "sandbox_failure_to_http",
     "sanitise_avatar_image",
+    "scan_object_name",
 ]

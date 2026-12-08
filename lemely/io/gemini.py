@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import structlog
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from tenacity import (
     RetryCallState,
     Retrying,
@@ -427,6 +427,11 @@ _call_box_convention: contextvars.ContextVar[str | None] = contextvars.ContextVa
 _script_cost: contextvars.ContextVar[dict[str, float] | None] = contextvars.ContextVar(
     "lemely_script_cost", default=None
 )
+#: The key of the open `script_cost_scope`, stamped on every `gemini_call` line so the
+#: calls of one script (even from separate scopes with the same key) add up by key.
+_script_key: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "lemely_script_key", default=None
+)
 
 
 #: `GeminiSettings.paper_cost_target_usd`'s default, used when settings carry a
@@ -443,9 +448,11 @@ def script_cost_scope(settings: Settings, *, script_key: str) -> Iterator[dict[s
     """
     costs: dict[str, float] = {}
     token = _script_cost.set(costs)
+    key_token = _script_key.set(script_key)
     try:
         yield costs
     finally:
+        _script_key.reset(key_token)
         _script_cost.reset(token)
         total = sum(costs.values())
         target = settings.gemini.paper_cost_target_usd
@@ -1254,6 +1261,25 @@ class ImageUploads:
                 future.result()
 
 
+def _raw_log_fields(log_raw: bool, exc: Exception, raw_text: str) -> dict[str, str]:
+    """Debug-log fields for a failed validation; empty when the reply must not be logged."""
+    if not log_raw:
+        return {}
+    return {
+        "validation_error": str(exc)[:500],
+        "raw_response": raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+    }
+
+
+def _validation_error_text(log_raw: bool, exc: Exception) -> str:
+    """The error text sent back in the correction prompt; no quoted input when ``log_raw`` is off."""
+    if log_raw or not isinstance(exc, ValidationError):
+        return str(exc) if log_raw else "the reply was not valid JSON for the schema"
+    return "; ".join(
+        f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in exc.errors()
+    )
+
+
 class GeminiClient:
     def __init__(
         self,
@@ -1824,6 +1850,7 @@ class GeminiClient:
         leaf_kind: str | None = None,
         box_convention: str | None = None,
         timeout_seconds: float | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
 
@@ -1861,6 +1888,7 @@ class GeminiClient:
                 attempt=attempt,
                 question_id=question_id,
                 shared_prefix=shared_prefix,
+                log_raw=log_raw,
             )
             _remaining_call_seconds()
             return result
@@ -1888,8 +1916,12 @@ class GeminiClient:
         attempt: _Attempt | None = None,
         question_id: str | None = None,
         shared_prefix: SharedPrefix | None = None,
+        log_raw: bool = True,
     ) -> _T:
         """I1: send per-page images instead of uploading a whole file.
+
+        ``log_raw=False`` keeps the reply text and the validation error out of the debug
+        logs (a reply that holds a person's name).
 
         ``image_parts`` is in-memory PNG bytes, one per rasterised page, sent
         as individual ``types.Part`` objects instead of uploading ``file_paths``
@@ -2028,22 +2060,30 @@ class GeminiClient:
         latency_ms = int((time.monotonic() - t0) * 1000)
         log.debug("gemini_latency_ms", latency_ms=latency_ms)
 
+        # The failures are handled outside the ``except`` blocks: a ``ParseError`` raised
+        # inside one would carry the ValidationError as ``__context__``, whose text quotes
+        # the reply. With ``log_raw=False`` that must never reach an exception chain.
+        result: _T | None = None
+        first_error: Exception | None = None
         try:
-            result: _T = response_schema.model_validate_json(raw_text)
+            result = response_schema.model_validate_json(raw_text)
         except Exception as exc:
+            first_error = exc
+        if first_error is not None:
             _mark_last_record_unparsed()
             log.debug(
                 "gemini_validation_failure",
                 schema=response_schema.__name__,
-                validation_error=str(exc)[:500],
-                raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                **_raw_log_fields(log_raw, first_error, raw_text),
             )
             corrected = (
                 user_prompt + f"\n\nYour previous response failed validation for "
-                f"{response_schema.__name__} with the following error:\n{exc}\n\n"
+                f"{response_schema.__name__} with the following error:\n"
+                f"{_validation_error_text(log_raw, first_error)}\n\n"
                 "Fix only the fields mentioned in the error above and return valid JSON "
                 "matching the schema exactly. Do not change any other fields."
             )
+            first_error = None
             with _call_labelled(attempt, question_id):
                 raw_text = self._call_with_retry(
                     active_model,
@@ -2059,21 +2099,28 @@ class GeminiClient:
                     image_uploads=claude_uploads if on_claude else image_uploads,
                     shared_prefix=shared_prefix,
                 )
+            retry_error: Exception | None = None
             try:
                 result = response_schema.model_validate_json(raw_text)
             except Exception as exc:
+                retry_error = exc
+            if retry_error is not None:
                 _mark_last_record_unparsed()
                 log.debug(
                     "gemini_validation_failure_retry",
                     schema=response_schema.__name__,
-                    validation_error=str(exc)[:500],
-                    raw_response=raw_text[:2000] + ("…" if len(raw_text) > 2000 else ""),
+                    **_raw_log_fields(log_raw, retry_error, raw_text),
                 )
-                raise ParseError(
+                message = (
                     f"Gemini response did not validate against {response_schema.__name__} "
                     "even after schema-correction retry."
-                ) from exc
+                )
+                if not log_raw:
+                    raise ParseError(message) from None
+                raise ParseError(message) from retry_error
 
+        if result is None:  # unreachable: both failures above raise
+            raise ParseError(f"No {response_schema.__name__} was produced.")
         if cache_mode in ("read_write", "refresh"):
             cache_path.write_text(raw_text, encoding="utf-8")
         return result
@@ -2382,6 +2429,9 @@ class GeminiClient:
             # M0.4 reads this off the log to record which generation parameters
             # a sweep actually ran under.
             params_fingerprint=params_fingerprint,
+            # The open script_cost_scope's key (None outside one), so the detection
+            # and marking lines of one upload sum by key.
+            script_key=_script_key.get(),
             **extra_usage,
             **(extra_log_fields or {}),
         )

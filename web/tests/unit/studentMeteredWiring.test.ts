@@ -6,13 +6,16 @@ import { stripComments } from "./support/jsxSource"
 const ROOT = join(import.meta.dirname, "..", "..")
 const read = (p: string) => stripComments(readFileSync(join(ROOT, p), "utf8"))
 
+// Marking is gated on the Check screen (CorrectPaper) and started, caught and settled on the
+// marking screen (MarkingPaper); the two files share one gate per concern below.
 const SCREENS = [
-  { file: "src/portals/student/screens/CorrectPaper.tsx", action: "mark_paper" },
-  { file: "src/portals/student/components/SelfReviewPanel.tsx", action: "self_review" },
-  { file: "src/portals/student/screens/studyplan/StudyPlanScreen.tsx", action: "study_plan" },
+  { file: "src/portals/student/screens/CorrectPaper.tsx", action: "mark_paper", captures: false },
+  { file: "src/portals/student/screens/MarkingPaper.tsx", action: "mark_paper", captures: true },
+  { file: "src/portals/student/components/SelfReviewPanel.tsx", action: "self_review", captures: true },
+  { file: "src/portals/student/screens/studyplan/StudyPlanScreen.tsx", action: "study_plan", captures: true },
 ] as const
 
-describe.each(SCREENS)("$file", ({ file, action }) => {
+describe.each(SCREENS)("$file", ({ file, action, captures }) => {
   const source = read(file)
 
   it("opens a metered gate for its action", () => {
@@ -24,19 +27,33 @@ describe.each(SCREENS)("$file", ({ file, action }) => {
     expect(source).toMatch(/<EstimateRange[\s\S]*?audience="student"/)
   })
 
-  it("captures a 402 into the gate", () => {
+  it.runIf(captures)("captures a 402 into the gate", () => {
     expect(source).toContain(".captureError(")
   })
 
-  it("refreshes the meter after the action", () => {
+  it.runIf(captures)("refreshes the meter after the action", () => {
     expect(source).toContain("invalidateUsage(")
   })
 })
 
 describe("start controls are disabled while blocked", () => {
-  it("CorrectPaper disables both start buttons", () => {
+  it("the Check screen is told the gate's block and the estimate, and says the subject is not known yet", () => {
     const source = read("src/portals/student/screens/CorrectPaper.tsx")
-    expect(source.match(/disabled=\{!canStart \|\| markGate\.block !== null\}/g)?.length).toBe(2)
+    expect(source).toContain("blocked={markGate.block !== null}")
+    expect(source).toContain("estimate={<EstimateRange")
+    expect(source).toContain("subjectUnknown")
+    expect(source).toContain("detectError={detectPaper.error}")
+  })
+
+  it("CheckPaper refuses its start button while blocked, and keeps Choose paper open", () => {
+    const source = read("src/components/scan/CheckPaper.tsx")
+    expect(source).toContain("blocked")
+    expect(source).toContain(": estimate}")
+  })
+
+  it("the marking screen shows a 402 from the start and offers the retry", () => {
+    const source = read("src/portals/student/screens/MarkingPaper.tsx")
+    expect(source).toContain('markGate.blockSource === "start"')
     expect(source).toContain("subjectUnknown")
   })
 

@@ -49,7 +49,8 @@ describe("activeScanGuard wiring (source-text gate — component rendering is ou
   })
 
   it("CorrectPaper releases the guard once the scan reaches the server (paperId set) — it never clears scanFile itself on success (retry-in-place depends on it), so scanFile alone would latch the guard true forever after a successful correction", () => {
-    expect(correctPaperSource).toMatch(/setHasUnsubmittedScan\(\s*scanFile !== null && paperId === null\s*\)/)
+    expect(correctPaperSource).toMatch(/const unsent = .*&& !flow\.paperId/)
+    expect(correctPaperSource).toMatch(/setHasUnsubmittedScan\(unsent\)/)
   })
 
   it("Grading reports its scan to the guard", () => {

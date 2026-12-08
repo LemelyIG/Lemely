@@ -581,7 +581,7 @@ class ClassService:
         teacher_uuid = _as_uuid(teacher_id)
         class_uuid = _as_uuid(class_id)
         with self._sessionmaker() as session, session.begin():
-            cls = session.get(SchoolClass, class_uuid)
+            cls = session.get(SchoolClass, class_uuid, with_for_update=True)
             if cls is None:
                 raise ClassNotFoundError(f"Unknown class: {class_uuid}")
             if cls.teacher_id != teacher_uuid:
