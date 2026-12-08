@@ -117,6 +117,7 @@ describe("selectMarkingView", () => {
   it("server states", () => {
     expect(selectMarkingView({ ...base, progress: prog({ status: "complete" }) }).kind).toBe("complete")
     expect(selectMarkingView({ ...base, progress: prog({ status: "failed", stage: "no_scheme" }) }).kind).toBe("no_scheme")
+    expect(selectMarkingView({ ...base, progress: prog({ status: "processing", stage: "refused", error: "Not marked here." }) })).toEqual({ kind: "refused", message: "Not marked here." })
     expect(selectMarkingView({ ...base, progress: prog({ status: "failed", stage: "refused", error: "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab." }) })).toEqual({ kind: "refused", message: "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab." })
     expect(selectMarkingView({ ...base, progress: prog({ status: "failed", questions: [q("1", "done"), q("2", "stopped")] }) })).toMatchObject({ kind: "stopped", sent: true })
     expect(selectMarkingView({ ...base, progress: prog({ lost: true }) })).toMatchObject({ kind: "stopped", sent: true })

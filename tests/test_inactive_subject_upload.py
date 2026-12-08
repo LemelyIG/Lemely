@@ -270,6 +270,63 @@ def test_refused_upload_creates_no_hold(
         assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
 
 
+@pytest.mark.parametrize(
+    ("scheme_code", "scheme_paper", "sentence"),
+    [("0606", 1, INACTIVE_UPLOAD_MESSAGE), ("0610", 5, PRACTICAL_PAPER_MESSAGE)],
+)
+def test_late_refusal_from_the_scheme_charges_nothing_and_shows_the_neutral_sentence(
+    client: tuple[TestClient, str, StudentUploadRepository],
+    pg_sessionmaker: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    scheme_code: str,
+    scheme_paper: int,
+    sentence: str,
+) -> None:
+    """The scan's subject is unreadable, so only the resolved scheme names a refused paper.
+
+    The student's own balance is held while the scheme resolves (nothing else is known), so
+    the proof is that the hold is released and nothing is charged, that no extraction or
+    marking call ran, and that the student is shown the refusal sentence, never a generic
+    failure.
+    """
+    from types import SimpleNamespace
+
+    api, user_id, _ = client
+    actor = uuid.UUID(user_id)
+    give(pg_sessionmaker, actor, units=10_000)
+    cast("FastAPI", api.app).dependency_overrides[get_usage_meter] = lambda: enforcing_meter(
+        pg_sessionmaker
+    )
+    _seed_subject(pg_sessionmaker, "0606", active=False)
+    _seed_subject(pg_sessionmaker, "0610")
+    _seed_paper(pg_sessionmaker, "0610", 5, practical=True)
+    scheme = SimpleNamespace(metadata=_meta(scheme_code, scheme_paper))
+    monkeypatch.setattr(student, "resolve_mark_scheme", lambda *a, **k: scheme)
+    ran: list[str] = []
+
+    def _spy(name: str) -> object:
+        def _fail(*_a: object, **_k: object) -> object:
+            ran.append(name)
+            raise AssertionError(f"{name} ran for a refused paper")
+
+        return _fail
+
+    monkeypatch.setattr(student, "extract_answers", _spy("extract_answers"))
+    monkeypatch.setattr(student, "grade_paper", _spy("grade_paper"))
+
+    body, pid, _repo = _correct(client, monkeypatch, None, pg_sessionmaker)
+
+    assert sentence in body
+    assert "went wrong" not in body.lower()
+    assert '"phase": "complete"' not in body
+    assert ran == []
+    assert _status(pg_sessionmaker, pid) == UploadStatus.failed
+    assert _progress(pg_sessionmaker, pid) == ("refused", sentence)
+    jobs = jobs_for(pg_sessionmaker, actor)
+    assert all(j.status is UsageJobStatus.released and j.charged == 0 for j in jobs)
+    assert_nothing_held_or_charged(pg_sessionmaker)
+
+
 def test_upload_refused_from_the_resolved_scheme_when_detection_is_empty(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],

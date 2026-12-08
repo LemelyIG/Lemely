@@ -271,7 +271,7 @@ async def progress_event_stream(
         if body != last_body:
             yield f'data: {{"type": "progress", "progress": {body}}}\n\n'
             last_body, last_write = body, clock()
-        if dto.status in ("complete", "failed") or dto.lost:
+        if dto.status in ("complete", "failed") or dto.lost or dto.stage == "refused":
             yield SSE_DONE_FRAME
             return
         now = clock()

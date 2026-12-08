@@ -479,6 +479,30 @@ def test_stream_sends_changes_only_and_ends_on_terminal() -> None:
     assert frames[-1] == "data: [DONE]\n\n"
 
 
+def test_every_progress_stage_and_recent_kind_is_known_to_each_list_that_names_them() -> None:
+    """A stage or kind added in one place and missed in another is a 500 or a lost row."""
+    from typing import get_args
+
+    from lemely.db.marking_progress_repo import STAGES
+    from lemely.web.schemas_marking import RecentUploadDTO, StageLiteral
+    from lemely.web.services.upload_batches import _KIND_ORDER
+
+    assert set(get_args(StageLiteral)) == set(STAGES)
+    assert "refused" in STAGES
+    kinds = get_args(RecentUploadDTO.model_fields["kind"].annotation)
+    assert set(kinds) == set(_KIND_ORDER)
+    # The stored stage is a free String(16): no CHECK constraint, so no migration is needed.
+    assert all(len(stage) <= 16 for stage in STAGES)
+
+
+def test_stream_ends_on_a_refused_stage_even_before_the_status_is_written() -> None:
+    refused = _dto("processing").model_copy(update={"stage": "refused"})
+    frames = _run_stream([refused, refused])
+    assert len([f for f in frames if f.startswith("data: {")]) == 1
+    assert 'data: {"type": "reconnect"}\n\n' not in frames
+    assert frames[-1] == "data: [DONE]\n\n"
+
+
 def test_stream_heartbeats_and_reconnects() -> None:
     frames = _run_stream(
         [_dto("processing", 1)], poll_seconds=5.0, heartbeat_seconds=15.0, max_seconds=40.0
