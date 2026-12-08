@@ -308,6 +308,56 @@ def test_a_clean_matching_reply_is_accepted_and_cached(tmp_path: Path) -> None:
     assert parser.last_run is not None and parser.last_run.outcome == "accepted"
 
 
+POST = Path(__file__).parent / "fixtures" / "fin4" / "post"
+
+
+def _post_reply(name: str) -> _Reply:
+    return _Reply((POST / name).read_text(encoding="utf-8"))
+
+
+def test_an_identical_flat_copy_is_dropped_so_the_total_matches_the_printed_maximum(
+    tmp_path: Path,
+) -> None:
+    """0606_w24_22 control: rows 9a and 9b appear flat and nested with identical content."""
+    client = _FakeClient([_post_reply("control_identical_0606_w24_22.json")])
+    parser = _parser(tmp_path, client, maximum=80)
+    scheme = parser(_pdf(tmp_path))
+    assert client.phases == ["full"]
+    assert scheme_total(scheme) == 80  # counted twice (86) without the duplicate rule
+    assert parser.last_run is not None and parser.last_run.outcome == "accepted"
+    assert len(_cached_files(tmp_path)) == 1
+
+
+def test_a_conflicting_flat_copy_rejects_the_candidate_and_is_never_merged_or_cached(
+    tmp_path: Path,
+) -> None:
+    """0606_w24_22 as stored: the flat 9a/9b disagree with the nested ones, so reject, not merge."""
+    conflict = _post_reply("conflict_0606_w24_22.json")
+    client = _FakeClient([conflict, conflict])
+    with capture_logs() as logs, pytest.raises(SchemeFallbackFailed) as info:
+        _parser(tmp_path, client, maximum=80)(_pdf(tmp_path))
+    assert info.value.reason == "normalization"
+    assert isinstance(info.value, SchemeReadFailedError)
+    assert client.phases == ["full", "redo"]  # one strict redo, then stop
+    assert _cached_files(tmp_path) == []
+    rejected = [e for e in logs if e["event"] == "fin4_scheme_rejected"]
+    assert [e["reason"] for e in rejected] == ["conflicting_duplicate"] * 2
+
+
+def test_a_conflicting_candidate_gives_way_to_a_clean_strict_redo(tmp_path: Path) -> None:
+    """The rejected rows are not carried into the redo: the accepted scheme is the clean reply."""
+    client = _FakeClient(
+        [
+            _post_reply("conflict_0606_w24_22.json"),
+            _post_reply("control_identical_0606_w24_22.json"),
+        ]
+    )
+    scheme = _parser(tmp_path, client, maximum=80)(_pdf(tmp_path))
+    assert client.phases == ["full", "redo"]
+    assert scheme_total(scheme) == 80
+    assert len(_cached_files(tmp_path)) == 1
+
+
 def test_a_known_total_mismatch_fails_closed_before_any_cache_write(tmp_path: Path) -> None:
     client = _FakeClient([_Reply(_text(4, 4)), _Reply('{"corrections":[{"id":"1","marks":5}]}')])
     parser = _parser(tmp_path, client, maximum=10)
