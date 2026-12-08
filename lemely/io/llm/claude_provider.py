@@ -157,6 +157,7 @@ class ClaudeProvider:
             token_budget=budget,
             floor_px=g.claude_image_floor_px,
             enhance=g.claude_image_enhance is True,
+            max_edge=g.claude_image_max_px,
         )
 
     def _pages(
@@ -241,23 +242,27 @@ class ClaudeProvider:
         images: tuple[bytes, ...],
         file_ids: tuple[str, ...],
         documents: Sequence[DocumentBlockParam],
-    ) -> tuple[FittedImages, tuple[bytes, ...], int, int | None]:
+    ) -> tuple[FittedImages, tuple[bytes, ...], tuple[str, ...], int, int | None]:
         """Size the request against the ceiling: estimate, count where possible, refit once.
 
-        Returns the pages to send (refitted when the count says the request is over the
-        ceiling and the pages go inline), the request's estimated total input, and the count
-        endpoint's figure (None when not asked or it failed). The count endpoint refuses file
-        sources, so a Files API request is counted from the inline copy of the very pages
-        uploaded; those cannot be refitted, only reported.
+        Returns the pages to send (and the Files API ids, emptied when they were dropped), the
+        request's estimated total input, and the count endpoint's figure (None when not asked
+        or it failed). A request counted over the ceiling is refitted once and sent inline,
+        also when its pages were uploaded: the count endpoint refuses file sources, so a Files
+        API request is counted from the inline copy of the very pages uploaded, and refitting
+        means sending a smaller copy of them inline instead (the upload is simply not used).
+        Without a count the estimate decides: a request estimated over the ceiling is refitted
+        to this request's own budget.
         """
         g = self._settings.gemini
         ceiling = g.claude_request_token_ceiling
         text_chars = self._text_chars(req)
-        pictures = len(images) + len(file_ids)
 
         def estimate(f: FittedImages) -> int:
             return token_budget.estimate_request_tokens(
-                image_tokens=f.est_tokens, images=pictures, text_chars=text_chars
+                image_tokens=f.est_tokens,
+                images=len(f.images),
+                text_chars=text_chars,
             )
 
         est_total = estimate(fitted)
@@ -265,8 +270,8 @@ class ClaudeProvider:
         first_count: int | None = None
         near = est_total >= CEILING_PREFLIGHT_SHARE * ceiling
         pages_near = fitted.est_tokens >= PREFLIGHT_SHARE * g.claude_image_token_budget
+        extra: dict[str, Any] = {}
         if near or pages_near:
-            extra: dict[str, Any] = {}
             if file_ids and not near:
                 extra["reason"] = "file_sources"
             else:
@@ -278,18 +283,28 @@ class ClaudeProvider:
                     file_ids=(),
                     documents=documents,
                 )
-                if counted is not None and counted >= ceiling and not file_ids:
-                    first_count = counted
-                    aim = max(int(fitted.est_tokens * ceiling / counted * REFIT_MARGIN), 1)
-                    refit = self._fit(req, inline=True, budget=aim)
-                    if refit.est_tokens < fitted.est_tokens and not refit.over_byte_limit:
-                        fitted, images = refit, refit.images
-                        est_total = estimate(fitted)
-                        counted = self.count_tokens(
-                            req, images=images, file_ids=(), documents=documents
-                        )
-                if first_count is not None:
-                    extra["first_count"] = first_count
+        over_count = counted is not None and counted >= ceiling
+        over_estimate = counted is None and est_total > ceiling
+        if over_count or over_estimate:
+            if counted is not None:
+                first_count = counted
+                aim = max(int(fitted.est_tokens * ceiling / counted * REFIT_MARGIN), 1)
+            else:
+                aim = token_budget.request_image_budget(
+                    g, images=len(req.images), text_chars=text_chars
+                )
+            refit = self._fit(req, inline=True, budget=aim)
+            if refit.est_tokens < fitted.est_tokens and not refit.over_byte_limit:
+                fitted, images, file_ids = refit, refit.images, ()
+                est_total = estimate(fitted)
+                extra["refit"] = True
+                if counted is not None:
+                    counted = self.count_tokens(
+                        req, images=images, file_ids=(), documents=documents
+                    )
+        if first_count is not None:
+            extra["first_count"] = first_count
+        if near or pages_near:
             log.info(
                 "claude_token_preflight",
                 est_tokens=fitted.est_tokens,
@@ -312,7 +327,7 @@ class ClaudeProvider:
                 long_edge=fitted.long_edge,
                 tag=req.task_tag,
             )
-        return fitted, images, est_total, counted
+        return fitted, images, file_ids, est_total, counted
 
     def _complete_code_execution(self, req: LLMRequest) -> ProviderReply:
         """Claude's code-execution tool; container time billed at the 5-minute minimum."""
@@ -370,7 +385,7 @@ class ClaudeProvider:
         est_total: int | None = None
         counted: int | None = None
         if fitted is not None:
-            fitted, images, est_total, counted = self._size_check(
+            fitted, images, file_ids, est_total, counted = self._size_check(
                 req, log, fitted, images, file_ids, documents
             )
         # The sizes of the very images sent (the uploaded bytes on the Files API route, the

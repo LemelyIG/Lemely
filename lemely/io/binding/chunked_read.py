@@ -132,37 +132,33 @@ class ChunkedLabelReader:
         return h.hexdigest()
 
     def applies(self, pages: list[RasterisedPage], model: str | None) -> bool:
-        """A claude- read that cannot go in one call: over the budget, or over the ceiling.
+        """A claude- read whose pages cannot go in one call under the ceiling at the floor size.
 
-        Over the image budget at the floor, as it always was; or, since flow C1, not fittable
-        under ``claude_request_token_ceiling`` (the job's text allowance counted) at a long
-        edge of ``claude_chunk_below_px`` or more: a script that needs smaller pages than that
-        to go in one call is read in chunks at the larger size instead. Decided from the page
-        headers alone; no page is encoded.
+        The pages are sized at no more than ``claude_image_max_px`` and held to the smaller of
+        ``claude_image_token_budget`` and what ``claude_request_token_ceiling`` leaves them once
+        the job's text allowance is counted. A script over that at the floor (1568 px) is read
+        in chunks; one that fits there is read whole, at the largest size that fits, however
+        many steps down that is. Decided from the page headers alone; no page is encoded.
         """
         if model is None or not is_anthropic_model(model):
             return False
         g = self._client._settings.gemini
-        images = [p.png_bytes for p in pages]
+        budget = min(
+            g.claude_image_token_budget,
+            token_budget.job_image_budget(g.claude_request_token_ceiling, images=len(pages)),
+        )
         try:
-            floor_tokens = estimate_floor_tokens(images, floor_px=g.claude_image_floor_px)
-            if floor_tokens > g.claude_image_token_budget:
-                return True
-            budget = min(
-                g.claude_image_token_budget,
-                token_budget.job_image_budget(g.claude_request_token_ceiling, images=len(pages)),
-            )
-            fit = estimate_fit_tokens(
-                images,
-                token_budget=budget,
-                floor_px=max(g.claude_image_floor_px, g.claude_chunk_below_px),
+            floor_tokens = estimate_floor_tokens(
+                [p.png_bytes for p in pages],
+                floor_px=g.claude_image_floor_px,
+                max_edge=g.claude_image_max_px,
             )
         except ProviderError:
             if not self.tier_guard:
                 raise
             # The guard adds no failure of its own: the single call's own fit reports it.
             return False
-        return fit.tokens > budget
+        return floor_tokens > budget
 
     def _page_map(
         self, pages: list[RasterisedPage], mark_scheme: MarkScheme, *, model: str
@@ -268,6 +264,7 @@ class ChunkedLabelReader:
             [p.png_bytes for p in pages],
             token_budget=g.claude_image_token_budget,
             floor_px=g.claude_image_floor_px,
+            max_edge=g.claude_image_max_px,
         ).page_tokens
         page_map = self._page_map(pages, mark_scheme, model=model)
         mapped: PageMap | None = page_map
@@ -280,7 +277,7 @@ class ChunkedLabelReader:
             mapped = None
         # A chunk's pages must leave room for its text under the ceiling: the system prompt and
         # labels (the job's allowance) and the map every chunk is told.
-        text_chars = token_budget.JOB_TEXT_ALLOWANCE_TOKENS * token_budget.CHARS_PER_TOKEN + (
+        text_chars = token_budget.JOB_TEXT_ALLOWANCE_CHARS + (
             len(mapped.text()) if mapped is not None else 0
         )
         chunks = plan_chunks(

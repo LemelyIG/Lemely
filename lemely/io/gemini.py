@@ -1215,6 +1215,7 @@ class ImageUploads:
                     floor_px=g.claude_image_floor_px,
                     enhance=g.claude_image_enhance is True,
                     concurrency=self._concurrency,
+                    max_edge=g.claude_image_max_px,
                 )
             return self._claude
 
@@ -1558,6 +1559,8 @@ class GeminiClient:
                 image_token_budget=self._settings.gemini.claude_image_token_budget,
                 image_floor_px=self._settings.gemini.claude_image_floor_px,
                 image_enhance=self._settings.gemini.claude_image_enhance is True,
+                image_max_px=self._settings.gemini.claude_image_max_px,
+                request_ceiling=self._settings.gemini.claude_request_token_ceiling,
                 response_schema=response_schema,
                 image_count=n_images,
                 box_convention=_call_box_convention.get(),

@@ -3,11 +3,13 @@
 The provider sizes every image request against ``gemini.claude_request_token_ceiling`` (text
 included, estimate checked against the count endpoint and the reply's own usage), the Files API
 handle fits once per job against the same ceiling, and a script that cannot be read in one call
-above ``claude_chunk_below_px`` is read as an overview plus chunks, each chunk under the ceiling.
+at the floor size is read as an overview plus chunks, each chunk under the ceiling. Pages are
+sized at no more than ``claude_image_max_px`` (2000 px), where the formula is what the API counts.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import tempfile
 from types import SimpleNamespace
@@ -105,11 +107,17 @@ def _sent_tokens(call: dict[str, Any]) -> int:
     )
 
 
+def _long_edge(call: dict[str, Any]) -> int:
+    return max(max(Image.open(io.BytesIO(data)).size) for data in call["images"])
+
+
 # --- the provider keeps every request under the ceiling --------------------------------------
 
 
-@pytest.mark.parametrize("pages", [12, 16, 20, 24])
-def test_no_request_for_a_12_to_24_page_script_reaches_the_ceiling(pages: int) -> None:
+# About 32 pages at the 1568 px floor is the most one request holds under the ceiling; longer
+# scripts never reach the provider whole, the chunker splits them (tests below).
+@pytest.mark.parametrize("pages", [12, 16, 20, 24, 30, 32])
+def test_no_request_for_a_12_to_32_page_script_reaches_the_ceiling(pages: int) -> None:
     settings = _settings()
     adapter = _Adapter()
     request = _request(pages)
@@ -121,6 +129,27 @@ def test_no_request_for_a_12_to_24_page_script_reaches_the_ceiling(pages: int) -
         text_chars=len(request.system) + len(request.prompt),
     )
     assert total <= settings.gemini.claude_request_token_ceiling < token_budget.TIER_LINE_TOKENS
+
+
+def test_twenty_a4_pages_with_the_real_extraction_text_go_whole_at_2000_px() -> None:
+    # Measured: 20 pages at 1555x2200 and 12,243 characters of prompt and scheme are 80.4k
+    # tokens, under the ceiling. The ceiling must not push them below 2000 px, the size the API
+    # counts them at (and the largest size sent).
+    adapter = _Adapter()
+    ClaudeProvider(adapter, _settings()).complete(  # type: ignore[arg-type]
+        _request(20, system_chars=10_700, prompt_chars=1_500), log=structlog.get_logger()
+    )
+    (call,) = adapter.sent
+    assert len(call["images"]) == 20 and _long_edge(call) == 2000
+
+
+def test_twenty_four_pages_step_down_to_fit_instead_of_going_over() -> None:
+    adapter = _Adapter()
+    ClaudeProvider(adapter, _settings()).complete(  # type: ignore[arg-type]
+        _request(24, system_chars=10_700, prompt_chars=5_300), log=structlog.get_logger()
+    )
+    (call,) = adapter.sent
+    assert len(call["images"]) == 24 and _long_edge(call) == 1800
 
 
 def test_a_script_that_cannot_fit_at_the_floor_is_logged_as_over_the_tier() -> None:
@@ -170,6 +199,56 @@ def test_a_count_still_over_the_tier_line_after_the_refit_is_an_error() -> None:
     assert over["log_level"] == "error" and over["counted_tokens"] == 118_000
 
 
+class _Uploads:
+    """A Files API handle: ``ensure`` hands back the fit and ids, ``inline_fit`` the inline copy."""
+
+    def __init__(self, request: LLMRequest, settings: Any) -> None:
+        g = settings.gemini
+        budget = token_budget.job_image_budget(
+            g.claude_request_token_ceiling, images=len(request.images)
+        )
+        self.fitted = image_fit.fit(
+            [i.data for i in request.images],
+            byte_limit=None,
+            token_budget=budget,
+            floor_px=g.claude_image_floor_px,
+            enhance=False,
+            max_edge=g.claude_image_max_px,
+        )
+        self.ids = tuple(f"file_{n}" for n in range(len(request.images)))
+
+    def ensure(self) -> tuple[Any, tuple[str, ...]]:
+        return self.fitted, self.ids
+
+    def inline_fit(self) -> Any:
+        return self.fitted
+
+
+def test_a_count_over_the_ceiling_on_the_files_route_is_sent_inline_and_refitted() -> None:
+    settings = _settings(claude_files_api=True)
+    request = _request(20)
+    request = dataclasses.replace(request, uploads=_Uploads(request, settings))
+    adapter = _Adapter(counts=[96_000, 81_000])
+    with capture_logs() as logs:
+        ClaudeProvider(adapter, settings).complete(request, log=structlog.get_logger())  # type: ignore[arg-type]
+    (call,) = adapter.sent
+    assert call["image_file_ids"] == ()
+    assert len(call["images"]) == 20
+    assert _sent_tokens(call) < sum(request.uploads.fitted.page_tokens)
+    (pre,) = [e for e in logs if e["event"] == "claude_token_preflight"]
+    assert pre["first_count"] == 96_000 and pre["counted_tokens"] == 81_000
+
+
+def test_a_files_route_request_under_the_ceiling_keeps_its_uploaded_pages() -> None:
+    settings = _settings(claude_files_api=True)
+    request = _request(12)
+    request = dataclasses.replace(request, uploads=_Uploads(request, settings))
+    adapter = _Adapter(counts=[60_000])
+    ClaudeProvider(adapter, settings).complete(request, log=structlog.get_logger())  # type: ignore[arg-type]
+    (call,) = adapter.sent
+    assert call["image_file_ids"] == request.uploads.ids and call["images"] == ()
+
+
 # --- the Files API handle fits once per job against the same ceiling -------------------------
 
 
@@ -184,6 +263,7 @@ def test_the_files_api_handle_fits_against_the_ceiling_not_the_image_budget_alon
         token_budget.job_image_budget(g.claude_request_token_ceiling, images=20),
     )
     assert handle._token_budget < g.claude_image_token_budget
+    assert handle._max_edge == g.claude_image_max_px == 2000
 
 
 # --- a script too long to read at a good resolution in one call is chunked -------------------
@@ -250,13 +330,14 @@ def _client(**gemini: Any) -> GeminiClient:
     return GeminiClient(_settings(**gemini), _genai_client=fake_genai_client(), ledger=None)
 
 
-def test_a_20_page_script_is_chunked_and_a_12_page_one_is_read_whole() -> None:
+def test_scripts_up_to_the_floor_fit_are_read_whole_and_longer_ones_are_chunked() -> None:
     reader = ChunkedLabelReader(_client(), tier_guard=True)
-    assert reader.applies(_pages(20), _HAIKU) is True
-    assert reader.applies(_pages(12), _HAIKU) is False
+    # At the 1568 px floor a page is 2,319 tokens; the job budget is ~75k, so ~32 pages fit.
+    assert [reader.applies(_pages(n), _HAIKU) for n in (12, 20, 24, 30)] == [False] * 4
+    assert [reader.applies(_pages(n), _HAIKU) for n in (36, 40, 60)] == [True] * 3
 
 
-@pytest.mark.parametrize("count", [12, 16, 20, 24])
+@pytest.mark.parametrize("count", [12, 20, 24, 30, 40, 60])
 def test_every_call_the_binder_makes_stays_under_the_ceiling(count: int) -> None:
     client = _client()
     pages = _pages(count)
@@ -287,7 +368,8 @@ def test_every_call_the_binder_makes_stays_under_the_ceiling(count: int) -> None
         fit = image_fit.estimate_fit_tokens(
             call["image_parts"],
             token_budget=min(g.claude_image_token_budget, budget),
-            floor_px=g.claude_chunk_below_px,
+            floor_px=g.claude_image_floor_px,
+            max_edge=g.claude_image_max_px,
         )
         total = token_budget.estimate_request_tokens(
             image_tokens=fit.tokens, images=images, text_chars=text_chars

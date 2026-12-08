@@ -4,21 +4,26 @@ Claude Haiku 5.5 prices every token of a request at 5x once its total input (unc
 cache reads and cache writes together) passes 100k. A request is therefore sized before it is
 sent, against a ceiling kept well under the line (``gemini.claude_request_token_ceiling``).
 
-The estimate is deliberately on the high side:
+The estimate is calibrated on measurements through the gateway (2026-12-08) and kept on the high
+side:
 
-* pages count ``width * height / 750`` tokens each, plus :data:`IMAGE_ESTIMATE_SAFETY_PERCENT`
-  (a written script's reads reported about 5% more than that formula in the 2026-12-06 logs);
-* instruction text counts :data:`CHARS_PER_TOKEN` characters a token (a probe through the
-  gateway on 2026-12-08 measured about 2.7 for text with numbers and symbols);
+* a page counts ``width * height / 750`` (``image_fit.estimate_tokens``) at a long edge of at most
+  2000 px (``claude_image_max_px``), where it is exact: 3,771 estimated against 3,741 to 3,748
+  measured for a 200 DPI A4 scan, 3,056 against 3,067, 2,319 against 2,315; plus
+  :data:`IMAGE_ESTIMATE_SAFETY_PERCENT`;
+* instruction text counts 2.5 characters a token (measured 2.74 to 2.82 for the
+  label and legacy extraction prompts with their schemes);
 * each page carries its ``Page index i (W x H px):`` label, and the request a fixed overhead
   for the message frame and the structured-output instructions.
+
+Against the one whole request measured end to end (0580_s25_42, 20 pages, label prompt and scheme)
+the estimate is 7% over the 80.4k tokens the API counted.
 
 The count endpoint, when it can be asked, replaces the estimate (``claude_provider``).
 """
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -26,21 +31,23 @@ if TYPE_CHECKING:
 
 #: Haiku 5.5's tier line: above this many total input tokens every rate is 5x.
 TIER_LINE_TOKENS = 100_000
-CHARS_PER_TOKEN = 3
-#: Pages count 10% more than their formula, in whole percent so no float rounds a count up.
-IMAGE_ESTIMATE_SAFETY_PERCENT = 110
+#: Text characters a token as a ratio, 5 characters to 2 tokens: ``chars * 2 / 5`` (2.5 a token).
+CHARS_PER_TOKEN_NUM, CHARS_PER_TOKEN_DEN = 5, 2
+#: Pages count 5% more than their calibrated cost, in whole percent so no float rounds a count up
+#: (the formula's error at 2000 px and under ran from -0.6% to +4.8%, the latter on small pages).
+IMAGE_ESTIMATE_SAFETY_PERCENT = 105
 #: ``Page index 12 (1555 x 2200 px):`` and the text block around it.
 PAGE_LABEL_TOKENS = 16
 #: The message frame, the structured-output instructions and the schema.
 REQUEST_OVERHEAD_TOKENS = 2_000
 #: The text the calls of one job (both binder reads, a chunk's map) may add to the pages
-#: when the pages are fitted once for all of them (the Files API handle).
-JOB_TEXT_ALLOWANCE_TOKENS = 8_000
+#: when the pages are fitted once for all of them (the Files API handle): 8,000 tokens.
+JOB_TEXT_ALLOWANCE_CHARS = 20_000
 
 
 def estimate_text_tokens(chars: int) -> int:
     """The tokens ``chars`` characters of instruction text come to, on the high side."""
-    return math.ceil(max(chars, 0) / CHARS_PER_TOKEN)
+    return -(-max(chars, 0) * CHARS_PER_TOKEN_DEN // CHARS_PER_TOKEN_NUM)
 
 
 def estimate_request_tokens(*, image_tokens: int, images: int, text_chars: int) -> int:
@@ -70,9 +77,7 @@ def image_budget(ceiling: int, *, images: int, text_chars: int) -> int:
 
 def job_image_budget(ceiling: int, *, images: int) -> int:
     """:func:`image_budget` for pages fitted once for every call of a job (text: the allowance)."""
-    return image_budget(
-        ceiling, images=images, text_chars=JOB_TEXT_ALLOWANCE_TOKENS * CHARS_PER_TOKEN
-    )
+    return image_budget(ceiling, images=images, text_chars=JOB_TEXT_ALLOWANCE_CHARS)
 
 
 def request_image_budget(g: GeminiSettings, *, images: int, text_chars: int) -> int:

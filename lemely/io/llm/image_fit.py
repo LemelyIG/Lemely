@@ -36,9 +36,9 @@ if TYPE_CHECKING:
 
     from numpy.typing import NDArray
 
-IMG_FIT_VERSION = "v3"
+IMG_FIT_VERSION = "v4"
 #: Cache-key version of the unenhanced variant (``fit(..., enhance=False)``): its pixels differ.
-IMG_FIT_VERSION_PLAIN = "v3-plain"
+IMG_FIT_VERSION_PLAIN = "v4-plain"
 LONG_EDGE_STEPS: tuple[int, ...] = (2576, 2200, 2000, 1800, 1568)
 #: Above this many images in one request the API holds each to MANY_IMAGES_LONG_EDGE.
 MANY_IMAGES_THRESHOLD = 20
@@ -138,9 +138,14 @@ def enhance_page(grey: Image.Image) -> Image.Image:
     )
 
 
-def steps_for(floor_px: int, count: int) -> tuple[int, ...]:
-    """The long edges tried, largest first, ending at the floor."""
+def steps_for(floor_px: int, count: int, max_edge: int | None = None) -> tuple[int, ...]:
+    """The long edges tried, largest first, ending at the floor.
+
+    ``max_edge`` holds the first step down: no page is sent larger than it.
+    """
     start = MANY_IMAGES_LONG_EDGE if count > MANY_IMAGES_THRESHOLD else LONG_EDGE_STEPS[0]
+    if max_edge is not None:
+        start = min(start, max_edge)
     if floor_px >= start:
         return (start,)
     return (*(s for s in LONG_EDGE_STEPS if floor_px < s <= start), floor_px)
@@ -180,7 +185,9 @@ def _prepare(data: bytes, page: int, first_edge: int) -> Image.Image:
         raise ProviderError(f"page {page} could not be read as an image: {exc}") from exc
 
 
-def estimate_floor_tokens(images: Sequence[bytes], *, floor_px: int) -> int:
+def estimate_floor_tokens(
+    images: Sequence[bytes], *, floor_px: int, max_edge: int | None = None
+) -> int:
     """The tokens ``images`` come to at the floor size, read from headers (no pixel decode).
 
     Matches ``fit``'s last step: the same sizes, so ``> token_budget`` here is
@@ -192,7 +199,7 @@ def estimate_floor_tokens(images: Sequence[bytes], *, floor_px: int) -> int:
     """
     if floor_px < 1:
         raise ValueError(f"floor_px must be positive, got {floor_px}")
-    steps = steps_for(floor_px, len(images))
+    steps = steps_for(floor_px, len(images), max_edge)
     total = 0
     for number, data in enumerate(images, start=1):
         try:
@@ -214,7 +221,11 @@ class FitEstimate:
 
 
 def estimate_fit_tokens(
-    images: Sequence[bytes], *, token_budget: int, floor_px: int = DEFAULT_FLOOR_PX
+    images: Sequence[bytes],
+    *,
+    token_budget: int,
+    floor_px: int = DEFAULT_FLOOR_PX,
+    max_edge: int | None = None,
 ) -> FitEstimate:
     """The step :func:`fit` takes for ``images`` and the tokens it comes to, without encoding.
 
@@ -230,7 +241,7 @@ def estimate_fit_tokens(
     """
     if floor_px < 1:
         raise ValueError(f"floor_px must be positive, got {floor_px}")
-    steps = steps_for(floor_px, len(images))
+    steps = steps_for(floor_px, len(images), max_edge)
     sizes: list[tuple[int, int]] = []
     for number, data in enumerate(images, start=1):
         try:
@@ -281,6 +292,7 @@ def fit(
     floor_px: int = DEFAULT_FLOOR_PX,
     enhance: bool = True,
     workers: int = 1,
+    max_edge: int | None = None,
 ) -> FittedImages:
     """``images`` greyscaled and stepped down until under both limits, or at the floor.
 
@@ -288,6 +300,7 @@ def fit(
     False sends plain greyscale pages; pair it with :func:`img_fit_version` in cache keys.
     ``workers`` above 1 decodes and encodes pages on that many threads when there is no
     byte limit (each page is independent then); the output bytes are the same.
+    ``max_edge`` holds the largest long edge tried (:func:`steps_for`).
 
     Raises:
         ProviderError: a page cannot be read or encoded (named by its 1-based number).
@@ -295,7 +308,7 @@ def fit(
     """
     if floor_px < 1:
         raise ValueError(f"floor_px must be positive, got {floor_px}")
-    steps = steps_for(floor_px, len(images))
+    steps = steps_for(floor_px, len(images), max_edge)
     # No inline limit means Files API upload: bytes do not matter, save time does.
     level = _FAST_PNG_LEVEL if byte_limit is None else _SMALL_PNG_LEVEL
     parallel = byte_limit is None and workers > 1 and len(images) > 1

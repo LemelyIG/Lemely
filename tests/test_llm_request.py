@@ -48,6 +48,18 @@ class ProviderFingerprintTests(unittest.TestCase):
             "|img_budget=95000|img_floor=1568",
         )
 
+    def test_claude_segment_carries_the_max_edge_and_ceiling_when_given(self) -> None:
+        segment = provider_fingerprint(
+            "claude-haiku-5-5",
+            max_output_tokens=16000,
+            image_token_budget=95000,
+            image_floor_px=1568,
+            image_enhance=True,
+            image_max_px=2000,
+            request_ceiling=90000,
+        )
+        self.assertTrue(segment.endswith("|img_floor=1568|img_max=2000|ceiling=90000"))
+
     def test_claude_segment_without_enhancement_uses_the_plain_version(self) -> None:
         segment = provider_fingerprint(
             "claude-haiku-5-5",
