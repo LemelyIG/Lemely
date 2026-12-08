@@ -604,8 +604,10 @@ def test_a_paper_check_then_marking_pays_the_detection_once(
 
     monkeypatch.setattr(marking, "ScanMetadataExtractor", _Check)
     monkeypatch.setattr(marking, "llm_key_configured", lambda *_a, **_k: True)
+    # `subjects` names the paper for the paper check; `marking_refusal` is the run's own check
+    # before any scheme work, and `None` is its answer for a paper Lemely marks.
     cast("FastAPI", api.app).dependency_overrides[get_catalogue_service] = lambda: SimpleNamespace(
-        subjects=lambda: []
+        subjects=lambda: [], marking_refusal=lambda _code, _paper: None
     )
     give(pg_sessionmaker, student_id, units=1000)
     paper_id = _upload(api)

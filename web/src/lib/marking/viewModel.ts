@@ -108,6 +108,8 @@ export type MarkingView =
   | { kind: "marking"; done: number; total: number; eta: string | null; tiles: BoardTile[]; alert: string | null }
   | { kind: "stopped"; sent: boolean; tiles: BoardTile[]; message: string | null }
   | { kind: "no_scheme" }
+  /** A practical test or a retired subject: refused before any charge, in the server's own words. */
+  | { kind: "refused"; message: string | null }
   | { kind: "complete" }
   | { kind: "status_error" }
 
@@ -142,6 +144,7 @@ export function selectMarkingView(input: MarkingViewInput): MarkingView {
   if (!progress) return input.progressError ? { kind: "status_error" } : { kind: "loading" }
   if (progress.status === "complete") return { kind: "complete" }
   if (progress.stage === "no_scheme") return { kind: "no_scheme" }
+  if (progress.stage === "refused") return { kind: "refused", message: progress.error }
   if (progress.status === "failed" || progress.lost) {
     return { kind: "stopped", sent: true, tiles: groupTiles(progress.questions, { running: false }), message: progress.error }
   }
@@ -446,6 +449,8 @@ function legacyRow(
       return row(sub, { text: "Marking stopped", tone: "bad" }, { kind: "regrade", label: "Start again", tone: "tonal" })
     case "no_scheme":
       return row(sub, { text: "No mark scheme", tone: "bad" }, { kind: "add_scheme", label: "Add scheme", tone: "tonal" })
+    case "refused":
+      return row(sub, { text: "Not marked", tone: "muted" }, null)
     default:
       return row(sub, { text: "Next in line", tone: "muted" }, null)
   }

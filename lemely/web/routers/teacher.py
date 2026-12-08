@@ -88,6 +88,11 @@ from lemely.db.at_risk_repo import (
     AtRiskAckOwnershipError,
     AtRiskAckService,
 )
+from lemely.db.catalogue_repo import (
+    INACTIVE_SUBJECT_MESSAGE,
+    CatalogueService,
+    PaperRefusedError,
+)
 from lemely.db.class_repo import ClassService, RosterEntry
 from lemely.db.deletion_repo import (
     DeletedTeacherPaper,
@@ -149,6 +154,7 @@ from lemely.web.deps import (
     get_at_risk_ack_service,
     get_auth_context,
     get_boundary_store,
+    get_catalogue_service,
     get_class_service,
     get_exam_cells_repo,
     get_gemini_client,
@@ -658,6 +664,27 @@ GRADING_FAILED_MESSAGE = "Grading failed. Please try again."
 DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
 
 
+class _PaperIdentity(Protocol):
+    subject_code: str
+    paper_number: int
+
+
+def _stored_identities(
+    row: TeacherPaperRow, detected: _PaperIdentity | None = None
+) -> list[_PaperIdentity]:
+    """Every subject/paper a paper is known by: detected scan, saved scheme, saved grade.
+
+    Each is checked against the catalogue on its own: one allowed identity never
+    vouches for another that names a retired subject or a practical paper.
+    """
+    candidates: list[_PaperIdentity | None] = [
+        detected or row.metadata,
+        row.mark_scheme.metadata if row.mark_scheme else None,
+        row.report.correction.metadata if row.report else None,
+    ]
+    return [identity for identity in candidates if identity is not None]
+
+
 def _run_grading_job(
     paper_id: uuid.UUID,
     settings: Settings,
@@ -667,6 +694,7 @@ def _run_grading_job(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
     claim_token: datetime | None,
 ) -> None:
@@ -725,7 +753,7 @@ def _run_grading_job(
     instead: the same guard,
     and the paper fails with :data:`USAGE_UNAVAILABLE_MESSAGE` (charged 0, no model call).
     """
-    from lemely.web.routers.student import resolve_mark_scheme
+    from lemely.web.routers.student import require_scheme_paper_markable, resolve_mark_scheme
     from lemely.web.services.grading import (
         TEACHER_BINDING_HELD_MESSAGE,
         BindingHeldError,
@@ -831,10 +859,45 @@ def _run_grading_job(
                                     message=DETECTION_FAILED_MESSAGE,
                                 )
 
+                    # Retired subjects are read-only and practical papers unmarkable:
+                    # refused from the scan's identity, then (below) from the attached
+                    # scheme's cover when the scan names none, and once more from the scheme
+                    # that resolves (a scheme can differ from its scan). Nothing is charged.
+                    def refused(identity: _PaperIdentity | None) -> bool:
+                        reason = (
+                            catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+                            if identity is not None
+                            else None
+                        )
+                        if reason is None:
+                            return False
+                        # A regrade's earlier grade stays visible; only the re-mark is refused.
+                        repo.refuse(paper_id, reason, run_token=claim_token)
+                        job.abandon()
+                        return True
+
+                    if any(refused(identity) for identity in _stored_identities(row, metadata)):
+                        return
+
+                    # A scan whose exam could not be read is placed by the scheme attached beside
+                    # it, read for its paper code alone (free) and decided the same way, before
+                    # that scheme is parsed: its parse can reach a paid model call. A scheme that
+                    # names no paper is never parsed blind (owner decision 98). A paper that
+                    # already holds its parsed scheme (a regrade) parses nothing, so reads nothing.
+                    if metadata is None and row.mark_scheme is None and sibling is not None:
+                        try:
+                            require_scheme_paper_markable(catalogue, sibling)
+                        except PaperRefusedError as exc:
+                            repo.refuse(paper_id, str(exc), run_token=claim_token)
+                            job.abandon()
+                            return
+
                     repo.set_stage(paper_id, "scheme")
                     scheme = row.mark_scheme or resolve_mark_scheme(
                         sibling, corpus, settings, gemini_client, metadata=metadata
                     )
+                    if scheme is not None and refused(scheme.metadata):
+                        return
                     if scheme is None:
                         repo.fail(paper_id, NO_SCHEME_MESSAGE, run_token=claim_token)
                         job.abandon()
@@ -927,6 +990,7 @@ def _start_run_if_claimed(
     gemini_client: GeminiClient,
     corpus: SchemeCorpusRepository,
     *,
+    catalogue: CatalogueService,
     job: MeteredJob,
 ) -> bool:
     """Claim the run on the row; if this instance won, submit it to the local pool.
@@ -959,6 +1023,7 @@ def _start_run_if_claimed(
         history_store,
         gemini_client,
         corpus,
+        catalogue=catalogue,
         job=job,
         claim_token=claim_token,
     )
@@ -1164,6 +1229,7 @@ async def upload_paper(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
     batches: Annotated[UploadBatchRepository, Depends(get_upload_batch_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
     scan: Annotated[UploadFile, File()],
     mark_scheme: Annotated[UploadFile | None, File()] = None,
@@ -1274,7 +1340,15 @@ async def upload_paper(
         # Marking starts here, not when a browser asks for it. A teacher who
         # uploads and immediately closes the tab still gets a graded paper.
         _start_run_if_claimed(
-            paper_id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            paper_id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         # A ledger transaction: off the event loop (D6.13), and shielded so a
@@ -1734,6 +1808,7 @@ def regrade_paper(
     history_store: Annotated[HistoryStoreProtocol, Depends(get_history_store)],
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     corpus: Annotated[SchemeCorpusRepository, Depends(get_scheme_corpus_repo)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     meter: Annotated[UsageMeter, Depends(get_usage_meter)],
 ) -> dict[str, str]:
     """Queue a paper for (re-)grading and return immediately.
@@ -1753,10 +1828,23 @@ def regrade_paper(
     """
     auth = actor.auth
     row = _require_paper(repo, auth, paper_id)
+    # Retired subjects are read-only, and that covers re-marking. Before any hold is taken.
+    for identity in _stored_identities(row):
+        reason = catalogue.marking_refusal(identity.subject_code, identity.paper_number)
+        if reason is not None:
+            raise HTTPException(status_code=409, detail=reason)
     job = meter.reserve(meter.authorize(request_from_team(actor, MeteredAction.REGRADE)))
     try:
         _start_run_if_claimed(
-            row.id, settings, repo, storage, history_store, gemini_client, corpus, job=job
+            row.id,
+            settings,
+            repo,
+            storage,
+            history_store,
+            gemini_client,
+            corpus,
+            catalogue=catalogue,
+            job=job,
         )
     except BaseException:
         job.release()
@@ -2479,6 +2567,7 @@ def _build_quiz_metered(
     count: int,
     topics: list[str] | None,
     persist: Callable[[GeneratedQuiz, set[str]], None] | None = None,
+    catalogue: CatalogueService,
 ) -> tuple[GeneratedQuiz, set[str]]:
     """Run :func:`_build_quiz` as the metered job the route reserved the hold for.
 
@@ -2492,6 +2581,11 @@ def _build_quiz_metered(
     ``persist`` (the generate route's bank write) runs inside the job, on a non-empty quiz,
     before the settle: a write that fails releases the hold, so a 500 never bills.
     """
+    # Retired subjects get no new quiz: refused before the hold, whether the subject
+    # was asked for or inferred from history.
+    resolved_subject = subject_code or _infer_subject_code(history_store) or "0000"
+    if not catalogue.is_active(resolved_subject):
+        raise HTTPException(status_code=422, detail=INACTIVE_SUBJECT_MESSAGE)
     with meter.job(usage) as job:
         quiz, reused_prompts = _build_quiz(
             settings,
@@ -2500,7 +2594,7 @@ def _build_quiz_metered(
             bank_service,
             caller_id,
             school_ids,
-            subject_code=subject_code,
+            subject_code=resolved_subject,
             count=count,
             topics=topics,
         )
@@ -2526,6 +2620,7 @@ def quiz_preview(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 4,
     topics: list[str] | None = None,
@@ -2551,6 +2646,7 @@ def quiz_preview(
         subject_code=subject_code,
         count=count,
         topics=topics,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 
@@ -2572,6 +2668,7 @@ def quiz_generate(
     gemini_client: Annotated[GeminiClient, Depends(get_gemini_client)],
     class_service: Annotated[ClassService, Depends(get_class_service)],
     bank_service: Annotated[QuestionBankService, Depends(get_question_bank_service)],
+    catalogue: Annotated[CatalogueService, Depends(get_catalogue_service)],
     subject_code: str = "",
     count: _QuizCount = 5,
     topics: list[str] | None = None,
@@ -2614,6 +2711,7 @@ def quiz_generate(
         count=count,
         topics=topics,
         persist=_persist,
+        catalogue=catalogue,
     )
     return _quiz_to_preview(quiz)
 

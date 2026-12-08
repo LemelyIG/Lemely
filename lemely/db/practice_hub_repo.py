@@ -238,18 +238,22 @@ class PracticeHubService:
             latest = _latest_paper_attempts(
                 session, student_uuid, [paper.id for paper, _, _ in found]
             )
-            timings = {
-                number: (minutes, total)
-                for number, minutes, total in session.execute(
-                    select(
-                        SyllabusPaper.paper_number,
-                        SyllabusPaper.duration_minutes,
-                        SyllabusPaper.total_marks,
-                    ).where(SyllabusPaper.subject_code == subject_code)
-                ).all()
-            }
+            syllabus = session.execute(
+                select(
+                    SyllabusPaper.paper_number,
+                    SyllabusPaper.duration_minutes,
+                    SyllabusPaper.total_marks,
+                    SyllabusPaper.practical,
+                ).where(SyllabusPaper.subject_code == subject_code)
+            ).all()
+            timings = {number: (minutes, total) for number, minutes, total, _ in syllabus}
+            # Practical tests are not offered, so the list never shows one (decision 71), even
+            # one a student once scanned: it stays in their history, not in this picker.
+            practical = {number for number, _, _, is_practical in syllabus if is_practical}
             keyed: list[tuple[tuple[int, int, int, int], PastPaperRow]] = []
             for paper, scheme_max, count in found:
+                if paper.paper_number in practical:
+                    continue
                 attempt = latest.get(paper.id)
                 if int(count) == 0 and attempt is None:
                     continue

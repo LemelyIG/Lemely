@@ -117,6 +117,8 @@ describe("selectMarkingView", () => {
   it("server states", () => {
     expect(selectMarkingView({ ...base, progress: prog({ status: "complete" }) }).kind).toBe("complete")
     expect(selectMarkingView({ ...base, progress: prog({ status: "failed", stage: "no_scheme" }) }).kind).toBe("no_scheme")
+    expect(selectMarkingView({ ...base, progress: prog({ status: "processing", stage: "refused", error: "Not marked here." }) })).toEqual({ kind: "refused", message: "Not marked here." })
+    expect(selectMarkingView({ ...base, progress: prog({ status: "failed", stage: "refused", error: "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab." }) })).toEqual({ kind: "refused", message: "Lemely marks theory and multiple-choice papers; practical tests are assessed in the lab." })
     expect(selectMarkingView({ ...base, progress: prog({ status: "failed", questions: [q("1", "done"), q("2", "stopped")] }) })).toMatchObject({ kind: "stopped", sent: true })
     expect(selectMarkingView({ ...base, progress: prog({ lost: true }) })).toMatchObject({ kind: "stopped", sent: true })
     expect(selectMarkingView({ ...base, progress: prog({ stage: "queued" }) }).kind).toBe("next_in_line")
@@ -153,6 +155,7 @@ describe("binny and footer", () => {
     expect(footerFor({ kind: "sending", big: "1", unit: "%", detail: "", fraction: 0 })).toBe("Keep Lemely open until sending finishes.")
     expect(footerFor({ kind: "next_in_line" })).toBe("Safe to leave. We’ll let you know when it’s ready.")
     expect(footerFor({ kind: "no_scheme" })).toBeNull()
+    expect(footerFor({ kind: "refused", message: null })).toBeNull()
   })
 })
 
@@ -170,6 +173,7 @@ describe("recentRowFromUpload", () => {
     expect(recentRowFromUpload(up({ kind: "marked", toReview: 0 }), now).status.text).toBe("Marked")
     expect(recentRowFromUpload(up({ kind: "stopped" }), now)).toMatchObject({ status: { text: "Marking stopped", tone: "bad" }, action: { kind: "regrade", label: "Start again" } })
     expect(recentRowFromUpload(up({ kind: "no_scheme" }), now)).toMatchObject({ status: { text: "No mark scheme", tone: "bad" }, action: { kind: "add_scheme", label: "Add scheme" } })
+    expect(recentRowFromUpload(up({ kind: "refused" }), now)).toMatchObject({ status: { text: "Not marked", tone: "muted" }, action: null })
     expect(recentRowFromUpload(up({ kind: "queued" }), now).status.text).toBe("Next in line")
     expect(recentRowFromUpload(up({ namesNeedYou: 3 }), now)).toMatchObject({ status: { text: "3 names need you", tone: "chip" }, action: { kind: "names", label: "Check names" } })
     expect(recentRowFromUpload(up({ namesNeedYou: 1 }), now).status.text).toBe("1 name needs you")

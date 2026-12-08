@@ -25,6 +25,7 @@ from sqlalchemy import select
 
 from lemely.core.deletion import RETENTION_DAYS, purge_cutoff, restore_deadline
 from lemely.core.metered_actions import MeteredAction
+from lemely.db.catalogue_repo import CatalogueService
 from lemely.db.class_repo import ClassService
 from lemely.db.deletion_repo import (
     DeletedTeacherPaper,
@@ -829,6 +830,7 @@ def test_a_paper_deleted_mid_grading_ends_the_run_quietly(
             None,  # type: ignore[arg-type]
             None,  # type: ignore[arg-type]
             None,  # type: ignore[arg-type]
+            catalogue=CatalogueService(sessionmaker_),
             job=MeteredJob.unmetered(MeteredAction.MARK_PAPER),
             claim_token=row.run_started_at,
         )

@@ -179,6 +179,17 @@ export function MarkingStates(props: MarkingStatesProps) {
         </>
       )
       break
+    case "refused":
+      body = (
+        <>
+          <InlineAlert tone="info">{view.message ?? "This paper can’t be marked here."}</InlineAlert>
+          <div className="mt-auto grid gap-2">
+            {props.onScanNew ? <button type="button" className={btnPrimary} onClick={props.onScanNew}>Scan a new paper</button> : null}
+            {props.onChangePaper ? <button type="button" className={btnTonal} onClick={props.onChangePaper}>No, change paper</button> : null}
+          </div>
+        </>
+      )
+      break
     case "status_error":
       body = <InlineAlert action={props.onRetryStatus ? { label: "Try again", onClick: props.onRetryStatus } : undefined}>Couldn’t check on this paper.</InlineAlert>
       break

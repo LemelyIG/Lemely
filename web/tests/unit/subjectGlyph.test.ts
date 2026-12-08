@@ -37,6 +37,8 @@ describe("subjectGlyphFor", () => {
     ["0625", Atom],
     ["Chemistry", Flask],
     ["Biology", Leaf],
+    ["0610", Leaf],
+    ["5070", Flask],
     ["English", BookOpen],
   ] as const)("maps %s to its subject glyph", (subject, icon) => {
     expect(subjectGlyphFor(subject)).toBe(icon)

@@ -33,9 +33,17 @@ if TYPE_CHECKING:
 
 OwnerKind = Literal["student", "teacher"]
 TileState = Literal["waiting", "done", "missing", "stopped"]
-STAGES: tuple[str, ...] = ("queued", "scheme", "extract", "mark", "done", "no_scheme")
+STAGES: tuple[str, ...] = (
+    "queued",
+    "scheme",
+    "extract",
+    "mark",
+    "done",
+    "no_scheme",
+    "refused",
+)
 # A question being marked moves the run to "mark" only from these; a late write never
-# drags a finished ("done", "no_scheme") run back.
+# drags a finished ("done", "no_scheme", "refused") run back.
 _BEFORE_MARK: frozenset[str | None] = frozenset({None, "queued", "scheme", "extract"})
 
 

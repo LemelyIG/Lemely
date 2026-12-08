@@ -639,7 +639,16 @@ class DetParserSettings(BaseModel):
 
     # Words on a cover-page line that indicate it is NOT the subject name.
     skip_line_tokens: frozenset[str] = frozenset(
-        {"cambridge", "igcse", "mark scheme", "©", "maximum", "published", "confidential"}
+        {
+            "cambridge",
+            "igcse",
+            "o level",
+            "mark scheme",
+            "©",
+            "maximum",
+            "published",
+            "confidential",
+        }
     )
 
     # Reconciliation: compare leaf-mark total to metadata.maximum_mark.

@@ -111,6 +111,21 @@ class _StopForTest(Exception):
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _scheme_cover_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheme resolution is replaced wholesale in this module, junk scheme bytes included.
+
+    The teacher job reads an attached scheme's cover for its paper before it resolves the
+    scheme when the scan names no exam (owner decision 98). Here the "scheme" is the bytes
+    ``%PDF-1.4 scheme`` and ``resolve_mark_scheme`` is a stub that never opens it, so nothing
+    could be read. The cover read, and the refusals it makes, are tested against real covers
+    in ``tests/test_inactive_subject_teacher.py`` and ``tests/test_scheme_identity.py``.
+    """
+    from lemely.web.routers import student as student_router
+
+    monkeypatch.setattr(student_router, "require_scheme_paper_markable", lambda *_a, **_k: None)
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     """A Settings instance whose output_dir points at an isolated tmp directory.
