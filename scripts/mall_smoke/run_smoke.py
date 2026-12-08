@@ -368,6 +368,17 @@ def cmd_run(args: argparse.Namespace) -> int:
                     "ledger_at_resume_usd": guard_start_usd,
                     "papers": stems,
                     "already_done": sorted(f"{p} {k}" for p, k in done),
+                    # This part's own setup: it may differ from the first part's (``models`` at
+                    # the top of this file is the first part's).
+                    "models": meta["models"],
+                    "gateway_url": meta["gateway_url"],
+                    "gateway_model": meta["gateway_model"],
+                    "claude_files_api": settings.gemini.claude_files_api,
+                    "retry_failed": meta["retry_failed"],
+                    "program_ledger": meta["program_ledger"],
+                    "program_cap_usd": meta["program_cap_usd"],
+                    "git_head": meta["git_head"],
+                    "truth_sha256": meta["truth_sha256"],
                 },
             ],
         }

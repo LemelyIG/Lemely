@@ -146,9 +146,13 @@ def _cost_section(meta: dict[str, Any], runs: list[dict[str, Any]]) -> str:
     lines.append(
         _table(["path", "papers", "spend", "per paper", "calls", "calls by tag", "by model"], rows)
     )
-    drift = max((abs(r["ledger_delta_usd"] - r["calls_usd"]) for r in done), default=0.0)
+    ok_runs = [r for r in done if not r.get("error")]
+    drift = max((abs(r["ledger_delta_usd"] - r["calls_usd"]) for r in ok_runs), default=0.0)
     lines.append("")
-    lines.append(f"Ledger delta and the sum of per-call prices agree to ${drift:.6f} on every run.")
+    lines.append(
+        f"Ledger delta and the sum of per-call prices agree to ${drift:.6f} on every run that "
+        "finished; a failed attempt is charged its whole reservation."
+    )
     not_run = [r for r in runs if "not_run" in r]
     if not_run:
         lines.append(f"\nNot run ({not_run[0]['not_run']}): {len(not_run)} path-papers.")
@@ -254,6 +258,15 @@ def write_report(
         "- Label path = the same extraction with `orchestrate.all_multiple_choice` patched to "
         "False in the harness only; production routing is unchanged.",
     ]
+    for n, part in enumerate(meta.get("resumes", []), start=1):
+        if "models" in part:  # a resumed part records its own setup (it may differ)
+            used = part["models"]
+            lines.append(
+                f"- Resumed part {n} ({part['started_at']}): models `{used['extraction']}` / "
+                f"binder read `{used['binder_read']}` / gate retry `{used['binder_retry']}`, "
+                f"gateway `{part.get('gateway_model')}`, "
+                f"Files API `{part.get('claude_files_api')}`, code `{part.get('git_head')}`"
+            )
     if meta.get("noise"):
         lines.append(f"- Fake reader error settings: {meta['noise']}")
     lines += ["", "## Spend", "", _cost_section(meta, runs), ""]
