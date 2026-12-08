@@ -397,7 +397,8 @@ def _expand_printed_criteria(
     carried: tuple[str, str] | None = None
     seen: set[str] = set()
     route_heading: str | None = None
-    for index, row in enumerate(rows):
+    for index, source_row in enumerate(rows):
+        row: list[str | None] = source_row  # rebuilt below once a label or heading joins it
         question, answer, guidance, marks = (cell or "" for cell in row)
         if route_heading:
             answer = f"{route_heading}\n{answer}"
