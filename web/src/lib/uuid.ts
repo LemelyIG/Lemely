@@ -14,7 +14,7 @@
  * `crypto.getRandomValues`, unlike `randomUUID` and `crypto.subtle`, is NOT
  * secure-context-gated, so the RFC 4122 v4 layout below is a real
  * cryptographic UUID in exactly the environments that lack the one-liner.
- * `CameraCapture` already carried its own inline `typeof crypto` guard for
+ * The old camera screen carried its own inline `typeof crypto` guard for
  * this; both call sites now share this helper rather than growing a third
  * private copy (the `initialsOf` lesson from P3.7 chunk c).
  */

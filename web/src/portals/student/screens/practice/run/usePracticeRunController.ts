@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { useSaveQuizAnswer, useSubmitQuiz } from "@/lib/hooks/usePlacementApi"
 import { practiceRunKeys, useFlagQuestion } from "@/lib/hooks/usePracticeRunApi"
+import { fetchPracticeRun } from "@/lib/practiceRunApi"
 import { useOnlineStatus } from "@/lib/online"
 import { studentSaveFailureMessage } from "@/lib/studentOutcome"
 import { useToast } from "@/components/ui/toast"
@@ -24,7 +25,7 @@ import {
   writeCachedAnswers,
   type CachedAnswers,
 } from "@/components/quiz/quizTakerData"
-import { answerKind, blankPositions, initialRunState, primaryAction, runReducer } from "./practiceRunModel"
+import { answerKind, blankPositions, initialRunState, primaryAction, runReducer, runRedirect } from "./practiceRunModel"
 import {
   createAutosave,
   createFlagQueue,
@@ -162,6 +163,19 @@ export function usePracticeRunController(run: PracticeRun) {
   const onChoose = (option: string) => onAnswer("answerText", option)
 
   // ── Navigation, finish and submit (K2, K22, K25, K28–K30) ────────────
+  /**
+   * True when the server already holds this run as submitted or marked. A submit that timed out or
+   * dropped may still have been recorded, and from then on every save and every second submit is
+   * refused, so only the server can say whether the student is stuck or already done.
+   */
+  async function serverHoldsSubmit(): Promise<boolean> {
+    try {
+      return runRedirect(await fetchPracticeRun(id)) === "result"
+    } catch {
+      return false
+    }
+  }
+
   async function submit() {
     if (submitPending.current) return
     submitPending.current = true
@@ -176,7 +190,14 @@ export function usePracticeRunController(run: PracticeRun) {
         dispatch({ type: "submitFailed", message: answersSaved ? "We couldn't save your flag. Flag it again before submitting." : FLUSH_FAILED })
         return
       }
-      await submitQuiz.mutateAsync()
+      try {
+        await submitQuiz.mutateAsync()
+      } catch (err) {
+        if (!(await serverHoldsSubmit())) {
+          dispatch({ type: "submitFailed", message: studentSaveFailureMessage(err) })
+          return
+        }
+      }
       if (!Object.values(autosave.cache()).some((entry) => entry.dirty)) safeStorage()?.removeItem(cacheKey)
       invalidate()
       submitted = true

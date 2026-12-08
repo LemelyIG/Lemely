@@ -25,7 +25,6 @@ function fakeCaches() {
   return {
     clearQueries: vi.fn<(env: "staging" | "production" | null) => void>(),
     removePersistedQueries: vi.fn().mockResolvedValue(undefined),
-    clearUploadQueue: vi.fn().mockResolvedValue(undefined),
   }
 }
 

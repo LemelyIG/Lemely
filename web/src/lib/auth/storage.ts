@@ -10,7 +10,6 @@ import { randomUuid } from "@/lib/uuid"
 import { ADMIN_ENVS, activeEnv, isAdminHost, resolveEnv, subscribeAdminEnv, type AdminEnv } from "@/lib/adminEnv"
 import { queryClientFor, replaceQueryClient } from "@/lib/queryClient"
 import { persister } from "@/lib/offline/queryPersister"
-import { clearUploadQueue } from "@/lib/offline/uploadQueue"
 
 const DEVICE_ID_KEY = "lemely.deviceId"
 const SESSION_KEY = "lemely.session"
@@ -186,7 +185,6 @@ export interface SessionCaches {
   // passes the result to `Promise.allSettled`, so the exact shape doesn't
   // otherwise matter.
   removePersistedQueries: () => unknown
-  clearUploadQueue: () => Promise<void>
 }
 
 const defaultSessionCaches: SessionCaches = {
@@ -195,13 +193,12 @@ const defaultSessionCaches: SessionCaches = {
     if (env !== null) replaceQueryClient(env)
   },
   removePersistedQueries: () => persister.removeClient(),
-  clearUploadQueue,
 }
 
 /**
  * Full session teardown: `clearSession()` above, plus every other
  * session-scoped cache a reader leaves behind that must not survive onto the
- * next account on a shared device (H1/H2, security review of the offline
+ * next account on a shared device (H1, security review of the offline
  * persistence work).
  *
  * H1: the persisted react-query cache (`queryPersister.ts`) is keyed by a
@@ -214,20 +211,22 @@ const defaultSessionCaches: SessionCaches = {
  * `removePersistedQueries` (`persister.removeClient()`) is what actually
  * drops that.
  *
- * H2: the offline upload queue (`uploadQueue.ts`) holds the scan (and
- * mark-scheme) bytes themselves, not just a cached response. This used to be
- * cleared only by a deliberate sign-out (`AuthContext.tsx`'s own
- * `clearUploadQueue()` call) — a session that instead ended by expiry
- * (`RequireAuth.tsx`) or a refused silent refresh (`api.ts`) left another
- * reader's exam scans sitting in IndexedDB indefinitely.
+ * Deliberately does NOT clear the offline upload queue (`uploadQueue.ts`). It
+ * holds the scans a student has not sent yet, each bound to its owner, and a
+ * session that ends on its own — expiry (`RequireAuth.tsx`), a refused silent
+ * refresh (`api.ts`), the access cut-off (`main.tsx`), a device revoke
+ * (`useDeviceApi.ts`) — must not cost them those papers: they wait, and send
+ * only under their owner once that student signs in again (`drainUploadQueue`
+ * skips a paper whose owner is not the one signed in). The only thing that
+ * deletes papers is a deliberate sign-out the student confirmed
+ * (`signOut.ts`), and then only their own.
  *
- * All three session-end paths now call this instead of duplicating the
- * cleanup, so no future one can forget it. `clearQueries` is synchronous;
- * `removePersistedQueries`/`clearUploadQueue` start immediately and the
- * returned promise settles once both have (it never rejects). A redirect
- * render and a refused refresh do not wait for it; a sign-out click awaits
- * it before navigating to the sign-in screen. A failure here must not block
- * any of them.
+ * Every session-end path calls this instead of duplicating the cleanup, so no
+ * future one can forget the query caches. `clearQueries` is synchronous;
+ * `removePersistedQueries` starts immediately and the returned promise settles
+ * once it has (it never rejects). A redirect render and a refused refresh do
+ * not wait for it; a sign-out click awaits it before navigating to the sign-in
+ * screen. A failure here must not block any of them.
  *
  * Deliberately does NOT clear `THEME_STORAGE_KEY` ("lemely.theme", `lib/
  * theme/theme.ts`): the Appearance setting is a device preference, not
@@ -241,12 +240,10 @@ export function endSession(caches: SessionCaches = defaultSessionCaches, env?: A
   clearSession(target)
   caches.clearQueries(target)
   // Started here, synchronously, whether or not anyone waits. The returned
-  // promise settles when both have, and never rejects: a caller that wants
+  // promise settles when it has, and never rejects: a caller that wants
   // to navigate only after the caches are gone (a sign-out click) can await
   // it, and a failure still must not block that navigation.
-  const removing = caches.removePersistedQueries()
-  const clearing = caches.clearUploadQueue()
-  return Promise.allSettled([removing, clearing]).then(() => undefined)
+  return Promise.allSettled([caches.removePersistedQueries()]).then(() => undefined)
 }
 
 /** Which sign-in is in force in each environment of this host, on every host. */

@@ -9,6 +9,7 @@ import tempfile
 import textwrap
 import threading
 import unittest
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -41,6 +42,7 @@ class ScopeTests(unittest.TestCase):
             mock_response('{"value": "a"}', prompt=10_000, candidates=1_000),
             mock_response('{"value": "b"}', prompt=10_000, candidates=1_000),
         ]
+        self.genai = genai
         self.client = GeminiClient(self.settings, _genai_client=genai, ledger=None)
 
     def _call(self, tag: str, extra: str) -> None:
@@ -97,6 +99,49 @@ class ScopeTests(unittest.TestCase):
             worker.start()
             worker.join()
         self.assertEqual(costs, {})
+
+    def _gemini_lines(self, logs: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+        return [e for e in logs if e["event"] == "gemini_call"]
+
+    def test_gemini_call_line_carries_the_script_key(self) -> None:
+        with capture_logs() as logs, script_cost_scope(self.settings, script_key="upload:7"):
+            self._call("extraction", "x")
+        (line,) = self._gemini_lines(logs)
+        self.assertEqual(line["script_key"], "upload:7")
+
+    def test_gemini_call_line_outside_a_scope_has_no_key(self) -> None:
+        with capture_logs() as logs:
+            self._call("extraction", "x")
+        (line,) = self._gemini_lines(logs)
+        self.assertIsNone(line["script_key"])
+
+    def test_script_key_is_restored_after_a_nested_scope_and_cleared_after_exit(self) -> None:
+        self.genai.models.generate_content.side_effect = [
+            mock_response(f'{{"value": "{n}"}}', prompt=10_000, candidates=1_000) for n in "abc"
+        ]
+        with capture_logs() as logs:
+            with script_cost_scope(self.settings, script_key="outer"):
+                self._call("extraction", "a")
+                with script_cost_scope(self.settings, script_key="inner"):
+                    self._call("extraction", "b")
+                self._call("extraction", "c")
+            self.assertIsNone(gemini._script_key.get())
+        keys = [e["script_key"] for e in self._gemini_lines(logs)]
+        self.assertEqual(keys, ["outer", "inner", "outer"])
+
+    def test_script_key_is_cleared_when_the_scope_body_raises(self) -> None:
+        with self.assertRaises(RuntimeError), script_cost_scope(self.settings, script_key="k"):
+            raise RuntimeError("boom")
+        self.assertIsNone(gemini._script_key.get())
+
+    def test_script_key_reaches_copied_context_threads(self) -> None:
+        with capture_logs() as logs, script_cost_scope(self.settings, script_key="k"):
+            ctx = contextvars.copy_context()
+            worker = threading.Thread(target=ctx.run, args=(self._call, "binding_second_read", "z"))
+            worker.start()
+            worker.join()
+        (line,) = self._gemini_lines(logs)
+        self.assertEqual(line["script_key"], "k")
 
 
 def _call_lines(source: str, name: str) -> list[int]:

@@ -16,7 +16,7 @@ export function TeacherHome() {
   const classes = useTeacherClasses()
   const overview = useTeacherOverview()
   const view = teacherHomeView(classes.status, classes.data?.classes.length ?? 0, overview.status, overview.data)
-  const toGrading = (files: File[]) => navigate("/teacher/grading", { state: { files } })
+  const toGrading = (files: File[]) => navigate("/teacher/upload", { state: { files } })
   const retrying = classes.isFetching || overview.isFetching
   if (view === "loading") return <RouteSkeleton />
   if (view === "error") {

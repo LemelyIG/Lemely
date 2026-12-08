@@ -8,7 +8,10 @@ import { BinnyFaq } from './BinnyFaq'
 import { ConversionActions } from './ConversionActions'
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useWaitlist } from './waitlist/WaitlistDialog'
+import { Link } from 'react-router-dom'
+import { marketingLinks } from './content'
+// Waitlist paused: sign-up is open.
+// import { useWaitlist } from './waitlist/WaitlistDialog'
 import { useLandingMotion } from './useLandingMotion'
 import { useSceneMotion } from './useSceneMotion'
 import { useMobileUpload } from './useMobileUpload'
@@ -22,7 +25,7 @@ export function Landing() {
   const ref = useRef<HTMLDivElement>(null)
   const closing = useSceneMotion<HTMLElement>()
   const showUpload = useMobileUpload()
-  const waitlist = useWaitlist()
+  // const waitlist = useWaitlist()
   useLandingMotion(ref)
   return (
     <div ref={ref} className="brand-landing">
@@ -45,8 +48,7 @@ export function Landing() {
             <span>explained.</span>
           </h2>
           <p>
-            Apply for early access in about 30 seconds. We'll email you when it
-            opens. No card, no setup.
+            Create your account in about 30 seconds. No card, no setup.
           </p>
           <ConversionActions />
         </div>
@@ -60,17 +62,17 @@ export function Landing() {
       {createPortal(
         <aside
           className="marketing-brand brand-mobile-upload-host"
-          aria-label="Join the waitlist"
+          aria-label="Get started"
         >
-          <button
-            type="button"
+          {/* Waitlist paused: was a button calling waitlist.open(e.currentTarget), labelled "Join the waitlist". */}
+          <Link
+            to={marketingLinks.signup}
             className="brand-mobile-upload"
             data-shown={showUpload}
             tabIndex={showUpload ? undefined : -1}
-            onClick={(e) => waitlist.open(e.currentTarget)}
           >
-            Join the waitlist
-          </button>
+            Get started
+          </Link>
         </aside>,
         document.body,
       )}

@@ -3,7 +3,7 @@ import { PDFDocument } from "pdf-lib"
 /*
  * Task 8 (B5b) · assemble captured/picked page images into one PDF.
  *
- * Moved out of `CameraCapture.tsx` (where it started as a camera-only
+ * Moved out of `ScannerCamera.tsx` (where it started as a camera-only
  * helper) so `CorrectPaper.tsx`'s multi-file picker can reuse the exact
  * same assembly for photos chosen from the file system, not only ones shot
  * through the camera flow — one implementation of "turn N page images into

@@ -1,5 +1,6 @@
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
 import type { RouteObject } from "react-router-dom"
+import { LazyUpgradePlanButton } from "@/components/billing/lazy-upgrade-plan-button"
 import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom"
 import {
@@ -71,6 +72,8 @@ const TEACHER_SETTINGS_BASE = "/teacher/settings"
 // they no longer ride along in the bundle every route pays for. Named
 // exports (not default), hence the `.then((m) => ({ default: m.X }))` shape.
 const Overview = lazy(() => import("./home/TeacherHome").then((m) => ({ default: m.TeacherHome })))
+const MarkPapers = lazy(() => import("./screens/upload/MarkPapers").then((m) => ({ default: m.MarkPapers })))
+const TeacherMarkingBoard = lazy(() => import("./screens/upload/TeacherMarkingBoard").then((m) => ({ default: m.TeacherMarkingBoard })))
 const PapersHome = lazy(() => import("./papers/PapersHome").then((m) => ({ default: m.PapersHome })))
 const MarkPapersConsole = lazy(() =>
   import("./papers/MarkPapersConsole").then((m) => ({ default: m.MarkPapersConsole })),
@@ -427,7 +430,7 @@ function useTeacherSidebar(): ShellSidebarContent {
       },
     ],
     footerAction: canMark ? (
-      <Link to="/teacher/grading" className={SHELL_BUTTON_PRIMARY}>
+      <Link to="/teacher/upload" className={SHELL_BUTTON_PRIMARY}>
         <ShellIcon name="up" />
         Upload papers
       </Link>
@@ -462,6 +465,7 @@ function useTeacherSidebar(): ShellSidebarContent {
 function TeacherTopBarActions(create: CreateControl, canMark: boolean) {
   return (
     <>
+      <LazyUpgradePlanButton role="teacher" />
       <span data-shell-action="create" className="contents">
         <CreateSheet
           open={create.open}
@@ -475,7 +479,7 @@ function TeacherTopBarActions(create: CreateControl, canMark: boolean) {
       </span>
       {/* Uploading is marking: an assistant whose role lacks `mark` is not offered it. */}
       {canMark ? (
-        <Link to="/teacher/grading" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
+        <Link to="/teacher/upload" className={cn(SHELL_BUTTON_PRIMARY, "me-2.5 max-shell-sm:hidden")}>
           <ShellIcon name="up" />
           Upload papers
         </Link>
@@ -663,6 +667,16 @@ export const teacherRoute: RouteObject = {
       path: "grading",
       element: <MarkPapersConsole />,
       handle: { title: "Mark papers", skeleton: "page-header" },
+    },
+    {
+      path: "upload",
+      element: <MarkPapers />,
+      handle: { title: "Mark papers", skeleton: "list" },
+    },
+    {
+      path: "upload/:paperId",
+      element: <TeacherMarkingBoard />,
+      handle: { title: "Marking", skeleton: "page-header" },
     },
     {
       path: "deleted",

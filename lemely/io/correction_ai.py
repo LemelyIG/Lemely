@@ -3574,9 +3574,11 @@ def correct_paper(
             # taken over, or unreadable) is the same kind of stop.
             raise
         except Exception as exc:
-            log.warning("ai_marking_failed", question_id=q.id, error=str(exc))
+            # The detail (it can quote SQL, a connection string or a provider's request
+            # body) goes to the log only; the browser gets fixed copy below.
+            log.warning("ai_marking_failed", question_id=q.id, error=str(exc), exc_info=True)
             cq = _build_missing_corrected(q, student_answer, extraction_confidence)
-            cq = cq.model_copy(update={"review_reason": f"AI marking failed: {exc!s}"})
+            cq = cq.model_copy(update={"review_reason": "AI marking failed"})
             corrected.append(cq)
             corrected_by_id[q.id] = cq
             # Deliberately no index/total here: the per-question counter belongs to
@@ -3585,7 +3587,7 @@ def correct_paper(
             # position, so the counter stays aligned with the work list.
             bus.publish(
                 EventType.ERROR,
-                message=f"AI marking failed for q={q.id}: {exc!s}",
+                message=f"AI marking failed for q={q.id}. It has been flagged for review.",
             )
             continue
         review_threshold = ai.review_threshold()

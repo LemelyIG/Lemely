@@ -29,8 +29,33 @@ describe("sidebar/bottom-nav constants agree with index.css", () => {
     expect(SIDEBAR_BREAKPOINT).toBe(820)
   })
 
-  it("BOTTOM_NAV_HEIGHT is 56", () => {
-    expect(BOTTOM_NAV_HEIGHT).toBe(56)
+  it("BOTTOM_NAV_HEIGHT is 63 (the bar as it renders: 62px of tab plus its 1px border)", () => {
+    expect(BOTTOM_NAV_HEIGHT).toBe(63)
+  })
+
+  it("--bottom-nav-height in index.css is BOTTOM_NAV_HEIGHT", () => {
+    expect(read("index.css")).toContain(`--bottom-nav-height: ${BOTTOM_NAV_HEIGHT}px;`)
+  })
+})
+
+describe("<main> clears the tab bar below the sidebar width", () => {
+  const css = read("index.css")
+
+  it("pb-bottom-nav is an @utility, so the max-sidebar: variant on it is built", () => {
+    // A plain `.pb-bottom-nav` class matched no variant: `<main>` kept 36px under a 63px bar.
+    expect(css).toMatch(/@utility pb-bottom-nav \{/)
+    expect(css).not.toMatch(/^\.pb-bottom-nav\s*\{/m)
+  })
+
+  it("it stacks the bar, the home-indicator inset and the 36px every other width keeps", () => {
+    const block = /@utility pb-bottom-nav \{([^}]*)\}/.exec(css)?.[1] ?? ""
+    expect(block).toContain("var(--bottom-nav-height)")
+    expect(block).toContain("env(safe-area-inset-bottom)")
+    expect(block).toContain("var(--spacing) * 9")
+  })
+
+  it("PortalShell's <main> applies it below the sidebar width", () => {
+    expect(read("components/shell/PortalShell.tsx")).toContain("max-sidebar:pb-bottom-nav")
   })
 })
 

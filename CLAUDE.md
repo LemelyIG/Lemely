@@ -13,6 +13,13 @@
 - Do not push unless asked
 - Do not create commits unless asked
 
+## Product rules
+
+- A user must never hit "no mark scheme available" or a similar error caused by
+  missing data. The only acceptable cases are very old papers and very recent
+  papers whose mark schemes are not yet published. Treat any other gap as a
+  data bug to fix before launch, not as an expected state.
+
 ## Agent tooling
 
 - MCP servers (`gcloud`, `observability`, `cloud-run`), plugins, and vendored

@@ -10,7 +10,7 @@ import { stripComments } from "./support/jsxSource"
  * prefetch-on-intent wiring and its `pdf-lib` split.
  *
  * `vitest.config.ts` is Node, no jsdom (D3.20) — nothing that mounts
- * `StudentLayout`/`CameraCapture`/`CorrectPaper` is reachable from a unit
+ * `StudentLayout`/`ScannerCamera`/`CorrectPaper` is reachable from a unit
  * test here, so this pins the source text the way `navShells.test.ts` and
  * the other gate tests already do: the *shape* of the wiring, not a
  * rendered DOM.
@@ -45,7 +45,7 @@ describe("portals/student/index.tsx prefetches CorrectPaper on intent", () => {
 })
 
 describe("pdf-lib is only ever reached through a dynamic import", () => {
-  const files = ["components/CameraCapture.tsx", "portals/student/screens/CorrectPaper.tsx"]
+  const files = ["portals/teacher/screens/upload/MarkPapers.tsx", "portals/student/screens/CorrectPaper.tsx"]
 
   it.each(files)("%s has no static import from assemblePages", (file) => {
     const source = read(file)

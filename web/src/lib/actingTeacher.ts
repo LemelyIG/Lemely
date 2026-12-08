@@ -45,11 +45,13 @@ export const ACTING_TEACHER_HEADER = "X-Lemely-Acting-Teacher"
 
 /**
  * Every route that honours the header, as a path under `/api` with `:param` for an id segment.
- * Mirrors the adoption table (52 rows). Keep in step with `tests/test_team_permission_adoption.py`.
+ * Mirrors the adoption table. Keep in step with `tests/test_team_permission_adoption.py`.
  */
 export const ADOPTED_ROUTES: readonly string[] = [
   // teacher.py
   "/papers/upload",
+  "/papers/batches",
+  "/papers/:id/cover/retry",
   "/papers",
   "/papers/:id/regrade",
   "/papers/deleted",

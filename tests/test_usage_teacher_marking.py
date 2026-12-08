@@ -38,6 +38,7 @@ from lemely.db.models.usage import UsageGrantBalance, UsageJobStatus
 from lemely.db.scheme_corpus_repo import SchemeCorpusRepository
 from lemely.db.teacher_paper_repo import TeacherPaperDeletedError, TeacherPaperRepository
 from lemely.db.teacher_team_repo import TeacherTeamStore
+from lemely.db.upload_batch_repo import UploadBatchRepository
 from lemely.db.usage_ledger_repo import UsageLedger
 from lemely.io.gemini import GeminiClient
 from lemely.io.llm.cost_meter import record_llm_cost
@@ -1110,6 +1111,7 @@ def test_a_cancelled_upload_still_releases_its_hold(
                 history_store=MagicMock(),
                 gemini_client=MagicMock(spec=GeminiClient),
                 corpus=SchemeCorpusRepository(sm),
+                batches=UploadBatchRepository(sm),
                 meter=enforcing_meter(sm),
                 scan=UploadFile(
                     file=io.BytesIO(_SCAN),

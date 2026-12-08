@@ -123,6 +123,7 @@ def _correct(repo: _UploadRepo, meter: _Meter) -> StreamingResponse:
         class_service=unused,
         parent_service=unused,
         zones=unused,
+        progress_repo=unused,
         meter=cast("Any", meter),
     )
 

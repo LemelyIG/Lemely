@@ -61,7 +61,7 @@ export function MeScreen() {
     )
 
   return (
-    <div className="flex flex-col gap-[22px] pb-24 md:pb-8">
+    <div className="flex flex-col gap-[22px] pb-8 native:pb-24">
       <header className="flex items-center gap-5">
         <PageHeading repeatsTitle className="sr-only md:not-sr-only md:flex-1 md:font-display md:text-[32px] md:font-extrabold md:leading-[1.1] md:tracking-[-0.03em] md:text-primary">
           Me
