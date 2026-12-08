@@ -96,13 +96,18 @@ def parse_exam_key(key: str) -> ExamIdentity | None:
 
 @dataclass(frozen=True)
 class QuestionCell:
-    """One student's mark on one question. ``awarded is None`` means left blank."""
+    """One student's mark on one question. ``awarded is None`` means left blank.
+
+    ``not_counted`` is an optional question left out of the paper total because the
+    student's better questions count instead; the class question statistics skip it.
+    """
 
     question_id: str
     topic: str | None
     awarded: int | None
     maximum: int
     question_result_id: str
+    not_counted: bool = False
 
 
 @dataclass(frozen=True)
@@ -201,6 +206,8 @@ def _question_stats(shared: Sequence[ExamPaper]) -> tuple[QuestionStat, ...]:
     topics: dict[str, str | None] = {}
     for paper in shared:
         for cell in paper.cells:
+            if cell.not_counted:
+                continue
             qid = cell.question_id
             topics.setdefault(qid, cell.topic)
             maximum[qid] = max(maximum.get(qid, 0), cell.maximum)

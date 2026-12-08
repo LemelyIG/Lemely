@@ -131,11 +131,12 @@ class ResultQuestion:
     pending_teacher: bool
     self_reviewable: bool
     challenge: ChallengeView | None
+    not_counted: bool = False
 
     @property
     def lost(self) -> int:
-        """Marks to win back on this question, never negative."""
-        return max(self.maximum - self.awarded, 0)
+        """Marks to win back on this question, never negative; none when it is not counted."""
+        return 0 if self.not_counted else max(self.maximum - self.awarded, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,6 +451,7 @@ class PaperResultService:
                     question_id=qr.question_id,
                     topic=qr.topic,
                     awarded=effective,
+                    not_counted=qr.not_counted,
                     maximum=qr.maximum_marks,
                     confidence=qr.confidence_score,
                     feedback=qr.feedback,

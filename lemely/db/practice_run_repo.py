@@ -459,6 +459,7 @@ def _mastery(
             Attempt.subject_code == subject_code,
             Attempt.deleted_at.is_(None),
             QuestionResult.topic == topic,
+            QuestionResult.not_counted.is_(False),
         )
     ).all()
     after = mastery_ratio((r.effective_marks, r.maximum_marks) for r in results)

@@ -60,6 +60,7 @@ class HeatmapCellValueDTO(ApiModel):
     awarded: int | None = None
     maximum: int
     questionResultId: str
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class HeatmapRowDTO(ApiModel):
@@ -117,6 +118,7 @@ class ExamQuestionAnswersDTO(ApiModel):
 class StudentPaperQuestionDTO(ApiModel):
     questionResultId: str
     questionId: str
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
     topic: str | None = None
     awarded: int | None = None
     maximum: int

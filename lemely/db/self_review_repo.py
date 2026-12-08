@@ -292,6 +292,7 @@ class AttemptQuestion:
     matched_point_ids: list[str]
     self_reviewable: bool
     pending_teacher: bool
+    not_counted: bool = False
 
 
 def question_sort_key(question_id: str) -> tuple[tuple[int, int, str], ...]:
@@ -677,6 +678,7 @@ class SelfReviewService:
                     and points_are_settleable(group_flags[qr.id])
                     and qr.id not in withheld,
                     pending_teacher=qr.id in open_review_ids,
+                    not_counted=qr.not_counted,
                 )
                 for qr in results
             ]

@@ -31,6 +31,7 @@ class ResultReviewerDTO(ApiModel):
 class ResultQuestionDTO(ApiModel):
     questionResultId: str
     questionId: str
+    notCounted: bool = Field(default=False, exclude_if=lambda value: not value)
     topic: str | None
     awardedMarks: int
     maxMarks: int

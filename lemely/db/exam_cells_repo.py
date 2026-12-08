@@ -49,6 +49,7 @@ class PaperQuestionRow:
     student_answer: str | None = None
     expected_answer: str | None = None
     feedback: str | None = None
+    not_counted: bool = False
 
 
 def _uuids(ids: Sequence[str]) -> list[uuid.UUID]:
@@ -99,6 +100,7 @@ class ExamCellsRepository:
                         awarded=_mark(qr),
                         maximum=qr.maximum_marks,
                         question_result_id=str(qr.id),
+                        not_counted=qr.not_counted,
                     ),
                 )
         return {
@@ -185,6 +187,7 @@ class ExamCellsRepository:
                         student_answer=qr.student_answer,
                         expected_answer=qr.expected_answer,
                         feedback=qr.feedback,
+                        not_counted=qr.not_counted,
                     ),
                 )
         return sorted(seen.values(), key=lambda q: natural_question_key(q.question_id))

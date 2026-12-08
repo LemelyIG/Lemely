@@ -292,6 +292,40 @@ def test_empty_class_lists_no_exams(client: TestClient, sm, classes) -> None:
     assert body["studentCount"] == 0
 
 
+def _leave_out(sm: sessionmaker[Session], attempt: uuid.UUID, question_id: str) -> None:
+    """Mark one question as left out of the paper total (an optional question)."""
+    with sm.begin() as s:
+        s.execute(
+            sa.update(QuestionResult)
+            .where(QuestionResult.attempt_id == attempt, QuestionResult.question_id == question_id)
+            .values(not_counted=True)
+        )
+
+
+def test_a_question_left_out_of_the_total_is_flagged_and_costs_nothing(
+    client: TestClient, sm, classes
+) -> None:
+    teacher, class_id, students = _class_with(sm, classes, 5)
+    marks = [[4, 4, 4], [4, 2, 0], [2, 1, 4], [3, 0, 4], [1, 0, 2]]
+    attempts = [
+        _paper(sm, student, row, grade="C") for student, row in zip(students, marks, strict=True)
+    ]
+    _leave_out(sm, attempts[1], "3")  # a 0 out of 4 that does not count
+    _as(client, teacher)
+
+    detail = client.get(f"/api/classes/{class_id}/analytics/exams/{KEY}").json()
+    paper = client.get(f"/api/teacher/students/{students[1]}/papers/{attempts[1]}").json()
+
+    third = next(q for q in detail["questions"] if q["questionId"] == "3")
+    assert third["averagePercent"] == 88  # 14 of 16: the left-out zero is no class result
+    row = next(r for r in detail["heatmap"] if r["attemptId"] == str(attempts[1]))
+    assert [c["questionId"] for c in row["cells"] if c.get("notCounted")] == ["3"]
+    assert all("notCounted" not in c for r in detail["heatmap"] if r is not row for c in r["cells"])
+    flagged = {q["questionId"]: q for q in paper["questions"]}
+    assert (flagged["3"]["notCounted"], flagged["3"]["marksLost"]) == (True, 0)
+    assert "notCounted" not in flagged["2"]
+
+
 def test_student_paper_view(client: TestClient, sm, classes) -> None:
     teacher, _class_id, (a,) = _class_with(sm, classes, 1)
     attempt = _paper(sm, a, [4, 1, None], grade="C", review_q=2)

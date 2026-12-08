@@ -156,6 +156,12 @@ class Attempt(TimestampMixin, Base):
     session_year: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     paper_number: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
     paper_variant: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    selection_snapshot: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    """The optional-section rubric and marked leaves of a paper whose candidate may leave
+    questions out (``lemely.core.selection_snapshot``); ``NULL`` when every question counts.
+    A review that changes a mark re-chooses the counted questions from it."""
     awarded_marks: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     maximum_marks: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     percentage: Mapped[float] = mapped_column(sa.Float, nullable=False)
@@ -273,6 +279,9 @@ class QuestionResult(TimestampMixin, Base):
         nullable=False,
     )
     question_id: Mapped[str] = mapped_column(sa.String, nullable=False)
+    not_counted: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
+    """An optional question left out of the paper total because the candidate's better
+    questions count instead. The marks stay on the row."""
     awarded_marks: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     maximum_marks: Mapped[int] = mapped_column(sa.Integer, nullable=False)
     confidence_band: Mapped[ConfidenceBand] = mapped_column(

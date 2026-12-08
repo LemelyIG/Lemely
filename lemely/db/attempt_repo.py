@@ -54,7 +54,7 @@ column).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -394,6 +394,9 @@ class AttemptRepository:
             paper_variant = None
 
         attempt = Attempt(
+            selection_snapshot=asdict(correction.selection_snapshot)
+            if correction.selection_snapshot is not None
+            else None,
             user_id=owner,
             upload_id=upload_id,
             subject_code=meta.subject_code,
@@ -1014,6 +1017,7 @@ def _to_question_result(cq: CorrectedQuestion) -> QuestionResult:
     """Map one core :class:`CorrectedQuestion` onto a :class:`QuestionResult` row."""
     return QuestionResult(
         question_id=cq.question_id,
+        not_counted=cq.not_counted,
         awarded_marks=cq.awarded_marks,
         maximum_marks=cq.maximum_marks,
         confidence_band=DBConfidenceBand(cq.confidence.value),
