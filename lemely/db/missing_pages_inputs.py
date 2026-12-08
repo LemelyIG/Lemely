@@ -64,6 +64,17 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
+def canonical_digest(value: object) -> str:
+    """SHA-256 over the compact, sorted-key JSON of ``value``: these modules' one digest recipe.
+
+    A student's stored scheme copy, a teacher paper's own scheme and the writer that installs
+    either all digest through it, so a revision's digest can never disagree with the scheme it
+    names. A value JSON cannot hold raises rather than being guessed. Frozen with the other
+    recipes here: a golden test pins it.
+    """
+    return _sha256(_canonical(value))
+
+
 def photos_of(record: Upload | TeacherPaper) -> str:
     """The record's photos identity: ``mp1:`` and a SHA-256 over the listed row fields.
 
@@ -140,7 +151,7 @@ def revision_of(record: Upload | TeacherPaper) -> str | None:
     if scheme is None:
         return None
     return input_revision(
-        photos=photos, authority_id=PAPER_AUTHORITY, authority_sha256=_sha256(_canonical(scheme))
+        photos=photos, authority_id=PAPER_AUTHORITY, authority_sha256=canonical_digest(scheme)
     )
 
 
