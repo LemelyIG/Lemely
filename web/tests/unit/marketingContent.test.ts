@@ -9,7 +9,7 @@ it('preserves supplied proof and qualification', () => {
 })
 it('connects conversion and contact actions to real destinations', () => {
   expect(marketingLinks.phone).toBe('tel:+201067661974')
-  expect(marketingLinks.signup).toBe('/signup')
+  expect(marketingLinks.signup).toBe('/signup?team=1')
   expect(marketingLinks.login).toBe('/login')
   expect(marketingLinks.demo).toMatch(/^mailto:contact@lemelyig.com/)
 })
