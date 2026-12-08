@@ -122,7 +122,12 @@ def test_two_answers_inside_tolerance_are_not_a_contradiction():
         ("24.501 m/s", None, False),
         ("24", None, False),
         ("24 s", "m/s", False),
-        ("24 M/S", None, False),
+        # 0625/42 w24 MS, Units: "Accept units with incorrect use of upper-case and lower-case
+        # symbols, e.g. pA for Pa."
+        ("24 M/S", None, True),
+        ("24 M S⁻¹", None, True),
+        ("24.5", "M/S", True),
+        ("24 M", None, False),  # only the case is forgiven, never another unit
     ],
 )
 def test_numeric_tolerance_units_and_printed_units(text, printed_unit, expected):
@@ -1252,7 +1257,12 @@ _SPEED = {"value": 11.5, "unit": "m/s", "unit_required": True, "unit_aliases": [
         (("= 11.5 m/s", "= 11.5"), "11.5", False),  # ... or has no unit at all
         (("= 11.5",), "11.5", False),  # no unit anywhere
         (("= 12 m/s",), "11.5", False),  # the unit belongs to another value
-        (("v = 11.5 m/s",), "11.5", False),  # not a line that states a value (it starts with v)
+        (("v = 11.5 m/s",), "11.5", True),  # the last "= value unit" segment of any working line
+        (("v = d / t = 23 / 2 = 11.5 m/s",), "11.5", True),
+        (("v = 11.5 m/s = 12",), "11.5", False),  # the last segment is another value
+        (("v = 11.5 s",), "11.5", False),  # ... or the wrong unit
+        (("x < 11.5 m/s",), "11.5", False),  # an inequality does not state a value
+        (("= 11.5 M/S",), "11.5", True),  # 0625 accepts a unit's wrong case
         ((), "11.5", False),
     ],
 )
@@ -1261,9 +1271,73 @@ def test_a_unit_written_only_in_the_working_is_credited(work, answer, expected):
     assert _engine().award(_rubric(p1), _spec(answers=(answer,), work=work)) == {"p1": expected}
 
 
+_DECELERATION = {
+    "value": 5.7,
+    "tol_abs": 0.05,
+    "unit": "m/s²",
+    "unit_required": True,
+    "unit_aliases": ["m s⁻²", "m s-2"],
+}
+
+
+@pytest.mark.parametrize(
+    ("unit", "written", "expected"),
+    [
+        # The case of a unit's symbols is forgiven (0625 schemes), but never when it is the case of
+        # an SI prefix, which changes the unit: milli (m) against mega (M), pico against peta.
+        ("mW", "mW", True),
+        ("mW", "MW", False),
+        ("MW", "mW", False),
+        ("MW", "MW", True),
+        ("mm", "Mm", False),
+        ("Mm", "mm", False),
+        ("ms", "Ms", False),
+        ("mg", "Mg", False),
+        ("mV", "MV", False),
+        ("pF", "PF", False),
+        ("mm/s", "Mm/s", False),  # in a compound unit too
+        ("m/s", "M/S", True),
+        # ... while a case error that changes no prefix is accepted: the scheme's own example.
+        ("Pa", "pA", True),
+        ("kW", "KW", True),
+        ("kg", "KG", True),
+        ("cm", "CM", True),
+        ("°C", "°c", True),
+    ],
+)
+@pytest.mark.parametrize("where", ["answer line", "working"])
+def test_unit_case_is_forgiven_unless_it_is_the_case_of_an_si_prefix(
+    unit, written, expected, where
+):
+    target = {"value": 5, "unit": unit, "unit_required": True}
+    p1 = _point("p1", "A", standalone=True, target=target)
+    if where == "answer line":
+        spec = _spec(answers=(f"5 {written}",))
+    else:
+        spec = _spec(answers=("5",), work=(f"= 5 {written}",))
+    assert _engine().award(_rubric(p1), spec) == {"p1": expected}
+
+
+@pytest.mark.parametrize(
+    ("work", "answer", "marks"),
+    [
+        # 0625_s25_43 1c, a = 20 / 3.5 = 5.7 m/s²: the four shapes of the unit-in-working case.
+        (("a = 17 / 3 = 5.7 m/s²",), "5.7", 3),  # last segment of a line that starts with a letter
+        (("= 5.7 m/s²",), "5.7 M/S²", 3),  # the wrong case on the answer line is accepted
+        (("= 5.7 m/s²",), "5.7 m/s", 0),  # a wrong unit on the answer line is not rescued
+        (("= 5.7 m/s",), "5.7", 0),  # the working's unit is wrong
+    ],
+)
+def test_0625_s25_43_1c_unit_in_the_working_examples(work, answer, marks):
+    p1 = _point("p1", "A", 3, standalone=True, target=_DECELERATION)
+    rubric = _rubric(p1, tariff=3, flags={"isw": True})
+    result = _engine().evaluate(rubric, _spec(answers=(answer,), work=work))
+    assert result.official_marks == marks
+
+
 @pytest.mark.parametrize(
     ("printed", "expected"),
-    [(None, True), ("", True), ("m/s", True), ("s", False)],
+    [(None, True), ("", True), ("m/s", True), ("M/S", True), ("s", False)],
 )
 def test_a_printed_unit_on_the_answer_line_is_not_overridden_by_the_working(printed, expected):
     p1 = _point("p1", "A", standalone=True, target=_SPEED)
@@ -1378,3 +1452,137 @@ def test_a_list_rule_with_wrong_answers_cannot_claim_a_clean_scheme():
     )
     with pytest.raises(ValueError, match=r"list_rule .* cannot be scheme_fidelity .clean"):
         _engine().award(rubric, _spec(answers=("a\nb\nc",)))
+
+
+def _first_n_rubric(*extra: dict[str, Any], kind: str = "first_n", **group: Any) -> dict[str, Any]:
+    """``0625_s25_43/9c`` in small: any two of four, one mark each; x1, x2 have contradictions."""
+    points = [
+        _point(
+            "x1",
+            "B",
+            evidence_any=["less power is lost"],
+            contradicts_any=["more power is lost"],
+        ),
+        _point(
+            "x2",
+            "B",
+            evidence_any=["thinner cables can be used"],
+            contradicts_any=["thicker cables can be used"],
+        ),
+        _point("x3", "B", evidence_any=["pylons can be further apart"]),
+        _point("x4", "B", evidence_any=["energy can be sent a longer distance"]),
+    ]
+    group = {
+        "id": "g1",
+        "kind": kind,
+        "members": ["x1", "x2", "x3", "x4"],
+        "select_count": 2,
+    } | group
+    return _rubric(*points, *extra, tariff=2, groups=[group])
+
+
+_X1, _X2, _X3, _X4 = (
+    "less power is lost",
+    "thinner cables can be used",
+    "pylons can be further apart",
+    "energy can be sent a longer distance",
+)
+
+
+@pytest.mark.parametrize(
+    ("lines", "marks"),
+    [
+        # Report part 2, n = 2: right/wrong/right under best-n gave 2, Cambridge gives 1.
+        ((_X2, "cables are cheap", _X3), 1),
+        (("wear sunglasses", "wear a lab coat", _X2), 0),  # wrong, wrong, right
+        ((_X2, _X3, "cables are heavy"), 2),  # right, right, wrong
+        (("cables are heavy", _X2, _X3), 1),  # wrong, right, right
+        ((_X2, _X3, _X4), 2),  # a third right response is beyond n and earns nothing
+        ((_X2, _X3, "more power is lost"), 2),  # an authored wrong answer after n costs nothing
+        (("more power is lost", _X2, _X3), 1),  # ... but it counts as response one when first
+        ((_X2, _X2, _X3), 1),  # a repeat is a response, but one point is one mark
+        ((_X1, "more power is lost", _X2), 1),  # a contradicting pair is one incorrect response
+        ((_X2, "thicker cables can be used", _X3), 1),  # ... in whichever order they come
+        (("thicker cables can be used", _X3, _X2), 1),  # ... and wherever the partner comes
+        ((_X3, _X4, _X2, "thicker cables can be used"), 2),  # the pair is beyond n: nothing lost
+        ((), 0),
+    ],
+)
+def test_a_first_n_group_credits_one_mark_per_distinct_point_among_the_first_n_responses(
+    lines, marks
+):
+    spec = _spec(answers=("\n".join(lines),))
+    assert _engine().evaluate(_first_n_rubric(), spec).official_marks == marks
+
+
+def test_a_first_n_group_reads_each_answer_block_line_in_order():
+    spec = _spec(answers=("cables are heavy", f"{_X2}\n{_X3}"))
+    result = _engine().evaluate(_first_n_rubric(), spec)
+    assert result.official_marks == 1
+    assert result.awards == {"x1": False, "x2": True, "x3": False, "x4": False}
+    assert "first 2 responses" in result.reasons["x3"]
+
+
+def test_the_same_lines_earn_more_under_best_n_than_under_first_n():
+    lines = ("cables are heavy", "cables are cheap", _X2, _X3)
+    spec = _spec(answers=("\n".join(lines),))
+    assert _engine().evaluate(_first_n_rubric(), spec).official_marks == 0
+    assert _engine().evaluate(_first_n_rubric(kind="any_n"), spec).official_marks == 2
+
+
+@pytest.mark.parametrize(("ignore", "marks"), [((), 1), (("cables are heavy",), 2)])
+def test_a_line_authored_as_ignore_does_not_count_towards_n(ignore, marks):
+    rubric = _first_n_rubric(ignore_any=list(ignore))
+    spec = _spec(answers=(f"cables are heavy\n{_X2}\n{_X3}",))
+    assert _engine().evaluate(rubric, spec).official_marks == marks
+
+
+def test_a_first_n_response_is_an_answer_line_that_still_stands():
+    engine, rubric = _engine(), _first_n_rubric()
+    in_working = _spec(work=(_X2, _X3), answers=("cables are heavy",))
+    assert engine.evaluate(rubric, in_working).official_marks == 0  # working is not a response
+    struck = _spec(answers=(f"{_X2}\ncables are heavy\n{_X3}",), strikes=[{"block": 0, "line": 1}])
+    assert engine.evaluate(rubric, struck).official_marks == 2  # a struck line is no response
+
+
+def test_first_n_only_touches_its_own_group():
+    q = _point("q", "B", evidence_any=["q"])
+    rubric = _first_n_rubric(q)
+    rubric["tariff"] = 3
+    spec = _spec(answers=(f"cables are heavy\ncables are cheap\n{_X2}\nq",))
+    result = _engine().evaluate(rubric, spec)
+    assert result.official_marks == 1
+    assert result.awards["q"]
+
+
+def test_first_n_follows_a_special_case_that_beats_the_main_scheme():
+    sc = _point("sc", "SC", 2, evidence_any=["sc"])
+    spec = _spec(answers=(f"cables are heavy\ncables are cheap\n{_X2}\nsc",))
+    result = _engine().evaluate(_first_n_rubric(sc), spec)
+    assert result.official_marks == 2
+    assert result.awards["sc"]
+
+
+@pytest.mark.parametrize(
+    ("group", "message"),
+    [
+        ({"select_count": None}, "needs select_count"),
+        ({"select_count": 5}, "needs select_count"),
+        ({"list_rule": True}, "list_rule needs an any_n group"),
+        ({"kind": "any_n", "ignore_any": ["x"]}, "ignore_any needs a first_n group"),
+        ({"ignore_any": [" "]}, "empty ignore text"),
+        ({"ignore_any": [_X2]}, "ignore_any form"),
+        ({"ignore_any": ["more power is lost"]}, "ignore_any form"),
+    ],
+)
+def test_a_first_n_group_is_validated(group, message):
+    rubric = _first_n_rubric(**group)
+    with pytest.raises(ValueError, match=message):
+        _engine().award(rubric, _spec(answers=(_X2,)))
+
+
+def test_first_n_members_must_be_b_points_with_evidence():
+    rubric = _first_n_rubric()
+    rubric["points"][0] = _point("x1", "C", evidence_any=[_X1])
+    with pytest.raises(ValueError, match="first_n group member"):
+        _engine().award(rubric, _spec(answers=(_X2,)))

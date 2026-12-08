@@ -17,12 +17,16 @@ Matching rules (plan §3.2):
 * Final answers are the counted, non-blank lines of ``answer``/``unit_line``
   blocks. Values parse exactly (decimals, space-grouped thousands, ``a/b``, mixed
   numbers such as ``36 2/3`` and standard form, ``2.04 x 10^8`` or ``2.04e+8``, as
-  rationals); units are compared
-  case-sensitively against ``unit`` and ``unit_aliases``, falling back to the block's
-  ``printed_unit``. A right value with no unit on the answer line (and no printed unit) takes
-  the unit of the last working line stating that same value (``= 11.5 m/s`` in the working,
-  ``11.5`` as the answer); a unit written on the answer line, right or wrong, is never
-  replaced by the working's. A negative may start with a hyphen, minus sign or en dash, and a
+  rationals); units are compared against ``unit`` and ``unit_aliases``, falling back to the
+  block's ``printed_unit``, forgiving a case error in the symbols (the 0625 schemes: "Accept units
+  with incorrect use of upper-case and lower-case symbols, e.g. pA for Pa"), but not one that
+  changes an SI prefix (``MW`` for ``mW``, ``Mm`` for ``mm``: another unit). A right value with
+  no unit on the answer line (and no printed unit) takes the unit of the last working line
+  whose final ``= value unit`` segment states that same value (``= 11.5 m/s`` or
+  ``v = d / t = 11.5 m/s`` in the working, ``11.5`` as the answer; the 0625/42 scheme credits a
+  unit "shown correctly in the candidate's working"); a unit written on the answer line, right
+  or wrong, is never replaced by the working's. A negative may start with a hyphen, minus sign
+  or en dash, and a
   currency symbol before the number (``$27.80``) counts as its unit.
   A line that is an expression (``2/x - 1``, ``2x + 1``) is not a number: value points
   ignore it, as they ignore a line that starts with a letter. Table cells and text
@@ -51,10 +55,18 @@ Matching rules (plan §3.2):
   credited as the final answer (slot 0) if it states a value (``= 24``). A ``show_that``
   rubric does so whatever the last line says, since its last line is the thing shown (a
   slot-0 evidence form can match it). The line also stays in the working.
+* First n (Cambridge generic principle 5, "List rule"): a ``first_n`` group, set only on a
+  true "state n" list, reads the answer lines in order, one response per line, and drops
+  lines the group authors as ``ignore_any``. A line matching no member is an incorrect response
+  that still counts towards n; a member's evidence line and its ``contradicts_any`` line,
+  wherever they fall, merge into one incorrect response at the earlier position. Only the first
+  n responses are read: each distinct member among them earns its mark, later responses neither
+  earn nor cost. Working-band lines are not responses.
 * Official marks: independent points add, each authored group adds its
-  ``select_count`` best earned members (a ``list_rule`` group then loses one mark for each
-  answer line that equals a member's ``contradicts_any`` entry, down to zero; a member's own
-  point is not voided by those entries, and a line matching no entry costs nothing),
+  ``select_count`` best earned members (a ``list_rule`` group, which no rubric sets, then loses
+  one mark for each answer line that equals a member's ``contradicts_any`` entry, down to zero;
+  a member's own point is not voided by those entries, and a line matching no entry costs
+  nothing),
   special-case points replace the main
   scheme when they earn more (never add to it), and the total is clamped at
   ``cap`` (default ``tariff``). ``scheme_marks`` projects the same awarded point set
@@ -505,14 +517,21 @@ class Point(_Model):
 
 class Group(_Model):
     id: str = Field(min_length=1)
-    kind: Literal["either_or", "any_n"]
+    kind: Literal["either_or", "any_n", "first_n"]
+    """``any_n`` takes the best ``select_count`` members anywhere in the response (an "explain"
+    cap); ``first_n`` is Cambridge's list rule for a true "state n" list: only the first
+    ``select_count`` responses are read."""
     members: list[str] = Field(min_length=2)
     select_count: StrictInt | None = Field(default=None, ge=1)
+    ignore_any: list[str] = Field(default_factory=list)
+    """``first_n`` only: whole answer lines the scheme says to ignore, which are no response."""
     list_rule: StrictBool = False
-    """Cambridge's list rule: each wrong extra answer written cancels one earned mark.
+    """UNUSED and to stay off: no rubric sets it, and ``first_n`` replaces it (owner decision 60).
 
-    A wrong extra is an answer line equal to a ``contradicts_any`` entry of any member, so only
-    authored wrong answers count. Members' ``contradicts_any`` then no longer void their own point.
+    The older convention: each wrong extra answer written cancels one earned mark. A wrong extra
+    is an answer line equal to a ``contradicts_any`` entry of any member, so only authored wrong
+    answers count. Members' ``contradicts_any`` then no longer void their own point. It under-
+    credits against the Cambridge list rule, so do not enable or extend it.
     """
 
     @model_validator(mode="after")
@@ -521,12 +540,17 @@ class Group(_Model):
             raise ValueError(f"group {self.id!r}: duplicate member")
         if self.list_rule and self.kind != "any_n":
             raise ValueError(f"group {self.id!r}: list_rule needs an any_n group")
+        if self.ignore_any and self.kind != "first_n":
+            raise ValueError(f"group {self.id!r}: ignore_any needs a first_n group")
+        if any(not _normalise(text) for text in self.ignore_any):
+            raise ValueError(f"group {self.id!r}: empty ignore text")
         if self.kind == "either_or" and self.select_count not in (None, 1):
             raise ValueError(f"group {self.id!r}: an either_or group selects exactly 1")
-        if self.kind == "any_n" and (
+        if self.kind in ("any_n", "first_n") and (
             self.select_count is None or self.select_count > len(self.members)
         ):
-            raise ValueError(f"group {self.id!r}: an any_n group needs select_count <= members")
+            name = "an any_n" if self.kind == "any_n" else "a first_n"
+            raise ValueError(f"group {self.id!r}: {name} group needs select_count <= members")
         return self
 
     @property
@@ -610,6 +634,9 @@ def _check_references(rubric: Rubric) -> None:
     members = [member for group in rubric.groups for member in group.members]
     if len(members) != len(set(members)):
         raise ValueError("a point belongs to at most one group")
+    for group in rubric.groups:
+        if group.kind == "first_n":
+            _check_first_n(group, by_id)
     special = _special(rubric)
     if special & set(members):
         raise ValueError("special case (SC) points cannot join a group")
@@ -625,6 +652,27 @@ def _check_references(rubric: Rubric) -> None:
                 )
             if target.kind == "M" and not point.standalone:
                 raise ValueError(f"point {point.id!r} implies an M point, so it must be standalone")
+
+
+def _check_first_n(group: Group, by_id: Mapping[str, Point]) -> None:
+    """A ``first_n`` member is a line-matched B point, and an ignore form is never one of theirs."""
+    for member in group.members:
+        point = by_id[member]
+        if point.kind != "B" or not point.evidence_any or point.slot is not None:
+            raise ValueError(
+                f"first_n group member {member!r} must be a B point with evidence_any and no slot"
+            )
+    owned = {
+        _normalise(text)
+        for member in group.members
+        for text in (*by_id[member].evidence_any, *by_id[member].contradicts_any)
+    }
+    for text in group.ignore_any:
+        if _normalise(text) in owned:
+            raise ValueError(
+                f"group {group.id!r}: ignore_any form {text!r} is also evidence or a "
+                "contradiction of a member"
+            )
 
 
 def _check_graph(rubric: Rubric) -> None:
@@ -763,6 +811,11 @@ def _check_expressions(rubric: Rubric) -> None:
             for placeholder in _PLACEHOLDER.findall(template):
                 if placeholder not in rubric.inputs:
                     raise ValueError(f"point {point.id!r}: unknown placeholder {{{placeholder}}}")
+    for group in rubric.groups:
+        for template in group.ignore_any:
+            for placeholder in _PLACEHOLDER.findall(template):
+                if placeholder not in rubric.inputs:
+                    raise ValueError(f"group {group.id!r}: unknown placeholder {{{placeholder}}}")
 
 
 def _check_show_that(rubric: Rubric) -> None:
@@ -1086,13 +1139,75 @@ def _currency_ok(symbol: str, units: set[str]) -> bool:
     return any(word in unit.lower() for unit in units for word in words)
 
 
+_ASSIGNMENT = re.compile(r"(?<![<>!])=")
+"""An ``=`` that states equality, not part of ``<=``, ``>=`` or ``!=``."""
+
+
 def _worked_line(parsed: _Parsed, working: Sequence[_Line]) -> _Parsed | None:
-    """The last working line that states the answer's value, read as a value with its unit."""
+    """The last working line whose final ``= value unit`` segment states the answer's value.
+
+    ``a = 17 / 3 = 5.7 m/s²`` is read as ``5.7 m/s²``; a line with no ``=`` is read whole.
+    """
     for line in reversed(working):
-        worked = _parse_value(line.text)
+        worked = _parse_value(_ASSIGNMENT.split(line.text)[-1])
         if worked is not None and worked.value == parsed.value:
             return worked
     return None
+
+
+_SI_PREFIXES = frozenset(
+    {"Y", "Z", "E", "P", "T", "G", "M", "k", "h", "da", "d", "c", "m"}
+    | {"\N{MICRO SIGN}", "\N{GREEK SMALL LETTER MU}", "u", "n", "p", "f", "a", "z", "y"}
+)
+_SI_BASES = frozenset(
+    {"m", "g", "s", "A", "K", "mol", "cd", "Hz", "N", "Pa", "J", "W", "C", "V", "F", "S"}
+    | {"\N{OHM SIGN}", "\N{GREEK CAPITAL LETTER OMEGA}", "Wb", "T", "H", "lm", "lx", "Bq", "Gy"}
+    | {"Sv", "eV", "L", "l", "min", "h", "\N{DEGREE SIGN}C"}
+)
+_UNIT_WORD = re.compile(r"[A-Za-z\N{MICRO SIGN}\N{GREEK SMALL LETTER MU}\N{OHM SIGN}Ω°]+")
+
+
+def _scaled(token: str) -> set[tuple[str | None, str]]:
+    """Every way a unit symbol reads as an SI ``(prefix, base)``; case-sensitive."""
+    found: set[tuple[str | None, str]] = {(None, token)} if token in _SI_BASES else set()
+    found |= {
+        (prefix, token[len(prefix) :])
+        for prefix in _SI_PREFIXES
+        if token.startswith(prefix) and token[len(prefix) :] in _SI_BASES
+    }
+    return found
+
+
+def _rescales(written: str, accepted: str) -> bool:
+    """Two symbols that differ only in case are one base under different SI prefixes.
+
+    ``mW`` and ``MW``, ``mm`` and ``Mm``, ``pF`` and ``PF`` are different units, so a student
+    who writes one for the other is wrong, not careless with the case.
+    """
+    return any(
+        base == other and prefix != scale
+        for prefix, base in _scaled(written)
+        for scale, other in _scaled(accepted)
+    )
+
+
+def _same_unit(written: str, accepted: str) -> bool:
+    """The written unit is the accepted one, or differs from it only by a harmless case error.
+
+    The 0625 schemes accept "incorrect use of upper-case and lower-case symbols, e.g. pA for Pa",
+    but not a changed SI prefix (``MW`` for ``mW``), which is another unit.
+    """
+    if written == accepted:
+        return True
+    if written.casefold() != accepted.casefold():
+        return False
+    pairs = list(zip(_UNIT_WORD.findall(written), _UNIT_WORD.findall(accepted), strict=False))
+    return not any(a != b and _rescales(a, b) for a, b in pairs)
+
+
+def _in_units(unit: str, units: Iterable[str]) -> bool:
+    """A written unit is one of the accepted units, allowing a case error that changes no prefix."""
+    return any(_same_unit(unit, accepted) for accepted in units)
 
 
 def _unit_ok(
@@ -1106,23 +1221,26 @@ def _unit_ok(
 
     A bare value with no printed unit is also accepted when ``worked`` (the last working line
     stating the same value) carries a suitable unit. A unit on the answer line, right or wrong,
-    is never replaced by one from the working.
+    is never replaced by one from the working. A case error in the unit symbols is forgiven
+    (``M/S`` for ``m/s``): the 0625 schemes accept "incorrect use of upper-case and lower-case
+    symbols", unless the case changes an SI prefix (``MW`` for ``mW``).
     """
     units = {_normalise(unit) for unit in (target.unit, *target.unit_aliases) if unit}
     if currency is not None and not _currency_ok(currency, units):
         return False, f"currency {currency!r} not accepted"
     if rest:
-        return (True, "") if rest in units else (False, f"unit {rest!r} not accepted")
+        return (True, "") if _in_units(rest, units) else (False, f"unit {rest!r} not accepted")
     if currency is not None:  # the symbol supplies the unit
         return True, ""
     if target.unit is None or not target.unit_required:
         return True, ""
     if printed is not None and _normalise(printed):
-        return (True, "") if _normalise(printed) in units else (False, "required unit missing")
+        ok = _in_units(_normalise(printed), units)
+        return (True, "") if ok else (False, "required unit missing")
     if worked is not None and (
         _currency_ok(worked.currency, units)
         if worked.currency is not None
-        else bool(worked.rest) and worked.rest in units
+        else bool(worked.rest) and _in_units(worked.rest, units)
     ):
         return True, ""
     return False, "required unit missing"
@@ -1282,6 +1400,9 @@ def _branch(
             base[point.id], why[point.id] = False, f"contradicted by {_fill(against, display)!r}"
         else:
             base[point.id], why[point.id] = True, f"evidence {_fill(found, display)!r}"
+    for pid, reason in _first_n_denied(rubric, answers, display).items():
+        if base[pid]:
+            base[pid], why[pid] = False, reason
     implied_by: dict[str, list[str]] = {}
     for point in rubric.points:
         for implied in point.implies:
@@ -1303,6 +1424,76 @@ def _branch(
         if base[point.id] and missing and not awarded[point.id]:
             why[point.id] = f"{why[point.id]}; needs {', '.join(missing)} (not awarded)"
     return awarded, why
+
+
+def _responses(count: int, joins: Sequence[Sequence[int]]) -> list[list[int]]:
+    """Lines ``0..count-1`` as responses in order; the lines of each join are one response."""
+    parent = list(range(count))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    for join in joins:
+        for i in join:
+            low, high = sorted((find(i), find(join[0])))
+            parent[high] = low  # the root is the earliest line
+    found: dict[int, list[int]] = {}
+    for i in range(count):
+        found.setdefault(find(i), []).append(i)
+    return [found[root] for root in sorted(found)]
+
+
+def _first_n_denied(
+    rubric: Rubric, answers: Sequence[_Line], display: Mapping[str, str]
+) -> dict[str, str]:
+    """Per ``first_n`` group, the members with no evidence among its first n responses, and why.
+
+    The responses are the answer lines in order, minus the group's ``ignore_any`` lines. A
+    member's evidence line and its ``contradicts_any`` lines merge into one incorrect response at
+    the earliest of them (Cambridge: two contradicting responses are a single incorrect one,
+    wherever they fall). Every other line is a response: a member's, or an incorrect one that
+    still counts towards n. A member earns only through a response within the first n, so
+    evidence in the working band, or after n, earns nothing.
+    """
+    by_id = {point.id: point for point in rubric.points}
+    denied: dict[str, str] = {}
+    for group in rubric.groups:
+        if group.kind != "first_n":
+            continue
+        ignored = {_fill(text, display) for text in group.ignore_any}
+        lines = [line.text for line in answers if line.text not in ignored]
+
+        def written(texts: Iterable[str]) -> set[str]:
+            return {_fill(text, display) for text in texts}
+
+        forms = {m: written(by_id[m].evidence_any) for m in group.members}
+        against = {m: written(by_id[m].contradicts_any) for m in group.members}
+        owner = [next((m for m in group.members if text in forms[m]), None) for text in lines]
+        joins = []
+        for member in group.members:
+            right = [i for i, who in enumerate(owner) if who == member]
+            wrong = [i for i, text in enumerate(lines) if text in against[member]]
+            if right and wrong:
+                joins.append([*right, *wrong])
+        responses = _responses(len(lines), joins)
+        credited = {
+            owner[response[0]] for response in responses[: group.count] if len(response) == 1
+        }
+        for member in group.members:
+            if member in credited:
+                continue
+            rank = next(
+                (k for k, r in enumerate(responses, 1) if any(owner[i] == member for i in r)), None
+            )
+            denied[member] = (
+                "first_n: evidence is not among the answer lines"
+                if rank is None
+                else f"first_n: evidence is response {rank}, beyond the first "
+                f"{group.count} responses"
+            )
+    return denied
 
 
 def _wrong_extras(

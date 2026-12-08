@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 
-from scripts.synth_written import rubrics, schemes
+from scripts.synth_written import award, rubrics, schemes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -699,3 +699,90 @@ def test_each_authored_paper_checks_clean_against_its_parsed_scheme(stem):
     if not (rubrics.DATA_DIR / f"{stem}.yaml").exists():
         pytest.skip("not authored yet")
     assert rubrics.check_paper(stem) == []
+
+
+_LIST_GROUPS = {
+    ("0625_m21_62", "2e"),
+    ("0625_s23_42", "9d"),
+    ("0625_s25_43", "9c"),
+    ("0625_w24_42", "3a"),
+}
+_ANY_N_GROUPS = {
+    ("0625_s25_43", "4a"),
+    ("0625_s25_43", "5d"),
+    ("0625_s25_43", "9a_i"),
+    ("0625_w24_42", "4b"),
+    ("0625_w24_42", "5d"),
+    ("0625_w24_42", "9a"),
+}
+
+
+def _authored_leaves(stem: str) -> dict[str, award.Rubric]:
+    if not (rubrics.DATA_DIR / f"{stem}.yaml").exists():
+        pytest.skip("not authored yet")
+    return {rubric.leaf_id: rubric for rubric in rubrics.load_rubrics(stem)}
+
+
+def test_only_the_four_true_list_groups_are_first_n_and_the_explain_caps_stay_best_n():
+    found: dict[str, set[tuple[str, str]]] = {"first_n": set(), "any_n": set()}
+    for stem in sorted({stem for stem, _ in _LIST_GROUPS | _ANY_N_GROUPS}):
+        for leaf_id, rubric in _authored_leaves(stem).items():
+            for group in rubric.groups:
+                if group.kind in found:
+                    found[group.kind].add((stem, leaf_id))
+                assert not group.list_rule  # the old list rule is enabled nowhere
+    assert found == {"first_n": _LIST_GROUPS, "any_n": _ANY_N_GROUPS}
+
+
+@pytest.mark.parametrize(
+    ("stem", "leaf_id", "lines", "marks"),
+    [
+        # Cambridge generic principle 5, n = 2 (the old best-n engine gave 1, 2, 1, 2, 2).
+        (
+            "0625_s23_42",
+            "9d",
+            ("wear sunglasses", "wear a lab coat", "limit the time of exposure"),
+            0,
+        ),
+        (
+            "0625_s23_42",
+            "9d",
+            ("limit the time of exposure", "wear sunglasses", "store sources in lead boxes"),
+            1,
+        ),
+        ("0625_w24_42", "3a", ("nuclear fission", "geothermal", "wind"), 0),
+        (
+            "0625_s25_43",
+            "9c",
+            ("thinner cables can be used", "pylons can be further apart", "more power is lost"),
+            2,
+        ),
+        (
+            "0625_s25_43",
+            "9c",
+            ("more power is lost", "thinner cables can be used", "pylons can be further apart"),
+            1,
+        ),
+        # The remaining probes: a contradicting pair is one incorrect response, as is m21 2e's miss.
+        (
+            "0625_s25_43",
+            "9c",
+            ("less power is lost", "more power is lost", "thinner cables can be used"),
+            1,
+        ),
+        (
+            "0625_m21_62",
+            "2e",
+            ("the same colour of cup", "the same lid", "same volume of water"),
+            0,
+        ),
+    ],
+)
+def test_the_cambridge_list_rule_awards_the_true_list_leaves(stem, leaf_id, lines, marks):
+    rubric = _authored_leaves(stem)[leaf_id]
+    spec = {
+        "leaf_id": leaf_id,
+        "class": "t",
+        "blocks": [{"region": "answer", "text": "\n".join(lines)}],
+    }
+    assert award.evaluate(rubric, spec).official_marks == marks
