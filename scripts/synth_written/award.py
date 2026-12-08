@@ -110,6 +110,7 @@ from pydantic import (
 
 from lemely.core.loose_schemas import AnswerPoint  # noqa: TC001
 from lemely.core.point_groups import group_capped_points_total, group_points
+from scripts.synth_written import units
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -1235,7 +1236,7 @@ _SI_PREFIXES = frozenset(
 _SI_BASES = frozenset(
     {"m", "g", "s", "A", "K", "mol", "cd", "Hz", "N", "Pa", "J", "W", "C", "V", "F", "S"}
     | {"\N{OHM SIGN}", "\N{GREEK CAPITAL LETTER OMEGA}", "Wb", "T", "H", "lm", "lx", "Bq", "Gy"}
-    | {"Sv", "eV", "L", "l", "min", "h", "\N{DEGREE SIGN}C"}
+    | {"Sv", "eV", "L", "l", "min", "h", "\N{DEGREE SIGN}C", "%"}
 )
 _UNIT_WORD = re.compile(r"[A-Za-z\N{MICRO SIGN}\N{GREEK SMALL LETTER MU}\N{OHM SIGN}Ω°]+")
 
@@ -1264,18 +1265,50 @@ def _rescales(written: str, accepted: str) -> bool:
     )
 
 
-def _same_unit(written: str, accepted: str) -> bool:
-    """The written unit is the accepted one, or differs from it only by a harmless case error.
-
-    The 0625 schemes accept "incorrect use of upper-case and lower-case symbols, e.g. pA for Pa",
-    but not a changed SI prefix (``MW`` for ``mW``), which is another unit.
-    """
-    if written == accepted:
-        return True
+def _casefold_pairs(written: str, accepted: str) -> bool:
+    """Equal but for case, and no symbol changes an SI prefix (``mW`` is not ``MW``)."""
     if written.casefold() != accepted.casefold():
         return False
     pairs = list(zip(_UNIT_WORD.findall(written), _UNIT_WORD.findall(accepted), strict=False))
     return not any(a != b and _rescales(a, b) for a, b in pairs)
+
+
+def _by_casefold(key: units.UnitKey) -> units.UnitKey:
+    return tuple(sorted(key, key=lambda factor: (factor[0].casefold(), factor[0])))
+
+
+def _same_structure(written: str, accepted: str) -> bool:
+    """Both units parse (:func:`units.unit_key`) and have the same factors, case aside.
+
+    ``mol dm⁻³`` is ``mol/dm³``; ``MOL/DM3`` too (case only), but ``MW/m²`` is not ``mW/m²``.
+    """
+    first, second = units.unit_key(written), units.unit_key(accepted)
+    if first is None or second is None:
+        return False
+    if first == second:
+        return True
+    first, second = _by_casefold(first), _by_casefold(second)
+    return len(first) == len(second) and all(
+        power == other_power
+        and symbol.casefold() == other.casefold()
+        and (symbol == other or not _rescales(symbol, other))
+        for (symbol, power), (other, other_power) in zip(first, second, strict=True)
+    )
+
+
+def _same_unit(written: str, accepted: str) -> bool:
+    """The written unit is the accepted one, or differs from it only by a harmless case error.
+
+    The 0625 schemes accept "incorrect use of upper-case and lower-case symbols, e.g. pA for Pa",
+    but not a changed SI prefix (``MW`` for ``mW``), which is another unit. A unit written in a
+    form nobody listed (``mol dm⁻³`` for ``mol/dm³``) is the accepted one when both read as the
+    same symbols and exponents; no conversion is made between different units.
+    """
+    return (
+        written == accepted
+        or _casefold_pairs(written, accepted)
+        or _same_structure(written, accepted)
+    )
 
 
 def _in_units(unit: str, units: Iterable[str]) -> bool:

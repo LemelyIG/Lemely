@@ -125,6 +125,12 @@ UNITS_WITH_SPELLINGS = frozenset(
         "m/s\N{SUPERSCRIPT TWO}",
         "kg/m\N{SUPERSCRIPT THREE}",
         "g/cm\N{SUPERSCRIPT THREE}",
+        "mol/dm\N{SUPERSCRIPT THREE}",
+        "g/dm\N{SUPERSCRIPT THREE}",
+        "dm\N{SUPERSCRIPT THREE}",
+        "kJ/mol",
+        "cm\N{SUPERSCRIPT THREE}/min",
+        "mol",
         "rad",
     }
 )

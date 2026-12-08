@@ -417,6 +417,19 @@ def test_a_unit_without_a_standard_table_entry_needs_no_aliases(tmp_path):
     assert _check(tmp_path, data) == []
 
 
+@pytest.mark.parametrize("unit", ["mol/dm³", "g/dm³", "dm³", "kJ/mol", "cm³/min", "mol"])
+def test_the_chemistry_units_a_student_spells_several_ways_need_aliases(tmp_path, unit):
+    """The renderer draws the aliases, so the author must list them (L10 A1)."""
+    data = _paper()
+    target = _leaf_of(data, "2b")["points"][0]["target"]
+    target["unit"] = unit
+    target["unit_aliases"] = []
+    problems = _check(tmp_path, data)
+    assert any(p.startswith("2b:") and "unit_aliases" in p and unit in p for p in problems)
+    target["unit_aliases"] = ["written another way"]
+    assert _check(tmp_path, data) == []
+
+
 def test_every_problem_is_reported_not_just_the_first(tmp_path):
     data = _paper()
     _leaf_of(data, "3")["answer_type"] = "essay"
