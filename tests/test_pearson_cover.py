@@ -112,6 +112,19 @@ Mathematics A (4MA1)
 Paper 1FR
 """
 
+# The cancelled May/June 2020 series: the papers were printed for 19 May 2020 and sat in
+# November 2020 (the mark schemes and reports say "November 2020").
+QP_MAY_2020_CANCELLED_1FR = """\
+Please check the examination details below before entering your candidate information
+Pearson Edexcel
+International GCSE
+Tuesday 19 May 2020
+Morning (Time: 2 hours) Paper Reference 4MA1/1FR
+Mathematics A
+Paper 1FR
+Foundation Tier
+"""
+
 # Built, not copied: the unit codes and the "/01R" form are from Pearson's modular
 # specification and the June 2026 listing; the November date is the Pearson timetable's.
 QP_MODULAR_NOV_2026_1HR = """Pearson Edexcel International GCSE
@@ -136,6 +149,7 @@ Unit 1 Higher Tier
         (MS_NOV_2025_2H, (LINEAR_CODE, 2, H, False), (NOV, 2025)),
         (MS_STANDARDISATION_JAN_2021_1FR, (LINEAR_CODE, 1, F, True), (JAN, 2021)),
         (QP_MODULAR_NOV_2026_1HR, (MODULAR_CODE, 1, H, True), (NOV, 2026)),
+        (QP_MAY_2020_CANCELLED_1FR, (LINEAR_CODE, 1, F, True), (NOV, 2020)),
     ],
 )
 def test_a_cover_names_its_paper_and_series(

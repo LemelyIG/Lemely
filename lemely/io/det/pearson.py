@@ -34,7 +34,8 @@ Series
 
 Pearson sat 4MA1 in January (to January 2023), May/June and Oct/Nov. :class:`PearsonSeries`
 names all three and a cover read reports January as January. The stores cannot hold it yet:
-see :attr:`PearsonSession.storable_month`.
+see :attr:`PearsonSession.storable_month`. The cancelled May/June 2020 series was sat in
+November 2020, so a cover that prints a May or June 2020 date reads as Oct/Nov 2020.
 """
 
 from __future__ import annotations
@@ -207,6 +208,13 @@ _SERIES_RE = re.compile(
 )
 # "Updated October 2023" sits above the real "Summer 2023" on a revised mark scheme.
 _UPDATED_RE = re.compile(r"\bUpdated\s+[A-Za-z]+\s+20\d{2}\b", re.IGNORECASE)
+# Pearson cancelled the May/June 2020 series. The papers printed for it were sat in the
+# November 2020 series: the question paper covers still print "19 May 2020" and "4 June 2020",
+# the mark schemes and examiner reports say "November 2020", and the files are dated 4 and
+# 6 November 2020. Seen in all 8 papers of the series; no mark scheme says Summer 2020.
+_SAT_INSTEAD: dict[tuple[PearsonSeries, int], tuple[PearsonSeries, int]] = {
+    (PearsonSeries.MAY_JUNE, 2020): (PearsonSeries.OCT_NOV, 2020),
+}
 _FOUNDATION_RE = re.compile(r"\bFoundation\s+Tier\b", re.IGNORECASE)
 _HIGHER_RE = re.compile(r"\bHigher\s+Tier\b", re.IGNORECASE)
 
@@ -247,7 +255,8 @@ def _read_session(text: str) -> PearsonSession | None:
         found.add((_SERIES_BY_WORD[word.group(1).lower()], int(word.group(2))))
     if len(found) != 1:
         return None
-    series, year = next(iter(found))
+    printed = next(iter(found))
+    series, year = _SAT_INSTEAD.get(printed, printed)
     return PearsonSession(series, year)
 
 
