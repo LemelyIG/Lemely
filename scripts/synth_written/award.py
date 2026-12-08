@@ -38,6 +38,18 @@ Matching rules (plan §3.2):
 * Drawing, graph, chart and table ``criteria`` read the renderer's own
   ``measures`` on ``grid``/``diagram``/``table`` blocks: every counted block that
   measured the quantity must lie inside the bounds, and one must have measured it.
+* A unit also matches by structure (:mod:`units`): ``mol dm⁻³``, ``mol/dm3`` and ``mol dm^-3`` are
+  one unit, a case error is forgiven as above, a changed SI prefix never is, and no unit is
+  converted. A target whose ``unit`` is the multiplication sign is a magnification: ``x12``,
+  ``X 12``, ``12 x`` and ``12 times`` read as 12 with the unit given (a bare ``12`` needs
+  ``unit_required`` off).
+* ``awrt`` ("answers which round to"): the goal accepts ``a - h <= c < a + h`` (``h`` is half the
+  last decimal place of the authored string, mirrored below zero), and the answer must be written to
+  at least that many decimal places (``0.52`` is not ``awrt 0.520``). ``cso`` ("correct solution
+  only") keeps an A only when every other positive, non-SC mark is awarded and no ``wrong_work_any``
+  line is written, whatever ``isw`` says. ``chem`` compares a point's evidence lines as chemical
+  formulae or equations (:mod:`chem`): subscripts, charges, species order, coefficients and state
+  symbols, as that point's spec says.
 * Kinds: ``B`` (evidence or an independent value), ``M`` and ``C`` (evidence),
   ``A`` (value, gated by ``depends_on`` unless ``standalone``, ``cao`` or it
   only ``implies`` compensatory points), ``dep`` (gated by ``depends_on``,
@@ -91,7 +103,7 @@ import json
 import math
 import operator
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any, Literal
@@ -110,7 +122,8 @@ from pydantic import (
 
 from lemely.core.loose_schemas import AnswerPoint  # noqa: TC001
 from lemely.core.point_groups import group_capped_points_total, group_points
-from scripts.synth_written import units
+from scripts.synth_written import chem, units
+from scripts.synth_written.chem import ChemSpec  # noqa: TC001
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -155,6 +168,7 @@ _NOT_A_UNIT = re.compile(
     r"|(?<![A-Za-z°µΩ^+\-\N{MINUS SIGN}\N{EN DASH}⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹])\d"
 )
 
+_AWRT = re.compile(r"-?\d+(?:\.\d+)?")
 _MAX_EXPRESSION = 300
 _MAX_CLEAN_POINTS = 14
 _MAX_EXPONENT = 64
@@ -237,6 +251,9 @@ class _Parsed:
     """Written as ``a/b`` that is not in lowest terms (or not over whole numbers)."""
     currency: str | None = None
     """The currency symbol written before the number (``$27.80``), if any."""
+    places: int | None = None
+    """Decimal places the number is written to (standard form: mantissa places less the power);
+    None for an exact fraction or mixed number, which is written to any precision."""
 
 
 def _parse_mixed(text: str) -> _Parsed | None:
@@ -262,6 +279,7 @@ def _parse_value(text: str) -> _Parsed | None:
         return None
     value = _fraction(match["a"])
     unsimplified = False
+    places = None if match["b"] is not None else len(match["a"].partition(".")[2])
     if match["b"] is not None:
         divisor = _fraction(match["b"])
         if divisor == 0:
@@ -275,10 +293,37 @@ def _parse_value(text: str) -> _Parsed | None:
         if abs(power) > _MAX_EXPONENT:  # no answer is that big, and the power would be enormous
             return None
         value *= Fraction(10) ** power
+        places = None if places is None else places - power
     rest = _normalise(match["rest"])
     if _NOT_A_UNIT.search(rest):  # an expression such as ``2/x - 1`` is never its leading number
         return None
-    return _Parsed(value, match["number"].strip(), rest, unsimplified, match["cur"])
+    return _Parsed(value, match["number"].strip(), rest, unsimplified, match["cur"], places)
+
+
+_MAGNIFIED = (
+    re.compile(r"^[\N{MULTIPLICATION SIGN}xX]\s*(?P<number>[\d.].*)$"),
+    re.compile(r"^(?P<number>.+?)\s*(?:[\N{MULTIPLICATION SIGN}xX]|times)$", re.IGNORECASE),
+)
+MAGNIFICATION = "\N{MULTIPLICATION SIGN}"
+"""The ``unit`` of a magnification target (biology, 0610 paper 4 and 6): ``x12`` is 12 times."""
+
+
+def _magnified(text: str) -> _Parsed | None:
+    """``x12``, ``X 12``, ``12 x`` or ``12 times`` (or with the multiplication sign): 12 times."""
+    text = _normalise(text)
+    for pattern in _MAGNIFIED:
+        match = pattern.match(text)
+        parsed = None if match is None else _parse_value(match["number"])
+        if parsed is not None and not parsed.rest:
+            return replace(parsed, rest=MAGNIFICATION)
+    return None
+
+
+def _answer_value(text: str, target: Target) -> _Parsed | None:
+    """What a final-answer line states for ``target``; a magnification target also reads ``x12``."""
+    if target.unit == MAGNIFICATION and (magnified := _magnified(text)) is not None:
+        return magnified
+    return _parse_value(text)
 
 
 def _line_value(text: str) -> Fraction | None:
@@ -414,11 +459,20 @@ class Target(_Model):
     unit_aliases: list[str] = Field(default_factory=list)
     compute: str | None = None
     """Point-level expression overriding the rubric ``compute`` for this value."""
+    awrt: StrictStr | None = None
+    """"Answers which round to" (Pearson 4MA1, Cambridge physics): a decimal string whose trailing
+    zeros count (``"0.520"``). It accepts a value ``c`` with ``a - h <= c < a + h`` for
+    ``h = 0.5 * 10**-d`` (mirrored below zero) written to at least ``d`` decimal places."""
 
     @model_validator(mode="after")
     def _shape(self) -> Target:
-        if (self.value is None) == (self.range is None):
-            raise ValueError("a target needs exactly one of value or range")
+        if sum(item is not None for item in (self.value, self.range, self.awrt)) != 1:
+            raise ValueError("a target needs exactly one of value, range or awrt")
+        if self.awrt is not None:
+            if _AWRT.fullmatch(self.awrt) is None:
+                raise ValueError(f"awrt must be a decimal string such as '2.35', not {self.awrt!r}")
+            if self.tol_abs is not None or self.compute is not None:
+                raise ValueError("an awrt target takes no tol_abs or compute")
         for number in (self.value, self.tol_abs, *(self.range or ())):
             if number is not None:
                 _fraction(number)
@@ -479,10 +533,32 @@ class Point(_Model):
     """Read only the table cell ``(row, col)``: the evidence must be written there."""
     after_zero: StrictBool = False
     """Awarded only when the leaf's other points earned no mark: "if 0 scored, SC1 for ..."."""
+    chem: ChemSpec | None = None
+    """Compare this point's evidence lines as chemical formulae or equations (see :mod:`chem`)."""
+    cso: StrictBool = False
+    """"Correct solution only", an A point: kept only when every other positive, non-SC mark of the
+    leaf is awarded and no ``wrong_work_any`` line is written, whatever ``isw`` says."""
 
     @model_validator(mode="after")
     def _shape(self) -> Point:
         name = f"point {self.id!r}"
+        if self.cso:
+            if self.kind != "A":
+                raise ValueError(f"{name}: only A points take cso")
+            if self.standalone or self.implies:
+                raise ValueError(f"{name}: a cso point cannot be standalone or imply points")
+        if self.chem is not None:
+            if self.kind not in ("B", "M", "C", "dep"):
+                raise ValueError(f"{name}: only B, M, C and dep points take chem")
+            if (
+                self.slot is not None
+                or self.cell is not None
+                or self.target is not None
+                or self.criteria
+            ):
+                raise ValueError(f"{name}: a chem point takes no slot, cell, target or criteria")
+            if not self.evidence_any:
+                raise ValueError(f"{name}: a chem point needs evidence_any")
         if self.after_zero and self.kind in ("A", "SC"):
             raise ValueError(
                 f"{name}: only B, M, C and dep points take after_zero (SC already does)"
@@ -628,6 +704,7 @@ class Rubric(_Model):
         _check_graph(self)
         _check_tariff(self)
         _check_expressions(self)
+        _check_chem(self)
         _check_show_that(self)
         _check_fidelity(self)
         return self
@@ -660,6 +737,11 @@ def _check_references(rubric: Rubric) -> None:
             raise ValueError(
                 f"point {point.id!r} cannot build on after_zero point {sorted(needed)}"
             )
+    final = {point.id for point in rubric.points if point.cso}
+    for point in rubric.points:
+        needed = final & set(point.depends_on)
+        if needed:
+            raise ValueError(f"point {point.id!r} cannot depend on cso point {sorted(needed)}")
     special = _special(rubric)
     if special & set(members):
         raise ValueError("special case (SC) points cannot join a group")
@@ -817,6 +899,8 @@ def _check_expressions(rubric: Rubric) -> None:
             raise ValueError("ft_from needs compute and its symbol in inputs")
         if any(p.kind == "A" and p.target and p.target.range for p in rubric.points):
             raise ValueError("ft_from cannot recompute a range target")
+        if any(p.target is not None and p.target.awrt is not None for p in rubric.points):
+            raise ValueError("ft_from cannot use an awrt target")
         if not _truth(rubric.ft_guard, names):
             raise ValueError("ft_guard is false for the rubric's own inputs")
     elif rubric.ft_guard is not None:
@@ -845,6 +929,27 @@ def _check_expressions(rubric: Rubric) -> None:
             for placeholder in _PLACEHOLDER.findall(template):
                 if placeholder not in rubric.inputs:
                     raise ValueError(f"group {group.id!r}: unknown placeholder {{{placeholder}}}")
+
+
+def _check_chem(rubric: Rubric) -> None:
+    """A chem point's evidence must be forms the chemistry matcher can read, so each can match."""
+    display = {name: _display(value) for name, value in rubric.inputs.items()}
+    listed = {
+        member
+        for group in rubric.groups
+        if group.kind == "first_n" or group.list_rule
+        for member in group.members
+    }
+    for point in rubric.points:
+        if point.chem is None:
+            continue
+        if point.id in listed:
+            raise ValueError(
+                f"point {point.id!r}: a chem point cannot join a first_n or list_rule group"
+            )
+        for text in (*point.evidence_any, *point.contradicts_any):
+            if (why := chem.evidence_problem(_fill(text, display), point.chem)) is not None:
+                raise ValueError(f"point {point.id!r}: chem evidence {text!r}: {why}")
 
 
 def _check_show_that(rubric: Rubric) -> None:
@@ -1182,21 +1287,44 @@ class _Goal:
     high: Fraction | None = None
     tol: Fraction = Fraction(0)
     blocked: str | None = None
+    low_open: bool = False
+    high_open: bool = False
+    awrt: str | None = None
+    """The authored "answers which round to" figure, when this goal is one."""
+    places: int = 0
+    """Decimal places an awrt answer must show."""
 
     def accepts(self, candidate: Fraction) -> bool:
         if self.blocked is not None:
             return False
         if self.low is not None and self.high is not None:
-            return self.low <= candidate <= self.high
+            above = candidate > self.low if self.low_open else candidate >= self.low
+            below = candidate < self.high if self.high_open else candidate <= self.high
+            return above and below
         return bool(sympy.Abs(_sym(candidate) - self.value) <= _sym(self.tol))
 
     def describe(self) -> str:
+        if self.awrt is not None:
+            return f"awrt {self.awrt}"
         if self.low is not None:
             return f"[{self.low}, {self.high}]"
         return f"{self.value}±{self.tol}" if self.tol else f"exactly {self.value}"
 
 
 def _typed_goal(target: Target, *, cao: bool) -> _Goal:
+    if target.awrt is not None:
+        centre = _fraction(target.awrt)
+        places = len(target.awrt.partition(".")[2])
+        half = Fraction(1, 2) / 10**places
+        below = centre < 0  # the half-open interval mirrors below zero
+        return _Goal(
+            low=centre - half,
+            high=centre + half,
+            low_open=below,
+            high_open=not below,
+            awrt=target.awrt,
+            places=places,
+        )
     if target.range is not None:
         return _Goal(low=_fraction(target.range[0]), high=_fraction(target.range[1]))
     tol = Fraction(0) if cao or target.tol_abs is None else _fraction(target.tol_abs)
@@ -1388,7 +1516,9 @@ def _value_status(
         return False, goal.blocked
     if point.target is None:
         raise ValueError(f"point {point.id!r} has no target")
-    numeric = [(line, parsed) for line in answers if (parsed := _parse_value(line.text))]
+    numeric = [
+        (line, parsed) for line in answers if (parsed := _answer_value(line.text, point.target))
+    ]
     if not numeric:
         return False, "no numeric final answer"
     verdicts = {goal.accepts(parsed.value) for _, parsed in numeric}
@@ -1398,6 +1528,8 @@ def _value_status(
     for line, parsed in numeric:
         if not goal.accepts(parsed.value):
             return False, f"value {parsed.text} outside {goal.describe()}"
+        if goal.awrt is not None and parsed.places is not None and parsed.places < goal.places:
+            return False, f"awrt: {parsed.text} shows fewer than {goal.places} decimal places"
         if rubric.flags.cao and parsed.unsimplified:
             return False, f"cao: {parsed.text} is not in its simplest form"
         ok, why = _unit_ok(
@@ -1484,6 +1616,46 @@ def _slot_evidence(
     return found, None
 
 
+def _seen(point: Point, form: str, display: Mapping[str, str], written: set[str]) -> bool:
+    """The evidence form is written as a whole line (a chem point reads it as chemistry)."""
+    filled = _fill(form, display)
+    if point.chem is None:
+        return filled in written
+    return any(chem.matches(line, filled, point.chem) for line in written)
+
+
+def _deny_cso(
+    rubric: Rubric, awarded: dict[str, bool], why: dict[str, str], working: Sequence[_Line]
+) -> None:
+    """Take back every cso A that the leaf's working or its other marks do not support.
+
+    A cso point stays only when every other positive, non-SC mark is awarded (an ``after_zero``
+    point is a fallback, not part of the solution) and no ``wrong_work_any`` line is written,
+    whatever ``isw`` says. It is decided on the fixpoint's result, so no cso point can deny another.
+    """
+    held = [point for point in rubric.points if point.cso and awarded[point.id]]
+    if not held:
+        return
+    solution = {
+        point.id
+        for point in rubric.points
+        if point.value > 0 and point.kind != "SC" and not point.after_zero
+    }
+    wrong = {_normalise(text) for text in rubric.wrong_work_any}
+    spoilt = next((line for line in working if line.text in wrong), None)
+    settled = dict(awarded)
+    for point in held:
+        missing = sorted(pid for pid in solution - {point.id} if not settled[pid])
+        if missing:
+            reason = f"cso: {', '.join(missing)} not awarded"
+        elif spoilt is not None:
+            reason = f"cso: wrong working {spoilt.raw.strip()!r}"
+        else:
+            continue
+        awarded[point.id] = False
+        why[point.id] = f"{why[point.id]}; {reason}"
+
+
 def _branch(
     rubric: Rubric,
     content: _Content,
@@ -1518,10 +1690,12 @@ def _branch(
         if point.slot is not None and point.evidence_any:
             found, slot_why = _slot_evidence(point, content, display)
         else:
-            found = next((e for e in point.evidence_any if _fill(e, display) in written), None)
+            found = next((e for e in point.evidence_any if _seen(point, e, display, written)), None)
         against = None  # a list_rule member's wrong answers are counted, not a veto on its point
         if point.id not in listed:
-            against = next((c for c in point.contradicts_any if _fill(c, display) in written), None)
+            against = next(
+                (c for c in point.contradicts_any if _seen(point, c, display, written)), None
+            )
         if not point.evidence_any:
             base[point.id], why[point.id] = True, "no own evidence required"
         elif found is None:
@@ -1553,6 +1727,7 @@ def _branch(
         missing = [need for need in point.depends_on if not awarded[need]]
         if base[point.id] and missing and not awarded[point.id]:
             why[point.id] = f"{why[point.id]}; needs {', '.join(missing)} (not awarded)"
+    _deny_cso(rubric, awarded, why, working)
     return awarded, why
 
 
