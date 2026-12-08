@@ -19,12 +19,13 @@ import {
 } from "../../scripts/check_copy.mjs"
 
 /*
- * Owner decision 118 (2026-12-08): the approved wording of "mark without the missing pages",
- * written out a second time here on purpose. Editing the module alone must fail this file, so a
+ * Owner decisions 118 and 120 (2026-12-08): the approved wording of "mark without the missing
+ * pages", written out a second time here on purpose. Editing the module alone must fail this file, so a
  * change of words is always a change of decision.
  */
 const APPROVED = {
   consent: "Questions 4-6 are on missing pages. They'll score 0.",
+  consentOne: "Question 5 is on a missing page. It'll score 0.",
   maybeMissing: "Some pages may be missing. Anything we can't see scores 0.",
   result: "Missing page: scored 0.",
   codes: {
@@ -32,6 +33,7 @@ const APPROVED = {
     answer_sheet_unsupported: "We can't mark separate answer sheets.",
     nothing_missing: "No pages missing. Mark as usual.",
     try_later: "No tries left today. Try tomorrow.",
+    could_not_start: "Couldn't start marking. Try again.",
     already_running: "Already marking.",
     pages_changed: "Your photos changed. Check them again.",
     consent_changed: "The missing questions changed. Check again.",
@@ -66,8 +68,9 @@ function allCopy(): string[] {
 }
 
 describe("the approved wording", () => {
-  it("is exactly decision 118, line by line", () => {
+  it("is exactly decisions 118 and 120, line by line", () => {
     expect(consentLine("4-6", 3)).toBe(APPROVED.consent)
+    expect(consentLine("5", 1)).toBe(APPROVED.consentOne)
     expect(CONSENT_MAYBE_MISSING).toBe(APPROVED.maybeMissing)
     expect(RESULT_MISSING).toBe(APPROVED.result)
     for (const [code, text] of Object.entries(APPROVED.codes)) {
@@ -90,8 +93,19 @@ describe("the approved wording", () => {
     expect(consentLine("2-3", 2)).toBe("Questions 2-3 are on missing pages. They'll score 0.")
   })
 
-  it("has a singular consent line for one question, not worded by the owner yet", () => {
+  it("words one missing question in the singular (decision 120), chosen by the count", () => {
     expect(consentLine("5", 1)).toBe("Question 5 is on a missing page. It'll score 0.")
+    expect(consentLine("12", 1)).toBe("Question 12 is on a missing page. It'll score 0.")
+    expect(consentLine("5", 2)).toBe("Questions 5 are on missing pages. They'll score 0.")
+    expect(consentLine("4-6", 3)).not.toBe(APPROVED.consentOne)
+  })
+
+  it("keeps the daily-limit line for try_later alone and words the start fault apart", () => {
+    expect(copyFor("try_later", "student")).toBe("No tries left today. Try tomorrow.")
+    expect(copyFor("could_not_start", "student")).toBe("Couldn't start marking. Try again.")
+    expect(copyFor("could_not_start", "teacher")).toBe("Couldn't start marking. Try again.")
+    expect(MISSING_PAGES_CODES).toContain("could_not_start")
+    expect(copyFor("could_not_start", "student")).not.toBe(copyFor("try_later", "student"))
   })
 })
 

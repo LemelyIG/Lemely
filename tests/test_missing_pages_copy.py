@@ -127,6 +127,16 @@ def test_the_copy_file_never_renames_a_code(copy_source: str) -> None:
     } <= ts_codes(copy_source)
 
 
+def test_the_start_fault_has_its_own_code_apart_from_the_daily_limit(copy_source: str) -> None:
+    # Decision 120: ``try_later`` is only the daily limit; the claim fault that cannot happen
+    # under held locks is ``could_not_start``. The copy file lists both, so neither is unknown.
+    assert {"try_later", "could_not_start"} <= ts_codes(copy_source)
+    assert unknown_to_copy({"try_later", "could_not_start"}, copy_source) == set()
+    assert unknown_to_copy(
+        {"could_not_start"}, copy_source.replace('  "could_not_start",\n', "")
+    ) == {"could_not_start"}
+
+
 # --- what the words may never say --------------------------------------------------------------
 
 

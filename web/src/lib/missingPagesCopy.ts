@@ -1,8 +1,8 @@
 /*
  * Every sentence "mark without the missing pages" shows a person, in one place.
  *
- * Wording is owner decision 118 (2026-12-08), the approved short version, verbatim. It must not
- * change without a new decision. The server returns codes only; this file is where a code becomes
+ * Wording is owner decisions 118 and 120 (2026-12-08), the approved short version, verbatim. It
+ * must not change without a new decision. The server returns codes only; this file is where a code becomes
  * words. A code never changes when its wording does, and a wording never leaks into a code.
  *
  * What the words may never say (v17 §3.5 item 4): that missing questions are "left out of the
@@ -25,6 +25,7 @@ export const MISSING_PAGES_CODES = [
   "answer_sheet_unsupported",
   "nothing_missing",
   "try_later",
+  "could_not_start",
   "already_running",
   "pages_changed",
   "consent_changed",
@@ -49,8 +50,8 @@ export const CONSENT_MAYBE_MISSING = "Some pages may be missing. Anything we can
  * The consent line for a list we know. `range` is the questions as the screen writes them, for
  * example "4-6" or "4, 7, 9-10"; `count` is how many questions that is.
  *
- * The one-question form is not in decision 118 (it only words the plural). It is the same
- * sentence made singular, and waits for the owner's word with the rest of the screen.
+ * One missing question reads in the singular (decision 120); the plural line of decision 118
+ * stays for a range. The count picks the form, never the text of `range`.
  */
 export function consentLine(range: string, count: number): string {
   return count === 1
@@ -71,7 +72,9 @@ const WORDED: Partial<Record<MissingPagesCode, Worded>> = {
   clearer_photos_needed: { text: "Some photos are unclear. Retake them or mark as usual.", roles: BOTH },
   answer_sheet_unsupported: { text: "We can't mark separate answer sheets.", roles: BOTH },
   nothing_missing: { text: "No pages missing. Mark as usual.", roles: BOTH },
+  // Only the real daily limit. The claim fault below used to share this code (decision 120).
   try_later: { text: "No tries left today. Try tomorrow.", roles: BOTH },
+  could_not_start: { text: "Couldn't start marking. Try again.", roles: BOTH },
   already_running: { text: "Already marking.", roles: BOTH },
   pages_changed: { text: "Your photos changed. Check them again.", roles: BOTH },
   consent_changed: { text: "The missing questions changed. Check again.", roles: BOTH },
