@@ -244,7 +244,11 @@ def _window_refusal(metadata: ExamMetadata | None, catalogue: CatalogueService) 
     if metadata is None:
         return None
     return catalogue.window_refusal(
-        metadata.subject_code, metadata.session_month, metadata.session_year
+        metadata.subject_code,
+        metadata.session_month,
+        metadata.session_year,
+        metadata.paper_number,
+        metadata.paper_variant,
     )
 
 

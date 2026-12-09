@@ -240,7 +240,11 @@ def compute_coverage(
             group: _Group = (board, code, month, year)
             stored: _Group = (None, code, month, year) if dataset == "exam_dates" else group
             skip = practical[(board, code)] if windowed else set()
+            label = session_code(month, year)
             exact = {c for c in papers.get(group, set()) if c[0] not in skip}
+            # A paper no source has is excepted, not missing (owner decision 128).
+            excepted = {c for c in exact if windowed and is_unpublished(code, label, c[1])}
+            exact -= excepted
             numbers = syllabus[(board, code)] - skip
             offered = (
                 (active or assume_active)
@@ -257,10 +261,12 @@ def compute_coverage(
                     )
                 )
             )
-            label = session_code(month, year)
-            # Before the subject's first session, or a session the board never published.
-            if not offered or (
-                windowed and (year < first_year(code) or is_unpublished(code, label))
+            # Before the subject's first session, a session no source has, or one whose every
+            # paper is excepted.
+            if (
+                not offered
+                or (excepted and not exact)
+                or (windowed and (year < first_year(code) or is_unpublished(code, label)))
             ):
                 cells.append(Cell(label, "not_offered", 0, 0))
                 continue
@@ -305,6 +311,23 @@ def window_gaps(
         if red:
             gaps[dataset] = red
     return gaps
+
+
+def window_expects(
+    session: Session, code: str, *, today: date, pending: Sequence[Change] = ()
+) -> bool:
+    """Whether one subject's window holds any expected cell (loaded, ready or missing).
+
+    A subject with no papers in its catalogue has none, so no cell of it can be red:
+    :func:`window_gaps` alone would call it whole.
+    """
+    for dataset in WINDOWED:
+        found = compute_coverage(
+            session, dataset, today=today, only=code, assume_active=True, pending=pending
+        )
+        if any(c.state in ("loaded", "ready", "missing") for s in found.subjects for c in s.cells):
+            return True
+    return False
 
 
 def coverage_figures(coverage: Coverage) -> tuple[float | None, int]:

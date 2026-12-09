@@ -1102,6 +1102,7 @@ def _require_markable(
     paper_number: int,
     session_month: str | None = None,
     session_year: int | None = None,
+    paper_variant: int | None = None,
 ) -> None:
     """Stop the run, with the refusal's own sentence, for a paper Lemely does not mark.
 
@@ -1109,7 +1110,9 @@ def _require_markable(
     the subject's window. Called before the scheme is looked up or parsed, so a refused paper
     costs nothing.
     """
-    refusal = catalogue.marking_refusal(subject_code, paper_number, session_month, session_year)
+    refusal = catalogue.marking_refusal(
+        subject_code, paper_number, session_month, session_year, paper_variant
+    )
     if refusal is not None:
         raise PaperRefusedError(refusal)
 
@@ -1485,6 +1488,7 @@ def student_correct(
                             metadata.paper_number,
                             metadata.session_month,
                             metadata.session_year,
+                            metadata.paper_variant,
                         )
                     elif sibling_scheme is not None:
                         require_scheme_paper_markable(catalogue, sibling_scheme)

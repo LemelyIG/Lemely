@@ -241,8 +241,36 @@ def test_a_session_the_board_never_published_is_not_offered(
 
     _syllabus(sm, 1)
     assert _cell(_coverage(sm), "s20").state == "missing"
-    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s20")}))
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s20", None)}))
     assert _cell(_coverage(sm), "s20") == Cell("s20", "not_offered", 0, 0)
+
+
+def test_a_paper_no_source_has_is_excepted_not_missing(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    _syllabus(sm, 1)
+    _paper(sm, 1, 1)
+    _paper(sm, 1, 2)
+    _threshold(sm, 1, 2)  # variant 2 is loaded; variant 1 has nothing anywhere
+    assert _cell(_coverage(sm)) == Cell("s24", "missing", 1, 2)
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s24", "11")}))
+    assert _cell(_coverage(sm)) == Cell("s24", "loaded", 1, 1)
+    # Only that paper: another variant of the same number is still judged.
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s24", "12")}))
+    assert _cell(_coverage(sm)).state == "missing"
+
+
+def test_a_session_whose_only_paper_is_excepted_is_not_offered(
+    sm: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lemely.core import coverage_window
+
+    _syllabus(sm, 1)
+    _paper(sm, 1, 1)
+    monkeypatch.setattr(coverage_window, "NOT_PUBLISHED", frozenset({("0606", "s24", "11")}))
+    assert _cell(_coverage(sm)) == Cell("s24", "not_offered", 0, 0)
 
 
 def test_a_switched_off_subject_can_be_judged_as_it_would_be_on(sm: sessionmaker[Session]) -> None:

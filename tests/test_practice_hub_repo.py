@@ -458,6 +458,20 @@ def test_past_papers_never_list_a_practical_test(
     assert [r.paper_id for r in service.past_papers(student, "0625")] == [theory]
 
 
+def test_past_papers_never_list_a_paper_that_will_never_be_published(
+    service: PracticeHubService, sm: sessionmaker[Session]
+) -> None:
+    """0625 May/June 2020 paper 33 has no paper and no scheme anywhere (owner decision 131)."""
+    student = _user(sm)
+    hidden = _paper(sm, number=3, variant=3, month=SessionMonth.may_june, year=2020)
+    sibling = _paper(sm, number=3, variant=2, month=SessionMonth.may_june, year=2020)
+    _bank(sm, hidden, [1], prefix="0625_s20_qp_33")
+    _bank(sm, sibling, [1], prefix="0625_s20_qp_32")
+    _paper_attempt(sm, student, hidden, 20, 40)
+
+    assert [r.paper_id for r in service.past_papers(student, "0625")] == [sibling]
+
+
 def test_past_papers_ignore_another_students_attempt(
     service: PracticeHubService, sm: sessionmaker[Session]
 ) -> None:

@@ -46,9 +46,17 @@ JANUARY_BOARDS: Final = frozenset({"edexcel"})
 #: leaves this table when it opens those series. Pearson's June 2026 onward: owner decision 123.
 NOT_PUBLIC_FROM: Final[dict[str, tuple[int, str]]] = {"edexcel": (2026, "may_june")}
 
-#: ``(subject code, session code such as "s20")`` the board never published at all. The coverage
-#: grid shows such a session as not offered instead of missing.
-NOT_PUBLISHED: Final[frozenset[tuple[str, str]]] = frozenset()
+#: ``(subject code, session code such as "s20", component)`` that no source we can read has. A
+#: component is one paper's number and variant ("41"), or ``None`` for the whole session. The
+#: coverage grid leaves an entry out instead of showing it missing, and a paper named by one is
+#: told its mark scheme is not out yet. Owner decision 128.
+NOT_PUBLISHED: Final[frozenset[tuple[str, str, str | None]]] = frozenset(
+    {("0580", "s26", "41"), ("0625", "s20", "33")}
+)
+#: The entries of :data:`NOT_PUBLISHED` that will never be published: nothing to wait for, so no
+#: sentence is told. The paper is kept out of the pickers instead (owner decision 131).
+NEVER_PUBLISHED: Final[frozenset[tuple[str, str, str]]] = frozenset({("0625", "s20", "33")})
+_SESSION_LETTER: Final = {"january": "j", "feb_mar": "m", "may_june": "s", "oct_nov": "w"}
 
 #: The display month an :class:`~lemely.core.schemas.ExamMetadata` carries, as a stored month.
 #: Specimen papers are no series, so they have no entry and are never judged.
@@ -98,9 +106,26 @@ def published_on(month: str, year: int) -> date:
     return date(year + years, first, 1)
 
 
-def is_unpublished(subject_code: str, session: str) -> bool:
-    """True for a session this subject's board never published."""
-    return (subject_code, session) in NOT_PUBLISHED
+def is_unpublished(subject_code: str, session: str, component: str | None = None) -> bool:
+    """True for a session (no ``component``) or one paper of it that no source has."""
+    return (subject_code, session, None) in NOT_PUBLISHED or (
+        component is not None and (subject_code, session, component) in NOT_PUBLISHED
+    )
+
+
+def is_hidden(
+    subject_code: str, month: str, year: int | None, paper_number: int, paper_variant: int
+) -> bool:
+    """True for a paper that will never be published: a picker leaves it out.
+
+    ``month`` is a stored month. A paper of no series (a specimen, or no year) is never hidden.
+    """
+    letter = _SESSION_LETTER.get(month)
+    if letter is None or year is None:
+        return False
+    return (subject_code, f"{letter}{year % 100:02d}", f"{paper_number}{paper_variant}") in (
+        NEVER_PUBLISHED
+    )
 
 
 def _restricted(board: str | None, month: str, year: int) -> bool:
@@ -131,11 +156,14 @@ def refusal(
     session_year: int | None,
     *,
     today: date | None = None,
+    paper_number: int | None = None,
+    paper_variant: int | None = None,
 ) -> str | None:
     """The sentence a paper outside the window is told, or ``None`` when it may go ahead.
 
     ``session_month`` is the display month of an ``ExamMetadata``. A paper that names no year,
-    or sits in no series (a specimen), is not judged: nothing says it is outside.
+    or sits in no series (a specimen), is not judged: nothing says it is outside. Name the
+    paper's number and variant to have :data:`NOT_PUBLISHED` judged too.
     """
     month = MONTH_OF_LABEL.get(session_month)
     if month is None or session_year is None:
@@ -145,4 +173,12 @@ def refusal(
     )
     if verdict == "too_old":
         return too_old_message(first_year(subject_code))
-    return PAPER_TOO_NEW_MESSAGE if verdict == "too_new" else None
+    if verdict == "too_new":
+        return PAPER_TOO_NEW_MESSAGE
+    named = paper_number is not None and paper_variant is not None
+    component = f"{paper_number}{paper_variant}" if named else None
+    label = f"{_SESSION_LETTER[month]}{session_year % 100:02d}"
+    # A paper that will never be published has no "not out yet" to say: see NEVER_PUBLISHED.
+    if (subject_code, label, component) in NEVER_PUBLISHED:
+        return None
+    return PAPER_TOO_NEW_MESSAGE if is_unpublished(subject_code, label, component) else None

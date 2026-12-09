@@ -98,6 +98,25 @@ def test_switching_on_with_red_cells_is_refused_and_says_which(
         assert named in issue.message
 
 
+@pytest.mark.parametrize("staging", [True, False])
+def test_switching_on_with_no_catalogue_papers_is_refused(
+    sm: sessionmaker[Session], staging: bool
+) -> None:
+    # No syllabus paper and no paper row: the window has no expected cell, so none can be red.
+    _switched_off(sm)
+    [issue] = _errors(sm, staging=staging)
+    assert issue.field == "active"
+    assert issue.row == 0
+    assert issue.message == "Load this subject's catalogue first."
+
+
+def test_a_subject_already_on_with_no_catalogue_papers_is_not_blocked(
+    sm: sessionmaker[Session],
+) -> None:
+    assert _errors(sm, staging=True) == []
+    assert _errors(sm, staging=False) == []
+
+
 def test_switching_on_a_fully_loaded_window_is_allowed(sm: sessionmaker[Session]) -> None:
     _load_every_session(sm)
     _switched_off(sm)

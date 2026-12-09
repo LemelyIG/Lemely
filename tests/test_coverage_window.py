@@ -88,9 +88,40 @@ def test_pearson_newest_series_count_as_too_new_until_the_entry_is_removed(
 
 def test_a_session_the_board_never_published_is_not_judged(monkeypatch: pytest.MonkeyPatch) -> None:
     assert cw.is_unpublished("0580", "s20") is False
-    monkeypatch.setattr(cw, "NOT_PUBLISHED", frozenset({("0580", "s20")}))
+    monkeypatch.setattr(cw, "NOT_PUBLISHED", frozenset({("0580", "s20", None)}))
     assert cw.is_unpublished("0580", "s20") is True
+    assert cw.is_unpublished("0580", "s20", "41") is True
     assert cw.is_unpublished("0610", "s20") is False
+
+
+def test_the_default_entries_are_the_two_papers_no_source_has() -> None:
+    # Owner decision 128. Mirrors corpus/coverage-exceptions.json on the L1 content PR (#461).
+    assert set(cw.NOT_PUBLISHED) == {("0580", "s26", "41"), ("0625", "s20", "33")}
+    # Decision 131: of the two, only paper 33 of 0625 will never be published.
+    assert set(cw.NEVER_PUBLISHED) == {("0625", "s20", "33")}
+    assert cw.NEVER_PUBLISHED <= cw.NOT_PUBLISHED
+
+
+def test_a_paper_that_will_never_be_published_is_hidden_not_refused() -> None:
+    named = {"paper_number": 3, "paper_variant": 3, "today": TODAY}
+    assert cw.refusal("0625", "caie", "May/June", 2020, **named) is None
+    assert cw.is_hidden("0625", "may_june", 2020, 3, 3) is True
+    # A paper whose scheme is only not out yet is refused, not hidden.
+    assert cw.is_hidden("0580", "may_june", 2026, 4, 1) is False
+    assert cw.is_hidden("0625", "may_june", 2020, 3, 2) is False
+    assert cw.is_hidden("0625", "may_june", None, 3, 3) is False
+    assert cw.is_hidden("0625", "specimen", 2020, 3, 3) is False
+
+
+def test_one_paper_no_source_has_is_told_it_is_not_out_yet() -> None:
+    named = {"paper_number": 4, "paper_variant": 1, "today": TODAY}
+    assert cw.refusal("0580", "caie", "May/June", 2026, **named) == cw.PAPER_TOO_NEW_MESSAGE
+    # Its sibling variants, and the same paper of another session, go ahead.
+    sibling = {**named, "paper_variant": 2}
+    assert cw.refusal("0580", "caie", "May/June", 2026, **sibling) is None
+    assert cw.refusal("0580", "caie", "May/June", 2025, **named) is None
+    # A caller that does not name the paper is not refused: nothing says which paper it is.
+    assert cw.refusal("0580", "caie", "May/June", 2026, today=TODAY) is None
 
 
 def test_each_sentence_is_its_own_and_names_no_missing_data() -> None:

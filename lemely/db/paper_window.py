@@ -27,13 +27,24 @@ def window_refusal(
     session_year: int | None,
     *,
     today: date | None = None,
+    paper_number: int | None = None,
+    paper_variant: int | None = None,
 ) -> str | None:
     """The sentence a paper outside its subject's window is told, or ``None`` to go ahead.
 
     ``session_month`` is the display month of an ``ExamMetadata`` ("May/June"). An unknown
-    subject keeps today's behaviour (no refusal): only a catalogued subject has a window.
+    subject keeps today's behaviour (no refusal): only a catalogued subject has a window. Name
+    the paper's number and variant to have a paper no source has judged too.
     """
     board = session.scalars(sa.select(Subject.board).where(Subject.code == code)).first()
     if board is None:
         return None
-    return coverage_window.refusal(code, board.value, session_month, session_year, today=today)
+    return coverage_window.refusal(
+        code,
+        board.value,
+        session_month,
+        session_year,
+        today=today,
+        paper_number=paper_number,
+        paper_variant=paper_variant,
+    )

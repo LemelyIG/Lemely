@@ -101,6 +101,7 @@ def paper_refusal(
     paper_number: int,
     session_month: str | None = None,
     session_year: int | None = None,
+    paper_variant: int | None = None,
 ) -> str | None:
     """Why a scan of this paper is refused, or ``None`` when it may be marked.
 
@@ -114,7 +115,14 @@ def paper_refusal(
     if is_practical_paper(session, code, paper_number):
         return PRACTICAL_PAPER_MESSAGE
     if session_month is not None:
-        return window_refusal(session, code, session_month, session_year)
+        return window_refusal(
+            session,
+            code,
+            session_month,
+            session_year,
+            paper_number=paper_number,
+            paper_variant=paper_variant,
+        )
     return None
 
 
@@ -143,19 +151,37 @@ class CatalogueService:
         paper_number: int,
         session_month: str | None = None,
         session_year: int | None = None,
+        paper_variant: int | None = None,
     ) -> str | None:
         """Why a paper of this subject cannot be marked, or ``None`` when it can.
 
         Unknown subjects and papers return ``None``: today's behaviour is kept for them. Name
-        the session to have the subject's window judged too.
+        the session to have the subject's window judged too, and the variant to have a paper no
+        source has judged.
         """
         with self._sessionmaker() as session:
-            return paper_refusal(session, code, paper_number, session_month, session_year)
+            return paper_refusal(
+                session, code, paper_number, session_month, session_year, paper_variant
+            )
 
-    def window_refusal(self, code: str, session_month: str, session_year: int | None) -> str | None:
+    def window_refusal(
+        self,
+        code: str,
+        session_month: str,
+        session_year: int | None,
+        paper_number: int | None = None,
+        paper_variant: int | None = None,
+    ) -> str | None:
         """The sentence a paper outside the subject's window is told, or ``None``."""
         with self._sessionmaker() as session:
-            return window_refusal(session, code, session_month, session_year)
+            return window_refusal(
+                session,
+                code,
+                session_month,
+                session_year,
+                paper_number=paper_number,
+                paper_variant=paper_variant,
+            )
 
     def is_active(self, code: str) -> bool:
         """False only for a catalogued subject that is switched off."""

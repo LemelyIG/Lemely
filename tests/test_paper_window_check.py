@@ -102,6 +102,26 @@ def test_choosing_a_paper_inside_the_window_carries_no_refusal(
     assert body["refusal"] is None
 
 
+@pytest.mark.parametrize(("variant", "sentence"), [(1, cw.PAPER_TOO_NEW_MESSAGE), (2, None)])
+def test_a_paper_no_source_has_is_refused_by_its_variant_on_the_check_screen(
+    pg_sessionmaker: sessionmaker[Session], tmp_path: Path, variant: int, sentence: str | None
+) -> None:
+    # Owner decision 128: 0580 May/June 2026 paper 41 has no mark scheme anywhere.
+    _seed_subject(pg_sessionmaker, "0580")
+    api, _student, pid = _check_client(pg_sessionmaker, tmp_path)
+    body = api.put(
+        f"/api/student/uploads/{pid}/paper",
+        json={
+            "subjectCode": "0580",
+            "paperNumber": 4,
+            "variant": variant,
+            "sessionMonth": "May/June",
+            "sessionYear": 2026,
+        },
+    ).json()
+    assert body["refusal"] == sentence
+
+
 @pytest.mark.parametrize(("month", "year", "sentence"), [TOO_OLD, TOO_NEW])
 def test_a_detected_paper_outside_the_window_is_refused_on_the_check_screen(
     pg_sessionmaker: sessionmaker[Session],

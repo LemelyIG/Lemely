@@ -667,6 +667,7 @@ DETECTION_FAILED_MESSAGE = "Could not read this scan's exam details."
 class _PaperIdentity(Protocol):
     subject_code: str
     paper_number: int
+    paper_variant: int
 
     @property
     def session_month(self) -> str: ...
@@ -690,6 +691,7 @@ def _identity_refusal(
             identity.paper_number,
             identity.session_month,
             identity.session_year,
+            identity.paper_variant,
         )
     return catalogue.marking_refusal(identity.subject_code, identity.paper_number)
 

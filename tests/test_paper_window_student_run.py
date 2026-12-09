@@ -43,6 +43,8 @@ if TYPE_CHECKING:
 TODAY = date(2026, 12, 8)
 TOO_OLD = ("May/June", 2018, cw.PAPER_TOO_OLD_MESSAGE)
 TOO_NEW = ("Oct/Nov", 2026, cw.PAPER_TOO_NEW_MESSAGE)
+# Owner decision 128: 0580 May/June 2026 paper 41 (what ``_meta`` names) has no scheme anywhere.
+NO_SCHEME = ("May/June", 2026, cw.PAPER_TOO_NEW_MESSAGE)
 
 
 @pytest.fixture(autouse=True)
@@ -63,7 +65,7 @@ def _meta(month: str, year: int) -> ExamMetadata:
 # -- the student's run: refused before the subject's chain is touched -------------------------
 
 
-@pytest.mark.parametrize(("month", "year", "sentence"), [TOO_OLD, TOO_NEW])
+@pytest.mark.parametrize(("month", "year", "sentence"), [TOO_OLD, TOO_NEW, NO_SCHEME])
 def test_a_student_run_outside_the_window_is_refused_before_any_hold(
     client: tuple[TestClient, str, StudentUploadRepository],
     pg_sessionmaker: sessionmaker[Session],

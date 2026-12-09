@@ -104,6 +104,11 @@ def test_the_marking_refusal_carries_the_window_and_the_older_checks_come_first(
     # What PR-A already refuses keeps its sentence, even for an old paper.
     assert service.marking_refusal("0606", 1, "May/June", 2018) == INACTIVE_UPLOAD_MESSAGE
     assert service.marking_refusal("0610", 5, "May/June", 2018) == PRACTICAL_PAPER_MESSAGE
+    # A paper no source has is told it is not out yet, by the paper's number and variant.
+    assert service.marking_refusal("0580", 4, "May/June", 2026, 1) == cw.PAPER_TOO_NEW_MESSAGE
+    assert service.marking_refusal("0580", 4, "May/June", 2026, 2) is None
+    assert service.window_refusal("0580", "May/June", 2026, 4, 1) == cw.PAPER_TOO_NEW_MESSAGE
+    assert service.window_refusal("0580", "May/June", 2026) is None
     # No session named: today's behaviour.
     assert service.marking_refusal("0580", 4) is None
     with pg_sessionmaker() as s:

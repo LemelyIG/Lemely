@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 import sqlalchemy as sa
 from sqlalchemy import func, select
 
+from lemely.core.coverage_window import is_hidden
 from lemely.db.models.academic import MarkScheme, Paper
 from lemely.db.models.attempts import Attempt
 from lemely.db.models.catalogue import SyllabusPaper
@@ -253,6 +254,15 @@ class PracticeHubService:
             keyed: list[tuple[tuple[int, int, int, int], PastPaperRow]] = []
             for paper, scheme_max, count in found:
                 if paper.paper_number in practical:
+                    continue
+                # A paper that will never be published is not offered, whatever rows it has.
+                if is_hidden(
+                    subject_code,
+                    paper.session_month.value,
+                    paper.session_year,
+                    paper.paper_number,
+                    paper.paper_variant,
+                ):
                     continue
                 attempt = latest.get(paper.id)
                 if int(count) == 0 and attempt is None:

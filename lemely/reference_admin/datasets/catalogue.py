@@ -45,6 +45,8 @@ _GAP_DATASET = {
     "corpus_files": "Question papers",
 }
 _GAPS_SHOWN = 6  # sessions named per dataset before "and N more"
+# Admin copy, awaiting owner approval: shown when a subject with no catalogue papers is switched on.
+_NO_CATALOGUE = "Load this subject's catalogue first."
 
 
 class SubjectPayload(Payload):  # type: ignore[explicit-any]  # pydantic plugin
@@ -343,9 +345,11 @@ class CatalogueDataset(TableDataset):
             before = live.get(key_id(change.key))
             if before is not None and before.row.get("active") is True:
                 continue
-            gaps = coverage.window_gaps(
-                session, payload.code, today=coverage.today_utc(), pending=pending
-            )
+            today = coverage.today_utc()
+            if not coverage.window_expects(session, payload.code, today=today, pending=pending):
+                issues.append(Issue(index, "active", _NO_CATALOGUE))
+                continue
+            gaps = coverage.window_gaps(session, payload.code, today=today, pending=pending)
             if gaps:
                 parts = []
                 for dataset, red in gaps.items():
