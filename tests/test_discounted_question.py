@@ -28,6 +28,8 @@ from lemely.core.schemas import (
     ExtractedAnswers,
 )
 from lemely.io.correction_ai import correct_paper
+from lemely.io.det.mcq import parse_mcq_tables
+from lemely.io.det.reconcile import check as reconcile_check
 from lemely.io.question_papers import _pair_paper
 from lemely.io.validation import validate_mark_scheme
 
@@ -309,3 +311,68 @@ class TestRestOfThePipeline:
         }
         assert outcome.skipped_no_marking_points == 1
         assert all(row.mcq_answer is not None for row in outcome.rows)
+
+
+# ---------------------------------------------------------------------------
+# Step 4: the deterministic parser keeps the question, so the paper is whole
+# ---------------------------------------------------------------------------
+
+
+def _printed_key() -> list[list[list[str | None]]]:
+    """The answer table of 0625_s24_ms_21: 40 rows, question 14 printed as discounted."""
+    rows: list[list[str | None]] = [["", "Question", "", "", "Answer", "", "", "Marks", ""]]
+    for number in range(1, 41):
+        answer = "Question Discounted" if number == 14 else "ABCD"[number % 4]
+        rows.append([str(number), None, None, answer, None, None, "1", None, None])
+    return [rows]
+
+
+def _forty_mark_scheme() -> MarkScheme:
+    document = discounted_scheme()
+    document["metadata"]["maximum_mark"] = 40
+    questions = parse_mcq_tables(_printed_key())
+    return MarkScheme.model_validate({**document, "questions": questions})
+
+
+class TestParsedFromThePrintedScheme:
+    def test_the_parsed_scheme_has_forty_marks_and_one_discounted_question(self) -> None:
+        scheme = _forty_mark_scheme()
+        assert sum(q.marks for q in scheme.questions) == 40
+        assert [q.id for q in scheme.questions if q.discounted] == ["14"]
+
+    def test_the_paper_total_reconciles_with_the_cover_maximum(self) -> None:
+        scheme = _forty_mark_scheme()
+        reconcile_check(scheme.questions, scheme.metadata)
+
+    def test_a_perfect_script_scores_forty_of_forty(self) -> None:
+        scheme = _forty_mark_scheme()
+        script = {q.id: (q.mcq_answer.value if q.mcq_answer else "A") for q in scheme.questions}
+        result = correct_paper(scheme, script, gemini_client=None, mcq_only=True)
+        assert (result.awarded_marks, result.maximum_marks) == (40, 40)
+        assert result.needs_teacher_review is False
+
+    def test_a_script_that_leaves_the_discounted_question_blank_scores_forty(self) -> None:
+        scheme = _forty_mark_scheme()
+        script = {q.id: q.mcq_answer.value for q in scheme.questions if q.mcq_answer}
+        result = correct_paper(scheme, script, gemini_client=None, mcq_only=True)
+        assert (result.awarded_marks, result.maximum_marks) == (40, 40)
+        assert result.needs_teacher_review is False
+
+    def test_the_stored_scheme_keeps_the_flag(self) -> None:
+        scheme = _forty_mark_scheme()
+        stored = MarkScheme.model_validate_json(scheme.model_dump_json())
+        assert [q.id for q in stored.questions if q.discounted] == ["14"]
+        assert stored.get_question_by_id("14") == scheme.get_question_by_id("14")
+
+    def test_the_hand_written_form_of_question_14_loads(self) -> None:
+        question = Question.model_validate(
+            {
+                "id": "14",
+                "marks": 1,
+                "type": "mcq",
+                "discounted": True,
+                "mcq_answer": None,
+                "answer_points": [],
+            }
+        )
+        assert question.discounted is True
